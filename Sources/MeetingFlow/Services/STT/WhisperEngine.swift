@@ -196,6 +196,17 @@ public actor WhisperEngine {
     /// Tail of the shared inference chain. WhisperKit inference is still run one
     /// at a time — concurrent inference on a single model is neither safe nor
     /// faster — but lanes now *queue* behind each other instead of cancelling.
+    /// Decoder worker threads WhisperKit may use for one transcription.
+    ///
+    /// One, not four. The workers parallelize across the 30-second windows of a
+    /// single `transcribe` call, and this engine is fed short realtime chunks —
+    /// one window each — so the extra three have no work to divide and exist
+    /// only to allocate per-worker decoder state and contend for the same ANE.
+    /// Concurrency here is already provided at a higher level: lanes are
+    /// serialized deliberately through `inferenceTail`, because two Whisper runs
+    /// racing for one neural engine finish later than the same two in sequence.
+    private static let decodingWorkerCount = 1
+
     private var inferenceTail: Task<Void, Never>?
 
     /// Transcribe a batch of 16kHz mono PCM float32 samples.
@@ -332,7 +343,7 @@ public actor WhisperEngine {
                 compressionRatioThreshold: 2.4,
                 logProbThreshold: -1.0,
                 noSpeechThreshold: 0.3,
-                concurrentWorkerCount: 4,
+                concurrentWorkerCount: Self.decodingWorkerCount,
                 chunkingStrategy: nil
             )
         } else {
@@ -356,7 +367,7 @@ public actor WhisperEngine {
                 compressionRatioThreshold: 2.4,
                 logProbThreshold: -1.0,
                 noSpeechThreshold: 0.3,
-                concurrentWorkerCount: 4,
+                concurrentWorkerCount: Self.decodingWorkerCount,
                 chunkingStrategy: nil
             )
         }

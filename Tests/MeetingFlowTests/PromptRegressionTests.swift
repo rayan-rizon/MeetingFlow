@@ -2,22 +2,47 @@ import XCTest
 @testable import MeetingFlow
 
 final class SystemPromptCacheTests: XCTestCase {
+    private let model = AppConfig.primaryGeminiModel
+
     func testStoreAndInvalidateRoundTripsOnlyForMatchingPrompt() async {
         let cache = SystemPromptCache.shared
         await cache.invalidate()
 
-        await cache.store(name: "cached-content-1", for: "system prompt", profileHash: 42)
+        await cache.store(name: "cached-content-1", for: "system prompt", profileHash: 42, model: model)
 
-        let hit = await cache.getIfValid(for: "system prompt", profileHash: 42)
-        let staleProfile = await cache.getIfValid(for: "system prompt", profileHash: 43)
-        let stalePrompt = await cache.getIfValid(for: "different prompt", profileHash: 42)
+        let hit = await cache.getIfValid(for: "system prompt", profileHash: 42, model: model)
+        let staleProfile = await cache.getIfValid(for: "system prompt", profileHash: 43, model: model)
+        let stalePrompt = await cache.getIfValid(for: "different prompt", profileHash: 42, model: model)
         XCTAssertEqual(hit, "cached-content-1")
         XCTAssertNil(staleProfile)
         XCTAssertNil(stalePrompt)
 
         await cache.invalidate()
-        let afterInvalidation = await cache.getIfValid(for: "system prompt", profileHash: 42)
+        let afterInvalidation = await cache.getIfValid(for: "system prompt", profileHash: 42, model: model)
         XCTAssertNil(afterInvalidation)
+    }
+
+    /// Gemini rejects a cached-content name replayed against a different model,
+    /// so a name minted under one model must not be served for another. The
+    /// adaptive selector switches models mid-session without the caller asking,
+    /// which is how a Pro name used to reach a Flash request.
+    func testCachedNameIsNotReusedAcrossModels() async {
+        // Named explicitly rather than read from AppConfig: the point of the
+        // test is that two *different* models do not share a cache entry, and
+        // it must keep testing that if the configured defaults ever converge.
+        let model = GeminiModel.gemini25Pro
+        let other = GeminiModel.gemini25Flash
+
+        let cache = SystemPromptCache.shared
+        await cache.invalidate()
+        await cache.store(name: "cached-for-primary", for: "system prompt", profileHash: 42, model: model)
+
+        let sameModel = await cache.getIfValid(for: "system prompt", profileHash: 42, model: model)
+        let otherModel = await cache.getIfValid(for: "system prompt", profileHash: 42, model: other)
+        XCTAssertEqual(sameModel, "cached-for-primary")
+        XCTAssertNil(otherModel, "A cached-content name must not cross model boundaries.")
+
+        await cache.invalidate()
     }
 }
 

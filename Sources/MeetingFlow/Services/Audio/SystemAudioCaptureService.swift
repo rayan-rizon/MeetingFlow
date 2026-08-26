@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import Combine
 import Foundation
@@ -23,6 +24,10 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     // MARK: - Private
 
     private var stream: SCStream?
+
+    /// The in-flight `stopCapture` for the previous stream, if any. Awaited
+    /// before a new stream is created — see `stopCapture()`.
+    private var teardownTask: Task<Void, Never>?
     private var streamOutput: SystemAudioStreamOutput?
     private var streamDelegate: SystemAudioStreamDelegate?
     private let outputClock = SystemAudioOutputClock()
@@ -71,6 +76,13 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     /// Start capturing system audio output via ScreenCaptureKit.
     public func startCapture() async throws {
         guard !isCapturing else { return }
+
+        // Let the previous stream finish releasing ScreenCaptureKit's resources
+        // before asking for new ones. Without this a stop immediately followed
+        // by a start — toggling system audio off and on — reliably fails the new
+        // stream with -3801.
+        await teardownTask?.value
+        teardownTask = nil
 
         captureStartedAt = nil
         outputClock.reset()
@@ -170,7 +182,12 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         captureStartedAt = nil
         audioAccumulator.reset()
 
-        Task {
+        // Retained so `startCapture` can wait for the previous stream to finish
+        // tearing down. `SCStream.stopCapture` is asynchronous, and starting a
+        // new stream while the old one is still releasing its ScreenCaptureKit
+        // resources fails with -3801 — which is what a quick stop/start, the
+        // usual shape of toggling capture off and back on, produces.
+        teardownTask = Task {
             do {
                 try await streamToStop?.stopCapture()
             } catch {
@@ -481,40 +498,80 @@ private final class SystemAudioStreamOutput: NSObject, SCStreamOutput, @unchecke
     }
 }
 
+/// Channel downmixing for captured system audio.
+///
+/// These run on every buffer ScreenCaptureKit delivers — on the order of a
+/// hundred times a second during a meeting. The previous `map`/`reduce` forms
+/// allocated an intermediate `ArraySlice` and a fresh accumulator per *frame*,
+/// so a stereo 48 kHz stream churned tens of thousands of short-lived
+/// allocations a second for arithmetic that is two vDSP calls. The results are
+/// bit-comparable; only the allocation traffic changes.
 enum SystemAudioPCMDecoder {
+    /// Scale that converts `Int16` PCM to the ±1.0 float range.
+    private static let int16Scale: Float = 1.0 / 32_768.0
+
     static func downmixInterleaved(_ samples: [Float], channelCount: Int) -> [Float] {
         guard channelCount > 0, samples.count >= channelCount else { return [] }
         let frameCount = samples.count / channelCount
-        return (0..<frameCount).map { frame in
-            let start = frame * channelCount
-            let sum = samples[start..<(start + channelCount)].reduce(Float(0), +)
-            return sum / Float(channelCount)
-        }
+        return meanOfStrides(samples, frameCount: frameCount, channelCount: channelCount)
     }
 
     static func downmixPlanar(_ channels: [[Float]]) -> [Float] {
         guard let frameCount = channels.map(\.count).min(), frameCount > 0 else { return [] }
-        return (0..<frameCount).map { frame in
-            channels.reduce(Float(0)) { $0 + $1[frame] } / Float(channels.count)
-        }
+        return meanOfChannels(channels, frameCount: frameCount)
     }
 
     static func downmixInterleaved(_ samples: [Int16], channelCount: Int) -> [Float] {
         guard channelCount > 0, samples.count >= channelCount else { return [] }
         let frameCount = samples.count / channelCount
-        return (0..<frameCount).map { frame in
-            let start = frame * channelCount
-            let sum = samples[start..<(start + channelCount)]
-                .reduce(Float(0)) { $0 + Float($1) / 32_768.0 }
-            return sum / Float(channelCount)
-        }
+        return meanOfStrides(floats(from: samples), frameCount: frameCount, channelCount: channelCount)
     }
 
     static func downmixPlanar(_ channels: [[Int16]]) -> [Float] {
         guard let frameCount = channels.map(\.count).min(), frameCount > 0 else { return [] }
-        return (0..<frameCount).map { frame in
-            channels.reduce(Float(0)) { $0 + Float($1[frame]) / 32_768.0 } / Float(channels.count)
+        return meanOfChannels(channels.map(floats(from:)), frameCount: frameCount)
+    }
+
+    // MARK: - Helpers
+
+    /// Convert `Int16` PCM to normalized floats in one pass.
+    private static func floats(from samples: [Int16]) -> [Float] {
+        var output = [Float](repeating: 0, count: samples.count)
+        vDSP_vflt16(samples, 1, &output, 1, vDSP_Length(samples.count))
+        var scale = int16Scale
+        vDSP_vsmul(output, 1, &scale, &output, 1, vDSP_Length(samples.count))
+        return output
+    }
+
+    /// Average `channelCount` channels stored interleaved, reading each channel
+    /// as a strided view rather than slicing per frame.
+    private static func meanOfStrides(_ samples: [Float], frameCount: Int, channelCount: Int) -> [Float] {
+        var accumulator = [Float](repeating: 0, count: frameCount)
+        for channel in 0..<channelCount {
+            samples.withUnsafeBufferPointer { buffer in
+                guard let base = buffer.baseAddress else { return }
+                vDSP_vadd(
+                    accumulator, 1,
+                    base.advanced(by: channel), channelCount,
+                    &accumulator, 1,
+                    vDSP_Length(frameCount)
+                )
+            }
         }
+        var scale = 1.0 / Float(channelCount)
+        vDSP_vsmul(accumulator, 1, &scale, &accumulator, 1, vDSP_Length(frameCount))
+        return accumulator
+    }
+
+    /// Average channels held as separate contiguous buffers.
+    private static func meanOfChannels(_ channels: [[Float]], frameCount: Int) -> [Float] {
+        var accumulator = [Float](repeating: 0, count: frameCount)
+        for channel in channels {
+            vDSP_vadd(accumulator, 1, channel, 1, &accumulator, 1, vDSP_Length(frameCount))
+        }
+        var scale = 1.0 / Float(channels.count)
+        vDSP_vsmul(accumulator, 1, &scale, &accumulator, 1, vDSP_Length(frameCount))
+        return accumulator
     }
 }
 
@@ -530,19 +587,97 @@ enum SystemAudioSampleConverter {
         return resample(samples, fromRate: sourceSampleRate, toRate: targetRate)
     }
 
+    /// Rate-convert to `toRate`, low-passing first whenever the rate drops.
+    ///
+    /// This used to be linear interpolation alone. Interpolation resamples; it
+    /// does not band-limit, and decimation without band-limiting is the textbook
+    /// way to alias: every component above the new Nyquist folds back down into
+    /// the band below it. Going 48 kHz → 16 kHz that is everything from 8 kHz to
+    /// 24 kHz landing on top of 0–8 kHz — precisely the speech band, and
+    /// precisely the range where sibilance and system-audio artefacts live. The
+    /// result is not audible hiss so much as a corrupted spectrum, which is why
+    /// the speaker lane transcribed worse than the microphone lane on identical
+    /// speech.
+    ///
+    /// Order matters: filter at the *source* rate, then decimate.
     private static func resample(_ input: [Float], fromRate: Double, toRate: Double) -> [Float] {
+        let bandLimited = toRate < fromRate
+            ? lowPassed(input, cutoffHz: toRate * 0.45, sampleRate: fromRate)
+            : input
+
         let ratio = toRate / fromRate
-        let outputLength = max(1, Int((Double(input.count) * ratio).rounded()))
+        let outputLength = max(1, Int((Double(bandLimited.count) * ratio).rounded()))
         var output = [Float](repeating: 0, count: outputLength)
+        let lastIndex = bandLimited.count - 1
 
         for i in output.indices {
             let sourceIndex = Double(i) / ratio
-            let left = min(Int(sourceIndex), input.count - 1)
-            let right = min(left + 1, input.count - 1)
+            let left = min(Int(sourceIndex), lastIndex)
+            let right = min(left + 1, lastIndex)
             let fraction = Float(sourceIndex - Double(left))
-            output[i] = input[left] * (1 - fraction) + input[right] * fraction
+            output[i] = bandLimited[left] * (1 - fraction) + bandLimited[right] * fraction
         }
 
         return output
+    }
+
+    /// Windowed-sinc FIR low-pass, applied with `vDSP_conv`.
+    ///
+    /// The cutoff is set at 0.45 of the target rate rather than the full Nyquist
+    /// so the filter's transition band finishes below the fold-over point
+    /// instead of straddling it. 63 taps with a Hann window puts the stopband
+    /// far enough down that what does survive is below the noise floor of the
+    /// capture, and is cheap enough to run on every buffer.
+    static func lowPassed(_ input: [Float], cutoffHz: Double, sampleRate: Double) -> [Float] {
+        let kernel = sincKernel(cutoffHz: cutoffHz, sampleRate: sampleRate)
+        guard kernel.count > 1, input.count >= kernel.count else { return input }
+
+        // vDSP_conv consumes `count + filterLength - 1` inputs, so pad by half
+        // the kernel at each end to keep the output aligned and the same length.
+        let half = kernel.count / 2
+        var padded = [Float](repeating: 0, count: input.count + 2 * half)
+        padded.replaceSubrange(half..<(half + input.count), with: input)
+
+        var output = [Float](repeating: 0, count: input.count)
+        vDSP_conv(
+            padded, 1,
+            // vDSP_conv correlates when the filter is read forwards; a symmetric
+            // kernel makes the two identical, but read it in reverse anyway so
+            // this stays a convolution if the kernel is ever made asymmetric.
+            UnsafePointer(kernel).advanced(by: kernel.count - 1), -1,
+            &output, 1,
+            vDSP_Length(input.count), vDSP_Length(kernel.count)
+        )
+        return output
+    }
+
+    private static func sincKernel(cutoffHz: Double, sampleRate: Double) -> [Float] {
+        let tapCount = 63
+        let normalizedCutoff = min(max(cutoffHz / sampleRate, 0.0), 0.5)
+        guard normalizedCutoff > 0 else { return [1] }
+
+        let middle = Double(tapCount - 1) / 2.0
+        var kernel = [Float](repeating: 0, count: tapCount)
+        var sum = 0.0
+
+        for i in 0..<tapCount {
+            let offset = Double(i) - middle
+            let sinc: Double = offset == 0
+                ? 2 * normalizedCutoff
+                : sin(2 * .pi * normalizedCutoff * offset) / (.pi * offset)
+            // Hann window.
+            let window = 0.5 - 0.5 * cos(2 * .pi * Double(i) / Double(tapCount - 1))
+            let tap = sinc * window
+            kernel[i] = Float(tap)
+            sum += tap
+        }
+
+        // Normalize to unit DC gain so filtering does not change the level the
+        // VAD and the noise floor are calibrated against.
+        if sum != 0 {
+            var scale = Float(1.0 / sum)
+            vDSP_vsmul(kernel, 1, &scale, &kernel, 1, vDSP_Length(tapCount))
+        }
+        return kernel
     }
 }

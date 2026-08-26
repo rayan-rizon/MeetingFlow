@@ -18,70 +18,58 @@ struct ResponseStreamConsumer {
     let setStreamingText: (String) -> Void
 
     func consume(_ stream: AsyncThrowingStream<GeminiStreamEvent, Error>) async throws -> ResponseStreamConsumptionState {
-        var state = ResponseStreamConsumptionState(
-            fullText: "",
-            finishedCleanly: false,
-            streamTimedOut: false,
-            streamDegenerate: false
-        )
-        var buffer = StreamBuffer()
+        let progress = StreamProgress()
         let timeoutPolicy = StreamTimeoutPolicy(model: model)
 
         let streamMonitor = Task { @MainActor in
-            await monitorStreamTimeouts(
-                state: &state,
-                buffer: buffer,
-                timeoutPolicy: timeoutPolicy
-            )
+            await monitorStreamTimeouts(progress: progress, timeoutPolicy: timeoutPolicy)
         }
         defer { streamMonitor.cancel() }
 
         for try await event in stream {
             try Task.checkCancellation()
-            guard !state.streamTimedOut && !state.streamDegenerate else { break }
+            guard !progress.state.streamTimedOut && !progress.state.streamDegenerate else { break }
 
             switch event {
             case .token(let token):
-                handleToken(StreamToken(text: token), state: &state, buffer: &buffer)
+                handleToken(StreamToken(text: token), progress: progress)
             case .completed(let clean):
-                state.finishedCleanly = clean
+                progress.state.finishedCleanly = clean
             }
         }
 
-        flushRemainingBuffer(buffer.tokenBuffer, state: state)
-        return state
+        flushRemainingBuffer(progress.buffer.tokenBuffer, state: progress.state)
+        return progress.state
     }
 
     private func monitorStreamTimeouts(
-        state: inout ResponseStreamConsumptionState,
-        buffer: StreamBuffer,
+        progress: StreamProgress,
         timeoutPolicy: StreamTimeoutPolicy
     ) async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(500))
             guard isGenerating() else { break }
 
-            if let reason = timeoutReason(
-                state: state,
-                buffer: buffer,
-                timeoutPolicy: timeoutPolicy
-            ) {
+            if let reason = timeoutReason(progress: progress, timeoutPolicy: timeoutPolicy) {
                 reason.log()
-                state.streamTimedOut = true
+                progress.state.streamTimedOut = true
                 break
             }
         }
     }
 
     private func timeoutReason(
-        state: ResponseStreamConsumptionState,
-        buffer: StreamBuffer,
+        progress: StreamProgress,
         timeoutPolicy: StreamTimeoutPolicy
     ) -> StreamTimeoutReason? {
         let now = Date()
-        let idleElapsed = now.timeIntervalSince(buffer.lastTokenTime)
-        let textLength = state.fullText.count
-        guard timeoutArmed(state: state) else { return nil }
+        // Read through the shared reference, not a copy taken when the monitor
+        // started: a frozen `lastTokenTime` makes `idleElapsed` measure the age
+        // of the whole stream, so every answer that took longer than
+        // `idleTimeout` to finish was cut off mid-sentence and reported idle.
+        let idleElapsed = now.timeIntervalSince(progress.buffer.lastTokenTime)
+        let textLength = progress.state.fullText.count
+        guard timeoutArmed(state: progress.state) else { return nil }
 
         if idleElapsed >= timeoutPolicy.idleTimeout {
             return .idle(seconds: idleElapsed, textLength: textLength)
@@ -104,54 +92,55 @@ struct ResponseStreamConsumer {
         )
     }
 
-    private func handleToken(
-        _ token: StreamToken,
-        state: inout ResponseStreamConsumptionState,
-        buffer: inout StreamBuffer
-    ) {
-        Self.appendToken(token, to: &state.fullText)
-        buffer.tokenBuffer += token.text
-        buffer.lastTokenTime = Date()
+    private func handleToken(_ token: StreamToken, progress: StreamProgress) {
+        Self.appendToken(token, to: &progress.state.fullText)
+        progress.buffer.tokenBuffer += token.text
+        progress.buffer.lastTokenTime = Date()
 
-        guard streamHealthAllowsContinuation(state: &state, buffer: &buffer) else { return }
+        guard streamHealthAllowsContinuation(progress: progress) else { return }
 
+        // The 16ms throttle is checked *first* because it is a single `Date`
+        // comparison, where `shouldDisplayStreamingPreview` normalizes and word-
+        // splits the entire accumulated answer. Evaluating the policy first made
+        // the per-token cost grow with the length of the response — a few hundred
+        // full-text scans on the main actor for one answer — and then discarded
+        // the result on the throttle anyway for all but ~60 of them.
         let now = Date()
+        guard now.timeIntervalSince(progress.buffer.lastFlushTime) >= 0.016 else { return }
+
         let previewText = ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(
-            ResponsePreviewText(rawValue: state.fullText)
+            ResponsePreviewText(rawValue: progress.state.fullText)
         )
         guard ResponseStreamingPreviewPolicy.shouldDisplayStreamingPreview(ResponseStreamingPreviewRequest(
             text: ResponsePreviewText(rawValue: previewText),
             question: turn.text,
             expectedLanguage: turn.detectedLanguage,
             policy: policy
-        )), now.timeIntervalSince(buffer.lastFlushTime) >= 0.016 else {
+        )) else {
             return
         }
 
         setStreamingText(previewText)
-        EventBus.shared.publish(.responseToken(token: buffer.tokenBuffer, responseId: responseId))
-        buffer.tokenBuffer = ""
-        buffer.lastFlushTime = now
+        EventBus.shared.publish(.responseToken(token: progress.buffer.tokenBuffer, responseId: responseId))
+        progress.buffer.tokenBuffer = ""
+        progress.buffer.lastFlushTime = now
     }
 
-    private func streamHealthAllowsContinuation(
-        state: inout ResponseStreamConsumptionState,
-        buffer: inout StreamBuffer
-    ) -> Bool {
-        guard state.fullText.count - buffer.lastHealthCheckLength >= AppConfig.streamHealthCheckIntervalChars else {
+    private func streamHealthAllowsContinuation(progress: StreamProgress) -> Bool {
+        guard progress.state.fullText.count - progress.buffer.lastHealthCheckLength >= AppConfig.streamHealthCheckIntervalChars else {
             return true
         }
 
-        buffer.lastHealthCheckLength = state.fullText.count
+        progress.buffer.lastHealthCheckLength = progress.state.fullText.count
         let health = ResponseQualityValidator.streamCheckpoint(
-            state.fullText,
+            progress.state.fullText,
             question: turn.text,
             expectedLanguage: turn.detectedLanguage
         )
         guard health != .degenerate else {
-            let textLength = state.fullText.count
+            let textLength = progress.state.fullText.count
             AppLogger.ai.warning("Stream health: degenerate output detected at \(textLength) chars. Aborting stream.")
-            state.streamDegenerate = true
+            progress.state.streamDegenerate = true
             return false
         }
         return true
@@ -216,6 +205,30 @@ struct ResponseStreamConsumer {
         var lastTokenTime = Date()
         var lastFlushTime = Date.distantPast
         var lastHealthCheckLength = 0
+    }
+
+    /// The stream's live state, held by reference so the consuming loop and the
+    /// timeout monitor observe the *same* values.
+    ///
+    /// Both used to take `inout` parameters over two local `var`s. `state` was
+    /// captured by the monitor's closure and so did propagate, but `buffer` was
+    /// passed by value into `monitorStreamTimeouts`, which then held that copy
+    /// for the life of the loop — `lastTokenTime` never advanced, so the idle
+    /// timeout fired on any answer that streamed for longer than the timeout.
+    /// The `inout` form was also unsound on its own terms: the monitor held an
+    /// exclusive access to `state` across every `await`, overlapping the loop's
+    /// own access on each token.
+    ///
+    /// `@MainActor` on the enclosing type confines both accessors to the main
+    /// actor, so a plain class needs no further synchronization.
+    private final class StreamProgress {
+        var state = ResponseStreamConsumptionState(
+            fullText: "",
+            finishedCleanly: false,
+            streamTimedOut: false,
+            streamDegenerate: false
+        )
+        var buffer = StreamBuffer()
     }
 
     private struct StreamTimeoutPolicy {

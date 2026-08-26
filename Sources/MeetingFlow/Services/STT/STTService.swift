@@ -340,6 +340,9 @@ public final class STTService: ObservableObject {
     public func startListening() {
         guard !isListening else { return }
         isListening = true
+        // The network latency probe only runs while a meeting does; idling in
+        // the menu bar should not be issuing periodic requests.
+        NetworkMonitorService.shared.setMeetingActive(true)
         // Single source of truth for "when did this meeting start". The control
         // bar used to hold this in view state, so a session started from the menu
         // bar had no elapsed time and reported a duration of zero.
@@ -445,6 +448,7 @@ public final class STTService: ObservableObject {
 
     public func stopListening() {
         guard isListening else { return }
+        NetworkMonitorService.shared.setMeetingActive(false)
         
         // Commit any accumulated transcript before stopping
         commitPendingTurn(source: .systemAudio, allowAttributionDeferral: false)

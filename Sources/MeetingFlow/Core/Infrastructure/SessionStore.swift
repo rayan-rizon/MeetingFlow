@@ -153,17 +153,29 @@ public final class SessionStore: ObservableObject {
     public func deleteSession(id: UUID) {
         summaries.removeAll(where: { $0.id == id })
         sessions.removeAll(where: { $0.id == id })
-        // Remove individual file
+        // Deleted on `persistenceQueue`, not inline. Writes go through that
+        // queue, so deleting on the main actor raced them: a `saveSession` still
+        // queued would recreate the file *after* the delete removed it, and the
+        // session came back on next launch. Sharing the queue makes the two
+        // strictly ordered, and takes the file I/O off the main thread as well.
         let fileURL = sessionsDir.appendingPathComponent("\(id.uuidString).json")
-        try? FileManager.default.removeItem(at: fileURL)
+        persistenceQueue.async {
+            try? FileManager.default.removeItem(at: fileURL)
+        }
         persistIndex()
     }
 
     public func clearAll() {
         summaries.removeAll()
         sessions.removeAll()
-        try? FileManager.default.removeItem(at: sessionsDir)
-        try? FileManager.default.createDirectory(at: sessionsDir, withIntermediateDirectories: true)
+        // Same ordering requirement as `deleteSession`, and more acute: this
+        // removes the whole directory, which an in-flight `persistSession`
+        // would otherwise recreate underneath it.
+        let targetDir = sessionsDir
+        persistenceQueue.async {
+            try? FileManager.default.removeItem(at: targetDir)
+            try? FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+        }
         persistIndex()
     }
 

@@ -116,13 +116,21 @@ public final class AudioCaptureService: ObservableObject {
         // Keep extraction, metering, chunk assembly, and event publication off-main.
         input.installTap(onBus: 0, bufferSize: 4096, format: hardwareFormat) { [weak self] buffer, _ in
             guard let self else { return }
-            // Take a copy of the buffer data immediately (buffer is reused by engine)
-            let samples = self.extractSamplesThreadSafe(buffer,
-                                                         hardwareFormat: hardwareFormat,
-                                                         targetFormat: targetFormat,
-                                                         converter: localConverter)
+            // The engine reuses `buffer` as soon as this closure returns, so the
+            // data has to be copied here — but *only* copied. Format conversion
+            // used to run here too, which meant `AVAudioPCMBuffer` allocation and
+            // an `AVAudioConverter` pass on the tap thread on every callback.
+            // That thread feeds the capture pipeline; work queued on it is
+            // latency charged directly to transcription, and the allocator locks
+            // it takes are shared with the rest of the process. Copy here,
+            // convert on `processingQueue`.
+            let rawFrames = self.copyFrames(from: buffer)
             processingQueue.async { [weak self] in
                 guard let self else { return }
+                let samples = self.convertFrames(rawFrames,
+                                                 hardwareFormat: hardwareFormat,
+                                                 targetFormat: targetFormat,
+                                                 converter: localConverter)
                 let result = processingState.process(samples: samples)
                 guard !result.isEmpty else { return }
 
@@ -170,24 +178,90 @@ public final class AudioCaptureService: ObservableObject {
         EventBus.shared.publish(.speechEnded(duration: 0))
     }
 
-    // MARK: - Sample Extraction (safe to call from audio thread — pure memory reads)
+    // MARK: - Sample Extraction
 
-    /// Extract float samples from buffer on the calling thread (audio thread).
-    /// Does NOT call any Objective-C APIs that could deadlock.
-    private func extractSamplesThreadSafe(
-        _ buffer: AVAudioPCMBuffer,
+    /// One channel-interleaved copy of a tap buffer, plus the frame count needed
+    /// to rebuild it off the audio thread.
+    private struct RawFrames {
+        var samples: [Float]
+        var frameCount: AVAudioFrameCount
+        var channelCount: Int
+    }
+
+    /// Copy the tap buffer's samples out. Called on the audio thread, so it does
+    /// nothing but read memory — no conversion, no Objective-C, no framework
+    /// calls that could take a lock the audio thread must not wait on.
+    private func copyFrames(from buffer: AVAudioPCMBuffer) -> RawFrames {
+        let frameCount = buffer.frameLength
+        let channelCount = Int(buffer.format.channelCount)
+        guard let floatData = buffer.floatChannelData, frameCount > 0, channelCount > 0 else {
+            return RawFrames(samples: [], frameCount: 0, channelCount: 0)
+        }
+
+        let frames = Int(frameCount)
+        var samples = [Float](repeating: 0, count: frames * channelCount)
+        // `floatChannelData` is always planar; interleave so one flat array can
+        // carry every channel across the queue hop.
+        samples.withUnsafeMutableBufferPointer { destination in
+            guard let base = destination.baseAddress else { return }
+            for channel in 0..<channelCount {
+                cblas_scopy(
+                    Int32(frames),
+                    floatData[channel], 1,
+                    base.advanced(by: channel), Int32(channelCount)
+                )
+            }
+        }
+        return RawFrames(samples: samples, frameCount: frameCount, channelCount: channelCount)
+    }
+
+    /// Convert copied frames to the pipeline's target format. Runs on
+    /// `processingQueue`, never on the audio thread.
+    private func convertFrames(
+        _ raw: RawFrames,
         hardwareFormat: AVAudioFormat,
         targetFormat: AVAudioFormat,
         converter: AVAudioConverter?
     ) -> [Float] {
+        guard raw.frameCount > 0, raw.channelCount > 0 else { return [] }
+
         if hardwareFormat.sampleRate == AppConfig.audioSampleRate && hardwareFormat.channelCount == 1 {
-            return extractRawSamples(from: buffer)
-        } else {
-            guard let resampled = resample(buffer: buffer, from: hardwareFormat, to: targetFormat, converter: converter) else {
-                return []
-            }
-            return extractRawSamples(from: resampled)
+            return raw.samples
         }
+
+        guard let sourceBuffer = makeBuffer(from: raw, format: hardwareFormat),
+              let resampled = resample(
+                  buffer: sourceBuffer,
+                  from: hardwareFormat,
+                  to: targetFormat,
+                  converter: converter
+              ) else {
+            return []
+        }
+        return extractRawSamples(from: resampled)
+    }
+
+    /// Rebuild an `AVAudioPCMBuffer` from copied frames so `AVAudioConverter`
+    /// has something to read. Allocation happens here, off the audio thread.
+    private func makeBuffer(from raw: RawFrames, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: raw.frameCount),
+              let destination = buffer.floatChannelData else {
+            return nil
+        }
+        buffer.frameLength = raw.frameCount
+
+        let frames = Int(raw.frameCount)
+        raw.samples.withUnsafeBufferPointer { source in
+            guard let base = source.baseAddress else { return }
+            for channel in 0..<raw.channelCount {
+                cblas_scopy(
+                    Int32(frames),
+                    base.advanced(by: channel), Int32(raw.channelCount),
+                    destination[channel], 1
+                )
+            }
+        }
+        return buffer
     }
 
     private func extractRawSamples(from buffer: AVAudioPCMBuffer) -> [Float] {

@@ -23,6 +23,19 @@ public final class VADProcessor: @unchecked Sendable {
         case speech
     }
 
+    /// Guards every mutable field below.
+    ///
+    /// The type is `@unchecked Sendable`, which is a promise the compiler cannot
+    /// verify — and one this state machine could not previously keep: `process`
+    /// reads and writes `currentState`, both frame counters and the noise floor
+    /// with no synchronization at all. It happens to be called from one queue
+    /// per source today, so the hazard is latent rather than active, but a
+    /// `@unchecked Sendable` type that is only safe by convention is exactly the
+    /// kind that breaks when the caller is later moved off the main actor.
+    /// `os_unfair_lock` would be cheaper still; `NSLock` is used because the
+    /// contended case here is a rare and short critical section either way.
+    private let stateLock = NSLock()
+
     private var currentState: VADState = .silence
     private var silentFrameCount: Int = 0
     private var speechFrameCount: Int = 0
@@ -89,9 +102,20 @@ public final class VADProcessor: @unchecked Sendable {
 
     public func process(_ chunk: AudioChunk) -> VADDecision {
         #if canImport(MeetingFlowCore)
+        // The shared Rust `VadProcessor` holds its state behind a `Mutex`, so
+        // this path needs no lock of its own.
         let decision = rustVad.process(samples: chunk.samples)
         return VADDecision(isSpeech: decision.isSpeech, event: Self.mapEvent(decision.event))
         #else
+        stateLock.lock()
+        defer { stateLock.unlock() }
+        return processLocked(chunk)
+        #endif
+    }
+
+    #if !canImport(MeetingFlowCore)
+    /// The energy/ZCR/flux state machine. Call only with `stateLock` held.
+    private func processLocked(_ chunk: AudioChunk) -> VADDecision {
         let energy = shortTermEnergy(chunk.samples)
         let zcr = zeroCrossingRate(chunk.samples)
         let flux = spectralFlux(chunk.samples)
@@ -149,8 +173,8 @@ public final class VADProcessor: @unchecked Sendable {
                 return VADDecision(isSpeech: true, event: nil)
             }
         }
-        #endif
     }
+    #endif
 
     #if canImport(MeetingFlowCore)
     /// Map the shared Rust VAD event to the app's `AppEvent`.
@@ -169,6 +193,8 @@ public final class VADProcessor: @unchecked Sendable {
         #if canImport(MeetingFlowCore)
         rustVad.reset()
         #else
+        stateLock.lock()
+        defer { stateLock.unlock() }
         currentState = .silence
         silentFrameCount = 0
         speechFrameCount = 0

@@ -28,6 +28,24 @@ import CryptoKit
 // The hash/state machine lives in the shared Rust core; this actor is a thin
 // platform façade (same layout as CircuitBreaker).
 
+/// Gemini's cached-content resources are bound to the model that created them:
+/// a name minted for `gemini-2.5-pro` is rejected outright when replayed against
+/// `gemini-2.5-flash`. The cache key must therefore carry the model as well as
+/// the prompt and the profile, or a model switch — which `AdaptiveModelSelector`
+/// performs on its own whenever network quality drops, and which the compat
+/// fallback performs on error — replays the wrong name and the request fails.
+///
+/// The model is folded into the profile dimension rather than added as a third
+/// key in the shared core, so the Rust/Windows ports keep one key shape. The
+/// combiner only has to be stable for the life of the process: the cache is
+/// in-memory and does not survive a launch.
+func systemPromptCacheKeyHash(profileHash: Int, model: GeminiModel) -> Int {
+    var hasher = Hasher()
+    hasher.combine(profileHash)
+    hasher.combine(model.rawValue)
+    return hasher.finalize()
+}
+
 #if canImport(MeetingFlowCore)
 
 public actor SystemPromptCache {
@@ -48,14 +66,21 @@ public actor SystemPromptCache {
     /// Callers should still send the full `system_instruction` on the first
     /// request (or after invalidation) and store the resulting cached-content
     /// name via `store(name:for:profileHash:)`.
-    public func getIfValid(for systemPrompt: String, profileHash: Int) -> String? {
-        core.getIfValid(systemPrompt: systemPrompt, profileHash: Int64(profileHash))
+    public func getIfValid(for systemPrompt: String, profileHash: Int, model: GeminiModel) -> String? {
+        core.getIfValid(
+            systemPrompt: systemPrompt,
+            profileHash: Int64(systemPromptCacheKeyHash(profileHash: profileHash, model: model))
+        )
     }
 
     /// Store a cached content name returned by the Gemini caching API.
     /// Blank names are ignored (core-side guard).
-    public func store(name: String, for systemPrompt: String, profileHash: Int) {
-        if core.store(name: name, systemPrompt: systemPrompt, profileHash: Int64(profileHash)) {
+    public func store(name: String, for systemPrompt: String, profileHash: Int, model: GeminiModel) {
+        if core.store(
+            name: name,
+            systemPrompt: systemPrompt,
+            profileHash: Int64(systemPromptCacheKeyHash(profileHash: profileHash, model: model))
+        ) {
             AppLogger.ai.info("SystemPromptCache: stored \(name, privacy: .public)")
         }
     }
@@ -95,19 +120,20 @@ public actor SystemPromptCache {
 
     /// Returns the cached content name if the system prompt hasn't changed,
     /// or nil if the cache is stale / not yet created.
-    public func getIfValid(for systemPrompt: String, profileHash: Int) -> String? {
+    public func getIfValid(for systemPrompt: String, profileHash: Int, model: GeminiModel) -> String? {
         let hash = Self.sha256(systemPrompt)
-        guard hash == contentHash, profileHash == self.profileHash else {
-            return nil // stale or not yet cached
+        let key = systemPromptCacheKeyHash(profileHash: profileHash, model: model)
+        guard hash == contentHash, key == self.profileHash else {
+            return nil // stale, a different model, or not yet cached
         }
         return cachedContentName
     }
 
     /// Store a cached content name returned by the Gemini caching API.
-    public func store(name: String, for systemPrompt: String, profileHash: Int) {
+    public func store(name: String, for systemPrompt: String, profileHash: Int, model: GeminiModel) {
         self.cachedContentName = name
         self.contentHash = Self.sha256(systemPrompt)
-        self.profileHash = profileHash
+        self.profileHash = systemPromptCacheKeyHash(profileHash: profileHash, model: model)
         AppLogger.ai.info("SystemPromptCache: stored \(name, privacy: .public)")
     }
 

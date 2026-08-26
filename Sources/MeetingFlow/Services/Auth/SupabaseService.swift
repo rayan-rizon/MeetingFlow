@@ -40,13 +40,17 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     // MARK: - Private
 
     private let session = URLSession.shared
+    // These observers run on the main actor — a sign-in, a sign-out and every
+    // token refresh. Stores go to a serial background queue so the `securityd`
+    // round trip does not hold the UI; deletes drain that queue synchronously,
+    // because a sign-out must have landed before the process can exit.
     private var accessToken: String? {
         didSet {
             guard !isApplyingPersistedTokens else { return }
             if let token = accessToken {
-                try? KeychainService.store(key: "supabase_access_token", value: token)
+                KeychainService.storeAsync(key: "supabase_access_token", value: token)
             } else {
-                KeychainService.delete(key: "supabase_access_token")
+                KeychainService.deleteSyncing(key: "supabase_access_token")
             }
         }
     }
@@ -54,9 +58,9 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         didSet {
             guard !isApplyingPersistedTokens else { return }
             if let token = refreshToken {
-                try? KeychainService.store(key: "supabase_refresh_token", value: token)
+                KeychainService.storeAsync(key: "supabase_refresh_token", value: token)
             } else {
-                KeychainService.delete(key: "supabase_refresh_token")
+                KeychainService.deleteSyncing(key: "supabase_refresh_token")
             }
         }
     }

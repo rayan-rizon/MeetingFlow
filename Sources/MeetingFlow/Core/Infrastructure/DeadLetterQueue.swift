@@ -162,13 +162,21 @@ public actor DeadLetterQueue {
         retryTask = Task {
             pruneExpired()
 
-            var remaining: [Entry] = []
+            // Snapshot what is being retried. `queue` is re-read on every
+            // resumption below, because this loop suspends on each network call
+            // and `enqueue` is free to run in those gaps — actor isolation
+            // serializes the accesses, it does not stop them interleaving.
+            let attempted = queue
 
-            for var entry in queue {
+            for var entry in attempted {
                 guard !Task.isCancelled else { break }
-                guard !entry.isExpired else { continue }
+                guard !entry.isExpired else {
+                    remove(entry.id)
+                    continue
+                }
                 guard entry.retryCount < AppConfig.deadLetterMaxRetries else {
                     AppLogger.network.warning("DeadLetterQueue: entry \(entry.id, privacy: .public) exceeded max retries")
+                    remove(entry.id)
                     continue
                 }
 
@@ -181,16 +189,62 @@ public actor DeadLetterQueue {
                         temperature: entry.temperature
                     )
                     AppLogger.network.info("DeadLetterQueue: retry succeeded for \(entry.id, privacy: .public)")
+                    remove(entry.id)
                 } catch {
-                    // Still failing — keep in queue if not expired
-                    if !entry.isExpired && entry.retryCount < AppConfig.deadLetterMaxRetries {
-                        remaining.append(entry)
+                    // Still failing — keep it queued unless it is now spent.
+                    if entry.isExpired || entry.retryCount >= AppConfig.deadLetterMaxRetries {
+                        remove(entry.id)
+                    } else {
+                        replace(entry)
                     }
                 }
             }
 
-            queue = remaining
             AppLogger.network.info("DeadLetterQueue: \(self.queue.count, privacy: .public) entries remaining after retry")
+        }
+    }
+
+    // MARK: - Queue mutation by identity
+
+    /// Drop one entry by id.
+    ///
+    /// Identity-based, never a wholesale `queue = remaining` assignment: that
+    /// wrote back a list snapshotted before the first `await`, so anything
+    /// `enqueue` added while a retry was in flight — exactly the reconnect burst
+    /// this queue exists for — was silently erased.
+    private func remove(_ id: UUID) {
+        queue.removeAll { $0.id == id }
+    }
+
+    /// Write back an entry's updated `retryCount` in place, leaving entries that
+    /// arrived during the retry untouched.
+    private func replace(_ entry: Entry) {
+        if let index = queue.firstIndex(where: { $0.id == entry.id }) {
+            queue[index] = entry
+        } else {
+            queue.append(entry)
+        }
+    }
+
+    // MARK: - Queue mutation by identity
+
+    /// Drop one entry by id.
+    ///
+    /// Identity-based, never a wholesale `queue = remaining` assignment: that
+    /// wrote back a list snapshotted before the first `await`, so anything
+    /// `enqueue` added while a retry was in flight — exactly the reconnect burst
+    /// this queue exists for — was silently erased.
+    private func remove(_ id: UUID) {
+        queue.removeAll { $0.id == id }
+    }
+
+    /// Write back an entry's updated `retryCount` in place, leaving entries that
+    /// arrived during the retry untouched.
+    private func replace(_ entry: Entry) {
+        if let index = queue.firstIndex(where: { $0.id == entry.id }) {
+            queue[index] = entry
+        } else {
+            queue.append(entry)
         }
     }
 

@@ -373,14 +373,30 @@ public final class LocalWebServer: ObservableObject {
 
     // MARK: - Push Events to Clients
 
+    /// Drop connections the transport has already given up on.
+    ///
+    /// This used to test `state == .failed(NWError.posix(.ENOTCONN))`, which
+    /// matches exactly one of the many errors `NWConnection` can fail with — a
+    /// connection that failed any other way was never pruned, so it stayed in
+    /// `wsConnections` being written to for the life of the process. Match the
+    /// case, not one specific error inside it.
+    private func pruneDeadConnections() {
+        let dead = wsConnections.filter { connection in
+            switch connection.state {
+            case .cancelled, .failed: return true
+            default: return false
+            }
+        }
+        dead.forEach { removeConnection($0) }
+    }
+
     private func pushJSON(_ dict: [String: String]) {
         guard !wsConnections.isEmpty else { return }
         guard let data = try? JSONSerialization.data(withJSONObject: dict),
               let frameText = encryptedFrameText(for: data) else { return }
 
         let frame = encodeWebSocketFrame(text: frameText)
-        let deadConnections = wsConnections.filter { $0.state == .cancelled || $0.state == .failed(NWError.posix(.ENOTCONN)) }
-        deadConnections.forEach { removeConnection($0) }
+        pruneDeadConnections()
 
         wsConnections.forEach { conn in
             conn.send(content: frame, completion: .contentProcessed { [weak self] error in
@@ -469,8 +485,7 @@ public final class LocalWebServer: ObservableObject {
         guard !wsConnections.isEmpty else { return }
         // RFC 6455 ping frame: FIN=1 opcode=0x9 length=0
         let pingFrame = Data([0x89, 0x00])
-        let deadConnections = wsConnections.filter { $0.state == .cancelled }
-        deadConnections.forEach { removeConnection($0) }
+        pruneDeadConnections()
 
         wsConnections.forEach { conn in
             conn.send(content: pingFrame, completion: .contentProcessed { [weak self] error in

@@ -110,6 +110,23 @@ public final class ResponseManager: ObservableObject {
     private lazy var apiClient = GeminiAPIClient.shared
     private var cancellables   = Set<AnyCancellable>()
     private var generationTask: Task<Void, Never>?
+
+    /// Identifies the generation the UI currently belongs to.
+    ///
+    /// Cancellation in Swift is cooperative, so a superseded generation keeps
+    /// running until its next suspension point and then reports a
+    /// `CancellationError` — or a real failure — of its own. Every terminal path
+    /// used to act on that unconditionally, so the *previous* turn's cleanup
+    /// cleared `isGenerating`, `streamingText` and `streamingQuestionText` (or
+    /// posted its error, or delivered its stale answer) over the turn the user
+    /// is actually waiting on. Terminal paths now go through
+    /// `isActiveGeneration(_:)` and stale ones are dropped silently.
+    private var activeGenerationId: UUID?
+
+    /// Quality retries already spent on `activeGenerationId`. See
+    /// `qualityRetry(prompt:…)` for why this is a single shared budget.
+    private var qualityRetriesUsed = 0
+
     private var alternativesTask: Task<Void, Never>?
     private var usageRefreshTask: Task<Void, Never>?
     private var speculativeTask: Task<Void, Never>?
@@ -371,6 +388,8 @@ public final class ResponseManager: ObservableObject {
         }
 
         let responseId = UUID()
+        activeGenerationId = responseId
+        qualityRetriesUsed = 0
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
         isGenerating = true
@@ -477,6 +496,8 @@ public final class ResponseManager: ObservableObject {
         resetAlternatives()
 
         let responseId = UUID()
+        activeGenerationId = responseId
+        qualityRetriesUsed = 0
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
 
         generationTask = Task {
@@ -742,6 +763,11 @@ public final class ResponseManager: ObservableObject {
         start: Date,
         context: StaticString
     ) async {
+        guard isActiveGeneration(responseId) else {
+            AppLogger.ai.debug("Dropping terminal state from superseded generation.")
+            return
+        }
+
         if error is CancellationError {
             await MainActor.run {
                 self.isGenerating = false
@@ -1451,9 +1477,24 @@ public final class ResponseManager: ObservableObject {
         return recovered.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : recovered
     }
 
+    /// The most quality retries one turn may spend, across every validation rule.
+    ///
+    /// Eight call sites reach `qualityRetry` — low score, generic answer, too
+    /// short, missing interview depth, client-call shape, text integrity,
+    /// profile-fact conflict, cut-off recovery — and each used to decide
+    /// independently. They compose: a single question could chain five or more
+    /// blocking, non-streaming round trips before anything reached the screen,
+    /// which is both the latency the user sees and their metered credits. One
+    /// retry is the useful one; past that the model is failing the question, not
+    /// the sampling, and the template fallback is the better answer.
+    private static let maxQualityRetriesPerTurn = 1
+
     /// Lightweight quality retry on the fallback (cheaper) model.
     /// Called when the primary response fails quality validation, before falling back to template.
     /// Returns the retried response text, or nil if the retry also fails.
+    ///
+    /// Every retry path funnels through here, so the per-turn budget is enforced
+    /// in one place. `qualityRetriesUsed` resets when a generation starts.
     private func qualityRetry(
         prompt: String,
         systemInstruction: String,
@@ -1468,7 +1509,17 @@ public final class ResponseManager: ObservableObject {
         forceTextCleanup: Bool = false,
         forceContinuation: Bool = false
     ) async -> String? {
-        await ResponseQualityRetryCoordinator(
+        guard isActiveGeneration(responseId) else {
+            AppLogger.ai.debug("Skipping quality retry for a superseded generation.")
+            return nil
+        }
+        guard qualityRetriesUsed < Self.maxQualityRetriesPerTurn else {
+            AppLogger.ai.info("Quality retry budget spent for this turn (\(Self.maxQualityRetriesPerTurn)); keeping the current answer.")
+            return nil
+        }
+        qualityRetriesUsed += 1
+
+        return await ResponseQualityRetryCoordinator(
             apiClient: apiClient,
             onRequestStarted: { [weak self] in self?.primaryRequestsThisSession += 1 }
         ).retry(
@@ -1500,6 +1551,17 @@ public final class ResponseManager: ObservableObject {
     }
 
     // MARK: - Transparent Generation Failure
+
+    /// True while `responseId` is the generation the UI is showing.
+    ///
+    /// Deliberately *not* cleared when a generation settles: one generation can
+    /// deliver more than once (a speculative answer, then the validated one), so
+    /// clearing on first delivery would drop the refinement. Every entry point
+    /// that starts a generation claims the id, which is what makes the previous
+    /// one stale.
+    private func isActiveGeneration(_ responseId: UUID) -> Bool {
+        activeGenerationId == responseId
+    }
 
     private func presentGenerationFailure(for turn: ConversationTurn, message: String) {
         generationTask = nil
@@ -1546,6 +1608,10 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func deliver(response: AIResponse, streaming: Bool) async {
+        guard isActiveGeneration(response.id) else {
+            AppLogger.ai.debug("Dropping response from superseded generation.")
+            return
+        }
         let response = normalizedResponseForDelivery(response)
 
         // Keep the final preview normalized for the handoff from the live stream.
@@ -1620,6 +1686,8 @@ public final class ResponseManager: ObservableObject {
         SubscriptionService.shared.recordSessionUsage(credits: AppConfig.creditCostIntentBubble)
 
         let responseId = UUID()
+        activeGenerationId = responseId
+        qualityRetriesUsed = 0
         let profile = ProfileManager.shared.activeProfile
         let policy = Self.responsePolicy(for: lastTurn, profile: profile)
         let systemInstruction = context.buildSystemInstruction()

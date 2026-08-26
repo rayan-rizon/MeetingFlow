@@ -49,11 +49,14 @@ public final class ScreenCaptureService: ObservableObject {
 
     // MARK: - Configuration
 
+    // `nonisolated` because the encoding path that reads them runs off the main
+    // actor; they are immutable constants, so there is nothing to isolate.
+
     /// Maximum uploaded image dimension for cost-effective Luna vision calls.
-    private static let maxImageDimension: Int = 1280
+    private nonisolated static let maxImageDimension: Int = 1280
 
     /// JPEG compression quality (0.0–1.0). 0.6 balances quality and size.
-    private static let jpegQuality: CGFloat = 0.6
+    private nonisolated static let jpegQuality: CGFloat = 0.6
 
     // MARK: - Capture
 
@@ -61,6 +64,16 @@ public final class ScreenCaptureService: ObservableObject {
     /// display-level fallback: losing the target fails closed instead of
     /// uploading unrelated windows, notifications, or desktop content.
     public func captureScreen() async -> String? {
+        // Re-entrancy gate. This function suspends at `captureImage`, and the
+        // cooldown, hourly-cap and credit checks below are all read *before*
+        // `recordCapture()` runs after it — so a second invocation arriving in
+        // that window passed every gate on the first one's pre-capture counters
+        // and charged the user twice for one intent.
+        guard !isCapturing else {
+            AppLogger.ai.info("Screen capture already in progress — ignoring re-entrant request.")
+            return nil
+        }
+
         // Multimodal gate. Reads the plan's vision tier rather than testing for
         // the free plan by name: the server gates on the tier, and two places
         // deciding this differently is how `gemini_vision` ended up reachable
@@ -110,7 +123,7 @@ public final class ScreenCaptureService: ObservableObject {
             return nil
         }
 
-        let base64 = imageToBase64(screenImage)
+        let base64 = await imageToBase64(screenImage)
         SubscriptionService.shared.recordCapture()
         SubscriptionService.shared.recordAction("capture")
         AppLogger.ai.info("Selected window captured: \(screenImage.width)×\(screenImage.height)")
@@ -120,6 +133,11 @@ public final class ScreenCaptureService: ObservableObject {
 
     /// Captures a specific region of the screen.
     public func captureRegion(_ rect: CGRect) async -> String? {
+        guard !isCapturing else {
+            AppLogger.ai.info("Screen capture already in progress — ignoring re-entrant request.")
+            return nil
+        }
+
         guard SubscriptionService.shared.canUseVision else {
             errorMessage = SubscriptionService.shared.visionUnavailableReason
             return nil
@@ -143,7 +161,7 @@ public final class ScreenCaptureService: ObservableObject {
             return nil
         }
 
-        let base64 = imageToBase64(screenImage)
+        let base64 = await imageToBase64(screenImage)
         return base64
     }
 
@@ -151,14 +169,29 @@ public final class ScreenCaptureService: ObservableObject {
 
     /// Resizes a CGImage to fit within maxDimension while preserving aspect ratio,
     /// then encodes as JPEG base64.
-    public func imageToBase64(_ image: CGImage, maxDimension: Int? = nil) -> String? {
+    ///
+    /// Runs off the main actor. Encoding a full-resolution screenshot means a
+    /// high-quality `CGContext` redraw of up to a few megapixels, a JPEG pass,
+    /// then a base64 pass over the result — tens to hundreds of milliseconds,
+    /// which on the main actor is a visible freeze in the overlay at exactly the
+    /// moment the user is waiting on an answer. None of it touches actor state,
+    /// so it belongs on a background executor.
+    public func imageToBase64(_ image: CGImage, maxDimension: Int? = nil) async -> String? {
         let maxDim = maxDimension ?? Self.maxImageDimension
-        let resized = resizeImage(image, maxDimension: maxDim)
+        return await Task.detached(priority: .userInitiated) {
+            Self.encodeJPEGBase64(image, maxDimension: maxDim)
+        }.value
+    }
+
+    /// The pure image work: resize, JPEG-encode, base64. No actor state, so it
+    /// is `nonisolated` and safe to call from any executor.
+    nonisolated static func encodeJPEGBase64(_ image: CGImage, maxDimension: Int) -> String? {
+        let resized = resizeImage(image, maxDimension: maxDimension)
 
         let bitmapRep = NSBitmapImageRep(cgImage: resized)
         guard let jpegData = bitmapRep.representation(
             using: .jpeg,
-            properties: [.compressionFactor: Self.jpegQuality]
+            properties: [.compressionFactor: jpegQuality]
         ) else {
             AppLogger.ai.error("Failed to convert CGImage to JPEG")
             return nil
@@ -168,7 +201,7 @@ public final class ScreenCaptureService: ObservableObject {
     }
 
     /// Resizes image to fit within maxDimension, preserving aspect ratio.
-    private func resizeImage(_ image: CGImage, maxDimension: Int) -> CGImage {
+    private nonisolated static func resizeImage(_ image: CGImage, maxDimension: Int) -> CGImage {
         let width = image.width
         let height = image.height
 

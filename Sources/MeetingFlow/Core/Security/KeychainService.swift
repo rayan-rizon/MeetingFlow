@@ -8,6 +8,49 @@ import Security
 /// plists, environment variables, or bundled resource files.
 public enum KeychainService {
 
+    // MARK: - Off-main persistence
+
+    /// Serial queue for writes issued from the main actor.
+    ///
+    /// `SecItemAdd` / `SecItemDelete` are synchronous Mach IPC to `securityd`.
+    /// Called straight from a `didSet` on `@MainActor`, as the auth tokens were,
+    /// each one blocks the UI for however long `securityd` takes to answer —
+    /// usually sub-millisecond, but unbounded when it is busy or the keychain is
+    /// locked. Serial, so a store and the delete that supersedes it cannot land
+    /// out of order and resurrect a signed-out token.
+    private static let writeQueue = DispatchQueue(
+        label: "com.meetingflow.keychain.write",
+        qos: .utility
+    )
+
+    /// Store a secret without blocking the caller.
+    ///
+    /// Fire-and-forget by design: the caller is a property observer with nowhere
+    /// to surface a failure, and the failure is already logged by `storeData`.
+    public static func storeAsync(key: String, value: String) {
+        writeQueue.async {
+            try? store(key: key, value: value)
+        }
+    }
+
+    /// Delete a secret, draining any queued stores for it first.
+    ///
+    /// Deliberately synchronous where `storeAsync` is not. Deleting is the
+    /// sign-out path, and it has to be *durable*: queued asynchronously, a
+    /// delete is lost if the process exits before the queue drains, and the app
+    /// restores the supposedly signed-out session on next launch. Going through
+    /// `writeQueue.sync` also orders it after any store still in flight, so a
+    /// late-landing refresh cannot resurrect the token it just removed.
+    ///
+    /// The cost is a main-thread block, but only on sign-out — once, at a moment
+    /// the UI is already changing — not on every token refresh.
+    public static func deleteSyncing(key: String) {
+        writeQueue.sync {
+            delete(key: key)
+        }
+    }
+
+
     // MARK: - Keys
 
     public enum Keys {

@@ -432,6 +432,17 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertNil(SystemAudioCaptureRetryPolicy.delaySeconds(forAttempt: 4))
     }
 
+    /// Downsampling now low-passes before it decimates, so the assertions here
+    /// are on the interior of the buffer rather than its first and last samples.
+    ///
+    /// The anti-alias FIR is symmetric with unit DC gain, which means it passes
+    /// a linear ramp through untouched — 3:1 decimation of `0…479` still lands
+    /// exactly on 120, 240, 360. What it cannot reproduce is the ramp's *edges*:
+    /// those sit inside the kernel's half-width, where the convolution is still
+    /// reading zero padding, and every FIR settles there. The old assertions on
+    /// `converted[0]`, `[1]` and `[159]` were pinning unfiltered interpolation,
+    /// which is exactly the behaviour that aliased everything above 8 kHz back
+    /// into the speech band.
     func testSystemAudioSampleConverterDownsamples48kTo16k() {
         let samples = (0..<480).map(Float.init)
         let converted = SystemAudioSampleConverter.normalizeTo16kMono(
@@ -440,9 +451,9 @@ final class STTHardeningTests: XCTestCase {
         )
 
         XCTAssertEqual(converted.count, 160)
-        XCTAssertEqual(converted[0], 0, accuracy: 0.001)
-        XCTAssertEqual(converted[1], 3, accuracy: 0.001)
-        XCTAssertEqual(converted[159], 477, accuracy: 0.001)
+        XCTAssertEqual(converted[40], 120, accuracy: 0.01)
+        XCTAssertEqual(converted[80], 240, accuracy: 0.01)
+        XCTAssertEqual(converted[120], 360, accuracy: 0.01)
     }
 
     func testSystemAudioSampleConverterKeeps16kInput() {

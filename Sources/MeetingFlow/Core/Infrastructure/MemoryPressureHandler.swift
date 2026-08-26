@@ -44,8 +44,13 @@ public final class MemoryPressureHandler: @unchecked Sendable {
 
     /// Start monitoring memory pressure events from the kernel.
     public func start() {
+        // `.normal` is subscribed as well as `.warning`/`.critical`: without it
+        // the kernel's "pressure has passed" edge is never delivered,
+        // `_currentLevel` stays pinned at whatever it last escalated to for the
+        // rest of the process, and anything reading `currentLevel` to decide
+        // whether it may allocate stays in degraded mode indefinitely.
         let source = DispatchSource.makeMemoryPressureSource(
-            eventMask: [.warning, .critical],
+            eventMask: [.normal, .warning, .critical],
             queue: .global(qos: .utility)
         )
 
@@ -57,6 +62,8 @@ public final class MemoryPressureHandler: @unchecked Sendable {
                 self.handleCritical()
             } else if event.contains(.warning) {
                 self.handleWarning()
+            } else if event.contains(.normal) {
+                self.handleNormal()
             }
         }
 
@@ -69,6 +76,7 @@ public final class MemoryPressureHandler: @unchecked Sendable {
     public func stop() {
         source?.cancel()
         source = nil
+        cleanupQueue.sync { _currentLevel = .normal }
         AppLogger.app.info("MemoryPressureHandler stopped")
     }
 
@@ -99,6 +107,20 @@ public final class MemoryPressureHandler: @unchecked Sendable {
             await WhisperEngine.shared.unload()
             self.endHandlingPressure()
         }
+    }
+
+    /// Pressure has subsided. Publishes the transition so subscribers can lift
+    /// whatever restraint they applied, and returns `currentLevel` to `.normal`.
+    private func handleNormal() {
+        let wasElevated = cleanupQueue.sync { () -> Bool in
+            guard _currentLevel != .normal else { return false }
+            _currentLevel = .normal
+            return true
+        }
+        guard wasElevated else { return }
+
+        AppLogger.app.info("Memory pressure: back to NORMAL")
+        EventBus.shared.publish(.memoryPressureChanged(level: .normal))
     }
 
     private func beginHandlingPressure(level: MemoryPressureLevel) -> Bool {

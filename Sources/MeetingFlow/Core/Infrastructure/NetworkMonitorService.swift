@@ -85,7 +85,9 @@ public final class NetworkMonitorService: @unchecked Sendable {
     
     public func start() {
         monitor.start(queue: queue)
-        startLatencyProbing()
+        // Path monitoring is push-based and free to leave running; the latency
+        // probe is not, and only starts once a meeting does. See
+        // `setMeetingActive(_:)`.
         AppLogger.network.info("NetworkMonitorService started")
     }
     
@@ -95,9 +97,31 @@ public final class NetworkMonitorService: @unchecked Sendable {
         AppLogger.network.info("NetworkMonitorService stopped")
     }
 
+    /// Run latency probing only while a meeting is in progress.
+    ///
+    /// The probe exists to feed `AdaptiveModelSelector`, which only has a
+    /// decision to make while answers are being generated. Left running
+    /// unconditionally it issued an HTTPS request every 90 seconds for as long
+    /// as the app was open — waking the radio, the network stack and this
+    /// process on a timer, indefinitely, to measure a number nothing was reading.
+    /// Idle in the menu bar is the app's normal state, and it should cost
+    /// nothing.
+    public func setMeetingActive(_ active: Bool) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            if active {
+                self.startLatencyProbing()
+            } else {
+                self.stopLatencyProbing()
+                self.lastLatencyMs = 0
+            }
+        }
+    }
+
     // MARK: - Latency Probing
 
     private func startLatencyProbing() {
+        guard latencyTimer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 5, repeating: probeInterval)
         timer.setEventHandler { [weak self] in

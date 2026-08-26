@@ -29,30 +29,130 @@ public final class MicrophoneMuteMonitor: ObservableObject {
     @Published public private(set) var isMuted: Bool = false
 
     private var observedDeviceID: AudioDeviceID?
-    private var pollTimer: Timer?
+    private var isObserving = false
+
+    /// Queue the CoreAudio listener blocks are delivered on. Keeping it off the
+    /// main queue means a busy UI cannot delay HAL's callback dispatch.
+    private let listenerQueue = DispatchQueue(label: "com.meetingflow.mutemonitor")
+
+    /// Retained so each listener can be removed with the same block pointer it
+    /// was registered with — CoreAudio matches on identity, and dropping these
+    /// would leak the registrations past `stop()`.
+    private var deviceMuteListener: AudioObjectPropertyListenerBlock?
+    private var defaultDeviceListener: AudioObjectPropertyListenerBlock?
+
+    private static var defaultInputAddress = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultInputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+
+    /// Elements to watch for mute. Devices differ over whether they publish it
+    /// on the master element or per channel, which is why `readMuteProperty`
+    /// tries all three; the listeners have to cover the same set.
+    private static let muteElements: [AudioObjectPropertyElement] = [
+        AudioObjectPropertyElement(kAudioObjectPropertyElementMain), 1, 2
+    ]
 
     private init() {}
 
     // MARK: - Lifecycle
 
+    /// Observe the system input's mute state.
+    ///
+    /// Event-driven rather than polled. The previous implementation woke the
+    /// main run loop once a second for the entire time the app was running,
+    /// including while it sat idle in the menu bar with no meeting — enough to
+    /// keep macOS from ever granting the process App Nap or letting the CPU
+    /// settle into its deeper idle states. `AudioObjectAddPropertyListenerBlock`
+    /// is the block-based listener API, so the "requires a C callback" caveat
+    /// the old comment gave for not using it does not apply.
     public func start() {
-        guard pollTimer == nil else { return }
-        refresh()
-        // CoreAudio property listeners require a C callback and careful
-        // teardown; at this cadence a poll is cheaper to reason about and the
-        // latency is imperceptible for a UI hint.
-        let timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+        guard !isObserving else { return }
+        isObserving = true
+
+        let onDefaultDeviceChange: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            Task { @MainActor in self?.rebindToDefaultInputDevice() }
         }
-        timer.tolerance = 0.3
-        pollTimer = timer
+        defaultDeviceListener = onDefaultDeviceChange
+        AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &Self.defaultInputAddress,
+            listenerQueue,
+            onDefaultDeviceChange
+        )
+
+        rebindToDefaultInputDevice()
     }
 
     public func stop() {
-        pollTimer?.invalidate()
-        pollTimer = nil
+        guard isObserving else { return }
+        isObserving = false
+
+        if let listener = defaultDeviceListener {
+            AudioObjectRemovePropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject),
+                &Self.defaultInputAddress,
+                listenerQueue,
+                listener
+            )
+            defaultDeviceListener = nil
+        }
+
+        removeDeviceMuteListener()
         observedDeviceID = nil
         isMuted = false
+    }
+
+    // MARK: - Listener binding
+
+    /// Point the mute listener at whatever the current default input is.
+    ///
+    /// The mute property lives on the *device*, so switching inputs — plugging
+    /// in a headset, AirPods connecting — means unregistering from the old
+    /// device and registering on the new one.
+    private func rebindToDefaultInputDevice() {
+        removeDeviceMuteListener()
+
+        guard let deviceID = defaultInputDeviceID() else {
+            observedDeviceID = nil
+            if isMuted { isMuted = false }
+            return
+        }
+        observedDeviceID = deviceID
+
+        let onMuteChange: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
+            Task { @MainActor in self?.refresh() }
+        }
+        deviceMuteListener = onMuteChange
+
+        for element in Self.muteElements {
+            var address = Self.muteAddress(element: element)
+            guard AudioObjectHasProperty(deviceID, &address) else { continue }
+            AudioObjectAddPropertyListenerBlock(deviceID, &address, listenerQueue, onMuteChange)
+        }
+
+        // Read once on bind: listeners only report transitions, so the state at
+        // the moment of binding has to be sampled directly.
+        refresh()
+    }
+
+    private func removeDeviceMuteListener() {
+        guard let deviceID = observedDeviceID, let listener = deviceMuteListener else { return }
+        for element in Self.muteElements {
+            var address = Self.muteAddress(element: element)
+            guard AudioObjectHasProperty(deviceID, &address) else { continue }
+            AudioObjectRemovePropertyListenerBlock(deviceID, &address, listenerQueue, listener)
+        }
+        deviceMuteListener = nil
+    }
+
+    private static func muteAddress(element: AudioObjectPropertyElement) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeInput,
+            mElement: element
+        )
     }
 
     // MARK: - Reading CoreAudio

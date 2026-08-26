@@ -150,7 +150,7 @@ public actor GeminiAPIClient {
         )
 
         return AsyncThrowingStream { continuation in
-            Task {
+            let pump = Task {
                 do {
                     for try await event in eventStream {
                         if case .token(let token) = event {
@@ -162,6 +162,11 @@ public actor GeminiAPIClient {
                     continuation.finish(throwing: error)
                 }
             }
+            // Without this, a consumer that stops iterating — the usual case when
+            // a new question supersedes the current answer — leaves this task
+            // reading the response to completion. The proxy keeps generating and
+            // the user is billed for tokens nobody will ever see.
+            continuation.onTermination = { @Sendable _ in pump.cancel() }
         }
     }
 
@@ -181,7 +186,7 @@ public actor GeminiAPIClient {
         let effectiveModel: GeminiModel = model
         let shouldAdapt = useAdaptiveModel ?? UserDefaults.standard.bool(forKey: "adaptiveModelSelection")
         return AsyncThrowingStream { continuation in
-            Task {
+            let pump = Task {
                 // Resolve adaptive model inside the async context
                 var resolvedModel: GeminiModel
                 if shouldAdapt {
@@ -238,7 +243,7 @@ public actor GeminiAPIClient {
                     try validateHTTPResponse(httpResponse)
                     // P5: Auto-detect rate limit from API headers
                     self.extractRateLimitHeaders(httpResponse)
-                    await self.storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction)
+                    await self.storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction, model: resolvedModel)
 
                     let sawDoneMarker = try await self.processSSEStream(
                         bytes: bytes, continuation: continuation,
@@ -383,6 +388,10 @@ public actor GeminiAPIClient {
                     continuation.finish(throwing: AppError.requestFailed(statusCode: 0, body: error.localizedDescription))
                 }
             }
+            // Cancel the in-flight URLSession read when the consumer stops
+            // iterating. A superseded answer otherwise keeps streaming to
+            // completion in the background, billed in full and discarded.
+            continuation.onTermination = { @Sendable _ in pump.cancel() }
         }
     }
 
@@ -431,7 +440,7 @@ public actor GeminiAPIClient {
             }
             updateProxyBackpressure(httpResponse)
             try validateHTTPResponse(httpResponse)
-            await storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction)
+            await storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction, model: model)
 
             let parsed = try parseNonStreamingResponse(data)
             latestTokenUsage = parsed.usage
@@ -467,7 +476,7 @@ public actor GeminiAPIClient {
                 }
                 updateProxyBackpressure(fallbackHTTP)
                 try validateHTTPResponse(fallbackHTTP)
-                await storeCachedContentIfPresent(fallbackHTTP, systemInstruction: systemInstruction)
+                await storeCachedContentIfPresent(fallbackHTTP, systemInstruction: systemInstruction, model: fallback)
 
                 let parsed = try parseNonStreamingResponse(fallbackData)
                 latestTokenUsage = parsed.usage
@@ -643,7 +652,14 @@ public actor GeminiAPIClient {
         // send a cached_content reference instead of the full text (75% token savings).
         if let sys = systemInstruction, model != .deepSeekV4Flash {
             let profileHash = await ProfileManager.shared.activeProfile.hashValue
-            if let cachedName = await SystemPromptCache.shared.getIfValid(for: sys, profileHash: profileHash) {
+            // Keyed on `requestModel`, not `model`: that is the model the proxy
+            // is actually asked for, and a cached-content name is only valid
+            // against the model that minted it.
+            if let cachedName = await SystemPromptCache.shared.getIfValid(
+                for: sys,
+                profileHash: profileHash,
+                model: requestModel
+            ) {
                 body["cached_content"] = cachedName
                 request.setValue(cachedName, forHTTPHeaderField: "x-cached-content")
             } else {
@@ -664,7 +680,8 @@ public actor GeminiAPIClient {
 
     private func storeCachedContentIfPresent(
         _ response: HTTPURLResponse,
-        systemInstruction: String?
+        systemInstruction: String?,
+        model: GeminiModel
     ) async {
         guard let systemInstruction,
               let cachedName = Self.cachedContentName(from: response),
@@ -676,7 +693,8 @@ public actor GeminiAPIClient {
         await SystemPromptCache.shared.store(
             name: cachedName,
             for: systemInstruction,
-            profileHash: profileHash
+            profileHash: profileHash,
+            model: Self.requestCompatibleModel(for: model)
         )
     }
 
