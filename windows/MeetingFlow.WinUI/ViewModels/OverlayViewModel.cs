@@ -29,6 +29,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         bool IsAlreadyProlonged,
         double ElapsedSilenceSeconds);
 
+    // Keep the navigation window bounded just like macOS. The transcript and
+    // saved meeting report remain the canonical long-lived records; this list
+    // is only the in-memory response picker rendered by the overlay.
+    private const int ResponseHistoryLimit = 200;
     private readonly List<ResponseHistoryItem> _responseHistory = [];
     private int _currentResponseIndex = -1;
     private string _streamingBuffer = string.Empty;
@@ -1141,6 +1145,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
         _responseHistory.Clear();
         _responseHistory.AddRange(snapshot.responses);
+        TrimResponseHistory();
         _currentResponseIndex = _responseHistory.Count - 1;
         StreamingQuestion = snapshot.question;
         _streamingBuffer = _currentResponseIndex >= 0 ? string.Empty : _streamingBuffer;
@@ -1387,15 +1392,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void HandleResponseComplete(ResponseCompleteEvent evt)
     {
         _activeResponseId = evt.ResponseId;
-        int mainIndex = _responseHistory.Count;
-
-        _responseHistory.Add(new ResponseHistoryItem
+        var primaryResponse = new ResponseHistoryItem
         {
             Text = evt.FullText,
             Category = evt.QuestionCategory,
             LatencyMs = evt.LatencyMs,
             EstimatedTokens = evt.EstimatedOutputTokens
-        });
+        };
+        _responseHistory.Add(primaryResponse);
 
         foreach (var alternative in evt.AlternativeTexts)
         {
@@ -1408,7 +1412,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             });
         }
 
-        _currentResponseIndex = mainIndex;
+        TrimResponseHistory();
+        _currentResponseIndex = _responseHistory.IndexOf(primaryResponse);
+        if (_currentResponseIndex < 0)
+            _currentResponseIndex = _responseHistory.Count - 1;
         _streamingBuffer = string.Empty;
         IsGenerating = false;
         CanRetryLastResponse = false;
@@ -1436,6 +1443,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 ReasoningHints.Add(hint);
         }
         OnPropertyChanged(nameof(HasReasoningHints));
+    }
+
+    private void TrimResponseHistory()
+    {
+        var excess = _responseHistory.Count - ResponseHistoryLimit;
+        if (excess > 0)
+            _responseHistory.RemoveRange(0, excess);
     }
 
     private void HandleFollowUpSuggestionsUpdated(FollowUpSuggestionsEvent evt)

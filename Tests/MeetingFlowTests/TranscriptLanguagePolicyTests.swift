@@ -8,6 +8,13 @@ import XCTest
 /// prompt.
 final class TranscriptLanguagePolicyTests: XCTestCase {
 
+    func testFluxHintFallsBackToAutoDetectForUnsupportedLanguage() {
+        XCTAssertEqual(
+            TranscriptLanguagePolicy.fluxLanguageHint("filipino"),
+            WhisperModelResolver.automaticLanguageCode
+        )
+    }
+
     private func decide(
         configured: String,
         result: String,

@@ -109,6 +109,9 @@ public sealed class RateLimitManager
     public Task WaitForAvailableSlotAsync(CancellationToken ct = default)
         => WaitForAvailableSlot(ct);
 
+    public Task ReserveRequestSlotAsync(CancellationToken ct = default)
+        => ReserveRequestSlot(ct);
+
     /// <summary>
     /// Record that a request was made. Delegates to the shared core so its
     /// rolling windows advance. Mirrors macOS 4deb8b1a.
@@ -136,6 +139,35 @@ public sealed class RateLimitManager
 
             AppLogger.Core.Info($"Burst protection: waiting {seconds:F1}s");
             await Task.Delay(TimeSpan.FromSeconds(seconds), ct);
+        }
+    }
+
+    /// <summary>
+    /// Wait until a slot is available and reserve it while holding the same
+    /// lock as the availability check. This closes the check-then-record race
+    /// when several response pipelines wake at the same time.
+    /// </summary>
+    public async Task ReserveRequestSlot(CancellationToken ct = default)
+    {
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            double? waitSeconds;
+            lock (_lock)
+            {
+                if (_core.CanMakeRequest())
+                {
+                    _core.RecordRequest();
+                    return;
+                }
+
+                waitSeconds = _core.WaitDurationIfCapped();
+            }
+
+            var delaySeconds = waitSeconds is double seconds ? Math.Max(seconds, 0.05) : 0.05;
+            AppLogger.Core.Info($"Burst protection: waiting {delaySeconds:F1}s");
+            await Task.Delay(TimeSpan.FromSeconds(delaySeconds), ct);
         }
     }
 

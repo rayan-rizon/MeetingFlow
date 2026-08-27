@@ -229,10 +229,6 @@ public actor GeminiAPIClient {
                 }
                 let startTime = Date()
                 do {
-                    // Enforce client-side rate limit as a courtesy
-                    try await rateLimiter.waitForAvailableSlot()
-                    try Task.checkCancellation()
-
                     // Route through Supabase Edge Function proxy (no API key needed)
                     var request = try await self.buildProxyRequest(
                         prompt: prompt,
@@ -250,8 +246,10 @@ public actor GeminiAPIClient {
                         max(primaryFirstTokenTimeout + 2.0, 6.0)
                     )
 
-                    await rateLimiter.recordRequest()
-
+                    // Reserve immediately before the network send so a slow
+                    // token refresh or request construction does not consume
+                    // a burst slot that was never used.
+                    try await rateLimiter.reserveRequestSlot()
                     let (bytes, response) = try await session.bytes(for: request)
 
                     guard let httpResponse = response as? HTTPURLResponse else {
@@ -312,6 +310,7 @@ public actor GeminiAPIClient {
                                 AppConfig.apiTimeoutSeconds,
                                 max(fallbackFirstTokenTimeout + 2.0, 6.0)
                             )
+                            try await rateLimiter.reserveRequestSlot()
                             let (fbBytes, fbResponse) = try await session.bytes(for: mutableFallbackRequest)
                             guard let fbHttp = fbResponse as? HTTPURLResponse else {
                                 throw AppError.apiResponseMalformed
@@ -379,6 +378,7 @@ public actor GeminiAPIClient {
                                     AppConfig.apiTimeoutSeconds,
                                     max(fallbackFirstTokenTimeout + 2.0, 6.0)
                                 )
+                                try await rateLimiter.reserveRequestSlot()
                                 let (fbBytes, fbResponse) = try await session.bytes(for: timeoutFallbackRequest)
                                 guard let fbHttp = fbResponse as? HTTPURLResponse else {
                                     throw AppError.apiResponseMalformed
@@ -469,9 +469,6 @@ public actor GeminiAPIClient {
             )
         }
 
-        try await rateLimiter.waitForAvailableSlot()
-        try Task.checkCancellation()
-
         do {
             // Route through Supabase Edge Function proxy
             let request = try await buildProxyRequest(
@@ -485,7 +482,7 @@ public actor GeminiAPIClient {
                 capability: capability
             )
 
-            await rateLimiter.recordRequest()
+            try await rateLimiter.reserveRequestSlot()
             let (data, response) = try await session.data(for: request)
 
             guard let httpResponse = response as? HTTPURLResponse else {
@@ -524,7 +521,7 @@ public actor GeminiAPIClient {
                     capability: capability
                 )
 
-                await rateLimiter.recordRequest()
+                try await rateLimiter.reserveRequestSlot()
                 let (fallbackData, fallbackResponse) = try await session.data(for: fallbackRequest)
 
                 guard let fallbackHTTP = fallbackResponse as? HTTPURLResponse else {
@@ -567,8 +564,6 @@ public actor GeminiAPIClient {
         temperature: Double = 0.2,
         maxOutputTokens: Int? = 1024
     ) async throws -> String {
-        try await rateLimiter.waitForAvailableSlot()
-
         let token = try await SupabaseService.shared.getAccessToken()
         var request = URLRequest(url: SupabaseService.proxyURL)
         request.httpMethod = "POST"
@@ -613,12 +608,12 @@ public actor GeminiAPIClient {
             // timeouts every other call in this client relies on. Vision requests
             // ran outside all of it, opening their own connection to the same
             // host instead of multiplexing over the existing one.
+            try await rateLimiter.reserveRequestSlot()
             let (data, response) = try await session.data(for: request)
             guard let httpResponse = response as? HTTPURLResponse else {
                 throw AppError.apiResponseMalformed
             }
 
-            await rateLimiter.recordRequest()
             extractRateLimitHeaders(httpResponse)
             try validateHTTPResponse(httpResponse)
 

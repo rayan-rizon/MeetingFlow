@@ -129,7 +129,11 @@ public final class ResponseManager: ObservableObject {
 
     private var alternativesTask: Task<Void, Never>?
     private var usageRefreshTask: Task<Void, Never>?
+    /// Eligibility checks are cheap and cancellable. Keep their handle separate
+    /// from the billable request so new partials cannot lose that handle.
+    private var speculationEligibilityTask: Task<Void, Never>?
     private var speculativeTask: Task<Void, Never>?
+    private var speculativeGenerationID: UUID?
     private var clearStreamingTask: Task<Void, Never>?
     private var speculativePartialText: String?
     private var speculativeResponse: String?
@@ -242,17 +246,17 @@ public final class ResponseManager: ObservableObject {
         guard !isGenerating else { return }
         guard isOnline else { return }
 
-        // Cost guard: disable speculation when hit rate is too low
-        speculativeTask = Task { [weak self] in
+        // This is only an eligibility check. It must never replace the handle
+        // to an in-flight billable request.
+        speculationEligibilityTask?.cancel()
+        speculationEligibilityTask = Task { [weak self, text] in
             guard let self else { return }
             let allowed = await PerformanceProfiler.shared.shouldAllowSpeculation
-            guard allowed else {
+            guard !Task.isCancelled, allowed else {
                 AppLogger.ai.debug("Speculative generation skipped: hit rate below threshold")
                 return
             }
-            await MainActor.run {
-                self.performSpeculativeGeneration(text)
-            }
+            self.performSpeculativeGeneration(text)
         }
     }
 
@@ -265,13 +269,22 @@ public final class ResponseManager: ObservableObject {
 
         guard isLikelyQuestion else { return }
 
-        // Cancel any previous speculative task
-        speculativeTask?.cancel()
+        // Cancellation may arrive after a server has accepted a request. Keep
+        // one speculation per unfinished turn rather than replacing it for
+        // every recognition revision.
+        guard speculativeGenerationID == nil else { return }
         speculativePartialText = text
         speculativeResponse = nil
+        let generationID = UUID()
+        speculativeGenerationID = generationID
 
         speculativeTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if self.speculativeGenerationID == generationID {
+                    self.speculativeTask = nil
+                }
+            }
             let profile = ProfileManager.shared.activeProfile
             let turn = ConversationTurn(
                 speaker: .interviewer,
@@ -300,11 +313,11 @@ public final class ResponseManager: ObservableObject {
                     // when the account is under rate pressure.
                     priority: .background
                 )
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    self.speculativeResponse = response
-                    AppLogger.ai.info("Speculative response ready (\(response.count) chars)")
-                }
+                guard !Task.isCancelled, self.speculativeGenerationID == generationID else { return }
+                self.speculativeResponse = response
+                AppLogger.ai.info("Speculative response ready (\(response.count) chars)")
+            } catch is CancellationError {
+                // The final turn superseded this speculation.
             } catch {
                 // Non-critical — speculative failure is fine, we'll generate fresh
             }
@@ -317,6 +330,9 @@ public final class ResponseManager: ObservableObject {
         // speculative request is still in flight.  Otherwise a live request and
         // its obsolete speculative sibling are billed concurrently.
         defer {
+            speculationEligibilityTask?.cancel()
+            speculationEligibilityTask = nil
+            speculativeGenerationID = nil
             speculativeTask?.cancel()
             speculativeTask = nil
             speculativePartialText = nil
@@ -1636,7 +1652,7 @@ public final class ResponseManager: ObservableObject {
         streamingText = deliveredPreviewText
 
         currentResponse = response
-        responseHistory.append(response)
+        appendResponseToHistory(response)
         isGenerating = false
         streamingQuestionText = nil
 
@@ -2038,6 +2054,13 @@ public final class ResponseManager: ObservableObject {
         // cannot append its response to this freshly-cleared session.
         activeGenerationId = nil
         generationTask?.cancel()
+        speculationEligibilityTask?.cancel()
+        speculationEligibilityTask = nil
+        speculativeTask?.cancel()
+        speculativeTask = nil
+        speculativeGenerationID = nil
+        speculativePartialText = nil
+        speculativeResponse = nil
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
         usageRefreshTask?.cancel()
@@ -2051,11 +2074,11 @@ public final class ResponseManager: ObservableObject {
 
     /// Restore responses from a snapshot (undo support).
     public func restoreResponses(_ responses: [AIResponse]) {
-        responseHistory = responses
-        currentResponse = responses.last
-        questionsAnswered = responses.count
+        responseHistory = trimResponseHistory(responses)
+        currentResponse = responseHistory.last
+        questionsAnswered = responseHistory.count
         selectedAlternativeIndex = 0
-        AppLogger.app.info("ResponseManager: restored \(responses.count) responses")
+        AppLogger.app.info("ResponseManager: restored \(self.responseHistory.count) responses")
     }
 
     private func scheduleUsageRefresh() {
@@ -2080,5 +2103,20 @@ public final class ResponseManager: ObservableObject {
     // MARK: - Helpers
 
     private var isUsable: Bool { !streamingText.isEmpty || currentResponse != nil }
+
+    /// Bounds the SwiftUI-published display history. ConversationContext remains
+    /// the canonical meeting transcript used for saved reports.
+    private static let responseHistoryLimit = 200
+
+    private func appendResponseToHistory(_ response: AIResponse) {
+        responseHistory.append(response)
+        if responseHistory.count > Self.responseHistoryLimit {
+            responseHistory.removeFirst(responseHistory.count - Self.responseHistoryLimit)
+        }
+    }
+
+    private func trimResponseHistory(_ responses: [AIResponse]) -> [AIResponse] {
+        Array(responses.suffix(Self.responseHistoryLimit))
+    }
 
 }

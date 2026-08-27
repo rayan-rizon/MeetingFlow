@@ -1849,8 +1849,7 @@ Recent Conversation:
 
     private async Task<ProxyGenerationResult> GenerateViaProxyAsync(ProxyRequestOptions requestOptions)
     {
-        await _rateLimiter.WaitForAvailableSlotAsync(requestOptions.CancellationToken);
-        _rateLimiter.RecordRequest();
+        await _rateLimiter.ReserveRequestSlotAsync(requestOptions.CancellationToken);
 
         using var response = await SendProxyRequestAsync(requestOptions);
 

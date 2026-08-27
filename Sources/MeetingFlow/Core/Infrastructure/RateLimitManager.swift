@@ -35,6 +35,23 @@ public actor RateLimitManager {
 
     public func recordRequest() { core.recordRequest() }
 
+    /// Wait for and atomically reserve one request slot. Keeping the check and
+    /// increment in this actor turn prevents concurrent callers from all
+    /// observing the same free slot and then exceeding the local cap.
+    public func reserveRequestSlot() async throws {
+        while true {
+            try Task.checkCancellation()
+            if core.canMakeRequest() {
+                core.recordRequest()
+                return
+            }
+
+            guard let waitSeconds = core.waitDurationIfCapped() else { continue }
+            AppLogger.network.info("Burst protection: waiting \(waitSeconds, privacy: .public)s")
+            try await Task.sleep(for: .seconds(waitSeconds))
+        }
+    }
+
     public func recordSuccess() { core.recordSuccess() }
 
     /// Jitter now lives in the Rust core — do not re-jitter here.
@@ -100,6 +117,26 @@ public actor RateLimitManager {
 
     /// Record that a request was made (call immediately after sending).
     public func recordRequest() {
+        let now = Date()
+        minuteTimestamps.append(now)
+        hourTimestamps.append(now)
+    }
+
+    /// Wait for and atomically reserve one request slot. This fallback keeps
+    /// the same actor-level invariant when the shared Rust core is unavailable.
+    public func reserveRequestSlot() async throws {
+        pruneTimestamps()
+
+        while minuteTimestamps.count >= burstLimitPerMinute || hourTimestamps.count >= hourlyLimit {
+            try Task.checkCancellation()
+            let isBurstHit = minuteTimestamps.count >= burstLimitPerMinute
+            let waitSeconds = isBurstHit ? secondsUntilBurstClears : 5.0
+            AppLogger.network.info("Burst protection: waiting \(waitSeconds, privacy: .public)s")
+            try await Task.sleep(for: .seconds(waitSeconds))
+            pruneTimestamps()
+        }
+
+        try Task.checkCancellation()
         let now = Date()
         minuteTimestamps.append(now)
         hourTimestamps.append(now)

@@ -5,6 +5,10 @@ use crate::adaptive_response_policy::AdaptiveResponsePolicy;
 use crate::models::{GeminiModel, QuestionCategory};
 use crate::response_quality::ResponseBand;
 
+/// Hard cross-platform ceiling for a single visible live answer. Policies may
+/// tune within this limit but cannot accidentally create unbounded stream cost.
+pub const MAX_LIVE_BUDGET: u32 = 2_048;
+
 /// Token budget for the live streaming call.
 #[uniffi::export]
 pub fn live_token_budget(
@@ -14,7 +18,8 @@ pub fn live_token_budget(
 ) -> u32 {
     let capped = policy
         .max_output_tokens
-        .min(model_base_cap(model) + category_boost(category) + band_boost(&policy));
+        .min(model_base_cap(model) + category_boost(category) + band_boost(&policy))
+        .min(MAX_LIVE_BUDGET);
     capped.max(96)
 }
 
@@ -104,6 +109,13 @@ mod tests {
         assert!(budget <= policy.max_output_tokens);
         // 240 base + 80 category + 180 band boost, under the 520 policy cap
         assert_eq!(budget, 240 + 80 + 180);
+    }
+
+    #[test]
+    fn live_budget_never_exceeds_cross_platform_ceiling() {
+        let mut policy = policy_for(QuestionCategory::SystemDesign);
+        policy.max_output_tokens = MAX_LIVE_BUDGET + 10_000;
+        assert!(live_token_budget(GeminiModel::Gemini25Flash, policy, QuestionCategory::SystemDesign) <= MAX_LIVE_BUDGET);
     }
 
     #[test]

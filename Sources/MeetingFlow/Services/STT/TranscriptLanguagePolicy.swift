@@ -150,4 +150,17 @@ enum TranscriptLanguagePolicy {
 
         return base
     }
+
+    /// Flux accepts only its documented language codes. Preserve the explicit
+    /// auto-detect choice, but never forward an arbitrary settings string as a
+    /// provider URL parameter.
+    static func fluxLanguageHint(_ language: String) -> String {
+        let normalized = normalize(language)
+        guard normalized != WhisperModelResolver.automaticLanguageCode else {
+            return normalized
+        }
+        return SupportedLanguage.all.contains(where: { $0.code == normalized })
+            ? normalized
+            : WhisperModelResolver.automaticLanguageCode
+    }
 }

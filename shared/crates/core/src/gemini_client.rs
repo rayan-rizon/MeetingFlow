@@ -183,11 +183,15 @@ impl GeminiClient {
         model: GeminiModel,
         temperature: f64,
     ) -> Result<String, AppError> {
-        // Enforce rate limit (Swift owns cancellable waiting; here we just sleep).
-        while let Some(secs) = self.rate_limiter.wait_duration_if_capped() {
+        // Check and record under one limiter lock so concurrent requests cannot
+        // all observe the same free slot and then exceed the cap.
+        while !self.rate_limiter.try_reserve_request() {
+            let secs = self
+                .rate_limiter
+                .wait_duration_if_capped()
+                .unwrap_or(0.05);
             tokio::time::sleep(std::time::Duration::from_secs_f64(secs)).await;
         }
-        self.rate_limiter.record_request();
 
         let url = gemini_endpoint(&model, false);
         // Assuming system prompt is passed embedded in `prompt` for now as previously done since context manager handles it
@@ -244,11 +248,15 @@ impl GeminiClient {
         temperature: f64,
         callback: Box<dyn StreamCallback>,
     ) {
-        // Enforce rate limit (Swift owns cancellable waiting; here we just sleep).
-        while let Some(secs) = self.rate_limiter.wait_duration_if_capped() {
+        // Check and record under one limiter lock so concurrent requests cannot
+        // all observe the same free slot and then exceed the cap.
+        while !self.rate_limiter.try_reserve_request() {
+            let secs = self
+                .rate_limiter
+                .wait_duration_if_capped()
+                .unwrap_or(0.05);
             tokio::time::sleep(std::time::Duration::from_secs_f64(secs)).await;
         }
-        self.rate_limiter.record_request();
 
         let response = match self.send_stream_request(&prompt, model, temperature).await {
             Ok(response) => response,

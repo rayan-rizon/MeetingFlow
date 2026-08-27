@@ -117,6 +117,10 @@ public actor DeepgramFluxEngine {
     /// Slightly longer than one capture chunk, so a normally-arriving chunk
     /// always wins and the pump only covers a genuine stall.
     private static let stallThreshold: TimeInterval = AppConfig.audioChunkDuration * 1.5
+    /// WebSocket receives are not governed by URLSession's request timeout. A
+    /// watchdog turns a half-open relay connection into the normal reconnect
+    /// path instead of leaving a silent lane metered indefinitely.
+    private static let receiveIdleTimeout: TimeInterval = 30
 
     /// Minimal lock-protected holder so the audio path never awaits the actor.
     /// Also tracks when audio last went out, which the silence pump needs.
@@ -279,7 +283,7 @@ public actor DeepgramFluxEngine {
             ]
         }
 
-        let normalizedLanguage = TranscriptLanguagePolicy.normalize(languageHint)
+        let normalizedLanguage = TranscriptLanguagePolicy.fluxLanguageHint(languageHint)
         let model = normalizedLanguage == WhisperModelResolver.automaticLanguageCode
             ? "flux-general-multi"
             : model(for: languageHint)
@@ -350,6 +354,7 @@ public actor DeepgramFluxEngine {
 
         var attempt = 0
         while true {
+            try Task.checkCancellation()
             attempt += 1
             do {
                 guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: lastLanguageHint) else {
@@ -381,7 +386,7 @@ public actor DeepgramFluxEngine {
                     isSuspended = true
                     throw error
                 }
-                try? await Task.sleep(for: .seconds(AppConfig.fluxResumeRetryDelaySeconds))
+                try await Task.sleep(for: .seconds(AppConfig.fluxResumeRetryDelaySeconds))
             }
         }
     }
@@ -480,6 +485,15 @@ public actor DeepgramFluxEngine {
         receiveTask = Task { [weak self] in
             while !Task.isCancelled {
                 do {
+                    let watchdog = Task {
+                        try? await Task.sleep(for: .seconds(Self.receiveIdleTimeout))
+                        guard !Task.isCancelled else { return }
+                        task.cancel(
+                            with: .goingAway,
+                            reason: Data("Relay receive timed out".utf8)
+                        )
+                    }
+                    defer { watchdog.cancel() }
                     let message = try await task.receive()
                     guard let self else { return }
                     await self.handle(message)

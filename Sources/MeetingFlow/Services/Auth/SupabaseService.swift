@@ -39,7 +39,27 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
 
     // MARK: - Private
 
+    /// Supabase refresh tokens rotate. Coalescing the network refresh prevents
+    /// concurrent launch requests from spending the same refresh token twice.
+    private actor TokenRefreshCoordinator {
+        private var inFlight: Task<SessionData, Error>?
+
+        func refresh(
+            using operation: @escaping @Sendable () async throws -> SessionData
+        ) async throws -> SessionData {
+            if let inFlight {
+                return try await inFlight.value
+            }
+
+            let task = Task { try await operation() }
+            inFlight = task
+            defer { inFlight = nil }
+            return try await task.value
+        }
+    }
+
     private let session = URLSession.shared
+    private let tokenRefreshCoordinator = TokenRefreshCoordinator()
     // These observers run on the main actor — a sign-in, a sign-out and every
     // token refresh. Stores go to a serial background queue so the `securityd`
     // round trip does not hold the UI; deletes drain that queue synchronously,
@@ -354,16 +374,25 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
         guard let refresh = refreshToken else {
             throw SupabaseError.noRefreshToken
         }
-        let body = ["refresh_token": refresh]
-        let result: AuthResponse = try await post(
-            path: "/auth/v1/token?grant_type=refresh_token",
-            body: body,
-            authenticated: false
-        )
-        guard let session = result.session else {
-            throw SupabaseError.authFailed("Refresh failed")
+
+        let refreshedSession = try await tokenRefreshCoordinator.refresh { [weak self, refresh] in
+            guard let self else { throw SupabaseError.notAuthenticated }
+            let result: AuthResponse = try await self.post(
+                path: "/auth/v1/token?grant_type=refresh_token",
+                body: ["refresh_token": refresh],
+                authenticated: false
+            )
+            guard let session = result.session else {
+                throw SupabaseError.authFailed("Refresh failed")
+            }
+            return session
         }
-        updateSession(session)
+
+        // Do not let an old refresh overwrite a sign-in or sign-out that
+        // occurred while the request was in flight. A coalesced caller may see
+        // the already-installed rotated token and can safely use it.
+        guard refreshToken == refresh || refreshToken == refreshedSession.refresh_token else { return }
+        updateSession(refreshedSession)
     }
 
     private func updateSession(_ session: SessionData) {
@@ -796,7 +825,7 @@ struct AuthResponse: Decodable {
     }
 }
 
-struct SessionData: Codable {
+struct SessionData: Codable, Sendable {
     let access_token: String
     let refresh_token: String
 }

@@ -1447,6 +1447,9 @@ Deno.serve(async (req: Request) => {
     const durationSeconds = STT_REQUEST_TYPES.has(requestType)
       ? Math.max(1, trustedAudioDurationSeconds ?? elapsedSeconds)
       : elapsedSeconds;
+    // This key belongs to one provider request, not one logging attempt.  Keep
+    // it outside `doLog` so an ambiguous RPC failure can safely retry.
+    const usageLogIdempotencyKey = crypto.randomUUID();
 
     const logUsage = (tokensIn: number, tokensOut: number, creditsCost: number) =>
       supabase.rpc("record_reserved_usage_v2", {
@@ -1457,6 +1460,7 @@ Deno.serve(async (req: Request) => {
         p_tokens_out: tokensOut,
         p_duration_seconds: durationSeconds,
         p_credits_cost: creditsCost,
+        p_idempotency_key: usageLogIdempotencyKey,
       });
 
     // For streaming: wait for token counts to resolve, then log.

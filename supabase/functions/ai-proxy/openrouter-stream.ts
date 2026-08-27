@@ -16,6 +16,17 @@ interface OpenRouterStreamResult {
 const encoder = new TextEncoder();
 // Keep output bounded for moderation without pausing at each sentence.
 const MAX_SAFETY_SEGMENT_CHARACTERS = 800;
+const STREAM_READ_IDLE_TIMEOUT_MS = 30_000;
+
+function readWithDeadline<T>(read: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: number | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("OpenRouter stream read timed out")), timeoutMs);
+  });
+  return Promise.race([read, deadline]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
 
 function contentText(value: unknown): string {
   if (typeof value === "string") return value;
@@ -49,7 +60,11 @@ function geminiCompatiblePayload(data: any): Record<string, unknown> {
 }
 
 function isSafetyBoundary(text: string): boolean {
-  return text.length >= MAX_SAFETY_SEGMENT_CHARACTERS;
+  // Providers usually split on token boundaries. Flush at a completed sentence
+  // for useful first-token latency, with a hard size ceiling for long prose
+  // that has no punctuation.
+  return text.length >= MAX_SAFETY_SEGMENT_CHARACTERS
+    || /[.!?][\]\)\"']*\s*$/.test(text);
 }
 
 /**
@@ -118,7 +133,7 @@ export function createModeratedOpenRouterSSEStream(
 
         try {
           while (true) {
-            const next = await reader.read();
+            const next = await readWithDeadline(reader.read(), STREAM_READ_IDLE_TIMEOUT_MS);
             if (next.done) break;
             lineBuffer += decoder.decode(next.value, { stream: true });
             const lines = lineBuffer.split(/\r?\n/);

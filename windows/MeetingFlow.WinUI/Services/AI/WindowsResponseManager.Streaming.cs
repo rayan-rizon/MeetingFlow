@@ -55,8 +55,7 @@ internal sealed partial class WindowsResponseManager
         PrimaryResponseContext context,
         AdaptiveResponsePolicy policy)
     {
-        await _rateLimiter.WaitForAvailableSlotAsync(requestOptions.CancellationToken);
-        _rateLimiter.RecordRequest();
+        await _rateLimiter.ReserveRequestSlotAsync(requestOptions.CancellationToken);
 
         using var response = await SendProxyRequestAsync(requestOptions);
         RecordSuccessfulStreamConnection(new(response, requestOptions.SystemPrompt));

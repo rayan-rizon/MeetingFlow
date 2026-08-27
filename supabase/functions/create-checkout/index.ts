@@ -63,14 +63,32 @@ async function stripeGet(path: string): Promise<any> {
 async function ensureCreditPackPrice(
   supabase: any,
   pack: { id: string; name: string; price_usd_cents: number },
+  existingPriceID: string | null,
 ): Promise<string> {
-  const product = await stripePost("/products", {
-    name: `Meeting Flow ${pack.name} Credit Pack`,
-    "metadata[purchase_type]": "credit_pack",
-    "metadata[pack_id]": pack.id,
-  }, `meeting-flow-pack-product-${pack.id}-v1`);
+  let productID: string;
+  if (existingPriceID) {
+    const existingPrice = await stripeGet(`/prices/${existingPriceID}`);
+    if (existingPrice.unit_amount === pack.price_usd_cents && existingPrice.active) {
+      return existingPrice.id;
+    }
+    if (typeof existingPrice.product !== "string" || !existingPrice.product) {
+      throw new Error("Existing credit pack price has no Stripe product");
+    }
+    productID = existingPrice.product;
+  } else {
+    const product = await stripePost("/products", {
+      name: `Meeting Flow ${pack.name} Credit Pack`,
+      "metadata[purchase_type]": "credit_pack",
+      "metadata[pack_id]": pack.id,
+    }, `meeting-flow-pack-product-${pack.id}-v1`);
+    productID = product.id;
+  }
+
+  // Stripe prices are immutable. A changed database amount must create a new
+  // price under the existing product, then atomically become checkout's source
+  // of truth; reusing the old id would charge the stale amount.
   const price = await stripePost("/prices", {
-    product: product.id,
+    product: productID,
     currency: "usd",
     unit_amount: String(pack.price_usd_cents),
     "metadata[purchase_type]": "credit_pack",
@@ -79,8 +97,7 @@ async function ensureCreditPackPrice(
   const { error } = await supabase
     .from("credit_packs")
     .update({ stripe_price_id_usd: price.id, updated_at: new Date().toISOString() })
-    .eq("id", pack.id)
-    .is("stripe_price_id_usd", null);
+    .eq("id", pack.id);
   if (error) throw new Error(`Could not store credit pack price: ${error.message}`);
   return price.id;
 }
@@ -342,8 +359,8 @@ Deno.serve(async (req: Request) => {
     }
 
     let stripePriceId = product[priceColumn];
-    if (!stripePriceId && isPack && !isBDT) {
-      stripePriceId = await ensureCreditPackPrice(supabase, product);
+    if (isPack && !isBDT) {
+      stripePriceId = await ensureCreditPackPrice(supabase, product, stripePriceId ?? null);
     }
     if (!stripePriceId) {
       return new Response(

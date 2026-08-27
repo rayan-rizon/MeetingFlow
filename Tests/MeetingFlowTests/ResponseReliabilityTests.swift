@@ -193,6 +193,22 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         super.tearDown()
     }
 
+    func testRestoredResponseHistoryHasBoundedDisplayWindow() {
+        let restored = (0..<205).map { index in
+            AIResponse(
+                text: "Answer \(index)",
+                questionText: "Question \(index)",
+                model: .gemini25Flash
+            )
+        }
+
+        manager.restoreResponses(restored)
+
+        XCTAssertEqual(manager.responseHistory.count, 200)
+        XCTAssertEqual(manager.responseHistory.first?.text, "Answer 5")
+        XCTAssertEqual(manager.currentResponse?.text, "Answer 204")
+    }
+
     func testIncompleteStreamIsNotAcceptedAsFinal() {
         XCTAssertFalse(ResponseStreamingPreviewPolicy.shouldAcceptCompletedStream(
             ResponseCompletedStream(fullText: "Partial answer", finishedCleanly: false)

@@ -137,6 +137,24 @@ impl RateLimitManager {
 }
 
 impl RateLimitManager {
+    /// Atomically check the rolling windows and reserve one request slot.
+    /// Platform facades use this while holding their own executor/lock so a
+    /// concurrent caller cannot pass the check and increment separately.
+    pub(crate) fn try_reserve_request(&self) -> bool {
+        let mut s = self.lock();
+        s.prune();
+        if (s.minute_timestamps.len() as i32) >= s.burst_limit_per_minute
+            || (s.hour_timestamps.len() as i32) >= s.hourly_limit
+        {
+            return false;
+        }
+
+        let now = Instant::now();
+        s.minute_timestamps.push(now);
+        s.hour_timestamps.push(now);
+        true
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, RateLimiterState> {
         self.inner
             .lock()
@@ -225,5 +243,14 @@ mod tests {
     fn test_fresh_not_capped() {
         let m = RateLimitManager::new(0);
         assert!(m.wait_duration_if_capped().is_none());
+    }
+
+    #[test]
+    fn try_reserve_request_is_atomic_at_the_cap() {
+        let m = RateLimitManager::new(0);
+        for _ in 0..10 {
+            assert!(m.try_reserve_request());
+        }
+        assert!(!m.try_reserve_request());
     }
 }
