@@ -157,6 +157,9 @@ public final class ResponseManager: ObservableObject {
         var finishedCleanly: Bool
         var streamTimedOut: Bool
         var streamDegenerate: Bool
+        /// Metrics reported by this stream's own terminal event.
+        var usage: GeminiTokenUsage?
+        var ttftMs: Int?
     }
 
     private enum StreamRecoveryOutcome {
@@ -447,14 +450,15 @@ public final class ResponseManager: ObservableObject {
         self.primaryRequestsThisSession += 1
         // Ask for a fresh take — naturally, not with meta-instructions
         let regeneratePrompt = prompt + "\n\n(Give a fresh response to this — approach it from a slightly different angle or emphasis while staying equally strong and genuine.)"
-        let altText = try await apiClient.generateResponse(
+        let generated = try await apiClient.generateResponseDetailed(
             prompt: regeneratePrompt,
             systemInstruction: systemInstruction,
             model: model,
             temperature: min(temperature + 0.08, 1.0),
             maxOutputTokens: policy.maxOutputTokens
         )
-        let usage = await apiClient.consumeLatestTokenUsage()
+        let altText = generated.text
+        let usage = generated.usage
 
         let response = AIResponse(
             id: responseId,
@@ -826,7 +830,9 @@ public final class ResponseManager: ObservableObject {
             fullText: consumedStream.fullText,
             finishedCleanly: consumedStream.finishedCleanly,
             streamTimedOut: consumedStream.streamTimedOut,
-            streamDegenerate: consumedStream.streamDegenerate
+            streamDegenerate: consumedStream.streamDegenerate,
+            usage: consumedStream.usage,
+            ttftMs: consumedStream.ttftMs
         )
     }
 
@@ -846,8 +852,13 @@ public final class ResponseManager: ObservableObject {
         streamState: StreamTextState,
         request: StreamingGenerationRequest
     ) async -> StreamUsageMetrics {
-        let usage = await apiClient.consumeLatestTokenUsage()
-        let ttftMs = await apiClient.consumeLatestTTFTMs()
+        // Read from the stream that produced this answer, not from a shared slot
+        // on the client. Prefetch, alternatives and vision run concurrently with
+        // a streamed answer, and whichever finished last used to win that slot —
+        // so these numbers could belong to a different request entirely, and
+        // both the user's billed token count and the latency profile were wrong.
+        let usage = streamState.usage
+        let ttftMs = streamState.ttftMs
         let latencyMs = Int(Date().timeIntervalSince(request.start) * 1000)
         let inputTokens = usage?.promptTokenCount ??
             Self.estimateTokens(in: request.prompt, languageCode: request.turn.detectedLanguage)
@@ -1711,14 +1722,15 @@ public final class ResponseManager: ObservableObject {
             guard let self else { return }
             let start = Date()
             do {
-                let text = try await self.apiClient.generateResponse(
+                let generated = try await self.apiClient.generateResponseDetailed(
                     prompt: intentPrompt,
                     systemInstruction: systemInstruction,
                     model: AppConfig.fallbackGeminiModel,
                     temperature: min(temperature + 0.05, 1.0),
                     maxOutputTokens: min(policy.maxOutputTokens, intent.outputTokenLimit ?? policy.maxOutputTokens)
                 )
-                let usage = await self.apiClient.consumeLatestTokenUsage()
+                let text = generated.text
+                let usage = generated.usage
                 let inputTokens = usage?.promptTokenCount ?? 0
                 let outputTokens = usage?.candidatesTokenCount ?? 0
                 self.inputTokensThisSession += inputTokens

@@ -4,7 +4,7 @@ import IOKit
 import MeetingFlowCore   // Shared Rust core (UniFFI) — model-fallback + SSE-parse logic
 #endif
 
-public struct GeminiTokenUsage: Sendable {
+public struct GeminiTokenUsage: Sendable, Equatable {
     public let promptTokenCount: Int
     public let candidatesTokenCount: Int
     public let totalTokenCount: Int
@@ -12,7 +12,30 @@ public struct GeminiTokenUsage: Sendable {
 
 public enum GeminiStreamEvent: Sendable, Equatable {
     case token(String)
-    case completed(cleanly: Bool)
+    /// Terminal event, carrying the metrics for *this* stream.
+    ///
+    /// Usage and TTFT used to be parked on `GeminiAPIClient` and picked up
+    /// afterwards via `consumeLatestTokenUsage()`. That is a single slot on a
+    /// shared actor, and this app routinely has several requests in flight at
+    /// once — a streamed answer alongside background prefetch, alternatives and
+    /// vision. Whichever finished last won the slot, so the main answer could be
+    /// billed and profiled with a prefetch's numbers. Carrying the metrics on
+    /// the event makes the mix-up unrepresentable.
+    case completed(cleanly: Bool, usage: GeminiTokenUsage?, ttftMs: Int?)
+}
+
+/// What one SSE stream produced, beyond its tokens.
+struct GeminiStreamOutcome: Sendable {
+    var sawDoneMarker: Bool
+    var usage: GeminiTokenUsage?
+    var ttftMs: Int?
+}
+
+/// A non-streaming generation and the metrics for that same call.
+public struct GeminiGenerationResult: Sendable {
+    public let text: String
+    public let usage: GeminiTokenUsage?
+    public let ttftMs: Int?
 }
 
 struct GeminiParsedChunk: Sendable {
@@ -41,8 +64,6 @@ public actor GeminiAPIClient {
 
     private let rateLimiter = RateLimitManager()
     private let circuitBreaker = CircuitBreaker()
-    private var latestTokenUsage: GeminiTokenUsage?
-    private var latestTTFTMs: Int?
     private var proxyBudgetRemaining: Double?
     private var proxyShedBackground = false
 
@@ -208,8 +229,6 @@ public actor GeminiAPIClient {
                 }
                 let startTime = Date()
                 do {
-                    self.latestTokenUsage = nil
-                    self.latestTTFTMs = nil
                     // Enforce client-side rate limit as a courtesy
                     try await rateLimiter.waitForAvailableSlot()
                     try Task.checkCancellation()
@@ -245,7 +264,7 @@ public actor GeminiAPIClient {
                     self.extractRateLimitHeaders(httpResponse)
                     await self.storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction, model: resolvedModel)
 
-                    let sawDoneMarker = try await self.processSSEStream(
+                    let outcome = try await self.processSSEStream(
                         bytes: bytes, continuation: continuation,
                         traceId: traceId, startTime: startTime,
                         modelName: resolvedModel.rawValue,
@@ -255,7 +274,7 @@ public actor GeminiAPIClient {
 
                     await rateLimiter.recordSuccess()
                     await self.circuitBreaker.recordSuccess()
-                    continuation.yield(.completed(cleanly: sawDoneMarker))
+                    continuation.yield(.completed(cleanly: outcome.sawDoneMarker, usage: outcome.usage, ttftMs: outcome.ttftMs))
                     continuation.finish()
 
                 } catch is CancellationError {
@@ -299,7 +318,7 @@ public actor GeminiAPIClient {
                             }
                             updateProxyBackpressure(fbHttp)
                             try validateHTTPResponse(fbHttp)
-                            let fbSawDone = try await self.processSSEStream(
+                            let fbOutcome = try await self.processSSEStream(
                                 bytes: fbBytes, continuation: continuation,
                                 traceId: traceId, startTime: startTime,
                                 modelName: fallback.rawValue,
@@ -307,7 +326,7 @@ public actor GeminiAPIClient {
                                 firstTokenTimeoutSeconds: fallbackFirstTokenTimeout
                             )
                             await self.circuitBreaker.recordSuccess()
-                            continuation.yield(.completed(cleanly: fbSawDone))
+                            continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs))
                             continuation.finish()
                             return
                         } catch {
@@ -360,7 +379,7 @@ public actor GeminiAPIClient {
                                 }
                                 updateProxyBackpressure(fbHttp)
                                 try validateHTTPResponse(fbHttp)
-                                let fbSawDone = try await self.processSSEStream(
+                                let fbOutcome = try await self.processSSEStream(
                                     bytes: fbBytes,
                                     continuation: continuation,
                                     traceId: traceId,
@@ -370,7 +389,7 @@ public actor GeminiAPIClient {
                                     firstTokenTimeoutSeconds: fallbackFirstTokenTimeout
                                 )
                                 await self.circuitBreaker.recordSuccess()
-                                continuation.yield(.completed(cleanly: fbSawDone))
+                                continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs))
                                 continuation.finish()
                                 return
                             } catch {
@@ -398,6 +417,10 @@ public actor GeminiAPIClient {
     // MARK: - Non-Streaming (for Alternative Generation)
 
     /// Generate a complete response (non-streaming), used for alternative answers.
+    ///
+    /// Returns only the text. Callers that need token accounting must use
+    /// `generateResponseDetailed` — the metrics belong to the call that produced
+    /// them and are no longer readable from shared client state afterwards.
     public func generateResponse(
         prompt: String,
         systemInstruction: String? = nil,
@@ -407,6 +430,28 @@ public actor GeminiAPIClient {
         priority: RequestPriority = .interactive,
         capability: String? = nil
     ) async throws -> String {
+        try await generateResponseDetailed(
+            prompt: prompt,
+            systemInstruction: systemInstruction,
+            model: model,
+            temperature: temperature,
+            maxOutputTokens: maxOutputTokens,
+            priority: priority,
+            capability: capability
+        ).text
+    }
+
+    /// Generate a complete response together with the usage for *that* request.
+    public func generateResponseDetailed(
+        prompt: String,
+        systemInstruction: String? = nil,
+        model: GeminiModel = .gemini25Flash,
+        temperature: Double = 0.7,
+        maxOutputTokens: Int? = nil,
+        priority: RequestPriority = .interactive,
+        capability: String? = nil
+    ) async throws -> GeminiGenerationResult {
+        let startedAt = Date()
         if priority == .background && proxyShedBackground {
             AppLogger.network.debug("Skipping background proxy request while the server is shedding background work")
             throw AppError.rateLimitExceeded(
@@ -415,7 +460,6 @@ public actor GeminiAPIClient {
             )
         }
 
-        self.latestTokenUsage = nil
         try await rateLimiter.waitForAvailableSlot()
         try Task.checkCancellation()
 
@@ -443,8 +487,11 @@ public actor GeminiAPIClient {
             await storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction, model: model)
 
             let parsed = try parseNonStreamingResponse(data)
-            latestTokenUsage = parsed.usage
-            return parsed.text
+            return GeminiGenerationResult(
+                text: parsed.text,
+                usage: parsed.usage,
+                ttftMs: Int(Date().timeIntervalSince(startedAt) * 1000)
+            )
         } catch let appError as AppError {
             let fallback = Self.compatibilityFallbackModel(for: model)
             if AppConfig.enableModelFallback,
@@ -479,8 +526,11 @@ public actor GeminiAPIClient {
                 await storeCachedContentIfPresent(fallbackHTTP, systemInstruction: systemInstruction, model: fallback)
 
                 let parsed = try parseNonStreamingResponse(fallbackData)
-                latestTokenUsage = parsed.usage
-                return parsed.text
+                return GeminiGenerationResult(
+                    text: parsed.text,
+                    usage: parsed.usage,
+                    ttftMs: Int(Date().timeIntervalSince(startedAt) * 1000)
+                )
             }
             throw appError
         } catch is CancellationError {
@@ -564,7 +614,6 @@ public actor GeminiAPIClient {
             try validateHTTPResponse(httpResponse)
 
             let parsed = try parseNonStreamingResponse(data)
-            latestTokenUsage = parsed.usage
             return parsed.text
         } catch let error as AppError {
             throw error
@@ -575,18 +624,6 @@ public actor GeminiAPIClient {
             }
             throw error
         }
-    }
-
-    public func consumeLatestTokenUsage() -> GeminiTokenUsage? {
-        let usage = latestTokenUsage
-        latestTokenUsage = nil
-        return usage
-    }
-
-    public func consumeLatestTTFTMs() -> Int? {
-        let ttft = latestTTFTMs
-        latestTTFTMs = nil
-        return ttft
     }
 
     // MARK: - Request Priority
@@ -758,9 +795,9 @@ public actor GeminiAPIClient {
         modelName: String,
         applyFirstTokenTimeout: Bool,
         firstTokenTimeoutSeconds: Double
-    ) async throws -> Bool {
+    ) async throws -> GeminiStreamOutcome {
         var firstTokenLogged = false
-        var sawDoneMarker = false
+        var outcome = GeminiStreamOutcome(sawDoneMarker: false, usage: nil, ttftMs: nil)
         let firstTokenDeadline = applyFirstTokenTimeout
             ? Date().addingTimeInterval(firstTokenTimeoutSeconds)
             : Date.distantFuture
@@ -776,19 +813,19 @@ public actor GeminiAPIClient {
             let jsonString = String(line.dropFirst(6))
 
             if jsonString == "[DONE]" {
-                sawDoneMarker = true
+                outcome.sawDoneMarker = true
                 break
             }
 
             guard let parsed = parseSSEChunk(jsonString) else { continue }
             if let usage = parsed.usage {
-                self.latestTokenUsage = usage
+                outcome.usage = usage
             }
             guard !parsed.text.isEmpty else { continue }
 
             if !firstTokenLogged {
                 let latencyMs = Int(Date().timeIntervalSince(startTime) * 1000)
-                latestTTFTMs = latencyMs
+                outcome.ttftMs = latencyMs
                 AppLogger.network.info("[trace=\(traceId, privacy: .public)] Gemini first token: \(latencyMs, privacy: .public)ms model=\(modelName, privacy: .public)")
                 firstTokenLogged = true
                 await PerformanceProfiler.shared.record(.ttft, valueMs: Double(latencyMs))
@@ -797,7 +834,7 @@ public actor GeminiAPIClient {
             continuation.yield(.token(parsed.text))
         }
 
-        return sawDoneMarker
+        return outcome
     }
 
     // NOTE: `compatibilityFallbackModel` and `shouldFallbackAfterHTTPError` are

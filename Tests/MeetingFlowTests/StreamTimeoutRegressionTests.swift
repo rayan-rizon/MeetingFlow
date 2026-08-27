@@ -65,7 +65,7 @@ final class StreamTimeoutRegressionTests: XCTestCase {
                     try? await Task.sleep(for: gap)
                     continuation.yield(.token(token))
                 }
-                continuation.yield(.completed(cleanly: true))
+                continuation.yield(.completed(cleanly: true, usage: nil, ttftMs: nil))
                 continuation.finish()
             }
         }
@@ -120,7 +120,7 @@ final class StreamTimeoutRegressionTests: XCTestCase {
                 ))
                 // Then nothing, for longer than the idle timeout allows.
                 try? await Task.sleep(for: .seconds(idleTimeout + 1.5))
-                continuation.yield(.completed(cleanly: true))
+                continuation.yield(.completed(cleanly: true, usage: nil, ttftMs: nil))
                 continuation.finish()
             }
         }

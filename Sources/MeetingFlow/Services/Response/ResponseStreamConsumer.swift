@@ -5,6 +5,11 @@ struct ResponseStreamConsumptionState {
     var finishedCleanly: Bool
     var streamTimedOut: Bool
     var streamDegenerate: Bool
+    /// Token accounting for *this* stream, taken from its own terminal event
+    /// rather than read back off the shared client afterwards.
+    var usage: GeminiTokenUsage?
+    /// Time to first token for this stream, in milliseconds.
+    var ttftMs: Int?
 }
 
 @MainActor
@@ -33,8 +38,10 @@ struct ResponseStreamConsumer {
             switch event {
             case .token(let token):
                 handleToken(StreamToken(text: token), progress: progress)
-            case .completed(let clean):
+            case .completed(let clean, let usage, let ttftMs):
                 progress.state.finishedCleanly = clean
+                progress.state.usage = usage
+                progress.state.ttftMs = ttftMs
             }
         }
 
@@ -226,7 +233,9 @@ struct ResponseStreamConsumer {
             fullText: "",
             finishedCleanly: false,
             streamTimedOut: false,
-            streamDegenerate: false
+            streamDegenerate: false,
+            usage: nil,
+            ttftMs: nil
         )
         var buffer = StreamBuffer()
     }

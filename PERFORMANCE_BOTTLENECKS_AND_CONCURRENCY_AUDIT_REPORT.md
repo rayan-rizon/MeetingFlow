@@ -3,7 +3,7 @@
 **Audit date:** 2026-08-27
 **Verification & remediation:** 2026-08-27, on top of `03addeb3`
 **Platforms:** macOS (Swift), Windows (C#/WinUI 3), shared Rust core (UniFFI), Supabase edge
-**Verification:** `swift build` clean, `swift test` **525 tests / 0 failures** (was 511 at the start of this pass). `#else` fallback branches type-checked separately.
+**Verification:** `swift build` clean, `swift test` **528 tests / 0 failures** (was 511 at the start of this pass). `#else` fallback branches type-checked separately.
 
 ---
 
@@ -11,7 +11,7 @@
 
 30 findings were reported. Each was checked against the code it cites.
 
-- **19 confirmed and fixed.**
+- **20 confirmed and fixed.**
 - **1 confirmed, deliberately not fixed** — PF-01, architectural; see §5.
 - **1 confirmed but the prescribed fix is dangerous** — WIN-01; applying it as written would replace a leak with a use-after-free. See §4.
 - **3 not live** — they cite the `#else` branch of a `#if canImport(MeetingFlowCore)` façade, which never compiles in a shipping build.
@@ -60,7 +60,7 @@ Callers convert whole histories at once (`recentTurns.map { $0.toRust() }`), so 
 | **WIN-02** | High | Confirmed | ✅ Fixed (unbuilt, §4) |
 | **AI-05** | Medium | **Not live** — `#else` fallback only; "80+ regexes" is 13 | ✅ Fixed for parity |
 | **INF-08** | Medium | **Incorrect** — same claim as the previously-audited RC-01. Combine subjects synchronize `send`; the proposed lock would deadlock, since filters run on the publishing thread. | No change |
-| **AI-03** | Medium | Confirmed | ⚠️ Open, §5 |
+| **AI-03** | Medium | Confirmed | ✅ Fixed + tests |
 | **AI-04**, **AI-08** | Medium | Not verified in depth | ⚠️ Open, §5 |
 | **WIN-03**, **WIN-04**, **WIN-05** | Med/High | Plausible, unbuilt | ⚠️ Open, §4 |
 
@@ -101,6 +101,22 @@ Pings were sent every 15s; the receive loop discarded all inbound bytes, so pong
 ### AUD-02 / INF-07 — my own regressions
 - **AUD-02:** `rebindToDefaultInputDevice()` had no `isObserving` guard, so a HAL notification already in flight re-registered listeners after `stop()`. Because `stop()` guards on the same flag, every later stop was a no-op and the listeners lived for the process. Guard added there and in `refresh()`.
 - **INF-07:** `storeData` used delete-then-add. Harmless while stores ran on the main actor; once I moved them to `writeQueue` while reads stayed off it, the window became reachable and `retrieve` could return `errSecItemNotFound` for a credential merely being refreshed. Now `SecItemUpdate`, falling back to add — the item is never absent.
+
+### AI-03 — token metrics belonged to whichever request finished last
+
+`latestTokenUsage` and `latestTTFTMs` were two `private var`s on the `GeminiAPIClient` singleton, written by whichever request happened to be parsing, and collected afterwards by `consumeLatestTokenUsage()`. One slot, shared by every request in flight — and this app routinely has several: a streamed answer alongside background prefetch, alternatives, and vision. Whichever finished last won, so a user's answer could be billed and profiled with a prefetch's numbers.
+
+The vision path made it concrete: it *wrote* the slot on every call, while its only caller (`CodeAnalysisService`) discards usage entirely. Every screenshot analysis therefore clobbered the slot for whoever actually was waiting on it.
+
+Fixed structurally rather than by locking, so the mix-up is unrepresentable:
+
+- `GeminiStreamEvent.completed(cleanly:usage:ttftMs:)` carries the metrics for its own stream.
+- `processSSEStream` returns a `GeminiStreamOutcome` instead of writing actor state.
+- `ResponseStreamConsumptionState` and `StreamTextState` carry them through to `consumeStreamUsageMetrics`.
+- Non-streaming callers that need usage use a new `generateResponseDetailed` returning `GeminiGenerationResult`; the plain `generateResponse` delegates and returns just text, so the 11 callers that ignore metrics are untouched.
+- **Both stored properties and both `consume*` accessors are deleted.** There is no shared slot left to race.
+
+Covered by `StreamMetricsCorrelationTests`, including two concurrent streams finishing out of order — the exact interleaving that used to overwrite the answer's usage.
 
 ### Remaining fixes
 - **AUD-03** — `unload()` now cancels `loadTask` and pending inference. Previously an in-flight load resumed and reassigned `whisper`, resurrecting the ~150MB model after it was explicitly released.
@@ -152,11 +168,6 @@ The two uses genuinely conflict: method calls borrow, `Lower` transfers. One `Ca
 
 Not a patch. `STTService` is a ~2,400-line `@MainActor` class whose pipeline state, turn assembly and cross-lane suppression are interdependent and main-actor-confined. Done carelessly it trades latency for dropped or misattributed turns — a worse bug. Recommended shape: extract `STTPipelineState` + VAD + accumulation into an `STTAudioCoordinator` actor with one serial lane per source; deliver into it from the existing per-source `EventBus` queues; publish aggregated UI state at 15–30 Hz; land it behind the existing pipeline-lag telemetry so before/after is measurable.
 
-### AI-03 — uncorrelated token metrics *(confirmed, not fixed)*
-`latestTokenUsage` and `latestTTFTMs` are actor-wide singletons, so a background prefetch finishing mid-stream can have its usage consumed as the main answer's. Real, and it corrupts billing and telemetry.
-
-Not fixed because the correct fix is to carry usage in the stream events and return tuples — a signature change across `GeminiAPIClient` and four `ResponseManager` call sites. That is a coherent piece of work, not something to graft onto this pass.
-
 ### AI-04, AI-08 — not verified in depth
 Prefetch staleness/key collision and speculative-generation races. Both plausible; neither examined closely enough to act on.
 
@@ -174,6 +185,6 @@ swift test    # 525 tests, 52 skipped, 0 failures
 
 `#else` fallback branches type-checked by temporarily inverting `canImport` — 0 errors — then restored and the real build re-verified.
 
-Tests added this pass: `TurnConversionTests` (3), `RecentSampleBufferTests` (+10, originals preserved), `ResponseCacheHitCountTests` (2), `SystemPromptCacheTests` (+2).
+Tests added this pass: `TurnConversionTests` (3), `RecentSampleBufferTests` (+10, originals preserved), `ResponseCacheHitCountTests` (2), `SystemPromptCacheTests` (+2), `StreamMetricsCorrelationTests` (3).
 
 AUD-01 was resolved by direct measurement against `AVAudioConverter` rather than by reading, because both possible answers were plausible and getting it wrong either corrupts audio or drops it entirely.

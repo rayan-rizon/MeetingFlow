@@ -228,7 +228,12 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
                             ttftMs = Int(Date().timeIntervalSince(start) * 1000)
                         }
                         text += token
-                    case .completed(let isClean):
+                    // This benchmark times TTFT from its own `start`, which
+                    // includes request setup, so it keeps its own measurement
+                    // rather than the client-reported `ttftMs` (measured from
+                    // the first byte of the SSE stream) — the two are not the
+                    // same quantity.
+                    case .completed(let isClean, _, _):
                         clean = isClean
                     }
                 }
