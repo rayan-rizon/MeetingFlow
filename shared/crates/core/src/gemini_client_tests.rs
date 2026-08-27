@@ -9,6 +9,25 @@ const ALL_MODELS: [GeminiModel; 6] = [
     GeminiModel::Gemini3Pro,
 ];
 
+#[test]
+fn test_set_api_key_rotates_the_live_client_credential() {
+    let client = GeminiClient::new("old-key".to_string());
+    assert_eq!(client.current_api_key(), "old-key");
+
+    client.set_api_key("new-key".to_string());
+    assert_eq!(client.current_api_key(), "new-key");
+}
+
+#[test]
+fn test_request_body_uses_enforced_safety_thresholds() {
+    let body = build_request_body("prompt", "system", 0.4);
+    let settings = body["safetySettings"].as_array().unwrap();
+    assert_eq!(settings.len(), 4);
+    assert!(settings
+        .iter()
+        .all(|setting| { setting["threshold"] == "BLOCK_MEDIUM_AND_ABOVE" }));
+}
+
 // ── Fallback decision tables ──────────────────────────────
 
 #[test]

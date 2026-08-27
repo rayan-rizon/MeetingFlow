@@ -28,6 +28,15 @@ final class LocalWebServerSecurityTests: XCTestCase {
         XCTAssertEqual(url.absoluteString, "http://192.168.1.20:49152/#key=abc123_-")
     }
 
+    func testOnlyDocumentedCompanionRoutesAreAccepted() {
+        XCTAssertTrue(LocalWebServer.isCompanionPageRequest("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"))
+        XCTAssertFalse(LocalWebServer.isCompanionPageRequest("GET /favicon.ico HTTP/1.1\r\n\r\n"))
+        XCTAssertFalse(LocalWebServer.isCompanionPageRequest("GET /internal HTTP/1.1\r\n\r\n"))
+        XCTAssertTrue(LocalWebServer.isCompanionWebSocketRequest("GET /ws HTTP/1.1\r\nUpgrade: websocket\r\n\r\n"))
+        XCTAssertFalse(LocalWebServer.isCompanionWebSocketRequest("GET / HTTP/1.1\r\nUpgrade: websocket\r\n\r\n"))
+        XCTAssertFalse(LocalWebServer.isCompanionWebSocketRequest("GET /other HTTP/1.1\r\nUpgrade: websocket\r\n\r\n"))
+    }
+
     func testPairingProofRequiresMatchingKeyAndChallenge() {
         let keyData = Data((0..<32).map { UInt8($0) })
         let challenge = "challenge-value"

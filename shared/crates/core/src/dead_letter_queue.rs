@@ -39,7 +39,10 @@ struct Entry {
 impl Entry {
     /// Port of `Entry.isExpired`: elapsed time exceeds the configured expiry.
     fn is_expired(&self, now: Instant) -> bool {
-        now.duration_since(self.created_at)
+        // A production entry is created with `Instant::now()`, but use the
+        // saturating form so a future timestamp from a restored/test entry can
+        // never turn routine queue maintenance into a process panic.
+        now.saturating_duration_since(self.created_at)
             > Duration::from_secs_f64(AppConfig::DEAD_LETTER_EXPIRY_SECONDS)
     }
 }
@@ -232,6 +235,20 @@ mod tests {
         // Well past the expiry window → expired.
         let stale = entry(0, AppConfig::DEAD_LETTER_EXPIRY_SECONDS + 1.0);
         assert!(stale.is_expired(now));
+    }
+
+    #[test]
+    fn test_future_timestamp_is_not_expired_or_panicking() {
+        let future = Entry {
+            id: Uuid::new_v4(),
+            prompt: "p".to_string(),
+            model: GeminiModel::Gemini25Flash,
+            temperature: 0.4,
+            created_at: Instant::now() + Duration::from_secs(1),
+            retry_count: 0,
+        };
+
+        assert!(!future.is_expired(Instant::now()));
     }
 
     #[test]

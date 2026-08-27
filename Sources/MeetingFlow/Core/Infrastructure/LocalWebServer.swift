@@ -183,18 +183,20 @@ public final class LocalWebServer: ObservableObject {
                 // "GET /favicon.ico ...". WebSocket upgrades always contain
                 // the Upgrade header.
                 if requestStr.contains("Upgrade: websocket") || requestStr.contains("upgrade: websocket") {
-                    guard Self.isAuthorizedWebSocket(requestStr, pairingKeyData: pairingKeyData, challenge: pairingChallenge) else {
+                    guard Self.isCompanionWebSocketRequest(requestStr),
+                          Self.isAuthorizedWebSocket(requestStr, pairingKeyData: pairingKeyData, challenge: pairingChallenge) else {
                         self.sendForbiddenResponse(to: connection)
                         return
                     }
                     self.upgradeToWebSocket(connection, requestStr: requestStr)
-                } else if requestStr.hasPrefix("GET") {
-                    // Serve companion HTML for ANY GET request (handles /,
-                    // /favicon.ico, etc.).
+                } else if Self.isCompanionPageRequest(requestStr) {
+                    // The pairing key stays in the URL fragment, so a normal
+                    // GET / is deliberately unauthenticated. Limit it to that
+                    // one documented resource; arbitrary LAN paths must not
+                    // inherit the companion response by accident.
                     self.serveHTML(to: connection)
                 } else {
-                    // Non-GET, non-WS: close cleanly.
-                    connection.cancel()
+                    self.sendNotFoundResponse(to: connection)
                 }
             }
         }
@@ -265,6 +267,22 @@ public final class LocalWebServer: ObservableObject {
             "Connection: close",
             "",
             "Forbidden"
+        ].joined(separator: "\r\n")
+
+        connection.send(content: response.data(using: .utf8), completion: .contentProcessed { _ in
+            connection.cancel()
+        })
+    }
+
+    private func sendNotFoundResponse(to connection: NWConnection) {
+        let body = "Not Found"
+        let response = [
+            "HTTP/1.1 404 Not Found",
+            "Content-Type: text/plain; charset=utf-8",
+            "Content-Length: \(body.utf8.count)",
+            "Connection: close",
+            "",
+            body
         ].joined(separator: "\r\n")
 
         connection.send(content: response.data(using: .utf8), completion: .contentProcessed { _ in
@@ -803,7 +821,15 @@ public final class LocalWebServer: ObservableObject {
         return diff == 0
     }
 
-    nonisolated private static func requestTarget(from request: String) -> String? {
+    nonisolated static func isCompanionPageRequest(_ request: String) -> Bool {
+        requestTarget(from: request) == "/"
+    }
+
+    nonisolated static func isCompanionWebSocketRequest(_ request: String) -> Bool {
+        requestTarget(from: request) == "/ws"
+    }
+
+    nonisolated static func requestTarget(from request: String) -> String? {
         guard let requestLine = request.components(separatedBy: "\r\n").first else { return nil }
         let parts = requestLine.split(separator: " ")
         guard parts.count >= 2 else { return nil }

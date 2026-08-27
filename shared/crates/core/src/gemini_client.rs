@@ -7,7 +7,7 @@ use crate::config::{gemini_endpoint, AppConfig};
 use crate::models::{AppError, GeminiModel};
 use crate::rate_limiter::RateLimitManager;
 
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 
 // ─────────────────────────────────────────────
 // MARK: - Stream Callback
@@ -140,7 +140,10 @@ pub fn first_token_timeout_seconds(model: GeminiModel) -> f64 {
 /// URLSession-equivalent Gemini API client using reqwest with SSE streaming.
 #[derive(uniffi::Object)]
 pub struct GeminiClient {
-    api_key: String,
+    // Settings can rotate a key while an FFI-owned client remains alive. Keep
+    // the credential behind a short-lived lock and copy it before each await;
+    // this makes rotation effective without holding a lock across network I/O.
+    api_key: RwLock<String>,
     http_client: reqwest::Client,
     rate_limiter: Arc<RateLimitManager>,
 }
@@ -158,17 +161,18 @@ impl GeminiClient {
             .expect("Failed to create HTTP client");
 
         Self {
-            api_key,
+            api_key: RwLock::new(api_key),
             http_client,
             rate_limiter: RateLimitManager::new(0),
         }
     }
 
     /// Update the API key (e.g., after user changes it in Settings).
-    pub fn set_api_key(&self, _key: String) {
-        // Note: In Rust, self is shared via Arc, so we'd need interior mutability.
-        // For now, create a new client instance when the key changes.
-        // This is a known limitation — the platform layer should manage client lifecycle.
+    pub fn set_api_key(&self, key: String) {
+        *self
+            .api_key
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = key;
     }
 
     /// Generate a complete response (non-streaming).
@@ -192,11 +196,12 @@ impl GeminiClient {
         // Wait, context manager returns the full string.
         let body = build_request_body(&prompt, "", temperature);
 
+        let api_key = self.current_api_key();
         let response = self
             .http_client
             .post(&url)
             .header("Content-Type", "application/json")
-            .header("x-goog-api-key", &self.api_key)
+            .header("x-goog-api-key", api_key)
             .json(&body)
             .send()
             .await
@@ -274,6 +279,13 @@ impl GeminiClient {
 }
 
 impl GeminiClient {
+    fn current_api_key(&self) -> String {
+        self.api_key
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
     async fn send_stream_request(
         &self,
         prompt: &str,
@@ -283,10 +295,11 @@ impl GeminiClient {
         let url = gemini_endpoint(&model, true);
         let body = build_request_body(prompt, "", temperature);
 
+        let api_key = self.current_api_key();
         self.http_client
             .post(&url)
             .header("Content-Type", "application/json")
-            .header("x-goog-api-key", &self.api_key)
+            .header("x-goog-api-key", api_key)
             .header("Cache-Control", "no-cache")
             .json(&body)
             .send()
@@ -355,10 +368,10 @@ fn build_request_body(prompt: &str, system_prompt: &str, temperature: f64) -> se
             "temperature": temperature
         },
         "safetySettings": [
-            {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE"},
-            {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE"},
-            {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE"},
-            {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE"},
+            {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
+            {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
+            {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
+            {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_MEDIUM_AND_ABOVE"},
         ]
     })
 }
