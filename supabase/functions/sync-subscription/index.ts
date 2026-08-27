@@ -77,9 +77,9 @@ Deno.serve(async (req: Request) => {
       .from("user_subscriptions")
       .select("plan_id, stripe_customer_id, stripe_subscription_id, status")
       .eq("user_id", userId)
-      .single();
+      .maybeSingle();
 
-    if (subError && subError.code !== "PGRST116") {
+    if (subError) {
       throw new Error(`DB lookup failed: ${subError.message}`);
     }
 

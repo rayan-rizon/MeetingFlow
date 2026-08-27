@@ -18,7 +18,6 @@ struct ControlBarView: View {
     @State private var isHoveringStart = false
     @State private var isHoveringSignIn = false
     @State private var isHoveringMinimize = false
-    @State private var meetingStartedAt: Date?
     @State private var isStartingMeeting = false
     @State private var showInterviewPreflight = false
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
@@ -117,7 +116,6 @@ struct ControlBarView: View {
     private func stopMeetingFromPill() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
         appDelegate.finishMeeting()
-        meetingStartedAt = nil
     }
 
     // MARK: - Expanded Bar
@@ -413,7 +411,6 @@ struct ControlBarView: View {
             // Snapshotting, report generation and teardown all live in
             // `finishMeeting()` so the menu-bar stop behaves identically.
             appDelegate.finishMeeting()
-            meetingStartedAt = nil
         } else {
             showInterviewPreflight = true
         }
@@ -429,7 +426,6 @@ struct ControlBarView: View {
             isStartingMeeting = false
             guard started else { return }
 
-            meetingStartedAt = sttService.listeningStartedAt ?? Date()
             // Dismiss any lingering report only after a real session starts.
             MeetingReportService.shared.dismissReport()
             NotificationCenter.default.post(name: .showTranscript, object: nil)

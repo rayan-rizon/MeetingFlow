@@ -391,9 +391,12 @@ public actor DeepgramFluxEngine {
     /// Deepgram recommends 80ms linear16 frames for Flux. Capture remains at
     /// 300ms for the rest of the app, so each capture block is sliced here
     /// without changing VAD, batch-STT, or speaker-attribution timing.
-    nonisolated static var recommendedFrameSampleCount: Int {
-        Int(AppConfig.audioSampleRate * 0.08)
-    }
+    nonisolated static let recommendedFrameSampleCount = Int(AppConfig.audioSampleRate * 0.08)
+    /// Immutable PCM silence shared by the nonisolated pump. Reusing it avoids
+    /// allocating a fresh 2.5 KB buffer for every idle-lane heartbeat.
+    nonisolated static let silenceFrameData = Data(
+        count: recommendedFrameSampleCount * MemoryLayout<Int16>.size
+    )
 
     /// Stream one chunk of 16kHz mono float samples.
     ///
@@ -463,8 +466,7 @@ public actor DeepgramFluxEngine {
             for: Self.stallThreshold,
             cadence: Self.silenceFrameDuration
         ) else { return }
-        let frameCount = Self.recommendedFrameSampleCount
-        socket.send(.data(Data(count: frameCount * MemoryLayout<Int16>.size))) { error in
+        socket.send(.data(Self.silenceFrameData)) { error in
             guard let error else { return }
             AppLogger.stt.warning("Flux silence pump failed: \(error.localizedDescription, privacy: .public)")
         }

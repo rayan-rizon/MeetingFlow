@@ -572,6 +572,27 @@ fn test_summary_preserved_when_history_overflows() {
 }
 
 #[test]
+fn snapshot_history_is_bounded_to_the_configured_turn_limit() {
+    let manager = ContextManager::new();
+    let history = (0..(AppConfig::MAX_HISTORY_TURNS + 3))
+        .map(|index| {
+            ConversationTurn::new(
+                SpeakerLabel::Interviewer,
+                format!("Snapshot turn {}", index),
+                0.95,
+            )
+        })
+        .collect();
+
+    manager.set_history_snapshot(history, Some("Platform summary".to_string()));
+
+    let state = manager.inner.lock().unwrap();
+    assert_eq!(state.history.len(), AppConfig::MAX_HISTORY_TURNS);
+    assert_eq!(state.history.first().unwrap().text, "Snapshot turn 3");
+    assert_eq!(state.historical_summary.as_deref(), Some("Platform summary"));
+}
+
+#[test]
 fn prompt_data_cannot_close_tags_and_screen_context_is_bounded() {
     let manager = ContextManager::new();
     let history_turn = ConversationTurn::new(

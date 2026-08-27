@@ -29,6 +29,10 @@ public final class MemoryPressureHandler: @unchecked Sendable {
     private var source: DispatchSourceMemoryPressure?
     private let cleanupQueue = DispatchQueue(label: "com.meetingflow.memorypressure.cleanup")
     private var isHandlingPressure = false
+    /// Identifies the cleanup currently allowed to clear `isHandlingPressure`.
+    /// A critical event is allowed to supersede warning cleanup without the old
+    /// task incorrectly reopening the gate while the critical work continues.
+    private var cleanupGeneration = 0
     private var _currentLevel: MemoryPressureLevel = .normal
 
     /// Current memory pressure level (thread-safe read).
@@ -83,7 +87,7 @@ public final class MemoryPressureHandler: @unchecked Sendable {
     // MARK: - Handlers
 
     private func handleWarning() {
-        guard beginHandlingPressure(level: .warning) else { return }
+        guard let generation = beginHandlingPressure(level: .warning) else { return }
         AppLogger.app.warning("Memory pressure: WARNING — trimming cache")
 
         EventBus.shared.publish(.memoryPressureChanged(level: .warning))
@@ -91,12 +95,12 @@ public final class MemoryPressureHandler: @unchecked Sendable {
         // Trim response cache to reduced budget
         Task.detached(priority: .utility) {
             await ResponseCache.shared.trimToSize(AppConfig.reducedMemoryBudgetBytes)
-            self.endHandlingPressure()
+            self.endHandlingPressure(generation: generation)
         }
     }
 
     private func handleCritical() {
-        guard beginHandlingPressure(level: .critical) else { return }
+        guard let generation = beginHandlingPressure(level: .critical) else { return }
         AppLogger.app.error("Memory pressure: CRITICAL — clearing cache and unloading model")
 
         EventBus.shared.publish(.memoryPressureChanged(level: .critical))
@@ -105,7 +109,7 @@ public final class MemoryPressureHandler: @unchecked Sendable {
         Task.detached(priority: .high) {
             await ResponseCache.shared.clearAll()
             await WhisperEngine.shared.unload()
-            self.endHandlingPressure()
+            self.endHandlingPressure(generation: generation)
         }
     }
 
@@ -131,23 +135,25 @@ public final class MemoryPressureHandler: @unchecked Sendable {
     /// so the response to running out of memory was whatever the warning had
     /// already decided to do, and the Whisper model was never released. A
     /// critical pass is never itself pre-empted.
-    private func beginHandlingPressure(level: MemoryPressureLevel) -> Bool {
+    private func beginHandlingPressure(level: MemoryPressureLevel) -> Int? {
         cleanupQueue.sync {
             if isHandlingPressure {
                 guard level == .critical, _currentLevel != .critical else {
                     AppLogger.app.debug("Memory pressure cleanup already in progress")
-                    return false
+                    return nil
                 }
                 AppLogger.app.warning("Memory pressure escalated to CRITICAL mid-cleanup — pre-empting")
             }
             isHandlingPressure = true
             _currentLevel = level
-            return true
+            cleanupGeneration &+= 1
+            return cleanupGeneration
         }
     }
 
-    private func endHandlingPressure() {
+    private func endHandlingPressure(generation: Int) {
         cleanupQueue.async {
+            guard self.cleanupGeneration == generation else { return }
             self.isHandlingPressure = false
         }
     }

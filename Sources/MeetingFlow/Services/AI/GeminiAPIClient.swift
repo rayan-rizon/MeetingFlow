@@ -342,7 +342,9 @@ public actor GeminiAPIClient {
                     // Phase 4: Enqueue to dead letter queue on transient network failures
                     if appError.requiresOfflineFallback {
                         await DeadLetterQueue.shared.enqueue(
-                            prompt: prompt, model: effectiveModel, temperature: temperature
+                            // Keep retries faithful to the model that actually
+                            // handled this request after adaptive/circuit routing.
+                            prompt: prompt, model: resolvedModel, temperature: temperature
                         )
                     }
                     continuation.finish(throwing: appError)
@@ -408,7 +410,7 @@ public actor GeminiAPIClient {
                     // Phase 4: Enqueue transient failures
                     if nsError.domain == NSURLErrorDomain {
                         await DeadLetterQueue.shared.enqueue(
-                            prompt: prompt, model: effectiveModel, temperature: temperature
+                            prompt: prompt, model: resolvedModel, temperature: temperature
                         )
                     }
                     continuation.finish(throwing: AppError.requestFailed(statusCode: 0, body: error.localizedDescription))

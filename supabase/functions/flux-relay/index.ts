@@ -179,7 +179,9 @@ Deno.serve(async (request) => {
     void finalize();
   };
   client.onerror = () => {
-    if (upstream && upstream.readyState < WebSocket.CLOSING) upstream.close(1011, "Client error");
+    // A client error is terminal. Closing both sockets lets `onclose` clear the
+    // lifetime timer and finalize the metered lease immediately.
+    closeRelay(1011, "Client error");
   };
 
   const startProvider = async () => {

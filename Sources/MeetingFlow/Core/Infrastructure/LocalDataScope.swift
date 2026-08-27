@@ -2,6 +2,9 @@ import Foundation
 
 enum LocalDataScope {
     static let signedOutScope = "signed_out"
+    private static let applicationSupportDirectory = FileManager.default
+        .urls(for: .applicationSupportDirectory, in: .userDomainMask)
+        .first!
 
     static func scopeID(for userID: String?) -> String {
         guard let userID else { return signedOutScope }
@@ -22,8 +25,7 @@ enum LocalDataScope {
     }
 
     static func appRootDirectory() -> URL {
-        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
-        return appSupport.appendingPathComponent(AppConfig.bundleIdentifier, isDirectory: true)
+        applicationSupportDirectory.appendingPathComponent(AppConfig.bundleIdentifier, isDirectory: true)
     }
 
     static func accountsDirectory() -> URL {
@@ -43,7 +45,7 @@ enum LocalDataScope {
     }
 
     static func legacyCacheDirectory() -> URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        applicationSupportDirectory
             .appendingPathComponent("MeetingFlow/cache", isDirectory: true)
     }
 }

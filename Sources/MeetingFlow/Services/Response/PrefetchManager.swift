@@ -92,14 +92,6 @@ public actor PrefetchManager {
         // Cancel any in-flight prefetches from previous question
         cancelAll()
 
-        let predictions = predictor.predict(
-            category: category,
-            history: history,
-            role: profile.role,
-            meetingType: profile.meetingType,
-            maxResults: AppConfig.prefetchMaxConcurrent
-        )
-
         // P1: One cheap call generates grounded follow-up questions and their prefetched answers.
         let taskID = UUID()
         let task = Task.detached(priority: .utility) {
@@ -109,7 +101,7 @@ public actor PrefetchManager {
                 category: category,
                 history: history,
                 profile: profile,
-                fallbackSuggestions: predictions
+                fallbackSuggestions: fallbackSuggestions
             )
         }
         activeTasks[taskID] = task

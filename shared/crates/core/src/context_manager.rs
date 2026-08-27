@@ -198,7 +198,14 @@ impl ContextManager {
     /// deduped + pruned history and its computed summary. No dedup/prune/
     /// summarize is re-run here — the platform stays the source of truth for
     /// history management, so prompt output exactly matches the platform inputs.
-    pub fn set_history_snapshot(&self, history: Vec<ConversationTurn>, summary: Option<String>) {
+    pub fn set_history_snapshot(&self, mut history: Vec<ConversationTurn>, summary: Option<String>) {
+        // The platform normally supplies an already-pruned history, but this
+        // public FFI boundary must enforce the same hard cap as `add_turn`.
+        // Keep the newest turns because they carry the active conversation.
+        if history.len() > self.max_turns {
+            let start = history.len() - self.max_turns;
+            history.drain(..start);
+        }
         let mut state = self.lock();
         state.history = history;
         state.historical_summary = summary;
