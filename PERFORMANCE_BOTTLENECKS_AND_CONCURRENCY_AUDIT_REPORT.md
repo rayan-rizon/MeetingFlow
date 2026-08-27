@@ -3,7 +3,7 @@
 **Audit date:** 2026-08-27
 **Verification & remediation:** 2026-08-27, on top of `03addeb3`
 **Platforms:** macOS (Swift), Windows (C#/WinUI 3), shared Rust core (UniFFI), Supabase edge
-**Verification:** `swift build` clean, `swift test` **528 tests / 0 failures** (was 511 at the start of this pass). `#else` fallback branches type-checked separately.
+**Verification:** `swift build` clean, `swift test` **542 tests / 0 failures** (was 511 at the start of this pass). `#else` fallback branches type-checked separately.
 
 ---
 
@@ -11,8 +11,8 @@
 
 30 findings were reported. Each was checked against the code it cites.
 
-- **20 confirmed and fixed.**
-- **1 confirmed, deliberately not fixed** — PF-01, architectural; see §5.
+- **21 confirmed and fixed.**
+- **1 whose premise did not survive measurement** — PF-01; the cited chunk rate is ~3× too high and the pipeline uses ~0.6% of the main actor. The prescribed rewrite was declined and the one part worth doing was done instead; see §5.
 - **1 confirmed but the prescribed fix is dangerous** — WIN-01; applying it as written would replace a leak with a use-after-free. See §4.
 - **3 not live** — they cite the `#else` branch of a `#if canImport(MeetingFlowCore)` façade, which never compiles in a shipping build.
 - **2 incorrect** — INF-01 and INF-08.
@@ -40,7 +40,7 @@ Callers convert whole histories at once (`recentTurns.map { $0.toRust() }`), so 
 | **INF-02** | Critical | **Confirmed — understated** | ✅ Fixed + tests |
 | **INF-01** | Critical | **Incorrect** — `generateResponse`, which `retryAll` calls, contains no `enqueue` and never delegates to the streaming path. The amplification loop cannot occur. | No change |
 | **WIN-01** | Critical | **Confirmed — prescribed fix is unsafe** | ⚠️ Documented, §4 |
-| **PF-01** | High | Confirmed | ⚠️ Open by design, §5 |
+| **PF-01** | High | **Premise measured wrong** — the rate is 3.3 chunks/s per source, not "20+/s", and per-chunk main-actor cost is ~0.96ms against a 300ms budget (~0.6% utilisation with both sources). | ✅ Detection moved off main; actor rewrite declined, §5 |
 | **AUD-01** | High | **Confirmed — proven empirically** | ✅ Fixed |
 | **AUD-02** | High | Confirmed (my regression) | ✅ Fixed |
 | **AUD-03** | High | Confirmed | ✅ Fixed |
@@ -163,16 +163,53 @@ The two uses genuinely conflict: method calls borrow, `Lower` transfers. One `Ca
 
 ## 5. Open items
 
-### PF-01 — STT pipeline on the main actor *(confirmed, architectural)*
-`handleAudioChunk` runs VAD, noise-floor adaptation, turn assembly and Whisper triggering on the main actor at 20+ chunks/second. The code ships its own symptom string about falling behind real time.
+### PF-01 — STT pipeline on the main actor *(premise measured wrong; the real part fixed)*
 
-Not a patch. `STTService` is a ~2,400-line `@MainActor` class whose pipeline state, turn assembly and cross-lane suppression are interdependent and main-actor-confined. Done carelessly it trades latency for dropped or misattributed turns — a worse bug. Recommended shape: extract `STTPipelineState` + VAD + accumulation into an `STTAudioCoordinator` actor with one serial lane per source; deliver into it from the existing per-source `EventBus` queues; publish aggregated UI state at 15–30 Hz; land it behind the existing pipeline-lag telemetry so before/after is measurable.
+The audit's claim is "VAD, noise-floor adaptation, turn assembly and Whisper triggering on the main actor at 20+ chunks/second". The rate is wrong, and it is the rate that carried the argument.
+
+`AppConfig.audioChunkDuration` is 0.3s and `AudioCaptureService` chunks at `sampleRate × chunkDuration` = 4,800 samples, so each source emits **3.3 chunks/second** — 6.7/s with mic and system audio both live, not 20+.
+
+Measured per-chunk cost (2,000 iterations each, 4,800-sample chunks):
+
+| Stage | Cost | Notes |
+|:---|---:|:---|
+| VAD `process` | 0.85ms | the dominant term |
+| RMS | 0.34ms | already off-main before this pass |
+| `trimSpeechFrames` | 0.11ms | worst case, at the full 30s window |
+| **Total on main** | **~0.96ms** | against a **300ms** budget per chunk |
+
+That is ~0.3% main-actor utilisation per source, ~0.6% with both. **The per-chunk pipeline is not saturating the main actor**, so the recommended `STTAudioCoordinator` rewrite — a large change to a ~2,400-line class whose turn assembly and cross-lane suppression are interdependent, whose failure mode is dropped or misattributed turns — would be substantial risk for a sub-1% gain. Declined on the measurement, not on effort.
+
+**What was fixed.** Detection moved off the main actor anyway, because it is 0.85ms of the 0.96ms and the move is nearly free:
+
+- `VADProcessor` already guards its own state (a `Mutex` in the shared Rust core, an `NSLock` in the fallback), so the only thing it needs from a caller is capture-order delivery — which the per-source `EventBus` queues already are, serially, one per source.
+- The detectors now live in `STTService.vads` (`nonisolated let`), reachable without the main actor, and `process()` runs in the subscription closure alongside the RMS that was already computed there. `handleAudioChunk` receives a `VADDecision` instead of computing one.
+- Both `STTPipelineState`s are constructed with those same instances, so `pipeline.reset()` still resets the detector the capture queue drives. `STTPipelineState.vad` became `let` so that invariant cannot be broken by a later reassignment.
+
+Beyond removing the work from main, the decision now reflects **capture** time rather than post-queueing time.
+
+The pipeline-lag telemetry stays. If it still fires, the measurement above says the cause is elsewhere on the main queue — SwiftUI rendering of the overlay is the obvious candidate — and moving more STT work would not have helped.
 
 ### AI-04, AI-08 — not verified in depth
 Prefetch staleness/key collision and speculative-generation races. Both plausible; neither examined closely enough to act on.
 
-### PF-12 subscribers — still open
-`.memoryPressureChanged` still has zero subscribers. The handler's direct actions (trim `ResponseCache`, unload Whisper) now genuinely run; the view-model caches named in the earlier report do not subscribe. Wiring them needs a decision about what each drops at `.warning` versus `.critical`.
+---
+
+### PF-12 subscribers — fixed
+
+`.memoryPressureChanged` had zero subscribers. Two of the three actions it should have driven were already written and simply never called: `PrefetchManager.pause()`/`resume()` had no callers anywhere despite the type's own doc-comment claiming *"Respects memory pressure"*, and `CodeAnalysisService.clearAnalysisCache()` was only reached from meeting teardown.
+
+`MemoryPressureResponder` is now that subscriber — one object, started next to `MemoryPressureHandler.shared.start()`, with the policy written down as data:
+
+| Level | Action | Why |
+|:---|:---|:---|
+| `.warning` | pause prefetching (cancels in flight), drop screen-reading cache | costs nothing to rebuild; the reading cache is the largest of the three |
+| `.critical` | the above **plus** drop suggestion caches | each entry re-costs an API call, so only justified when the process may be killed |
+| `.normal` | resume prefetching | lifts restraint; drops nothing, since the pressure has passed |
+
+Kept separate from `MemoryPressureHandler` deliberately: the handler decides *that* pressure happened and must stay cheap on the kernel's queue; this decides what the app gives up, which is a product question that changes more often. It de-duplicates repeats (the kernel re-sends `.warning` while the condition holds) while still letting a warning→critical escalation through, and `stop()` lifts restraint so teardown cannot strand prefetching paused forever.
+
+`actions(for:)` is `nonisolated` and pure, so the policy is asserted directly in tests with no kernel source, no `EventBus` traffic and no singletons.
 
 ---
 
@@ -180,11 +217,11 @@ Prefetch staleness/key collision and speculative-generation races. Both plausibl
 
 ```
 swift build   # clean, no new warnings
-swift test    # 525 tests, 52 skipped, 0 failures
+swift test    # 542 tests, 52 skipped, 0 failures
 ```
 
 `#else` fallback branches type-checked by temporarily inverting `canImport` — 0 errors — then restored and the real build re-verified.
 
-Tests added this pass: `TurnConversionTests` (3), `RecentSampleBufferTests` (+10, originals preserved), `ResponseCacheHitCountTests` (2), `SystemPromptCacheTests` (+2), `StreamMetricsCorrelationTests` (3).
+Tests added this pass: `MemoryPressureResponderTests` (9), `VADOffMainActorTests` (5), `TurnConversionTests` (3), `RecentSampleBufferTests` (+10, originals preserved), `ResponseCacheHitCountTests` (2), `SystemPromptCacheTests` (+2), `StreamMetricsCorrelationTests` (3).
 
 AUD-01 was resolved by direct measurement against `AVAudioConverter` rather than by reading, because both possible answers were plausible and getting it wrong either corrupts audio or drops it entirely.

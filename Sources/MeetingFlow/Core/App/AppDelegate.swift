@@ -55,6 +55,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // cache and nothing released the Whisper model, on a process that holds
         // a ~150MB model plus an audio pipeline.
         MemoryPressureHandler.shared.start()
+        // The handler only performs the two cleanups it owns directly. Without
+        // this, `.memoryPressureChanged` had no subscribers at all, so the
+        // screen-reading cache and speculative prefetching kept their memory —
+        // and kept starting new work — through an OS memory warning.
+        MemoryPressureResponder.shared.start()
 
         // Subscribe to auth state changes
         subscribeToAuthState()
@@ -83,6 +88,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         systemAudioService?.stopCapture()
         LocalWebServer.shared.stop()
         MicrophoneMuteMonitor.shared.stop()
+        MemoryPressureResponder.shared.stop()
         MemoryPressureHandler.shared.stop()
 
         // Let anything holding unsaved state know before the process goes away.

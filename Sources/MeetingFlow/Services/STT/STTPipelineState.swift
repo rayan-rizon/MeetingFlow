@@ -2,7 +2,13 @@ import Foundation
 
 @MainActor
 final class STTPipelineState {
-    var vad: VADProcessor
+    /// The detector for this source.
+    ///
+    /// `let`, not `var`: `STTService` hands the *same* instance to the capture
+    /// queue that runs `process()`, so reassigning it here would silently
+    /// detach detection from `reset()` — the queue would keep driving the old
+    /// state machine while this one was reset.
+    let vad: VADProcessor
 
     init(vad: VADProcessor = VADProcessor()) {
         self.vad = vad

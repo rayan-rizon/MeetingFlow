@@ -240,6 +240,21 @@ public actor PrefetchManager {
         AppLogger.cache.info("PrefetchManager: resumed")
     }
 
+    /// Drop the follow-up and silence suggestion caches.
+    ///
+    /// Deliberately *not* part of ``pause()``. These entries are small and each
+    /// one re-costs an API call to rebuild, so they are worth keeping while the
+    /// system is merely under warning-level pressure; only a critical event —
+    /// where the alternative is being killed — justifies paying to refill them.
+    public func clearSuggestionCaches() {
+        suggestionCache.removeAll()
+        silenceSuggestionCache.removeAll()
+        latestSuggestions.removeAll()
+        latestSilenceSuggestions.removeAll()
+        latestFingerprint = nil
+        AppLogger.cache.info("PrefetchManager: suggestion caches cleared")
+    }
+
     /// Current prefetch hit rate as a percentage.
     public var hitRatePercent: Double {
         guard totalPrefetched > 0 else { return 0 }

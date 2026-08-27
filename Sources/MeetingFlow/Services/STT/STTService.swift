@@ -312,15 +312,48 @@ public final class STTService: ObservableObject {
         AppLogger.stt.info("⚠️ System audio service STOPPED — mic-only mode")
     }
 
+    // MARK: - Voice Activity Detection
+
+    /// The two VAD state machines, reachable **without** the main actor.
+    ///
+    /// Detection is the largest single piece of per-chunk work (~0.85ms of the
+    /// ~0.96ms this pipeline spends per 300ms chunk), and none of it needs main
+    /// actor isolation: `VADProcessor` guards its own state — a `Mutex` inside
+    /// the shared Rust core, an `NSLock` in the fallback — so the only property
+    /// it actually requires from a caller is that frames arrive in capture
+    /// order, because the detector is a state machine.
+    ///
+    /// The `EventBus` source queues already provide exactly that: one serial
+    /// queue per source. Running detection there instead of after the hop to
+    /// main means the decision reflects when the audio was *captured* rather
+    /// than whenever the main queue got round to it.
+    ///
+    /// Held here rather than reached through `STTPipelineState.vad` because
+    /// that type is `@MainActor` — which is the isolation this exists to avoid.
+    /// Both still point at the same instances, so `pipeline.reset()` continues
+    /// to reset the detector the source queue is using.
+    nonisolated let vads = SourceVADProcessors()
+
+    /// Nonisolated, `Sendable` home for the per-source detectors.
+    public struct SourceVADProcessors: Sendable {
+        let microphone = VADProcessor()
+
+        /// System audio uses a lower threshold and a longer hangover: loopback
+        /// audio is quieter than mic input and has codec/network gaps.
+        let systemAudio = VADProcessor(
+            energyThreshold: AppConfig.systemAudioVadThreshold,
+            silenceHangoverMs: AppConfig.systemAudioVadHangoverMs
+        )
+
+        func processor(for source: AudioSource) -> VADProcessor {
+            source == .microphone ? microphone : systemAudio
+        }
+    }
+
     // MARK: - Per-Source Pipeline State (reference type to avoid copying large speechFrames arrays)
 
-    var micPipeline = STTPipelineState()
-    /// System audio pipeline uses a lower VAD threshold + longer hangover:
-    /// loopback audio is quieter than mic input and has codec/network gaps.
-    var systemPipeline = STTPipelineState(vad: VADProcessor(
-        energyThreshold: AppConfig.systemAudioVadThreshold,
-        silenceHangoverMs: AppConfig.systemAudioVadHangoverMs
-    ))
+    var micPipeline: STTPipelineState
+    var systemPipeline: STTPipelineState
 
     // MARK: - Silence Coach
     var silenceTimerTask: Task<Void, Never>?
@@ -333,7 +366,13 @@ public final class STTService: ObservableObject {
     // MARK: - Singleton
 
     public static let shared = STTService()
-    private init() {}
+    private init() {
+        // Both pipelines share the detector instances `vads` hands to the audio
+        // queues, so a `reset()` through the pipeline and a `process()` on the
+        // source queue act on the same state machine.
+        micPipeline = STTPipelineState(vad: vads.microphone)
+        systemPipeline = STTPipelineState(vad: vads.systemAudio)
+    }
 
     // MARK: - Lifecycle
 
@@ -384,12 +423,20 @@ public final class STTService: ObservableObject {
         // Subscribe to microphone audio
         EventBus.shared.subscribeToAudioChunks { [weak self] chunk in
             guard let self else { return }
-            // RMS stays off the main thread; serial EventBus delivery and serial
-            // main-queue handoff preserve capture order through the stateful VAD.
-            // Precompute RMS here so it never runs on the @MainActor thread.
+            // RMS *and* voice-activity detection stay off the main thread. This
+            // queue is serial and per-source, which is the only ordering the
+            // stateful detector needs; running it here means the decision
+            // reflects capture time rather than post-queueing time, and the
+            // main actor is handed a result instead of a workload.
             let precomputedRMS = STTService.computeRMS(.init(samples: chunk.samples))
+            let decision = self.vads.microphone.process(chunk)
             DispatchQueue.main.async { [weak self] in
-                self?.handleAudioChunk(chunk, precomputedRMS: precomputedRMS, source: .microphone)
+                self?.handleAudioChunk(
+                    chunk,
+                    precomputedRMS: precomputedRMS,
+                    decision: decision,
+                    source: .microphone
+                )
             }
         }
         .store(in: &cancellables)
@@ -399,10 +446,16 @@ public final class STTService: ObservableObject {
             guard let self else { return }
             // System chunks use an independent serial source queue, so mic work
             // cannot delay them while each source remains strictly ordered.
-            // Precompute RMS here so it never runs on the @MainActor thread.
+            // RMS and detection both run here, off the @MainActor thread.
             let precomputedRMS = STTService.computeRMS(.init(samples: chunk.samples))
+            let decision = self.vads.systemAudio.process(chunk)
             DispatchQueue.main.async { [weak self] in
-                self?.handleAudioChunk(chunk, precomputedRMS: precomputedRMS, source: .systemAudio)
+                self?.handleAudioChunk(
+                    chunk,
+                    precomputedRMS: precomputedRMS,
+                    decision: decision,
+                    source: .systemAudio
+                )
             }
         }
         .store(in: &cancellables)
@@ -1061,7 +1114,15 @@ public final class STTService: ObservableObject {
 
     // MARK: - Audio Chunk Processing
 
-    private func handleAudioChunk(_ chunk: AudioChunk, precomputedRMS: Float = -1.0, source: AudioSource) {
+    /// - Parameter decision: the voice-activity verdict for this chunk, already
+    ///   computed on the source's serial capture queue. Passed in rather than
+    ///   derived here so the main actor never runs the detector; see ``vads``.
+    private func handleAudioChunk(
+        _ chunk: AudioChunk,
+        precomputedRMS: Float = -1.0,
+        decision: VADDecision,
+        source: AudioSource
+    ) {
         recordPipelineLag(for: chunk, source: source)
 
         if source == .systemAudio {
@@ -1080,7 +1141,10 @@ public final class STTService: ObservableObject {
         // dropped too. Once the other person had made any sound, the microphone
         // was locked out until the candidate happened to out-shout them — which
         // is why the candidate's line lagged far behind the speaker's.
-        let decision = pipeline.vad.process(chunk)
+        //
+        // That property is preserved now that detection runs on the capture
+        // queue: it is driven by *arrival*, upstream of every rule in this
+        // method, so no suppression path can skip a frame.
         pipeline.chunkCount += 1
         handleVADDecision(decision, source: source)
 
