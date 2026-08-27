@@ -99,7 +99,7 @@ Requirements:
 - If the context is too thin, return fewer questions instead of generic filler.
 
 Return strict JSON only:
-{{"suggestions":[{{"question":"...","answer":""}}]}}
+{{"suggestions":[{{"question":"...","answer":"a concise, speakable answer"}}]}}
 
 Active Profile:
 {profile_block}
@@ -390,7 +390,7 @@ mod tests {
         assert!(prompt.contains("Extra Context: Ten years of backend work. Mostly Go and Rust."));
         assert!(prompt.contains("Recent Conversation:"));
         assert!(prompt.contains("migration project timeline"));
-        assert!(prompt.contains(r#"{"suggestions":[{"question":"...","answer":""}]}"#));
+        assert!(prompt.contains(r#"{"suggestions":[{"question":"...","answer":"a concise, speakable answer"}]}"#));
     }
 
     #[test]

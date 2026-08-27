@@ -4081,7 +4081,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_circuitbreaker(this.pointer, ref status);
         });
@@ -4132,7 +4132,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -4143,7 +4143,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -4220,7 +4220,7 @@ class FfiConverterTypeCircuitBreaker: FfiConverter<CircuitBreaker, IntPtr> {
 
 
     public override IntPtr Lower(CircuitBreaker value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override CircuitBreaker Lift(IntPtr value) {
@@ -4316,7 +4316,7 @@ internal class ContextManager : IContextManager, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_contextmanager(this.pointer, ref status);
         });
@@ -4367,7 +4367,7 @@ internal class ContextManager : IContextManager, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -4378,7 +4378,7 @@ internal class ContextManager : IContextManager, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -4488,7 +4488,7 @@ class FfiConverterTypeContextManager: FfiConverter<ContextManager, IntPtr> {
 
 
     public override IntPtr Lower(ContextManager value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override ContextManager Lift(IntPtr value) {
@@ -4592,7 +4592,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_deadletterqueue(this.pointer, ref status);
         });
@@ -4643,7 +4643,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -4654,7 +4654,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -4773,7 +4773,7 @@ class FfiConverterTypeDeadLetterQueue: FfiConverter<DeadLetterQueue, IntPtr> {
 
 
     public override IntPtr Lower(DeadLetterQueue value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override DeadLetterQueue Lift(IntPtr value) {
@@ -4846,7 +4846,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_geminiclient(this.pointer, ref status);
         });
@@ -4897,7 +4897,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -4908,7 +4908,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -4985,7 +4985,7 @@ class FfiConverterTypeGeminiClient: FfiConverter<GeminiClient, IntPtr> {
 
 
     public override IntPtr Lower(GeminiClient value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override GeminiClient Lift(IntPtr value) {
@@ -5082,7 +5082,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_ratelimitmanager(this.pointer, ref status);
         });
@@ -5133,7 +5133,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -5144,7 +5144,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -5267,7 +5267,7 @@ class FfiConverterTypeRateLimitManager: FfiConverter<RateLimitManager, IntPtr> {
 
 
     public override IntPtr Lower(RateLimitManager value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override RateLimitManager Lift(IntPtr value) {
@@ -5370,7 +5370,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_responsememorycache(this.pointer, ref status);
         });
@@ -5421,7 +5421,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -5432,7 +5432,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -5562,7 +5562,7 @@ class FfiConverterTypeResponseMemoryCache: FfiConverter<ResponseMemoryCache, Int
 
 
     public override IntPtr Lower(ResponseMemoryCache value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override ResponseMemoryCache Lift(IntPtr value) {
@@ -5625,7 +5625,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_speechconfidencecoach(this.pointer, ref status);
         });
@@ -5676,7 +5676,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -5687,7 +5687,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -5726,7 +5726,7 @@ class FfiConverterTypeSpeechConfidenceCoach: FfiConverter<SpeechConfidenceCoach,
 
 
     public override IntPtr Lower(SpeechConfidenceCoach value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override SpeechConfidenceCoach Lift(IntPtr value) {
@@ -5806,7 +5806,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_systempromptcache(this.pointer, ref status);
         });
@@ -5857,7 +5857,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -5868,7 +5868,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -5937,7 +5937,7 @@ class FfiConverterTypeSystemPromptCache: FfiConverter<SystemPromptCache, IntPtr>
 
 
     public override IntPtr Lower(SystemPromptCache value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override SystemPromptCache Lift(IntPtr value) {
@@ -6015,7 +6015,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_turnassembly(this.pointer, ref status);
         });
@@ -6066,7 +6066,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -6077,7 +6077,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -6202,7 +6202,7 @@ class FfiConverterTypeTurnAssembly: FfiConverter<TurnAssembly, IntPtr> {
 
 
     public override IntPtr Lower(TurnAssembly value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override TurnAssembly Lift(IntPtr value) {
@@ -6267,7 +6267,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
         });
     }
 
-    protected IntPtr CloneRustArcPtr() {
+    internal IntPtr CloneRustArcPtr() {
         return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
             return _UniFFILib.uniffi_meeting_flow_core_fn_clone_vadprocessor(this.pointer, ref status);
         });
@@ -6318,7 +6318,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(CloneRustArcPtr());
+            action(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -6329,7 +6329,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(CloneRustArcPtr());
+            return func(this.pointer);
         }
         finally {
             DecrementCallCounter();
@@ -6368,7 +6368,7 @@ class FfiConverterTypeVadProcessor: FfiConverter<VadProcessor, IntPtr> {
 
 
     public override IntPtr Lower(VadProcessor value) {
-        return value.CallWithPointer(thisPtr => thisPtr);
+        return value.CloneRustArcPtr();
     }
 
     public override VadProcessor Lift(IntPtr value) {

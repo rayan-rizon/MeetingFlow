@@ -338,7 +338,7 @@ public sealed class ConversationContextManager
             var hasTerminal = cleanText.EndsWith('.') || cleanText.EndsWith('?') || cleanText.EndsWith('!');
             var punctuatedText = hasTerminal ? cleanText : cleanText + ".";
 
-            return $"{adaptiveSection}{historySection}\n{pinnedSection}{screenSection}\n{PromptLeadIn(turn)}: <user_speech>{punctuatedText}</user_speech>\n{PromptReplyCue(turn)}";
+            return $"{adaptiveSection}{historySection}\n{pinnedSection}{screenSection}\n{PromptLeadIn(turn)}: <user_speech>{EscapePromptData(punctuatedText)}</user_speech>\n{PromptReplyCue(turn)}";
         }
     }
 
@@ -967,8 +967,15 @@ public sealed class ConversationContextManager
         if (prevHash == currentHash && _previousScreenContextHash.HasValue)
             return "\n[Screen context unchanged from previous turn]\n";
 
-        return $"\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n{_screenContext}\n</screen_content>\n";
+        string screenText = _screenContext.Length > 4000 ? _screenContext[..4000] : _screenContext;
+        return $"\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n{EscapePromptData(screenText)}\n</screen_content>\n";
     }
+
+    private static string EscapePromptData(string value) => value
+        .Replace("&", "&amp;", StringComparison.Ordinal)
+        .Replace("<", "&lt;", StringComparison.Ordinal)
+        .Replace(">", "&gt;", StringComparison.Ordinal)
+        .Replace("\"", "&quot;", StringComparison.Ordinal);
 
     // ── Prompt cues ───────────────────────────────────────────────────────
 

@@ -286,7 +286,7 @@ public sealed class EventBus
 
     // ── Dispatcher ────────────────────────────────────────────
 
-    private static void DispatchUI(Action action)
+    internal static void DispatchUI(Action action)
     {
         if (_dispatcher is { } dq)
         {

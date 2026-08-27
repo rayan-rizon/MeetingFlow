@@ -9,6 +9,10 @@ namespace MeetingFlow.WinUI.Services;
 
 internal sealed partial class WindowsResponseManager
 {
+    // A turn may pass several validators, but it may buy at most one recovery
+    // request.  The manager serializes generation per live turn.
+    private int _qualityRetriesUsedForCurrentTurn;
+    private const int MaxQualityRetriesPerTurn = 1;
     private readonly record struct RetryDirective(
         bool ForceRelevance = false,
         bool ForcePlainLanguage = false,
@@ -25,6 +29,7 @@ internal sealed partial class WindowsResponseManager
         ProxyGenerationResult streamResult,
         CancellationToken cancellationToken)
     {
+        Interlocked.Exchange(ref _qualityRetriesUsedForCurrentTurn, 0);
         string current = PrepareInitialStreamText(streamResult);
         if (NeedsStreamRecovery(current, streamResult, context, plan.Policy))
         {
@@ -238,6 +243,10 @@ internal sealed partial class WindowsResponseManager
         LiveGenerationPlan plan,
         CancellationToken cancellationToken)
     {
+        if (Interlocked.Increment(ref _qualityRetriesUsedForCurrentTurn) > MaxQualityRetriesPerTurn)
+        {
+            return null;
+        }
         try
         {
             PrimaryRequestsThisSession += 1;

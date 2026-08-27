@@ -38,7 +38,7 @@ public actor PrefetchManager {
 
     // MARK: - State
 
-    private var activeTasks: [String: Task<Void, Never>] = [:]
+    private var activeTasks: [UUID: Task<Void, Never>] = [:]
     private var isPaused: Bool = false
     private var latestSuggestions: [String] = []
     private var latestSilenceSuggestions: [SilenceSuggestion] = []
@@ -101,8 +101,10 @@ public actor PrefetchManager {
         )
 
         // P1: One cheap call generates grounded follow-up questions and their prefetched answers.
+        let taskID = UUID()
         let task = Task.detached(priority: .utility) {
             await self.executeBatchPrefetch(
+                taskID: taskID,
                 sourceQuestion: question,
                 category: category,
                 history: history,
@@ -110,7 +112,7 @@ public actor PrefetchManager {
                 fallbackSuggestions: predictions
             )
         }
-        activeTasks["batch"] = task
+        activeTasks[taskID] = task
     }
 
     /// Latest generated follow-up questions for the active conversation.
@@ -265,6 +267,7 @@ public actor PrefetchManager {
 
     /// P1: Batch prefetch — combines multiple predictions into a single API call.
     private func executeBatchPrefetch(
+        taskID: UUID,
         sourceQuestion: String,
         category: QuestionCategory,
         history: [ConversationTurn],
@@ -307,7 +310,7 @@ public actor PrefetchManager {
                     text: prediction.question,
                     confidence: 1.0,
                     detectedLanguage: profile.interviewLanguage,
-                    questionCategory: category,
+                    questionCategory: QuestionClassifier.shared.classify(prediction.question),
                     utteranceIntent: .question
                 )
                 let policy = AdaptiveResponsePolicy.resolve(for: predictedTurn, profile: profile)
@@ -315,12 +318,12 @@ public actor PrefetchManager {
                 await cache.set(
                     question: prediction.question,
                     profile: profile,
-                    category: category,
+                    category: predictedTurn.questionCategory,
                     policy: policy,
                     answer: prediction.answer,
                     model: AppConfig.followUpGenerationModel,
                     confidence: 0.7,
-                    storedCategory: category
+                    storedCategory: predictedTurn.questionCategory
                 )
                 totalPrefetched += 1
                 storedCount += 1
@@ -340,7 +343,8 @@ public actor PrefetchManager {
             AppLogger.logError(error, context: "PrefetchManager.batchPrefetch", logger: AppLogger.cache)
         }
 
-        activeTasks.removeValue(forKey: "batch")
+        // A finished cancelled task must never erase a newer in-flight task.
+        activeTasks.removeValue(forKey: taskID)
     }
 
     private func generateSilenceSuggestions(

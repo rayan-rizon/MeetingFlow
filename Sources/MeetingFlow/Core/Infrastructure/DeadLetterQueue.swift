@@ -52,31 +52,13 @@ public actor DeadLetterQueue {
     /// - Parameter apiClient: The Gemini API client to use for retries.
     public func retryAll(using apiClient: GeminiAPIClient) {
         retryTask?.cancel()
-
-        retryTask = Task {
-            // Snapshot eligible entries (Rust prunes expired ones first and filters
-            // out anything that has exhausted its retries).
-            let entries = core.retryableEntries()
-
-            for entry in entries {
-                guard !Task.isCancelled else { break }
-
-                do {
-                    _ = try await apiClient.generateResponse(
-                        prompt: entry.prompt,
-                        model: entry.model.toSwift(),
-                        temperature: entry.temperature
-                    )
-                    _ = core.recordRetrySuccess(id: entry.id)
-                    AppLogger.network.info("DeadLetterQueue: retry succeeded for \(entry.id, privacy: .public)")
-                } catch {
-                    // Still failing — Rust increments the retry count and drops the
-                    // entry if it is now expired or has exhausted its retries.
-                    _ = core.recordRetryFailure(id: entry.id)
-                }
-            }
-
-            AppLogger.network.info("DeadLetterQueue: \(self.core.count(), privacy: .public) entries remaining after retry")
+        let pending = core.count()
+        // There is no live consumer after a reconnect. Regenerating an answer
+        // solely to discard it spends credits and can surface an answer for the
+        // wrong turn. The user can explicitly regenerate the current turn.
+        core.clearAll()
+        if pending > 0 {
+            AppLogger.network.info("DeadLetterQueue: discarded \(pending, privacy: .public) stale request(s) after reconnect")
         }
     }
 
@@ -158,49 +140,12 @@ public actor DeadLetterQueue {
     /// - Parameter apiClient: The Gemini API client to use for retries.
     public func retryAll(using apiClient: GeminiAPIClient) {
         retryTask?.cancel()
-
-        retryTask = Task {
-            pruneExpired()
-
-            // Snapshot what is being retried. `queue` is re-read on every
-            // resumption below, because this loop suspends on each network call
-            // and `enqueue` is free to run in those gaps — actor isolation
-            // serializes the accesses, it does not stop them interleaving.
-            let attempted = queue
-
-            for var entry in attempted {
-                guard !Task.isCancelled else { break }
-                guard !entry.isExpired else {
-                    remove(entry.id)
-                    continue
-                }
-                guard entry.retryCount < AppConfig.deadLetterMaxRetries else {
-                    AppLogger.network.warning("DeadLetterQueue: entry \(entry.id, privacy: .public) exceeded max retries")
-                    remove(entry.id)
-                    continue
-                }
-
-                entry.retryCount += 1
-
-                do {
-                    _ = try await apiClient.generateResponse(
-                        prompt: entry.prompt,
-                        model: entry.model,
-                        temperature: entry.temperature
-                    )
-                    AppLogger.network.info("DeadLetterQueue: retry succeeded for \(entry.id, privacy: .public)")
-                    remove(entry.id)
-                } catch {
-                    // Still failing — keep it queued unless it is now spent.
-                    if entry.isExpired || entry.retryCount >= AppConfig.deadLetterMaxRetries {
-                        remove(entry.id)
-                    } else {
-                        replace(entry)
-                    }
-                }
-            }
-
-            AppLogger.network.info("DeadLetterQueue: \(self.queue.count, privacy: .public) entries remaining after retry")
+        let pending = queue.count
+        // No view remains attached to an interrupted request. Recreating an
+        // answer only to discard it spends credits and can cross turn boundaries.
+        queue.removeAll()
+        if pending > 0 {
+            AppLogger.network.info("DeadLetterQueue: discarded \(pending, privacy: .public) stale request(s) after reconnect")
         }
     }
 

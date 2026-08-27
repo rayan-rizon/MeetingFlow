@@ -313,6 +313,15 @@ public final class ResponseManager: ObservableObject {
 
     /// Check if a speculative response can be reused for the final transcription.
     private func consumeSpeculativeResponse(for finalText: String) -> String? {
+        // A final turn always ends the speculative attempt, including while the
+        // speculative request is still in flight.  Otherwise a live request and
+        // its obsolete speculative sibling are billed concurrently.
+        defer {
+            speculativeTask?.cancel()
+            speculativeTask = nil
+            speculativePartialText = nil
+            speculativeResponse = nil
+        }
         guard let partialText = speculativePartialText,
               let response = speculativeResponse else {
             return nil
@@ -325,11 +334,6 @@ public final class ResponseManager: ObservableObject {
         Task {
             await PerformanceProfiler.shared.recordSpeculativeResult(hit: isHit)
         }
-
-        speculativePartialText = nil
-        speculativeResponse = nil
-        speculativeTask?.cancel()
-        speculativeTask = nil
 
         if isHit {
             AppLogger.ai.info("Reusing speculative response (similarity=\(String(format: "%.2f", similarity)))")

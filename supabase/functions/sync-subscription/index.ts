@@ -155,30 +155,33 @@ Deno.serve(async (req: Request) => {
       throw new Error(`No plan found for Stripe price ID: ${priceId}`);
     }
 
-    // 6. Upsert the subscription into our DB
-    const { error: upsertError } = await supabase
-      .from("user_subscriptions")
-      .upsert(
-        {
-          user_id: userId,
-          plan_id: plan.id,
-          status: stripeSub.status,
-          stripe_customer_id: stripeCustomerId,
-          stripe_subscription_id: stripeSub.id,
-          current_period_start: stripeSub.current_period_start
-            ? new Date(stripeSub.current_period_start * 1000).toISOString()
-            : null,
-          current_period_end: stripeSub.current_period_end
-            ? new Date(stripeSub.current_period_end * 1000).toISOString()
-            : null,
-          cancel_at_period_end: stripeSub.cancel_at_period_end ?? false,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "user_id" },
-      );
+    // Use the same monotonic ledger as Stripe webhooks. A manual sync must
+    // never resurrect a subscription after a newer cancellation/downgrade.
+    const eventCreated = Number(stripeSub.latest_invoice?.created ?? stripeSub.created ?? 0);
+    if (!Number.isFinite(eventCreated) || eventCreated <= 0) {
+      throw new Error(`Stripe subscription ${stripeSub.id} has no trustworthy event cursor`);
+    }
+    const { error: applyError } = await supabase.rpc("apply_stripe_subscription_event", {
+      p_event_id: `manual-sync:${stripeSub.id}:${eventCreated}`,
+      p_event_type: "subscription.manual_sync",
+      p_event_created: eventCreated,
+      p_object_id: stripeSub.id,
+      p_user_id: userId,
+      p_plan_id: plan.id,
+      p_status: stripeSub.status,
+      p_stripe_customer_id: stripeCustomerId,
+      p_stripe_subscription_id: stripeSub.id,
+      p_current_period_start: stripeSub.current_period_start
+        ? new Date(stripeSub.current_period_start * 1000).toISOString()
+        : null,
+      p_current_period_end: stripeSub.current_period_end
+        ? new Date(stripeSub.current_period_end * 1000).toISOString()
+        : null,
+      p_cancel_at_period_end: stripeSub.cancel_at_period_end ?? false,
+    });
 
-    if (upsertError) {
-      throw new Error(`DB upsert failed: ${upsertError.message}`);
+    if (applyError) {
+      throw new Error(`DB subscription event apply failed: ${applyError.message}`);
     }
 
     console.log(`sync-subscription synced to plan=${plan.id} (${plan.name})`);

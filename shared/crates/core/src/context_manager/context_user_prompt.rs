@@ -27,7 +27,7 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
         pinned = pinned_section,
         screen = screen_section,
         lead = prompt_lead_in(request.turn),
-        text = punctuated_text,
+        text = escape_prompt_data(&punctuated_text),
         cue = prompt_reply_cue(request.turn),
     )
 }
@@ -83,8 +83,17 @@ fn build_screen_section(state: &mut ContextState, screen_context: &str) -> Strin
     // interview whatever meeting the user was actually in.
     format!(
         "\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n{}\n</screen_content>\n",
-        screen_context
+        escape_prompt_data(&screen_context.chars().take(4_000).collect::<String>())
     )
+}
+
+/// Keep participant-provided text inside its XML-like data boundary. Prompt
+/// tags are instructions, not syntax that untrusted meeting content may close.
+fn escape_prompt_data(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 fn punctuated_user_text(turn: &ConversationTurn) -> String {

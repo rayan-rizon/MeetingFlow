@@ -25,6 +25,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
 
     private readonly object _clientsLock = new();
     private readonly List<WebSocketClient> _clients = [];
+    private readonly SemaphoreSlim _pendingConnections = new(8, 8);
 
     private TcpListener? _listener;
     private CancellationTokenSource? _serverCts;
@@ -43,6 +44,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
     private const int HeartbeatIntervalMs = 15_000;
     private const int HttpRequestBufferBytes = 4096;
     private const int MaxHttpRequestBytes = 16 * 1024;
+    private const int MaxWebSocketClients = 8;
 
     private LocalWebServer()
     {
@@ -186,6 +188,11 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             while (!cancellationToken.IsCancellationRequested)
             {
                 var tcpClient = await _listener.AcceptTcpClientAsync(cancellationToken);
+                if (!await _pendingConnections.WaitAsync(0, cancellationToken))
+                {
+                    tcpClient.Dispose();
+                    continue;
+                }
                 _ = Task.Run(() => HandleClientAsync(tcpClient, cancellationToken), cancellationToken);
             }
         }
@@ -213,7 +220,9 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         try
         {
             stream = tcpClient.GetStream();
-            var request = await ReadHttpRequestAsync(stream, cancellationToken);
+            using var headerTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            headerTimeout.CancelAfter(TimeSpan.FromSeconds(5));
+            var request = await ReadHttpRequestAsync(stream, headerTimeout.Token);
             if (string.IsNullOrWhiteSpace(request))
             {
                 return;
@@ -248,6 +257,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
                 try { stream?.Dispose(); } catch { }
                 try { tcpClient.Dispose(); } catch { }
             }
+            _pendingConnections.Release();
         }
     }
 
@@ -375,7 +385,11 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         await stream.FlushAsync(cancellationToken);
 
         var client = new WebSocketClient(tcpClient, stream);
-        AddClient(client);
+        if (!AddClient(client))
+        {
+            client.Dispose();
+            return;
+        }
         _ = Task.Run(() => ReceiveLoopAsync(client, cancellationToken), cancellationToken);
         _ = BroadcastAsync(new Dictionary<string, string>
         {
@@ -408,12 +422,17 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private void AddClient(WebSocketClient client)
+    private bool AddClient(WebSocketClient client)
     {
         lock (_clientsLock)
         {
+            if (_clients.Count >= MaxWebSocketClients)
+            {
+                return false;
+            }
             _clients.Add(client);
             ConnectedDevices = _clients.Count;
+            return true;
         }
     }
 
@@ -450,19 +469,13 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         }
 
         var frame = EncodeWebSocketFrame(frameText);
-        var deadClients = new List<WebSocketClient>();
-
-        foreach (var client in snapshot)
+        var writes = snapshot.Select(async client =>
         {
-            try
-            {
-                await client.WriteAsync(frame);
-            }
-            catch
-            {
-                deadClients.Add(client);
-            }
-        }
+            try { await client.WriteAsync(frame); return (client, failed: false); }
+            catch { return (client, failed: true); }
+        });
+        var results = await Task.WhenAll(writes);
+        var deadClients = results.Where(result => result.failed).Select(result => result.client);
 
         foreach (var deadClient in deadClients)
         {
@@ -840,7 +853,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         }
 
         field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        EventBus.DispatchUI(() => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name)));
     }
 
     private sealed class WebSocketClient : IDisposable

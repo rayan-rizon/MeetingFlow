@@ -15,12 +15,14 @@ const openRouterApiKey = Deno.env.get("OPENROUTER_API_KEY") || "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-language, x-cached-content, x-request-priority, x-profile-id, x-capability",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-language, x-request-priority, x-profile-id, x-capability",
   // The desktop reads these to pause speculation before it is ever rejected.
   "Access-Control-Expose-Headers": "x-budget-remaining, x-shed-background, retry-after",
 };
 
-const MAX_STT_AUDIO_BYTES = 25 * 1024 * 1024;
+// OpenRouter's JSON/base64 STT request holds several simultaneous copies of
+// the payload.  Keep the raw input below 8 MiB to stay within Edge memory.
+const MAX_STT_AUDIO_BYTES = 8 * 1024 * 1024;
 const MAX_VISION_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_PROMPT_CHARACTERS = 120_000;
 const MAX_SYSTEM_INSTRUCTION_CHARACTERS = 60_000;
@@ -820,9 +822,7 @@ function buildGeminiRequestBody(options: GeminiRequestOptions): Record<string, u
     safetySettings: SAFETY_SETTINGS,
   };
 
-  if (options.cachedContent) {
-    body.cached_content = options.cachedContent;
-  } else if (options.systemInstruction) {
+  if (options.systemInstruction) {
     body.system_instruction = { parts: [{ text: options.systemInstruction }] };
   }
 
@@ -1166,7 +1166,6 @@ Deno.serve(async (req: Request) => {
   const requestType = req.headers.get("x-request-type") || "gemini_stream";
   const requestedModel = req.headers.get("x-model") || "gemini-2.5-flash";
   const requestedCapability = req.headers.get("x-capability")?.trim().toLowerCase() || null;
-  const cachedContentHeader = req.headers.get("x-cached-content");
   let trustedAudioDurationSeconds: number | null = null;
 
   // Routing and prices must be decided from a closed server-side contract.
@@ -1359,14 +1358,15 @@ Deno.serve(async (req: Request) => {
       const payloadError = validateGenerationPayload(body);
       if (payloadError) return payloadError;
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
-      const cachedContent = body.cached_content || cachedContentHeader || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = resolveMaxOutputTokens(body);
       const options = {
         prompt: body.prompt,
         systemInstruction,
-        cachedContent,
+        // Cached-content names are client-controlled references.  Do not allow
+        // one to replace the server-owned system instruction.
+        cachedContent: null,
         temperature: body.temperature ?? 0.7,
         topP,
         topK,
@@ -1392,14 +1392,13 @@ Deno.serve(async (req: Request) => {
       const payloadError = validateGenerationPayload(body);
       if (payloadError) return payloadError;
       const systemInstruction = body.system_instruction || body.systemInstruction || null;
-      const cachedContent = body.cached_content || cachedContentHeader || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = resolveMaxOutputTokens(body);
       const options = {
         prompt: body.prompt,
         systemInstruction,
-        cachedContent,
+        cachedContent: null,
         temperature: body.temperature ?? 0.7,
         topP,
         topK,

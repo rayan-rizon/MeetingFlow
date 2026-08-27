@@ -59,6 +59,7 @@ public final class STTService: ObservableObject {
     /// Real-time RMS energy of the microphone, updated every audio chunk.
     /// Drives the live audio level bars in the candidate transcript bubble.
     @Published public private(set) var micLevel: Float = 0.0
+    private var lastMicLevelPublication = Date.distantPast
     /// True when the system audio pipeline has active VAD speech or energy within the 2s window.
     /// Allows the speaker bubble to appear before the first partial word arrives.
     @Published public private(set) var isSpeakerSpeechActive: Bool = false
@@ -479,7 +480,7 @@ public final class STTService: ObservableObject {
                 guard let self else { return }
                 switch event {
                 case .audioPitchReady(let pitch): self.handlePitchUpdate(pitch)
-                case .audioLevel(let rms): self.micLevel = rms
+                case .audioLevel(let rms): self.publishMicLevel(rms)
                 default: break
                 }
             }
@@ -1251,8 +1252,18 @@ public final class STTService: ObservableObject {
         guard source == .microphone else { return false }
 
         let micRMS = precomputedRMS >= 0 ? precomputedRMS : Self.computeRMS(.init(samples: chunk.samples))
-        micLevel = micRMS
+        publishMicLevel(micRMS)
         return shouldDropMicrophoneChunkDuringSystemAudio(micRMS: micRMS)
+    }
+
+    /// Audio callbacks arrive faster than the UI needs to animate. Bound
+    /// ObservableObject invalidation so the large overlay is not recomputed for
+    /// every capture buffer.
+    private func publishMicLevel(_ level: Float) {
+        let now = Date()
+        guard now.timeIntervalSince(lastMicLevelPublication) >= 0.1 else { return }
+        lastMicLevelPublication = now
+        micLevel = level
     }
 
     private func handleVADDecision(_ decision: VADDecision, source: AudioSource) {

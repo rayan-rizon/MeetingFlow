@@ -690,23 +690,11 @@ public actor GeminiAPIClient {
             "temperature": temperature,
         ]
 
-        // System Prompt Caching: if the system instruction hasn't changed since last call,
-        // send a cached_content reference instead of the full text (75% token savings).
+        // The Edge proxy owns safety instructions. Do not send a client-selected
+        // cached-content reference because Gemini treats it as an alternative to
+        // the system instruction.
         if let sys = systemInstruction, model != .deepSeekV4Flash {
-            let profileHash = await ProfileManager.shared.activeProfile.hashValue
-            // Keyed on `requestModel`, not `model`: that is the model the proxy
-            // is actually asked for, and a cached-content name is only valid
-            // against the model that minted it.
-            if let cachedName = await SystemPromptCache.shared.getIfValid(
-                for: sys,
-                profileHash: profileHash,
-                model: requestModel
-            ) {
-                body["cached_content"] = cachedName
-                request.setValue(cachedName, forHTTPHeaderField: "x-cached-content")
-            } else {
-                body["system_instruction"] = sys
-            }
+            body["system_instruction"] = sys
         } else if let sys = systemInstruction {
             // Gemini cached-content names are provider-specific and cannot be
             // reused by OpenRouter.

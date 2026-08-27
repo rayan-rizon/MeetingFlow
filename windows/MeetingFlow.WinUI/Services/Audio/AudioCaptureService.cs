@@ -27,6 +27,7 @@ public sealed class AudioCaptureService : IDisposable
     private IWaveIn? _capture;
     private BufferedWaveProvider? _buffer;
     private CancellationTokenSource? _cts;
+    private readonly SemaphoreSlim _bufferSignal = new(0, int.MaxValue);
 
     private static readonly int SampleRate = AppConfig.AudioSampleRate;
     private static readonly int ChunkMs = (int)(AppConfig.AudioChunkDuration * 1000); // 300ms
@@ -103,6 +104,7 @@ public sealed class AudioCaptureService : IDisposable
         IsCapturing = false;
 
         _cts?.Cancel();
+        _bufferSignal.Release();
         _cts?.Dispose();
         _cts = null;
 
@@ -124,6 +126,7 @@ public sealed class AudioCaptureService : IDisposable
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
         _buffer?.AddSamples(e.Buffer, 0, e.BytesRecorded);
+        _bufferSignal.Release();
     }
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
@@ -153,20 +156,19 @@ public sealed class AudioCaptureService : IDisposable
         {
             try
             {
-                await Task.Delay(ChunkMs, ct).ConfigureAwait(false);
+                await _bufferSignal.WaitAsync(ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { break; }
 
-            if (_buffer is null || _buffer.BufferedBytes < bytesPerChunk) continue;
-
-            int read = _buffer.Read(pcmBytes, 0, bytesPerChunk);
-            if (read <= 0) continue;
-
-            var samples = ConvertCapturedAudioTo16kMono(pcmBytes, read, waveFormat);
-            float rms = VADProcessor.ComputeRMS(samples);
-            CurrentLevel = rms;
-
-            OnAudioChunk?.Invoke(new AudioChunk(samples, rms, SpeakerLabel.Candidate));
+            while (_buffer is not null && _buffer.BufferedBytes >= bytesPerChunk)
+            {
+                int read = _buffer.Read(pcmBytes, 0, bytesPerChunk);
+                if (read <= 0) break;
+                var samples = ConvertCapturedAudioTo16kMono(pcmBytes, read, waveFormat);
+                float rms = VADProcessor.ComputeRMS(samples);
+                CurrentLevel = rms;
+                OnAudioChunk?.Invoke(new AudioChunk(samples, rms, SpeakerLabel.Candidate));
+            }
         }
     }
 

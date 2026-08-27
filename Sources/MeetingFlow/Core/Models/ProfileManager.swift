@@ -46,6 +46,7 @@ public final class ProfileManager: ObservableObject {
             activeProfile = profile
             UserDefaults.standard.set(id.uuidString, forKey: activeProfileIDKey)
             ConversationContextManager.shared.invalidateSystemPromptCache()
+            invalidateResponseCache(for: profile)
         }
     }
     
@@ -59,6 +60,7 @@ public final class ProfileManager: ObservableObject {
         if activeProfile.id == profile.id {
             activeProfile = profile
             ConversationContextManager.shared.invalidateSystemPromptCache()
+            invalidateResponseCache(for: profile)
         }
         
         persistProfiles()
@@ -139,6 +141,7 @@ public final class ProfileManager: ObservableObject {
         profiles = loadedProfiles
         activeProfile = Self.loadActiveProfile(scopeID: scopeID, profiles: loadedProfiles) ?? loadedProfiles.first!
         ConversationContextManager.shared.invalidateSystemPromptCache()
+        invalidateResponseCache(for: activeProfile)
     }
 
     public func wipeAllData() {
@@ -177,6 +180,10 @@ public final class ProfileManager: ObservableObject {
                 encoding: .utf8
             )
         }
+    }
+
+    private func invalidateResponseCache(for profile: UserProfile) {
+        Task { await ResponseCache.shared.invalidateStaleProfileEntries(currentProfile: profile) }
     }
 
     /// Block until every queued profile write has reached disk.

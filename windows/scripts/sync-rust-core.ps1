@@ -48,6 +48,13 @@ function Copy-GeneratedBinding($Destination) {
     # BOM-less generated file as ANSI and mangles non-ASCII doc comments.
     $content = Get-Content -Raw -Encoding UTF8 $Destination
     $content = $content -replace "[ \t]+(\r?\n)", '$1'
+    # uniffi-bindgen-cs 0.9.2 clones every Arc for a normal instance method
+    # call, but the Rust ABI borrows those pointers. Borrow for methods; only
+    # `Lower` transfers an owned clone to Rust.
+    $content = $content -replace 'action\(CloneRustArcPtr\(\)\);', 'action(this.pointer);'
+    $content = $content -replace 'return func\(CloneRustArcPtr\(\)\);', 'return func(this.pointer);'
+    $content = $content -replace 'protected IntPtr CloneRustArcPtr\(\)', 'internal IntPtr CloneRustArcPtr()'
+    $content = $content -replace 'return value\.CallWithPointer\(thisPtr => thisPtr\);', 'return value.CloneRustArcPtr();'
     Set-Content -Path $Destination -Value $content -NoNewline -Encoding utf8
 }
 

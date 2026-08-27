@@ -156,6 +156,10 @@ public actor ResponseCache {
         // predicate (4-component shape + final-component mismatch) is delegated to
         // the Rust core; native fallback kept under #else.
         let staleKeys = candidates.filter { key in
+            // Builds before scoped-key preservation converted the separator into
+            // spaces.  Those rows cannot be attributed safely, so never retain
+            // them across a profile change.
+            guard key.contains(Self.scopeSeparator) else { return true }
             #if canImport(MeetingFlowCore)
             return MeetingFlowCore.isStaleProfileKey(key: key, currentHash: currentHash)
             #else
@@ -220,7 +224,7 @@ public actor ResponseCache {
         policy: AdaptiveResponsePolicy? = nil
     ) async -> CacheEntry? {
         await ensureReady()
-        return exactLookup(scopedKey: normalize(Self.scopedKey(for: question, profile: profile, category: category, policy: policy)))
+        return exactLookup(scopedKey: normalizeCacheKey(Self.scopedKey(for: question, profile: profile, category: category, policy: policy)))
     }
 
     /// Look up a cached response for the given (normalized) question key.
@@ -228,7 +232,7 @@ public actor ResponseCache {
     public func get(key: String) async -> CacheEntry? {
         await ensureReady()
         let start = Date()
-        let normalizedKey = normalize(key)
+        let normalizedKey = normalizeCacheKey(key)
 
         // L1: memory cache (exact match)
         if let entry = memoryCache[normalizedKey] {
@@ -292,7 +296,7 @@ public actor ResponseCache {
         category: QuestionCategory
     ) async {
         await ensureReady()
-        let normalizedKey = normalize(key)
+        let normalizedKey = normalizeCacheKey(key)
         let entry = CacheEntry(
             key: normalizedKey,
             answer: answer,
@@ -368,6 +372,15 @@ public actor ResponseCache {
     /// Order is preserved to avoid collisions between semantically different prompts.
     public func normalize(_ text: String) -> String {
         Self.normalizeKeyText(text)
+    }
+
+    /// Preserve the structural scope delimiter in composite cache keys.  Only
+    /// the question component is human text and therefore needs normalizing.
+    private func normalizeCacheKey(_ key: String) -> String {
+        let parts = key.components(separatedBy: Self.scopeSeparator)
+        guard parts.count == 4 else { return Self.normalizeKeyText(key) }
+        return ([Self.normalizeKeyText(parts[0])] + parts.dropFirst())
+            .joined(separator: Self.scopeSeparator)
     }
 
     private func exactLookup(scopedKey: String) -> CacheEntry? {
