@@ -325,6 +325,10 @@ public actor GeminiAPIClient {
                                 applyFirstTokenTimeout: true,
                                 firstTokenTimeoutSeconds: fallbackFirstTokenTimeout
                             )
+                            // A fallback is still a successful user request. Reset both
+                            // resilience mechanisms so a hidden primary failure cannot
+                            // leave the next request under exponential backoff.
+                            await rateLimiter.recordSuccess()
                             await self.circuitBreaker.recordSuccess()
                             continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs))
                             continuation.finish()
@@ -388,6 +392,9 @@ public actor GeminiAPIClient {
                                     applyFirstTokenTimeout: true,
                                     firstTokenTimeoutSeconds: fallbackFirstTokenTimeout
                                 )
+                                // Keep fallback success accounting symmetric with the
+                                // primary path; the request recovered for the user.
+                                await rateLimiter.recordSuccess()
                                 await self.circuitBreaker.recordSuccess()
                                 continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs))
                                 continuation.finish()

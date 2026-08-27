@@ -54,6 +54,9 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// Mirrors STTService.isListening so UI can gate the capture button.
     @Published public var isMeetingActive: Bool = false
 
+    private var statusClearTask: Task<Void, Never>?
+    private var statusClearID = UUID()
+
     /// Every capture analysed during the current meeting, oldest first.
     ///
     /// `analysisResult` and `solution` only ever hold the most recent capture,
@@ -194,9 +197,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
         // Meeting must be active — screenshots are only meaningful during a live session
         guard isMeetingActive else {
             captureStatus = "Start a meeting first"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                if self?.captureStatus == "Start a meeting first" { self?.captureStatus = "" }
-            }
+            scheduleStatusClear(after: 2.0, matching: captureStatus)
             return
         }
 
@@ -209,9 +210,7 @@ public final class ScreenCaptureViewModel: ObservableObject {
         guard !isCaptureFlowActive, !isCapturing, !isAnalyzing else {
             // Let user know a capture is already in progress
             captureStatus = "Already processing…"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                if self?.captureStatus == "Already processing…" { self?.captureStatus = "" }
-            }
+            scheduleStatusClear(after: 1.5, matching: captureStatus)
             return
         }
 
@@ -298,9 +297,29 @@ public final class ScreenCaptureViewModel: ObservableObject {
             // Show brief completion status then auto-clear
             let doneStatus = Self.completionStatus(for: result)
             captureStatus = doneStatus
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self] in
-                if self?.captureStatus == doneStatus { self?.captureStatus = "" }
+            scheduleStatusClear(after: 2.5, matching: doneStatus)
+        }
+    }
+
+    private func scheduleStatusClear(after seconds: TimeInterval, matching expectedStatus: String) {
+        statusClearTask?.cancel()
+        let clearID = UUID()
+        statusClearID = clearID
+        statusClearTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(seconds))
+            } catch {
+                return
             }
+
+            guard let self,
+                  !Task.isCancelled,
+                  self.statusClearID == clearID,
+                  self.captureStatus == expectedStatus else {
+                return
+            }
+            self.captureStatus = ""
+            self.statusClearTask = nil
         }
     }
 
@@ -386,6 +405,8 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     /// Dismisses the code panel and clears state.
     public func dismiss() {
+        statusClearTask?.cancel()
+        statusClearTask = nil
         showCodePanel = false
         screenAnalysis = nil
         solution = nil
@@ -399,6 +420,8 @@ public final class ScreenCaptureViewModel: ObservableObject {
     }
 
     private func clearSensitiveCaptureState() {
+        statusClearTask?.cancel()
+        statusClearTask = nil
         showTargetPicker = false
         showCodePanel = false
         screenAnalysis = nil

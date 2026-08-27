@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { absoluteUrl, appConfig } from "@/lib/config";
+import { fetchWithDeadline, isFetchDeadlineError } from "@/lib/fetch-with-deadline";
 import { geoForwardHeaders, requestRegion } from "@/lib/region";
 
 export async function POST(request: Request) {
@@ -41,9 +42,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "No active session" }, { status: 401 });
   }
 
-  const response = await fetch(
-    `${appConfig.supabaseUrl}/functions/v1/create-checkout`,
-    {
+  let response: Response;
+  let payload: { error?: string } & Record<string, unknown>;
+  try {
+    response = await fetchWithDeadline(
+      `${appConfig.supabaseUrl}/functions/v1/create-checkout`,
+      {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -58,10 +62,16 @@ export async function POST(request: Request) {
         success_url: absoluteUrl("/dashboard/billing"),
         cancel_url: absoluteUrl("/dashboard/billing")
       })
-    }
-  );
+      },
+    );
+    payload = await response.json();
+  } catch (error) {
+    return NextResponse.json(
+      { error: isFetchDeadlineError(error) ? "Checkout timed out. Please try again." : "Checkout is temporarily unavailable. Please try again." },
+      { status: isFetchDeadlineError(error) ? 504 : 502 },
+    );
+  }
 
-  const payload = await response.json();
   if (!response.ok) {
     return NextResponse.json(
       { error: payload.error ?? "Checkout failed" },

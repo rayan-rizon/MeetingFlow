@@ -22,6 +22,11 @@ public final class SubscriptionService: ObservableObject {
     @Published public var isLoading = false
     @Published public var hasLoadedInitialData = false
 
+    /// One server snapshot is enough for every surface that asks at the same
+    /// time. Sharing it prevents a capture, settings view, and response flow
+    /// from each starting the same five-request refresh cascade.
+    private var activeRefreshTask: Task<Void, Never>?
+
     /// Billing currency as the server has it, or `nil` before the first fetch.
     ///
     /// The server derives this from the geo-IP of the request and stores it on
@@ -465,6 +470,21 @@ public final class SubscriptionService: ObservableObject {
 
     /// Refresh all subscription and usage data from Supabase.
     public func refresh() async {
+        if let activeRefreshTask {
+            await activeRefreshTask.value
+            return
+        }
+
+        let task = Task<Void, Never> { @MainActor [weak self] in
+            guard let self else { return }
+            await self.performRefresh()
+        }
+        activeRefreshTask = task
+        await task.value
+        activeRefreshTask = nil
+    }
+
+    private func performRefresh() async {
         isLoading = true
 
         do {

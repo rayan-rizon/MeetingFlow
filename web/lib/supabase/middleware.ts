@@ -25,7 +25,14 @@ export async function updateSession(request: NextRequest) {
     }
   );
 
-  await supabase.auth.getUser();
+  try {
+    await supabase.auth.getUser();
+  } catch (error) {
+    // The middleware also protects public pages. Preserve their availability
+    // during an Auth outage; protected routes still verify the session at the
+    // page or API boundary before exposing private data.
+    console.warn("Supabase auth session refresh failed in middleware", error);
+  }
 
   return response;
 }

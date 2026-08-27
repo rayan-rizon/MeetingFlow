@@ -778,6 +778,10 @@ async function extractTokensFromSSEStream(
           if (!line.startsWith("data: ")) continue;
           const jsonStr = line.slice(6).trim();
           if (jsonStr === "[DONE]") continue;
+          // Gemini puts usage metadata only on a terminal chunk. Avoid parsing
+          // the normal token deltas just to discover that they cannot affect
+          // accounting.
+          if (!jsonStr.includes('"usageMetadata"')) continue;
           try {
             const parsed = JSON.parse(jsonStr);
             const usage = parsed?.usageMetadata;
