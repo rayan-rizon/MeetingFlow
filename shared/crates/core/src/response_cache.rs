@@ -117,13 +117,13 @@ impl ResponseMemoryCache {
 
     /// Number of entries currently held in memory.
     pub fn count(&self) -> u32 {
-        self.inner.lock().unwrap().entries.len() as u32
+        self.lock().entries.len() as u32
     }
 
     /// Estimated memory used by in-memory entries (bytes).
     /// Mirrors `answer.utf8.count + key.utf8.count + 64` per entry.
     pub fn estimated_memory_bytes(&self) -> u64 {
-        let state = self.inner.lock().unwrap();
+        let state = self.lock();
         state.entries.values().map(Self::entry_size).sum()
     }
 
@@ -131,7 +131,7 @@ impl ResponseMemoryCache {
     /// `touchLRU`). Then evict if over the item-count capacity (mirrors `set`'s
     /// trailing `evictIfOverCapacity()`).
     pub fn insert(&self, entry: CacheEntryRecord) {
-        let mut state = self.inner.lock().unwrap();
+        let mut state = self.lock();
         let key = entry.key.clone();
         let now = entry.last_accessed_at;
         state.entries.insert(key.clone(), entry);
@@ -143,7 +143,7 @@ impl ResponseMemoryCache {
     /// the memory-tier path of `exactLookup`/`get`: expired entries are evicted
     /// and treated as a miss.
     pub fn get(&self, key: String, now: i64) -> Option<CacheEntryRecord> {
-        let mut state = self.inner.lock().unwrap();
+        let mut state = self.lock();
         let entry = state.entries.get(&key).cloned();
         match entry {
             Some(e) => {
@@ -162,14 +162,14 @@ impl ResponseMemoryCache {
 
     /// Remove a single entry (mirrors `evictFromMemory`).
     pub fn remove(&self, key: String) {
-        let mut state = self.inner.lock().unwrap();
+        let mut state = self.lock();
         state.entries.remove(&key);
         state.access_timestamps.remove(&key);
     }
 
     /// Remove all entries.
     pub fn clear_all(&self) {
-        let mut state = self.inner.lock().unwrap();
+        let mut state = self.lock();
         state.entries.clear();
         state.access_timestamps.clear();
     }
@@ -179,7 +179,7 @@ impl ResponseMemoryCache {
     /// `daysSinceAccess - 2*confidence - 0.5*hitCount`, with orphaned keys
     /// scoring `+inf`.
     pub fn eviction_score(&self, key: String, now: i64) -> f64 {
-        let state = self.inner.lock().unwrap();
+        let state = self.lock();
         Self::eviction_score_locked(&state, &key, now)
     }
 
@@ -187,7 +187,7 @@ impl ResponseMemoryCache {
     /// Mirrors `trimToSize`: repeatedly drop the entry with the oldest access
     /// timestamp.
     pub fn trim_to_size(&self, target_bytes: u64) {
-        let mut state = self.inner.lock().unwrap();
+        let mut state = self.lock();
         let mut bytes: u64 = state.entries.values().map(Self::entry_size).sum();
         if bytes <= target_bytes {
             return;
@@ -224,7 +224,7 @@ impl ResponseMemoryCache {
     /// Evict entries whose key's final component differs from `current_hash`.
     /// Mirrors `invalidateStaleProfileEntries`.
     pub fn invalidate_stale_profile_entries(&self, current_hash: String) -> u32 {
-        let mut state = self.inner.lock().unwrap();
+        let mut state = self.lock();
         let stale: Vec<String> = state
             .entries
             .keys()
@@ -240,6 +240,12 @@ impl ResponseMemoryCache {
 }
 
 impl ResponseMemoryCache {
+    fn lock(&self) -> std::sync::MutexGuard<'_, CacheState> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn entry_size(entry: &CacheEntryRecord) -> u64 {
         entry.answer.len() as u64 + entry.key.len() as u64 + 64
     }

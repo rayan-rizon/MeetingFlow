@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Models;
 using NAudio.Wave;
@@ -20,6 +21,9 @@ public sealed class SystemAudioService : IDisposable
     public event Action<string>? OnError;
 
     private IWaveIn? _loopback;
+    private const int TargetChunkSamples = AppConfig.AudioSampleRate * 3 / 10;
+    private readonly object _sampleBufferLock = new();
+    private readonly List<float> _pendingSamples = new(TargetChunkSamples * 2);
 
     public bool IsCapturing { get; private set; }
 
@@ -35,6 +39,7 @@ public sealed class SystemAudioService : IDisposable
 
         try
         {
+            ClearPendingSamples();
             _loopback = new WasapiLoopbackCapture();
             _loopback.DataAvailable += OnDataAvailable;
             _loopback.RecordingStopped += OnRecordingStopped;
@@ -55,8 +60,9 @@ public sealed class SystemAudioService : IDisposable
     public void Stop()
     {
         if (!IsCapturing) return;
-        _loopback?.StopRecording();
         IsCapturing = false;
+        _loopback?.StopRecording();
+        ClearPendingSamples();
         AppLogger.Audio.Info("System audio capture stopped");
     }
 
@@ -64,7 +70,7 @@ public sealed class SystemAudioService : IDisposable
 
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
-        if (e.BytesRecorded == 0 || _loopback is null) return;
+        if (!IsCapturing || e.BytesRecorded == 0 || _loopback is null) return;
 
         var wf = _loopback.WaveFormat;
         int channels = Math.Max(1, wf.Channels);
@@ -113,7 +119,24 @@ public sealed class SystemAudioService : IDisposable
         float rms = VADProcessor.ComputeRMS(resampled);
         CurrentLevel = rms;
 
-        OnAudioChunk?.Invoke(new AudioChunk(resampled, rms, SpeakerLabel.Interviewer));
+        // WASAPI commonly delivers ~10 ms buffers. Coalesce them before crossing
+        // into the speech pipeline so consumers receive a stable 300 ms cadence.
+        var readyChunks = new List<float[]>();
+        lock (_sampleBufferLock)
+        {
+            _pendingSamples.AddRange(resampled);
+            while (_pendingSamples.Count >= TargetChunkSamples)
+            {
+                readyChunks.Add(_pendingSamples.GetRange(0, TargetChunkSamples).ToArray());
+                _pendingSamples.RemoveRange(0, TargetChunkSamples);
+            }
+        }
+
+        foreach (var samples in readyChunks)
+        {
+            var chunkRms = VADProcessor.ComputeRMS(samples);
+            OnAudioChunk?.Invoke(new AudioChunk(samples, chunkRms, SpeakerLabel.Interviewer));
+        }
     }
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
@@ -124,6 +147,7 @@ public sealed class SystemAudioService : IDisposable
             OnError?.Invoke($"System audio capture stopped: {e.Exception.Message}");
         }
         IsCapturing = false;
+        ClearPendingSamples();
 
         // Detach handlers and dispose the capture device so a subsequent Start
         // doesn't accumulate stale subscriptions on a reused object.
@@ -133,6 +157,14 @@ public sealed class SystemAudioService : IDisposable
             _loopback.RecordingStopped -= OnRecordingStopped;
             _loopback.Dispose();
             _loopback = null;
+        }
+    }
+
+    private void ClearPendingSamples()
+    {
+        lock (_sampleBufferLock)
+        {
+            _pendingSamples.Clear();
         }
     }
 

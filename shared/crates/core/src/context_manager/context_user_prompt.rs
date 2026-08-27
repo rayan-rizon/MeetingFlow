@@ -61,7 +61,7 @@ fn build_pinned_section(pinned_turns: &[ConversationTurn]) -> String {
         .join("\n");
     format!(
         "\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n{}\n</pinned_context>\n",
-        pinned_text
+        escape_prompt_data(&pinned_text)
     )
 }
 
@@ -89,7 +89,7 @@ fn build_screen_section(state: &mut ContextState, screen_context: &str) -> Strin
 
 /// Keep participant-provided text inside its XML-like data boundary. Prompt
 /// tags are instructions, not syntax that untrusted meeting content may close.
-fn escape_prompt_data(text: &str) -> String {
+pub(super) fn escape_prompt_data(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

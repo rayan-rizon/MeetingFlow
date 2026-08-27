@@ -108,6 +108,13 @@ public final class CodeAnalysisService: ObservableObject {
     /// sending that description to a text model for insight would cost two
     /// requests and reason over prose about a chart instead of the chart.
     public func analyzeScreenshot(imageBase64: String) async -> ScreenAnalysis? {
+        await analyzeScreenshot(imageBase64: imageBase64, precomputedSignature: nil)
+    }
+
+    func analyzeScreenshot(
+        imageBase64: String,
+        precomputedSignature: CaptureSignature?
+    ) async -> ScreenAnalysis? {
         errorMessage = nil
         solution = nil
         solutionStreamText = ""
@@ -116,7 +123,7 @@ public final class CodeAnalysisService: ObservableObject {
         // from the session cache rather than paying for the same pixels twice.
         // A nil signature means the capture could not be reduced, so the cache
         // is skipped entirely rather than risking a wrong hit.
-        let signature = CaptureSignature(base64JPEG: imageBase64)
+        let signature = precomputedSignature ?? CaptureSignature(base64JPEG: imageBase64)
         if let signature, let cached = readingCache.reading(for: signature) {
             screenAnalysis = cached
             AppLogger.ai.info("Screen analysis served from session cache — no request made")

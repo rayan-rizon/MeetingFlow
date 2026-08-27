@@ -147,7 +147,7 @@ impl ContextManager {
 
     /// Add a new turn to the conversation history.
     pub fn add_turn(&self, turn: ConversationTurn) {
-        let mut state = self.inner.lock().expect("context lock poisoned");
+        let mut state = self.lock();
 
         match resolve_incoming_turn(&state.history, &turn) {
             TurnIngestDecision::Append => state.history.push(turn.clone()),
@@ -164,7 +164,7 @@ impl ContextManager {
 
     /// Clear all conversation history (new session).
     pub fn clear_history(&self) {
-        let mut state = self.inner.lock().expect("context lock poisoned");
+        let mut state = self.lock();
         state.history.clear();
         state.historical_summary = None;
     }
@@ -183,7 +183,7 @@ impl ContextManager {
         screen_context: String,
     ) -> String {
         let policy = AdaptiveResponsePolicy::resolve(&turn, profile);
-        let mut state = self.inner.lock().expect("context lock poisoned");
+        let mut state = self.lock();
         context_user_prompt::build_user_prompt(context_user_prompt::UserPromptRequest {
             state: &mut state,
             turn: &turn,
@@ -199,23 +199,19 @@ impl ContextManager {
     /// summarize is re-run here — the platform stays the source of truth for
     /// history management, so prompt output exactly matches the platform inputs.
     pub fn set_history_snapshot(&self, history: Vec<ConversationTurn>, summary: Option<String>) {
-        let mut state = self.inner.lock().expect("context lock poisoned");
+        let mut state = self.lock();
         state.history = history;
         state.historical_summary = summary;
     }
 
     /// Get the current number of turns in history.
     pub fn turn_count(&self) -> i32 {
-        self.inner
-            .lock()
-            .expect("context lock poisoned")
-            .history
-            .len() as i32
+        self.lock().history.len() as i32
     }
 
     /// Get the last N turns as a snapshot (for platform UI display).
     pub fn recent_turns(&self, n: i32) -> Vec<ConversationTurn> {
-        let state = self.inner.lock().expect("context lock poisoned");
+        let state = self.lock();
         let len = state.history.len();
         let start = if len as i32 > n { len - n as usize } else { 0 };
         state.history[start..].to_vec()
@@ -234,6 +230,12 @@ impl Default for ContextManager {
 }
 
 impl ContextManager {
+    fn lock(&self) -> std::sync::MutexGuard<'_, ContextState> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn prune_history_if_needed(&self, state: &mut ContextState) {
         if state.history.len() > self.max_turns {
             let dropped_count = state.history.len() - self.max_turns;

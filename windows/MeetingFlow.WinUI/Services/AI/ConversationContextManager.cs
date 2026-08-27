@@ -328,7 +328,7 @@ public sealed class ConversationContextManager
                         var role = t.Speaker == "interviewer" ? "Interviewer" : "You";
                         return $"[{role}] {t.Text}";
                     });
-                pinnedSection = $"\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n{string.Join("\n", pinnedText)}\n</pinned_context>\n";
+                pinnedSection = $"\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n{EscapePromptData(string.Join("\n", pinnedText))}\n</pinned_context>\n";
             }
 
             var screenSection = BuildScreenContextSection();
@@ -389,9 +389,12 @@ public sealed class ConversationContextManager
 
         if (turnWordCount <= 2 && turn.UtteranceIntent == "question")
         {
-            var lastSubstantive = _history
+            var lastSubstantiveText = _history
                 .Where(t => t.Speaker == "ai" && t.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 50)
-                .LastOrDefault()?.Text?[..Math.Min(200, 0)] ?? null;
+                .LastOrDefault()?.Text;
+            var lastSubstantive = lastSubstantiveText is null
+                ? null
+                : lastSubstantiveText[..Math.Min(200, lastSubstantiveText.Length)];
 
             if (lastSubstantive is not null)
                 intentInstruction = $"The speaker said '{turn.Text}' — this is a brief continuation prompt. Add ONE more specific detail or outcome to your previous answer about: \"{lastSubstantive}\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process.";

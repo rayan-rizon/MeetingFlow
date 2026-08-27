@@ -238,12 +238,13 @@ public final class ScreenCaptureViewModel: ObservableObject {
             defer { isCaptureFlowActive = false }
 
             // 1. Capture screen
-            guard let base64 = await captureService.captureScreen() else {
+            guard let capture = await captureService.captureScreenPayload() else {
                 isCapturing = false
                 errorMessage = captureService.errorMessage ?? "Screen capture failed."
                 captureStatus = ""
                 return
             }
+            let base64 = capture.base64JPEG
 
             if let data = Data(base64Encoded: base64) {
                 self.captureThumbnail = NSImage(data: data)
@@ -253,7 +254,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
             // 2. Read the screen — one vision call, whatever kind of surface it is
             captureStatus = "Reading screen…"
-            guard let result = await analysisService.analyzeScreenshot(imageBase64: base64) else {
+            guard let result = await analysisService.analyzeScreenshot(
+                imageBase64: base64,
+                precomputedSignature: capture.signature
+            ) else {
                 errorMessage = analysisService.errorMessage ?? "Could not read that window."
                 captureStatus = ""
                 return

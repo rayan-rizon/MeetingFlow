@@ -68,7 +68,7 @@ impl TurnAssembly {
     }
 
     pub fn snapshot(&self) -> TurnAssemblySnapshot {
-        let state = self.state.lock().expect("turn assembly mutex poisoned");
+        let state = self.lock();
         TurnAssemblySnapshot {
             confirmed_text: state.confirmed_text.clone(),
             detected_language: state.detected_language.clone(),
@@ -82,7 +82,7 @@ impl TurnAssembly {
     }
 
     pub fn reset(&self) {
-        *self.state.lock().expect("turn assembly mutex poisoned") = TurnState::default();
+        *self.lock() = TurnState::default();
     }
 
     /// Append a confirmed segment, separated by a single space.
@@ -91,7 +91,7 @@ impl TurnAssembly {
         if normalized.is_empty() {
             return;
         }
-        let mut state = self.state.lock().expect("turn assembly mutex poisoned");
+        let mut state = self.lock();
         if state.confirmed_text.is_empty() {
             state.confirmed_text = normalized.to_string();
         } else {
@@ -107,7 +107,7 @@ impl TurnAssembly {
         if normalized.is_empty() {
             return;
         }
-        let mut state = self.state.lock().expect("turn assembly mutex poisoned");
+        let mut state = self.lock();
 
         if state.confirmed_text == normalized {
             state.confirmed_text.clear();
@@ -131,38 +131,35 @@ impl TurnAssembly {
     }
 
     pub fn set_detected_language(&self, language: String) {
-        self.state.lock().expect("turn assembly mutex poisoned").detected_language = language;
+        self.lock().detected_language = language;
     }
 
     pub fn set_confidence(&self, confidence: f32) {
-        self.state.lock().expect("turn assembly mutex poisoned").confidence = confidence;
+        self.lock().confidence = confidence;
     }
 
     pub fn set_segment_id(&self, segment_id: i32) {
-        self.state.lock().expect("turn assembly mutex poisoned").segment_id = segment_id;
+        self.lock().segment_id = segment_id;
     }
 
     pub fn set_commit_deferred(&self, deferred: bool) {
-        self.state
-            .lock()
-            .expect("turn assembly mutex poisoned")
-            .commit_deferred_until_finals_complete = deferred;
+        self.lock().commit_deferred_until_finals_complete = deferred;
     }
 
     pub fn set_final_state(&self, final_state: TurnFinalState) {
-        self.state.lock().expect("turn assembly mutex poisoned").final_state = final_state;
+        self.lock().final_state = final_state;
     }
 
     /// Track a cloud transcription request starting. Returns the new count.
     pub fn begin_cloud_request(&self) -> i32 {
-        let mut state = self.state.lock().expect("turn assembly mutex poisoned");
+        let mut state = self.lock();
         state.cloud_in_flight_count += 1;
         state.cloud_in_flight_count
     }
 
     /// Track a cloud transcription request finishing. Never goes below zero.
     pub fn end_cloud_request(&self) -> i32 {
-        let mut state = self.state.lock().expect("turn assembly mutex poisoned");
+        let mut state = self.lock();
         state.cloud_in_flight_count = (state.cloud_in_flight_count - 1).max(0);
         state.cloud_in_flight_count
     }
@@ -171,6 +168,14 @@ impl TurnAssembly {
 impl Default for TurnAssembly {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl TurnAssembly {
+    fn lock(&self) -> std::sync::MutexGuard<'_, TurnState> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 

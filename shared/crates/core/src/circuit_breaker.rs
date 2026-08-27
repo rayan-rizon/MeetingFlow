@@ -133,7 +133,9 @@ impl CircuitBreaker {
 
 impl CircuitBreaker {
     fn lock(&self) -> std::sync::MutexGuard<'_, CbState> {
-        self.inner.lock().expect("circuit breaker mutex poisoned")
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 
@@ -212,5 +214,17 @@ mod tests {
         assert!(c.should_allow_request()); // → half-open (0s recovery)
         c.record_failure(); // probe fails → re-open
         assert!(c.is_open());
+    }
+
+    #[test]
+    fn test_recovers_after_mutex_poisoning() {
+        let c = cb();
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = c.inner.lock().unwrap();
+            panic!("poison test mutex");
+        }));
+
+        c.reset();
+        assert!(c.should_allow_request());
     }
 }

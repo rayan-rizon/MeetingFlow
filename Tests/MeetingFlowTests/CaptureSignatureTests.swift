@@ -255,4 +255,15 @@ final class CaptureSignatureTests: XCTestCase {
         XCTAssertNil(CaptureSignature(base64JPEG: "not base64 at all !!!"))
         XCTAssertNil(CaptureSignature(base64JPEG: Data("not an image".utf8).base64EncodedString()))
     }
+
+    func testCGImageCanBeFingerprintedDirectly() {
+        guard let data = Data(base64Encoded: documentCapture()),
+              let image = NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        else {
+            XCTFail("could not decode fixture image")
+            return
+        }
+
+        XCTAssertNotNil(CaptureSignature(image: image))
+    }
 }

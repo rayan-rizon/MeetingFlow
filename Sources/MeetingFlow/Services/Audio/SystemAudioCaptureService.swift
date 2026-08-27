@@ -24,6 +24,10 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     // MARK: - Private
 
     private var stream: SCStream?
+    /// Each start captures this value. Stop and retry invalidate in-flight
+    /// ScreenCaptureKit work before it can install an orphaned stream.
+    private var captureGeneration = 0
+    private var startingGeneration: Int?
 
     /// The in-flight `stopCapture` for the previous stream, if any. Awaited
     /// before a new stream is created — see `stopCapture()`.
@@ -75,7 +79,14 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
 
     /// Start capturing system audio output via ScreenCaptureKit.
     public func startCapture() async throws {
-        guard !isCapturing else { return }
+        guard !isCapturing, startingGeneration == nil else { return }
+        let generation = captureGeneration
+        startingGeneration = generation
+        defer {
+            if startingGeneration == generation {
+                startingGeneration = nil
+            }
+        }
 
         // Let the previous stream finish releasing ScreenCaptureKit's resources
         // before asking for new ones. Without this a stop immediately followed
@@ -83,6 +94,7 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         // stream with -3801.
         await teardownTask?.value
         teardownTask = nil
+        guard generation == captureGeneration, !Task.isCancelled else { return }
 
         captureStartedAt = nil
         outputClock.reset()
@@ -91,6 +103,7 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         let content: SCShareableContent
         do {
             content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+            guard generation == captureGeneration, !Task.isCancelled else { return }
             hasScreenRecordingPermission = true
             AppLogger.audio.info("✅ System audio: Screen Recording permission confirmed")
         } catch {
@@ -163,6 +176,10 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
             throw error
         }
 
+        guard generation == captureGeneration, !Task.isCancelled else {
+            try? await stream.stopCapture()
+            return
+        }
         self.stream = stream
         isCapturing = true
         captureStartedAt = Date()
@@ -172,7 +189,11 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     // MARK: - Stop Capture
 
     public func stopCapture() {
-        guard isCapturing || stream != nil else { return }
+        guard isCapturing || stream != nil || startingGeneration != nil else { return }
+        captureGeneration &+= 1
+        // Let an immediate user-requested restart begin while the invalidated
+        // startup unwinds; its generation guard prevents the old task winning.
+        startingGeneration = nil
 
         let streamToStop = stream
         // Silence the handler *first*: dropping our reference does not stop
@@ -664,15 +685,18 @@ enum SystemAudioSampleConverter {
         padded.replaceSubrange(half..<(half + input.count), with: input)
 
         var output = [Float](repeating: 0, count: input.count)
-        vDSP_conv(
-            padded, 1,
-            // vDSP_conv correlates when the filter is read forwards; a symmetric
-            // kernel makes the two identical, but read it in reverse anyway so
-            // this stays a convolution if the kernel is ever made asymmetric.
-            UnsafePointer(kernel).advanced(by: kernel.count - 1), -1,
-            &output, 1,
-            vDSP_Length(input.count), vDSP_Length(kernel.count)
-        )
+        kernel.withUnsafeBufferPointer { kernelBuffer in
+            guard let kernelBase = kernelBuffer.baseAddress else { return }
+            vDSP_conv(
+                padded, 1,
+                // vDSP_conv correlates when the filter is read forwards; a symmetric
+                // kernel makes the two identical, but read it in reverse anyway so
+                // this stays a convolution if the kernel is ever made asymmetric.
+                kernelBase.advanced(by: kernel.count - 1), -1,
+                &output, 1,
+                vDSP_Length(input.count), vDSP_Length(kernel.count)
+            )
+        }
         return output
     }
 

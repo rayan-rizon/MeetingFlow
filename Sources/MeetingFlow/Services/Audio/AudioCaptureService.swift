@@ -138,8 +138,10 @@ public final class AudioCaptureService: ObservableObject {
                 let result = processingState.process(samples: samples)
                 guard !result.isEmpty else { return }
 
-                Task { @MainActor [weak self] in
-                    self?.inputLevel = result.level
+                if processingState.shouldPublishLevel() {
+                    Task { @MainActor [weak self] in
+                        self?.inputLevel = result.level
+                    }
                 }
 
                 EventBus.shared.publish(.audioLevel(rms: result.rms))
@@ -393,6 +395,8 @@ private struct AudioProcessingResult {
 /// Queue-confined audio processing state for meter updates and fixed-size chunking.
 private final class ProcessingState: @unchecked Sendable {
     private let chunkBuffer: FloatSampleChunkBuffer
+    private var lastLevelPublicationNanoseconds: UInt64 = 0
+    private static let levelPublicationIntervalNanoseconds: UInt64 = 100_000_000
 
     init(chunkSize: Int) {
         self.chunkBuffer = FloatSampleChunkBuffer(chunkSize: chunkSize)
@@ -425,7 +429,16 @@ private final class ProcessingState: @unchecked Sendable {
         )
     }
 
+    func shouldPublishLevel(nowNanoseconds: UInt64 = DispatchTime.now().uptimeNanoseconds) -> Bool {
+        guard lastLevelPublicationNanoseconds == 0
+                || nowNanoseconds - lastLevelPublicationNanoseconds >= Self.levelPublicationIntervalNanoseconds
+        else { return false }
+        lastLevelPublicationNanoseconds = nowNanoseconds
+        return true
+    }
+
     func reset() {
         chunkBuffer.clear()
+        lastLevelPublicationNanoseconds = 0
     }
 }

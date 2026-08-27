@@ -80,6 +80,13 @@ struct CaptureSignature: Equatable {
         self.init(grayGrid: samples)
     }
 
+    /// Fingerprint a captured image before JPEG encoding. This avoids decoding
+    /// the base64 payload immediately after the capture pipeline just encoded it.
+    init?(image: CGImage) {
+        guard let samples = Self.grayGrid(from: image) else { return nil }
+        self.init(grayGrid: samples)
+    }
+
     /// Fingerprint of an already-reduced grid. Row-major,
     /// ``gridWidth`` × ``gridHeight`` grey samples.
     init(grayGrid samples: [UInt8]) {

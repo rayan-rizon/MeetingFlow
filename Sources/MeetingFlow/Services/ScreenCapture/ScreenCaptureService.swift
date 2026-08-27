@@ -3,6 +3,11 @@ import CoreGraphics
 import Foundation
 import ScreenCaptureKit
 
+struct ScreenCapturePayload {
+    let base64JPEG: String
+    let signature: CaptureSignature?
+}
+
 // MARK: - ScreenCaptureService
 
 /// Captures screen content for code detection and screen context reading.
@@ -64,6 +69,12 @@ public final class ScreenCaptureService: ObservableObject {
     /// display-level fallback: losing the target fails closed instead of
     /// uploading unrelated windows, notifications, or desktop content.
     public func captureScreen() async -> String? {
+        await captureScreenPayload()?.base64JPEG
+    }
+
+    /// Captures and fingerprints the selected window in one pass. The signature
+    /// is made from the original CGImage before JPEG/base64 encoding.
+    func captureScreenPayload() async -> ScreenCapturePayload? {
         // Re-entrancy gate. This function suspends at `captureImage`, and the
         // cooldown, hourly-cap and credit checks below are all read *before*
         // `recordCapture()` runs after it — so a second invocation arriving in
@@ -123,12 +134,16 @@ public final class ScreenCaptureService: ObservableObject {
             return nil
         }
 
-        let base64 = await imageToBase64(screenImage)
+        let signature = CaptureSignature(image: screenImage)
+        guard let base64 = await imageToBase64(screenImage) else {
+            errorMessage = "The selected window could not be encoded."
+            return nil
+        }
         SubscriptionService.shared.recordCapture()
         SubscriptionService.shared.recordAction("capture")
         AppLogger.ai.info("Selected window captured: \(screenImage.width)×\(screenImage.height)")
 
-        return base64
+        return ScreenCapturePayload(base64JPEG: base64, signature: signature)
     }
 
     /// Captures a specific region of the screen.
@@ -364,7 +379,7 @@ public final class ScreenCaptureService: ObservableObject {
             // hundreds-of-megabytes bitmap before it is resized to 1280px.
             let requestedWidth = max(1, Int(window.frame.width * 2))
             let requestedHeight = max(1, Int(window.frame.height * 2))
-            let rawScale = min(1.0, 2560.0 / Double(max(requestedWidth, requestedHeight)))
+            let rawScale = min(1.0, Double(Self.maxImageDimension) / Double(max(requestedWidth, requestedHeight)))
             configuration.width = max(1, Int(Double(requestedWidth) * rawScale))
             configuration.height = max(1, Int(Double(requestedHeight) * rawScale))
 

@@ -138,7 +138,9 @@ impl RateLimitManager {
 
 impl RateLimitManager {
     fn lock(&self) -> std::sync::MutexGuard<'_, RateLimiterState> {
-        self.inner.lock().expect("rate limiter mutex poisoned")
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 

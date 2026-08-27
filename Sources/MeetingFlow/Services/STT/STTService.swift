@@ -105,6 +105,7 @@ public final class STTService: ObservableObject {
     /// If speech resumes before it fires, the turn continues.
     private var turnCommitTask: Task<Void, Never>?
     private var speakerTurnCommitTask: Task<Void, Never>?
+    private var preloadTask: Task<Void, Never>?
     private var candidateAttributionDeferralStartedAt: Date?
 
     /// When the last speech segment ended (for continuation detection).
@@ -495,12 +496,15 @@ public final class STTService: ObservableObject {
         // Without pre-loading, Whisper loads lazily on the FIRST speech segment
         // (blocking transcription for 20-60s). Pre-loading ensures the engine is
         // warm before the user speaks, and resets the silence clock after load.
-        Task { [weak self] in
+        preloadTask?.cancel()
+        preloadTask = Task { [weak self] in
             await self?.preloadCurrentEngine()
         }
     }
 
     public func stopListening() {
+        preloadTask?.cancel()
+        preloadTask = nil
         guard isListening else { return }
         NetworkMonitorService.shared.setMeetingActive(false)
         
@@ -560,6 +564,7 @@ public final class STTService: ObservableObject {
     /// After loading, `lastSpeechEndTime` is reset so the silence countdown starts
     /// from when transcription is actually ready, not from app launch.
     private func preloadCurrentEngine() async {
+        guard isListening, !Task.isCancelled else { return }
         let engine = currentTranscriptionEngine()
         isLocalDraftLaneAvailable = false
 
@@ -568,9 +573,11 @@ public final class STTService: ObservableObject {
                 isModelLoading = true
                 try? await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
                 isModelLoading = false
+                guard isListening, !Task.isCancelled else { return }
             }
             if isSystemAudioServiceRunning {
                 await connectStreamingLanes(kind: .nova3)
+                guard isListening, !Task.isCancelled else { return }
             }
             lastSpeechEndTime = Date()
             return
@@ -579,6 +586,7 @@ public final class STTService: ObservableObject {
         switch engine {
         case .whisper:
             let alreadyLoaded = await WhisperEngine.shared.isLoaded
+            guard isListening, !Task.isCancelled else { return }
             guard !alreadyLoaded else {
                 AppLogger.stt.info("⚡ Whisper already loaded — skipping pre-load")
                 lastSpeechEndTime = Date()
@@ -588,30 +596,36 @@ public final class STTService: ObservableObject {
             isModelLoading = true
             do {
                 try await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
+                isModelLoading = false
+                guard isListening, !Task.isCancelled else { return }
                 AppLogger.stt.info("✅ Whisper pre-load complete")
             } catch {
                 AppLogger.stt.error("❌ Whisper pre-load failed: \(error.localizedDescription)")
+                isModelLoading = false
             }
-            isModelLoading = false
             // Reset silence clock — countdown starts from NOW (model ready)
             lastSpeechEndTime = Date()
             
         case .appleDictation:
             await prepareAppleSpeechLanes(announce: true)
+            guard isListening, !Task.isCancelled else { return }
             lastSpeechEndTime = Date()
 
         case .nova3:
             // Nova-3 now owns the live WebSocket transcript. Keep the Apple
             // lane ready as a bounded fallback if relay admission fails.
             await connectStreamingLanes(kind: .nova3)
+            guard isListening, !Task.isCancelled else { return }
             if !isFluxConnected {
                 await prepareAppleSpeechLanes(announce: false)
+                guard isListening, !Task.isCancelled else { return }
                 refreshLocalDraftLaneAvailability()
             }
             lastSpeechEndTime = Date()
 
         case .deepgramFlux:
             await connectFluxLanes()
+            guard isListening, !Task.isCancelled else { return }
             lastSpeechEndTime = Date()
         }
     }
@@ -623,6 +637,7 @@ public final class STTService: ObservableObject {
     }
 
     private func connectStreamingLanes(kind: DeepgramFluxEngine.StreamKind) async {
+        guard isListening, !Task.isCancelled else { return }
         let languageHint = WhisperModelResolver.currentLanguageCode()
         let sources: [AudioSource]
         if currentTranscriptionRoutingMode() == .smartSaver {
@@ -646,12 +661,18 @@ public final class STTService: ObservableObject {
 
         do {
             let accessToken = try await SupabaseService.shared.getAccessToken()
+            guard isListening, !Task.isCancelled else { return }
             await installFluxHandlers(for: sources)
+            guard isListening, !Task.isCancelled else { return }
             for source in sources {
                 try await DeepgramFluxEngine.engine(for: kind, source: source).connect(
                     accessToken: accessToken,
                     languageHint: languageHint
                 )
+                guard isListening, !Task.isCancelled else {
+                    disconnectFluxLanes()
+                    return
+                }
             }
 
             // Deliberately NOT setting `isFluxConnected` here. `resume()` returns
@@ -665,15 +686,21 @@ public final class STTService: ObservableObject {
             // Prepare the batch path's draft lane too: it stays in charge until
             // the socket confirms, and takes over again if it ever drops.
             await prepareAppleSpeechLanes(announce: false)
+            guard isListening, !Task.isCancelled else {
+                disconnectFluxLanes()
+                return
+            }
             refreshLocalDraftLaneAvailability()
         } catch {
             isFluxConnected = false
             connectedFluxSources.removeAll()
             disconnectFluxLanes()
+            guard isListening, !Task.isCancelled else { return }
             AppLogger.stt.error("⚡ Deepgram \(kind == .nova3 ? "Nova-3" : "Flux", privacy: .public) unavailable, falling back to batch transcription: \(error.localizedDescription, privacy: .public)")
             warningMessage = "Live streaming transcription is unavailable; using the slower batch engine for this meeting."
             // The batch path still needs its on-device draft lane resolved.
             await prepareAppleSpeechLanes(announce: false)
+            guard isListening, !Task.isCancelled else { return }
         }
     }
 

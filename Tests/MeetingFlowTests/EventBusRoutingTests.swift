@@ -98,4 +98,28 @@ final class EventBusRoutingTests: XCTestCase {
 
         wait(for: [unwanted], timeout: 0.5)
     }
+
+    func testConcurrentPublishersDeliverEveryMatchingEvent() {
+        let eventCount = 200
+        let delivered = expectation(description: "all concurrent events delivered")
+        delivered.expectedFulfillmentCount = eventCount
+        let deliveryQueue = DispatchQueue(label: "EventBusRoutingTests.delivery")
+
+        EventBus.shared.subscribe(
+            on: deliveryQueue,
+            filter: { event in
+                if case .audioLevel = event { return true }
+                return false
+            }
+        ) { _ in
+            delivered.fulfill()
+        }
+        .store(in: &cancellables)
+
+        DispatchQueue.concurrentPerform(iterations: eventCount) { index in
+            EventBus.shared.publish(.audioLevel(rms: Float(index) / Float(eventCount)))
+        }
+
+        wait(for: [delivered], timeout: 3)
+    }
 }

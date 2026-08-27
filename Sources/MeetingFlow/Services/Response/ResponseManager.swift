@@ -2034,6 +2034,9 @@ public final class ResponseManager: ObservableObject {
         alternativeRequestsThisSession = 0
         sessionCost = 0
         questionsAnswered = 0
+        // Invalidate callbacks before cancellation propagates so an old stream
+        // cannot append its response to this freshly-cleared session.
+        activeGenerationId = nil
         generationTask?.cancel()
         clearStreamingTask?.cancel()
         clearStreamingTask = nil

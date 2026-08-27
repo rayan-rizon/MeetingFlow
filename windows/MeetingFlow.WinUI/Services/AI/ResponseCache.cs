@@ -305,7 +305,7 @@ public sealed class ResponseCache
             var protectedBytes = ProtectedData.Protect(
                 Encoding.UTF8.GetBytes(json), null, DataProtectionScope.CurrentUser);
             var payload = ProtectedEntryPrefix + Convert.ToBase64String(protectedBytes);
-            temporaryPath = CacheEntryPath(entry.Key) + ".tmp";
+            temporaryPath = $"{CacheEntryPath(entry.Key)}.{Guid.NewGuid():N}.tmp";
             File.WriteAllText(temporaryPath, payload, Encoding.UTF8);
             File.Move(temporaryPath, CacheEntryPath(entry.Key), overwrite: true);
         }

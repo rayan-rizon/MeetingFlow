@@ -110,14 +110,14 @@ Deno.serve(async (req: Request) => {
 
     // 4. List active subscriptions for this customer from Stripe
     const subscriptions = await stripeGet(
-      `/subscriptions?customer=${stripeCustomerId}&status=active&limit=5`,
+      `/subscriptions?customer=${stripeCustomerId}&status=active&limit=5&expand[]=data.latest_invoice`,
     );
     let stripeSub = subscriptions.data?.[0] ?? null;
 
     if (!stripeSub) {
       // Check for trialing or past_due subscriptions
       const allSubs = await stripeGet(
-        `/subscriptions?customer=${stripeCustomerId}&limit=10`,
+        `/subscriptions?customer=${stripeCustomerId}&limit=10&expand[]=data.latest_invoice`,
       );
       stripeSub = allSubs.data?.find(
         (s: any) => ["active", "trialing", "past_due"].includes(s.status)

@@ -75,15 +75,20 @@ impl VadProcessor {
 
     /// Process a chunk of audio samples and return a VAD decision.
     pub fn process(&self, samples: Vec<f32>) -> VadDecision {
-        self.inner
-            .lock()
-            .expect("VAD mutex poisoned")
-            .process(&samples)
+        self.lock().process(&samples)
     }
 
     /// Reset the VAD state machine (keeps the learned adaptive noise floor).
     pub fn reset(&self) {
-        self.inner.lock().expect("VAD mutex poisoned").reset();
+        self.lock().reset();
+    }
+}
+
+impl VadProcessor {
+    fn lock(&self) -> std::sync::MutexGuard<'_, VadInner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 

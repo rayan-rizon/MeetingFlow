@@ -224,11 +224,15 @@ public final class SessionStore: ObservableObject {
     public func wipeAllData() {
         summaries = []
         sessions = []
-        let fileManager = FileManager.default
-        try? fileManager.removeItem(at: LocalDataScope.accountsDirectory())
-        try? fileManager.removeItem(at: LocalDataScope.legacySessionFileURL())
         let appDir = LocalDataScope.scopedDirectory(scopeID: LocalDataScope.signedOutScope)
-        try? fileManager.createDirectory(at: appDir, withIntermediateDirectories: true)
+        // Persisted writes and destructive removal share one FIFO queue. A save
+        // queued before this call therefore cannot recreate wiped session data.
+        persistenceQueue.async {
+            let fileManager = FileManager.default
+            try? fileManager.removeItem(at: LocalDataScope.accountsDirectory())
+            try? fileManager.removeItem(at: LocalDataScope.legacySessionFileURL())
+            try? fileManager.createDirectory(at: appDir, withIntermediateDirectories: true)
+        }
         currentScopeID = LocalDataScope.signedOutScope
         sessionsDir = appDir.appendingPathComponent("sessions", isDirectory: true)
         indexURL = appDir.appendingPathComponent("session_index.json")

@@ -79,6 +79,8 @@ public final class EventBus: @unchecked Sendable {
     // MARK: - Internal Subject
 
     private let subject = PassthroughSubject<AppEvent, Never>()
+    /// Serialize sends from audio, ScreenCaptureKit, network, and UI queues.
+    private let publicationLock = NSLock()
     private let microphoneAudioQueue = DispatchQueue(
         label: "com.meetingflow.eventbus.microphone-audio",
         qos: .userInteractive
@@ -94,6 +96,8 @@ public final class EventBus: @unchecked Sendable {
     /// Thread-safe; can be called from any thread or actor.
     /// Subscribers choose their own delivery queue via `.receive(on:)`.
     public func publish(_ event: AppEvent) {
+        publicationLock.lock()
+        defer { publicationLock.unlock() }
         subject.send(event)
     }
 

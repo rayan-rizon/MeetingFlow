@@ -51,7 +51,7 @@ impl SystemPromptCache {
     /// both `get_if_valid` and `store`.
     pub fn get_if_valid(&self, system_prompt: String, profile_hash: Option<i64>) -> Option<String> {
         let hash = sha256_hex(&system_prompt);
-        let state = self.state.lock().unwrap();
+        let state = self.lock();
         if state.content_hash.as_deref() == Some(hash.as_str())
             && state.profile_hash == profile_hash
         {
@@ -70,7 +70,7 @@ impl SystemPromptCache {
         if trimmed.is_empty() {
             return false;
         }
-        let mut state = self.state.lock().unwrap();
+        let mut state = self.lock();
         state.cached_content_name = Some(trimmed.to_string());
         state.content_hash = Some(sha256_hex(&system_prompt));
         state.profile_hash = profile_hash;
@@ -79,12 +79,20 @@ impl SystemPromptCache {
 
     /// Invalidate the cache (profile changed, explicit clear, etc.).
     pub fn invalidate(&self) {
-        *self.state.lock().unwrap() = State::default();
+        *self.lock() = State::default();
     }
 
     /// True when a valid cached content name exists.
     pub fn is_cached(&self) -> bool {
-        self.state.lock().unwrap().cached_content_name.is_some()
+        self.lock().cached_content_name.is_some()
+    }
+}
+
+impl SystemPromptCache {
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 }
 

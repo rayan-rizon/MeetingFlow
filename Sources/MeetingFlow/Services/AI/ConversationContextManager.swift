@@ -182,7 +182,7 @@ public final class ConversationContextManager: ObservableObject {
         return """
         \(adaptiveSection)\(historySection)
         \(pinnedSection)\(screenSection)
-        \(promptLeadIn(for: turn)): <user_speech>\(punctuatedText)</user_speech>
+        \(promptLeadIn(for: turn)): <user_speech>\(Self.escapePromptData(punctuatedText))</user_speech>
         \(promptReplyCue(for: turn))
         """ + buildLiveRecoverySection(for: turn)
     }
@@ -216,7 +216,7 @@ public final class ConversationContextManager: ObservableObject {
                 return "[\(role)] \(turn.text)"
             }
             .joined(separator: "\n")
-        return "\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n\(pinnedText)\n</pinned_context>\n"
+        return "\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n\(Self.escapePromptData(pinnedText))\n</pinned_context>\n"
     }
 
     /// Pad the utterance with punctuation if missing to prevent Gemini from treating
@@ -263,10 +263,21 @@ public final class ConversationContextManager: ObservableObject {
         // Framing is deliberately neutral: this same section carries a slide, a
         // dashboard, or a stack trace, and "the interviewer is showing" told the
         // model it was in an interview no matter what meeting the user was in.
-        return "\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n\(screenContext)\n</screen_content>\n"
+        let boundedScreenContext = String(screenContext.prefix(4_000))
+        return "\n[SHARED SCREEN — someone in this meeting is showing the following. Ground your answer in it, and quote its numbers and names exactly rather than paraphrasing them:]\n<screen_content>\n\(Self.escapePromptData(boundedScreenContext))\n</screen_content>\n"
     }
 
     // MARK: - Private Helpers
+
+    /// Keeps dynamic meeting data inside its prompt-data element instead of
+    /// letting transcripts or OCR text create new instruction-bearing tags.
+    private static func escapePromptData(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+    }
 
     private func resolveIncomingTurn(_ turn: ConversationTurn) -> TurnIngestDecision {
         guard turn.speaker == .candidate || turn.speaker == .interviewer else {

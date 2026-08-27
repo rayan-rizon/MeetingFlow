@@ -14,7 +14,8 @@ interface OpenRouterStreamResult {
 }
 
 const encoder = new TextEncoder();
-const MAX_SAFETY_SEGMENT_CHARACTERS = 240;
+// Keep output bounded for moderation without pausing at each sentence.
+const MAX_SAFETY_SEGMENT_CHARACTERS = 800;
 
 function contentText(value: unknown): string {
   if (typeof value === "string") return value;
@@ -48,7 +49,7 @@ function geminiCompatiblePayload(data: any): Record<string, unknown> {
 }
 
 function isSafetyBoundary(text: string): boolean {
-  return text.length >= MAX_SAFETY_SEGMENT_CHARACTERS || /[.!?](?:\s|$)/.test(text);
+  return text.length >= MAX_SAFETY_SEGMENT_CHARACTERS;
 }
 
 /**

@@ -171,7 +171,7 @@ impl SpeechConfidenceCoach {
         let est_duration = estimate_duration(word_count, duration_seconds);
         let wpm = word_count as f64 / est_duration * 60.0;
 
-        let mut rolling = self.rolling.lock().expect("coach mutex poisoned");
+        let mut rolling = self.lock();
         rolling.word_count = rolling.word_count * DECAY + word_count as f64;
         rolling.filler_count = rolling.filler_count * DECAY + f64::from(filler_count);
         rolling.hedging_count = rolling.hedging_count * DECAY + f64::from(hedging_count);
@@ -198,7 +198,7 @@ impl SpeechConfidenceCoach {
 
     /// Reset state at the start of a new session.
     pub fn reset(&self) -> ConfidenceSnapshot {
-        *self.rolling.lock().expect("coach mutex poisoned") = Window::default();
+        *self.lock() = Window::default();
         ConfidenceSnapshot::initial()
     }
 }
@@ -210,8 +210,14 @@ impl Default for SpeechConfidenceCoach {
 }
 
 impl SpeechConfidenceCoach {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Window> {
+        self.rolling
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn snapshot_from_window(&self) -> ConfidenceSnapshot {
-        let rolling = self.rolling.lock().expect("coach mutex poisoned");
+        let rolling = self.lock();
         if rolling.word_count == 0.0 {
             return ConfidenceSnapshot::initial();
         }
