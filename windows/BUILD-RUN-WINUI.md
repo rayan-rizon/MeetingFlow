@@ -71,4 +71,4 @@ To verify the build and run parity tests:
 
 ---
 
-For more, see `docs/04-development-workflow.md` and `docs/windows-winui-parity-checklist.md`.
+For more, see `docs/04-development-workflow.md` and `docs/2026-08-26-macos-windows-parity.md`.

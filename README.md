@@ -23,8 +23,7 @@ Meeting Flow is a desktop interview-assistance application with native macOS and
 - [Testing and QA](docs/06-testing-and-qa.md)
 - [macOS ↔ Windows parity audit](docs/2026-08-26-macos-windows-parity.md) — shared logic, native boundaries, and current host gates
 
-`docs/` holds the live decision records and the current cross-platform parity audit;
-`docs/archive/` holds point-in-time analyses and designs whose work has shipped.
+`docs/` holds the maintained architecture, runtime flows, security boundaries, workflows, release criteria, testing guides, and the current cross-platform parity audit.
 
 ## Repository Layout
 
