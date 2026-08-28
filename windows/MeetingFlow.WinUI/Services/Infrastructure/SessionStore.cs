@@ -23,44 +23,50 @@ public sealed class SessionStore
 
     public void Save(MeetingSession session)
     {
-        try
+        lock (_lock)
         {
-            Directory.CreateDirectory(SessionsDirectory);
-            var filename = $"session_{session.Id:N}.json";
-            var path = Path.Combine(SessionsDirectory, filename);
-            var json = JsonSerializer.Serialize(session, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(path, json);
-            AppLogger.Core.Info($"Session saved: {session.Id}");
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Error("Failed to save session", ex);
+            try
+            {
+                Directory.CreateDirectory(SessionsDirectory);
+                var filename = $"session_{session.Id:N}.json";
+                var path = Path.Combine(SessionsDirectory, filename);
+                var json = JsonSerializer.Serialize(session, new JsonSerializerOptions { WriteIndented = true });
+                File.WriteAllText(path, json);
+                AppLogger.Core.Info($"Session saved: {session.Id}");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error("Failed to save session", ex);
+            }
         }
     }
 
     public List<MeetingSession> LoadAll()
     {
         var sessions = new List<MeetingSession>();
-        try
+        lock (_lock)
         {
-            if (!Directory.Exists(SessionsDirectory))
-                return sessions;
-
-            var files = Directory.GetFiles(SessionsDirectory, "session_*.json");
-            foreach (var file in files)
+            try
             {
-                try
+                if (!Directory.Exists(SessionsDirectory))
+                    return sessions;
+
+                var files = Directory.GetFiles(SessionsDirectory, "session_*.json");
+                foreach (var file in files)
                 {
-                    var json = File.ReadAllText(file);
-                    var session = JsonSerializer.Deserialize<MeetingSession>(json);
-                    if (session != null) sessions.Add(session);
+                    try
+                    {
+                        var json = File.ReadAllText(file);
+                        var session = JsonSerializer.Deserialize<MeetingSession>(json);
+                        if (session != null) sessions.Add(session);
+                    }
+                    catch { /* skip corrupted files */ }
                 }
-                catch { /* skip corrupted files */ }
             }
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Error("Failed to load sessions", ex);
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error("Failed to load sessions", ex);
+            }
         }
 
         return sessions.OrderByDescending(s => s.StartedAt).ToList();
@@ -68,48 +74,57 @@ public sealed class SessionStore
 
     public MeetingSession? Load(Guid id)
     {
-        try
+        lock (_lock)
         {
-            var path = Path.Combine(SessionsDirectory, $"session_{id:N}.json");
-            if (!File.Exists(path)) return null;
-            var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<MeetingSession>(json);
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Error($"Failed to load session {id}", ex);
-            return null;
+            try
+            {
+                var path = Path.Combine(SessionsDirectory, $"session_{id:N}.json");
+                if (!File.Exists(path)) return null;
+                var json = File.ReadAllText(path);
+                return JsonSerializer.Deserialize<MeetingSession>(json);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error($"Failed to load session {id}", ex);
+                return null;
+            }
         }
     }
 
     public void Delete(Guid id)
     {
-        try
+        lock (_lock)
         {
-            var path = Path.Combine(SessionsDirectory, $"session_{id:N}.json");
-            if (File.Exists(path))
+            try
             {
-                File.Delete(path);
-                AppLogger.Core.Info($"Session deleted: {id}");
+                var path = Path.Combine(SessionsDirectory, $"session_{id:N}.json");
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    AppLogger.Core.Info($"Session deleted: {id}");
+                }
             }
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Error($"Failed to delete session {id}", ex);
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error($"Failed to delete session {id}", ex);
+            }
         }
     }
 
     public void DeleteAll()
     {
-        try
+        lock (_lock)
         {
-            if (Directory.Exists(SessionsDirectory))
-                Directory.Delete(SessionsDirectory, true);
-            AppLogger.Core.Info("All sessions deleted");
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Error("Failed to delete all sessions", ex);
+            try
+            {
+                if (Directory.Exists(SessionsDirectory))
+                    Directory.Delete(SessionsDirectory, true);
+                AppLogger.Core.Info("All sessions deleted");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error("Failed to delete all sessions", ex);
+            }
         }
     }
 
@@ -131,28 +146,31 @@ public sealed class SessionStore
 
     public void WipeAllData()
     {
-        try
+        lock (_lock)
         {
-            if (Directory.Exists(LocalDataScope.AccountsDirectory))
+            try
             {
-                foreach (var scopeDirectory in Directory.GetDirectories(LocalDataScope.AccountsDirectory))
+                if (Directory.Exists(LocalDataScope.AccountsDirectory))
                 {
-                    var sessionsPath = Path.Combine(scopeDirectory, "sessions");
-                    if (Directory.Exists(sessionsPath))
-                        Directory.Delete(sessionsPath, true);
+                    foreach (var scopeDirectory in Directory.GetDirectories(LocalDataScope.AccountsDirectory))
+                    {
+                        var sessionsPath = Path.Combine(scopeDirectory, "sessions");
+                        if (Directory.Exists(sessionsPath))
+                            Directory.Delete(sessionsPath, true);
+                    }
                 }
-            }
 
-            if (Directory.Exists(LocalDataScope.LegacySessionsDirectory))
-                Directory.Delete(LocalDataScope.LegacySessionsDirectory, true);
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Error("Failed to wipe session history", ex);
-        }
-        finally
-        {
-            ReloadForUser(null);
+                if (Directory.Exists(LocalDataScope.LegacySessionsDirectory))
+                    Directory.Delete(LocalDataScope.LegacySessionsDirectory, true);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error("Failed to wipe session history", ex);
+            }
+            finally
+            {
+                ReloadForUser(null);
+            }
         }
     }
 
@@ -217,4 +235,3 @@ public class MeetingReport
     public Dictionary<string, int> CategoryBreakdown { get; set; } = new();
     public string? AiInsights { get; set; }
 }
-

@@ -427,13 +427,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         EventBus.shared.subscribe(filter: {
             if case .errorOccurred = $0 { return true }
             return false
-        }) { event in
+        }) { [weak self] event in
             if case .errorOccurred(let error) = event {
                 AppLogger.app.error("Global Error: \(error.localizedDescription)")
                 AppLogger.logError(error, context: "Global event handler", logger: AppLogger.app)
                 if case .audioPermissionDenied = error {
-                    Task { @MainActor in
-                        self.showPermissionAlert()
+                    Task { @MainActor [weak self] in
+                        self?.showPermissionAlert()
                     }
                 }
             }

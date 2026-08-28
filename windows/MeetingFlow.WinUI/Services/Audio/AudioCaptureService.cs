@@ -103,9 +103,10 @@ public sealed class AudioCaptureService : IDisposable
         _capture = null;
         IsCapturing = false;
 
+        // DeliverChunksAsync owns the token for its full lifetime. Cancelling
+        // wakes the wait; disposing it here can race its cancellation callback.
         _cts?.Cancel();
         _bufferSignal.Release();
-        _cts?.Dispose();
         _cts = null;
 
         if (capture is not null)

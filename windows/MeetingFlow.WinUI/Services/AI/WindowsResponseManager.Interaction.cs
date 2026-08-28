@@ -46,12 +46,12 @@ internal sealed partial class WindowsResponseManager
             {
                 return;
             }
-
-            latestTurn = _sessionTurns
-                .LastOrDefault(turn =>
-                    string.Equals(turn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase) &&
-                    !string.IsNullOrWhiteSpace(turn.AiResponse));
         }
+
+        latestTurn = SnapshotSessionTurns()
+            .LastOrDefault(turn =>
+                string.Equals(turn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(turn.AiResponse));
 
         if (latestTurn is null || string.IsNullOrWhiteSpace(latestTurn.AiResponse))
         {

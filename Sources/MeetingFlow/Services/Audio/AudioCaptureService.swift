@@ -204,7 +204,7 @@ public final class AudioCaptureService: ObservableObject {
     /// Copy the tap buffer's samples out. Called on the audio thread, so it does
     /// nothing but read memory — no conversion, no Objective-C, no framework
     /// calls that could take a lock the audio thread must not wait on.
-    private func copyFrames(from buffer: AVAudioPCMBuffer) -> RawFrames {
+    nonisolated private func copyFrames(from buffer: AVAudioPCMBuffer) -> RawFrames {
         let frameCount = buffer.frameLength
         let channelCount = Int(buffer.format.channelCount)
         guard let floatData = buffer.floatChannelData, frameCount > 0, channelCount > 0 else {
@@ -230,7 +230,7 @@ public final class AudioCaptureService: ObservableObject {
 
     /// Convert copied frames to the pipeline's target format. Runs on
     /// `processingQueue`, never on the audio thread.
-    private func convertFrames(
+    nonisolated private func convertFrames(
         _ raw: RawFrames,
         hardwareFormat: AVAudioFormat,
         targetFormat: AVAudioFormat,
@@ -256,7 +256,7 @@ public final class AudioCaptureService: ObservableObject {
 
     /// Rebuild an `AVAudioPCMBuffer` from copied frames so `AVAudioConverter`
     /// has something to read. Allocation happens here, off the audio thread.
-    private func makeBuffer(from raw: RawFrames, format: AVAudioFormat) -> AVAudioPCMBuffer? {
+    nonisolated private func makeBuffer(from raw: RawFrames, format: AVAudioFormat) -> AVAudioPCMBuffer? {
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: raw.frameCount),
               let destination = buffer.floatChannelData else {
             return nil
@@ -277,13 +277,13 @@ public final class AudioCaptureService: ObservableObject {
         return buffer
     }
 
-    private func extractRawSamples(from buffer: AVAudioPCMBuffer) -> [Float] {
+    nonisolated private func extractRawSamples(from buffer: AVAudioPCMBuffer) -> [Float] {
         guard let floatData = buffer.floatChannelData else { return [] }
         let count = Int(buffer.frameLength)
         return Array(UnsafeBufferPointer(start: floatData[0], count: count))
     }
 
-    private func resample(
+    nonisolated private func resample(
         buffer: AVAudioPCMBuffer,
         from sourceFormat: AVAudioFormat,
         to targetFormat: AVAudioFormat,

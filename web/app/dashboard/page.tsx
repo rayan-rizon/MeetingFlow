@@ -43,7 +43,7 @@ export default async function DashboardOverviewPage() {
 
   const [
     { data: sessionRows, count: sessionCount },
-    { count: lifetimeRequestCount },
+    { data: lifetimeRequestRows },
     downloadCta,
   ] = await Promise.all([
     supabase
@@ -60,8 +60,9 @@ export default async function DashboardOverviewPage() {
     // used the app last month and not this one.
     supabase
       .from("usage_logs")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id),
+      .select("id")
+      .eq("user_id", user.id)
+      .limit(1),
     getDownloadCta(),
   ]);
 
@@ -93,7 +94,7 @@ export default async function DashboardOverviewPage() {
      needs telling what to do. These three steps drive the layout below, and
      the whole band disappears once they are done. */
   const hasSession = totalSessions > 0;
-  const hasUsage = (lifetimeRequestCount ?? 0) > 0;
+  const hasUsage = (lifetimeRequestRows?.length ?? 0) > 0;
   // Sessions and requests can only be produced by the desktop app, so either
   // signal proves it is installed — there is nothing else to detect it with.
   const hasApp = hasSession || hasUsage;

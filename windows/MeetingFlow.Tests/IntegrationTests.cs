@@ -296,10 +296,10 @@ public sealed class MeetingSessionServiceTests
     }
 
     [Fact]
-    public void Stop_WhenNotStarted_DoesNotThrow()
+    public async Task Stop_WhenNotStarted_DoesNotThrow()
     {
         using var session = new MeetingSessionService();
-        session.StopSession(); // Should be a no-op, not throw
+        await session.StopSession(); // Should be a no-op, not throw
     }
 }
 

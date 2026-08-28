@@ -246,6 +246,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private readonly AppPreferences _preferences = AppPreferences.Shared;
     private readonly ContextManager _contextManager = new();
     private readonly List<ConversationTurn> _sessionTurns = [];
+    // Turn events arrive from the speech pipeline while report/history work can
+    // run independently. Keep the mutable list private to this lock and take a
+    // snapshot before any longer-running read.
+    private readonly object _sessionTurnsLock = new();
     private readonly HttpClient _httpClient = CreateOptimizedHttpClient();
     private readonly RateLimitManager _rateLimiter = RateLimitManager.Shared;
     private readonly object _requestLock = new();
@@ -344,16 +348,19 @@ internal sealed partial class WindowsResponseManager : IDisposable
             category,
             IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)));
 
-        _sessionTurns.Add(new ConversationTurn
+        lock (_sessionTurnsLock)
         {
-            Timestamp = audioTimestamp,
-            Speaker = evt.Speaker.ToSessionSpeaker(),
-            Text = evt.Text,
-            Confidence = evt.Confidence,
-            DetectedLanguage = evt.DetectedLanguage,
-            Category = category,
-            UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)
-        });
+            _sessionTurns.Add(new ConversationTurn
+            {
+                Timestamp = audioTimestamp,
+                Speaker = evt.Speaker.ToSessionSpeaker(),
+                Text = evt.Text,
+                Confidence = evt.Confidence,
+                DetectedLanguage = evt.DetectedLanguage,
+                Category = category,
+                UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)
+            });
+        }
 
         // Keep ConversationContextManager.Shared in sync so BuildSystemInstruction/BuildPrompt
         // have current history for the macOS-faithful prompt pipeline.
@@ -384,22 +391,23 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     public void SaveAndReset(string profileName, string role, string industry)
     {
-        if (_sessionTurns.Count > 0 && !_currentSessionSaved)
+        var turns = SnapshotSessionTurns();
+        if (turns.Count > 0 && !_currentSessionSaved)
         {
             int avgLatency = _latencyCount > 0 ? (int)(_totalLatencyMs / _latencyCount) : 0;
 
             var sessionReport = new MeetingReport
             {
-                InterviewerQuestions  = _sessionTurns.Count(t => t.Speaker == "interviewer"),
-                CandidateResponses    = _sessionTurns.Count(t => t.Speaker == "candidate"),
-                AiResponsesGenerated  = _sessionTurns.Count(t => !string.IsNullOrWhiteSpace(t.AiResponse)),
-                AvgCandidateWordCount = ComputeAvgCandidateWordCount(_sessionTurns),
-                AvgConfidence         = ComputeAvgInterviewerConfidence(_sessionTurns),
+                InterviewerQuestions  = turns.Count(t => t.Speaker == "interviewer"),
+                CandidateResponses    = turns.Count(t => t.Speaker == "candidate"),
+                AiResponsesGenerated  = turns.Count(t => !string.IsNullOrWhiteSpace(t.AiResponse)),
+                AvgCandidateWordCount = ComputeAvgCandidateWordCount(turns),
+                AvgConfidence         = ComputeAvgInterviewerConfidence(turns),
                 TotalInputTokens      = _totalInputTokens,
                 TotalOutputTokens     = _totalOutputTokens,
                 EstimatedCost         = SessionCost,
                 AvgResponseLatencyMs  = avgLatency,
-                CategoryBreakdown     = _sessionTurns
+                CategoryBreakdown     = turns
                     .Where(t => t.Speaker == "interviewer" && !string.IsNullOrWhiteSpace(t.Category))
                     .GroupBy(t => t.Category!)
                     .ToDictionary(g => g.Key, g => g.Count()),
@@ -411,7 +419,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 Role           = role,
                 Industry       = industry,
                 StartedAt      = _sessionStartedAtUtc,
-                Turns          = _sessionTurns.ToList(),
+                Turns          = turns,
                 TotalResponses = sessionReport.AiResponsesGenerated,
                 EndedAt        = DateTime.UtcNow,
                 Report         = sessionReport,
@@ -433,7 +441,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         CancelPendingWork();
         _contextManager.ClearHistory();
         ConversationContextManager.Shared.Clear();
-        _sessionTurns.Clear();
+        lock (_sessionTurnsLock) _sessionTurns.Clear();
         QuestionsAnswered = 0;
         SessionCost = 0;
         PrimaryRequestsThisSession = 0;
@@ -453,7 +461,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         CancelPendingWork();
         _contextManager.ClearHistory();
         ConversationContextManager.Shared.Clear();
-        _sessionTurns.Clear();
+        lock (_sessionTurnsLock) _sessionTurns.Clear();
         QuestionsAnswered = 0;
         SessionCost = 0;
         PrimaryRequestsThisSession = 0;
@@ -624,7 +632,6 @@ internal sealed partial class WindowsResponseManager : IDisposable
             _followUpRefreshCts = null;
 
             _activeGenerationCts?.Cancel();
-            _activeGenerationCts?.Dispose();
             _activeGenerationCts = new CancellationTokenSource();
             _generationSequence += 1;
 
@@ -829,27 +836,30 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     private void AttachResponseToLatestSpeakerTurn(string responseText, string category)
     {
-        for (int index = _sessionTurns.Count - 1; index >= 0; index--)
+        lock (_sessionTurnsLock)
         {
-            var s = _sessionTurns[index].Speaker.ToLowerInvariant();
-            if (s != "speaker" && s != "interviewer")
+            for (int index = _sessionTurns.Count - 1; index >= 0; index--)
             {
-                continue;
+                var s = _sessionTurns[index].Speaker.ToLowerInvariant();
+                if (s != "speaker" && s != "interviewer")
+                {
+                    continue;
+                }
+
+                _sessionTurns[index].Category = category;
+                _sessionTurns[index].AiResponse = responseText;
+                return;
             }
 
-            _sessionTurns[index].Category = category;
-            _sessionTurns[index].AiResponse = responseText;
-            return;
+            _sessionTurns.Add(new ConversationTurn
+            {
+                Timestamp = DateTime.UtcNow,
+                Speaker = "speaker",
+                Text = string.Empty,
+                Category = category,
+                AiResponse = responseText
+            });
         }
-
-        _sessionTurns.Add(new ConversationTurn
-        {
-            Timestamp = DateTime.UtcNow,
-            Speaker = "speaker",
-            Text = string.Empty,
-            Category = category,
-            AiResponse = responseText
-        });
     }
 
     private static string SummarizeTurns(IReadOnlyList<ConversationTurn> turns)
@@ -931,7 +941,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     }
 
     private List<ConversationTurn> GetRelevantFollowUpHistory()
-        => _sessionTurns
+        => SnapshotSessionTurns()
             .Where(turn => !string.Equals(turn.Speaker, "ai", StringComparison.OrdinalIgnoreCase))
             .Where(turn => !string.IsNullOrWhiteSpace(turn.Text))
             .TakeLast(AppConfig.FollowUpContextTurns)
@@ -1426,7 +1436,25 @@ Recent Conversation:
         };
 
     private string BuildHistorySection(string currentQuestion)
-        => BuildHistorySectionForPrompt(_sessionTurns, currentQuestion);
+        => BuildHistorySectionForPrompt(SnapshotSessionTurns(), currentQuestion);
+
+    private List<ConversationTurn> SnapshotSessionTurns()
+    {
+        lock (_sessionTurnsLock)
+        {
+            return _sessionTurns.Select(turn => new ConversationTurn
+            {
+                Timestamp = turn.Timestamp,
+                Speaker = turn.Speaker,
+                Text = turn.Text,
+                Confidence = turn.Confidence,
+                DetectedLanguage = turn.DetectedLanguage,
+                Category = turn.Category,
+                UtteranceIntent = turn.UtteranceIntent,
+                AiResponse = turn.AiResponse,
+            }).ToList();
+        }
+    }
 
     private string BuildSystemPrompt(UserProfileModel profile, string detectedLanguage, TurnAnalysis analysis)
     {

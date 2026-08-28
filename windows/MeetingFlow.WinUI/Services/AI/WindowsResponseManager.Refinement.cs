@@ -423,7 +423,7 @@ internal sealed partial class WindowsResponseManager
             baseConfidence);
         float coherence = ResponseQualityValidator.CheckSessionCoherence(
             text,
-            _sessionTurns
+            SnapshotSessionTurns()
                 .Where(turn => !string.IsNullOrWhiteSpace(turn.AiResponse))
                 .Select(turn => turn.AiResponse!)
                 .TakeLast(3)
@@ -472,7 +472,7 @@ internal sealed partial class WindowsResponseManager
             intent: IntentToString(context.Analysis.Intent));
 
     private string? LatestPriorResponse() =>
-        _sessionTurns
+        SnapshotSessionTurns()
             .Where(turn => !string.IsNullOrWhiteSpace(turn.AiResponse))
             .Select(turn => turn.AiResponse)
             .LastOrDefault();

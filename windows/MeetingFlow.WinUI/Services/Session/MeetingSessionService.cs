@@ -138,7 +138,12 @@ public sealed class MeetingSessionService : IDisposable
         _responseManager.SaveAndReset(profile.ProfileName, profile.Role, profile.Industry);
     }
 
-    public void StopSession() => StopSessionAsync().GetAwaiter().GetResult();
+    /// <summary>
+    /// Stops the session without synchronously blocking the WinUI dispatcher.
+    /// Callers must await this method so capture shutdown can complete its own
+    /// dispatcher work instead of deadlocking behind a blocked UI thread.
+    /// </summary>
+    public Task StopSession() => StopSessionAsync();
 
     public void ClearHistory()
     {

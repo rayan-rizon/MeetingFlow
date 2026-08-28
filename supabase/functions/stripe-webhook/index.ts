@@ -220,21 +220,11 @@ async function findUserId(
     }
   }
 
-  // 4. Email match against auth.users (ultimate fallback)
+  // 4. Email match through the privileged RPC (ultimate fallback). PostgREST
+  // never exposes the auth schema, so querying `auth.users` first only adds a
+  // predictable failed request to webhook reconciliation.
   const email = opts.customerEmail;
   if (email) {
-    const { data } = await supabase
-      .from("auth.users")
-      .select("id")
-      .eq("email", email)
-      .limit(1)
-      .single();
-    if (data?.id) {
-      console.log("Found user via email fallback");
-      return data.id;
-    }
-
-    // Try the auth schema directly
     const { data: authData } = await supabase.rpc("get_user_id_by_email", { p_email: email });
     if (authData) {
       console.log("Found user via RPC email lookup");

@@ -246,12 +246,11 @@ impl ContextManager {
     fn prune_history_if_needed(&self, state: &mut ContextState) {
         if state.history.len() > self.max_turns {
             let dropped_count = state.history.len() - self.max_turns;
-            let dropped_turns: Vec<ConversationTurn> = state.history[..dropped_count].to_vec();
+            let dropped_turns: Vec<ConversationTurn> = state.history.drain(..dropped_count).collect();
             state.historical_summary = context_history::merge_history_summary(
                 state.historical_summary.clone(),
                 &dropped_turns,
             );
-            state.history = state.history[dropped_count..].to_vec();
         }
     }
 }
