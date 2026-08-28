@@ -16,12 +16,6 @@ const routes: { path: string; priority: number; changeFrequency: MetadataRoute.S
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date();
-
-  return routes.map(({ path, priority, changeFrequency }) => ({
-    url: `${appConfig.siteUrl}${path}`,
-    lastModified,
-    changeFrequency,
-    priority,
-  }));
+  // Empty sitemap while under development to prevent indexing
+  return [];
 }

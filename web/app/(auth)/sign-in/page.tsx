@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   title: "Sign in",
   description:
     "Sign in to Meeting Flow to manage your subscription, context profiles, usage, and desktop downloads.",
-  robots: { index: false, follow: true },
+  robots: { index: false, follow: false },
 };
 
 const highlights = [

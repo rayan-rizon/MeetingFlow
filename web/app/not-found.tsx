@@ -4,7 +4,7 @@ import { ArrowRight, Compass, Home, LifeBuoy, MonitorDown } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Page not found",
-  robots: { index: false, follow: true },
+  robots: { index: false, follow: false },
 };
 
 const destinations = [
