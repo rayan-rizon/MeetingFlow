@@ -3,10 +3,10 @@ import SwiftUI
 import Carbon.HIToolbox
 import Combine
 
-/// The overlay is one fixed-size native panel. Its frame is always either the
-/// visible unified surface or the control bar itself—never a hidden tall panel.
+/// The collapsed overlay is fixed to its visible control bar. Its expanded
+/// transcript surface supports bounded native resizing and remembers the choice.
 enum OverlayWindowInteraction {
-    static let allowsNativeResize = false
+    static let allowsNativeResize = true
     /// Dragging is supplied by the deliberately empty AppKit bridge embedded
     /// in the SwiftUI control bar. AppKit must not pre-empt a control click.
     static let usesExplicitAppKitDragLane = true
@@ -96,7 +96,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 
         let panel = UnifiedPanel(
             contentRect: initialFrame,
-            styleMask: [.borderless, .nonactivatingPanel, .utilityWindow],
+            styleMask: [.borderless, .nonactivatingPanel, .utilityWindow, .resizable],
             backing: .buffered,
             defer: false
         )
@@ -196,6 +196,44 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         logWindowState("user-moved")
     }
 
+    /// Clamp before AppKit lays the SwiftUI hierarchy out at the proposed size.
+    /// Correcting in `windowDidResize` was one layout pass too late: when the
+    /// user dragged the overlay shorter than its content, the transcript could
+    /// momentarily paint underneath the control bar.
+    public func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
+        guard sender === panel, presentation.isTranscriptVisible, let panel else {
+            return frameSize
+        }
+        return OverlayWindowLayout.constrainedExpandedSize(
+            frameSize,
+            within: activeVisibleFrame(for: panel)
+        )
+    }
+
+    public func windowDidResize(_ notification: Notification) {
+        guard notification.object as? NSPanel === panel,
+              !isApplyingFrame,
+              presentation.isTranscriptVisible,
+              let panel else { return }
+
+        let visibleFrame = activeVisibleFrame(for: panel)
+        let fitted = OverlayWindowLayout.constrainedExpandedFrame(panel.frame, within: visibleFrame)
+        if fitted != panel.frame {
+            isApplyingFrame = true
+            panel.setFrame(fitted, display: true)
+            isApplyingFrame = false
+        }
+        UserDefaults.standard.set(fitted.width, forKey: "overlayWidth")
+        UserDefaults.standard.set(fitted.height, forKey: "overlayHeight")
+        collapsedBarFrame = OverlayWindowLayout.collapsedFrame(
+            from: fitted,
+            barHeight: currentBarHeight,
+            barWidth: currentBarWidth,
+            within: visibleFrame
+        )
+        logWindowState("user-resized")
+    }
+
     private func reconcilePanelFrame(animated: Bool = false) {
         guard let panel, let collapsedBarFrame else { return }
         let visibleFrame = activeVisibleFrame(for: panel)
@@ -208,7 +246,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             desired = OverlayWindowLayout.expandedFrame(
                 from: collapsedBarFrame,
                 within: visibleFrame,
-                height: currentExpandedHeight
+                width: preferredExpandedWidth,
+                height: preferredExpandedHeight
             )
         } else {
             desired = OverlayWindowLayout.collapsedFrame(
@@ -231,7 +270,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         isApplyingFrame = true
 
         guard animated else {
-            lockPanelSize(to: frame.size)
+            applyPanelSizeConstraints(for: frame)
             // Non-animated geometry changes remain atomic for settings,
             // banners, and screen changes. Invalidate any older animation first
             // so its completion cannot restore stale size constraints.
@@ -240,10 +279,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             return
         }
 
-        // Exact min/max constraints make AppKit refuse intermediate frames.
-        // Loosen them for the duration of the native resize, then restore the
-        // exact target size in the completion handler so the panel still cannot
-        // be resized by the user after the animation settles.
+        // Exact collapsed constraints make AppKit refuse intermediate frames.
+        // Loosen them for the native transition, then restore the proper mode.
         panel.minSize = NSSize(width: 1, height: 1)
         panel.maxSize = NSSize(width: 10_000, height: 10_000)
         NSAnimationContext.runAnimationGroup { context in
@@ -252,7 +289,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             panel.animator().setFrame(frame, display: true)
         } completionHandler: { [weak self] in
             guard let self, self.frameAnimationGeneration == generation else { return }
-            self.lockPanelSize(to: frame.size)
+            self.applyPanelSizeConstraints(for: frame)
             self.isApplyingFrame = false
         }
     }
@@ -355,6 +392,14 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         return base + (bannerMayBeVisible ? OverlayWindowLayout.bannerHeight : 0)
     }
 
+    private var preferredExpandedWidth: CGFloat {
+        OverlayWindowLayout.preferredWidth(saved: UserDefaults.standard.overlayWidth)
+    }
+
+    private var preferredExpandedHeight: CGFloat {
+        OverlayWindowLayout.preferredHeight(saved: UserDefaults.standard.overlayHeight, fallback: currentExpandedHeight)
+    }
+
     /// The banner publisher is intentionally asynchronous because it originates
     /// in SwiftUI. Read the source state too so a stop warning cannot arrive one
     /// render after the native panel has already chosen its target height.
@@ -385,6 +430,20 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private func lockPanelSize(to size: NSSize) {
         panel?.minSize = size
         panel?.maxSize = size
+    }
+
+    private func applyPanelSizeConstraints(for frame: NSRect) {
+        guard let panel else { return }
+        guard presentation.isTranscriptVisible else {
+            lockPanelSize(to: frame.size)
+            return
+        }
+        let visibleFrame = activeVisibleFrame(for: panel)
+        panel.minSize = NSSize(width: OverlayWindowLayout.minWidth, height: OverlayWindowLayout.minHeight)
+        panel.maxSize = NSSize(
+            width: min(OverlayWindowLayout.maxWidth, visibleFrame.width),
+            height: min(OverlayWindowLayout.maxHeight, visibleFrame.height - OverlayWindowLayout.screenMargin * 2)
+        )
     }
 
     // MARK: - Subscriptions
@@ -677,10 +736,10 @@ enum OverlayWindowLayout {
     static let codeOnlyHeight: CGFloat = 620
     static let minWidth: CGFloat = 900
     static let maxWidth: CGFloat = 1_200
-    /// The empty live state only needs the header, status, and listening cue.
-    /// Keeping the old 320pt floor left a large unused glass rectangle over the
-    /// meeting before the first transcript line arrived.
-    static let minHeight: CGFloat = 240
+    /// Smallest safe expanded surface: 44pt control bar + 200pt overlay body
+    /// + 16pt breathing room. Keeping this below the actual SwiftUI content
+    /// minimum let the body draw under the bar during a live resize.
+    static let minHeight: CGFloat = 260
     static let maxHeight: CGFloat = 1_000
     static let screenMargin: CGFloat = 20
     /// Shared duration for the native panel resize and SwiftUI content
@@ -714,6 +773,22 @@ enum OverlayWindowLayout {
         return width
     }
 
+    static func preferredHeight(saved: Double, fallback: CGFloat) -> CGFloat {
+        let height = CGFloat(saved)
+        guard height >= minHeight, height <= maxHeight else { return fallback }
+        return height
+    }
+
+    static func constrainedExpandedSize(_ proposed: NSSize, within visibleFrame: NSRect) -> NSSize {
+        NSSize(
+            width: min(max(proposed.width, minWidth), min(maxWidth, visibleFrame.width)),
+            height: min(
+                max(proposed.height, minHeight),
+                min(maxHeight, visibleFrame.height - screenMargin * 2)
+            )
+        )
+    }
+
     static func initialBarFrame(within visibleFrame: NSRect, width: CGFloat, height: CGFloat) -> NSRect {
         // A compact bar is a real small panel, while the normal bar retains the
         // wider readable-control minimum. This prevents transparent side areas.
@@ -726,10 +801,10 @@ enum OverlayWindowLayout {
         )
     }
 
-    static func expandedFrame(from barFrame: NSRect, within visibleFrame: NSRect, height: CGFloat) -> NSRect {
+    static func expandedFrame(from barFrame: NSRect, within visibleFrame: NSRect, width: CGFloat = defaultWidth, height: CGFloat) -> NSRect {
         let maximumHeight = max(minHeight, min(maxHeight, visibleFrame.height - screenMargin * 2))
         let fittedHeight = min(max(height, minHeight), maximumHeight)
-        let width = min(max(barFrame.width, minWidth), min(maxWidth, visibleFrame.width))
+        let width = min(max(width, minWidth), min(maxWidth, visibleFrame.width))
         let top = min(barFrame.maxY, visibleFrame.maxY - screenMargin)
         let originY = max(visibleFrame.minY + screenMargin, top - fittedHeight)
         // Centre on the bar rather than pinning its leading edge. Now that the
@@ -739,6 +814,16 @@ enum OverlayWindowLayout {
         // collapse symmetric. Identical to the old behaviour at equal widths.
         let originX = min(max(barFrame.midX - width / 2, visibleFrame.minX), visibleFrame.maxX - width)
         return NSRect(x: originX, y: originY, width: width, height: fittedHeight)
+    }
+
+    static func constrainedExpandedFrame(_ frame: NSRect, within visibleFrame: NSRect) -> NSRect {
+        let size = constrainedExpandedSize(frame.size, within: visibleFrame)
+        let width = size.width
+        let height = size.height
+        let top = min(frame.maxY, visibleFrame.maxY - screenMargin)
+        let originY = max(visibleFrame.minY + screenMargin, top - height)
+        let originX = min(max(frame.midX - width / 2, visibleFrame.minX), visibleFrame.maxX - width)
+        return NSRect(x: originX, y: originY, width: width, height: height)
     }
 
     static func collapsedFrame(

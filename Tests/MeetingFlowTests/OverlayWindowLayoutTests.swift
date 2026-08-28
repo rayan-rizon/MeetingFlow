@@ -17,8 +17,8 @@ final class OverlayWindowLayoutTests: XCTestCase {
         )
     }
 
-    func testUnifiedPanelDisablesNativeResizeAndUsesExplicitAppKitDragLane() {
-        XCTAssertFalse(OverlayWindowInteraction.allowsNativeResize)
+    func testExpandedUnifiedPanelAllowsNativeResizeAndUsesExplicitAppKitDragLane() {
+        XCTAssertTrue(OverlayWindowInteraction.allowsNativeResize)
         XCTAssertTrue(OverlayWindowInteraction.usesExplicitAppKitDragLane)
         XCTAssertFalse(OverlayWindowInteraction.interceptsControlMouseEvents)
     }
@@ -107,7 +107,6 @@ final class OverlayWindowLayoutTests: XCTestCase {
             height: OverlayWindowLayout.idleHeight
         )
 
-        XCTAssertEqual(expanded.height, OverlayWindowLayout.idleHeight)
         XCTAssertEqual(expanded.height, OverlayWindowLayout.minHeight)
     }
 
@@ -173,7 +172,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(snapshot.frame.width, OverlayWindowLayout.barOnlyWidth)
         XCTAssertEqual(snapshot.frame.height, OverlayWindowLayout.barHeight)
         XCTAssertFalse(snapshot.transcriptVisible)
-        XCTAssertFalse(snapshot.isResizable)
+        XCTAssertTrue(snapshot.isResizable)
     }
 
     @MainActor
@@ -217,5 +216,32 @@ final class OverlayWindowLayoutTests: XCTestCase {
         // would be squeezed or the divider logic would misfire.
         XCTAssertLessThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.defaultWidth)
         XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minimizedWidth * 4)
+    }
+
+    func testSavedHeightRejectsClippingValues() {
+        XCTAssertEqual(OverlayWindowLayout.preferredHeight(saved: 0, fallback: 580), 580)
+        XCTAssertEqual(OverlayWindowLayout.preferredHeight(saved: 720, fallback: 580), 720)
+        XCTAssertEqual(OverlayWindowLayout.preferredHeight(saved: 9_999, fallback: 580), 580)
+    }
+
+    func testExpandedResizeNeverUndercutsTheControlBarAndOverlayBody() {
+        let clamped = OverlayWindowLayout.constrainedExpandedSize(
+            NSSize(width: 940, height: 120),
+            within: visible
+        )
+        XCTAssertEqual(clamped.width, 940)
+        XCTAssertEqual(clamped.height, OverlayWindowLayout.minHeight)
+        XCTAssertGreaterThan(
+            clamped.height,
+            OverlayWindowLayout.barHeight + 200,
+            "The panel must have room for both the control bar and OverlayView's minimum body"
+        )
+    }
+
+    func testExpandedFrameUsesSavedReadableWidth() {
+        let expanded = OverlayWindowLayout.expandedFrame(
+            from: barFrame(), within: visible, width: 1_080, height: 580
+        )
+        XCTAssertEqual(expanded.width, 1_080)
     }
 }

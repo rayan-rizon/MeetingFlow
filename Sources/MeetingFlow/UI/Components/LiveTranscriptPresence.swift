@@ -112,11 +112,33 @@ final class LiveTranscriptPresence: ObservableObject {
         let candidates = [current.text, current.rawText].filter { !$0.isEmpty }
         guard !committed.isEmpty, !candidates.isEmpty else { return }
 
-        if candidates.contains(where: {
-            committed == $0 || committed.hasPrefix($0) || committed.hasSuffix($0)
-        }) {
+        if candidates.contains(where: { representsSameTurn(committed: committed, live: $0) }) {
             hideNow(lane)
         }
+    }
+
+    /// A cloud final often corrects or completes the last few live words. Exact
+    /// matching left the retained live row beside its history row until the
+    /// linger timer expired, which is the visible duplicate in the overlay.
+    /// Require a strong shared prefix as well as a meaningful token overlap so
+    /// an unrelated next turn cannot retire the active lane.
+    private func representsSameTurn(committed: String, live: String) -> Bool {
+        let committedWords = normalizedWords(committed)
+        let liveWords = normalizedWords(live)
+        guard committedWords.count >= 3, liveWords.count >= 3 else {
+            return committed == live || committed.hasPrefix(live) || committed.hasSuffix(live)
+        }
+
+        let sharedPrefix = zip(committedWords, liveWords).prefix { $0 == $1 }.count
+        let overlap = Set(committedWords).intersection(Set(liveWords)).count
+        let shorterCount = min(committedWords.count, liveWords.count)
+        return sharedPrefix >= 3 && Double(overlap) / Double(shorterCount) >= 0.65
+    }
+
+    private func normalizedWords(_ text: String) -> [String] {
+        text.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
     }
 
     /// Clears both lanes — used when the session is reset or listening stops.

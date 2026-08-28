@@ -93,7 +93,7 @@ struct UnifiedView: View {
                 panelEdge
             }
         }
-        .meetingFlowOverlayGlass(cornerRadius: isMinimized ? 18 : 28)
+        .meetingFlowOverlayGlass(cornerRadius: panelCornerRadius)
         .onChange(of: isBannerVisible) { _, isVisible in
             NotificationCenter.default.post(
                 name: .overlayBannerVisibilityChanged,
@@ -134,9 +134,9 @@ struct UnifiedView: View {
     @ViewBuilder
     private var panelEdge: some View {
         Group {
+            backgroundShape
+                .stroke(specularEdgeGradient, lineWidth: colorScheme == .dark ? 1.0 : 1.2)
             if presentation.isTranscriptVisible {
-                backgroundShape
-                    .stroke(specularEdgeGradient, lineWidth: colorScheme == .dark ? 1.0 : 1.2)
                 backgroundShape
                     .stroke(bevelEdgeGradient, lineWidth: colorScheme == .dark ? 2.5 : 3.0)
             }
@@ -178,7 +178,17 @@ struct UnifiedView: View {
 
     @ViewBuilder
     private var backgroundShape: some Shape {
-        RoundedRectangle(cornerRadius: isMinimized ? 18 : 28, style: .continuous)
+        RoundedRectangle(cornerRadius: panelCornerRadius, style: .continuous)
+    }
+
+    /// A collapsed panel is only 44pt tall (36pt minimized). A 28pt corner
+    /// radius cannot fit inside that frame and was clipped flat by the native
+    /// panel. Use a capsule-safe radius while the transcript is hidden.
+    private var panelCornerRadius: CGFloat {
+        if !presentation.isTranscriptVisible {
+            return isMinimized ? 18 : OverlayWindowLayout.barHeight / 2
+        }
+        return isMinimized ? 18 : 28
     }
 
     private var transcriptTransition: AnyTransition {

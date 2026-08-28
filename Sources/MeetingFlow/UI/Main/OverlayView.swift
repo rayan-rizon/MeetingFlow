@@ -1456,8 +1456,12 @@ struct TranscriptActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? 0.92 : (isHovered ? 1.05 : 1.0))
-            .animation(.spring(response: 0.25, dampingFraction: 0.6), value: isHovered)
+            // Keep the hover hit region stationary. Scaling on hover changes
+            // the region under the pointer, causing AppKit/SwiftUI to toggle
+            // hover repeatedly and visibly flash these toolbar icons. Hover
+            // is represented by the stable foreground/background colors; only
+            // an intentional click gets a small press response.
+            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
             .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
     }
 }
@@ -1505,9 +1509,46 @@ struct TranscriptActionButton: View {
         }
         .buttonStyle(TranscriptActionButtonStyle(color: color, isHovered: isHovered, isActive: isActive))
         .meetingFlowCircleGlass()
+        // Liquid hover treatment: illuminate the glass surface and edge while
+        // keeping the button's geometry and hit region fixed. The highlight is
+        // explicitly non-interactive so pointer tracking cannot oscillate.
+        .overlay {
+            ZStack {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            colors: [
+                                color.opacity(isHovered ? 0.24 : 0.0),
+                                color.opacity(isHovered ? 0.05 : 0.0),
+                                .clear
+                            ],
+                            center: .topLeading,
+                            startRadius: 1,
+                            endRadius: 24
+                        )
+                    )
+                Circle()
+                    .stroke(
+                        color.opacity(isHovered ? 0.48 : 0.12),
+                        lineWidth: isHovered ? 1.0 : 0.5
+                    )
+            }
+            .allowsHitTesting(false)
+        }
+        .shadow(
+            color: color.opacity(isHovered ? 0.26 : 0.0),
+            radius: isHovered ? 7 : 0
+        )
+        .contentShape(Circle())
         .help(tooltip)
         .accessibilityLabel(tooltip)
-        .onHover { isHovered = $0 }
+        .onHover { hovering in
+            // Animate only paint properties (opacity/stroke/shadow), never
+            // size or layout. This keeps hover stable over Liquid Glass.
+            withAnimation(.easeOut(duration: 0.16)) {
+                isHovered = hovering
+            }
+        }
     }
 }
 

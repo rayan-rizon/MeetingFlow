@@ -692,6 +692,26 @@ final class STTHardeningTests: XCTestCase {
     }
 
     @MainActor
+    func testSpeakerLiveBubbleHandsOffWhenFinalCorrectsTheLastWords() {
+        let presence = LiveTranscriptPresence()
+        presence.update(
+            .speaker,
+            hasActivity: true,
+            text: "Can you even take a look at this right here You've got shadows of the buildings in",
+            turnStartedAt: Date(),
+            usesStreamingHypothesis: true
+        )
+
+        presence.commit(
+            .speaker,
+            committedText: "Can you even take a look at this right here You've got shadows of the buildings right"
+        )
+
+        XCTAssertFalse(presence.speaker.isVisible, "Corrected final must replace the live row instead of duplicating it")
+    }
+
+
+    @MainActor
     func testSpeakerLiveBubbleSuppressesProcessingSpinnerImmediatelyAfterCommit() {
         let presence = LiveTranscriptPresence()
         let sentence = "Thank you for giving me the opportunity to be interviewed today."
