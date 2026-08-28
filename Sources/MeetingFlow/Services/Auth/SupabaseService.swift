@@ -11,7 +11,8 @@ import AppKit
 /// Centralized Supabase authentication and API client.
 /// Handles sign-in, sign-up, Google OAuth, session management,
 /// and authenticated requests to Edge Functions.
-public final class SupabaseService: ObservableObject, @unchecked Sendable {
+@MainActor
+public final class SupabaseService: ObservableObject {
 
     // MARK: - Singleton
 
@@ -19,17 +20,17 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
 
     // MARK: - Configuration
 
-    static let projectURL = "https://rapewbvtyyscdjrmpqxc.supabase.co"
-    private static let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJhcGV3YnZ0eXlzY2Rqcm1wcXhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MDc0ODcsImV4cCI6MjA4ODM4MzQ4N30.Xgzchz_WJf7Wen6HSvtIutkgjx3uCMmNc_IRsNphsyY"
-    private static let redirectURL = "meetingflow://auth/callback"
+    nonisolated static let projectURL = "https://rapewbvtyyscdjrmpqxc.supabase.co"
+    nonisolated private static let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJhcGV3YnZ0eXlzY2Rqcm1wcXhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MDc0ODcsImV4cCI6MjA4ODM4MzQ4N30.Xgzchz_WJf7Wen6HSvtIutkgjx3uCMmNc_IRsNphsyY"
+    nonisolated private static let redirectURL = "meetingflow://auth/callback"
 
     /// Canonical proxy endpoint for AI requests (Gemini, OpenAI STT).
-    static let proxyURL = URL(string: "\(projectURL)/functions/v1/ai-proxy")!
+    nonisolated static let proxyURL = URL(string: "\(projectURL)/functions/v1/ai-proxy")!
     /// Authenticated streaming relay. The Deepgram credential stays server-side
     /// so a modified desktop client cannot open unmetered provider sockets.
-    static let fluxRelayURL = URL(string: "\(projectURL)/functions/v1/flux-relay")!
+    nonisolated static let fluxRelayURL = URL(string: "\(projectURL)/functions/v1/flux-relay")!
     /// Canonical REST API base URL for direct Supabase table/RPC queries.
-    static let restURL = "\(projectURL)/rest/v1"
+    nonisolated static let restURL = "\(projectURL)/rest/v1"
 
     // MARK: - Published State
 
@@ -514,7 +515,7 @@ public final class SupabaseService: ObservableObject, @unchecked Sendable {
     #endif
 
     /// Get the anon key for API calls.
-    public static func getAnonKey() -> String { anonKey }
+    nonisolated public static func getAnonKey() -> String { anonKey }
 
     /// Checks if a JWT token is expired (or will expire in the next 60 seconds).
     private func isTokenExpired(_ token: String) -> Bool {

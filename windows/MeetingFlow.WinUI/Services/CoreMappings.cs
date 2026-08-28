@@ -155,22 +155,22 @@ internal static class CoreMappings
 
     public static CoreGeminiModel ParseGeminiModel(string raw) => raw switch
     {
-        "gemini-2.5-pro" => CoreGeminiModel.Gemini25Pro,
+        "gemini-2.5-pro" => CoreGeminiModel.Gemini25Flash,
         "gemini-2.0-flash" => CoreGeminiModel.Gemini2Flash,
         "gemini-2.5-flash-lite" => CoreGeminiModel.Gemini25FlashLite,
         "gemini-3.0-flash" => CoreGeminiModel.Gemini3Flash,
-        "gemini-3.0-pro" => CoreGeminiModel.Gemini3Pro,
+        "gemini-3.0-pro" or "gemini-3.1-pro-preview" => CoreGeminiModel.Gemini25Flash,
         _ => CoreGeminiModel.Gemini25Flash,
     };
 
     /// <summary>Inverse of <see cref="ParseGeminiModel"/>: core model → model-id string.</summary>
     public static string ToModelId(this CoreGeminiModel model) => model switch
     {
-        CoreGeminiModel.Gemini25Pro => "gemini-2.5-pro",
+        CoreGeminiModel.Gemini25Pro => "gemini-2.5-flash",
         CoreGeminiModel.Gemini2Flash => "gemini-2.0-flash",
         CoreGeminiModel.Gemini25FlashLite => "gemini-2.5-flash-lite",
         CoreGeminiModel.Gemini3Flash => "gemini-3.0-flash",
-        CoreGeminiModel.Gemini3Pro => "gemini-3.0-pro",
+        CoreGeminiModel.Gemini3Pro => "gemini-2.5-flash",
         _ => "gemini-2.5-flash",
     };
 

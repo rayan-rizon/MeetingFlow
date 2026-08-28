@@ -29,9 +29,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         "deepseek/deepseek-v4-flash-0731",
         "gemini-3.0-flash",
         "gemini-2.5-flash",
-        "gemini-2.5-flash-lite",
-        "gemini-3.0-pro",
-        "gemini-2.5-pro"
+        "gemini-2.5-flash-lite"
     ];
 
     /// <summary>Matches the macOS optimistic credit display; server billing remains authoritative.</summary>
@@ -39,7 +37,6 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     {
         "deepseek/deepseek-v4-flash-0731" or "gemini-2.5-flash-lite" => 0.5,
         "gemini-2.5-flash" or "gemini-3.0-flash" => 1.5,
-        "gemini-2.5-pro" or "gemini-3.0-pro" => 6.0,
         _ => 0.5,
     };
     private static readonly List<CreditPackRow> FallbackCreditPacks =

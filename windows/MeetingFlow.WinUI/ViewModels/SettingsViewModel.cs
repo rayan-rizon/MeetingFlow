@@ -377,8 +377,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         "gemini-2.5-flash-lite",
         "gemini-2.5-flash",
         "gemini-3.0-flash",
-        "gemini-2.5-pro",
-        "gemini-3.0-pro",
     ];
 
     public IReadOnlyList<ModelOptionItem> ModelOptionItems => ModelOptions
@@ -399,8 +397,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         "gemini-2.5-flash-lite" => "Gemini 2.5 Flash Lite",
         "gemini-2.5-flash" => "Gemini 2.5 Flash",
         "gemini-3.0-flash" => "Gemini 3.0 Flash",
-        "gemini-2.5-pro" => "Gemini 2.5 Pro",
-        "gemini-3.0-pro" => "Gemini 3.0 Pro",
         _ => rawValue,
     };
 
@@ -430,7 +426,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedModelSpeed => SelectedModel switch
     {
         "deepseek/deepseek-v4-flash-0731" or "gemini-2.5-flash-lite" => "Fastest",
-        "gemini-2.5-pro" or "gemini-3.0-pro" => "Slower",
+        "gemini-3.0-flash" => "Fast",
         _ => "Fast",
     };
 
@@ -439,7 +435,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         "deepseek/deepseek-v4-flash-0731" => "Very Strong",
         "gemini-2.5-flash-lite" => "Good",
         "gemini-3.0-flash" => "Very Strong",
-        "gemini-2.5-pro" or "gemini-3.0-pro" => "Best",
         _ => "Strong",
     };
 
@@ -449,9 +444,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         "gemini-2.5-flash-lite" => "Lowest latency — best for fast back-and-forth.",
         "gemini-2.0-flash" => "Balanced speed and quality for everyday use.",
         "gemini-2.5-flash" => "Strong everyday model with good speed.",
-        "gemini-2.5-pro" => "Deepest reasoning when a slower response is acceptable.",
-        "gemini-3.0-flash" => "Latest fast model — very strong quality.",
-        "gemini-3.0-pro" => "Best reasoning for complex, multi-step questions.",
+        "gemini-3.0-flash" => "Latest fast model with very strong quality.",
         _ => "Balanced speed and quality.",
     };
 

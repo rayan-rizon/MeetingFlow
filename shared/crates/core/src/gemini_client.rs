@@ -69,8 +69,10 @@ pub fn compatibility_fallback_model(model: GeminiModel) -> GeminiModel {
 #[uniffi::export]
 pub fn request_compatible_model(model: GeminiModel) -> GeminiModel {
     match model {
+        // Gemini Pro is deliberately no longer a product model. Old local
+        // preferences and queued retries resolve to a supported Flash request.
+        GeminiModel::Gemini25Pro | GeminiModel::Gemini3Pro => GeminiModel::Gemini25Flash,
         GeminiModel::Gemini3Flash => GeminiModel::Gemini25Flash,
-        GeminiModel::Gemini3Pro => GeminiModel::Gemini25Pro,
         _ => model,
     }
 }

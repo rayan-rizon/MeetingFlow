@@ -5,6 +5,11 @@ import SwiftUI
 /// This is typically called when the user signs out.
 public enum SettingsResetUtility {
     private static let movingDeepSeekModelAlias = "deepseek/deepseek-v4-flash"
+    private static let legacyGeminiProModelAliases: Set<String> = [
+        "gemini-2.5-pro",
+        "gemini-3.0-pro",
+        "gemini-3.1-pro-preview",
+    ]
 
     /// Keeps existing installations on the current provider model after a model slug changes.
     @MainActor
@@ -14,13 +19,14 @@ public enum SettingsResetUtility {
             defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
             AppLogger.app.info("Migrated the release model preference to the current DeepSeek slug")
         }
+        if let selectedModel = defaults.string(forKey: "selectedModel"),
+           legacyGeminiProModelAliases.contains(selectedModel) {
+            defaults.set(GeminiModel.gemini25Flash.rawValue, forKey: "selectedModel")
+            AppLogger.app.info("Migrated a retired Gemini Pro preference to Gemini 2.5 Flash")
+        }
         if defaults.string(forKey: "transcriptionEngine") == "gpt4o_mini_transcribe" {
             defaults.set(TranscriptionEngine.nova3.rawValue, forKey: "transcriptionEngine")
             AppLogger.app.info("Migrated cloud transcription preference to Nova-3")
-        }
-        if defaults.string(forKey: "selectedModel") == GeminiModel.gemini25Pro.rawValue {
-            defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
-            AppLogger.app.info("Migrated the retired Pro preference to DeepSeek")
         }
     }
     

@@ -55,11 +55,12 @@ fn test_compatibility_fallback_model() {
 fn test_request_compatible_model() {
     use GeminiModel::*;
     assert_eq!(request_compatible_model(Gemini3Flash), Gemini25Flash);
-    assert_eq!(request_compatible_model(Gemini3Pro), Gemini25Pro);
-    // All others pass through unchanged.
-    for m in [Gemini25Flash, Gemini25Pro, Gemini2Flash, Gemini25FlashLite] {
+    assert_eq!(request_compatible_model(Gemini3Pro), Gemini25Flash);
+    // Flash-tier models pass through unchanged.
+    for m in [Gemini25Flash, Gemini2Flash, Gemini25FlashLite] {
         assert_eq!(request_compatible_model(m), m);
     }
+    assert_eq!(request_compatible_model(Gemini25Pro), Gemini25Flash);
 }
 
 #[test]

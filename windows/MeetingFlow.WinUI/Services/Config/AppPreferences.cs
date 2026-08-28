@@ -28,6 +28,11 @@ public sealed class AppPreferences : INotifyPropertyChanged
             _data.SelectedModel = AppConfig.PrimaryGeminiModel;
             Persist();
         }
+        if (_data.SelectedModel is "gemini-2.5-pro" or "gemini-3.0-pro" or "gemini-3.1-pro-preview")
+        {
+            _data.SelectedModel = "gemini-2.5-flash";
+            Persist();
+        }
         if (_data.TranscriptionEngine == "gpt4o_mini_transcribe")
         {
             _data.TranscriptionEngine = "nova_3";

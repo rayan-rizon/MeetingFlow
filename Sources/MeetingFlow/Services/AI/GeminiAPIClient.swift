@@ -842,9 +842,7 @@ public actor GeminiAPIClient {
         switch model {
         case .deepSeekV4Flash:
             return .gemini25Flash
-        case .gemini3Pro:
-            return .gemini25Pro
-        case .gemini25Pro:
+        case .gemini3Pro, .gemini25Pro:
             return .gemini25Flash
         case .gemini3Flash:
             return .gemini25Flash
@@ -858,14 +856,7 @@ public actor GeminiAPIClient {
         #if canImport(MeetingFlowCore)
         return MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift()
         #else
-        switch model {
-        case .gemini3Flash:
-            return .gemini25Flash
-        case .gemini3Pro:
-            return .gemini25Pro
-        default:
-            return model
-        }
+        return model
         #endif
     }
 

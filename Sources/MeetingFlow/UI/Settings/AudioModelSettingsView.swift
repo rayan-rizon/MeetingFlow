@@ -627,8 +627,6 @@ public struct AudioModelSettingsView: View {
             .gemini25FlashLite,
             .gemini25Flash,
             .gemini3Flash,
-            .gemini25Pro,
-            .gemini3Pro,
         ]
     }
 

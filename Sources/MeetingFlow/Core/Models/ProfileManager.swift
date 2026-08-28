@@ -198,15 +198,15 @@ public final class ProfileManager: ObservableObject {
         persistQueue.sync {}
     }
 
-    private static func profileDirectory(scopeID: String) -> URL {
+    nonisolated private static func profileDirectory(scopeID: String) -> URL {
         LocalDataScope.scopedDirectory(scopeID: scopeID).appendingPathComponent("profiles", isDirectory: true)
     }
 
-    private static func profileFileURL(scopeID: String) -> URL {
+    nonisolated private static func profileFileURL(scopeID: String) -> URL {
         profileDirectory(scopeID: scopeID).appendingPathComponent("profiles.json")
     }
 
-    private static func activeProfileFileURL(scopeID: String) -> URL {
+    nonisolated private static func activeProfileFileURL(scopeID: String) -> URL {
         profileDirectory(scopeID: scopeID).appendingPathComponent("active_profile.txt")
     }
 

@@ -45,6 +45,20 @@ const ALLOWED_REQUEST_TYPES = new Set([
 ]);
 const STT_REQUEST_TYPES = new Set(["openai_stt", "openrouter_stt"]);
 const VISION_REQUEST_TYPES = new Set(["openai_vision", "gemini_vision"]);
+const ALLOWED_VISION_IMAGE_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
+// This mirrors the languages selectable in both native clients.  Omit an
+// absent or automatic preference so the provider can auto-detect; never turn
+// an arbitrary three-letter value such as `auto` into an invalid two-letter
+// provider code.
+const OPENROUTER_STT_LANGUAGE_CODES = new Set([
+  "ar", "bn", "da", "de", "en", "es", "fi", "fr", "hi", "it",
+  "ja", "ko", "nl", "no", "pl", "pt", "ru", "sv", "tr", "zh",
+]);
 
 // Multimodal access is a paid feature, and it is tiered because the two paths
 // have very different costs. `basic` reaches Gemini vision; `advanced` also
@@ -160,7 +174,10 @@ function isAllowedModel(model: string, allowedModels: string[]): boolean {
 }
 
 const LEGACY_PROFILE_ID = "00000000-0000-0000-0000-000000000000";
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+// RFC 9562 reserves versions 1 through 8.  In particular, v7 identifiers are
+// increasingly common and PostgreSQL's `uuid` type accepts their canonical
+// form, so do not reject a valid saved-profile identifier at the edge.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function claimSavedProfileSlot(
   supabase: any,
@@ -265,6 +282,17 @@ function validateGenerationPayload(body: any): Response | null {
   }
 
   return null;
+}
+
+function validatedVisionImageMimeType(body: any): string | Response {
+  if (typeof body?.image_mime_type !== "string") {
+    return jsonResponse({ error: "Image MIME type is required" }, 400);
+  }
+  const mimeType = body.image_mime_type.trim().toLowerCase();
+  if (!ALLOWED_VISION_IMAGE_MIME_TYPES.has(mimeType)) {
+    return jsonResponse({ error: "Unsupported image MIME type" }, 400);
+  }
+  return mimeType;
 }
 
 function moderationChunks(text: string): string[] {
@@ -1135,8 +1163,9 @@ async function proxyOpenRouterSTT(
     },
     temperature: 0,
   };
-  if (language && /^[a-z]{2,3}(?:-[A-Z]{2})?$/.test(language)) {
-    payload.language = language.slice(0, 2).toLowerCase();
+  const languageCode = language?.trim().toLowerCase();
+  if (languageCode && OPENROUTER_STT_LANGUAGE_CODES.has(languageCode)) {
+    payload.language = languageCode;
   }
 
   const upstream = await fetchWithDeadline("https://openrouter.ai/api/v1/audio/transcriptions", {
@@ -1243,49 +1272,49 @@ Deno.serve(async (req: Request) => {
   const startTime = Date.now();
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-  // Generation and vision are profile-aware. Claiming an opaque UUID here
-  // makes the database plan limit authoritative even for a modified desktop
-  // client. Older clients share one legacy slot and continue to work.
+  // 3. RATE LIMIT — durable token bucket, priority-aware.
+  //
+  // Live transcription is metered by its own reservation/lease path. Charging
+  // it against the answer bucket would reject a live session after answer
+  // traffic has consumed that unrelated bucket.
   if (!STT_REQUEST_TYPES.has(requestType)) {
+    // Interactive answers may drain the bucket to empty; background work is
+    // shed while a reserve remains, which keeps a runaway prefetch loop from
+    // starving an answer the user is watching.
+    const priority = req.headers.get("x-request-priority") === BACKGROUND_PRIORITY
+      ? BACKGROUND_PRIORITY
+      : "interactive";
+    const budget = await consumeRequestBudget(supabase, user.id, priority);
+    if (!budget.allowed) {
+      const isShed = budget.scope === "background_shed";
+      return new Response(JSON.stringify({
+        error: isShed
+          ? "Background suggestions paused to keep live answers responsive."
+          : "You're sending requests faster than this plan allows. Live answers resume shortly.",
+        scope: budget.scope,
+        retry_after: budget.retryAfterSeconds,
+        // A shed background request is a normal operating state, not a problem
+        // the user needs to act on.
+        upgrade_required: budget.scope === "hourly",
+      }), {
+        status: 429,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/json",
+          "Retry-After": String(Math.max(1, budget.retryAfterSeconds)),
+          "x-shed-background": "1",
+        },
+      });
+    }
+
+    // Claim only after the request has been admitted.  Otherwise a denied
+    // request could consume a saved-profile slot without doing any work.
     const profileError = await claimSavedProfileSlot(
       supabase,
       user.id,
       req.headers.get("x-profile-id"),
     );
     if (profileError) return profileError;
-  }
-
-  // 3. RATE LIMIT — durable token bucket, priority-aware.
-  //
-  // Live transcription is never gated here: the Flux relay is metered by lease,
-  // not by request count, so a rate limit can only ever affect generated
-  // answers. Interactive answers may drain the bucket to empty; background work
-  // is shed while a reserve remains, which is what keeps a runaway prefetch loop
-  // from starving the answer someone is watching stream.
-  const priority = req.headers.get("x-request-priority") === BACKGROUND_PRIORITY
-    ? BACKGROUND_PRIORITY
-    : "interactive";
-  const budget = await consumeRequestBudget(supabase, user.id, priority);
-  if (!budget.allowed) {
-    const isShed = budget.scope === "background_shed";
-    return new Response(JSON.stringify({
-      error: isShed
-        ? "Background suggestions paused to keep live answers responsive."
-        : "You're sending requests faster than this plan allows. Live answers resume shortly.",
-      scope: budget.scope,
-      retry_after: budget.retryAfterSeconds,
-      // A shed background request is a normal operating state, not a problem
-      // the user needs to act on.
-      upgrade_required: budget.scope === "hourly",
-    }), {
-      status: 429,
-      headers: {
-        ...corsHeaders,
-        "Content-Type": "application/json",
-        "Retry-After": String(Math.max(1, budget.retryAfterSeconds)),
-        "x-shed-background": "1",
-      },
-    });
   }
   const health = healthIdentity(requestType, requestedModel);
   const recordHealth = (status: "ok" | "error", errorCode?: string) => {
@@ -1332,9 +1361,14 @@ Deno.serve(async (req: Request) => {
       const body = await req.json();
       const payloadError = validateGenerationPayload(body);
       if (payloadError) return payloadError;
-      if (!body.image_base64 || estimateBase64DecodedBytes(String(body.image_base64)) > MAX_VISION_IMAGE_BYTES) {
+      if (typeof body.image_base64 !== "string" || body.image_base64.length === 0) {
+        return jsonResponse({ error: "Image payload is required" }, 400);
+      }
+      if (estimateBase64DecodedBytes(body.image_base64) > MAX_VISION_IMAGE_BYTES) {
         return jsonResponse({ error: "Image payload too large" }, 413);
       }
+      const imageMimeType = validatedVisionImageMimeType(body);
+      if (imageMimeType instanceof Response) return imageMimeType;
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
@@ -1346,7 +1380,7 @@ Deno.serve(async (req: Request) => {
       const visionOptions = {
         prompt: body.prompt,
         systemInstruction,
-        inlineData: { mimeType: body.image_mime_type || "image/jpeg", data: body.image_base64 },
+        inlineData: { mimeType: imageMimeType, data: body.image_base64 },
         temperature: body.temperature ?? 0.2,
         topP,
         topK,

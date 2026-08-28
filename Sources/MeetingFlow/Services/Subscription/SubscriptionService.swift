@@ -107,8 +107,6 @@ public final class SubscriptionService: ObservableObject {
             .gemini25FlashLite,
             .gemini25Flash,
             .gemini3Flash,
-            .gemini25Pro,
-            .gemini3Pro,
         ]
 
         let source = resolved.isEmpty ? preferredOrder : resolved
@@ -410,7 +408,7 @@ public final class SubscriptionService: ObservableObject {
             id: "unlimited", name: "Premium",
             price_usd_cents: 1999, price_bdt_cents: 149900,
             credit_limit: 9000, credit_limit_bdt: 4200, usage_limit_minutes: 529,
-            max_rpm: 60, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.0-flash", "gemini-2.5-pro", "gemini-3.0-pro"],
+            max_rpm: 60, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.0-flash"],
             max_languages: -1, max_history_sessions: -1,
             max_profiles: -1, ai_insights_enabled: true,
             features: nil, vision_tier: "advanced",

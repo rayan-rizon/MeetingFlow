@@ -540,8 +540,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Use Task.detached to fully detach from MainActor isolation.
         Task.detached(priority: .utility) {
             // Start companion server immediately if previously enabled
+            let isAuthenticated = await MainActor.run { SupabaseService.shared.isAuthenticated }
             if UserDefaults.standard.bool(forKey: "companionModeEnabled")
-                && SupabaseService.shared.isAuthenticated {
+                && isAuthenticated {
                 await MainActor.run { LocalWebServer.shared.start() }
                 AppLogger.app.info("✅ Companion server started (restored from settings)")
             }
