@@ -25,8 +25,8 @@ export const LEGAL_ENTITY = {
   governingLaw: "the laws of Bangladesh",
   /** Venue for disputes that are not resolved informally. */
   venue: "the courts of Dhaka, Bangladesh",
-  supportEmail: "support@meetingflow.app",
-  privacyEmail: "privacy@meetingflow.app",
+  supportEmail: "support@meetingflowapp.com",
+  privacyEmail: "privacy@meetingflowapp.com",
 } as const;
 
 /**

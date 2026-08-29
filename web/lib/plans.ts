@@ -211,10 +211,6 @@ export const PRICING_FAQ = [
     a: "Yes. Confirming your address unlocks AI features. It is how we keep automated signups from draining the free allowance, which is what lets us keep a free tier at all.",
   },
   {
-    q: "Is the Bangladesh (BDT) price real?",
-    a: "Bangladesh prices and lower regional credit allowances are shown now. Checkout opens after the local payment provider is connected.",
-  },
-  {
     q: "Does it work on both macOS and Windows?",
     a: "The desktop runtime targets both. Check the download page for which builds are shipping right now.",
   },

@@ -1,6 +1,9 @@
 import { LEGAL_ENTITY } from "@/lib/legal";
 
-const fallbackSiteUrl = "http://localhost:3000";
+const fallbackSiteUrl =
+  process.env.NODE_ENV === "production"
+    ? "https://www.meetingflowapp.com"
+    : "http://localhost:3000";
 
 /**
  * Static access (`process.env.NEXT_PUBLIC_X`) is required — Next inlines these

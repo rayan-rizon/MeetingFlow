@@ -129,6 +129,13 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
         </div>
       </div>
 
+      {currency === "BDT" ? (
+        <p className="mx-auto mt-5 max-w-2xl px-6 text-center text-[13px] leading-relaxed text-ink-secondary md:px-10">
+          Bangladesh prices are shown in BDT. Local payment checkout will be
+          available after the payment provider is connected.
+        </p>
+      ) : null}
+
       {/* ── Plan cards ──────────────────────────────────────────────────── */}
       <div className="mx-auto mt-10 grid max-w-[1360px] gap-4.5 px-4 md:px-6 lg:grid-cols-4">
         {plans.map((plan, planIndex) => {
@@ -252,21 +259,27 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
               </div>
 
               {/* Action Button */}
-              <Link
-                href={
-                  free
-                    ? "/sign-in"
-                    : `/sign-in?next=/dashboard/billing&plan=${plan.id}`
-                }
-                className={cn(
-                  "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer",
-                  plan.featured
-                    ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,85,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.99]"
-                    : "border border-white/[0.1] bg-white/[0.04] text-white hover:bg-white/[0.09] hover:border-white/[0.2] hover:scale-[1.01] active:scale-[0.99]",
-                )}
-              >
-                {plan.cta}
-              </Link>
+              {currency === "BDT" && !free ? (
+                <span className="mt-6 inline-flex h-10 w-full cursor-not-allowed items-center justify-center rounded-xl border border-white/[0.1] bg-white/[0.04] text-[13px] font-bold text-ink-tertiary">
+                  Local payment coming soon
+                </span>
+              ) : (
+                <Link
+                  href={
+                    free
+                      ? "/sign-in"
+                      : `/sign-in?next=/dashboard/billing&plan=${plan.id}`
+                  }
+                  className={cn(
+                    "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer",
+                    plan.featured
+                      ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,85,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.99]"
+                      : "border border-white/[0.1] bg-white/[0.04] text-white hover:bg-white/[0.09] hover:border-white/[0.2] hover:scale-[1.01] active:scale-[0.99]",
+                  )}
+                >
+                  {plan.cta}
+                </Link>
+              )}
             </article>
           );
         })}

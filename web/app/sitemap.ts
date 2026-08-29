@@ -16,6 +16,6 @@ const routes: { path: string; priority: number; changeFrequency: MetadataRoute.S
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  // Empty sitemap while under development to prevent indexing
+  // Keep the site out of search indexes until launch approval.
   return [];
 }

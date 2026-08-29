@@ -36,8 +36,8 @@ export const FAQS = [
     a: "macOS 13 Ventura or later on Apple silicon (M1/M2/M3/M4). The native Windows 11 build is in active development and is coming soon.",
   },
   {
-    q: "What does it cost, and what happens when credits run out?",
-    a: "There is a free plan with no card required, and paid plans start at $9.99 a month. If a month's allowance runs out, AI answers pause until it resets — nothing is charged automatically and no sessions are lost. You can upgrade or buy non-expiring credit packs at any time.",
+    q: "What happens when my plan credits run out?",
+    a: "AI answers pause until your allowance resets — nothing is charged automatically and no sessions are lost. You can review plans and available payment options on the pricing page.",
   },
 ];
 

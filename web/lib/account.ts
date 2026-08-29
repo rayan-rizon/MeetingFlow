@@ -131,8 +131,10 @@ export const getAccountSnapshot = cache(
 );
 
 /**
- * Keep `profiles.country_code` / `profiles.currency` in step with where the
- * account is actually signing in from, and return the currency to price in.
+ * Enroll a Bangladesh account in the BDT price list and return the currency to
+ * price in. Once enrolled, a later VPN or travelling connection must not turn
+ * the displayed price back into USD: a desktop app has no trustworthy geo-IP
+ * signal of its own and reads this stored, server-owned value.
  *
  * These two columns are the authority: the checkout function reads them rather
  * than believing whatever currency a client asks for, so they have to be
@@ -145,21 +147,21 @@ export const getAccountSnapshot = cache(
  * had not reached yet. Resolving it on every dashboard render fixes that
  * without needing a migration or a backfill.
  *
- * When the platform reports no country (local dev, a self-hosted origin) the
- * stored value is left exactly as it is — "unknown" must not be mistaken for
- * "United States", or one header-less request would reprice the account.
+ * Only Vercel's authoritative Bangladesh signal can promote an account to BDT.
+ * Every other signal (including unknown) leaves the stored value intact. The
+ * checkout function still requires a Bangladesh payment instrument before it
+ * grants a local-price purchase, so keeping the display entitlement stable
+ * does not remove the payment-side control.
  */
 async function syncProfileRegion(
   userId: string,
   stored: { country: string | null; currency: "USD" | "BDT" },
 ): Promise<"USD" | "BDT"> {
   const country = await requestCountry();
-  if (!country) return stored.currency;
+  if (!country || country !== "BD") return stored.currency;
 
   const currency = currencyForCountry(country);
-  if (country === stored.country && currency === stored.currency) {
-    return currency;
-  }
+  if (country === stored.country && currency === stored.currency) return currency;
 
   // Service role, because the two columns are trigger-locked against the
   // `authenticated` role — a user who could write their own `currency` could

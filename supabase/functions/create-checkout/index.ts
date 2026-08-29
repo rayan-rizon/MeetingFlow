@@ -197,7 +197,7 @@ async function resolveBillingRegion(
   userId: string,
 ): Promise<{ country: string | null; currency: "USD" | "BDT" }> {
   const measured = trustedRequestCountry(req);
-  if (measured) {
+  if (measured === "BD") {
     const currency = (LOCAL_CURRENCY[measured] ?? "USD") as "USD" | "BDT";
     // Write it back so the entitlement functions that read
     // `profiles.currency` (credit limits, model access) agree with what the
@@ -220,6 +220,14 @@ async function resolveBillingRegion(
   const currency = String(profile?.currency || "USD").toUpperCase() === "BDT"
     ? "BDT"
     : "USD";
+
+  // A Bangladeshi account stays on its local price list when a VPN or travel
+  // makes the current request look international. The webhook separately
+  // verifies the billing-country evidence before granting a BDT purchase.
+  if (currency === "BDT") return { country: stored, currency };
+
+  // A non-Bangladesh geo signal never grants a local price and is deliberately
+  // not persisted: it would erase a previously verified Bangladesh region.
   return { country: stored, currency };
 }
 

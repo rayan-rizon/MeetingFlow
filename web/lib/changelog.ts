@@ -63,7 +63,6 @@ export const RELEASES: Release[] = [
     changes: [
       { kind: "added", text: "Credit accounting per action, with live meters in the dashboard." },
       { kind: "added", text: "Annual billing at 20% off the monthly price." },
-      { kind: "added", text: "Local pricing in BDT for visitors in Bangladesh." },
       { kind: "improved", text: "Plan limits are enforced atomically, so parallel sessions cannot overspend." },
     ],
   },

@@ -6,7 +6,6 @@ import { Features } from "./Features";
 import { Stealth } from "./Stealth";
 import { UseCases } from "./UseCases";
 import { Comparison } from "./Comparison";
-import { Pricing } from "./Pricing";
 import { FAQ } from "./FAQ";
 import { CTASection } from "./CTASection";
 
@@ -15,8 +14,7 @@ import { CTASection } from "./CTASection";
  *
  * Every section below is a server component with CSS-only motion, so the route
  * sends almost no page-level JavaScript — the only client bundles on this URL
- * are the site header and the pricing teaser, which needs the visitor's region
- * to pick a currency.
+ * is the site header. Regional prices intentionally live only on /pricing.
  *
  * Order follows the questions a visitor asks in sequence:
  *
@@ -28,7 +26,6 @@ import { CTASection } from "./CTASection";
  *   Stealth       can anyone see it — the objection that decides the install
  *   UseCases      when would I reach for it
  *   Comparison    is it really better than the alternatives
- *   Pricing       what does it cost
  *   FAQ           everything still unanswered
  *   CTASection    the final ask and download
  *
@@ -48,7 +45,6 @@ export function LandingPage() {
       <Stealth />
       <UseCases />
       <Comparison />
-      <Pricing />
       <FAQ />
       <CTASection />
     </>
