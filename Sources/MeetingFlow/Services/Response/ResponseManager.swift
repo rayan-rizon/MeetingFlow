@@ -4,6 +4,15 @@ import Foundation
 import MeetingFlowCore   // Shared Rust core (UniFFI) — figure grounding
 #endif
 
+enum ResponseTransientRecoveryPolicy {
+    static let nonStreamingRecoveryAttempts = 2
+
+    static func shouldAttemptNonStreamingFallback(for error: AppError) -> Bool {
+        if case .modelOverloaded = error { return true }
+        return false
+    }
+}
+
 // MARK: - ResponseManager
 
 /// Orchestrates the full response pipeline:
@@ -1578,7 +1587,98 @@ public final class ResponseManager: ObservableObject {
     ) async {
         AppLogger.logError(error, context: String(describing: context), logger: AppLogger.ai)
 
+        if ResponseTransientRecoveryPolicy.shouldAttemptNonStreamingFallback(for: error),
+           await recoverWithNonStreamingFallback(
+               for: turn,
+               responseId: responseId,
+               start: start
+           ) {
+            return
+        }
+
         presentGenerationFailure(for: turn, message: error.userFacingMessage)
+    }
+
+    /// Streaming has already tried the selected model and its streaming backup.
+    /// A proxy/provider stream failure can still leave the ordinary generation
+    /// endpoint healthy, so make one final bounded request there before showing
+    /// an empty answer state.
+    private func recoverWithNonStreamingFallback(
+        for turn: ConversationTurn,
+        responseId: UUID,
+        start: Date
+    ) async -> Bool {
+        let model = AppConfig.fallbackGeminiModel
+        guard isActiveGeneration(responseId),
+              SubscriptionService.shared.canStartBillableRequest,
+              SubscriptionService.shared.isModelAllowed(model)
+        else { return false }
+
+        let profile = ProfileManager.shared.activeProfile
+        let policy = Self.responsePolicy(for: turn, profile: profile)
+        let prompt = context.buildPrompt(for: turn, policy: policy)
+        let systemInstruction = context.buildSystemInstruction()
+        let maxOutputTokens = ResponseStreamingBudget.liveTokenBudget(
+            for: model,
+            policy: policy,
+            category: turn.questionCategory
+        )
+
+        for attempt in 0..<ResponseTransientRecoveryPolicy.nonStreamingRecoveryAttempts {
+            do {
+                primaryRequestsThisSession += 1
+                let generated = try await apiClient.generateResponseDetailed(
+                    prompt: prompt,
+                    systemInstruction: systemInstruction,
+                    model: model,
+                    temperature: Self.temperatureForMeetingType(profile.meetingType),
+                    maxOutputTokens: maxOutputTokens
+                )
+                guard isActiveGeneration(responseId),
+                      let text = finalizedResponseText(
+                        for: turn,
+                        profile: profile,
+                        text: ResponseOutputSanitizer.sanitize(generated.text)
+                      )
+                else { return false }
+
+                let usage = generated.usage
+                inputTokensThisSession += usage?.promptTokenCount ?? 0
+                outputTokensThisSession += usage?.candidatesTokenCount ?? 0
+                let response = AIResponse(
+                    id: responseId,
+                    text: text,
+                    questionText: turn.text,
+                    model: model,
+                    confidence: 0.82,
+                    questionCategory: turn.questionCategory,
+                    inputTokens: usage?.promptTokenCount ?? 0,
+                    outputTokens: usage?.candidatesTokenCount ?? 0,
+                    latencyMs: Int(Date().timeIntervalSince(start) * 1_000)
+                )
+                await deliver(response: response, streaming: false)
+                AppLogger.ai.info("Recovered failed stream through bounded non-streaming fallback")
+                return true
+            } catch let error as AppError where
+                ResponseTransientRecoveryPolicy.shouldAttemptNonStreamingFallback(for: error) &&
+                attempt + 1 < ResponseTransientRecoveryPolicy.nonStreamingRecoveryAttempts &&
+                isActiveGeneration(responseId) {
+                // A 502 is usually a short upstream saturation window. Avoid
+                // presenting failure while that window is clearing, but keep the
+                // recovery bounded so the live surface never spins indefinitely.
+                AppLogger.ai.warning("Non-streaming recovery overloaded; retrying once after backoff")
+                do {
+                    try await Task.sleep(nanoseconds: 1_500_000_000)
+                } catch {
+                    return false
+                }
+            } catch {
+                AppLogger.ai.error("Non-streaming recovery also failed: \(error.localizedDescription, privacy: .public)")
+                return false
+            }
+        }
+
+        return false
     }
 
     // MARK: - Transparent Generation Failure

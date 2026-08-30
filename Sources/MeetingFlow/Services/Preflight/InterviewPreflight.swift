@@ -171,8 +171,10 @@ public enum InterviewPreflightEngine {
 
         checks.append(check(
             "ai-response",
-            "AI response",
-            inputs.aiReady ? "Account and credit access ready" : "Account or available credits need attention",
+            "AI access",
+            inputs.aiReady
+                ? "Account and credits ready · model checked when needed"
+                : "Account or available credits need attention",
             "sparkles",
             inputs.aiReady ? .ready : .limited
         ))

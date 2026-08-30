@@ -32,8 +32,110 @@ final class OverlayWindowLayoutTests: XCTestCase {
         )
     }
 
+    func testGenerationStartRevealsWorkingStateOnlyDuringAMeeting() {
+        XCTAssertFalse(
+            OverlayWindowInteraction.shouldRevealTranscriptForGenerationStart(isMeetingActive: false)
+        )
+        XCTAssertTrue(
+            OverlayWindowInteraction.shouldRevealTranscriptForGenerationStart(isMeetingActive: true)
+        )
+    }
+
+    func testTranscriptActivityRevealsTheSurfaceOnlyForLiveMeetingContent() {
+        XCTAssertFalse(
+            OverlayWindowInteraction.shouldRevealTranscriptForTranscriptActivity(
+                isMeetingActive: false,
+                hasTranscriptContent: true
+            )
+        )
+        XCTAssertFalse(
+            OverlayWindowInteraction.shouldRevealTranscriptForTranscriptActivity(
+                isMeetingActive: true,
+                hasTranscriptContent: false
+            )
+        )
+        XCTAssertTrue(
+            OverlayWindowInteraction.shouldRevealTranscriptForTranscriptActivity(
+                isMeetingActive: true,
+                hasTranscriptContent: true
+            )
+        )
+    }
+
     func testMinimumWidthPreservesCompleteControlBar() {
-        XCTAssertEqual(OverlayWindowLayout.minWidth, OverlayWindowLayout.defaultWidth)
+        XCTAssertLessThan(OverlayWindowLayout.minWidth, OverlayWindowLayout.defaultWidth)
+        XCTAssertGreaterThanOrEqual(OverlayWindowLayout.minWidth, 900)
+    }
+
+    func testCollapsedPanelResizesHorizontallyButKeepsItsAuthoredHeight() {
+        let resized = OverlayWindowLayout.constrainedCollapsedSize(
+            NSSize(width: 960, height: 400),
+            isMinimized: false,
+            hasBanner: false,
+            within: visible
+        )
+        XCTAssertEqual(resized.width, 960)
+        XCTAssertEqual(resized.height, OverlayWindowLayout.barHeight)
+
+        let clipped = OverlayWindowLayout.constrainedCollapsedSize(
+            NSSize(width: 500, height: 1),
+            isMinimized: false,
+            hasBanner: true,
+            within: visible
+        )
+        XCTAssertEqual(clipped.width, OverlayWindowLayout.minWidth)
+        XCTAssertEqual(
+            clipped.height,
+            OverlayWindowLayout.barHeight + OverlayWindowLayout.bannerHeight
+        )
+    }
+
+    func testMinimizedPanelRemainsAnExactPillDuringResize() {
+        XCTAssertEqual(
+            OverlayWindowLayout.constrainedCollapsedSize(
+                NSSize(width: 700, height: 700),
+                isMinimized: true,
+                hasBanner: false,
+                within: visible
+            ),
+            NSSize(
+                width: OverlayWindowLayout.minimizedWidth,
+                height: OverlayWindowLayout.minimizedBarHeight
+            )
+        )
+    }
+
+    func testCollapsedPanelCannotBeResizedIntoClippedControls() {
+        XCTAssertEqual(
+            OverlayWindowLayout.collapsedSize(isMinimized: false, hasBanner: false),
+            NSSize(width: OverlayWindowLayout.defaultWidth, height: OverlayWindowLayout.barHeight)
+        )
+        XCTAssertEqual(
+            OverlayWindowLayout.collapsedSize(isMinimized: false, hasBanner: true),
+            NSSize(
+                width: OverlayWindowLayout.defaultWidth,
+                height: OverlayWindowLayout.barHeight + OverlayWindowLayout.bannerHeight
+            )
+        )
+        XCTAssertEqual(
+            OverlayWindowLayout.collapsedSize(isMinimized: true, hasBanner: false),
+            NSSize(width: OverlayWindowLayout.minimizedWidth, height: OverlayWindowLayout.minimizedBarHeight)
+        )
+    }
+
+    func testNativeAndSwiftUIChromeUseTheSameRoundedCornerContract() {
+        XCTAssertEqual(
+            OverlayWindowLayout.cornerRadius(transcriptVisible: false, isMinimized: false),
+            OverlayWindowLayout.barHeight / 2
+        )
+        XCTAssertEqual(
+            OverlayWindowLayout.cornerRadius(transcriptVisible: true, isMinimized: false),
+            28
+        )
+        XCTAssertEqual(
+            OverlayWindowLayout.cornerRadius(transcriptVisible: true, isMinimized: true),
+            OverlayWindowLayout.minimizedBarHeight / 2
+        )
     }
 
     func testMinimizedBarUsesOnlyThePillWidthAsItsNativeHitSurface() {
@@ -147,6 +249,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 0), OverlayWindowLayout.defaultWidth)
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 320), OverlayWindowLayout.defaultWidth)
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1_000), 1_000)
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1_080), 1_080)
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 9_999), OverlayWindowLayout.defaultWidth)
     }
 
@@ -161,15 +264,14 @@ final class OverlayWindowLayoutTests: XCTestCase {
 
     @MainActor
     func testInstallingSwiftUIHostRetainsTheRealCollapsedPanelFrame() {
-        // Collapsed (transcript hidden) uses the narrower toolbar-only width,
-        // not `defaultWidth` — that shared width is what left a dead gap in
-        // the middle of the bar. See `barOnlyWidth`.
+        // Collapsed and expanded panels share the toolbar's safe labelled width.
         OverlayPresentationState.shared.setTranscriptVisible(false)
         UnifiedWindowController.shared.setup()
         guard let snapshot = UnifiedWindowController.shared.runtimeSnapshot else {
             return XCTFail("Expected unified native overlay panel")
         }
-        XCTAssertEqual(snapshot.frame.width, OverlayWindowLayout.barOnlyWidth)
+        XCTAssertGreaterThanOrEqual(snapshot.frame.width, OverlayWindowLayout.minWidth)
+        XCTAssertLessThanOrEqual(snapshot.frame.width, OverlayWindowLayout.maxWidth)
         XCTAssertEqual(snapshot.frame.height, OverlayWindowLayout.barHeight)
         XCTAssertFalse(snapshot.transcriptVisible)
         XCTAssertTrue(snapshot.isResizable)
@@ -186,14 +288,9 @@ final class OverlayWindowLayoutTests: XCTestCase {
         }
         XCTAssertTrue(shown.transcriptVisible)
         XCTAssertGreaterThan(shown.frame.height, OverlayWindowLayout.barHeight)
-        // Opening the transcript must widen out from the narrow toolbar to the
-        // width the transcript is actually readable at, regardless of what
-        // width the collapsed bar started from.
-        // The active test display can be narrower than the preferred 900pt
-        // transcript width. The contract is that the panel grows beyond the
-        // toolbar-only frame without exceeding the preferred maximum.
-        XCTAssertGreaterThan(shown.frame.width, OverlayWindowLayout.barOnlyWidth)
-        XCTAssertLessThanOrEqual(shown.frame.width, OverlayWindowLayout.defaultWidth)
+        // Opening the transcript retains the same full labelled-toolbar width.
+        XCTAssertGreaterThanOrEqual(shown.frame.width, OverlayWindowLayout.minWidth)
+        XCTAssertLessThanOrEqual(shown.frame.width, OverlayWindowLayout.maxWidth)
 
         controller.toggleTranscript()
         settleFrameAnimation()
@@ -202,19 +299,16 @@ final class OverlayWindowLayoutTests: XCTestCase {
         }
         XCTAssertFalse(hidden.transcriptVisible)
         XCTAssertEqual(hidden.frame.height, OverlayWindowLayout.barHeight)
-        // And it must narrow back down rather than leaving the panel at
-        // transcript width with an empty toolbar rattling around inside it.
-        XCTAssertEqual(hidden.frame.width, OverlayWindowLayout.barOnlyWidth)
+        // Collapsing retains the same safe toolbar width.
+        XCTAssertEqual(hidden.frame.width, shown.frame.width)
         XCTAssertFalse(hidden.ignoresMouseEvents)
     }
 
     @MainActor
     func testBarOnlyWidthLeavesRoomForTheFullToolbarContent() {
-        // Guards against the failure mode narrowing risks: `barOnlyWidth` must
-        // stay comfortably above `minWidth`'s floor logic and never be mistaken
-        // for a transcript-capable width, or the toolbar's trailing controls
-        // would be squeezed or the divider logic would misfire.
-        XCTAssertLessThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.defaultWidth)
+        // The bar must never be resized into an icon-only fallback.
+        XCTAssertEqual(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.defaultWidth)
+        XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minWidth)
         XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minimizedWidth * 4)
     }
 
@@ -226,10 +320,10 @@ final class OverlayWindowLayoutTests: XCTestCase {
 
     func testExpandedResizeNeverUndercutsTheControlBarAndOverlayBody() {
         let clamped = OverlayWindowLayout.constrainedExpandedSize(
-            NSSize(width: 940, height: 120),
+            NSSize(width: 800, height: 120),
             within: visible
         )
-        XCTAssertEqual(clamped.width, 940)
+        XCTAssertEqual(clamped.width, OverlayWindowLayout.minWidth)
         XCTAssertEqual(clamped.height, OverlayWindowLayout.minHeight)
         XCTAssertGreaterThan(
             clamped.height,

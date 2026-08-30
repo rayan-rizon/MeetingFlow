@@ -8,6 +8,7 @@ struct WarningBannerView: View {
     /// Overrides the default "Settings" button. Some failures — a missing
     /// Screen Recording grant, for one — cannot be resolved anywhere inside the
     /// app, so sending the user to the app's own settings is a dead end.
+    var showsAction: Bool = true
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
     var onDismiss: (() -> Void)? = nil
@@ -34,34 +35,36 @@ struct WarningBannerView: View {
             Spacer()
             
             // Action Button
-            Button(action: {
-                if let action {
-                    action()
-                } else {
-                    EventBus.shared.publish(.settingsOpenRequested(tab: settingsTab))
+            if showsAction {
+                Button(action: {
+                    if let action {
+                        action()
+                    } else {
+                        EventBus.shared.publish(.settingsOpenRequested(tab: settingsTab))
+                    }
+                }) {
+                    HStack(spacing: 4) {
+                        Text(actionTitle ?? "Settings")
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(
+                        Capsule()
+                            .fill(Color.primary.opacity(0.05))
+                    )
+                    .overlay(
+                        Capsule()
+                            .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
+                    )
                 }
-            }) {
-                HStack(spacing: 4) {
-                    Text(actionTitle ?? "Settings")
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
-                }
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    Capsule()
-                        .fill(Color.primary.opacity(0.05))
-                )
-                .overlay(
-                    Capsule()
-                        .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-                )
+                .buttonStyle(.plain)
+                .accessibilityLabel(actionTitle ?? "Open settings")
+                .accessibilityHint(actionTitle == nil ? "Open settings to resolve this issue" : actionTitle!)
+                .help(actionTitle == nil ? "Open Settings to resolve this issue" : actionTitle!)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(actionTitle ?? "Open settings")
-            .accessibilityHint(actionTitle == nil ? "Open settings to resolve this issue" : actionTitle!)
-            .help(actionTitle == nil ? "Open Settings to resolve this issue" : actionTitle!)
 
             // Dismiss button
             if let onDismiss {

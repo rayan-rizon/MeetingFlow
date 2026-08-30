@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
+import { annotateResponseWithBudget } from "./response-budget.ts";
 import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
@@ -1277,6 +1278,7 @@ Deno.serve(async (req: Request) => {
   // Live transcription is metered by its own reservation/lease path. Charging
   // it against the answer bucket would reject a live session after answer
   // traffic has consumed that unrelated bucket.
+  let requestBudget: BudgetVerdict | null = null;
   if (!STT_REQUEST_TYPES.has(requestType)) {
     // Interactive answers may drain the bucket to empty; background work is
     // shed while a reserve remains, which keeps a runaway prefetch loop from
@@ -1284,24 +1286,24 @@ Deno.serve(async (req: Request) => {
     const priority = req.headers.get("x-request-priority") === BACKGROUND_PRIORITY
       ? BACKGROUND_PRIORITY
       : "interactive";
-    const budget = await consumeRequestBudget(supabase, user.id, priority);
-    if (!budget.allowed) {
-      const isShed = budget.scope === "background_shed";
+    requestBudget = await consumeRequestBudget(supabase, user.id, priority);
+    if (!requestBudget.allowed) {
+      const isShed = requestBudget.scope === "background_shed";
       return new Response(JSON.stringify({
         error: isShed
           ? "Background suggestions paused to keep live answers responsive."
           : "You're sending requests faster than this plan allows. Live answers resume shortly.",
-        scope: budget.scope,
-        retry_after: budget.retryAfterSeconds,
+        scope: requestBudget.scope,
+        retry_after: requestBudget.retryAfterSeconds,
         // A shed background request is a normal operating state, not a problem
         // the user needs to act on.
-        upgrade_required: budget.scope === "hourly",
+        upgrade_required: requestBudget.scope === "hourly",
       }), {
         status: 429,
         headers: {
           ...corsHeaders,
           "Content-Type": "application/json",
-          "Retry-After": String(Math.max(1, budget.retryAfterSeconds)),
+          "Retry-After": String(Math.max(1, requestBudget.retryAfterSeconds)),
           "x-shed-background": "1",
         },
       });
@@ -1545,10 +1547,7 @@ Deno.serve(async (req: Request) => {
     // Tell the desktop how much burst headroom is left so it can stand down
     // speculation and prefetch *before* they start being rejected. A client that
     // learns about pressure only from 429s has already spent the round trip.
-    const annotated = new Response(response.body, response);
-    annotated.headers.set("x-budget-remaining", budget.burstRemaining.toFixed(1));
-    if (budget.shedBackground) annotated.headers.set("x-shed-background", "1");
-    return annotated;
+    return annotateResponseWithBudget(response, requestBudget);
   } catch (err) {
     recordHealth(
       "error",

@@ -156,6 +156,7 @@ struct TranscriptPanelView: View {
     /// Holds live bubbles on screen across the gaps STT engines leave between
     /// chunks, so a speaker's row no longer vanishes and reappears mid-sentence.
     @StateObject private var presence = LiveTranscriptPresence()
+    @State private var pendingAutoScroll: Task<Void, Never>?
 
     // MARK: - Scroll state
 
@@ -280,6 +281,19 @@ struct TranscriptPanelView: View {
             }
         } else {
             proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+        }
+    }
+
+    /// Coalesce rapid partials and wait one main-actor turn so the LazyVStack
+    /// has inserted or resized its newest row before resolving the bottom ID.
+    /// Scrolling synchronously from `onChange` targets the previous layout and
+    /// leaves the newest words just below the viewport.
+    private func scheduleScrollToLatest(_ proxy: ScrollViewProxy, animated: Bool) {
+        pendingAutoScroll?.cancel()
+        pendingAutoScroll = Task { @MainActor in
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            scrollToLatest(proxy, animated: animated)
         }
     }
 
@@ -447,7 +461,7 @@ struct TranscriptPanelView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
                 }
-                .coordinateSpace(name: Self.scrollSpace)
+                .coordinateSpace(.named(Self.scrollSpace))
                 // Reading surface. Rows carry no card of their own any more, so
                 // this is what separates the words from the desktop behind the
                 // panel — the overlay's own glass is user-dimmable and cannot be
@@ -475,7 +489,7 @@ struct TranscriptPanelView: View {
                         presence.commit(.candidate, committedText: lastCandidate)
                     }
 
-                    scrollToLatest(proxy, animated: true)
+                    scheduleScrollToLatest(proxy, animated: true)
                 }
                 // Live partials arrive several times a second, so they move the
                 // view without an animation: an animated scroll never settles
@@ -484,13 +498,13 @@ struct TranscriptPanelView: View {
                 .onChange(of: sttService.partialTranscript) { _, _ in
                     syncPresence()
                     if presence.candidate.isVisible {
-                        scrollToLatest(proxy, animated: false)
+                        scheduleScrollToLatest(proxy, animated: false)
                     }
                 }
                 .onChange(of: sttService.speakerPartialTranscript) { _, _ in
                     syncPresence()
                     if presence.speaker.isVisible {
-                        scrollToLatest(proxy, animated: false)
+                        scheduleScrollToLatest(proxy, animated: false)
                     }
                 }
                 .modifier(EngineActivitySync(
@@ -507,11 +521,15 @@ struct TranscriptPanelView: View {
                 // otherwise the panel silently keeps a stale reading position.
                 .onChange(of: autoScrollEnabled) { _, enabled in
                     guard enabled else { return }
-                    scrollToLatest(proxy, animated: false)
+                    scheduleScrollToLatest(proxy, animated: false)
                 }
                 .onAppear {
                     syncPresence()
-                    scrollToLatest(proxy, animated: false)
+                    scheduleScrollToLatest(proxy, animated: false)
+                }
+                .onDisappear {
+                    pendingAutoScroll?.cancel()
+                    pendingAutoScroll = nil
                 }
             }
         }

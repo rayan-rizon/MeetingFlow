@@ -188,6 +188,21 @@ final class ResponseManagerReliabilityTests: XCTestCase {
 
     private let manager = ResponseManager.shared
 
+    func testOnlyTransientModelOverloadUsesTheNonStreamingRecoveryPath() {
+        XCTAssertTrue(
+            ResponseTransientRecoveryPolicy.shouldAttemptNonStreamingFallback(for: .modelOverloaded)
+        )
+        XCTAssertFalse(
+            ResponseTransientRecoveryPolicy.shouldAttemptNonStreamingFallback(
+                for: .rateLimitExceeded(retryAfter: 60)
+            )
+        )
+        XCTAssertFalse(
+            ResponseTransientRecoveryPolicy.shouldAttemptNonStreamingFallback(for: .invalidAPIKey)
+        )
+        XCTAssertEqual(ResponseTransientRecoveryPolicy.nonStreamingRecoveryAttempts, 2)
+    }
+
     override func tearDown() {
         manager.replaceStateForTesting(currentResponse: nil, responseHistory: [])
         super.tearDown()

@@ -9,6 +9,7 @@ struct UnifiedView: View {
     @ObservedObject private var presentation = OverlayPresentationState.shared
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
+    @ObservedObject private var responseManager = ResponseManager.shared
     @AppStorage("overlayOpacity") private var overlayOpacity: Double = 0.95
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
 
@@ -22,7 +23,10 @@ struct UnifiedView: View {
     /// A banner sits below the control bar inside a fixed-size panel, so the
     /// window has to grow by its height or the message is clipped off the bottom.
     private var isBannerVisible: Bool {
-        sttService.errorMessage != nil || sttService.warningMessage != nil || showsPermissionBanner
+        sttService.errorMessage != nil
+            || sttService.warningMessage != nil
+            || responseManager.lastErrorMessage != nil
+            || showsPermissionBanner
     }
 
     var body: some View {
@@ -63,6 +67,19 @@ struct UnifiedView: View {
                     settingsTab: "Audio & Models",
                     onDismiss: {
                         withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }
+                    }
+                )
+            } else if let error = responseManager.lastErrorMessage {
+                WarningBannerView(
+                    message: error,
+                    isError: true,
+                    showsAction: responseManager.canRetryLastResponse,
+                    actionTitle: "Retry",
+                    action: responseManager.retryLastFailedResponse,
+                    onDismiss: {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            responseManager.dismissError()
+                        }
                     }
                 )
             }
@@ -185,10 +202,10 @@ struct UnifiedView: View {
     /// radius cannot fit inside that frame and was clipped flat by the native
     /// panel. Use a capsule-safe radius while the transcript is hidden.
     private var panelCornerRadius: CGFloat {
-        if !presentation.isTranscriptVisible {
-            return isMinimized ? 18 : OverlayWindowLayout.barHeight / 2
-        }
-        return isMinimized ? 18 : 28
+        OverlayWindowLayout.cornerRadius(
+            transcriptVisible: presentation.isTranscriptVisible,
+            isMinimized: isMinimized
+        )
     }
 
     private var transcriptTransition: AnyTransition {

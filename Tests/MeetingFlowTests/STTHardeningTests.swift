@@ -30,6 +30,33 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    func testFinalInferenceSuppressesNewPartialWorkUntilItCompletes() {
+        XCTAssertTrue(WhisperEngine.shouldSkipPartialWhileFinalPending(1))
+        XCTAssertTrue(WhisperEngine.shouldSkipPartialWhileFinalPending(2))
+        XCTAssertFalse(WhisperEngine.shouldSkipPartialWhileFinalPending(0))
+    }
+
+    func testEmptyFinalPromotesLatestLiveTranscript() {
+        XCTAssertEqual(
+            STTService.resolvedFinalTranscriptText(
+                finalText: "  ",
+                fallbackText: "  What are your strengths?  "
+            ),
+            "What are your strengths?"
+        )
+        XCTAssertEqual(
+            STTService.resolvedFinalTranscriptText(
+                finalText: "The final answer",
+                fallbackText: "stale partial"
+            ),
+            "The final answer"
+        )
+        XCTAssertEqual(
+            STTService.resolvedFinalTranscriptText(finalText: "", fallbackText: nil),
+            ""
+        )
+    }
+
     func testAppleFinalTextWinsOverPartialHypothesis() {
         XCTAssertEqual(
             AppleSpeechEngine.resolvedFinalText(

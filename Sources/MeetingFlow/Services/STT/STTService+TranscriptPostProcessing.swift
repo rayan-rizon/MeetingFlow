@@ -2,6 +2,17 @@ import Foundation
 import MeetingFlowCore   // Shared Rust core — transcript post-processing
 
 extension STTService {
+    /// Prefer the provider's final text, but retain a same-segment live
+    /// hypothesis when a recognizer returns an empty final.
+    nonisolated static func resolvedFinalTranscriptText(
+        finalText: String,
+        fallbackText: String?
+    ) -> String {
+        let final = finalText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !final.isEmpty { return final }
+        return fallbackText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
     func processedTranscriptionText(from envelope: TranscriptionEnvelope) -> String? {
         let userLangCode = WhisperModelResolver.currentLanguageCode()
         let processedText = userLangCode == "en"

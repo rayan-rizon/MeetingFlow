@@ -209,6 +209,20 @@ public actor WhisperEngine {
 
     private var inferenceTail: Task<Void, Never>?
 
+    /// Finals are the hand-off that makes a live turn real. Once one is
+    /// pending, accepting more partial requests only extends the shared
+    /// inference tail and can leave the speaker row stuck on its last words.
+    /// Keep this counter (rather than a Boolean) because the microphone and
+    /// system-audio lanes can finish at the same time.
+    private var pendingFinalRequests = 0
+
+    /// A partial must yield while a final is waiting. The caller already has
+    /// the last rendered hypothesis, so returning an empty partial is safer
+    /// than queueing stale work behind the final.
+    nonisolated static func shouldSkipPartialWhileFinalPending(_ count: Int) -> Bool {
+        count > 0
+    }
+
     /// Transcribe a batch of 16kHz mono PCM float32 samples.
     /// - Parameters:
     ///   - samples: Raw audio samples (at least 0.3s recommended).
@@ -230,6 +244,27 @@ public actor WhisperEngine {
 
         guard !samples.isEmpty else {
             return TranscriptionResult(text: "", confidence: 0, isFinal: isFinal)
+        }
+
+        if !isFinal, Self.shouldSkipPartialWhileFinalPending(pendingFinalRequests) {
+            return TranscriptionResult(text: "", confidence: 0, isFinal: false)
+        }
+
+        if isFinal {
+            pendingFinalRequests += 1
+            // Do not let new partial hypotheses from either capture lane keep
+            // extending the queue ahead of this final. A running WhisperKit
+            // call remains serialized by `inferenceTail`; cancellation is
+            // cooperative, but all queued stale partials are removed from the
+            // per-lane supersede chain immediately.
+            for task in activePartialTasks.values { task.cancel() }
+            activePartialTasks.removeAll()
+        }
+
+        defer {
+            if isFinal {
+                pendingFinalRequests = max(0, pendingFinalRequests - 1)
+            }
         }
 
         // A newer request from the same lane always supersedes the older partial

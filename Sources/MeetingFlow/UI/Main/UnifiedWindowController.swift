@@ -17,6 +17,19 @@ enum OverlayWindowInteraction {
     static func shouldRevealTranscriptForResponseCompletion(isMeetingActive: Bool) -> Bool {
         isMeetingActive
     }
+
+    static func shouldRevealTranscriptForGenerationStart(isMeetingActive: Bool) -> Bool {
+        isMeetingActive
+    }
+
+    /// The first real transcript content should reveal the surface that renders
+    /// it. Do not reopen a panel after the meeting has ended.
+    static func shouldRevealTranscriptForTranscriptActivity(
+        isMeetingActive: Bool,
+        hasTranscriptContent: Bool
+    ) -> Bool {
+        isMeetingActive && hasTranscriptContent
+    }
 }
 
 /// SwiftUI renders this state; the window controller synchronously applies the
@@ -115,6 +128,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         panel.hidesOnDeactivate = false
         panel.animationBehavior = .none
         panel.delegate = self
+        applyPanelCornerMask(to: hosting.view)
 
         self.panel = panel
         self.window = panel
@@ -201,8 +215,16 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// user dragged the overlay shorter than its content, the transcript could
     /// momentarily paint underneath the control bar.
     public func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
-        guard sender === panel, presentation.isTranscriptVisible, let panel else {
+        guard sender === panel, let panel else {
             return frameSize
+        }
+        guard presentation.isTranscriptVisible else {
+            return OverlayWindowLayout.constrainedCollapsedSize(
+                frameSize,
+                isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized"),
+                hasBanner: bannerMayBeVisible,
+                within: activeVisibleFrame(for: panel)
+            )
         }
         return OverlayWindowLayout.constrainedExpandedSize(
             frameSize,
@@ -213,10 +235,36 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     public func windowDidResize(_ notification: Notification) {
         guard notification.object as? NSPanel === panel,
               !isApplyingFrame,
-              presentation.isTranscriptVisible,
               let panel else { return }
 
         let visibleFrame = activeVisibleFrame(for: panel)
+        if !presentation.isTranscriptVisible {
+            let size = OverlayWindowLayout.constrainedCollapsedSize(
+                panel.frame.size,
+                isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized"),
+                hasBanner: bannerMayBeVisible,
+                within: visibleFrame
+            )
+            let fitted = OverlayWindowLayout.collapsedFrame(
+                from: panel.frame,
+                barHeight: size.height,
+                barWidth: size.width,
+                within: visibleFrame
+            )
+            if fitted != panel.frame {
+                isApplyingFrame = true
+                panel.setFrame(fitted, display: true)
+                isApplyingFrame = false
+            }
+            if !UserDefaults.standard.bool(forKey: "isControlBarMinimized") {
+                UserDefaults.standard.set(fitted.width, forKey: "overlayWidth")
+            }
+            collapsedBarFrame = fitted
+            applyPanelSizeConstraints(for: fitted)
+            logWindowState("user-resized-collapsed")
+            return
+        }
+
         let fitted = OverlayWindowLayout.constrainedExpandedFrame(panel.frame, within: visibleFrame)
         if fitted != panel.frame {
             isApplyingFrame = true
@@ -275,6 +323,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             // banners, and screen changes. Invalidate any older animation first
             // so its completion cannot restore stale size constraints.
             panel.setFrame(frame, display: true, animate: false)
+            applyPanelCornerMask()
             isApplyingFrame = false
             return
         }
@@ -290,6 +339,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         } completionHandler: { [weak self] in
             guard let self, self.frameAnimationGeneration == generation else { return }
             self.applyPanelSizeConstraints(for: frame)
+            self.applyPanelCornerMask()
             self.isApplyingFrame = false
         }
     }
@@ -318,6 +368,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         withTransaction(transaction) {
             presentation.setTranscriptVisible(visible)
         }
+        applyPanelCornerMask()
         reconcilePanelFrame(animated: shouldAnimate)
         panel?.ignoresMouseEvents = false
         panel?.orderFrontRegardless()
@@ -342,15 +393,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         if UserDefaults.standard.bool(forKey: "isControlBarMinimized") {
             return OverlayWindowLayout.minimizedWidth
         }
-        // The transcript panel needs `defaultWidth` to stay readable; the bare
-        // toolbar does not, and forcing it to the transcript's width is what
-        // produced the dead gap in the middle of the bar. Every call site below
-        // passes this value explicitly rather than trusting a stored frame's
-        // width, so switching it here needs no other plumbing — see
-        // `OverlayWindowLayout.barOnlyWidth`.
-        return presentation.isTranscriptVisible
-            ? OverlayWindowLayout.defaultWidth
-            : OverlayWindowLayout.barOnlyWidth
+        return OverlayWindowLayout.preferredWidth(saved: UserDefaults.standard.overlayWidth)
     }
 
     /// Whether the transcript/response area currently has anything to draw.
@@ -397,7 +440,14 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     }
 
     private var preferredExpandedHeight: CGFloat {
-        OverlayWindowLayout.preferredHeight(saved: UserDefaults.standard.overlayHeight, fallback: currentExpandedHeight)
+        let saved = OverlayWindowLayout.preferredHeight(
+            saved: UserDefaults.standard.overlayHeight,
+            fallback: currentExpandedHeight
+        )
+        // Banners live in the same native panel, below the toolbar. If a user
+        // previously saved a compact height, returning that height here would
+        // put the banner over the transcript or under the panel edge.
+        return bannerMayBeVisible ? max(saved, currentExpandedHeight) : saved
     }
 
     /// The banner publisher is intentionally asynchronous because it originates
@@ -408,6 +458,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         return isBannerVisible
             || stt.errorMessage != nil
             || stt.warningMessage != nil
+            || ResponseManager.shared.lastErrorMessage != nil
             || (SystemAudioStatus.shared.state == .permissionRequired && stt.errorMessage == nil)
     }
 
@@ -435,7 +486,16 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private func applyPanelSizeConstraints(for frame: NSRect) {
         guard let panel else { return }
         guard presentation.isTranscriptVisible else {
-            lockPanelSize(to: frame.size)
+            if UserDefaults.standard.bool(forKey: "isControlBarMinimized") {
+                lockPanelSize(to: frame.size)
+                return
+            }
+            let visibleFrame = activeVisibleFrame(for: panel)
+            panel.minSize = NSSize(width: OverlayWindowLayout.minWidth, height: frame.height)
+            panel.maxSize = NSSize(
+                width: min(OverlayWindowLayout.maxWidth, visibleFrame.width),
+                height: frame.height
+            )
             return
         }
         let visibleFrame = activeVisibleFrame(for: panel)
@@ -446,12 +506,27 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         )
     }
 
+    /// SwiftUI clips its pixels, but the hosting view remains a rectangular
+    /// Core Animation surface during native live-resize. Mask the AppKit surface
+    /// too so the desktop never appears as a square backdrop around the overlay.
+    private func applyPanelCornerMask(to view: NSView? = nil) {
+        guard let contentView = view ?? panel?.contentView else { return }
+        contentView.wantsLayer = true
+        contentView.layer?.cornerRadius = OverlayWindowLayout.cornerRadius(
+            transcriptVisible: presentation.isTranscriptVisible,
+            isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized")
+        )
+        contentView.layer?.cornerCurve = .continuous
+        contentView.layer?.masksToBounds = true
+    }
+
     // MARK: - Subscriptions
 
     private func subscribeToEvents() {
         EventBus.shared.subscribe(filter: {
             switch $0 {
-            case .overlayToggleRequested, .overlayShowRequested, .overlayHideRequested, .responseComplete:
+            case .overlayToggleRequested, .overlayShowRequested, .overlayHideRequested,
+                 .responseGenerationStarted, .responseComplete:
                 return true
             default:
                 return false
@@ -462,6 +537,14 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 switch event {
                 case .overlayToggleRequested: self.toggleTranscript()
                 case .overlayShowRequested: self.setTranscriptVisible(true)
+                case .responseGenerationStarted:
+                    // Reveal the working state immediately. Waiting for
+                    // responseComplete meant a failed or slow request never
+                    // expanded the overlay at all.
+                    guard OverlayWindowInteraction.shouldRevealTranscriptForGenerationStart(
+                        isMeetingActive: STTService.shared.isListening
+                    ) else { return }
+                    self.setTranscriptVisible(true)
                 case .responseComplete:
                     // A response task may finish just after Stop Meeting. It
                     // must never re-open a transcript-sized transparent panel
@@ -541,6 +624,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                         within: self.activeVisibleFrame(for: panel)
                     )
                 }
+                self.applyPanelCornerMask()
                 self.reconcilePanelFrame()
             }
             .store(in: &cancellables)
@@ -578,18 +662,43 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// content-aware height in `currentExpandedHeight` would only ever be
     /// sampled on an unrelated event.
     private func subscribeToContentSizeChanges() {
-        let contentChanged = Publishers.Merge3(
+        let transcriptActivity = Publishers.Merge(
+            STTService.shared.$partialTranscript.map { _ in () },
+            STTService.shared.$speakerPartialTranscript.map { _ in () }
+        )
+        let contentChanged = Publishers.Merge4(
             ConversationContextManager.shared.$history.map { _ in () },
             ResponseManager.shared.$responseHistory.map { _ in () },
-            ResponseManager.shared.$isGenerating.map { _ in () }
+            ResponseManager.shared.$isGenerating.map { _ in () },
+            transcriptActivity
         )
 
         contentChanged
             .map { [weak self] _ in self?.hasTranscriptContent ?? false }
-            .removeDuplicates()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.reconcilePanelFrame()
+            .sink { [weak self] hasContent in
+                guard let self else { return }
+                let shouldReveal = OverlayWindowInteraction.shouldRevealTranscriptForTranscriptActivity(
+                    isMeetingActive: STTService.shared.isListening,
+                    hasTranscriptContent: hasContent
+                )
+                if shouldReveal {
+                    // A user may keep a compact idle height, but once live words
+                    // arrive the panel must grow enough to show the transcript.
+                    // Persist the live height before reconciling so later partial
+                    // updates cannot be constrained by a stale compact value.
+                    let requiredHeight = self.currentExpandedHeight
+                    if UserDefaults.standard.overlayHeight < requiredHeight {
+                        UserDefaults.standard.set(requiredHeight, forKey: "overlayHeight")
+                    }
+                }
+                if !self.presentation.isTranscriptVisible, shouldReveal {
+                    self.setTranscriptVisible(true)
+                } else {
+                    let needsGrowth = shouldReveal
+                        && (self.panel?.frame.height ?? 0) < self.preferredExpandedHeight
+                    self.reconcilePanelFrame(animated: needsGrowth && !self.prefersReducedMotion)
+                }
             }
             .store(in: &cancellables)
     }
@@ -708,25 +817,12 @@ enum OverlayWindowLayout {
     static let minimizedBarHeight: CGFloat = 36
     static let minimizedWidth: CGFloat = 96
     static let bannerHeight: CGFloat = 64
-    static let defaultWidth: CGFloat = 900
-    /// Width of the collapsed toolbar when the transcript is hidden.
-    ///
-    /// The toolbar and the transcript panel used to share one width constant
-    /// (`defaultWidth`/`minWidth`, both 900). The transcript genuinely needs
-    /// that width to be readable; the bare toolbar's real content — logo,
-    /// primary action, session controls, profile, settings — is roughly 800pt
-    /// including its own padding. Forcing it into a 900pt native panel put all
-    /// ~100pt of slack into the toolbar's one flexible spacer, which read as a
-    /// broken gap between "Show Transcript" and the profile chip.
-    ///
-    /// This is a fixed constant, not a measurement of the live view: an earlier
-    /// revision measured the SwiftUI content and fed that width back into the
-    /// panel size, which fed back into the next layout pass and made the bar
-    /// visibly flicker. A constant carries no such risk — see `currentBarWidth`.
-    /// Chosen with margin above the estimated content width so the trailing
-    /// controls are never pushed past the panel edge; verified by screenshot,
-    /// not just arithmetic.
-    static let barOnlyWidth: CGFloat = 840
+    /// The full labelled toolbar needs room for the active Meeting state (the
+    /// stop action and elapsed time are wider than its idle state). This is a
+    /// native minimum, rather than a SwiftUI compact/icon fallback, so a resize
+    /// never cuts a button or changes its meaning.
+    static let defaultWidth: CGFloat = 1_040
+    static let barOnlyWidth: CGFloat = defaultWidth
     static let defaultHeight: CGFloat = 580
     static let codeExpandedHeight: CGFloat = 860
     /// Transcript open but nothing said yet — enough for the empty state and no
@@ -734,6 +830,8 @@ enum OverlayWindowLayout {
     static let idleHeight: CGFloat = 240
     /// Code panel with no transcript above it.
     static let codeOnlyHeight: CGFloat = 620
+    /// Small enough to remain adjustable, but still wide enough for every
+    /// labelled toolbar control in the active-meeting state.
     static let minWidth: CGFloat = 900
     static let maxWidth: CGFloat = 1_200
     /// Smallest safe expanded surface: 44pt control bar + 200pt overlay body
@@ -746,8 +844,37 @@ enum OverlayWindowLayout {
     /// transition when transcript visibility changes.
     static let frameAnimationDuration: TimeInterval = 0.28
 
+    static func cornerRadius(transcriptVisible: Bool, isMinimized: Bool) -> CGFloat {
+        if !transcriptVisible {
+            return isMinimized ? minimizedBarHeight / 2 : barHeight / 2
+        }
+        return isMinimized ? minimizedBarHeight / 2 : 28
+    }
+
     static func visibleBarHeight(isMinimized: Bool) -> CGFloat {
         isMinimized ? minimizedBarHeight : barHeight
+    }
+
+    static func collapsedSize(isMinimized: Bool, hasBanner: Bool) -> NSSize {
+        NSSize(
+            width: isMinimized ? minimizedWidth : defaultWidth,
+            height: collapsedHeight(isMinimized: isMinimized, hasBanner: hasBanner)
+        )
+    }
+
+    static func constrainedCollapsedSize(
+        _ proposed: NSSize,
+        isMinimized: Bool,
+        hasBanner: Bool,
+        within visibleFrame: NSRect
+    ) -> NSSize {
+        if isMinimized {
+            return collapsedSize(isMinimized: true, hasBanner: hasBanner)
+        }
+        return NSSize(
+            width: min(max(proposed.width, minWidth), min(maxWidth, visibleFrame.width)),
+            height: collapsedHeight(isMinimized: false, hasBanner: hasBanner)
+        )
     }
 
     static func collapsedHeight(isMinimized: Bool, hasBanner: Bool) -> CGFloat {

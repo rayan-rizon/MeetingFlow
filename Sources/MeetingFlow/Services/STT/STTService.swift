@@ -1363,6 +1363,12 @@ public final class STTService: ObservableObject {
         markSpeechSegmentEnded(pipeline: pipeline, source: source)
 
         let finalSamples = pipeline.speechFrames
+        // Whisper/Apple can produce a useful live hypothesis and then return
+        // an empty final for the same audio (silence/error races are common at
+        // the end of a system-audio buffer). Preserve the latest hypothesis
+        // before `beginSegment()` clears the rolling state so the turn can
+        // still be committed and reach the response pipeline.
+        let finalFallbackText = pipeline.lastPartialText
         pipeline.speechFrames.removeAll()
         pipeline.lastTranscribedFrameCount = 0
         // The final covers the whole segment, so the segment's rolling-window
@@ -1383,7 +1389,8 @@ public final class STTService: ObservableObject {
             samples: finalSamples,
             pipeline: pipeline,
             source: capturedSource,
-            generation: generation
+            generation: generation,
+            fallbackText: finalFallbackText
         )
         scheduleTurnCommit(source: source)
     }
@@ -1415,7 +1422,8 @@ public final class STTService: ObservableObject {
         samples: [Float],
         pipeline: STTPipelineState,
         source: AudioSource,
-        generation: Int
+        generation: Int,
+        fallbackText: String
     ) {
         let previousTask = pipeline.latestFinalProcessingTask
         let task = Task { @MainActor [weak self] in
@@ -1423,7 +1431,13 @@ public final class STTService: ObservableObject {
             guard let self else { return }
 
             if !Task.isCancelled {
-                await self.transcribe(samples: samples, isFinal: true, source: source, generation: generation)
+                await self.transcribe(
+                    samples: samples,
+                    isFinal: true,
+                    source: source,
+                    generation: generation,
+                    fallbackText: fallbackText
+                )
             }
             self.finalizeTranscriptionTask(source: source, generation: generation)
         }
@@ -1630,7 +1644,13 @@ public final class STTService: ObservableObject {
     /// - Parameter generation: The transcription generation counter at the time this task was created.
     ///   For partials, if the current pipeline generation has advanced past this value by the time
     ///   the result arrives, the result is discarded (stale). Finals are always applied.
-    private func transcribe(samples: [Float], isFinal: Bool, source: AudioSource, generation: Int = 0) async {
+    private func transcribe(
+        samples: [Float],
+        isFinal: Bool,
+        source: AudioSource,
+        generation: Int = 0,
+        fallbackText: String? = nil
+    ) async {
         let durationSeconds = Double(samples.count) / AppConfig.audioSampleRate
         guard Self.shouldAttemptTranscription(.init(seconds: durationSeconds)) else { return }
 
@@ -1640,13 +1660,33 @@ public final class STTService: ObservableObject {
         AppLogger.stt.info("\(srcName) Transcribing \(String(format: "%.2f", durationSeconds), privacy: .public)s…")
 
         do {
-            guard let rawEnvelope = try await transcriptionEnvelope(
-                samples: samples,
-                isFinal: isFinal,
-                source: source,
-                durationSeconds: durationSeconds
-            ) else {
-                return
+            let rawEnvelope: TranscriptionEnvelope
+            do {
+                if let envelope = try await transcriptionEnvelope(
+                    samples: samples,
+                    isFinal: isFinal,
+                    source: source,
+                    durationSeconds: durationSeconds
+                ) {
+                    rawEnvelope = envelope
+                } else if let fallback = recoveredFinalEnvelope(text: fallbackText, source: source) {
+                    rawEnvelope = fallback
+                    AppLogger.stt.warning("⚠️ \(srcName) Final engine returned no envelope; using latest live hypothesis")
+                } else {
+                    return
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // A cloud final can fail after its live caption already made it
+                // to the screen. Do not leave that row in LISTENING forever:
+                // promote the same-segment hypothesis, if one exists, and let
+                // the normal commit/AI path decide whether it is usable.
+                guard let fallback = recoveredFinalEnvelope(text: fallbackText, source: source) else {
+                    throw error
+                }
+                rawEnvelope = fallback
+                AppLogger.stt.warning("⚠️ \(srcName) Final engine failed; recovered from latest live hypothesis: \(error.localizedDescription, privacy: .public)")
             }
 
             // Last gate before anything reaches the transcript. The local
@@ -1668,17 +1708,43 @@ public final class STTService: ObservableObject {
                 return
             }
 
-            AppLogger.stt.info("📝 \(srcName) Transcribed \(envelope.text.count, privacy: .public) chars conf=\(envelope.confidence, privacy: .public)")
+            // A final pass can legitimately return no words even though the
+            // live decoder already displayed a usable hypothesis. Resolve the
+            // final text before the empty-result gate; otherwise
+            // `commitPendingTurn` has nothing to drain and the AI pipeline is
+            // never triggered for that question.
+            let resolvedEnvelope: TranscriptionEnvelope
+            let resolvedFinalText = Self.resolvedFinalTranscriptText(
+                finalText: envelope.normalizedText,
+                fallbackText: isFinal ? fallbackText : nil
+            )
+            if isFinal,
+               !resolvedFinalText.isEmpty,
+               envelope.normalizedText.isEmpty {
+                resolvedEnvelope = TranscriptionEnvelope(
+                    text: resolvedFinalText,
+                    confidence: max(envelope.confidence, 0.60),
+                    detectedLanguage: envelope.detectedLanguage,
+                    engine: envelope.engine,
+                    isFinal: true,
+                    failureReason: envelope.failureReason ?? "empty_final_recovered_from_live_hypothesis"
+                )
+                AppLogger.stt.warning("⚠️ \(srcName) Empty final recovered from latest live hypothesis")
+            } else {
+                resolvedEnvelope = envelope
+            }
+
+            AppLogger.stt.info("📝 \(srcName) Transcribed \(resolvedEnvelope.text.count, privacy: .public) chars conf=\(resolvedEnvelope.confidence, privacy: .public)")
 
             guard !Task.isCancelled else { return }
             guard shouldApplyTranscriptionResult(isFinal: isFinal, source: source, generation: generation),
-                  let processedText = processedTranscriptionText(from: envelope) else {
+                  let processedText = processedTranscriptionText(from: resolvedEnvelope) else {
                 return
             }
 
             let appliedFinal = applyTranscriptionResult(TranscriptionApplication(
                 text: processedText,
-                envelope: envelope,
+                envelope: resolvedEnvelope,
                 isFinal: isFinal,
                 source: source,
                 turn: turn
@@ -1718,6 +1784,25 @@ public final class STTService: ObservableObject {
                 setPartialTranscript(turn.confirmedText, for: source)
             }
         }
+    }
+
+    private func recoveredFinalEnvelope(
+        text: String?,
+        source: AudioSource
+    ) -> TranscriptionEnvelope? {
+        guard let text,
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return nil
+        }
+
+        return TranscriptionEnvelope(
+            text: text,
+            confidence: 0.60,
+            detectedLanguage: WhisperModelResolver.currentLanguageCode(),
+            engine: partialExecutionEngine(for: source),
+            isFinal: true,
+            failureReason: "final_recovered_from_live_hypothesis"
+        )
     }
 
     private struct TranscriptionApplication {
@@ -2433,6 +2518,12 @@ public final class STTService: ObservableObject {
         processedText: String,
         source: AudioSource
     ) {
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        // Keep the exact latest hypothesis available for final recovery. This
+        // is intentionally separate from `turn.confirmedText`: it belongs only
+        // to the open segment and must not duplicate earlier finalised words.
+        pipeline.lastPartialText = processedText
+
         if source == .systemAudio {
             // Speaker live transcription must keep moving even if the recognizer
             // revises the sentence to something shorter. Applying the candidate-side

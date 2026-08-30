@@ -445,10 +445,7 @@ struct ControlBarView: View {
     }
 
     private var profileChipButton: some View {
-        Button(action: {
-            showSettingsPopover = false
-            showProfilePopover.toggle()
-        }) {
+        Button(action: toggleProfilePopover) {
             HStack(spacing: 7) {
                 Image(systemName: "person.crop.circle.fill")
                     .font(.system(size: 13, weight: .semibold))
@@ -512,6 +509,11 @@ struct ControlBarView: View {
         .help("Active profile: \(profileManager.activeProfile.profileName) — click to switch")
         .accessibilityLabel("Active profile: \(profileManager.activeProfile.profileName)")
         .accessibilityHint("Opens the profile switcher")
+    }
+
+    private func toggleProfilePopover() {
+        showSettingsPopover = false
+        showProfilePopover.toggle()
     }
 
     private var settingsGearButton: some View {

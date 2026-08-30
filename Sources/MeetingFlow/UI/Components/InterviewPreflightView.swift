@@ -14,14 +14,11 @@ struct InterviewPreflightView: View {
         VStack(alignment: .leading, spacing: 14) {
             header
 
-            ScrollView {
-                VStack(spacing: 7) {
-                    ForEach(service.snapshot.checks) { check in
-                        PreflightCheckRow(check: check)
-                    }
+            VStack(spacing: 6) {
+                ForEach(service.snapshot.checks) { check in
+                    PreflightCheckRow(check: check)
                 }
             }
-            .frame(maxHeight: 290)
 
             HStack(spacing: 8) {
                 Button {
@@ -57,7 +54,7 @@ struct InterviewPreflightView: View {
             }
         }
         .padding(18)
-        .frame(width: 390)
+        .frame(width: 370)
         .onAppear { service.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             service.refresh()
@@ -174,7 +171,7 @@ private struct PreflightCheckRow: View {
             .foregroundStyle(statusColor)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.vertical, 6)
         .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(check.title): \(check.state.label). \(check.detail)")

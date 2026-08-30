@@ -162,55 +162,6 @@ struct OverlayView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
-                // ── AI Error Banner ──────────────────────────────
-                if let errorMsg = responseManager.lastErrorMessage {
-                    HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.circle.fill")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.statusDanger)
-                        Text(errorMsg)
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                        Spacer(minLength: 0)
-                        if responseManager.canRetryLastResponse {
-                            Button("Retry") {
-                                responseManager.retryLastFailedResponse()
-                            }
-                            .buttonStyle(.plain)
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(.statusInfo)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background(Color.statusInfo.opacity(0.12), in: Capsule())
-                            .accessibilityLabel("Retry AI response")
-                        }
-                        Button {
-                            withAnimation(.easeOut(duration: 0.2)) {
-                                responseManager.dismissError()
-                            }
-                        } label: {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 9, weight: .semibold))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 16, height: 16)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .frame(maxWidth: .infinity)
-                    .background(Color.statusDanger.opacity(0.10))
-                    .overlay(
-                        Rectangle()
-                            .frame(height: 1)
-                            .foregroundStyle(Color.statusDanger.opacity(0.25)),
-                        alignment: .top
-                    )
-                    .transition(.move(edge: .top).combined(with: .opacity))
-                }
-
                 // ── Whisper Model Download Banner ────────────────
                 if whisperState.isDownloading {
                     whisperDownloadBanner

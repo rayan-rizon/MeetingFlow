@@ -18,6 +18,9 @@ final class InterviewPreflightTests: XCTestCase {
         XCTAssertEqual(snapshot.overallState, .ready)
         XCTAssertEqual(snapshot.statusLabel, "Ready for interview")
         XCTAssertTrue(snapshot.checks.allSatisfy { $0.state == .ready })
+        let aiAccess = snapshot.checks.first(where: { $0.id == "ai-response" })
+        XCTAssertEqual(aiAccess?.title, "AI access")
+        XCTAssertEqual(aiAccess?.detail, "Account and credits ready · model checked when needed")
     }
 
     func testMissingScreenPermissionIsActionableButDoesNotHideOtherChecks() {
