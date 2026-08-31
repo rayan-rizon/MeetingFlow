@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { ArrowRight, Plus, Sparkles, Wrench } from "lucide-react";
 import { StatusPill } from "@/components/ui/primitives";
 import { RELEASES, type ChangeKind } from "@/lib/changelog";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Changelog",
   description:
     "What shipped in each Meeting Flow release — new features, improvements and fixes.",
-  alternates: { canonical: "/changelog" },
-};
+  path: "/changelog",
+});
 
 const kindMeta: Record<
   ChangeKind,

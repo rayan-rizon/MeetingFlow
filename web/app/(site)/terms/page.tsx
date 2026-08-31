@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { DocPage } from "@/components/site/doc-page";
 import { LEGAL_ENTITY, LEGAL_UPDATED } from "@/lib/legal";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Terms of service",
   description:
     "The terms covering your Meeting Flow account, credits, subscription, acceptable use, and cancellation.",
-  alternates: { canonical: "/terms" },
-};
+  path: "/terms",
+});
 
 const TOC = [
   { id: "agreement", label: "This agreement" },

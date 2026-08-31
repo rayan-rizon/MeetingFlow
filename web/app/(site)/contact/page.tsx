@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -13,12 +14,12 @@ import { Card, Panel, SectionHeader } from "@/components/ui/primitives";
 import { appConfig } from "@/lib/config";
 import { HELP_TOPICS } from "@/lib/help";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Contact",
   description:
     "Get help with your Meeting Flow account, billing, or a security report.",
-  alternates: { canonical: "/contact" },
-};
+  path: "/contact",
+});
 
 /**
  * Each route says who it is for and how fast it moves, so nobody queues behind

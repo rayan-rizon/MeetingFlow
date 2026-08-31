@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
 import { createClient } from "@/lib/supabase/server";
 import { PRICING_FAQ } from "@/lib/plans";
+import { WEBSITE_ID, keywordsFor, pageMetadata } from "@/lib/seo";
 import { PricingTable, type DbPlan } from "./pricing-table";
 import { CTASection } from "@/components/landing-primary/CTASection";
 
-export const metadata: Metadata = {
-  title: "Pricing",
+export const metadata: Metadata = pageMetadata({
+  title: "AI Meeting Assistant Pricing — Free Plan, Paid From $9.99",
   description:
-    "Meeting Flow cost-based pricing with regional BDT allowances, global USD plans, and optional credit packs.",
-  alternates: { canonical: "/pricing" },
-};
+    "Meeting Flow pricing: a genuinely free AI meeting assistant plan, paid tiers from $9.99/mo, regional pricing, and optional credit packs. No per-seat minimum.",
+  path: "/pricing",
+  keywords: keywordsFor("pricing"),
+});
 
 const faqJsonLd = {
   "@context": "https://schema.org",
   "@type": "FAQPage",
+  isPartOf: { "@id": WEBSITE_ID },
   mainEntity: PRICING_FAQ.map((item) => ({
     "@type": "Question",
     name: item.q,

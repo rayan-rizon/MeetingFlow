@@ -14,6 +14,7 @@ import {
   MonitorCheck,
   ShieldCheck,
 } from "lucide-react";
+import { keywordsFor, pageMetadata } from "@/lib/seo";
 import {
   Card,
   Panel,
@@ -23,12 +24,13 @@ import {
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { detectPlatform, getReleases, type PlatformId } from "@/lib/downloads";
 
-export const metadata: Metadata = {
-  title: "Download",
+export const metadata: Metadata = pageMetadata({
+  title: "Download the AI Meeting Assistant for Mac & Windows",
   description:
-    "Download Meeting Flow for macOS and Windows. Real-time meeting transcription and AI answer suggestions, running natively on your machine.",
-  alternates: { canonical: "/download" },
-};
+    "Download Meeting Flow for macOS and Windows. Real-time meeting transcription and AI answer suggestions running natively on your machine — no browser extension, no meeting bot.",
+  path: "/download",
+  keywords: keywordsFor("download"),
+});
 
 const platformIcon: Record<PlatformId, typeof AppleIcon> = {
   mac: AppleIcon,

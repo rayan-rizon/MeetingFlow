@@ -3,48 +3,34 @@ import { MotionProvider } from "@/components/ui/motion-provider";
 import "@/app/globals.css";
 import { fontClassNames } from "@/lib/fonts";
 import { appConfig } from "@/lib/config";
+import {
+  keywordsFor,
+  organizationJsonLd,
+  robotsMeta,
+  websiteJsonLd,
+} from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: {
-    default: "Meeting Flow — Real-Time AI Meeting Assistant for Every Call",
+    // Leads with the category term people actually search, then the two
+    // qualifiers that separate this product from every other result: it runs
+    // without a meeting bot, and it is hidden from screen share.
+    default: "AI Meeting Assistant — Real-Time, No Bot, Invisible on Screen Share",
     template: "%s | Meeting Flow",
   },
   description:
-    "Meeting Flow is a real-time AI meeting assistant for macOS. Live transcription and context-aware answer suggestions for sales calls, client reviews, interviews and pitches — in an overlay that is invisible on screen share, on every plan including free.",
-  keywords: [
-    "AI meeting assistant",
-    "real-time AI meeting assistant",
-    "invisible meeting overlay",
-    "undetectable AI meeting assistant",
-    "Cluely alternative",
-    "real-time interview assistant",
-    "AI interview copilot",
-    "interview answer assistant",
-    "live meeting transcription",
-    "meeting transcription app",
-    "real-time speech to text",
-    "sales call AI assistant",
-    "investor pitch assistant",
-    "AI copilot for meetings",
-    "on-device transcription option",
-    "macOS meeting assistant",
-    "Windows meeting assistant",
-  ],
+    "Meeting Flow is a real-time AI meeting assistant for macOS and Windows. Live transcription and context-aware answers for Zoom, Teams and Google Meet — no meeting bot joins the call, and the overlay stays invisible on screen share. Free plan included.",
+  keywords: keywordsFor("home"),
+  applicationName: appConfig.name,
+  authors: [{ name: appConfig.name, url: appConfig.siteUrl }],
+  creator: appConfig.name,
+  publisher: appConfig.name,
+  category: "productivity",
   metadataBase: new URL(appConfig.siteUrl),
   alternates: {
     canonical: "/",
   },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-      "max-video-preview": -1,
-    },
-  },
+  robots: robotsMeta,
   icons: {
     icon: [
       { url: "/favicon.ico" },
@@ -57,22 +43,22 @@ export const metadata: Metadata = {
   },
   manifest: "/site.webmanifest",
   openGraph: {
-    title: "Meeting Flow | Real-Time AI Meeting Assistant",
+    title: "Meeting Flow — Real-Time AI Meeting Assistant, No Bot Required",
     description:
-      "Live transcription and AI answers in an overlay nobody else can see — for every meeting, not just interviews. Free plan, paid from $9.99/mo.",
-    url: "/",
-    siteName: "Meeting Flow",
+      "Live transcription and AI answers in an overlay nobody else can see. No bot joins your Zoom, Teams or Meet call. Free plan, paid from $9.99/mo.",
+    // Deliberately no `url` here. Anything set at the root is inherited by
+    // every route that does not override it, so a hardcoded "/" made each page
+    // announce itself to social crawlers as the homepage. Pages set their own
+    // via pageMetadata(), which derives og:url and canonical from one path.
+    siteName: appConfig.name,
     type: "website",
-    images: [
-      { url: "/icon.png", width: 735, height: 735, alt: "Meeting Flow" },
-    ],
+    locale: "en_US",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Meeting Flow | Real-Time AI Meeting Assistant",
+    title: "Meeting Flow — Real-Time AI Meeting Assistant, No Bot Required",
     description:
       "Live AI transcription and answer suggestions for every meeting, hidden from screen share on every plan. Free to start.",
-    images: ["/icon.png"],
   },
 };
 
@@ -99,6 +85,16 @@ export default function RootLayout({
           Skip to content
         </a>
         <MotionProvider>{children}</MotionProvider>
+        {/* One brand entity for the whole site; page-level schema references
+            these by @id rather than redeclaring the publisher per route. */}
+        {[organizationJsonLd(), websiteJsonLd()].map((graph) => (
+          <script
+            key={graph["@id"]}
+            type="application/ld+json"
+            suppressHydrationWarning
+            dangerouslySetInnerHTML={{ __html: JSON.stringify(graph) }}
+          />
+        ))}
       </body>
     </html>
   );

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { DocPage } from "@/components/site/doc-page";
 import { LEGAL_ENTITY, LEGAL_UPDATED } from "@/lib/legal";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Refund and cancellation policy",
   description:
     "How cancellation works, when we refund, and what happens to credits you have already bought.",
-  alternates: { canonical: "/refunds" },
-};
+  path: "/refunds",
+});
 
 const TOC = [
   { id: "summary", label: "Summary" },

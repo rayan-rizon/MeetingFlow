@@ -3,46 +3,40 @@ import { LandingPage } from "@/components/landing-primary/LandingPage";
 import { FAQS } from "@/components/landing-primary/FAQ";
 import { ALL_PLAN_COPY, formatMoney } from "@/lib/plans";
 import { appConfig, absoluteUrl } from "@/lib/config";
+import {
+  ORGANIZATION_ID,
+  WEBSITE_ID,
+  keywordsFor,
+  pageMetadata,
+} from "@/lib/seo";
 
+/**
+ * The title leads with "AI meeting assistant" because that is the phrase with
+ * the demand behind it (3.6k/mo US). The two qualifiers after the dash are the
+ * ones this product can actually defend — competitors send a bot into the call
+ * and show up in the participant list. See lib/seo.ts for the keyword map.
+ */
 export const metadata: Metadata = {
-  title: {
-    absolute:
-      "Meeting Flow — Real-Time AI Meeting Assistant | Invisible on Screen Share",
-  },
-  description:
-    "Real-time AI meeting assistant for macOS and Windows. Live dual-channel transcription and context-grounded AI answers for sales calls, technical interviews, client reviews, and pitches — 100% invisible on screen shares.",
-  keywords: [
-    "AI meeting assistant",
-    "real-time AI meeting assistant",
-    "AI copilot for meetings",
-    "invisible meeting overlay",
-    "undetectable AI meeting assistant",
-    "live meeting transcription app",
-    "AI interview copilot",
-    "sales call AI assistant",
-    "Cluely alternative",
-    "Final Round AI alternative",
-    "LockedIn AI alternative",
-    "cheapest AI meeting assistant",
-    "on-device transcription macOS",
-    "Zoom AI assistant",
-    "Google Meet AI assistant",
-    "Microsoft Teams AI assistant",
-  ],
-  alternates: { canonical: "/" },
-  openGraph: {
-    title: "Meeting Flow — Real-Time AI for Every Meeting",
+  ...pageMetadata({
+    title: "AI Meeting Assistant — No Bot, Invisible on Screen Share",
     description:
-      "Live transcription and AI answers in an overlay nobody else can see. Works in any call, not just interviews. Free plan, paid from $9.99/mo.",
-    url: "/",
-    type: "website",
-  },
+      "Real-time AI meeting assistant for Zoom, Teams and Google Meet. Live transcription and grounded answers — no bot joins your call, and the overlay stays invisible on screen share.",
+    path: "/",
+    keywords: keywordsFor("home"),
+    ogTitle: "Meeting Flow — Real-Time AI Meeting Assistant, No Bot Required",
+    ogDescription:
+      "Live transcription and AI answers in an overlay nobody else can see. No bot joins your call. Free plan, paid from $9.99/mo.",
+  }),
+  // The homepage is the one route that should not carry the "| Meeting Flow"
+  // suffix — it leads with the category term instead.
+  title: { absolute: "AI Meeting Assistant — No Bot, Invisible on Screen Share" },
 };
 
 function structuredData() {
   const faqJsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
+    isPartOf: { "@id": WEBSITE_ID },
     mainEntity: FAQS.map((item) => ({
       "@type": "Question",
       name: item.q,
@@ -62,9 +56,11 @@ function structuredData() {
     applicationSubCategory: "AI meeting assistant",
     operatingSystem: "macOS 13 or later, Windows 11",
     url: appConfig.siteUrl,
+    publisher: { "@id": ORGANIZATION_ID },
     description:
-      "Real-time AI meeting assistant for macOS and Windows: live transcription and context-aware answer suggestions in an overlay excluded from screen capture, for interviews, sales calls, client reviews and pitches.",
+      "Real-time AI meeting assistant for macOS and Windows: live transcription and context-aware answer suggestions in an overlay excluded from screen capture, for interviews, sales calls, client reviews and pitches. No meeting bot joins the call.",
     featureList: [
+      "Runs without a meeting bot — nothing joins the participant list",
       "Dual-channel live streaming audio capture",
       "Overlay excluded from screen sharing and recording on every plan",
       "Answers grounded in your own résumé, documents and job description",

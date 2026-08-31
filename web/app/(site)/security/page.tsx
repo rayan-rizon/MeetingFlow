@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { DocPage } from "@/components/site/doc-page";
+import { keywordsFor, pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Security",
+export const metadata: Metadata = pageMetadata({
+  title: "Security & Privacy — A Private AI Meeting Assistant",
   description:
-    "How Meeting Flow handles audio, isolates account data with row-level security, and what to do if you find a vulnerability.",
-  alternates: { canonical: "/security" },
-};
+    "How Meeting Flow handles meeting audio, the fully on-device transcription option, row-level account isolation, and how to report a vulnerability.",
+  path: "/security",
+  keywords: keywordsFor("security"),
+});
 
 const TOC = [
   { id: "audio", label: "Audio handling" },

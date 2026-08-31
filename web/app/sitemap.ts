@@ -19,8 +19,18 @@ const routes: {
   { path: "/refunds", priority: 0.3, changeFrequency: "yearly" },
 ];
 
+/**
+ * Stamped once at module evaluation (build time), not per request.
+ *
+ * Calling `new Date()` inside the handler would advertise every page as
+ * modified at the moment of each crawl. Crawlers that see a `lastmod` which is
+ * always "now" but content that never changed learn to distrust the field, and
+ * it stops earning recrawls when something genuinely does change.
+ */
+const buildDate = new Date();
+
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date();
+  const lastModified = buildDate;
   return routes.map((route) => ({
     url: new URL(route.path || "/", appConfig.siteUrl).toString(),
     lastModified,

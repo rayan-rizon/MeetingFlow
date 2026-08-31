@@ -81,8 +81,11 @@ function HeroHeader() {
           className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.02] font-extrabold tracking-[-0.038em]"
           style={{ animationDelay: "140ms" }}
         >
+          {/* The H1 is the strongest on-page ranking signal there is, so it
+              carries the exact phrase the page is targeting rather than a
+              paraphrase of it. See lib/seo.ts → KEYWORDS.home. */}
           <span className="block bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
-            Real-time AI for every call
+            Real-time AI meeting assistant
           </span>
           <span className="block mt-1 bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
             Invisible on screen share
@@ -94,8 +97,9 @@ function HeroHeader() {
         className="animate-rise mt-6 max-w-2xl text-[15px] leading-[1.7] text-ink-secondary md:text-[17px]"
         style={{ animationDelay: "220ms" }}
       >
-        Meeting Flow listens to your live calls and streams instant, private
-        answers directly to your HUD — completely hidden from screen shares and recordings.
+        Meeting Flow listens to your live calls in Zoom, Teams and Google Meet
+        and streams instant, private answers directly to your HUD — no bot joins
+        the call, and nothing is visible on screen shares or recordings.
       </p>
     </>
   );

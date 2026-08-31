@@ -32,10 +32,20 @@ const nextConfig = {
 
   // HTTP security headers
   async headers() {
+    // Belt-and-braces on top of robots.txt and the per-page robots meta. A
+    // header cannot be missed by a crawler that ignores robots.txt, and it
+    // covers non-HTML responses (sitemap.xml, the manifest) that carry no meta
+    // tag at all. Flipping NEXT_PUBLIC_SEO_INDEXABLE to "true" removes it.
+    const indexingHeaders =
+      process.env.NEXT_PUBLIC_SEO_INDEXABLE === "true"
+        ? []
+        : [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+
     return [
       {
         source: "/(.*)",
         headers: [
+          ...indexingHeaders,
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },

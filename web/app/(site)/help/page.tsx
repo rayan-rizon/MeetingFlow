@@ -4,13 +4,15 @@ import { ArrowUpRight, Mail } from "lucide-react";
 import { Card, Panel, SectionHeader } from "@/components/ui/primitives";
 import { appConfig } from "@/lib/config";
 import { HELP_TOPICS } from "@/lib/help";
+import { keywordsFor, pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Help",
+export const metadata: Metadata = pageMetadata({
+  title: "Help & Setup Guide",
   description:
-    "Fix the common Meeting Flow problems yourself: permissions, missing transcripts, credits, verification and screen capture.",
-  alternates: { canonical: "/help" },
-};
+    "Fix the common Meeting Flow problems yourself: microphone and screen-recording permissions, missing transcripts, credits, verification and screen capture.",
+  path: "/help",
+  keywords: keywordsFor("help"),
+});
 
 /**
  * The self-serve half of support.

@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import { DocPage } from "@/components/site/doc-page";
 import { LEGAL_ENTITY, LEGAL_UPDATED } from "@/lib/legal";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Privacy",
   description:
     "What Meeting Flow collects, where your meeting audio goes, who processes it, how long it is kept, and how to delete it.",
-  alternates: { canonical: "/privacy" },
-};
+  path: "/privacy",
+});
 
 const TOC = [
   { id: "summary", label: "Summary" },
