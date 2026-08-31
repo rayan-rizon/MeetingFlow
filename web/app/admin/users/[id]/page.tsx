@@ -33,6 +33,7 @@ import {
   getUserUsageBreakdown,
   requireAdmin,
 } from "@/lib/admin";
+import { formatMoney, type Currency } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
@@ -41,6 +42,9 @@ import { AccessControlForm, PlanOverrideForm, RoleForm } from "./user-controls";
 export const metadata: Metadata = { title: "User" };
 export const dynamic = "force-dynamic";
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 type Subscription = {
   plan_id?: string;
   status?: string;
@@ -48,6 +52,7 @@ type Subscription = {
   current_period_end?: string;
   cancel_at_period_end?: boolean;
   stripe_subscription_id?: string;
+  stripe_customer_id?: string;
 };
 
 const LANE_TONE: Record<string, SignalTone> = {
@@ -78,6 +83,7 @@ function statusTone(status: string | undefined): SignalTone {
  */
 function verdict(
   planCents: number,
+  currency: Currency,
   cost30d: number,
   requests: number,
   activeDays: number,
@@ -104,6 +110,14 @@ function verdict(
           headline: "Free, and cheap to serve",
           detail: `${cost(cost30d)} of provider cost over the last 30 days.`,
         };
+  }
+
+  if (currency !== "USD") {
+    return {
+      tone: "brand",
+      headline: `${formatMoney(planCents, currency)} a month`,
+      detail: `${cost(cost30d)} of USD provider cost over 30 days. Margin is not inferred without an accounting exchange rate.`,
+    };
   }
 
   const monthly = planCents / 100;
@@ -144,6 +158,7 @@ export default async function AdminUserDetailPage({
 }) {
   const session = await requireAdmin();
   const { id } = await params;
+  if (!UUID_PATTERN.test(id)) notFound();
 
   const supabase = await createClient();
   const [detail, access, economics, creditUsage, plansResult] =
@@ -152,7 +167,10 @@ export default async function AdminUserDetailPage({
       getUserAccessState(id),
       getUserEconomics(id),
       getUserUsageBreakdown(id, 30),
-      supabase.from("subscription_plans").select("id,name").order("sort_order"),
+      supabase
+        .from("subscription_plans")
+        .select("id,name,price_usd_cents,price_bdt_cents")
+        .order("sort_order"),
     ]);
   const planRows = requireSupabaseData(
     plansResult,
@@ -170,16 +188,26 @@ export default async function AdminUserDetailPage({
   // consistent (and reading Date.now() during render would not be pure).
   const now = new Date(economics.generated_at).getTime();
 
-  const planName =
-    planRows?.find((plan) => plan.id === subscription.plan_id)?.name ?? "Free";
+  const currentPlan = planRows?.find(
+    (plan) => plan.id === subscription.plan_id,
+  );
+  const planName = currentPlan?.name ?? "Free";
+  const currency =
+    (user.currency ?? "USD").toUpperCase() === "BDT" ? "BDT" : "USD";
+  const planCents =
+    currency === "BDT"
+      ? (currentPlan?.price_bdt_cents ?? 0)
+      : (currentPlan?.price_usd_cents ?? 0);
 
   const call = verdict(
-    economics.plan_cents,
+    planCents,
+    currency,
     economics.cost_30d,
     economics.requests,
     economics.active_days,
   );
-  const monthlyMargin = economics.plan_cents / 100 - economics.cost_30d;
+  const monthlyMargin =
+    currency === "USD" ? planCents / 100 - economics.cost_30d : null;
 
   // Every lane, not the top few: the shares underneath have to add to the
   // total cost printed above them, or the strip is quietly lying.
@@ -340,16 +368,26 @@ export default async function AdminUserDetailPage({
         />
         <RailCell
           label="Monthly margin"
-          value={`${monthlyMargin < 0 ? "−" : ""}${cost(Math.abs(monthlyMargin))}`}
+          value={
+            monthlyMargin === null
+              ? "—"
+              : `${monthlyMargin < 0 ? "−" : ""}${cost(Math.abs(monthlyMargin))}`
+          }
           tone={
-            monthlyMargin < 0
+            monthlyMargin === null
+              ? "idle"
+              : monthlyMargin < 0
               ? "danger"
-              : economics.plan_cents > 0
+              : planCents > 0
                 ? "ok"
                 : "idle"
           }
-          sub={`${money(economics.plan_cents)}/mo plan · ${cost(economics.cost_30d)} cost`}
-          tip="What this account pays per month, minus what it cost to serve over the last 30 days."
+          sub={`${formatMoney(planCents, currency)}/mo plan · ${cost(economics.cost_30d)} USD cost`}
+          tip={
+            monthlyMargin === null
+              ? "Revenue and provider cost use different currencies. Margin requires an accounting exchange rate, so no conversion is guessed here."
+              : "What this account pays per month, minus what it cost to serve over the last 30 days."
+          }
         />
         <RailCell
           label="Active days"
@@ -386,7 +424,7 @@ export default async function AdminUserDetailPage({
           value={num(economics.pack_credits, 0)}
           sub={
             economics.pack_spend_cents > 0
-              ? `${money(economics.pack_spend_cents)} spent on packs`
+              ? `${formatMoney(economics.pack_spend_cents, currency)} spent on packs`
               : "no packs purchased"
           }
           tip="Non-expiring credits bought outside the subscription. These are spent before plan credits."
@@ -654,7 +692,11 @@ export default async function AdminUserDetailPage({
               />
               <Field
                 label="Stripe customer"
-                value={user.stripe_customer_id ?? "none"}
+                value={
+                  user.stripe_customer_id ??
+                  subscription.stripe_customer_id ??
+                  "none"
+                }
                 mono
               />
               <Field

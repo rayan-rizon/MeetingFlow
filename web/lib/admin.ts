@@ -403,6 +403,22 @@ export type GeoRow = {
   mrr_cents: number;
 };
 
+export type RevenueByCurrencyRow = {
+  currency: string;
+  subscribers: number;
+  recurring_mrr_cents: number;
+  pack_cents: number;
+  pack_prev_cents: number;
+  pack_orders: number;
+};
+
+export type EffectiveUserLimit = {
+  user_id: string;
+  currency: string;
+  plan_cents: number;
+  credit_limit: number;
+};
+
 export type TopAccountRow = {
   user_id: string;
   email: string;
@@ -500,6 +516,23 @@ export function getRequestMix(days = 30) {
 
 export function getGeoBreakdown() {
   return rpc<GeoRow[]>("admin_geo_breakdown");
+}
+
+export function getRevenueByCurrency(days = 30) {
+  return rpc<RevenueByCurrencyRow[]>("admin_revenue_by_currency", {
+    p_days: days,
+  });
+}
+
+export function getEffectiveUserLimits(userIds: string[]) {
+  if (userIds.length === 0) return Promise.resolve<EffectiveUserLimit[]>([]);
+  return rpc<EffectiveUserLimit[]>("admin_effective_user_limits", {
+    p_users: userIds,
+  });
+}
+
+export function getNearCreditLimitCount() {
+  return rpc<number>("admin_near_credit_limit_count");
 }
 
 export function getTopAccounts(days = 30, limit = 8) {

@@ -31,8 +31,10 @@ export const metadata: Metadata = {
 };
 
 const WINDOW_DAYS = 30;
+const USAGE_PAGE_SIZE = 1_000;
 
 type UsageLog = {
+  id: string;
   request_type: string;
   credit_cost: number | null;
   duration_seconds: number | null;
@@ -109,19 +111,31 @@ export default async function UsagePage() {
   const since = new Date();
   since.setDate(since.getDate() - (WINDOW_DAYS - 1));
   since.setHours(0, 0, 0, 0);
+  const until = new Date();
 
   const supabase = await createClient();
-  const result = await supabase
-    .from("usage_logs")
-    .select(
-      "request_type,credit_cost,duration_seconds,tokens_in,tokens_out,created_at",
-    )
-    .eq("user_id", user.id)
-    .gte("created_at", since.toISOString())
-    .order("created_at", { ascending: false });
+  // PostgREST responses are capped (1,000 rows in production). Fetch the
+  // complete window explicitly so every total and breakdown below is based on
+  // the same authoritative set instead of silently truncating busy accounts.
+  const logs: UsageLog[] = [];
+  for (let from = 0; ; from += USAGE_PAGE_SIZE) {
+    const result = await supabase
+      .from("usage_logs")
+      .select(
+        "id,request_type,credit_cost,duration_seconds,tokens_in,tokens_out,created_at",
+      )
+      .eq("user_id", user.id)
+      .gte("created_at", since.toISOString())
+      .lte("created_at", until.toISOString())
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + USAGE_PAGE_SIZE - 1);
 
-  const logs = (requireSupabaseData(result, "load usage history") ??
-    []) as UsageLog[];
+    const page = (requireSupabaseData(result, "load usage history") ??
+      []) as UsageLog[];
+    logs.push(...page);
+    if (page.length < USAGE_PAGE_SIZE) break;
+  }
 
   /* ── Aggregate once: by day, by hour, and by capability. ─────────────── */
   const buckets = buildDayBuckets(WINDOW_DAYS);

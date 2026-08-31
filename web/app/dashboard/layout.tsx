@@ -21,7 +21,11 @@ export default async function DashboardLayout({
     redirect("/sign-in?next=/dashboard");
   }
 
-  const { user, plan, subscription, usage, isAdmin } = snapshot;
+  const { user, plan, subscription, usage, isAdmin, currency } = snapshot;
+  const effectiveCreditLimit =
+    currency === "BDT"
+      ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
+      : (plan?.credit_limit ?? 0);
 
   return (
     <AppShell
@@ -35,7 +39,7 @@ export default async function DashboardLayout({
         planId: subscription?.plan_id ?? "free",
         isPaid: (plan?.price_usd_cents ?? 0) > 0,
         creditsUsed: usage?.total_credits ?? 0,
-        creditLimit: plan?.credit_limit ?? 0,
+        creditLimit: effectiveCreditLimit,
       }}
       isAdmin={isAdmin}
       downloadCta={downloadCta}

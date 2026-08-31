@@ -52,9 +52,11 @@ import {
   getGeoBreakdown,
   getHourlyActivity,
   getMeetingBreakdown,
+  getNearCreditLimitCount,
   getOverviewV2,
   getPlanBreakdown,
   getRecentSignups,
+  getRevenueByCurrency,
   getRequestMix,
   getRetentionCohorts,
   getSystemHealth,
@@ -63,6 +65,7 @@ import {
   parseWindow,
   requireAdmin,
 } from "@/lib/admin";
+import { formatMoney, type Currency } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -108,7 +111,7 @@ export default async function AdminOverviewPage({
   const [
     overview,
     series,
-    actions,
+    rawActions,
     funnel,
     context,
     cohorts,
@@ -120,6 +123,8 @@ export default async function AdminOverviewPage({
     recent,
     plans,
     health,
+    revenueByCurrency,
+    nearCreditLimit,
   ] = await Promise.all([
     getOverviewV2(days),
     getUsageSeriesV2(days),
@@ -135,9 +140,46 @@ export default async function AdminOverviewPage({
     getRecentSignups(6),
     getPlanBreakdown(),
     getSystemHealth(),
+    getRevenueByCurrency(days),
+    getNearCreditLimitCount(),
   ]);
 
   const { totals, revenue, economics, activity } = overview;
+  const recurringRevenue = revenueByCurrency.filter(
+    (row) => Number(row.recurring_mrr_cents) > 0,
+  );
+  const recurringMrr = recurringRevenue
+    .map((row) =>
+      formatMoney(Number(row.recurring_mrr_cents), row.currency as Currency),
+    )
+    .join(" + ");
+  const recurringArr = recurringRevenue
+    .map((row) =>
+      formatMoney(
+        Number(row.recurring_mrr_cents) * 12,
+        row.currency as Currency,
+      ),
+    )
+    .join(" + ");
+  const hasNonUsdRevenue = recurringRevenue.some(
+    (row) => row.currency !== "USD",
+  );
+  const actions = rawActions
+    .filter((action) => action.key !== "near_limit")
+    .concat(
+      Number(nearCreditLimit) > 0
+        ? [
+            {
+              key: "near_limit",
+              label: "near their credit limit",
+              detail: "Above 80% of this month's currency-specific allowance",
+              count: Number(nearCreditLimit),
+              severity: "medium" as const,
+              href: "/admin/users",
+            },
+          ]
+        : [],
+    );
 
   /* ── Derived series ──────────────────────────────────────────────────── */
 
@@ -294,16 +336,24 @@ export default async function AdminOverviewPage({
       <Rail>
         <RailCell
           label="MRR"
-          value={money(revenue.mrr_cents)}
-          sub={`${money(revenue.arr_cents)} ARR · ${totals.paying_subscribers} paying`}
-          tip="Monthly recurring revenue from the list price of every active or trialing plan. Discounts, proration and tax are not reflected — use Stripe for accounting figures."
+          value={recurringMrr || "$0"}
+          sub={`${recurringArr || "$0"} ARR · ${totals.paying_subscribers} paying`}
+          tip="Monthly recurring list revenue, kept separate by billing currency. Discounts, proration and tax are not reflected — use Stripe for accounting figures."
         />
         <RailCell
           label="Gross margin"
-          value={pct(margin, 1)}
-          tone={marginTone(margin)}
-          sub={`${money(revenue.mrr_cents)} in · ${cost(economics.cogs_monthly_usd)}/mo AI out`}
-          tip="MRR minus the window's provider cost normalised to 30 days, as a share of MRR. Infrastructure, Stripe fees and salaries are not included."
+          value={hasNonUsdRevenue ? "—" : pct(margin, 1)}
+          tone={hasNonUsdRevenue ? "idle" : marginTone(margin)}
+          sub={
+            hasNonUsdRevenue
+              ? `${recurringMrr} revenue · ${cost(economics.cogs_monthly_usd)}/mo AI cost`
+              : `${recurringMrr || "$0"} in · ${cost(economics.cogs_monthly_usd)}/mo AI out`
+          }
+          tip={
+            hasNonUsdRevenue
+              ? "Margin is not combined across currencies without a stored accounting exchange rate. Revenue and USD provider cost are shown separately."
+              : "MRR minus the window's provider cost normalised to 30 days, as a share of MRR. Infrastructure, Stripe fees and salaries are not included."
+          }
         />
         <RailCell
           label={`AI cost · ${days}d`}
@@ -657,10 +707,10 @@ export default async function AdminOverviewPage({
         {/* ── Row D · plan mix and what people meet about ───────────────── */}
         <Deck className="col-span-12 overflow-hidden lg:col-span-7">
           <DeckHeader
-            label="Revenue"
+            label="USD list equivalent"
             tone="brand"
             title="Plan mix"
-            note="Active and trialing subscriptions, valued at list price."
+            note="Plan comparison at each tier's USD list price; local-currency revenue is shown separately above."
           >
             <Link
               href="/admin/plans"
@@ -769,7 +819,7 @@ export default async function AdminOverviewPage({
             label={`Heaviest accounts · ${days}d`}
             tone="warn"
             title="Who is consuming the bill"
-            note="Margin is one month of plan value minus this window's cost."
+            note="Margin uses the tier's USD list-price equivalent, not local-currency accounting revenue."
           />
           {topAccounts.length === 0 ? (
             <Blank icon={Users} title="No consumption in this window">
@@ -928,7 +978,11 @@ export default async function AdminOverviewPage({
                   trailing={
                     Number(row.paying) > 0 ? (
                       <span className={cn(NUM, "shrink-0 text-[10px] text-ok")}>
-                        {row.paying} paying · {money(Number(row.mrr_cents))}
+                        {row.paying} paying ·{" "}
+                        {formatMoney(
+                          Number(row.mrr_cents),
+                          row.currency as Currency,
+                        )}
                       </span>
                     ) : null
                   }
@@ -946,22 +1000,35 @@ export default async function AdminOverviewPage({
             note="Non-expiring credit purchases — real cash, deliberately outside MRR."
           />
           <div className="space-y-4 p-4">
-            <p className="flex items-baseline gap-2">
-              <span className={cn(NUM, "text-[22px] font-semibold text-ink")}>
-                {money(revenue.pack_cents)}
-              </span>
-              <Delta
-                value={revenue.pack_cents}
-                previous={revenue.pack_prev_cents}
-              />
-            </p>
+            <div className="space-y-1">
+              {revenueByCurrency.filter((row) => Number(row.pack_cents) > 0).length > 0 ? (
+                revenueByCurrency
+                  .filter((row) => Number(row.pack_cents) > 0)
+                  .map((row) => (
+                    <p key={row.currency} className="flex items-baseline gap-2">
+                      <span className={cn(NUM, "text-[22px] font-semibold text-ink")}>
+                        {formatMoney(Number(row.pack_cents), row.currency as Currency)}
+                      </span>
+                      <Delta
+                        value={Number(row.pack_cents)}
+                        previous={Number(row.pack_prev_cents)}
+                      />
+                    </p>
+                  ))
+              ) : (
+                <p className={cn(NUM, "text-[22px] font-semibold text-ink")}>$0</p>
+              )}
+            </div>
             <dl className="space-y-2 border-t border-hairline-subtle pt-3">
               <div className="flex items-baseline justify-between gap-2">
                 <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
                   Orders in window
                 </dt>
                 <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
-                  {revenue.pack_orders}
+                  {revenueByCurrency.reduce(
+                    (sum, row) => sum + Number(row.pack_orders),
+                    0,
+                  )}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -969,7 +1036,15 @@ export default async function AdminOverviewPage({
                   Revenue per paying user
                 </dt>
                 <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
-                  {money(revenue.arppu_cents)}
+                  {recurringRevenue.length === 1
+                    ? formatMoney(
+                        Math.round(
+                          Number(recurringRevenue[0].recurring_mrr_cents) /
+                            Math.max(Number(recurringRevenue[0].subscribers), 1),
+                        ),
+                        recurringRevenue[0].currency as Currency,
+                      )
+                    : "By currency above"}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -977,7 +1052,15 @@ export default async function AdminOverviewPage({
                   Revenue per account
                 </dt>
                 <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
-                  {money(revenue.arpu_cents)}
+                  {recurringRevenue.length === 1
+                    ? formatMoney(
+                        Math.round(
+                          Number(recurringRevenue[0].recurring_mrr_cents) /
+                            Math.max(totals.users, 1),
+                        ),
+                        recurringRevenue[0].currency as Currency,
+                      )
+                    : "By currency above"}
                 </dd>
               </div>
             </dl>

@@ -27,6 +27,7 @@ import {
   type SessionRow,
 } from "@/lib/account";
 import { getDownloadCta } from "@/lib/platform";
+import { formatMoney } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 
@@ -274,7 +275,7 @@ export default async function DashboardOverviewPage() {
               icon={Sparkles}
               label="Add-on balance"
               value={packCredits.toFixed(1)}
-              hint="Non-expiring pack credits, spent first"
+              hint="Non-expiring pack credits, used after the monthly allowance"
             />
           </dl>
         </div>
@@ -384,7 +385,12 @@ export default async function DashboardOverviewPage() {
               </span>
               <span className="tabular text-sm text-ink-secondary">
                 {plan && plan.price_usd_cents > 0
-                  ? `$${(plan.price_usd_cents / 100).toFixed(2)}/mo`
+                  ? `${formatMoney(
+                      currency === "BDT"
+                        ? plan.price_bdt_cents
+                        : plan.price_usd_cents,
+                      currency,
+                    )}/mo`
                   : "$0"}
               </span>
             </div>
@@ -404,7 +410,14 @@ export default async function DashboardOverviewPage() {
                 }
               />
               {plan?.max_languages ? (
-                <PlanRow label="Languages" value={String(plan.max_languages)} />
+                <PlanRow
+                  label="Languages"
+                  value={
+                    plan.max_languages === -1
+                      ? "Unlimited"
+                      : String(plan.max_languages)
+                  }
+                />
               ) : null}
               {subscription?.current_period_end ? (
                 <PlanRow

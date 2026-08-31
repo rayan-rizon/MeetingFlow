@@ -245,10 +245,10 @@ export default async function AdminSessionsPage({
           <DeckHeader
             label={`Load by hour · ${days}d`}
             title="When meetings happen"
-            note="Request volume by hour, UTC. Amber is the peak."
+            note="Completed meetings by hour, UTC. Amber is the peak."
           />
           <div className="p-4">
-            <HourLoad data={hourly} />
+            <HourLoad data={hourly} primary="sessions" />
           </div>
         </Deck>
       </div>

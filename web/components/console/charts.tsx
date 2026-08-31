@@ -324,19 +324,22 @@ export function DualTrend({
  */
 export function HourLoad({
   data,
+  primary = "requests",
   className,
 }: {
   data: { hour: number; requests: number; sessions: number }[];
+  primary?: "requests" | "sessions";
   className?: string;
 }) {
-  const max = Math.max(...data.map((d) => d.requests), 0);
-  const peak = max > 0 ? data.find((d) => d.requests === max)?.hour ?? null : null;
+  const max = Math.max(...data.map((d) => d[primary]), 0);
+  const peak = max > 0 ? data.find((d) => d[primary] === max)?.hour ?? null : null;
 
   return (
     <div className={cn("flex h-28 items-end gap-[3px]", className)}>
       {data.map((entry) => {
-        const share = max > 0 ? (entry.requests / max) * 100 : 0;
-        const isPeak = entry.hour === peak && entry.requests > 0;
+        const value = entry[primary];
+        const share = max > 0 ? (value / max) * 100 : 0;
+        const isPeak = entry.hour === peak && value > 0;
 
         return (
           <div
@@ -372,9 +375,9 @@ export function HourLoad({
                 {String(entry.hour).padStart(2, "0")}:00 UTC
               </span>
               <span className={cn(NUM, "mt-0.5 block text-[12px] font-semibold text-ink")}>
-                {entry.requests.toLocaleString()} requests
+                {value.toLocaleString()} {primary}
               </span>
-              {entry.sessions > 0 ? (
+              {primary === "requests" && entry.sessions > 0 ? (
                 <span className={cn(NUM, "block text-[11px]", MUTED)}>
                   {entry.sessions} meetings
                 </span>

@@ -141,10 +141,10 @@ export default async function AdminPromoCodesPage() {
           tip="Total times any code has been applied at checkout."
         />
         <RailCell
-          label="Attributed MRR"
+          label="Attributed USD list MRR"
           value={money(attributedMrr)}
           sub="From accounts that redeemed a code"
-          tip="Monthly list-price value of the plans currently held by accounts that redeemed a promo code. It is what those redemptions are worth now, not what the discount cost."
+          tip="USD list-price equivalent of plans currently held by accounts that redeemed a promo code. This is a tier-comparison value, not local-currency accounting revenue."
         />
         <RailCell
           label="Never redeemed"
@@ -175,7 +175,7 @@ export default async function AdminPromoCodesPage() {
               { key: "discount", label: "Discount", align: "right" },
               { key: "redemptions", label: "Redeemed", align: "right" },
               { key: "rate", label: "Take-up", align: "right" },
-              { key: "mrr", label: "Attributed MRR", align: "right" },
+              { key: "mrr", label: "USD list MRR", align: "right" },
               { key: "last", label: "Last used", align: "right" },
               { key: "expires", label: "Expires", align: "right" },
               { key: "status", label: "Status", align: "right" },

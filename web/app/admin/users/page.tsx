@@ -22,15 +22,17 @@ import {
   ago,
   compact,
   cost,
-  money,
   num,
 } from "@/components/console/kit";
 import {
+  getEffectiveUserLimits,
   getOverviewV2,
+  getRevenueByCurrency,
   listUsersV2,
   requireAdmin,
   type UserSort,
 } from "@/lib/admin";
+import { formatMoney } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
@@ -86,7 +88,7 @@ export default async function AdminUsersPage({
   const status = params.status?.trim() || undefined;
 
   const supabase = await createClient();
-  const [rows, plansResult, overview] = await Promise.all([
+  const [baseRows, plansResult, overview, revenueByCurrency] = await Promise.all([
     listUsersV2({
       search: params.q,
       plan: params.plan,
@@ -97,7 +99,22 @@ export default async function AdminUsersPage({
     }),
     supabase.from("subscription_plans").select("id,name").order("sort_order"),
     getOverviewV2(30),
+    getRevenueByCurrency(30),
   ]);
+  const effectiveLimits = await getEffectiveUserLimits(
+    baseRows.map((row) => row.user_id),
+  );
+  const limitByUser = new Map(effectiveLimits.map((row) => [row.user_id, row]));
+  const rows = baseRows.map((row) => {
+    const effective = limitByUser.get(row.user_id);
+    return effective
+      ? {
+          ...row,
+          credit_limit: effective.credit_limit,
+          plan_cents: effective.plan_cents,
+        }
+      : row;
+  });
   const planRows = requireSupabaseData(plansResult, "load admin plan filters");
 
   // Every row carries the same window total, so the first one is enough.
@@ -146,8 +163,20 @@ export default async function AdminUsersPage({
         <RailCell
           label="Paying"
           value={num(overview.totals.paying_subscribers)}
-          sub={`${money(overview.revenue.mrr_cents)} MRR · ${money(overview.revenue.arppu_cents)} each`}
-          tip="Accounts on an active or trialing plan with a non-zero list price."
+          sub={
+            revenueByCurrency.length > 0
+              ? `${revenueByCurrency
+                  .filter((row) => Number(row.recurring_mrr_cents) > 0)
+                  .map((row) =>
+                    formatMoney(
+                      Number(row.recurring_mrr_cents),
+                      row.currency as "USD" | "BDT",
+                    ),
+                  )
+                  .join(" + ")} MRR`
+              : "No recurring revenue"
+          }
+          tip="Active or trialing paid accounts. Revenue stays separated by billing currency."
         />
         <RailCell
           label="Active · 30d"

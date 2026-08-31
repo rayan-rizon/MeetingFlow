@@ -5,6 +5,16 @@ import { requireAdmin } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionState } from "./action-state";
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SUBSCRIPTION_STATUSES = new Set([
+  "active",
+  "trialing",
+  "past_due",
+  "canceled",
+  "incomplete",
+]);
+
 /**
  * Every action re-checks the caller through `requireAdmin()` *and* relies on
  * the database function refusing non-admins. The support role can read the
@@ -80,7 +90,7 @@ export async function setUserSuspension(
 
   const userId = str(formData, "user_id");
   const suspended = str(formData, "suspended") === "true";
-  if (!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(userId)) {
+  if (!UUID_PATTERN.test(userId)) {
     return { status: "error", message: "Invalid user id." };
   }
 
@@ -115,8 +125,14 @@ export async function setUserPlan(
   const planId = str(formData, "plan_id");
   const status = str(formData, "status") || "active";
 
-  if (!userId || !planId) {
+  if (!UUID_PATTERN.test(userId)) {
+    return { status: "error", message: "Invalid user id." };
+  }
+  if (!planId) {
     return { status: "error", message: "Pick a plan first." };
+  }
+  if (!SUBSCRIPTION_STATUSES.has(status)) {
+    return { status: "error", message: "Pick a valid subscription status." };
   }
 
   const supabase = await createClient();
@@ -146,6 +162,12 @@ export async function setUserRole(
 
   const userId = str(formData, "user_id");
   const role = str(formData, "role");
+  if (!UUID_PATTERN.test(userId)) {
+    return { status: "error", message: "Invalid user id." };
+  }
+  if (!new Set(["none", "support", "admin"]).has(role)) {
+    return { status: "error", message: "Pick a valid staff role." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("admin_set_user_role", {
@@ -222,7 +244,7 @@ export async function updatePlan(
   revalidatePricingSurfaces();
   return {
     status: "success",
-    message: `${id} updated. Live on pricing, billing and the desktop app.`,
+    message: `${id} display and allowances updated. Sync Stripe Price objects separately for charge changes.`,
   };
 }
 
@@ -285,7 +307,10 @@ export async function updateCreditPack(
   if (error) return actionFailure("update credit pack", error);
 
   revalidatePricingSurfaces();
-  return { status: "success", message: `${id} pack updated.` };
+  return {
+    status: "success",
+    message: `${id} pack display updated. Sync Stripe Price objects separately for charge changes.`,
+  };
 }
 
 /* ── Promo codes ──────────────────────────────────────────────────────────── */
@@ -312,13 +337,23 @@ export async function createPromoCode(
 
   const maxRedemptions = int(formData, "max_redemptions");
   const validUntil = str(formData, "valid_until");
+  if (maxRedemptions < 0) {
+    return {
+      status: "error",
+      message: "Maximum redemptions must be zero or greater.",
+    };
+  }
+  const validUntilDate = validUntil ? new Date(validUntil) : null;
+  if (validUntilDate && Number.isNaN(validUntilDate.getTime())) {
+    return { status: "error", message: "Enter a valid expiry date." };
+  }
 
   const supabase = await createClient();
   const { error } = await supabase.from("promo_codes").insert({
     code,
     discount_percent: discount,
     max_redemptions: maxRedemptions > 0 ? maxRedemptions : null,
-    valid_until: validUntil ? new Date(validUntil).toISOString() : null,
+    valid_until: validUntilDate?.toISOString() ?? null,
     is_active: true,
   });
 
@@ -343,7 +378,11 @@ export async function togglePromoCode(
   if (denied) return denied;
 
   const id = str(formData, "id");
-  const nextActive = str(formData, "next_active") === "true";
+  const nextActiveRaw = str(formData, "next_active");
+  if (!UUID_PATTERN.test(id) || !["true", "false"].includes(nextActiveRaw)) {
+    return { status: "error", message: "Invalid promo code change." };
+  }
+  const nextActive = nextActiveRaw === "true";
 
   const supabase = await createClient();
   const { error } = await supabase

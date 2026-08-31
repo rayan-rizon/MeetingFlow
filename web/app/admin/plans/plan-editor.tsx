@@ -263,7 +263,7 @@ function PlanForm({
           ) : null}
         </div>
         <span className="text-[11px] text-ink-tertiary">
-          Changes sync to pricing & billing in real-time
+          Display and allowance changes are immediate; sync Stripe Prices separately
         </span>
       </div>
     </form>

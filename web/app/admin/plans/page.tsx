@@ -93,15 +93,15 @@ export default async function AdminPlansPage() {
       <PageHead
         eyebrow="Configuration"
         title="Plans & Pricing"
-        description="Configure tier limits, credit allowances, and pricing. Changes reflect immediately across the app."
+        description="Configure tier limits, allowances, and displayed prices. Stripe Price objects remain the authority for actual charges."
       />
 
       <Rail className="lg:grid-cols-4">
         <RailCell
-          label="MRR"
+          label="USD list MRR"
           value={money(mrr)}
           sub={`${money(overview.revenue.arr_cents)} ARR · ${overview.totals.paying_subscribers} paying`}
-          tip="List-price value of every active and trialing subscription."
+          tip="USD list-price equivalent of every active and trialing subscription. This is a tier comparison, not local-currency accounting revenue."
         />
         <RailCell
           label="Tiers"
@@ -110,7 +110,7 @@ export default async function AdminPlansPage() {
           tip="Inactive tiers stay enforceable for existing subscribers but are not offered to new ones."
         />
         <RailCell
-          label="Gross margin"
+          label="USD list margin"
           value={pct(overview.economics.gross_margin_pct, 1)}
           tone={
             overview.economics.gross_margin_pct === null
@@ -120,7 +120,7 @@ export default async function AdminPlansPage() {
                 : "ok"
           }
           sub={`${cost(overview.economics.cogs_monthly_usd)} AI cost / mo`}
-          tip="MRR against projected monthly provider cost. Hosting, Stripe fees and salaries are outside this."
+          tip="USD list-price equivalent against projected monthly provider cost. This is not an accounting margin for subscriptions billed in another currency."
         />
         <RailCell
           label="Thinnest tier"
@@ -154,21 +154,22 @@ export default async function AdminPlansPage() {
 
       <Deck className="overflow-hidden">
         <DeckHeader
-          label="Revenue"
+          label="USD list equivalent"
           tone="brand"
           title="Plan mix"
-          note="Active and trialing subscriptions at list price."
+          note="Active and trialing subscriptions valued at each tier's USD list price."
         />
         <Grid
-          minWidth={760}
+          minWidth={840}
           columns={[
             { key: "plan", label: "Plan" },
             { key: "usd", label: "USD", align: "right" },
             { key: "bdt", label: "BDT", align: "right" },
-            { key: "credits", label: "Credits", align: "right" },
+            { key: "credits_usd", label: "USD credits", align: "right" },
+            { key: "credits_bdt", label: "BDT credits", align: "right" },
             { key: "ceiling", label: "Cost ceiling", align: "right" },
             { key: "subs", label: "Subs", align: "right" },
-            { key: "mrr", label: "MRR", align: "right" },
+            { key: "mrr", label: "USD list MRR", align: "right" },
             { key: "share", label: "Share", align: "right" },
           ]}
         >
@@ -205,6 +206,11 @@ export default async function AdminPlansPage() {
                 </Cell>
                 <Cell align="right" className={NUM}>
                   {plan.credit_limit ? num(plan.credit_limit) : "—"}
+                </Cell>
+                <Cell align="right" className={NUM}>
+                  {plan.credit_limit_bdt
+                    ? num(plan.credit_limit_bdt)
+                    : "—"}
                 </Cell>
                 <Cell align="right">
                   {ratio === null ? (

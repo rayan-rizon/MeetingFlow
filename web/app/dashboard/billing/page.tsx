@@ -215,7 +215,7 @@ export default async function BillingPage({
             label="Allowance"
             tone="brand"
             title="This billing period"
-            note="Pack credits are spent before your monthly allowance."
+            note="Pack credits are used after your monthly allowance is exhausted."
           />
           <div className="space-y-4 p-4">
             <Meter

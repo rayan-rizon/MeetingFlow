@@ -18,8 +18,6 @@ import { cn } from "@/lib/utils";
 import { updateCreditPack } from "../actions";
 import { IDLE } from "../action-state";
 
-/** Mid-market rate, August 2026. Only used to compare value across currencies. */
-const BDT_PER_USD = 122.4;
 /** A credit is a buffered $0.001 of provider cost; the real cost is that ÷ 1.2. */
 const PROVIDER_USD_PER_CREDIT = 0.001 / 1.2;
 
@@ -45,11 +43,10 @@ function PackForm({
   const [state, action] = useActionState(updateCreditPack, IDLE);
 
   const usd = pack.price_usd_cents / 100;
-  const bdtUsd = pack.price_bdt_cents / 100 / BDT_PER_USD;
+  const bdt = pack.price_bdt_cents / 100;
   const usdPerCredit = usd > 0 ? pack.credits / usd : 0;
-  const bdtPerCredit = bdtUsd > 0 ? pack.credits_bdt / bdtUsd : 0;
+  const bdtPerTaka = bdt > 0 ? pack.credits_bdt / bdt : 0;
   const usdMargin = usd > 0 ? 1 - (pack.credits * PROVIDER_USD_PER_CREDIT) / usd : 0;
-  const bdtMargin = bdtUsd > 0 ? 1 - (pack.credits_bdt * PROVIDER_USD_PER_CREDIT) / bdtUsd : 0;
 
   // How much dearer per credit this pack is than the best subscription rate.
   const markup = planCreditsPerUsd && usdPerCredit > 0 ? planCreditsPerUsd / usdPerCredit : null;
@@ -73,8 +70,8 @@ function PackForm({
           {markup != null ? (
             <Chip tone={markupTone}>
               {markup < 1
-                ? `${(1 / markup).toFixed(1)}× cheaper than upgrading`
-                : `${markup.toFixed(1)}× plan rate`}
+                ? `${(1 / markup).toFixed(1)}× cheaper than USD upgrade`
+                : `${markup.toFixed(1)}× USD plan rate`}
             </Chip>
           ) : null}
           <Chip tone={pack.is_active ? "ok" : "idle"}>
@@ -114,7 +111,7 @@ function PackForm({
         <Field
           label="Price BDT"
           htmlFor={`${pack.id}-bdt`}
-          hint={`In cents · margin ${(bdtMargin * 100).toFixed(0)}%`}
+          hint="In poisha · local-currency price"
         >
           <input
             id={`${pack.id}-bdt`}
@@ -157,7 +154,7 @@ function PackForm({
         <Field
           label="Credits granted (BDT)"
           htmlFor={`${pack.id}-credits-bdt`}
-          hint={`${bdtPerCredit.toFixed(0)} credits per dollar equivalent`}
+          hint={`${bdtPerTaka.toFixed(1)} credits per ৳1`}
         >
           <input
             id={`${pack.id}-credits-bdt`}
