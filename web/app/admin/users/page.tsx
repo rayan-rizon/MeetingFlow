@@ -32,6 +32,7 @@ import {
   type UserSort,
 } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
 import { InviteUserForm } from "./invite-user-form";
 import { UserSearch } from "./user-search";
@@ -85,7 +86,7 @@ export default async function AdminUsersPage({
   const status = params.status?.trim() || undefined;
 
   const supabase = await createClient();
-  const [rows, { data: planRows }, overview] = await Promise.all([
+  const [rows, plansResult, overview] = await Promise.all([
     listUsersV2({
       search: params.q,
       plan: params.plan,
@@ -97,6 +98,7 @@ export default async function AdminUsersPage({
     supabase.from("subscription_plans").select("id,name").order("sort_order"),
     getOverviewV2(30),
   ]);
+  const planRows = requireSupabaseData(plansResult, "load admin plan filters");
 
   // Every row carries the same window total, so the first one is enough.
   const total = Number(rows[0]?.total_count ?? 0);
@@ -231,7 +233,10 @@ export default async function AdminUsersPage({
             {filtered ? (
               <Link
                 href="/admin/users"
-                className={cn(MICRO, "ml-auto text-brand-300 hover:text-brand-200")}
+                className={cn(
+                  MICRO,
+                  "ml-auto text-brand-300 hover:text-brand-200",
+                )}
               >
                 Clear all →
               </Link>
@@ -252,7 +257,11 @@ export default async function AdminUsersPage({
               columns={[
                 { key: "user", label: "Account" },
                 { key: "plan", label: "Plan" },
-                { key: "credits", label: "Credits this period", align: "right" },
+                {
+                  key: "credits",
+                  label: "Credits this period",
+                  align: "right",
+                },
                 { key: "runtime", label: "Runtime", align: "right" },
                 { key: "lifetime", label: "Lifetime", align: "right" },
                 { key: "cost", label: "AI cost", align: "right" },
@@ -271,7 +280,8 @@ export default async function AdminUsersPage({
                 const minutePct =
                   row.usage_limit_minutes > 0
                     ? Math.min(
-                        (Number(row.minutes_used) / row.usage_limit_minutes) * 100,
+                        (Number(row.minutes_used) / row.usage_limit_minutes) *
+                          100,
                         100,
                       )
                     : 0;
@@ -335,7 +345,9 @@ export default async function AdminUsersPage({
                           {row.plan_name ?? "Free"}
                         </span>
                         {row.status && row.status !== "active" ? (
-                          <Chip tone={statusTone(row.status)}>{row.status}</Chip>
+                          <Chip tone={statusTone(row.status)}>
+                            {row.status}
+                          </Chip>
                         ) : null}
                         {row.cancel_at_period_end ? (
                           <Tip
@@ -405,7 +417,8 @@ export default async function AdminUsersPage({
                         NUM,
                         // A free account that has cost real money is the one
                         // row worth picking out of a directory page.
-                        row.plan_cents === 0 && Number(row.lifetime_cost_usd) > 1
+                        row.plan_cents === 0 &&
+                          Number(row.lifetime_cost_usd) > 1
                           ? "text-warn"
                           : "text-ink",
                       )}

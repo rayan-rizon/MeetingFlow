@@ -22,6 +22,7 @@ import {
 } from "@/components/console/kit";
 import { getAccountSnapshot } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -110,7 +111,7 @@ export default async function UsagePage() {
   since.setHours(0, 0, 0, 0);
 
   const supabase = await createClient();
-  const { data } = await supabase
+  const result = await supabase
     .from("usage_logs")
     .select(
       "request_type,credit_cost,duration_seconds,tokens_in,tokens_out,created_at",
@@ -119,7 +120,8 @@ export default async function UsagePage() {
     .gte("created_at", since.toISOString())
     .order("created_at", { ascending: false });
 
-  const logs = (data ?? []) as UsageLog[];
+  const logs = (requireSupabaseData(result, "load usage history") ??
+    []) as UsageLog[];
 
   /* ── Aggregate once: by day, by hour, and by capability. ─────────────── */
   const buckets = buildDayBuckets(WINDOW_DAYS);
@@ -194,7 +196,11 @@ export default async function UsagePage() {
           value={num(Math.round(periodUsed))}
           unit={creditLimit > 0 ? `of ${compact(creditLimit)}` : undefined}
           tone={
-            periodShare >= 95 ? "danger" : periodShare >= 80 ? "warn" : undefined
+            periodShare >= 95
+              ? "danger"
+              : periodShare >= 80
+                ? "warn"
+                : undefined
           }
           sub={
             creditLimit > 0
@@ -228,7 +234,11 @@ export default async function UsagePage() {
           label="Active days"
           value={num(activeDays)}
           unit={`of ${WINDOW_DAYS}`}
-          sub={logs[0] ? `Last active ${ago(logs[0].created_at)}` : "No sessions yet"}
+          sub={
+            logs[0]
+              ? `Last active ${ago(logs[0].created_at)}`
+              : "No sessions yet"
+          }
         />
         <RailCell
           label="Words generated"
@@ -273,7 +283,11 @@ export default async function UsagePage() {
               label="Monthly credits"
               pct={Math.min(periodShare, 100)}
               tone={
-                periodShare >= 95 ? "danger" : periodShare >= 80 ? "warn" : "brand"
+                periodShare >= 95
+                  ? "danger"
+                  : periodShare >= 80
+                    ? "warn"
+                    : "brand"
               }
               value={
                 creditLimit > 0
@@ -290,9 +304,7 @@ export default async function UsagePage() {
             />
             <dl className="space-y-2.5 border-t border-hairline-subtle pt-3 text-[12.5px]">
               <div className="flex items-center justify-between gap-2">
-                <dt className="font-medium text-ink-secondary">
-                  Pack balance
-                </dt>
+                <dt className="font-medium text-ink-secondary">Pack balance</dt>
                 <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
                   {num(packCredits, 1)}
                 </dd>
@@ -306,9 +318,7 @@ export default async function UsagePage() {
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
-                <dt className="font-medium text-ink-secondary">
-                  Current plan
-                </dt>
+                <dt className="font-medium text-ink-secondary">Current plan</dt>
                 <dd className="inline-flex items-center rounded-md border border-brand-400/25 bg-brand-400/10 px-2.5 py-0.5 font-sans text-[11.5px] font-semibold text-brand-300">
                   {plan?.name ?? "Free"}
                 </dd>
@@ -394,7 +404,10 @@ export default async function UsagePage() {
                         </span>
                       </span>
                     </Cell>
-                    <Cell align="right" className={cn(NUM, "text-ink-secondary")}>
+                    <Cell
+                      align="right"
+                      className={cn(NUM, "text-ink-secondary")}
+                    >
                       {ago(stats.last)}
                     </Cell>
                   </Row>
@@ -445,10 +458,17 @@ export default async function UsagePage() {
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-3">
-                      <span className={cn(NUM, "text-[11.5px] font-medium text-ink-secondary")}>
+                      <span
+                        className={cn(
+                          NUM,
+                          "text-[11.5px] font-medium text-ink-secondary",
+                        )}
+                      >
                         {num(log.credit_cost ?? 0, 1)} cr
                       </span>
-                      <span className={cn(NUM, "text-[10.5px] text-ink-tertiary")}>
+                      <span
+                        className={cn(NUM, "text-[10.5px] text-ink-tertiary")}
+                      >
                         {ago(log.created_at)}
                       </span>
                     </span>
@@ -464,7 +484,8 @@ export default async function UsagePage() {
         <div className="flex items-center gap-2.5">
           <Zap aria-hidden="true" className="size-4 shrink-0 text-brand-400" />
           <p className="text-[12px] leading-relaxed text-ink-secondary">
-            Credits reflect exact audio duration and answer length with zero upfront rounding.
+            Credits reflect exact audio duration and answer length with zero
+            upfront rounding.
           </p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 font-sans text-[11px] font-semibold text-ink-secondary">

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace MeetingFlow.WinUI.Services;
@@ -30,8 +31,10 @@ public sealed class SessionStore
                 Directory.CreateDirectory(SessionsDirectory);
                 var filename = $"session_{session.Id:N}.json";
                 var path = Path.Combine(SessionsDirectory, filename);
-                var json = JsonSerializer.Serialize(session, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(path, json);
+                var json = JsonSerializer.SerializeToUtf8Bytes(
+                    session,
+                    new JsonSerializerOptions { WriteIndented = true });
+                LocalDataProtection.WriteFile(path, json, SessionContext(_currentScopeId, path));
                 AppLogger.Core.Info($"Session saved: {session.Id}");
             }
             catch (Exception ex)
@@ -56,9 +59,21 @@ public sealed class SessionStore
                 {
                     try
                     {
-                        var json = File.ReadAllText(file);
-                        var session = JsonSerializer.Deserialize<MeetingSession>(json);
-                        if (session != null) sessions.Add(session);
+                        var opened = LocalDataProtection.ReadFile(
+                            file,
+                            SessionContext(_currentScopeId, file));
+                        var session = JsonSerializer.Deserialize<MeetingSession>(opened.Data);
+                        if (session != null)
+                        {
+                            sessions.Add(session);
+                            if (opened.WasPlaintext)
+                            {
+                                LocalDataProtection.WriteFile(
+                                    file,
+                                    opened.Data,
+                                    SessionContext(_currentScopeId, file));
+                            }
+                        }
                     }
                     catch { /* skip corrupted files */ }
                 }
@@ -80,8 +95,13 @@ public sealed class SessionStore
             {
                 var path = Path.Combine(SessionsDirectory, $"session_{id:N}.json");
                 if (!File.Exists(path)) return null;
-                var json = File.ReadAllText(path);
-                return JsonSerializer.Deserialize<MeetingSession>(json);
+                var opened = LocalDataProtection.ReadFile(
+                    path,
+                    SessionContext(_currentScopeId, path));
+                var session = JsonSerializer.Deserialize<MeetingSession>(opened.Data);
+                if (session is not null && opened.WasPlaintext)
+                    LocalDataProtection.WriteFile(path, opened.Data, SessionContext(_currentScopeId, path));
+                return session;
             }
             catch (Exception ex)
             {
@@ -139,6 +159,8 @@ public sealed class SessionStore
             if (!string.Equals(nextScopeId, LocalDataScope.SignedOutScope, StringComparison.Ordinal))
                 MigrateLegacySessionsIfNeeded(nextScopeId);
 
+            ProtectScopeSessions(nextScopeId);
+
             _currentScopeId = nextScopeId;
         }
         AppLogger.Core.Info($"Session store scope switched to {_currentScopeId}");
@@ -182,23 +204,79 @@ public sealed class SessionStore
                 return;
 
             var destination = LocalDataScope.ScopedSessionsDirectoryForScopeId(scopeId);
-            if (Directory.Exists(destination) &&
-                Directory.EnumerateFiles(destination, "session_*.json", SearchOption.TopDirectoryOnly).Any())
-                return;
-
             Directory.CreateDirectory(destination);
+            var migratedAll = true;
             foreach (var sourcePath in Directory.GetFiles(LocalDataScope.LegacySessionsDirectory, "session_*.json"))
             {
                 var destinationPath = Path.Combine(destination, Path.GetFileName(sourcePath));
-                if (!File.Exists(destinationPath))
-                    File.Copy(sourcePath, destinationPath, overwrite: false);
+                try
+                {
+                    if (!File.Exists(destinationPath))
+                    {
+                        var plaintext = File.ReadAllBytes(sourcePath);
+                        if (JsonSerializer.Deserialize<MeetingSession>(plaintext) is null)
+                            throw new JsonException("Legacy session is invalid.");
+                        LocalDataProtection.WriteFile(
+                            destinationPath,
+                            plaintext,
+                            SessionContext(scopeId, destinationPath));
+                    }
+
+                    var verified = LocalDataProtection.ReadFile(
+                        destinationPath,
+                        SessionContext(scopeId, destinationPath));
+                    if (JsonSerializer.Deserialize<MeetingSession>(verified.Data) is null)
+                        throw new JsonException("Protected session verification failed.");
+                    if (verified.WasPlaintext)
+                    {
+                        LocalDataProtection.WriteFile(
+                            destinationPath,
+                            verified.Data,
+                            SessionContext(scopeId, destinationPath));
+                        verified = LocalDataProtection.ReadFile(
+                            destinationPath,
+                            SessionContext(scopeId, destinationPath));
+                        if (verified.WasPlaintext)
+                            throw new CryptographicException("Session remained plaintext after migration.");
+                    }
+                }
+                catch
+                {
+                    migratedAll = false;
+                }
             }
+            if (migratedAll)
+                Directory.Delete(LocalDataScope.LegacySessionsDirectory, recursive: true);
         }
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to migrate legacy sessions", ex);
         }
     }
+
+    private static void ProtectScopeSessions(string scopeId)
+    {
+        var directory = LocalDataScope.ScopedSessionsDirectoryForScopeId(scopeId);
+        if (!Directory.Exists(directory)) return;
+
+        foreach (var path in Directory.EnumerateFiles(directory, "session_*.json"))
+        {
+            try
+            {
+                var opened = LocalDataProtection.ReadFile(path, SessionContext(scopeId, path));
+                if (!opened.WasPlaintext) continue;
+                if (JsonSerializer.Deserialize<MeetingSession>(opened.Data) is null) continue;
+                LocalDataProtection.WriteFile(path, opened.Data, SessionContext(scopeId, path));
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error("Failed to protect a legacy session", ex);
+            }
+        }
+    }
+
+    private static string SessionContext(string scopeId, string path) =>
+        $"session:{scopeId}:{Path.GetFileName(path).ToLowerInvariant()}";
 }
 
 public class MeetingSession

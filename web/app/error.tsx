@@ -17,7 +17,10 @@ export default function RootError({
 
   return (
     <div className="relative isolate flex min-h-screen items-center justify-center overflow-hidden px-6 py-24">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10"
+      >
         <div className="absolute -top-40 left-1/2 h-[420px] w-[760px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(248_113_113/0.1),transparent_68%)]" />
         <div className="absolute inset-0 bg-lattice opacity-50" />
       </div>
@@ -31,7 +34,8 @@ export default function RootError({
           Something went wrong
         </h1>
         <p className="mt-2 text-[13px] leading-relaxed text-ink-tertiary">
-          {error.message || "An unexpected error occurred on this page."}
+          This page could not be completed. Try again; if the problem continues,
+          share the reference below with support.
         </p>
         {/* The digest is what support needs to find this in the logs. */}
         {error.digest ? (

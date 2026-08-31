@@ -159,12 +159,17 @@ public final class SessionStore: ObservableObject {
         }
 
         let fileURL = sessionsDir.appendingPathComponent("\(id.uuidString).json")
+        let context = Self.sessionContext(scopeID: currentScopeID, id: id)
         return await withCheckedContinuation { continuation in
             persistenceQueue.async {
-                guard let data = try? Data(contentsOf: fileURL),
-                      let session = try? JSONDecoder().decode(InterviewSession.self, from: data) else {
+                guard let payload = try? Data(contentsOf: fileURL),
+                      let opened = try? LocalDataProtection.open(payload, context: context),
+                      let session = try? JSONDecoder().decode(InterviewSession.self, from: opened.data) else {
                     continuation.resume(returning: nil)
                     return
+                }
+                if opened.wasPlaintext {
+                    try? LocalDataProtection.write(opened.data, to: fileURL, context: context)
                 }
                 continuation.resume(returning: session)
             }
@@ -253,39 +258,97 @@ public final class SessionStore: ObservableObject {
         let expectedScopeID = currentScopeID
 
         persistenceQueue.async {
-            // Try loading index first
-            if let data = try? Data(contentsOf: targetIndexURL),
-               let decoded = try? JSONDecoder().decode([SessionSummary].self, from: data) {
-                let sorted = decoded.sorted { $0.date > $1.date }
-                DispatchQueue.main.async {
-                    guard SessionStore.shared.currentScopeID == expectedScopeID else { return }
-                    SessionStore.shared.summaries = sorted
+            Self.protectSessionFiles(
+                in: targetSessionsDir,
+                scopeID: expectedScopeID
+            )
+
+            // Try loading index first. If a legacy monolith is still present,
+            // continue into the verified merge path instead of returning and
+            // leaving its plaintext transcript copy behind forever.
+            let indexContext = Self.indexContext(scopeID: expectedScopeID)
+            var existingSummaries: [SessionSummary]?
+            if let payload = try? Data(contentsOf: targetIndexURL),
+               let opened = try? LocalDataProtection.open(payload, context: indexContext),
+               let decoded = try? JSONDecoder().decode([SessionSummary].self, from: opened.data) {
+                if opened.wasPlaintext {
+                    try? LocalDataProtection.write(opened.data, to: targetIndexURL, context: indexContext)
                 }
-                return
+                let sorted = decoded.sorted { $0.date > $1.date }
+                existingSummaries = sorted
+                if !FileManager.default.fileExists(atPath: targetLegacyURL.path) {
+                    DispatchQueue.main.async {
+                        guard SessionStore.shared.currentScopeID == expectedScopeID else { return }
+                        SessionStore.shared.summaries = sorted
+                    }
+                    return
+                }
             }
 
             // Fallback: try loading legacy monolithic file and migrate
-            guard let data = try? Data(contentsOf: targetLegacyURL),
-                  let decoded = try? JSONDecoder().decode([InterviewSession].self, from: data) else {
+            guard let payload = try? Data(contentsOf: targetLegacyURL),
+                  let opened = try? LocalDataProtection.open(
+                      payload,
+                      context: Self.legacyContext(scopeID: expectedScopeID)
+                  ),
+                  let decoded = try? JSONDecoder().decode([InterviewSession].self, from: opened.data) else {
+                if let existingSummaries {
+                    DispatchQueue.main.async {
+                        guard SessionStore.shared.currentScopeID == expectedScopeID else { return }
+                        SessionStore.shared.summaries = existingSummaries
+                    }
+                }
                 return
             }
 
             let sorted = decoded.sorted { $0.date > $1.date }
-            let sums = sorted.map(\.summary)
+            var summariesByID: [UUID: SessionSummary] = [:]
+            for summary in existingSummaries ?? [] {
+                summariesByID[summary.id] = summary
+            }
+            for summary in sorted.map(\.summary) where summariesByID[summary.id] == nil {
+                summariesByID[summary.id] = summary
+            }
+            let sums = summariesByID.values.sorted { $0.date > $1.date }
 
-            // Migrate: write individual files + index
-            try? FileManager.default.createDirectory(at: targetSessionsDir, withIntermediateDirectories: true)
-            for session in sorted {
-                let fileURL = targetSessionsDir.appendingPathComponent("\(session.id.uuidString).json")
-                if let sessionData = try? JSONEncoder().encode(session) {
-                    try? sessionData.write(to: fileURL, options: .atomic)
+            // Migrate only when every protected destination can be written and
+            // read back. The plaintext legacy file remains the recovery copy
+            // if any step fails.
+            do {
+                try FileManager.default.createDirectory(at: targetSessionsDir, withIntermediateDirectories: true)
+                for session in sorted {
+                    let fileURL = targetSessionsDir.appendingPathComponent("\(session.id.uuidString).json")
+                    let context = Self.sessionContext(scopeID: expectedScopeID, id: session.id)
+                    if let existing = try? Data(contentsOf: fileURL),
+                       let openedExisting = try? LocalDataProtection.open(existing, context: context),
+                       !openedExisting.wasPlaintext,
+                       (try? JSONDecoder().decode(InterviewSession.self, from: openedExisting.data)) != nil {
+                        continue
+                    }
+                    let sessionData = try JSONEncoder().encode(session)
+                    try LocalDataProtection.write(
+                        sessionData,
+                        to: fileURL,
+                        context: context
+                    )
+                    let verified = try LocalDataProtection.open(
+                        Data(contentsOf: fileURL),
+                        context: context
+                    )
+                    _ = try JSONDecoder().decode(InterviewSession.self, from: verified.data)
                 }
+                let indexData = try JSONEncoder().encode(sums)
+                try LocalDataProtection.write(indexData, to: targetIndexURL, context: indexContext)
+                let verifiedIndex = try LocalDataProtection.open(
+                    Data(contentsOf: targetIndexURL),
+                    context: indexContext
+                )
+                _ = try JSONDecoder().decode([SessionSummary].self, from: verifiedIndex.data)
+                try FileManager.default.removeItem(at: targetLegacyURL)
+            } catch {
+                AppLogger.app.error("Failed to protect legacy sessions: \(error.localizedDescription)")
+                return
             }
-            if let indexData = try? JSONEncoder().encode(sums) {
-                try? indexData.write(to: targetIndexURL, options: .atomic)
-            }
-            // Remove legacy file after successful migration
-            try? FileManager.default.removeItem(at: targetLegacyURL)
 
             DispatchQueue.main.async {
                 guard SessionStore.shared.currentScopeID == expectedScopeID else { return }
@@ -300,12 +363,17 @@ public final class SessionStore: ObservableObject {
     private func persistSession(_ session: InterviewSession) {
         let targetDir = sessionsDir
         let snapshot = session
+        let scopeID = currentScopeID
         persistenceQueue.async {
             do {
                 try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
                 let fileURL = targetDir.appendingPathComponent("\(snapshot.id.uuidString).json")
                 let data = try JSONEncoder().encode(snapshot)
-                try data.write(to: fileURL, options: .atomic)
+                try LocalDataProtection.write(
+                    data,
+                    to: fileURL,
+                    context: Self.sessionContext(scopeID: scopeID, id: snapshot.id)
+                )
             } catch {
                 AppLogger.app.error("Failed to persist session: \(error.localizedDescription)")
             }
@@ -315,10 +383,15 @@ public final class SessionStore: ObservableObject {
     private func persistIndex() {
         let snapshot = summaries
         let targetURL = indexURL
+        let scopeID = currentScopeID
         persistenceQueue.async {
             do {
                 let data = try JSONEncoder().encode(snapshot)
-                try data.write(to: targetURL, options: .atomic)
+                try LocalDataProtection.write(
+                    data,
+                    to: targetURL,
+                    context: Self.indexContext(scopeID: scopeID)
+                )
             } catch {
                 AppLogger.app.error("Failed to persist session index: \(error.localizedDescription)")
             }
@@ -330,8 +403,16 @@ public final class SessionStore: ObservableObject {
 
         let fileManager = FileManager.default
         let globalLegacy = LocalDataScope.legacySessionFileURL()
-        guard fileManager.fileExists(atPath: globalLegacy.path),
-              !fileManager.fileExists(atPath: indexURL.path) else {
+        guard fileManager.fileExists(atPath: globalLegacy.path) else { return }
+
+        if fileManager.fileExists(atPath: legacyFileURL.path) {
+            // Remove a duplicate global copy only when byte-for-byte identity
+            // proves the scoped recovery copy already contains the same data.
+            if let globalData = try? Data(contentsOf: globalLegacy),
+               let scopedData = try? Data(contentsOf: legacyFileURL),
+               globalData == scopedData {
+                try? fileManager.removeItem(at: globalLegacy)
+            }
             return
         }
 
@@ -341,6 +422,41 @@ public final class SessionStore: ObservableObject {
             try? fileManager.removeItem(at: globalLegacy)
         } catch {
             AppLogger.app.error("Failed to migrate legacy sessions: \(error.localizedDescription)")
+        }
+    }
+
+    nonisolated private static func sessionContext(scopeID: String, id: UUID) -> String {
+        "session:\(scopeID):\(id.uuidString.lowercased())"
+    }
+
+    nonisolated private static func indexContext(scopeID: String) -> String {
+        "session-index:\(scopeID)"
+    }
+
+    nonisolated private static func legacyContext(scopeID: String) -> String {
+        "session-legacy:\(scopeID)"
+    }
+
+    nonisolated private static func protectSessionFiles(in directory: URL, scopeID: String) {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        ) else { return }
+
+        for fileURL in files where fileURL.pathExtension == "json" {
+            guard let id = UUID(uuidString: fileURL.deletingPathExtension().lastPathComponent) else {
+                continue
+            }
+            let context = sessionContext(scopeID: scopeID, id: id)
+            do {
+                let payload = try Data(contentsOf: fileURL)
+                let opened = try LocalDataProtection.open(payload, context: context)
+                guard opened.wasPlaintext else { continue }
+                _ = try JSONDecoder().decode(InterviewSession.self, from: opened.data)
+                try LocalDataProtection.write(opened.data, to: fileURL, context: context)
+            } catch {
+                AppLogger.app.error("Failed to protect a legacy session: \(error.localizedDescription)")
+            }
         }
     }
 }

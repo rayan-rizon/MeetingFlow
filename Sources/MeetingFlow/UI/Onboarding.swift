@@ -264,6 +264,7 @@ struct OnboardingView: View {
             // call below fails — the local profile is what drives the prompts.
             applyOnboardingToActiveProfile()
             syncOnboardingPreferences()
+            clearSensitiveOnboardingMirrors()
             UserDefaults.standard.set(true, forKey: "onboardingComplete")
             // Auto-show the control bar so user sees "Start Meeting" immediately
             NotificationCenter.default.post(name: .showTranscript, object: nil)
@@ -297,6 +298,12 @@ struct OnboardingView: View {
 
         ProfileManager.shared.saveProfile(profile)
         AppLogger.app.debug("Onboarding applied to active profile: \(profile.role, privacy: .public)")
+    }
+
+    private func clearSensitiveOnboardingMirrors() {
+        targetRole = ""
+        customRole = ""
+        yearsOfExperience = ""
     }
 
     /// Maps the onboarding's display names to the ISO codes `UserProfile`

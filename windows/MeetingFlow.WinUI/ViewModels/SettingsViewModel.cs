@@ -1314,7 +1314,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public async Task WipeAllDataAsync()
     {
         ResponseCache.Shared.Clear();
-        SessionStore.Shared.DeleteAll();
+        SessionStore.Shared.WipeAllData();
         ProfileManager.Shared.WipeAllData();
         AppPreferences.Shared.Reset();
         try { await SupabaseService.Shared.SignOutAsync(); } catch { /* best-effort */ }

@@ -10,40 +10,87 @@ namespace MeetingFlow.Tests;
 public sealed class OAuthRegressionTests
 {
     [Fact]
-    public void BuildGoogleOAuthUrl_UsesAppCallback_AndDoesNotSendCustomState()
+    public void BuildGoogleOAuthUrl_BindsAppCallbackToLocalAttempt()
     {
-        var url = new Uri(SupabaseService.BuildGoogleOAuthUrl());
+        const string nonce = "local-attempt-nonce";
+        const string challenge = "pkce-challenge";
+        var url = new Uri(SupabaseService.BuildGoogleOAuthUrl(nonce, challenge));
         var query = ParseQuery(url.Query);
+        var callback = new Uri(query["redirect_to"]);
+        var callbackQuery = ParseQuery(callback.Query);
 
         Assert.Equal("https", url.Scheme);
         Assert.Equal("rapewbvtyyscdjrmpqxc.supabase.co", url.Host);
         Assert.Equal("/auth/v1/authorize", url.AbsolutePath);
         Assert.Equal("google", query["provider"]);
-        Assert.Equal("meetingflow://auth/callback", query["redirect_to"]);
+        Assert.Equal("meetingflow", callback.Scheme);
+        Assert.Equal("auth", callback.Host);
+        Assert.Equal("/callback", callback.AbsolutePath);
+        Assert.Equal(nonce, callbackQuery["flow"]);
+        Assert.Equal(challenge, query["code_challenge"]);
+        Assert.Equal("s256", query["code_challenge_method"]);
         Assert.False(query.ContainsKey("state"));
+    }
+
+    [Fact]
+    public void CreateOAuthChallenge_MatchesRfc7636Vector()
+    {
+        const string verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+
+        Assert.Equal(
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+            SupabaseService.CreateOAuthChallenge(verifier));
+    }
+
+    [Theory]
+    [InlineData("meetingflow://auth/callback?flow=expected&code=valid", "expected", true)]
+    [InlineData("meetingflow://auth/callback?flow=attacker&code=valid", "expected", false)]
+    [InlineData("meetingflow://auth/callback?code=valid", "expected", false)]
+    [InlineData("meetingflow://evil/callback?flow=expected&code=valid", "expected", false)]
+    [InlineData("meetingflow://user@auth/callback?flow=expected&code=valid", "expected", false)]
+    [InlineData("meetingflow://auth:8443/callback?flow=expected&code=valid", "expected", false)]
+    [InlineData("meetingflow://auth/callback/extra?flow=expected&code=valid", "expected", false)]
+    public void IsExpectedOAuthCallback_RequiresExactRouteAndAttemptNonce(
+        string callback,
+        string expectedNonce,
+        bool expected)
+    {
+        Assert.Equal(expected,
+            SupabaseService.IsExpectedOAuthCallback(callback, expectedNonce));
+    }
+
+    [Fact]
+    public void CreateOAuthNonce_IsUrlSafeAndUnpredictablePerAttempt()
+    {
+        var first = SupabaseService.CreateOAuthNonce();
+        var second = SupabaseService.CreateOAuthNonce();
+
+        Assert.NotEqual(first, second);
+        Assert.Matches("^[A-Za-z0-9_-]{43}$", first);
+        Assert.Matches("^[A-Za-z0-9_-]{43}$", second);
     }
 
     [Fact]
     public void ParseOAuthCallbackParameters_MergesQueryAndFragment()
     {
         var parameters = SupabaseService.ParseOAuthCallbackParameters(
-            "meetingflow://auth/callback?next=%2Fdashboard#access_token=access%2Btoken&refresh_token=refresh%2Ftoken");
+            "meetingflow://auth/callback?flow=attempt#code=code%2Bvalue&error_description=none%2Fhere");
 
-        Assert.Equal("/dashboard", parameters["next"]);
-        Assert.Equal("access+token", parameters["access_token"]);
-        Assert.Equal("refresh/token", parameters["refresh_token"]);
+        Assert.Equal("attempt", parameters["flow"]);
+        Assert.Equal("code+value", parameters["code"]);
+        Assert.Equal("none/here", parameters["error_description"]);
     }
 
     [Fact]
     public void ExtractSchemeUri_FindsCallbackInQuotedCommandLine()
     {
-        var uri = App.ExtractSchemeUri("\"C:\\Program Files\\Meeting Flow\\MeetingFlow.WinUI.exe\" \"meetingflow://auth/callback#access_token=a&refresh_token=b\"");
+        var uri = App.ExtractSchemeUri("\"C:\\Program Files\\Meeting Flow\\MeetingFlow.WinUI.exe\" \"meetingflow://auth/callback?flow=f&code=c\"");
 
         Assert.NotNull(uri);
         Assert.Equal("meetingflow", uri!.Scheme);
         Assert.Equal("auth", uri.Host);
         Assert.Equal("/callback", uri.AbsolutePath);
-        Assert.Equal("access_token=a&refresh_token=b", uri.Fragment.TrimStart('#'));
+        Assert.Equal("flow=f&code=c", uri.Query.TrimStart('?'));
     }
 
     [Theory]

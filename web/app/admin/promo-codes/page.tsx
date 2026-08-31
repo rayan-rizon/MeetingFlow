@@ -22,6 +22,7 @@ import {
 import { formatDate } from "@/lib/account";
 import { getPromoPerformance, requireAdmin } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
 import { CreatePromoForm, TogglePromoButton } from "./promo-forms";
 
@@ -88,7 +89,7 @@ export default async function AdminPromoCodesPage() {
   const readOnly = session.role !== "admin";
 
   const supabase = await createClient();
-  const [{ data }, performance] = await Promise.all([
+  const [codesResult, performance] = await Promise.all([
     supabase
       .from("promo_codes")
       .select(
@@ -98,7 +99,8 @@ export default async function AdminPromoCodesPage() {
     getPromoPerformance(),
   ]);
 
-  const codes = (data ?? []) as PromoCode[];
+  const codes = (requireSupabaseData(codesResult, "load admin promo codes") ??
+    []) as PromoCode[];
   const perf = new Map(performance.map((row) => [row.code, row]));
 
   const live = codes.filter((code) => statusOf(code).label === "live");
@@ -160,11 +162,7 @@ export default async function AdminPromoCodesPage() {
       <CreatePromoForm readOnly={readOnly} />
 
       <Deck className="overflow-hidden">
-        <DeckHeader
-          label="Catalogue"
-          title="Every code"
-          note="Newest first."
-        />
+        <DeckHeader label="Catalogue" title="Every code" note="Newest first." />
         {codes.length === 0 ? (
           <Blank icon={BadgePercent} title="No promo codes yet">
             Create one above. It becomes usable at checkout immediately.
@@ -262,7 +260,6 @@ export default async function AdminPromoCodesPage() {
           </Grid>
         )}
       </Deck>
-
     </div>
   );
 }

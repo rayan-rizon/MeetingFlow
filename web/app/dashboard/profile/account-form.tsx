@@ -2,13 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  KeyRound,
-  Mail,
-  ShieldCheck,
-  Trash2,
-  UserRound,
-} from "lucide-react";
+import { KeyRound, Mail, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import {
   Button,
   Deck,
@@ -56,7 +50,11 @@ export function AccountForm({
     setSaving(false);
 
     if (error) {
-      setNotice({ tone: "danger", text: error.message });
+      console.error("[profile] update failed", error);
+      setNotice({
+        tone: "danger",
+        text: "Could not save your profile. Try again.",
+      });
       return;
     }
     setNotice({ tone: "ok", text: "Saved." });
@@ -147,7 +145,10 @@ export function AccountForm({
                   id="email"
                   value={email}
                   readOnly
-                  className={cn(FIELD, "cursor-not-allowed pl-9 pr-9 text-ink-tertiary")}
+                  className={cn(
+                    FIELD,
+                    "cursor-not-allowed pl-9 pr-9 text-ink-tertiary",
+                  )}
                 />
                 {emailVerified ? (
                   <ShieldCheck

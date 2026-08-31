@@ -26,6 +26,7 @@ import {
   requireAdmin,
 } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
 import { AccountLog, type AccountSessionRow } from "./account-log";
 
@@ -57,27 +58,33 @@ export default async function AdminSessionsPage({
   // `admin_session_accounts`. Doing it here instead would mean aggregating a
   // page of rows, and per-page totals change as you paginate — the whole point
   // of the account row is that its numbers cover everything that account did.
-  const [accountsResult, accountCountResult, meetings, hourly] = await Promise.all([
-    supabase.rpc("admin_session_accounts", {
-      p_type: typeFilter,
-      p_limit: PAGE_SIZE,
-      p_offset: from,
-      p_recent: RECENT_PER_ACCOUNT,
-    }),
-    supabase.rpc("admin_session_account_count", { p_type: typeFilter }),
-    getMeetingBreakdown(days),
-    getHourlyActivity(days),
-  ]);
+  const [accountsResult, accountCountResult, meetings, hourly] =
+    await Promise.all([
+      supabase.rpc("admin_session_accounts", {
+        p_type: typeFilter,
+        p_limit: PAGE_SIZE,
+        p_offset: from,
+        p_recent: RECENT_PER_ACCOUNT,
+      }),
+      supabase.rpc("admin_session_account_count", { p_type: typeFilter }),
+      getMeetingBreakdown(days),
+      getHourlyActivity(days),
+    ]);
 
-  if (accountsResult.error) {
-    console.error("Session accounts query failed:", accountsResult.error.message);
-  }
+  const accountRows = requireSupabaseData(
+    accountsResult,
+    "load admin session accounts",
+  );
+  const accountCount = requireSupabaseData(
+    accountCountResult,
+    "load admin session account count",
+  );
 
   // PostgREST serialises `numeric` and `bigint` as strings so no precision is
   // lost in JSON. They are display figures here, well inside float range, and
   // the component formats them — so coerce once, at the boundary, rather than
   // letting a string reach a `.toFixed()` call.
-  const accounts = (accountsResult.data ?? []).map((row: Record<string, unknown>) => ({
+  const accounts = (accountRows ?? []).map((row: Record<string, unknown>) => ({
     ...row,
     meetings: Number(row.meetings ?? 0),
     questions: Number(row.questions ?? 0),
@@ -86,15 +93,16 @@ export default async function AdminSessionsPage({
     density: row.density === null ? null : Number(row.density),
     recent: (row.recent ?? []) as AccountSessionRow["recent"],
   })) as AccountSessionRow[];
-  const accountTotal = Number(accountCountResult.data ?? 0);
+  const accountTotal = Number(accountCount ?? 0);
   const pageCount = Math.max(Math.ceil(accountTotal / PAGE_SIZE), 1);
 
   // Still shown in the header as the all-time meeting count, which is a
   // different figure from the number of accounts the log now pages through.
-  const { count: meetingTotal } = await supabase
+  const meetingTotalResult = await supabase
     .from("user_sessions")
     .select("id", { count: "exact", head: true });
-  const total = meetingTotal ?? 0;
+  requireSupabaseData(meetingTotalResult, "load admin session total");
+  const total = meetingTotalResult.count ?? 0;
 
   const windowSessions = meetings.reduce(
     (sum, row) => sum + Number(row.sessions),
@@ -105,7 +113,10 @@ export default async function AdminSessionsPage({
     0,
   );
   const windowUsers = Math.max(...meetings.map((row) => Number(row.users)), 0);
-  const meetingMax = Math.max(...meetings.map((row) => Number(row.sessions)), 0);
+  const meetingMax = Math.max(
+    ...meetings.map((row) => Number(row.sessions)),
+    0,
+  );
   const avgMinutes = windowSessions > 0 ? windowMinutes / windowSessions : 0;
 
   const hrefFor = (next: number) => {
@@ -168,7 +179,11 @@ export default async function AdminSessionsPage({
           >
             {typeFilter ? (
               <Link
-                href={days === 30 ? "/admin/sessions" : `/admin/sessions?days=${days}`}
+                href={
+                  days === 30
+                    ? "/admin/sessions"
+                    : `/admin/sessions?days=${days}`
+                }
                 className={cn(MICRO, "text-brand-300 hover:text-brand-200")}
               >
                 Clear →
@@ -211,7 +226,9 @@ export default async function AdminSessionsPage({
                       tone="info"
                       value={num(Number(row.sessions))}
                       trailing={
-                        <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                        <span
+                          className={cn(NUM, "shrink-0 text-[10px]", MUTED)}
+                        >
                           {row.users} {row.users === 1 ? "user" : "users"} ·{" "}
                           {row.avg_minutes}m · {row.avg_questions}q
                         </span>
@@ -239,7 +256,11 @@ export default async function AdminSessionsPage({
       <Deck className="overflow-hidden">
         <DeckHeader
           label="Log"
-          title={typeFilter ? `Accounts running ${typeFilter} meetings` : "By account"}
+          title={
+            typeFilter
+              ? `Accounts running ${typeFilter} meetings`
+              : "By account"
+          }
           note="One row per person, most recently active first. Expand a row for their meetings."
         >
           <span className={cn(NUM, "text-[12px] font-semibold", MUTED)}>

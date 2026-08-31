@@ -2,7 +2,11 @@ import type { MetadataRoute } from "next";
 import { appConfig } from "@/lib/config";
 
 /** Public routes only — anything behind auth is excluded here and in robots.ts. */
-const routes: { path: string; priority: number; changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"] }[] = [
+const routes: {
+  path: string;
+  priority: number;
+  changeFrequency: MetadataRoute.Sitemap[number]["changeFrequency"];
+}[] = [
   { path: "", priority: 1, changeFrequency: "weekly" },
   { path: "/download", priority: 0.9, changeFrequency: "weekly" },
   { path: "/pricing", priority: 0.9, changeFrequency: "weekly" },
@@ -16,6 +20,11 @@ const routes: { path: string; priority: number; changeFrequency: MetadataRoute.S
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  // Keep the site out of search indexes until launch approval.
-  return [];
+  const lastModified = new Date();
+  return routes.map((route) => ({
+    url: new URL(route.path || "/", appConfig.siteUrl).toString(),
+    lastModified,
+    changeFrequency: route.changeFrequency,
+    priority: route.priority,
+  }));
 }

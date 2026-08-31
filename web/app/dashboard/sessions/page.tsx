@@ -21,6 +21,7 @@ import {
 } from "@/components/console/kit";
 import { getAccountSnapshot, type SessionRow } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
@@ -43,7 +44,7 @@ export default async function SessionsPage({
   const from = (page - 1) * PAGE_SIZE;
 
   const supabase = await createClient();
-  const { data, count } = await supabase
+  const result = await supabase
     .from("user_sessions")
     .select(
       "id,meeting_type,question_count,duration_minutes,started_at,ended_at,created_at,summary",
@@ -53,11 +54,15 @@ export default async function SessionsPage({
     .order("created_at", { ascending: false })
     .range(from, from + PAGE_SIZE - 1);
 
-  const sessions = (data ?? []) as SessionRow[];
-  const total = count ?? 0;
+  const sessions = (requireSupabaseData(result, "load session history") ??
+    []) as SessionRow[];
+  const total = result.count ?? 0;
   const pageCount = Math.max(Math.ceil(total / PAGE_SIZE), 1);
 
-  const minutes = sessions.reduce((sum, s) => sum + (s.duration_minutes ?? 0), 0);
+  const minutes = sessions.reduce(
+    (sum, s) => sum + (s.duration_minutes ?? 0),
+    0,
+  );
   const questions = sessions.reduce(
     (sum, s) => sum + (s.question_count ?? 0),
     0,
@@ -78,7 +83,9 @@ export default async function SessionsPage({
           label="Total sessions"
           value={compact(total)}
           sub={
-            pageCount > 1 ? `showing ${sessions.length} on this page` : "all time"
+            pageCount > 1
+              ? `showing ${sessions.length} on this page`
+              : "all time"
           }
         />
         <RailCell
@@ -159,7 +166,9 @@ export default async function SessionsPage({
                       <span className={cn(NUM, "block text-ink-secondary")}>
                         {ago(session.ended_at ?? session.created_at)}
                       </span>
-                      <span className={cn(NUM, "block text-[10px] text-ink-faint")}>
+                      <span
+                        className={cn(NUM, "block text-[10px] text-ink-faint")}
+                      >
                         {shortDate(session.ended_at ?? session.created_at)}
                       </span>
                     </Cell>

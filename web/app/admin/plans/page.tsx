@@ -26,6 +26,7 @@ import {
   requireAdmin,
 } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
 import { PlansManager, type EditablePlan } from "./plan-editor";
 import { PacksManager } from "./pack-editor";
@@ -37,7 +38,7 @@ export default async function AdminPlansPage() {
   const session = await requireAdmin();
 
   const supabase = await createClient();
-  const [{ data }, { data: packData }, breakdown, overview] = await Promise.all([
+  const [plansResult, packsResult, breakdown, overview] = await Promise.all([
     supabase
       .from("subscription_plans")
       .select(
@@ -46,14 +47,18 @@ export default async function AdminPlansPage() {
       .order("sort_order"),
     supabase
       .from("credit_packs")
-      .select("id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents,is_active,sort_order")
+      .select(
+        "id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents,is_active,sort_order",
+      )
       .order("sort_order"),
     getPlanBreakdown(),
     getOverviewV2(30),
   ]);
 
-  const plans = (data ?? []) as EditablePlan[];
-  const packs = (packData ?? []) as EditableCreditPack[];
+  const plans = (requireSupabaseData(plansResult, "load admin plans") ??
+    []) as EditablePlan[];
+  const packs = (requireSupabaseData(packsResult, "load admin credit packs") ??
+    []) as EditableCreditPack[];
 
   // A top-up should never be better value than the subscription it tops up, and
   // should not be so much worse that running out mid-meeting feels punished.
@@ -119,9 +124,7 @@ export default async function AdminPlansPage() {
         />
         <RailCell
           label="Thinnest tier"
-          value={
-            worstCoverage ? `${worstCoverage.ratio.toFixed(1)}×` : "—"
-          }
+          value={worstCoverage ? `${worstCoverage.ratio.toFixed(1)}×` : "—"}
           tone={
             worstCoverage && worstCoverage.ratio < 1.2 ? "danger" : undefined
           }
@@ -141,7 +144,11 @@ export default async function AdminPlansPage() {
           className="size-4 shrink-0 text-amber-400"
         />
         <p className="flex-1 leading-snug">
-          <span className="font-semibold text-amber-300">Stripe sync reminder:</span> Prices here drive site display and API allowances. Actual charges come from Stripe Price objects.
+          <span className="font-semibold text-amber-300">
+            Stripe sync reminder:
+          </span>{" "}
+          Prices here drive site display and API allowances. Actual charges come
+          from Stripe Price objects.
         </p>
       </div>
 
@@ -224,7 +231,10 @@ export default async function AdminPlansPage() {
                 <Cell align="right" className={NUM}>
                   {num(Number(row?.subscribers ?? 0))}
                 </Cell>
-                <Cell align="right" className={cn(NUM, "font-semibold text-ink")}>
+                <Cell
+                  align="right"
+                  className={cn(NUM, "font-semibold text-ink")}
+                >
                   {money(planMrr)}
                 </Cell>
                 <Cell align="right">
@@ -235,7 +245,12 @@ export default async function AdminPlansPage() {
                         style={{ width: `${share}%` }}
                       />
                     </span>
-                    <span className={cn(NUM, "w-9 text-right text-[11.5px] font-medium")}>
+                    <span
+                      className={cn(
+                        NUM,
+                        "w-9 text-right text-[11.5px] font-medium",
+                      )}
+                    >
                       {share.toFixed(0)}%
                     </span>
                   </span>
@@ -255,10 +270,7 @@ export default async function AdminPlansPage() {
               : "Read only — support role"}
           </span>
         </div>
-        <PlansManager
-          plans={plans}
-          readOnly={session.role !== "admin"}
-        />
+        <PlansManager plans={plans} readOnly={session.role !== "admin"} />
       </div>
 
       <div className="space-y-2.5">

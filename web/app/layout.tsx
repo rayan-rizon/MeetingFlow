@@ -35,13 +35,14 @@ export const metadata: Metadata = {
     canonical: "/",
   },
   robots: {
-    index: false,
-    follow: false,
-    nocache: true,
+    index: true,
+    follow: true,
     googleBot: {
-      index: false,
-      follow: false,
-      noimageindex: true,
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
     },
   },
   icons: {
@@ -62,7 +63,9 @@ export const metadata: Metadata = {
     url: "/",
     siteName: "Meeting Flow",
     type: "website",
-    images: [{ url: "/icon.png", width: 735, height: 735, alt: "Meeting Flow" }],
+    images: [
+      { url: "/icon.png", width: 735, height: 735, alt: "Meeting Flow" },
+    ],
   },
   twitter: {
     card: "summary_large_image",
@@ -77,7 +80,6 @@ export const viewport: Viewport = {
   themeColor: "#07070a",
   colorScheme: "dark",
 };
-
 
 export default function RootLayout({
   children,

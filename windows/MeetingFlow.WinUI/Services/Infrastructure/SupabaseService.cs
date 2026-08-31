@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -46,7 +47,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
     private bool _isLoading = true;
     private SupabaseUser? _currentUser;
     private readonly object _oauthLock = new();
-    private TaskCompletionSource<bool>? _pendingOAuth;
+    private OAuthAttempt? _pendingOAuth;
     private readonly object _restoreLock = new();
     private Task? _restoreTask;
 
@@ -111,17 +112,19 @@ public sealed class SupabaseService : INotifyPropertyChanged
     // ── Auth: Google OAuth ────────────────────────────────
     public async Task SignInWithGoogleAsync()
     {
-        TaskCompletionSource<bool> pendingOAuth;
+        OAuthAttempt attempt;
         lock (_oauthLock)
         {
-            if (_pendingOAuth is { Task.IsCompleted: false })
+            if (_pendingOAuth is { Completion.Task.IsCompleted: false })
                 throw new SupabaseException("Google sign-in is already in progress.");
 
-            pendingOAuth = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            _pendingOAuth = pendingOAuth;
+            attempt = new OAuthAttempt();
+            _pendingOAuth = attempt;
         }
 
-        var authURL = BuildGoogleOAuthUrl();
+        var authURL = BuildGoogleOAuthUrl(
+            attempt.Nonce,
+            CreateOAuthChallenge(attempt.Verifier));
 
         // Open the system default browser for the Google handshake. Google blocks OAuth in
         // embedded webviews, so a real browser is required. Supabase redirects back to
@@ -135,22 +138,48 @@ public sealed class SupabaseService : INotifyPropertyChanged
                 UseShellExecute = true
             });
 
-            await pendingOAuth.Task.WaitAsync(TimeSpan.FromMinutes(5));
+            await attempt.Completion.Task.WaitAsync(TimeSpan.FromMinutes(5));
         }
         catch
         {
-            ClearPendingOAuth(pendingOAuth);
+            ClearPendingOAuth(attempt);
             throw;
         }
     }
 
-    internal static string BuildGoogleOAuthUrl()
+    internal static string BuildGoogleOAuthUrl(
+        string oauthNonce,
+        string codeChallenge)
     {
         // DO NOT pass a custom &state= parameter to Supabase's authorize endpoint.
         // Supabase generates and validates its own OAuth state internally.
-        // Adding a custom state causes "bad_oauth_state" / "invalid_request" errors.
-        return $"{ProjectURL}/auth/v1/authorize?provider=google&redirect_to={Uri.EscapeDataString(RedirectURL)}";
+        // Instead, bind the app callback to this local attempt through the
+        // allow-listed redirect URL and require PKCE before installing a session.
+        if (string.IsNullOrWhiteSpace(oauthNonce))
+            throw new ArgumentException("OAuth nonce is required.", nameof(oauthNonce));
+        if (string.IsNullOrWhiteSpace(codeChallenge))
+            throw new ArgumentException("PKCE challenge is required.", nameof(codeChallenge));
+
+        var redirect = $"{RedirectURL}?flow={Uri.EscapeDataString(oauthNonce)}";
+        return $"{ProjectURL}/auth/v1/authorize?provider=google" +
+            $"&redirect_to={Uri.EscapeDataString(redirect)}" +
+            $"&code_challenge={Uri.EscapeDataString(codeChallenge)}" +
+            "&code_challenge_method=s256";
     }
+
+    internal static string CreateOAuthNonce() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+
+    internal static string CreateOAuthVerifier() => CreateOAuthNonce();
+
+    internal static string CreateOAuthChallenge(string verifier) =>
+        Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
 
     internal static Dictionary<string, string> ParseOAuthCallbackParameters(string callbackUrl)
     {
@@ -167,9 +196,9 @@ public sealed class SupabaseService : INotifyPropertyChanged
             }
         }
 
-        // Supabase normally returns tokens in the URL fragment. Some configurations return
-        // errors or code-flow parameters in the query string, so parse both instead of
-        // choosing one and accidentally dropping the other.
+        // PKCE codes normally arrive in the query string, while provider errors
+        // may be represented in either component. Parse both without accepting
+        // legacy bearer-token callbacks as a session source.
         AddPairs(uri.Query.TrimStart('?'), parameters);
         AddPairs(uri.Fragment.TrimStart('#'), parameters);
 
@@ -178,14 +207,11 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     /// <summary>
     /// Handle the OAuth callback URL (called from custom URI handler: meetingflow://auth/callback).
-    /// Supabase returns access_token and refresh_token in the URL fragment on success.
+    /// Supabase returns a one-use PKCE authorization code on success.
     /// </summary>
     public async Task HandleOAuthCallbackAsync(string callbackUrl)
     {
-        if (!HasPendingOAuth())
-        {
-            throw new SupabaseException("Unexpected OAuth callback without an active sign-in request.");
-        }
+        var attempt = ValidateAndConsumePendingOAuthCallback(callbackUrl);
 
         var parameters = ParseOAuthCallbackParameters(callbackUrl);
 
@@ -201,36 +227,81 @@ public sealed class SupabaseService : INotifyPropertyChanged
                     "OAuth state mismatch. This usually means the Supabase project's Site URL " +
                     "is set to localhost instead of meetingflow://auth/callback. " +
                     "Check Supabase Dashboard → Authentication → URL Configuration.");
-                FailPendingOAuth(exception);
+                FailPendingOAuth(attempt, exception);
                 throw exception;
             }
             var oauthException = new SupabaseException($"OAuth error: {error} — {description}");
-            FailPendingOAuth(oauthException);
+            FailPendingOAuth(attempt, oauthException);
             throw oauthException;
         }
 
-        if (!parameters.TryGetValue("access_token", out var access) ||
-            !parameters.TryGetValue("refresh_token", out var refresh))
+        if (!parameters.TryGetValue("code", out var authCode) ||
+            string.IsNullOrWhiteSpace(authCode))
         {
-            var missingTokens = new SupabaseException("Missing tokens in OAuth callback");
-            FailPendingOAuth(missingTokens);
-            throw missingTokens;
+            var missingCode = new SupabaseException("Missing authorization code in OAuth callback");
+            FailPendingOAuth(attempt, missingCode);
+            throw missingCode;
         }
 
         try
         {
-            SetSession(access, refresh);
-            var user = await GetUserAsync();
-            CurrentUser = user;
-            IsLoading = false;
-            IsAuthenticated = true;
-            CompletePendingOAuth();
+            var result = await PostAsync<AuthResponse>(
+                "/auth/v1/token?grant_type=pkce",
+                new { auth_code = authCode, code_verifier = attempt.Verifier },
+                authenticated: false);
+            if (result.AccessToken is null || result.RefreshToken is null ||
+                string.IsNullOrWhiteSpace(result.User?.Id))
+            {
+                throw new SupabaseException("OAuth code exchange returned an incomplete session.");
+            }
+
+            CompletePendingOAuth(attempt, result);
         }
         catch (Exception exception)
         {
-            ClearSession();
-            FailPendingOAuth(exception);
+            FailPendingOAuth(attempt, exception);
             throw;
+        }
+    }
+
+    internal static bool IsExpectedOAuthCallback(string callbackUrl, string expectedNonce)
+    {
+        if (!Uri.TryCreate(callbackUrl, UriKind.Absolute, out var uri) ||
+            !uri.Scheme.Equals("meetingflow", StringComparison.OrdinalIgnoreCase) ||
+            !uri.Host.Equals("auth", StringComparison.OrdinalIgnoreCase) ||
+            !string.IsNullOrEmpty(uri.UserInfo) ||
+            !uri.IsDefaultPort ||
+            !uri.AbsolutePath.Equals("/callback", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parameters = ParseOAuthCallbackParameters(callbackUrl);
+        if (!parameters.TryGetValue("flow", out var receivedNonce)) return false;
+
+        var expected = Encoding.UTF8.GetBytes(expectedNonce);
+        var received = Encoding.UTF8.GetBytes(receivedNonce);
+        return expected.Length == received.Length &&
+            CryptographicOperations.FixedTimeEquals(expected, received);
+    }
+
+    private OAuthAttempt ValidateAndConsumePendingOAuthCallback(string callbackUrl)
+    {
+        lock (_oauthLock)
+        {
+            if (_pendingOAuth is not { Completion.Task.IsCompleted: false } attempt ||
+                attempt.CallbackConsumed)
+            {
+                throw new SupabaseException("Unexpected OAuth callback without an active sign-in request.");
+            }
+
+            // A forged or stale callback must not cancel the legitimate browser
+            // flow. Only the callback carrying this attempt's nonce consumes it.
+            if (!IsExpectedOAuthCallback(callbackUrl, attempt.Nonce))
+                throw new SupabaseException("OAuth callback did not match the active sign-in request.");
+
+            attempt.CallbackConsumed = true;
+            return attempt;
         }
     }
 
@@ -378,43 +449,59 @@ public sealed class SupabaseService : INotifyPropertyChanged
         CredentialService.Delete(RefreshTokenKey);
     }
 
-    private void CompletePendingOAuth()
+    private void CompletePendingOAuth(OAuthAttempt attempt, AuthResponse result)
     {
-        TaskCompletionSource<bool>? pending;
         lock (_oauthLock)
         {
-            pending = _pendingOAuth;
+            if (!ReferenceEquals(_pendingOAuth, attempt) || attempt.Completion.Task.IsCompleted)
+                throw new SupabaseException("OAuth sign-in attempt expired before completion.");
+
+            var user = result.ToUser();
+            SetSession(result.AccessToken, result.RefreshToken);
+            CurrentUser = user;
+            IsLoading = false;
+            IsAuthenticated = true;
             _pendingOAuth = null;
         }
-        pending?.TrySetResult(true);
-    }
-
-    private bool HasPendingOAuth()
-    {
-        lock (_oauthLock)
-        {
-            return _pendingOAuth is { Task.IsCompleted: false };
-        }
+        attempt.Completion.TrySetResult(true);
     }
 
     private void FailPendingOAuth(Exception exception)
     {
-        TaskCompletionSource<bool>? pending;
+        OAuthAttempt? attempt;
         lock (_oauthLock)
         {
-            pending = _pendingOAuth;
+            attempt = _pendingOAuth;
             _pendingOAuth = null;
         }
-        pending?.TrySetException(exception);
+        attempt?.Completion.TrySetException(exception);
     }
 
-    private void ClearPendingOAuth(TaskCompletionSource<bool> pendingOAuth)
+    private void FailPendingOAuth(OAuthAttempt attempt, Exception exception)
     {
         lock (_oauthLock)
         {
-            if (ReferenceEquals(_pendingOAuth, pendingOAuth))
-                _pendingOAuth = null;
+            if (!ReferenceEquals(_pendingOAuth, attempt)) return;
+            _pendingOAuth = null;
         }
+        attempt.Completion.TrySetException(exception);
+    }
+
+    private void ClearPendingOAuth(OAuthAttempt attempt)
+    {
+        lock (_oauthLock)
+        {
+            if (ReferenceEquals(_pendingOAuth, attempt)) _pendingOAuth = null;
+        }
+    }
+
+    private sealed class OAuthAttempt
+    {
+        internal TaskCompletionSource<bool> Completion { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal string Nonce { get; } = CreateOAuthNonce();
+        internal string Verifier { get; } = CreateOAuthVerifier();
+        internal bool CallbackConsumed { get; set; }
     }
 
     // ── User ──────────────────────────────────────────────

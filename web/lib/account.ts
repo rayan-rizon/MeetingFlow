@@ -3,6 +3,7 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { currencyForCountry, requestCountry } from "@/lib/region";
+import { requireSupabaseData } from "@/lib/supabase/result";
 
 export type Plan = {
   id: string;
@@ -72,49 +73,78 @@ export const getAccountSnapshot = cache(
 
     if (!user) return null;
 
-    const [subscriptionResult, usageResult, plansResult, roleResult, profileResult, packResult] =
-      await Promise.all([
-        supabase
-          .from("user_subscriptions")
-          .select(
-            "plan_id,status,current_period_start,current_period_end,cancel_at_period_end",
-          )
-          .eq("user_id", user.id)
-          .maybeSingle(),
-        supabase
-          .from("usage_summaries")
-          .select("period_start,total_minutes,total_requests,total_credits")
-          .eq("user_id", user.id)
-          .order("period_start", { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-        supabase
-          .from("subscription_plans")
-          .select("*")
-          .eq("is_active", true)
-          .order("sort_order"),
-        // Tolerated failure: before the admin migration is applied this table
-        // does not exist, and the dashboard must still render.
-        supabase
-          .from("user_roles")
-          .select("role")
-          .eq("user_id", user.id)
-          .maybeSingle(),
-        supabase
-          .from("profiles")
-          .select("currency,country_code")
-          .eq("id", user.id)
-          .maybeSingle(),
-        supabase.from("credit_pack_balances").select("available_credits").eq("user_id", user.id).maybeSingle(),
-      ]);
+    const [
+      subscriptionResult,
+      usageResult,
+      plansResult,
+      roleResult,
+      profileResult,
+      packResult,
+    ] = await Promise.all([
+      supabase
+        .from("user_subscriptions")
+        .select(
+          "plan_id,status,current_period_start,current_period_end,cancel_at_period_end",
+        )
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("usage_summaries")
+        .select("period_start,total_minutes,total_requests,total_credits")
+        .eq("user_id", user.id)
+        .order("period_start", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("subscription_plans")
+        .select("*")
+        .eq("is_active", true)
+        .order("sort_order"),
+      // Tolerated failure: before the admin migration is applied this table
+      // does not exist, and the dashboard must still render.
+      supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("profiles")
+        .select("currency,country_code")
+        .eq("id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("credit_pack_balances")
+        .select("available_credits")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+    ]);
+
+    const subscriptionData = requireSupabaseData(
+      subscriptionResult,
+      "load account subscription",
+    );
+    const usageData = requireSupabaseData(usageResult, "load account usage");
+    const plansData = requireSupabaseData(plansResult, "load active plans");
+    const profileData = requireSupabaseData(
+      profileResult,
+      "load account profile",
+    );
+    const packData = requireSupabaseData(
+      packResult,
+      "load credit-pack balance",
+    );
+
+    if (roleResult.error && !isMissingRoleTable(roleResult.error.code)) {
+      requireSupabaseData(roleResult, "load account role");
+    }
 
     const currency = await syncProfileRegion(user.id, {
-      country: profileResult.data?.country_code ?? null,
-      currency: profileResult.data?.currency === "BDT" ? "BDT" : "USD",
+      country: profileData?.country_code ?? null,
+      currency: profileData?.currency === "BDT" ? "BDT" : "USD",
     });
 
-    const plans = (plansResult.data ?? []) as Plan[];
-    const subscription = (subscriptionResult.data ?? null) as Subscription | null;
+    const plans = (plansData ?? []) as Plan[];
+    const subscription = (subscriptionData ?? null) as Subscription | null;
     const planId = subscription?.plan_id ?? "free";
 
     return {
@@ -122,13 +152,17 @@ export const getAccountSnapshot = cache(
       plans,
       plan: plans.find((p) => p.id === planId) ?? null,
       subscription,
-      usage: (usageResult.data ?? null) as UsageSummary | null,
+      usage: (usageData ?? null) as UsageSummary | null,
       isAdmin: roleResult.data?.role === "admin",
       currency,
-      packCredits: Number(packResult.data?.available_credits ?? 0),
+      packCredits: Number(packData?.available_credits ?? 0),
     };
   },
 );
+
+function isMissingRoleTable(code: string | undefined) {
+  return code === "42P01" || code === "PGRST205";
+}
 
 /**
  * Enroll a Bangladesh account in the BDT price list and return the currency to
@@ -161,7 +195,8 @@ async function syncProfileRegion(
   if (!country || country !== "BD") return stored.currency;
 
   const currency = currencyForCountry(country);
-  if (country === stored.country && currency === stored.currency) return currency;
+  if (country === stored.country && currency === stored.currency)
+    return currency;
 
   // Service role, because the two columns are trigger-locked against the
   // `authenticated` role — a user who could write their own `currency` could
@@ -171,7 +206,11 @@ async function syncProfileRegion(
   if (admin) {
     const { error } = await admin
       .from("profiles")
-      .update({ country_code: country, currency, updated_at: new Date().toISOString() })
+      .update({
+        country_code: country,
+        currency,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", userId);
 
     // A failed write is not worth failing the page over — the next render

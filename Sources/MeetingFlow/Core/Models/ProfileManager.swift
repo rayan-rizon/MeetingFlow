@@ -172,7 +172,11 @@ public final class ProfileManager: ObservableObject {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
             if let data = try? JSONEncoder().encode(snapshot) {
-                try? data.write(to: Self.profileFileURL(scopeID: scopeID), options: .atomic)
+                try? LocalDataProtection.write(
+                    data,
+                    to: Self.profileFileURL(scopeID: scopeID),
+                    context: Self.profileContext(scopeID: scopeID)
+                )
             }
             try? activeID.write(
                 to: Self.activeProfileFileURL(scopeID: scopeID),
@@ -212,10 +216,21 @@ public final class ProfileManager: ObservableObject {
 
     private static func loadProfiles(scopeID: String) -> [UserProfile]? {
         let fileURL = profileFileURL(scopeID: scopeID)
-        guard let data = try? Data(contentsOf: fileURL),
-              let savedProfiles = try? JSONDecoder().decode([UserProfile].self, from: data),
+        guard let payload = try? Data(contentsOf: fileURL),
+              let opened = try? LocalDataProtection.open(
+                payload,
+                context: profileContext(scopeID: scopeID)
+              ),
+              let savedProfiles = try? JSONDecoder().decode([UserProfile].self, from: opened.data),
               !savedProfiles.isEmpty else {
             return nil
+        }
+        if opened.wasPlaintext {
+            try? LocalDataProtection.write(
+                opened.data,
+                to: fileURL,
+                context: profileContext(scopeID: scopeID)
+            )
         }
         return savedProfiles
     }
@@ -229,20 +244,38 @@ public final class ProfileManager: ObservableObject {
     }
 
     private func migrateLegacyProfilesIfNeeded(to scopeID: String, userID: String) {
-        guard scopeID == LocalDataScope.scopeID(for: userID),
-              Self.loadProfiles(scopeID: scopeID) == nil else {
-            return
-        }
-
+        guard scopeID == LocalDataScope.scopeID(for: userID) else { return }
         guard let data = UserDefaults.standard.data(forKey: profilesKey),
               let savedProfiles = try? JSONDecoder().decode([UserProfile].self, from: data),
               !savedProfiles.isEmpty else {
             return
         }
 
+        // A scoped file may already exist (or have just been upgraded from
+        // plaintext). Remove the old UserDefaults copy only after proving the
+        // authoritative scoped file is encrypted and decodes successfully.
+        if Self.loadProfiles(scopeID: scopeID) != nil {
+            guard Self.hasVerifiedProtectedProfiles(scopeID: scopeID) else { return }
+            UserDefaults.standard.removeObject(forKey: profilesKey)
+            UserDefaults.standard.removeObject(forKey: activeProfileIDKey)
+            return
+        }
+
         let directory = Self.profileDirectory(scopeID: scopeID)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try? data.write(to: Self.profileFileURL(scopeID: scopeID), options: .atomic)
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let fileURL = Self.profileFileURL(scopeID: scopeID)
+            let context = Self.profileContext(scopeID: scopeID)
+            try LocalDataProtection.write(data, to: fileURL, context: context)
+            let verified = try LocalDataProtection.open(
+                Data(contentsOf: fileURL),
+                context: context
+            )
+            _ = try JSONDecoder().decode([UserProfile].self, from: verified.data)
+        } catch {
+            AppLogger.app.error("Failed to protect legacy profiles: \(error.localizedDescription)")
+            return
+        }
 
         if let activeIDString = UserDefaults.standard.string(forKey: activeProfileIDKey) {
             try? activeIDString.write(to: Self.activeProfileFileURL(scopeID: scopeID), atomically: true, encoding: .utf8)
@@ -250,5 +283,25 @@ public final class ProfileManager: ObservableObject {
 
         UserDefaults.standard.removeObject(forKey: profilesKey)
         UserDefaults.standard.removeObject(forKey: activeProfileIDKey)
+    }
+
+    private static func hasVerifiedProtectedProfiles(scopeID: String) -> Bool {
+        do {
+            let payload = try Data(contentsOf: profileFileURL(scopeID: scopeID))
+            let opened = try LocalDataProtection.open(
+                payload,
+                context: profileContext(scopeID: scopeID)
+            )
+            guard !opened.wasPlaintext else { return false }
+            let decoded = try JSONDecoder().decode([UserProfile].self, from: opened.data)
+            return !decoded.isEmpty
+        } catch {
+            AppLogger.app.error("Failed to verify protected profiles: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    nonisolated private static func profileContext(scopeID: String) -> String {
+        "profiles:\(scopeID)"
     }
 }

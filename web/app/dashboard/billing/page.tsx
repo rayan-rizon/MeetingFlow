@@ -17,10 +17,17 @@ import {
   num,
   pct,
 } from "@/components/console/kit";
-import { PlanSelector, type SelectablePlan } from "@/components/app/plan-selector";
-import { CreditPackSelector, type CreditPack } from "@/components/app/credit-pack-selector";
+import {
+  PlanSelector,
+  type SelectablePlan,
+} from "@/components/app/plan-selector";
+import {
+  CreditPackSelector,
+  type CreditPack,
+} from "@/components/app/credit-pack-selector";
 import { formatDate, getAccountSnapshot } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 import { formatMoney } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
@@ -61,7 +68,8 @@ export default async function BillingPage({
   const requestedPlanId = (await searchParams).plan;
   const validRequestedPlanId = plans.some(
     (candidate) =>
-      candidate.id === requestedPlanId && candidate.id !== subscription?.plan_id,
+      candidate.id === requestedPlanId &&
+      candidate.id !== subscription?.plan_id,
   )
     ? requestedPlanId
     : undefined;
@@ -72,23 +80,27 @@ export default async function BillingPage({
   // who had not bought anything yet saw dollars here while /pricing, which
   // detected region on its own, showed taka.
   const supabase = await createClient();
-  const { data: packsData } = await supabase
+  const packsResult = await supabase
     .from("credit_packs")
     .select("id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents")
     .eq("is_active", true)
     .order("sort_order");
 
-  const packs = (packsData ?? []) as CreditPack[];
+  const packs = (requireSupabaseData(packsResult, "load credit packs") ??
+    []) as CreditPack[];
   const packBalance = packCredits;
   const isPaid = (plan?.price_usd_cents ?? 0) > 0;
   const cancelling = Boolean(subscription?.cancel_at_period_end);
   const pastDue = subscription?.status === "past_due";
-  const effectiveCreditLimit = currency === "BDT"
-    ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
-    : (plan?.credit_limit ?? 0);
-  const creditsRemaining = effectiveCreditLimit < 0
-    ? Number.POSITIVE_INFINITY
-    : Math.max(0, effectiveCreditLimit - (usage?.total_credits ?? 0)) + packBalance;
+  const effectiveCreditLimit =
+    currency === "BDT"
+      ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
+      : (plan?.credit_limit ?? 0);
+  const creditsRemaining =
+    effectiveCreditLimit < 0
+      ? Number.POSITIVE_INFINITY
+      : Math.max(0, effectiveCreditLimit - (usage?.total_credits ?? 0)) +
+        packBalance;
   const usedShare =
     effectiveCreditLimit > 0
       ? ((usage?.total_credits ?? 0) / effectiveCreditLimit) * 100
@@ -156,8 +168,14 @@ export default async function BillingPage({
         <RailCell
           label="Credits used"
           value={num(Math.round(usage?.total_credits ?? 0))}
-          unit={effectiveCreditLimit > 0 ? `of ${compact(effectiveCreditLimit)}` : undefined}
-          tone={usedShare >= 95 ? "danger" : usedShare >= 80 ? "warn" : undefined}
+          unit={
+            effectiveCreditLimit > 0
+              ? `of ${compact(effectiveCreditLimit)}`
+              : undefined
+          }
+          tone={
+            usedShare >= 95 ? "danger" : usedShare >= 80 ? "warn" : undefined
+          }
           sub={
             effectiveCreditLimit > 0
               ? `${pct(usedShare)} of this period's allowance`
@@ -166,7 +184,11 @@ export default async function BillingPage({
         />
         <RailCell
           label="Credits remaining"
-          value={Number.isFinite(creditsRemaining) ? num(creditsRemaining, 1) : "Flexible"}
+          value={
+            Number.isFinite(creditsRemaining)
+              ? num(creditsRemaining, 1)
+              : "Flexible"
+          }
           unit={Number.isFinite(creditsRemaining) ? "credits" : undefined}
           sub={`monthly balance + ${num(packBalance, 1)} pack credits`}
           tip="Local transcription uses no cloud transcription credits."
@@ -199,7 +221,9 @@ export default async function BillingPage({
             <Meter
               label="Monthly credits"
               pct={Math.min(usedShare, 100)}
-              tone={usedShare >= 95 ? "danger" : usedShare >= 80 ? "warn" : "brand"}
+              tone={
+                usedShare >= 95 ? "danger" : usedShare >= 80 ? "warn" : "brand"
+              }
               value={num(Math.round(usage?.total_credits ?? 0))}
               trailing={
                 <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
@@ -233,7 +257,9 @@ export default async function BillingPage({
             note="Cards, invoices and receipts live in the Stripe customer portal — we never store card details."
           />
           <div className="p-4">
-            <p className={cn(MICRO, MUTED, "mb-2.5")}>Credit cost by capability</p>
+            <p className={cn(MICRO, MUTED, "mb-2.5")}>
+              Credit cost by capability
+            </p>
             {/* Priced by capability, not by the engine behind it: which
                 provider serves a lane is routing we change as we tune, and
                 naming it here would read as a commitment. */}

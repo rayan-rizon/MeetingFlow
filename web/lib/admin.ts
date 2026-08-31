@@ -167,6 +167,13 @@ export const requireAdmin = cache(async (): Promise<AdminSession> => {
   if (error && isMissingFunction(error.code)) {
     throw new AdminNotProvisionedError();
   }
+  if (error) {
+    console.error("[admin] role lookup failed", {
+      code: error.code,
+      message: error.message,
+    });
+    throw new Error("admin_role_load_failed");
+  }
 
   const role = data?.role;
   if (role !== "admin" && role !== "support") {
@@ -180,13 +187,22 @@ export const requireAdmin = cache(async (): Promise<AdminSession> => {
 
 /* ── Readers ──────────────────────────────────────────────────────────────── */
 
-async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+async function rpc<T>(
+  name: string,
+  args?: Record<string, unknown>,
+): Promise<T> {
   const supabase = await createClient();
   const { data, error } = await supabase.rpc(name, args ?? {});
 
   if (error) {
     if (isMissingFunction(error.code)) throw new AdminNotProvisionedError();
-    throw new Error(`${name}: ${error.message}`);
+    console.error(`[admin] ${name} failed`, {
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    });
+    throw new Error("admin_data_load_failed");
   }
   return data as T;
 }
@@ -204,7 +220,9 @@ export function getUsageSeries(days = 30) {
 }
 
 export function getAIUsageBreakdown(days = 30) {
-  return rpc<AIUsageBreakdownRow[]>("admin_ai_usage_breakdown", { p_days: days });
+  return rpc<AIUsageBreakdownRow[]>("admin_ai_usage_breakdown", {
+    p_days: days,
+  });
 }
 
 export function getSystemHealth() {
@@ -517,7 +535,10 @@ export function getUsageSeriesV2(days = 30) {
  * RPCs clamp too, but a URL that silently reports a different window than the
  * one highlighted in the picker is its own kind of wrong.
  */
-export function parseWindow(value: string | undefined, allowed = [7, 30, 90]): number {
+export function parseWindow(
+  value: string | undefined,
+  allowed = [7, 30, 90],
+): number {
   const parsed = Number.parseInt(value ?? "", 10);
   return allowed.includes(parsed) ? parsed : 30;
 }
@@ -613,7 +634,9 @@ export type ProviderIncident = {
  * that stops the product and does not clear itself.
  */
 export function getProviderIncidents(hours = 24) {
-  return rpc<ProviderIncident[]>("admin_provider_incidents", { p_hours: hours });
+  return rpc<ProviderIncident[]>("admin_provider_incidents", {
+    p_hours: hours,
+  });
 }
 
 export type RateLimitPressureRow = {
@@ -632,7 +655,9 @@ export type RateLimitPressureRow = {
  * signal. Both need looking at, and neither was visible before.
  */
 export function getRateLimitPressure(limit = 20) {
-  return rpc<RateLimitPressureRow[]>("admin_rate_limit_pressure", { p_limit: limit });
+  return rpc<RateLimitPressureRow[]>("admin_rate_limit_pressure", {
+    p_limit: limit,
+  });
 }
 
 export type UserUsageRow = {

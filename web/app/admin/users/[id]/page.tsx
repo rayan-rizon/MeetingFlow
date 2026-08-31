@@ -34,6 +34,7 @@ import {
   requireAdmin,
 } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
 import { AccessControlForm, PlanOverrideForm, RoleForm } from "./user-controls";
 
@@ -145,13 +146,18 @@ export default async function AdminUserDetailPage({
   const { id } = await params;
 
   const supabase = await createClient();
-  const [detail, access, economics, creditUsage, { data: planRows }] = await Promise.all([
-    getUserDetail(id),
-    getUserAccessState(id),
-    getUserEconomics(id),
-    getUserUsageBreakdown(id, 30),
-    supabase.from("subscription_plans").select("id,name").order("sort_order"),
-  ]);
+  const [detail, access, economics, creditUsage, plansResult] =
+    await Promise.all([
+      getUserDetail(id),
+      getUserAccessState(id),
+      getUserEconomics(id),
+      getUserUsageBreakdown(id, 30),
+      supabase.from("subscription_plans").select("id,name").order("sort_order"),
+    ]);
+  const planRows = requireSupabaseData(
+    plansResult,
+    "load admin user plan names",
+  );
 
   if (!detail?.user) notFound();
 
@@ -256,7 +262,9 @@ export default async function AdminUserDetailPage({
                 <span aria-hidden="true" className="text-ink-faint">
                   ·
                 </span>
-                <span className={NUM}>{(user.currency ?? "usd").toUpperCase()}</span>
+                <span className={NUM}>
+                  {(user.currency ?? "usd").toUpperCase()}
+                </span>
               </p>
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {role ? <Chip tone="brand">{role}</Chip> : null}
@@ -266,7 +274,9 @@ export default async function AdminUserDetailPage({
                 {subscription.cancel_at_period_end ? (
                   <Chip tone="warn">ending</Chip>
                 ) : null}
-                {access.is_suspended ? <Chip tone="danger">suspended</Chip> : null}
+                {access.is_suspended ? (
+                  <Chip tone="danger">suspended</Chip>
+                ) : null}
                 {!user.email_confirmed_at ? (
                   <Chip tone="warn">unverified</Chip>
                 ) : null}
@@ -316,7 +326,9 @@ export default async function AdminUserDetailPage({
         <RailCell
           label="Credits this period"
           value={num(Math.round(current?.total_credits ?? 0))}
-          spark={usageTrend.length > 1 ? <Spark data={usageTrend} /> : undefined}
+          spark={
+            usageTrend.length > 1 ? <Spark data={usageTrend} /> : undefined
+          }
           sub={`${num(economics.credits, 0)} lifetime`}
           tip="Credits charged against this account in the current billing period. The sparkline is the last six periods."
         />
@@ -419,12 +431,16 @@ export default async function AdminUserDetailPage({
                         <span className="font-mono">{lane.request_type}</span>
                       }
                       pct={
-                        laneMax > 0 ? (Number(lane.cost_usd) / laneMax) * 100 : 0
+                        laneMax > 0
+                          ? (Number(lane.cost_usd) / laneMax) * 100
+                          : 0
                       }
                       tone={LANE_TONE[lane.request_type] ?? "idle"}
                       value={cost(Number(lane.cost_usd))}
                       trailing={
-                        <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                        <span
+                          className={cn(NUM, "shrink-0 text-[10px]", MUTED)}
+                        >
                           {compact(lane.requests)} calls
                         </span>
                       }
@@ -444,7 +460,14 @@ export default async function AdminUserDetailPage({
           <Deck className="overflow-hidden">
             <DeckHeader label="Last 30 days" title="Where their credits went">
               <span className={cn(NUM, "text-[12px] font-semibold text-ink")}>
-                {num(creditUsage.reduce((sum, row) => sum + Number(row.credits), 0), 1)} cr
+                {num(
+                  creditUsage.reduce(
+                    (sum, row) => sum + Number(row.credits),
+                    0,
+                  ),
+                  1,
+                )}{" "}
+                cr
               </span>
             </DeckHeader>
             {creditUsage.length === 0 ? (
@@ -693,7 +716,9 @@ export default async function AdminUserDetailPage({
                         {item.question_count === 1 ? "question" : "questions"}
                       </span>
                     </span>
-                    <span className={cn(NUM, "shrink-0 text-right text-[11px]")}>
+                    <span
+                      className={cn(NUM, "shrink-0 text-right text-[11px]")}
+                    >
                       <span className="block text-ink-secondary">
                         {item.duration_minutes}m
                       </span>

@@ -32,9 +32,13 @@ export async function POST() {
         { status: 501 },
       );
     }
+    console.error("[account deletion] RPC failed", {
+      code: error.code,
+      message: error.message,
+    });
     return NextResponse.json(
-      { error: error.message || "Could not delete the account." },
-      { status: 400 },
+      { error: "Could not delete the account. Try again or contact support." },
+      { status: 500 },
     );
   }
 

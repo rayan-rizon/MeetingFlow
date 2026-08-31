@@ -28,6 +28,7 @@ import {
 } from "@/lib/account";
 import { getDownloadCta } from "@/lib/platform";
 import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 
 export const metadata: Metadata = {
   title: "Overview",
@@ -41,30 +42,34 @@ export default async function DashboardOverviewPage() {
   const { user, plan, subscription, usage, currency, packCredits } = snapshot;
   const supabase = await createClient();
 
-  const [
-    { data: sessionRows, count: sessionCount },
-    { data: lifetimeRequestRows },
-    downloadCta,
-  ] = await Promise.all([
-    supabase
-      .from("user_sessions")
-      .select(
-        "id,meeting_type,question_count,duration_minutes,started_at,ended_at,created_at,summary",
-        { count: "exact" },
-      )
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false })
-      .limit(5),
-    // Lifetime, not this period. `usage` is the newest billing summary only, so
-    // gating on it made the getting-started checklist reappear for anyone who
-    // used the app last month and not this one.
-    supabase
-      .from("usage_logs")
-      .select("id")
-      .eq("user_id", user.id)
-      .limit(1),
-    getDownloadCta(),
-  ]);
+  const [sessionResult, lifetimeRequestResult, downloadCta] = await Promise.all(
+    [
+      supabase
+        .from("user_sessions")
+        .select(
+          "id,meeting_type,question_count,duration_minutes,started_at,ended_at,created_at,summary",
+          { count: "exact" },
+        )
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(5),
+      // Lifetime, not this period. `usage` is the newest billing summary only, so
+      // gating on it made the getting-started checklist reappear for anyone who
+      // used the app last month and not this one.
+      supabase.from("usage_logs").select("id").eq("user_id", user.id).limit(1),
+      getDownloadCta(),
+    ],
+  );
+
+  const sessionRows = requireSupabaseData(
+    sessionResult,
+    "load dashboard sessions",
+  );
+  const lifetimeRequestRows = requireSupabaseData(
+    lifetimeRequestResult,
+    "load dashboard lifetime usage",
+  );
+  const sessionCount = sessionResult.count;
 
   const sessions = (sessionRows ?? []) as SessionRow[];
 
@@ -237,14 +242,22 @@ export default async function DashboardOverviewPage() {
             <Figure
               icon={Zap}
               label="Credits remaining"
-              value={Number.isFinite(creditsLeft) ? Math.round(creditsLeft).toLocaleString() : "Flexible"}
+              value={
+                Number.isFinite(creditsLeft)
+                  ? Math.round(creditsLeft).toLocaleString()
+                  : "Flexible"
+              }
               hint="Local transcription does not use cloud credits"
             />
             <Figure
               icon={Zap}
               label="Credits used"
               value={Math.round(creditsUsed).toLocaleString()}
-              unit={creditLimit < 0 ? undefined : `of ${creditLimit.toLocaleString()}`}
+              unit={
+                creditLimit < 0
+                  ? undefined
+                  : `of ${creditLimit.toLocaleString()}`
+              }
               hint={
                 creditLimit > 0
                   ? `${Math.round(usedShare * 100)}% of this period's allowance`
@@ -339,7 +352,9 @@ export default async function DashboardOverviewPage() {
                           <span className="text-ink-faint"> min</span>
                         </p>
                         <p className="text-xs text-ink-faint">
-                          {formatRelative(session.ended_at ?? session.created_at)}
+                          {formatRelative(
+                            session.ended_at ?? session.created_at,
+                          )}
                         </p>
                       </div>
                     </li>
@@ -382,7 +397,11 @@ export default async function DashboardOverviewPage() {
               />
               <PlanRow
                 label="Saved profiles"
-                value={plan?.max_profiles === -1 ? "Unlimited" : String(plan?.max_profiles ?? 1)}
+                value={
+                  plan?.max_profiles === -1
+                    ? "Unlimited"
+                    : String(plan?.max_profiles ?? 1)
+                }
               />
               {plan?.max_languages ? (
                 <PlanRow label="Languages" value={String(plan.max_languages)} />
@@ -398,10 +417,11 @@ export default async function DashboardOverviewPage() {
               href="/dashboard/billing"
               className="mt-5 flex h-10 w-full items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
             >
-              {plan && plan.price_usd_cents > 0 ? "Manage plan" : "Compare plans"}
+              {plan && plan.price_usd_cents > 0
+                ? "Manage plan"
+                : "Compare plans"}
             </Link>
           </Card>
-
         </aside>
       </div>
     </div>

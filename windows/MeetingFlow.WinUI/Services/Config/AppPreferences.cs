@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -17,6 +18,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
 
     private readonly object _lock = new();
     private readonly string _settingsPath;
+    private bool _persistenceUnavailable;
     private AppPreferencesData _data;
 
     private AppPreferences()
@@ -293,7 +295,37 @@ public sealed class AppPreferences : INotifyPropertyChanged
     {
         lock (_lock)
         {
+            try
+            {
+                if (File.Exists(_settingsPath)) File.Delete(_settingsPath);
+                _persistenceUnavailable = false;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error("Failed to remove app preferences during reset", ex);
+                return;
+            }
             _data = new AppPreferencesData();
+            Persist();
+        }
+    }
+
+    /// <summary>
+    /// Profile details belong to the account-scoped encrypted ProfileManager.
+    /// Keep these fields only as an in-memory onboarding bridge and erase the
+    /// process-global mirror whenever it has been consumed or scope changes.
+    /// </summary>
+    public void ClearProfileMirrors()
+    {
+        lock (_lock)
+        {
+            _data.UserName = string.Empty;
+            _data.JobRole = string.Empty;
+            _data.CompanyName = string.Empty;
+            _data.JobDescription = string.Empty;
+            _data.ResumeText = string.Empty;
+            _data.Industry = string.Empty;
+            _data.ExperienceLevel = string.Empty;
             Persist();
         }
     }
@@ -317,12 +349,19 @@ public sealed class AppPreferences : INotifyPropertyChanged
             if (!File.Exists(_settingsPath))
                 return new AppPreferencesData();
 
-            var json = File.ReadAllText(_settingsPath);
-            return JsonSerializer.Deserialize<AppPreferencesData>(json) ?? new AppPreferencesData();
+            var opened = LocalDataProtection.ReadFile(_settingsPath, "preferences:global");
+            var loaded = JsonSerializer.Deserialize<AppPreferencesData>(opened.Data)
+                ?? throw new JsonException("Preferences payload was empty.");
+            if (opened.WasPlaintext)
+            {
+                LocalDataProtection.WriteFile(_settingsPath, opened.Data, "preferences:global");
+            }
+            return loaded;
         }
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to load app preferences", ex);
+            _persistenceUnavailable = true;
             return new AppPreferencesData();
         }
     }
@@ -331,9 +370,17 @@ public sealed class AppPreferences : INotifyPropertyChanged
     {
         try
         {
+            if (_persistenceUnavailable)
+            {
+                AppLogger.Core.Error("Preferences persistence is unavailable; refusing to overwrite unreadable protected data");
+                return;
+            }
             Directory.CreateDirectory(AppConfig.AppDataDirectory);
             var json = JsonSerializer.Serialize(_data, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(_settingsPath, json);
+            LocalDataProtection.WriteFile(
+                _settingsPath,
+                System.Text.Encoding.UTF8.GetBytes(json),
+                "preferences:global");
         }
         catch (Exception ex)
         {
@@ -371,17 +418,19 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool MobileSyncEnabled { get; set; }
         public string MeetingAudioLanguage { get; set; } = "English";
         public string Theme { get; set; } = "system";
-        public string UserName { get; set; } = string.Empty;
-        public string JobRole { get; set; } = string.Empty;
-        public string CompanyName { get; set; } = string.Empty;
-        public string JobDescription { get; set; } = string.Empty;
-        public string ResumeText { get; set; } = string.Empty;
+        // Onboarding bridge only. Account profile data is persisted exclusively
+        // by the account-scoped encrypted ProfileManager.
+        [JsonIgnore] public string UserName { get; set; } = string.Empty;
+        [JsonIgnore] public string JobRole { get; set; } = string.Empty;
+        [JsonIgnore] public string CompanyName { get; set; } = string.Empty;
+        [JsonIgnore] public string JobDescription { get; set; } = string.Empty;
+        [JsonIgnore] public string ResumeText { get; set; } = string.Empty;
         public string ResponseTone { get; set; } = "Balanced";
         public string ResponseLength { get; set; } = "Concise & Direct";
         public string MeetingType { get; set; } = "Interview";
         public bool UseBulletPoints { get; set; } = true;
         public bool SimpleLanguage { get; set; }
-        public string Industry { get; set; } = string.Empty;
-        public string ExperienceLevel { get; set; } = string.Empty;
+        [JsonIgnore] public string Industry { get; set; } = string.Empty;
+        [JsonIgnore] public string ExperienceLevel { get; set; } = string.Empty;
     }
 }

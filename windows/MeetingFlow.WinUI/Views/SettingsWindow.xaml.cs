@@ -433,12 +433,6 @@ public sealed partial class SettingsWindow : Window
             ProfileManager.Shared.SaveProfile(profile);
             ConversationContextManager.Shared.InvalidateSystemPromptCache();
 
-            // Keep onboarding/recap mirror fields in sync.
-            AppPreferences.Shared.JobRole = profile.Role;
-            AppPreferences.Shared.ExperienceLevel = profile.ExperienceLevel;
-            AppPreferences.Shared.Industry = profile.Industry;
-            AppPreferences.Shared.ResumeText = profile.ResumeText;
-
             // Refresh the bound settings fields so the UI reflects the parsed values.
             ViewModel.RefreshProfileFields();
             // Re-sync the SelectionChanged-driven dropdowns to the parsed profile.

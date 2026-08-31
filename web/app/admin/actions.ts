@@ -13,7 +13,10 @@ import type { ActionState } from "./action-state";
 async function assertAdmin(): Promise<ActionState | null> {
   const session = await requireAdmin();
   if (session.role !== "admin") {
-    return { status: "error", message: "Support accounts cannot make changes." };
+    return {
+      status: "error",
+      message: "Support accounts cannot make changes.",
+    };
   }
   return null;
 }
@@ -26,6 +29,21 @@ function str(form: FormData, key: string): string {
 function int(form: FormData, key: string): number {
   const parsed = Number.parseInt(str(form, key), 10);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function actionFailure(
+  operation: string,
+  error: { code?: string; message: string },
+): ActionState {
+  console.error(`[admin action] ${operation} failed`, {
+    code: error.code,
+    message: error.message,
+  });
+  return {
+    status: "error",
+    message:
+      "The change could not be completed. Nothing was updated; try again.",
+  };
 }
 
 /* ── User access ─────────────────────────────────────────────────────────── */
@@ -46,7 +64,7 @@ export async function inviteUser(
   const { error } = await supabase.functions.invoke("admin-users", {
     body: { action: "invite", email },
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return actionFailure("invite user", error);
 
   revalidatePath("/admin/users");
   revalidatePath("/admin");
@@ -71,7 +89,7 @@ export async function setUserSuspension(
     p_user: userId,
     p_suspended: suspended,
   });
-  if (error) return { status: "error", message: error.message };
+  if (error) return actionFailure("set user suspension", error);
 
   revalidatePath(`/admin/users/${userId}`);
   revalidatePath("/admin/users");
@@ -108,7 +126,7 @@ export async function setUserPlan(
     p_status: status,
   });
 
-  if (error) return { status: "error", message: error.message };
+  if (error) return actionFailure("set user plan", error);
 
   revalidatePath(`/admin/users/${userId}`);
   revalidatePath("/admin/users");
@@ -135,7 +153,7 @@ export async function setUserRole(
     p_role: role === "none" ? null : role,
   });
 
-  if (error) return { status: "error", message: error.message };
+  if (error) return actionFailure("set user role", error);
 
   revalidatePath(`/admin/users/${userId}`);
   revalidatePath("/admin/users");
@@ -174,7 +192,8 @@ export async function updatePlan(
   if (burstRefill > burstCapacity) {
     return {
       status: "error",
-      message: "Refill per minute cannot exceed burst capacity — the plan could never burst.",
+      message:
+        "Refill per minute cannot exceed burst capacity — the plan could never burst.",
     };
   }
 
@@ -198,10 +217,13 @@ export async function updatePlan(
     p_is_active: formData.get("is_active") === "on",
   });
 
-  if (error) return { status: "error", message: error.message };
+  if (error) return actionFailure("update plan", error);
 
   revalidatePricingSurfaces();
-  return { status: "success", message: `${id} updated. Live on pricing, billing and the desktop app.` };
+  return {
+    status: "success",
+    message: `${id} updated. Live on pricing, billing and the desktop app.`,
+  };
 }
 
 /**
@@ -236,10 +258,16 @@ export async function updateCreditPack(
   const bdtCents = int(formData, "price_bdt_cents");
 
   if (credits <= 0 || creditsBdt <= 0) {
-    return { status: "error", message: "Credit grants must be greater than zero." };
+    return {
+      status: "error",
+      message: "Credit grants must be greater than zero.",
+    };
   }
   if (usdCents <= 0 || bdtCents <= 0) {
-    return { status: "error", message: "Pack prices must be greater than zero." };
+    return {
+      status: "error",
+      message: "Pack prices must be greater than zero.",
+    };
   }
 
   const supabase = await createClient();
@@ -254,7 +282,7 @@ export async function updateCreditPack(
     p_sort_order: int(formData, "sort_order"),
   });
 
-  if (error) return { status: "error", message: error.message };
+  if (error) return actionFailure("update credit pack", error);
 
   revalidatePricingSurfaces();
   return { status: "success", message: `${id} pack updated.` };
@@ -295,10 +323,11 @@ export async function createPromoCode(
   });
 
   if (error) {
+    if (error.code !== "23505")
+      return actionFailure("create promo code", error);
     return {
       status: "error",
-      message:
-        error.code === "23505" ? `${code} already exists.` : error.message,
+      message: `${code} already exists.`,
     };
   }
 
@@ -322,7 +351,7 @@ export async function togglePromoCode(
     .update({ is_active: nextActive })
     .eq("id", id);
 
-  if (error) return { status: "error", message: error.message };
+  if (error) return actionFailure("toggle promo code", error);
 
   revalidatePath("/admin/promo-codes");
   return {

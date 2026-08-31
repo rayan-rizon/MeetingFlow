@@ -47,7 +47,8 @@ export default function GlobalError({
             The app failed to load
           </h1>
           <p className="mt-2 text-[13px] leading-relaxed text-ink-tertiary">
-            {error.message || "An unexpected error occurred."}
+            Meeting Flow could not start this page. Reload it; if the problem
+            continues, share the reference below with support.
           </p>
           {error.digest ? (
             <p className="mt-3 font-mono text-[11px] text-ink-faint">

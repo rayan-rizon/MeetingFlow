@@ -131,6 +131,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
 
             SaveProfile(profile);
             ConversationContextManager.Shared.InvalidateSystemPromptCache();
+            AppPreferences.Shared.ClearProfileMirrors();
         }
         catch (Exception ex)
         {
@@ -226,6 +227,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
     public void ReloadForUser(string? userId)
     {
         FlushPendingSave();
+        AppPreferences.Shared.ClearProfileMirrors();
         var nextScopeId = LocalDataScope.ScopeIdFor(userId);
         if (!string.Equals(nextScopeId, LocalDataScope.SignedOutScope, StringComparison.Ordinal))
             MigrateLegacyProfilesIfNeeded(nextScopeId);
@@ -270,8 +272,13 @@ public sealed class ProfileManager : INotifyPropertyChanged
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(CurrentProfilesFilePath)!);
-            var json = JsonSerializer.Serialize(_profiles.ToList(), new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(CurrentProfilesFilePath, json);
+            var json = JsonSerializer.SerializeToUtf8Bytes(
+                _profiles.ToList(),
+                new JsonSerializerOptions { WriteIndented = true });
+            LocalDataProtection.WriteFile(
+                CurrentProfilesFilePath,
+                json,
+                ProfileContext(_currentScopeId));
         }
         catch (Exception ex)
         {
@@ -286,8 +293,11 @@ public sealed class ProfileManager : INotifyPropertyChanged
             var path = LocalDataScope.ScopedProfilesFilePathForScopeId(scopeId);
             if (File.Exists(path))
             {
-                var json = File.ReadAllText(path);
-                return JsonSerializer.Deserialize<List<UserProfileModel>>(json) ?? new();
+                var opened = LocalDataProtection.ReadFile(path, ProfileContext(scopeId));
+                var profiles = JsonSerializer.Deserialize<List<UserProfileModel>>(opened.Data) ?? new();
+                if (profiles.Count > 0 && opened.WasPlaintext)
+                    LocalDataProtection.WriteFile(path, opened.Data, ProfileContext(scopeId));
+                return profiles;
             }
         }
         catch (Exception ex)
@@ -345,12 +355,40 @@ public sealed class ProfileManager : INotifyPropertyChanged
         try
         {
             var destinationProfilesPath = LocalDataScope.ScopedProfilesFilePathForScopeId(scopeId);
-            if (File.Exists(destinationProfilesPath)) return;
-
-            if (File.Exists(LocalDataScope.LegacyProfilesFilePath))
+            if (File.Exists(destinationProfilesPath))
+            {
+                var opened = LocalDataProtection.ReadFile(
+                    destinationProfilesPath,
+                    ProfileContext(scopeId));
+                var existing = JsonSerializer.Deserialize<List<UserProfileModel>>(opened.Data);
+                if (existing is not { Count: > 0 })
+                    throw new JsonException("Existing profiles are invalid.");
+                if (opened.WasPlaintext)
+                {
+                    LocalDataProtection.WriteFile(
+                        destinationProfilesPath,
+                        opened.Data,
+                        ProfileContext(scopeId));
+                }
+                if (File.Exists(LocalDataScope.LegacyProfilesFilePath))
+                    File.Delete(LocalDataScope.LegacyProfilesFilePath);
+            }
+            else if (File.Exists(LocalDataScope.LegacyProfilesFilePath))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(destinationProfilesPath)!);
-                File.Copy(LocalDataScope.LegacyProfilesFilePath, destinationProfilesPath, overwrite: false);
+                var plaintext = File.ReadAllBytes(LocalDataScope.LegacyProfilesFilePath);
+                var profiles = JsonSerializer.Deserialize<List<UserProfileModel>>(plaintext);
+                if (profiles is { Count: > 0 })
+                {
+                    LocalDataProtection.WriteFile(
+                        destinationProfilesPath,
+                        plaintext,
+                        ProfileContext(scopeId));
+                    _ = LocalDataProtection.ReadFile(
+                        destinationProfilesPath,
+                        ProfileContext(scopeId));
+                    File.Delete(LocalDataScope.LegacyProfilesFilePath);
+                }
             }
 
             var destinationActiveProfilePath = LocalDataScope.ScopedActiveProfilePathForScopeId(scopeId);
@@ -365,6 +403,8 @@ public sealed class ProfileManager : INotifyPropertyChanged
             AppLogger.Core.Error("Failed to migrate legacy profiles", ex);
         }
     }
+
+    private static string ProfileContext(string scopeId) => $"profiles:{scopeId}";
 
     public event PropertyChangedEventHandler? PropertyChanged;
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)

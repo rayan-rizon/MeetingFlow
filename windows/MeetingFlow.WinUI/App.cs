@@ -618,8 +618,11 @@ public sealed partial class App : Application
     /// </summary>
     private void HandleUrlActivation(Uri uri)
     {
-        if (uri.Host.Equals("auth", StringComparison.OrdinalIgnoreCase)
-            || uri.AbsolutePath.StartsWith("/callback", StringComparison.OrdinalIgnoreCase))
+        if (uri.Scheme.Equals("meetingflow", StringComparison.OrdinalIgnoreCase)
+            && uri.Host.Equals("auth", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrEmpty(uri.UserInfo)
+            && uri.IsDefaultPort
+            && uri.AbsolutePath.Equals("/callback", StringComparison.Ordinal))
         {
             // Forward the full URI to Supabase for token exchange
             AppLogger.Auth.Info($"Auth callback received: host={uri.Host} path={uri.AbsolutePath}");
