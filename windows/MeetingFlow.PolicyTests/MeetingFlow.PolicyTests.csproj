@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="xunit" Version="2.9.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
+    <ProjectReference Include="../MeetingFlow.Core/MeetingFlow.Core.csproj" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/FeatureActionLimiter.cs" Link="FeatureActionLimiter.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/UI/LiveTranscriptLane.cs" Link="LiveTranscriptLane.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Models/ReportCapture.cs" Link="ReportCapture.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Session/SessionCaptureStore.cs" Link="SessionCaptureStore.cs" />
+    <Content Include="../MeetingFlow.WinUI/Views/OverlayWindow.xaml" Link="OverlayWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Libraries/meeting_flow_core.dll" Condition="Exists('../MeetingFlow.WinUI/Libraries/meeting_flow_core.dll')" Link="meeting_flow_core.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

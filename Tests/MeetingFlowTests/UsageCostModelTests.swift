@@ -25,9 +25,10 @@ final class UsageCostModelTests: XCTestCase {
         )
     }
 
-    func testNovaPendingEstimateUsesBufferedProviderCost() {
-        // Nova-3 batch at $0.0043/min, plus the OpenRouter fee and the buffer.
-        XCTAssertEqual(AppConfig.creditCostSTTPerMinute, 0.0043 * 1.055 * 1.20 / 0.001, accuracy: 0.02)
+    func testBatchSTTPendingEstimateUsesBufferedProviderCost() {
+        // MAI-Transcribe 2 batch at $0.10 per audio *hour* — the only STT model
+        // here priced by the hour — plus the OpenRouter fee and the buffer.
+        XCTAssertEqual(AppConfig.creditCostSTTPerMinute, (0.10 / 60) * 1.055 * 1.20 / 0.001, accuracy: 0.02)
     }
 
     func testNovaStreamingRateMatchesTheDirectDeepgramLease() {

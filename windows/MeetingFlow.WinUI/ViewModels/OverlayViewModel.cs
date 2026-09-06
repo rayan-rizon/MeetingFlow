@@ -38,6 +38,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private string _streamingBuffer = string.Empty;
     private string _candidatePartialTranscript = string.Empty;
     private string _speakerPartialTranscript = string.Empty;
+    private readonly LiveTranscriptLane _candidatePresence = new();
+    private readonly LiveTranscriptLane _speakerPresence = new();
+    private DispatcherTimer? _presenceTimer;
     private bool _isCandidateTranscribing;
     private bool _isSpeakerTranscribing;
     private bool _isCandidateCloudTranscribing;
@@ -416,8 +419,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public int TranscriptPanelColumnSpan => ShowResponsePanel ? 1 : 3;
     public int ResponsePanelColumn => ShowTranscriptPanel ? 2 : 0;
     public int ResponsePanelColumnSpan => ShowTranscriptPanel ? 1 : 3;
-    public bool ShowSpeakerLiveBubble => IsListening && (HasSpeakerPartialTranscript || IsSpeakerTranscribing);
-    public bool ShowCandidateLiveBubble => !_isSpeakerSpeechActive && ShouldShowCandidateLiveBubble(
+    public bool ShowSpeakerLiveBubble => IsListening && HasSpeakerPartialTranscript;
+    public bool ShowCandidateLiveBubble => ShouldShowCandidateLiveBubble(
         IsListening,
         HasCandidatePartialTranscript,
         IsCandidateTranscribing,
@@ -426,8 +429,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>
     /// Pure predicate for candidate live-bubble visibility (testable without a VM instance).
-    /// Mirrors macOS OverlayView candidate-side logic: visible while listening and the
-    /// candidate is producing partial/streaming transcript or speech was detected.
+    /// A lane opens only on real words. Processing and speech activity retain
+    /// existing words via LiveTranscriptLane; they never create an empty row.
     /// </summary>
     public static bool ShouldShowCandidateLiveBubble(
         bool isListening,
@@ -436,8 +439,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         bool isCandidateCloudTranscribing,
         bool isSpeechDetected) =>
         isListening &&
-        (hasCandidatePartialTranscript || isCandidateTranscribing ||
-         isCandidateCloudTranscribing || isSpeechDetected);
+        hasCandidatePartialTranscript;
 
     public int PinnedCount => TranscriptItems.Count(i => i.IsPinned);
     public bool HasPinnedItems => PinnedCount > 0;
@@ -1165,8 +1167,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         StreamingQuestion = string.Empty;
         IsGenerating = false;
         IsLoadingFollowUps = false;
-        CandidatePartialTranscript = string.Empty;
-        SpeakerPartialTranscript = string.Empty;
+        ResetTranscriptPresence();
         FollowUpSuggestions.Clear();
         LatencyText = string.Empty;
         TokenCountText = string.Empty;
@@ -1332,12 +1333,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         TranscriptItems.Insert(insertionIndex, item);
 
         if (evt.Speaker == SpeakerLabel.Candidate)
-            CandidatePartialTranscript = string.Empty;
+            _candidatePresence.Commit(evt.Text);
         else if (evt.Speaker == SpeakerLabel.Interviewer)
         {
             StreamingQuestion = evt.Text;
-            SpeakerPartialTranscript = string.Empty;
+            _speakerPresence.Commit(evt.Text);
         }
+        PublishTranscriptPresence();
 
         StatusText = evt.Speaker == SpeakerLabel.Interviewer ? "Generating response..." : "Listening...";
     }
@@ -1346,9 +1348,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         if (!string.IsNullOrWhiteSpace(evt.Text)) MarkSpeechActivity();
         if (evt.Speaker == SpeakerLabel.Interviewer)
-            SpeakerPartialTranscript = evt.Text;
-        else
-            CandidatePartialTranscript = evt.Text;
+            _speakerPresence.Update(evt.Text, _isSpeakerSpeechActive || IsSpeakerTranscribing || IsSpeakerCloudTranscribing, DateTimeOffset.UtcNow);
+        else if (evt.Speaker == SpeakerLabel.Candidate)
+            _candidatePresence.Update(evt.Text, IsSpeechDetected || IsCandidateTranscribing || IsCandidateCloudTranscribing, DateTimeOffset.UtcNow);
+        PublishTranscriptPresence();
     }
 
     private void HandleTranscriptionState(TranscriptionStateEvent evt)
@@ -1365,6 +1368,50 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
         OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
         OnPropertyChanged(nameof(ShowCandidateLiveBubble));
+        RefreshTranscriptActivity();
+    }
+
+    private void RefreshTranscriptActivity()
+    {
+        var now = DateTimeOffset.UtcNow;
+        _candidatePresence.Update(string.Empty, IsSpeechDetected || IsCandidateTranscribing || IsCandidateCloudTranscribing, now);
+        _speakerPresence.Update(string.Empty, _isSpeakerSpeechActive || IsSpeakerTranscribing || IsSpeakerCloudTranscribing, now);
+        PublishTranscriptPresence();
+    }
+
+    private void PublishTranscriptPresence()
+    {
+        CandidatePartialTranscript = _candidatePresence.Text;
+        SpeakerPartialTranscript = _speakerPresence.Text;
+        if (_candidatePresence.IsPendingHide || _speakerPresence.IsPendingHide)
+        {
+            if (_presenceTimer is null)
+            {
+                _presenceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+                _presenceTimer.Tick += HandlePresenceTick;
+            }
+            _presenceTimer.Start();
+        }
+        else _presenceTimer?.Stop();
+    }
+
+    private void HandlePresenceTick(object? sender, object e)
+    {
+        var now = DateTimeOffset.UtcNow;
+        _candidatePresence.Tick(now);
+        _speakerPresence.Tick(now);
+        PublishTranscriptPresence();
+    }
+
+    private void ResetTranscriptPresence()
+    {
+        _presenceTimer?.Stop();
+        _candidatePresence.Reset();
+        _speakerPresence.Reset();
+        CandidatePartialTranscript = SpeakerPartialTranscript = string.Empty;
+        IsCandidateTranscribing = IsSpeakerTranscribing = false;
+        IsCandidateCloudTranscribing = IsSpeakerCloudTranscribing = false;
+        _isSpeakerSpeechActive = false;
     }
 
     private void HandleResponseStarted(Guid responseId)
@@ -1473,6 +1520,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             IsSpeechDetected = evt.IsSpeechActive;
             if (evt.IsSpeechActive) MarkSpeechActivity();
+            RefreshTranscriptActivity();
             return;
         }
 
@@ -1486,6 +1534,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         if (wasActive != _isSpeakerSpeechActive)
             OnPropertyChanged(nameof(ShowCandidateLiveBubble));
         if (evt.IsSpeechActive) MarkSpeechActivity();
+        RefreshTranscriptActivity();
     }
 
     private void HandleError(ErrorEvent evt)
@@ -1515,6 +1564,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         switch (evt.Type)
         {
             case SessionEventType.Started:
+                ResetTranscriptPresence();
                 DismissReport();
                 IsListening = true;
                 IsExpanded = true;
@@ -1529,13 +1579,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 IsGenerating = false;
                 IsLoadingFollowUps = false;
                 IsSpeechDetected = false;
-                CandidatePartialTranscript = string.Empty;
-                SpeakerPartialTranscript = string.Empty;
+                ResetTranscriptPresence();
                 StatusText = "Stopped";
                 StopSilenceTimer();
                 IsMicrophoneMuted = false;
                 break;
             case SessionEventType.Cleared:
+                ResetTranscriptPresence();
                 IsLoadingFollowUps = false;
                 StatusText = "New session";
                 ErrorMessage = string.Empty;
@@ -1568,6 +1618,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void NotifyResponseChanged()
     {
+        LiveAssist.UpdateDisplayedResponse(CurrentResponseText);
         OnPropertyChanged(nameof(CurrentResponseText));
         OnPropertyChanged(nameof(HasResponse));
         OnPropertyChanged(nameof(ShowResponsePanel));
@@ -1661,10 +1712,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        ResetTranscriptPresence();
+        if (_presenceTimer is not null) _presenceTimer.Tick -= HandlePresenceTick;
         StopMeetingTimer();
         StopSilenceTimer();
         EventBus.Shared.OnTranscriptionComplete -= HandleTranscription;
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
+        EventBus.Shared.OnTranscriptionState -= HandleTranscriptionState;
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
         EventBus.Shared.OnFollowUpSuggestionsUpdated -= HandleFollowUpSuggestionsUpdated;

@@ -104,6 +104,20 @@ internal static class ReportPdfBuilder
             ctx.Y -= 10f;
         }
 
+        if (report.Captures.Count > 0)
+        {
+            DrawSectionHeader("SCREEN CAPTURES");
+            foreach (var capture in report.Captures)
+            {
+                DrawText(capture.CapturedAt.ToLocalTime().ToString("HH:mm:ss"), 10, bold: true);
+                DrawText(capture.ScreenContext, 11);
+                DrawText(capture.ProblemText, 11);
+                DrawText(capture.SolutionApproach ?? "", 11);
+                DrawText(capture.SolutionCode ?? "", 10);
+                ctx.Y -= 8f;
+            }
+        }
+
         // AI Insights
         if (!string.IsNullOrWhiteSpace(report.AiInsights))
         {

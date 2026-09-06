@@ -30,6 +30,7 @@ pub mod glance_mode;
 pub mod language_detection;
 pub mod live_facts;
 pub mod live_interview_guidance;
+pub mod live_answer_coaching;
 pub mod meeting_type_normalizer;
 pub mod models;
 pub mod prefetch_prompts;
@@ -48,6 +49,7 @@ pub mod screen_insight;
 pub mod speech_confidence;
 pub mod system_prompt_cache;
 pub mod transcript_post_processing;
+pub mod transcript_language_policy;
 pub mod turn_assembly;
 pub mod vad;
 

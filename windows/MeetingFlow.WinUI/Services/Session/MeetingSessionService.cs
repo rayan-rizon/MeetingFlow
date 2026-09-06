@@ -123,19 +123,26 @@ public sealed class MeetingSessionService : IDisposable
 
     public async Task StopSessionAsync()
     {
-        if (!IsRunning)
+        await _lifecycleLock.WaitAsync();
+        try
         {
-            return;
+            if (!IsRunning) return;
+
+            await _speechPipeline.StopAsync().ConfigureAwait(false);
+            await EventBus.DispatchUIAsync(() =>
+            {
+                MicrophoneMuteMonitor.Shared.Stop();
+                EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
+
+                // All queued finals have updated history before this snapshot.
+                var profile = ProfileManager.Shared.ActiveProfile;
+                _responseManager.SaveAndReset(profile.ProfileName, profile.Role, profile.Industry);
+            }).ConfigureAwait(false);
         }
-
-        await _speechPipeline.StopAsync().ConfigureAwait(false);
-        MicrophoneMuteMonitor.Shared.Stop();
-        EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
-
-        // macOS parity: stopping the meeting generates the post-meeting report and
-        // persists the session (ControlBarView.toggleMeeting → generateReport + saveCurrentSession).
-        var profile = ProfileManager.Shared.ActiveProfile;
-        _responseManager.SaveAndReset(profile.ProfileName, profile.Role, profile.Industry);
+        finally
+        {
+            _lifecycleLock.Release();
+        }
     }
 
     /// <summary>
@@ -150,6 +157,7 @@ public sealed class MeetingSessionService : IDisposable
         var profile = ProfileManager.Shared.ActiveProfile;
         _responseManager.SaveAndReset(profile.ProfileName, profile.Role, profile.Industry);
         _speechPipeline.Reset();
+        if (IsRunning) _responseManager.BeginSession();
         EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Cleared));
     }
 

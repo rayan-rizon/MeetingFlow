@@ -103,7 +103,7 @@ export default async function DownloadPage() {
       {/* ── Hero ────────────────────────────────────────────────────────── */}
       <section className="relative isolate overflow-hidden bg-grain px-6 pt-32 pb-20 md:px-10">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-          <div className="absolute -top-52 left-1/2 h-[560px] w-[1000px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.15),transparent_66%)]" />
+          <div className="absolute -top-52 left-1/2 h-[560px] w-[1000px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-rgb)/0.15),transparent_66%)]" />
           <div className="absolute inset-0 bg-lattice-brand opacity-45" />
           <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-surface-base to-transparent" />
         </div>

@@ -241,7 +241,9 @@ internal sealed partial class WindowsSpeechPipeline
         try
         {
             var local = await _whisper.TranscribeAsync(audio.Samples);
-            return local.Text;
+            var reconciled = await ReconcileLanguageAsync((local.Text, local.Confidence, WhisperService.GetCurrentLanguageCode()),
+                audio.Samples, isFinal: false, pinnedLocal: true);
+            return reconciled.Text;
         }
         catch (Exception ex) when (UsesCloudTranscriptionFor(speaker))
         {
@@ -266,7 +268,8 @@ internal sealed partial class WindowsSpeechPipeline
         }
 
         var cloud = await _cloudTranscription.TranscribeAsync(audio.Samples);
-        return cloud.Text;
+        var reconciled = await ReconcileLanguageAsync(cloud, audio.Samples, isFinal: false, pinnedLocal: false);
+        return reconciled.Text;
     }
 
     private bool AcceptPartial(PartialText partial)

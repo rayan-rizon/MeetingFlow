@@ -72,3 +72,18 @@ To verify the build and run parity tests:
 ---
 
 For more, see `docs/04-development-workflow.md` and `docs/2026-08-26-macos-windows-parity.md`.
+
+
+## Portable policy checks (macOS/Linux)
+
+With .NET 10, Rust, and a release core built for the current machine:
+
+```sh
+cargo build --release --manifest-path shared/Cargo.toml -p meeting-flow-core
+MEETING_FLOW_CORE_LIBRARY="$PWD/shared/target/release/libmeeting_flow_core.dylib" \
+  dotnet test windows/MeetingFlow.PolicyTests/MeetingFlow.PolicyTests.csproj -c Release
+```
+
+On Linux use `libmeeting_flow_core.so`. This suite links production transcript, capture-session, and action-limit policies, validates overlay visibility bindings, and invokes shared coaching/language policy through the generated FFI. It does not load WinUI or replace Windows build/runtime checks.
+
+The Windows verification script checks every native command exit code. Keep its Rust synchronization enabled after shared-core changes; generated C# and the native DLL must come from the same source revision. See the current section of the parity ledger for the remaining device, UI, provider, and release gates.

@@ -78,6 +78,8 @@ public sealed partial class MeetingReportPanel : UserControl
         PopulateCategoryBreakdown(report);
         PopulateInsights(report, isFreePlan, isLoadingInsights, insightsError);
         PopulatePerformance(report);
+        CaptureSection.Visibility = report.Captures.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CaptureItems.ItemsSource = report.Captures;
         ApplyResponsiveMetricLayout(ActualWidth);
     }
 

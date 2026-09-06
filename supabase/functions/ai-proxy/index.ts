@@ -115,6 +115,9 @@ function classifyProviderFailure(status: number, body: string): string {
 }
 
 function healthIdentity(requestType: string, model: string): { component: string; provider: string } {
+  // `nova-stt` is the batch cloud-STT health channel. The id outlived the model
+  // it was named for (Nova-3 -> MAI-Transcribe 2) and is pinned by a CHECK
+  // constraint on `service_health` plus every historical row, so it stays as-is.
   if (requestType === "openrouter_stt") return { component: "nova-stt", provider: "OpenRouter" };
   if (VISION_REQUEST_TYPES.has(requestType)) {
     return { component: "vision", provider: requestType === "openai_vision" ? "OpenAI" : "Google" };
@@ -125,7 +128,7 @@ function healthIdentity(requestType: string, model: string): { component: string
 const OPENAI_VISION_MODEL = "gpt-5.6-luna";
 const STT_MODELS_BY_REQUEST_TYPE = new Map<string, Set<string>>([
   ["openai_stt", new Set(["gpt-4o-mini-transcribe"])],
-  ["openrouter_stt", new Set(["deepgram/nova-3"])],
+  ["openrouter_stt", new Set(["microsoft/mai-transcribe-2"])],
 ]);
 
 interface TokenCounts {
@@ -669,6 +672,26 @@ function resolveMaxOutputTokens(body: any): number {
   return 1024;
 }
 
+// USD per audio MINUTE for each batch STT model.
+//
+// MAI-Transcribe 2 is listed at $0.10 per audio *hour* — the only model here
+// priced by the hour. The division is left in the source on purpose: writing
+// the flattened 0.0016667 is how a future edit reintroduces the 60x error.
+const OPENROUTER_STT_USD_PER_MINUTE: Record<string, number> = {
+  "microsoft/mai-transcribe-2": 0.10 / 60,
+  "deepgram/nova-3": 0.0043,
+};
+// MAI-Transcribe 2 is a day old on OpenRouter and Azure sheds load under
+// trivial concurrency: measured 1 rejection in 12 requests at 1 rps, and whole
+// bursts refused back to back. Nova-3 refused none over the same run. A batch
+// final that 404s the answer is worse than one that costs 2.6x more, so keep
+// the old model as the escape hatch rather than passing the 429 to the client.
+const OPENROUTER_STT_FALLBACK_MODEL = "deepgram/nova-3";
+
+function openRouterSTTRatePerMinute(model: string): number {
+  return OPENROUTER_STT_USD_PER_MINUTE[model] ?? OPENROUTER_STT_USD_PER_MINUTE[OPENROUTER_STT_FALLBACK_MODEL];
+}
+
 function calculateReservationCredits(
   requestType: string,
   requestedModel: string,
@@ -677,7 +700,9 @@ function calculateReservationCredits(
 ): number {
   if (STT_REQUEST_TYPES.has(requestType)) {
     const minutes = Math.max(1, durationSeconds ?? 1) / 60.0;
-    const providerRate = requestType === "openrouter_stt" ? 0.0043 * OPENROUTER_FEE_FACTOR : 0.003;
+    const providerRate = requestType === "openrouter_stt"
+      ? openRouterSTTRatePerMinute(requestedModel) * OPENROUTER_FEE_FACTOR
+      : 0.003;
     return roundCreditsUp((minutes * providerRate * COST_BUFFER) / USD_PER_CREDIT);
   }
   const inputEstimate = estimatedTextTokens(body);
@@ -1147,27 +1172,20 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(chunks.join(""));
 }
 
-async function proxyOpenRouterSTT(
-  audioData: Uint8Array,
+async function requestOpenRouterSTT(
+  audioBase64: string,
   model: string,
-  language: string | null,
-): Promise<Response> {
-  if (!openRouterApiKey) {
-    return jsonResponse({ error: "OpenRouter not configured" }, 503);
-  }
-
+  languageCode: string | null,
+): Promise<{ status: number; body: string }> {
   const payload: Record<string, unknown> = {
     model,
     input_audio: {
-      data: bytesToBase64(audioData),
+      data: audioBase64,
       format: "wav",
     },
     temperature: 0,
   };
-  const languageCode = language?.trim().toLowerCase();
-  if (languageCode && OPENROUTER_STT_LANGUAGE_CODES.has(languageCode)) {
-    payload.language = languageCode;
-  }
+  if (languageCode) payload.language = languageCode;
 
   const upstream = await fetchWithDeadline("https://openrouter.ai/api/v1/audio/transcriptions", {
     method: "POST",
@@ -1177,11 +1195,60 @@ async function proxyOpenRouterSTT(
     },
     body: JSON.stringify(payload),
   }, TRANSCRIPTION_DEADLINE_MS);
-  const body = await upstream.text();
-  return new Response(body, {
-    status: upstream.status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
+  return { status: upstream.status, body: await upstream.text() };
+}
+
+async function proxyOpenRouterSTT(
+  audioData: Uint8Array,
+  model: string,
+  language: string | null,
+): Promise<{ response: Response; servedModel: string }> {
+  if (!openRouterApiKey) {
+    return {
+      response: jsonResponse({ error: "OpenRouter not configured" }, 503),
+      servedModel: model,
+    };
+  }
+
+  const audioBase64 = bytesToBase64(audioData);
+  // An unrecognised or automatic preference is omitted so the provider can
+  // detect the language itself. That path is exactly why the primary model was
+  // chosen: on auto-detect Nova-3 transcribes Spanish and Japanese as English
+  // nonsense, while MAI-Transcribe 2 identifies both correctly.
+  const raw = language?.trim().toLowerCase();
+  const languageCode = raw && OPENROUTER_STT_LANGUAGE_CODES.has(raw) ? raw : null;
+
+  let servedModel = model;
+  let result = await requestOpenRouterSTT(audioBase64, model, languageCode);
+
+  // Retry once on a capacity refusal, never on a 4xx that would repeat.
+  //
+  // The fallback is gated on having an explicit language code, and that gate is
+  // the whole point rather than a detail. Measured on the same Spanish clip:
+  // with `language=es` Nova-3 returns "Esta es una grabación de LibriBox...";
+  // with no code it returns "Delivery box". Falling back on the auto-detect
+  // path would convert a visible 429 into an invisible mistranscription, and
+  // the assistant would answer a question nobody asked. A failed final is
+  // recoverable; a confident wrong one is not.
+  const capacityRefusal = result.status === 429 || result.status >= 500;
+  if (capacityRefusal && languageCode !== null && model !== OPENROUTER_STT_FALLBACK_MODEL) {
+    console.warn(`STT ${model} returned ${result.status}; falling back to ${OPENROUTER_STT_FALLBACK_MODEL}`);
+    const fallback = await requestOpenRouterSTT(audioBase64, OPENROUTER_STT_FALLBACK_MODEL, languageCode);
+    // Only adopt the fallback if it actually did better — otherwise report the
+    // primary's failure, which is the more accurate diagnosis.
+    if (fallback.status < 400) {
+      result = fallback;
+      servedModel = OPENROUTER_STT_FALLBACK_MODEL;
+    }
+  }
+
+  return {
+    response: new Response(result.body, {
+      status: result.status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    }),
+    servedModel,
+  };
 }
 
 Deno.serve(async (req: Request) => {
@@ -1339,6 +1406,10 @@ Deno.serve(async (req: Request) => {
   if (plan.degraded) recordHealth("error", "PLAN_CHECK_DEGRADED");
   let reservation: UsageReservation | null = null;
   let reservedCreditsCost = 1;
+  // The model that actually produced the response. Diverges from the requested
+  // model only when the batch STT lane falls back, and the usage log must carry
+  // the served one so the cost views price the row against what was paid.
+  let servedModel = requestedModel;
 
   try {
     let response: Response;
@@ -1355,9 +1426,23 @@ Deno.serve(async (req: Request) => {
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
-      response = requestType === "openrouter_stt"
-        ? await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"))
-        : await proxyOpenAISTT(audioData, requestedModel);
+      if (requestType === "openrouter_stt") {
+        const stt = await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"));
+        response = stt.response;
+        servedModel = stt.servedModel;
+        if (servedModel !== requestedModel) {
+          // The fallback is dearer than the model the hold was sized for, so
+          // settle up. STT rows are otherwise logged at the reserved figure.
+          reservedCreditsCost = await settleReservedCredits(
+            supabase,
+            user.id,
+            reservedCreditsCost,
+            calculateReservationCredits(requestType, servedModel, trustedAudioDurationSeconds),
+          );
+        }
+      } else {
+        response = await proxyOpenAISTT(audioData, requestedModel);
+      }
     } else if (VISION_REQUEST_TYPES.has(requestType)) {
       // Vision (multimodal) — screen capture analysis
       const body = await req.json();
@@ -1491,7 +1576,7 @@ Deno.serve(async (req: Request) => {
       supabase.rpc("record_reserved_usage_v2", {
         p_user_id: user.id,
         p_request_type: requestType,
-        p_model: requestedModel,
+        p_model: servedModel,
         p_tokens_in: tokensIn,
         p_tokens_out: tokensOut,
         p_duration_seconds: durationSeconds,

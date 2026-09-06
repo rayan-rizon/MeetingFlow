@@ -28,13 +28,13 @@ export function Pricing() {
         <div className="mf-enter flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <SectionBadge className="mb-4">Pricing</SectionBadge>
-            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
               Start free, upgrade only{" "}
               <span className="bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
                 as you scale
               </span>
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-[#98989f]">
+            <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary text-pretty">
               Every tier &mdash; free included &mdash; carries the stealth overlay and live
               transcription. Nothing about being invisible sits behind an
               upgrade.
@@ -71,7 +71,7 @@ export function Pricing() {
                     </div>
                   ) : null}
 
-                  <h3 className="font-display text-lg font-bold text-white">
+                  <h3 className="font-display text-lg font-bold text-ink">
                     {plan.name}
                   </h3>
 
@@ -81,7 +81,7 @@ export function Pricing() {
 
                   <div className="mt-3.5 border-t border-white/[0.06] pt-3.5">
                     <div className="flex items-baseline gap-1.5">
-                      <span className="tabular text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight">
+                      <span className="tabular text-3xl lg:text-[2.2rem] font-extrabold text-ink tracking-tight">
                         {formatMoney(cents, currency)}
                       </span>
                       {!free ? (
@@ -98,7 +98,7 @@ export function Pricing() {
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
                         Credits
                       </p>
-                      <p className="tabular mt-0.5 text-[13px] font-bold text-white">
+                      <p className="tabular mt-0.5 text-[13px] font-bold text-ink">
                         {credits.toLocaleString()}
                       </p>
                     </div>
@@ -107,7 +107,7 @@ export function Pricing() {
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
                         Saved profiles
                       </p>
-                      <p className="tabular mt-0.5 text-[13px] font-bold text-white">
+                      <p className="tabular mt-0.5 text-[13px] font-bold text-ink">
                         {plan.maxProfiles < 0 ? "Unlimited" : plan.maxProfiles}
                       </p>
                     </div>
@@ -139,11 +139,11 @@ export function Pricing() {
                   className={cn(
                     "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer",
                     plan.featured
-                      ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,85,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.99]"
-                      : "border border-white/[0.1] bg-white/[0.04] text-white hover:bg-white/[0.09] hover:border-white/[0.2] hover:scale-[1.01] active:scale-[0.99]",
+                      ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,85,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.96]"
+                      : "border border-white/[0.1] bg-white/[0.04] text-ink hover:bg-white/[0.09] hover:border-white/[0.2] hover:scale-[1.01] active:scale-[0.96]",
                   )}
                 >
-                  {free ? "Start free" : "See details"}
+                  {free ? "Start free" : "Compare plans"}
                 </Link>
               </article>
             );
@@ -153,10 +153,10 @@ export function Pricing() {
         <p className="mt-10 text-center">
           <Link
             href="/pricing"
-            className="inline-flex items-center gap-2 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
+            className="group inline-flex items-center gap-2 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
           >
             Full comparison and annual pricing
-            <ArrowRight className="size-3.5" />
+            <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
           </Link>
         </p>
       </div>

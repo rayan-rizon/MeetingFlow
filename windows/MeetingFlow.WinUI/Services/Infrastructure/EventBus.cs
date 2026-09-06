@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using MeetingFlow.WinUI.Models;
 
@@ -285,6 +286,28 @@ public sealed class EventBus
         => DispatchUI(() => OnMeetingReportReady?.Invoke(report));
 
     // ── Dispatcher ────────────────────────────────────────────
+
+    /// <summary>
+    /// Await a dispatcher action behind previously queued transcript events.
+    /// Used by shutdown before snapshotting session history; queueing an action
+    /// without awaiting it can save a report before the last final is committed.
+    /// </summary>
+    internal static Task DispatchUIAsync(Action action)
+    {
+        if (_dispatcher is not { } dispatcher || dispatcher.HasThreadAccess)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!dispatcher.TryEnqueue(() =>
+        {
+            try { action(); completion.TrySetResult(); }
+            catch (Exception ex) { completion.TrySetException(ex); }
+        }))
+            completion.TrySetException(new InvalidOperationException("The UI dispatcher is unavailable during session shutdown."));
+        return completion.Task;
+    }
 
     internal static void DispatchUI(Action action)
     {

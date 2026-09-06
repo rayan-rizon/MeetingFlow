@@ -81,7 +81,7 @@ export default function ContactPage() {
     <>
       <header className="relative isolate overflow-hidden px-6 pt-32 pb-14 md:px-10">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-          <div className="absolute -top-56 left-1/2 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.12),transparent_68%)]" />
+          <div className="absolute -top-56 left-1/2 h-[420px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-rgb)/0.12),transparent_68%)]" />
           <div className="absolute inset-0 bg-lattice opacity-60" />
         </div>
         <div className="mx-auto max-w-content">

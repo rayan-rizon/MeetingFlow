@@ -16,7 +16,7 @@ public sealed class OpenAITranscriptionService
     public static readonly OpenAITranscriptionService Shared = new();
 
     private const string ProxyUrl = SupabaseService.ProxyUrl;
-    private const string Model = "deepgram/nova-3";
+    private const string Model = "microsoft/mai-transcribe-2";
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(AppConfig.OpenAITranscriptionTimeoutSeconds) };
 
     private OpenAITranscriptionService()

@@ -12,8 +12,8 @@ namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
 /// Windows screen/window capture used by the code and screen-insight flows.
-/// The target model mirrors macOS ScreenCaptureKit's display/window picker:
-/// callers can choose a visible window or a display, while capture remains
+/// The target model mirrors macOS ScreenCaptureKit's explicit window picker:
+/// callers choose a visible window, while capture remains
 /// bounded and encoded as a JPEG before it reaches the proxy.
 /// </summary>
 public sealed class ScreenCaptureService
@@ -24,8 +24,6 @@ public sealed class ScreenCaptureService
 
     private const int MaxImageDimension = 1280;
     private const long JpegQuality = 60L;
-    private const uint Srccopy = 0x00CC0020;
-    private const uint CaptureBlt = 0x40000000;
     private const uint PrintWindowRenderFullContent = 0x00000002;
     private static readonly TimeSpan SignatureCacheLifetime = TimeSpan.FromSeconds(90);
     private const int GwlExstyle = -20;
@@ -33,6 +31,7 @@ public sealed class ScreenCaptureService
     private const long WsExAppWindow = 0x00040000L;
     private readonly object _signatureLock = new();
     private byte[]? _lastCaptureSignature;
+    private string? _lastCaptureTargetId;
     private DateTime _lastSignatureAtUtc = DateTime.MinValue;
 
     public bool LastCaptureWasDuplicate { get; private set; }
@@ -42,15 +41,16 @@ public sealed class ScreenCaptureService
         string DisplayName,
         string WindowTitle,
         Rectangle Bounds,
-        bool IsMonitor)
+        bool IsMonitor,
+        uint ProcessId = 0)
     {
-        public string Id => $"{(IsMonitor ? "monitor" : "window")}:{Handle.ToInt64()}";
+        public string Id => $"{(IsMonitor ? "monitor" : "window")}:{ProcessId}:{Handle.ToInt64()}";
         public string PickerLabel => IsMonitor
             ? DisplayName
             : string.IsNullOrWhiteSpace(WindowTitle) ? DisplayName : WindowTitle;
     }
 
-    /// <summary>Returns visible windows and all active displays available to the picker.</summary>
+    /// <summary>Returns eligible external windows; display capture is never implicit.</summary>
     public IReadOnlyList<CaptureTarget> GetAvailableTargets()
     {
         var targets = new List<CaptureTarget>();
@@ -58,7 +58,7 @@ public sealed class ScreenCaptureService
 
         EnumWindows((window, _) =>
         {
-            if (!IsWindowVisible(window) || window == IntPtr.Zero)
+            if (!IsWindowVisible(window) || IsIconic(window) || window == IntPtr.Zero)
                 return true;
 
             GetWindowThreadProcessId(window, out var processId);
@@ -73,22 +73,7 @@ public sealed class ScreenCaptureService
             if (bounds.Width < 32 || bounds.Height < 32)
                 return true;
 
-            targets.Add(new CaptureTarget(window, title, title, bounds, IsMonitor: false));
-            return true;
-        }, IntPtr.Zero);
-
-        var monitorNumber = 0;
-        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero,
-            (IntPtr monitor, IntPtr monitorDc, ref RECT rect, IntPtr parameter) =>
-        {
-            monitorNumber++;
-            var bounds = ToRectangle(rect);
-            targets.Add(new CaptureTarget(
-                monitor,
-                $"Display {monitorNumber}",
-                string.Empty,
-                bounds,
-                IsMonitor: true));
+            targets.Add(new CaptureTarget(window, title, title, bounds, IsMonitor: false, ProcessId: processId));
             return true;
         }, IntPtr.Zero);
 
@@ -98,16 +83,20 @@ public sealed class ScreenCaptureService
             .ToArray();
     }
 
-    /// <summary>Captures the selected target, or the first display when no target is supplied.</summary>
+    /// <summary>Captures only the selected window. Missing or stale targets fail closed.</summary>
     public async Task<byte[]?> CaptureScreenAsync(CaptureTarget? target = null)
     {
         try
         {
             LastCaptureWasDuplicate = false;
+            if (target is null || target.IsMonitor) return null;
             return await Task.Run(() =>
             {
-                var selected = target ?? GetAvailableTargets().FirstOrDefault(item => item.IsMonitor);
-                return selected is null ? CapturePrimaryDisplayFallback() : CaptureTargetImage(selected);
+                // Refresh bounds and process identity immediately before capture;
+                // moving, closing, or replacing the selected window must not
+                // change what the user authorized us to read.
+                var selected = GetAvailableTargets().FirstOrDefault(item => item.Id == target.Id);
+                return selected is null ? null : CaptureTargetImage(selected);
             });
         }
         catch (Exception ex)
@@ -146,16 +135,7 @@ public sealed class ScreenCaptureService
                 return null;
 
             previous = SelectObject(memoryDc, bitmap);
-            var captured = target.IsMonitor
-                ? BitBlt(memoryDc, 0, 0, bounds.Width, bounds.Height, screenDc,
-                    bounds.Left, bounds.Top, Srccopy | CaptureBlt)
-                : PrintWindow(target.Handle, memoryDc, PrintWindowRenderFullContent);
-
-            if (!captured)
-            {
-                captured = BitBlt(memoryDc, 0, 0, bounds.Width, bounds.Height, screenDc,
-                    bounds.Left, bounds.Top, Srccopy | CaptureBlt);
-            }
+            var captured = PrintWindow(target.Handle, memoryDc, PrintWindowRenderFullContent);
 
             if (!captured)
                 return null;
@@ -164,7 +144,7 @@ public sealed class ScreenCaptureService
             var signature = ComputeCaptureSignature(snapshot);
             lock (_signatureLock)
             {
-                if (_lastCaptureSignature is not null && HammingDistance(_lastCaptureSignature, signature) <= 4 &&
+                if (_lastCaptureTargetId == target.Id && _lastCaptureSignature is not null && HammingDistance(_lastCaptureSignature, signature) <= 4 &&
                     DateTime.UtcNow - _lastSignatureAtUtc < SignatureCacheLifetime)
                 {
                     LastCaptureWasDuplicate = true;
@@ -172,6 +152,7 @@ public sealed class ScreenCaptureService
                 }
 
                 _lastCaptureSignature = signature;
+                _lastCaptureTargetId = target.Id;
                 _lastSignatureAtUtc = DateTime.UtcNow;
             }
             return EncodeDownscaledJpeg(snapshot);
@@ -188,17 +169,20 @@ public sealed class ScreenCaptureService
         }
     }
 
-    private byte[]? CapturePrimaryDisplayFallback()
+    public void ResetDuplicateTracking()
     {
-        var width = GetSystemMetrics(SmCxScreen);
-        var height = GetSystemMetrics(SmCyScreen);
-        if (width <= 0 || height <= 0)
-            return null;
-
-        return CaptureTargetImage(new CaptureTarget(
-            IntPtr.Zero, "Primary display", string.Empty,
-            new Rectangle(0, 0, width, height), IsMonitor: true));
+        lock (_signatureLock)
+        {
+            _lastCaptureSignature = null;
+            _lastCaptureTargetId = null;
+            _lastSignatureAtUtc = DateTime.MinValue;
+            LastCaptureWasDuplicate = false;
+        }
     }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsIconic(IntPtr window);
 
     // 17x16 grayscale grid + 256 horizontal dHash bits, matching the macOS
     // CaptureSignature contract closely enough to suppress unchanged reads
@@ -292,8 +276,6 @@ public sealed class ScreenCaptureService
     private static Rectangle ToRectangle(RECT rect) => Rectangle.FromLTRB(
         rect.Left, rect.Top, Math.Max(rect.Left + 1, rect.Right), Math.Max(rect.Top + 1, rect.Bottom));
 
-    private const int SmCxScreen = 0;
-    private const int SmCyScreen = 1;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct RECT
@@ -305,10 +287,8 @@ public sealed class ScreenCaptureService
     }
 
     private delegate bool EnumWindowsProc(IntPtr window, IntPtr parameter);
-    private delegate bool MonitorEnumProc(IntPtr monitor, IntPtr monitorDc, ref RECT rect, IntPtr parameter);
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc callback, IntPtr parameter);
-    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr window);
@@ -318,11 +298,9 @@ public sealed class ScreenCaptureService
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong32(IntPtr window, int index);
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
     [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
-    [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr clip, MonitorEnumProc callback, IntPtr parameter);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
     [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
     [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr objectHandle);
-    [DllImport("gdi32.dll")] private static extern bool BitBlt(IntPtr destination, int x, int y, int width, int height, IntPtr source, int sourceX, int sourceY, uint operation);
     [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr objectHandle);
     [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
     [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);

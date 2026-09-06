@@ -105,6 +105,9 @@ public sealed class WhisperServiceTests : IAsyncLifetime
     [Theory]
     [InlineData("base.en", "en", "base.en")]
     [InlineData("tiny.en", "bn", "distil-large-v3")]
+    [InlineData("base.en", "auto", "base")]
+    [InlineData("base.en", "es", "small")]
+    [InlineData("tiny.en", "fr", "base")]
     public void ResolveEffectiveModelPreference_UsesLanguageCompatibleModel(
         string selectedModel,
         string languageCode,

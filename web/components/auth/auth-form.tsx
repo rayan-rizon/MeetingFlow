@@ -39,7 +39,7 @@ const shell =
   "group flex h-11 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-black/25 px-3.5 transition-all duration-200 focus-within:border-brand-400/70 focus-within:bg-black/40 focus-within:ring-2 focus-within:ring-brand-400/15 hover:border-white/[0.16]";
 
 const input =
-  "w-full bg-transparent text-[13.5px] text-ink caret-brand-400 outline-none placeholder:text-ink-faint";
+  "w-full bg-transparent text-base sm:text-[13.5px] text-ink caret-brand-400 outline-none placeholder:text-ink-faint";
 
 const iconCls =
   "size-4 shrink-0 text-ink-faint transition-colors duration-200 group-focus-within:text-brand-400";
@@ -69,6 +69,8 @@ function PasswordField({
   autoComplete,
   disabled,
   required = true,
+  ariaInvalid,
+  ariaDescribedBy,
 }: {
   id: string;
   value: string;
@@ -77,6 +79,8 @@ function PasswordField({
   autoComplete: "current-password" | "new-password";
   disabled?: boolean;
   required?: boolean;
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -94,6 +98,8 @@ function PasswordField({
         required={required}
         disabled={disabled}
         minLength={8}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
         className={input}
       />
       <button
@@ -102,7 +108,7 @@ function PasswordField({
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? "Hide password" : "Show password"}
         aria-pressed={visible}
-        className="shrink-0 rounded-md p-1 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-ink cursor-pointer disabled:opacity-50"
+        className="shrink-0 rounded-md p-1 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-ink cursor-pointer disabled:opacity-50 active:scale-[0.96]"
       >
         {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>
@@ -115,6 +121,8 @@ export function AuthForm() {
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const uid = useId();
+  const errorId = `${uid}-auth-error`;
+  const successId = `${uid}-auth-success`;
 
   const requestedPlan = searchParams.get("plan");
   const next = normalizeNextPath(searchParams.get("next"));
@@ -146,9 +154,9 @@ export function AuthForm() {
     setSuccess(null);
 
     if (isSignup) {
-      if (!fullName.trim()) return setError("Enter your name.");
+      if (!fullName.trim()) return setError("Enter your full name to create an account.");
       if (password.length < 8)
-        return setError("Password must be at least 8 characters.");
+        return setError("Choose a password with at least 8 characters.");
       if (password !== confirm) return setError("Passwords do not match.");
     }
 
@@ -212,7 +220,7 @@ export function AuthForm() {
   async function sendReset() {
     setError(null);
     setSuccess(null);
-    if (!email) return setError("Enter your email first, then request a reset.");
+    if (!email) return setError("Enter your email address to request a reset link.");
 
     setResetBusy(true);
     try {
@@ -224,7 +232,9 @@ export function AuthForm() {
       setSuccess(`Password reset link sent to ${email}.`);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Could not send the email.",
+        caught instanceof Error
+          ? caught.message
+          : "Unable to send the password reset email. Check your connection and try again.",
       );
     } finally {
       setResetBusy(false);
@@ -350,6 +360,8 @@ export function AuthForm() {
                   autoComplete="name"
                   disabled={!isSignup}
                   required={isSignup}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? errorId : undefined}
                   className={input}
                 />
               </div>
@@ -375,6 +387,8 @@ export function AuthForm() {
                 placeholder="name@company.com"
                 autoComplete="email"
                 required
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? errorId : undefined}
                 className={input}
               />
             </div>
@@ -405,6 +419,8 @@ export function AuthForm() {
               onChange={setPassword}
               placeholder={isSignup ? "At least 8 characters" : "Your password"}
               autoComplete={isSignup ? "new-password" : "current-password"}
+              ariaInvalid={Boolean(error)}
+              ariaDescribedBy={error ? errorId : undefined}
             />
 
             {/* Strength meter: only while typing a new password. */}
@@ -480,6 +496,8 @@ export function AuthForm() {
                 autoComplete="new-password"
                 disabled={!isSignup}
                 required={isSignup}
+                ariaInvalid={Boolean(error)}
+                ariaDescribedBy={error ? errorId : undefined}
               />
               {confirm.length > 0 && confirm !== password ? (
                 <p className="text-xs text-danger pt-0.5">Passwords do not match.</p>
@@ -493,6 +511,7 @@ export function AuthForm() {
             {error ? (
               <motion.p
                 key="error"
+                id={errorId}
                 role="alert"
                 initial={{ opacity: 0, y: 6, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -506,6 +525,7 @@ export function AuthForm() {
             ) : success ? (
               <motion.p
                 key="success"
+                id={successId}
                 role="status"
                 initial={{ opacity: 0, y: 6, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -523,7 +543,7 @@ export function AuthForm() {
           <button
             type="submit"
             disabled={busy}
-            className="group relative mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg transition-all duration-200 hover:bg-brand-300 hover:shadow-[0_0_24px_rgba(255,85,0,0.35)] active:scale-[0.99] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+            className="group relative mt-1 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg transition-all duration-200 hover:bg-brand-300 hover:shadow-[0_0_24px_rgba(255,85,0,0.35)] active:scale-[0.96] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
           >
             {busy ? (
               <Loader2 className="size-4 animate-spin" />

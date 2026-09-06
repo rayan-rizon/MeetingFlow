@@ -44,7 +44,7 @@ export default async function PricingPage() {
 
       <section className="relative isolate overflow-hidden bg-grain pt-32 pb-8">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-          <div className="absolute -top-52 left-1/2 h-[520px] w-[960px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(246_165_13/0.14),transparent_66%)]" />
+          <div className="absolute -top-52 left-1/2 h-[520px] w-[960px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-rgb)/0.14),transparent_66%)]" />
           <div className="absolute inset-0 bg-lattice-brand opacity-40" />
           <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-surface-base to-transparent" />
         </div>

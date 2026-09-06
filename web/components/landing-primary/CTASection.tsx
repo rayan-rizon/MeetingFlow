@@ -56,10 +56,10 @@ export function CTASection({
             </span>
 
             {/* Headline */}
-            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
               {title ?? (
                 <>
-                  <span className="block text-[#f5f5f7]">
+                  <span className="block text-ink">
                     Your next meeting is
                   </span>
                   <span className="block mt-0.5 bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
@@ -70,7 +70,7 @@ export function CTASection({
             </h2>
 
             {/* Description */}
-            <p className="mt-3 max-w-lg text-[13.5px] leading-relaxed text-[#b5b0a6] sm:text-[14.5px]">
+            <p className="mt-3 max-w-lg text-[13.5px] leading-relaxed text-ink-secondary sm:text-[14.5px] text-pretty">
               {description}
             </p>
 
@@ -79,7 +79,7 @@ export function CTASection({
               {mac?.status === "live" ? (
                 <a
                   href={mac.href}
-                  className="group relative inline-flex h-11 items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active cursor-pointer"
+                  className="group relative inline-flex h-11 items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.01] active:scale-[0.96] active:shadow-btn-3d-active cursor-pointer"
                 >
                   <span
                     aria-hidden="true"
@@ -104,7 +104,7 @@ export function CTASection({
             </div>
 
             {/* Trust highlights pill row */}
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11.5px] text-[#9d988f]">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11.5px] text-ink-secondary">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="size-3 text-brand-400" />
                 <span>Free tier included · No card required</span>
@@ -125,10 +125,10 @@ export function CTASection({
             {showCompareLink ? (
               <Link
                 href="/pricing"
-                className="mt-4 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#8e8a82] transition-colors duration-200 hover:text-brand-300"
+                className="group mt-4 inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink-tertiary transition-colors duration-200 hover:text-brand-300"
               >
                 <span>See what the paid plans add</span>
-                <ArrowRight className="size-3 transition-transform duration-200 hover:translate-x-0.5" />
+                <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
               </Link>
             ) : null}
           </div>

@@ -41,6 +41,8 @@ public sealed class MeetingReportModel
 
     // ── Optional AI insights (paid users only) ───────────────
     public string? AiInsights { get; set; }
+    public IReadOnlyList<ReportCapture> Captures { get; init; } = Array.Empty<ReportCapture>();
+    public bool HasContent => TotalTurns > 0 || Captures.Count > 0;
 
     // ── Convenience ─────────────────────────────────────────
 
@@ -115,6 +117,7 @@ public sealed class MeetingReportModel
         return new MeetingReportModel
         {
             SessionId             = session.Id,
+            Captures              = saved?.Captures?.ToArray() ?? Array.Empty<ReportCapture>(),
             Date                  = session.StartedAt.ToLocalTime(),
             ProfileName           = session.ProfileName,
             DurationSeconds       = session.EndedAt.HasValue

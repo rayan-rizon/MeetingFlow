@@ -69,6 +69,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     private bool _hasLoadedInitialData;
     private double _pendingLocalMinutes;
     private readonly object _featureCooldownLock = new();
+    private readonly FeatureActionLimiter _featureActions = new();
     private DateTime _lastScreenCaptureAtUtc = DateTime.MinValue;
     private DateTime _lastRegenerationAtUtc = DateTime.MinValue;
     private DateTime _lastIntentAtUtc = DateTime.MinValue;
@@ -212,25 +213,28 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     // macOS uses plan-indexed cooldown arrays to prevent accidental duplicate
     // calls. Keep the same policy on Windows; the native UI only owns the
     // capture mechanics, while this service owns entitlement timing.
-    public bool TryBeginScreenCapture() => TryBeginFeature(ref _lastScreenCaptureAtUtc, AppConfig.ScreenCaptureCooldowns);
-    public bool TryBeginRegeneration() => TryBeginFeature(ref _lastRegenerationAtUtc, AppConfig.RegenerationCooldowns);
-    public bool TryBeginIntentClassification() => TryBeginFeature(ref _lastIntentAtUtc, AppConfig.IntentCooldowns);
+    public bool TryBeginScreenCapture() => TryBeginFeature("capture", ref _lastScreenCaptureAtUtc, AppConfig.ScreenCaptureCooldowns);
+    public bool TryBeginRegeneration() => TryBeginFeature("regeneration", ref _lastRegenerationAtUtc, AppConfig.RegenerationCooldowns);
+    public bool TryBeginIntentClassification() => TryBeginFeature("intentBubble", ref _lastIntentAtUtc, AppConfig.IntentCooldowns);
 
-    private bool TryBeginFeature(ref DateTime lastStartedAtUtc, IReadOnlyList<double> cooldowns)
+    public bool TryBeginAlternatives() => TryBeginAction("alternatives", DateTimeOffset.UtcNow);
+
+    private bool TryBeginAction(string action, DateTimeOffset now)
     {
-        var rank = PlanId switch
-        {
-            "starter" => 1,
-            "pro" => 2,
-            "premium" or "unlimited" => 3,
-            _ => 0
-        };
+        var rank = Math.Clamp(CurrentPlan?.SortOrder ?? 0, 0, AppConfig.HourlyCaps.Length - 1);
+        return _featureActions.TryBegin(action, AppConfig.HourlyCaps[rank], now);
+    }
+
+    private bool TryBeginFeature(string action, ref DateTime lastStartedAtUtc, IReadOnlyList<double> cooldowns)
+    {
+        var rank = Math.Clamp(CurrentPlan?.SortOrder ?? 0, 0, cooldowns.Count - 1);
         var cooldown = cooldowns[Math.Min(rank, cooldowns.Count - 1)];
         lock (_featureCooldownLock)
         {
             var now = DateTime.UtcNow;
             if ((now - lastStartedAtUtc).TotalSeconds < cooldown)
                 return false;
+            if (!TryBeginAction(action, new DateTimeOffset(now))) return false;
             lastStartedAtUtc = now;
             return true;
         }

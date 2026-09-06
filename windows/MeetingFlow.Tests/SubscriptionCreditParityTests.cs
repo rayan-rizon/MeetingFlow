@@ -60,6 +60,6 @@ public sealed class SubscriptionCreditParityTests
         Assert.True(AppConfig.IntentBubbleCooldowns.SequenceEqual(new[] { 1.5d, 1d, 0.75d, 0.5d }));
         Assert.True(AppConfig.HourlyCaps.SequenceEqual(new[] { 120, 300, 700, 1200 }));
         Assert.Equal(17d, AppConfig.EstimatedMixedCreditsPerMinute);
-        Assert.Equal(5.44d, AppConfig.CreditCostSttPerMinute);
+        Assert.Equal(2.11d, AppConfig.CreditCostSttPerMinute);
     }
 }

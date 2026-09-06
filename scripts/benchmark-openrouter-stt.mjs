@@ -34,6 +34,10 @@ const runs = Math.max(1, Number(process.env.STT_RUNS ?? "3"));
 // alongside provider pricing changes — they are not returned by every response.
 const PRICE_PER_MINUTE = {
   "deepgram/nova-3": 0.0043,
+  // Microsoft prices MAI-Transcribe 2 by the audio *hour* ($0.10/hour), unlike
+  // every other row here. Normalised to a per-minute figure so the cost column
+  // stays comparable — do not copy the $0.10 across verbatim.
+  "microsoft/mai-transcribe-2": 0.1 / 60,
   "deepgram/nova-2": 0.0043,
   "openai/whisper-1": 0.006,
   "openai/gpt-4o-mini-transcribe": 0.003,
@@ -42,7 +46,7 @@ const PRICE_PER_MINUTE = {
 
 const models = (
   process.env.STT_MODELS ??
-  "deepgram/nova-3,openai/gpt-4o-mini-transcribe,openai/gpt-4o-transcribe,openai/whisper-1"
+  "deepgram/nova-3,microsoft/mai-transcribe-2,openai/gpt-4o-mini-transcribe,openai/gpt-4o-transcribe,openai/whisper-1"
 )
   .split(",")
   .map((model) => model.trim())

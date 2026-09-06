@@ -110,6 +110,7 @@ public sealed class WhisperService : IDisposable
             _factory = WhisperFactory.FromPath(modelPath);
             _processor = _factory.CreateBuilder()
                 .WithLanguage(languageCode)
+                .WithNoContext()
                 .WithProbabilities()
                 .Build();
 
@@ -139,7 +140,7 @@ public sealed class WhisperService : IDisposable
     /// Transcribe a buffer of 16kHz mono float32 samples.
     /// Returns the transcript text and average probability (confidence).
     /// </summary>
-    public async Task<(string Text, float Confidence)> TranscribeAsync(float[] samples)
+    public async Task<(string Text, float Confidence)> TranscribeAsync(float[] samples, bool translateToEnglish = false)
     {
         ThrowIfDisposed();
 
@@ -168,11 +169,18 @@ public sealed class WhisperService : IDisposable
         await _transcriptionLock.WaitAsync();
         try
         {
+            // The translation pass shares the loaded model and serialized
+            // decoder lane. English-only models keep their pinned English pass,
+            // as on macOS; multilingual models use Whisper's translation task.
+            using var translator = translateToEnglish && !_loadedPreferenceKey.EndsWith(".en", StringComparison.Ordinal)
+                ? _factory!.CreateBuilder().WithLanguage("auto").WithTranslate().WithNoContext().WithProbabilities().Build()
+                : null;
+            var processor = translator ?? _processor;
             var segments = new List<string>();
             float totalProb = 0f;
             int segmentCount = 0;
 
-            await foreach (var segment in _processor.ProcessAsync(samples))
+            await foreach (var segment in processor.ProcessAsync(samples))
             {
                 if (string.IsNullOrWhiteSpace(segment.Text))
                 {
@@ -273,9 +281,7 @@ public sealed class WhisperService : IDisposable
     }
 
     internal static string ResolveEffectiveModelPreference(string? selectedModel, string languageCode)
-        => NonLatinLanguageCodes.Contains(languageCode)
-            ? "distil-large-v3"
-            : NormalizePreference(selectedModel);
+        => uniffi.meeting_flow_core.MeetingFlowCoreMethods.CompatibleWhisperModel(selectedModel ?? "", languageCode);
 
     private static GgmlType ResolveModelType(string preference) => preference switch
     {
@@ -448,31 +454,8 @@ public sealed class WhisperService : IDisposable
         _loadedLanguageKey = string.Empty;
     }
 
-    private static string MapLanguageCode(string languageName) => languageName switch
-    {
-        "Spanish" => "es",
-        "French" => "fr",
-        "German" => "de",
-        "Japanese" => "ja",
-        "Chinese (Simplified)" => "zh",
-        "Hindi" => "hi",
-        "Portuguese" => "pt",
-        "Arabic" => "ar",
-        "Korean" => "ko",
-        "Italian" => "it",
-        "Dutch" => "nl",
-        "Russian" => "ru",
-        "Turkish" => "tr",
-        "Polish" => "pl",
-        "Swedish" => "sv",
-        "Danish" => "da",
-        "Norwegian" => "no",
-        "Finnish" => "fi",
-        "Bengali" => "bn",
-        "English" => "en",
-        "English (recommended)" => "en",
-        _ => "auto",
-    };
+    private static string MapLanguageCode(string languageName)
+        => uniffi.meeting_flow_core.MeetingFlowCoreMethods.MeetingAudioLanguageCode(languageName);
 
     private void ThrowIfDisposed()
     {

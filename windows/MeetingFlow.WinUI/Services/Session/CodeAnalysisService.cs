@@ -88,7 +88,7 @@ public sealed class CodeAnalysisService
         catch (Exception ex)
         {
             AppLogger.AI.Error($"CodeAnalysisService: analysis failed: {ex.Message}");
-            return new CodeAnalysisResult { ScreenContext = "Analysis failed." };
+            throw;
         }
     }
 
@@ -114,7 +114,7 @@ public sealed class CodeAnalysisService
         catch (Exception ex)
         {
             AppLogger.AI.Error($"CodeAnalysisService: solution generation failed: {ex.Message}");
-            return null;
+            throw;
         }
     }
 
@@ -148,7 +148,7 @@ public sealed class CodeAnalysisService
     private static async Task<string> SendProxyRequestAsync(string requestType, string model, string bodyJson, CancellationToken ct)
     {
         var token = await SupabaseService.Shared.GetAccessTokenAsync(forceRefresh: false);
-        var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
+        using var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", requestType);

@@ -92,12 +92,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         string.Equals(AppPreferences.Shared.TranscriptionEngine, "deepgram_flux", StringComparison.OrdinalIgnoreCase);
 
     private static bool UsesCloudTranscriptionFor(SpeakerLabel speaker) =>
-        AppPreferences.Shared.TranscriptionRoutingMode switch
-        {
-            "smart_saver" => speaker == SpeakerLabel.Interviewer,
-            "local_privacy" => false,
-            _ => true,
-        };
+        CoreMethods.TranscriptionUsesCloud(AppPreferences.Shared.TranscriptionRoutingMode, speaker == SpeakerLabel.Interviewer);
 
     private static bool UsesBatchNovaFor(SpeakerLabel speaker) =>
         AppPreferences.Shared.TranscriptionRoutingMode switch
@@ -762,7 +757,9 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         }
 
         var localResult = await TranscribeLocalAsync(audio, langCode);
-        return await TryCloudRescueAsync(speaker, audio, localResult, durationSeconds, rms);
+        // macOS selectedWhisperPermitsCloudRescue is false: local Whisper
+        // must not upload audio, including the Smart Saver microphone lane.
+        return localResult;
     }
 
     private async Task<(string Text, float Confidence, string Language)> TranscribeCloudPrimaryAsync(
@@ -780,6 +777,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         try
         {
             var cloudResult = await _cloudTranscription.TranscribeAsync(audio);
+            cloudResult = await ReconcileLanguageAsync(cloudResult, audio, isFinal: true, pinnedLocal: false);
             if (!string.IsNullOrWhiteSpace(cloudResult.Text)) return cloudResult;
             AppLogger.STT.Warning("Cloud STT returned empty text; using local fallback");
         }
@@ -791,50 +789,12 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         return await TranscribeLocalAsync(audio, languageCode);
     }
 
-    private async Task<(string Text, float Confidence, string Language)> TryCloudRescueAsync(
-        SpeakerLabel speaker,
-        float[] audio,
-        (string Text, float Confidence, string Language) localResult,
-        double durationSeconds,
-        float rms)
-    {
-        if (!SupabaseService.Shared.IsAuthenticated || !SubscriptionService.Shared.CanStartBillableRequest)
-        {
-            return localResult;
-        }
-
-        var context = new CloudRescueContext(
-            speaker,
-            localResult.Text,
-            localResult.Confidence,
-            localResult.Language,
-            durationSeconds,
-            rms,
-            _systemAudioEnabled,
-            DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450));
-        string? reason = ShouldUseCloudRescue(context);
-        if (reason is null) return localResult;
-
-        try
-        {
-            var cloudResult = await _cloudTranscription.TranscribeAsync(audio);
-            if (string.IsNullOrWhiteSpace(cloudResult.Text)) return localResult;
-            AppLogger.STT.Info($"Cloud rescue succeeded ({reason})");
-            return cloudResult;
-        }
-        catch (Exception ex)
-        {
-            AppLogger.STT.Debug($"Cloud rescue skipped after local Whisper result ({reason}): {ex.Message}");
-            return localResult;
-        }
-    }
-
     private async Task<(string Text, float Confidence, string Language)> TranscribeLocalAsync(
         float[] audio,
         string languageCode)
     {
         var (text, confidence) = await _whisper.TranscribeAsync(audio);
-        return (text, confidence, languageCode);
+        return await ReconcileLanguageAsync((text, confidence, languageCode), audio, isFinal: true, pinnedLocal: true);
     }
 
     internal static bool ShouldRequestCloudTranscription(

@@ -6,6 +6,10 @@ Param(
 
 $ErrorActionPreference = "Stop"
 
+function Assert-NativeSuccess([string]$Step) {
+    if ($LASTEXITCODE -ne 0) { throw "$Step failed (exit code $LASTEXITCODE)." }
+}
+
 $scriptRoot = $PSScriptRoot
 $windowsRoot = Split-Path -Parent $scriptRoot
 $repoRoot = Split-Path -Parent $windowsRoot
@@ -40,6 +44,7 @@ function Ensure-CSharpBindgen {
     }
 
     cargo install uniffi-bindgen-cs --git $bindgenRepo --rev $bindgenRev --locked --force
+    Assert-NativeSuccess "C# binding generator installation"
 }
 
 function Copy-GeneratedBinding($Destination) {
@@ -62,6 +67,7 @@ Require-Command "cargo" "cargo is not installed or not in PATH. Install Rust fir
 
 if (Get-Command rustup -ErrorAction SilentlyContinue) {
     rustup target add $RustTarget | Out-Host
+    Assert-NativeSuccess "Rust target installation"
 }
 
 Ensure-CSharpBindgen
@@ -73,6 +79,7 @@ if (-not (Test-Path $manifestPath)) {
 if (-not $SkipBuild) {
     Write-Host "[rust-core] Building meeting-flow-core for $RustTarget..." -ForegroundColor Yellow
     cargo build --release -p meeting-flow-core --manifest-path $manifestPath --target $RustTarget
+    Assert-NativeSuccess "Rust core build"
 }
 
 $dllPath = Join-Path $sharedRoot "target\$RustTarget\release\meeting_flow_core.dll"
@@ -87,6 +94,7 @@ Push-Location $sharedRoot
 try {
     Write-Host "[rust-core] Generating C# bindings..." -ForegroundColor Yellow
     uniffi-bindgen-cs --library $dllPath --out-dir $generatedDir --no-format
+    Assert-NativeSuccess "C# binding generation"
 }
 finally {
     Pop-Location

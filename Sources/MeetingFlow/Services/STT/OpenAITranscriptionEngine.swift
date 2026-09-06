@@ -3,9 +3,15 @@ import Foundation
 // MARK: - OpenAITranscriptionEngine
 
 /// Swift actor wrapping OpenRouter's transcription API.
-/// Uses Deepgram Nova-3 for accurate, low-latency cloud final transcripts.
+/// Uses Microsoft MAI-Transcribe 2 for accurate, low-latency cloud final
+/// transcripts: 60 languages with automatic identification and code switching,
+/// at $0.10 per audio hour against Nova-3's $0.0043 per audio minute.
+///
+/// This is the **batch** lane only. The live caption path is Deepgram Flux
+/// (`DeepgramFluxEngine`), which needs a streaming WebSocket that MAI-Transcribe
+/// 2 does not expose — do not "unify" the two on this model.
 public actor OpenAITranscriptionEngine {
-    nonisolated static let transcriptionModel = "deepgram/nova-3"
+    nonisolated static let transcriptionModel = "microsoft/mai-transcribe-2"
     nonisolated static let proxyRequestType = "openrouter_stt"
 
     // MARK: - Singleton
@@ -112,7 +118,7 @@ public actor OpenAITranscriptionEngine {
         await SubscriptionService.shared.addPendingCredits(sttCredits)
 
         let wavData = floatSamplesToWAVData(cappedSamples)
-        AppLogger.stt.info("📤 Sending \(wavData.count) bytes to OpenRouter Nova-3...")
+        AppLogger.stt.info("📤 Sending \(wavData.count) bytes to OpenRouter MAI-Transcribe 2...")
         
         let request = try buildProxyRequest(
             audioData: wavData,
@@ -253,7 +259,7 @@ public actor OpenAITranscriptionEngine {
 
     nonisolated static func responseFormat(for model: String) -> String {
         switch model {
-        case "deepgram/nova-3", "gpt-4o-mini-transcribe", "gpt-4o-transcribe":
+        case "microsoft/mai-transcribe-2", "deepgram/nova-3", "gpt-4o-mini-transcribe", "gpt-4o-transcribe":
             return "json"
         default:
             return "verbose_json"

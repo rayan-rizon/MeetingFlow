@@ -25,10 +25,11 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                    <RadioButton x:Name="ProblemTab" Content="Problem" GroupName="CodeTab"
+                    <RadioButton x:Name="ProblemTab" Content="Screen" GroupName="CodeTab"
                                  IsChecked="True" Click="TabChanged"
                                  FontSize="11" MinWidth="0" Padding="10,4"/>
                     <RadioButton x:Name="SolutionTab" Content="Solution" GroupName="CodeTab"
+                                 Visibility="{x:Bind ShowSolutionTab, Mode=OneWay}"
                                  Click="TabChanged"
                                  FontSize="11" MinWidth="0" Padding="10,4"/>
                 </StackPanel>
@@ -58,7 +59,7 @@
                                 Visibility="{x:Bind IsProblemTab, Mode=OneWay}">
                         <!-- Problem statement -->
                         <StackPanel Spacing="4">
-                            <TextBlock Text="PROBLEM" FontSize="10" FontWeight="SemiBold"
+                            <TextBlock Text="SCREEN" FontSize="10" FontWeight="SemiBold"
                                        Foreground="#66FFFFFF"/>
                             <TextBlock Text="{x:Bind ProblemStatement, Mode=OneWay}"
                                        TextWrapping="Wrap" FontSize="13"

@@ -115,14 +115,21 @@ public sealed class OverlayTranscriptVisibilityTests
     }
 
     [Fact]
-    public void ShouldShowCandidateLiveBubble_ShowsCandidateSideWhenCandidateIsActive()
+    public void ShouldShowCandidateLiveBubble_DoesNotOpenForSpeechWithoutWords()
     {
-        Assert.True(OverlayViewModel.ShouldShowCandidateLiveBubble(
+        Assert.False(OverlayViewModel.ShouldShowCandidateLiveBubble(
             isListening: true,
             hasCandidatePartialTranscript: false,
             isCandidateTranscribing: false,
             isCandidateCloudTranscribing: false,
             isSpeechDetected: true));
+    }
+
+    [Fact]
+    public void ShouldShowCandidateLiveBubble_KeepsWordsWhileProcessing()
+    {
+        Assert.True(OverlayViewModel.ShouldShowCandidateLiveBubble(true, true, true, true, false));
+        Assert.False(OverlayViewModel.ShouldShowCandidateLiveBubble(false, true, true, true, true));
     }
 }
 

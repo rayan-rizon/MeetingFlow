@@ -79,7 +79,7 @@ function Tile({ person }: { person: Participant }) {
       <ParticipantVideo room={person.room} />
 
       {/* Realistic frosted glass name badge */}
-      <span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#000000]/75 px-2.5 py-1 text-[11px] font-medium text-[#f5f5f7] shadow-sm backdrop-blur-md">
+      <span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#000000]/75 px-2.5 py-1 text-[11px] font-medium text-ink shadow-sm backdrop-blur-md">
         {person.label}
       </span>
 
@@ -123,13 +123,13 @@ function AnswerOverlay() {
           <button
             type="button"
             aria-label="Close response"
-            className="flex size-5 items-center justify-center rounded-md text-ink-tertiary transition-colors hover:bg-white/10 hover:text-ink"
+            className="flex size-7 items-center justify-center rounded-md text-ink-tertiary transition-colors hover:bg-white/10 hover:text-ink active:scale-[0.96]"
           >
             <X className="size-3.5" />
           </button>
         </div>
 
-        <p className="mt-2.5 text-[12.5px] leading-[1.65] text-ink-secondary">
+        <p className="mt-2.5 text-[12.5px] leading-[1.65] text-ink-secondary text-pretty">
           At Northwind, I led the migration of our billing system to a modern
           architecture. I coordinated across finance, engineering, and operations
           to ensure a smooth rollout with zero disruption.
@@ -141,21 +141,21 @@ function AnswerOverlay() {
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-ink shadow-sm transition-all hover:bg-white/[0.06] hover:border-white/[0.1] active:scale-95"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-ink shadow-sm transition-all hover:bg-white/[0.06] hover:border-white/[0.1] active:scale-[0.96]"
         >
           <Sparkles className="size-3 text-brand-300" />
           Elaborate
         </button>
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-ink-secondary shadow-sm transition-all hover:bg-white/[0.06] hover:border-white/[0.1] hover:text-ink active:scale-95"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-ink-secondary shadow-sm transition-all hover:bg-white/[0.06] hover:border-white/[0.1] hover:text-ink active:scale-[0.96]"
         >
           <MessageSquare className="size-3 text-ink-tertiary" />
           Give example
         </button>
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-ink-secondary shadow-sm transition-all hover:bg-white/[0.06] hover:border-white/[0.1] hover:text-ink active:scale-95"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.025] px-3 py-1.5 text-[11px] font-medium text-ink-secondary shadow-sm transition-all hover:bg-white/[0.06] hover:border-white/[0.1] hover:text-ink active:scale-[0.96]"
         >
           <ArrowRight className="size-3 text-ink-tertiary" />
           Next point
@@ -320,7 +320,7 @@ function MeetingWindow({
         </div>
         <button
           type="button"
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-red-600 to-rose-600 px-3.5 py-1 text-[11px] font-semibold text-white shadow-[0_2px_12px_rgba(225,29,72,0.4)] transition-all hover:brightness-110 active:scale-95"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-red-600 to-rose-600 px-3.5 py-1 text-[11px] font-semibold text-white shadow-[0_2px_12px_rgba(225,29,72,0.4)] transition-all hover:brightness-110 active:scale-[0.96]"
         >
           <PhoneOff className="size-3 shrink-0" />
           <span>Leave</span>
@@ -459,13 +459,13 @@ export function Stealth() {
         <div className="mf-enter mx-auto max-w-2xl text-center">
           <SectionBadge className="mb-4">Stealth Mode</SectionBadge>
 
-          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
             The same screen,{" "}
             <span className="text-brand-300">
               twice
             </span>
           </h2>
-          <p className="mx-auto mt-4 max-w-lg text-[15px] leading-relaxed text-[#98989f]">
+          <p className="mx-auto mt-4 max-w-lg text-[15px] leading-relaxed text-ink-secondary text-pretty">
             The AI overlay appears on your display, but is excluded from screen shares
             and recordings at the operating-system level.
           </p>

@@ -25,6 +25,11 @@ public sealed class AppPreferences : INotifyPropertyChanged
     {
         _settingsPath = Path.Combine(AppConfig.AppDataDirectory, "preferences.json");
         _data = Load();
+        if (_data.MeetingAudioLanguage is "Auto" or "Auto (Detect)")
+        {
+            _data.MeetingAudioLanguage = "Auto-detect";
+            Persist();
+        }
         if (_data.SelectedModel == "deepseek/deepseek-v4-flash")
         {
             _data.SelectedModel = AppConfig.PrimaryGeminiModel;

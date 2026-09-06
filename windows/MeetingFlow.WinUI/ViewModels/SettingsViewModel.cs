@@ -827,6 +827,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public List<string> MeetingAudioLanguageOptions { get; } =
     [
+        "Auto-detect",
         "English", "Spanish", "French", "German", "Japanese",
         "Chinese (Simplified)", "Hindi", "Portuguese", "Arabic", "Korean",
         "Italian", "Dutch", "Russian", "Turkish", "Polish",

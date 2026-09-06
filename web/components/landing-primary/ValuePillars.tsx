@@ -26,7 +26,7 @@ function EveryMeetingArt() {
     <div className="flex size-full flex-col justify-center gap-1.5">
       {week.map((row) => (
         <div key={row.label} className="flex items-center gap-2">
-          <span className="w-[62px] shrink-0 truncate font-mono text-[8px] uppercase tracking-[0.1em] text-ink-faint">
+          <span className="w-[68px] shrink-0 truncate font-mono text-[10px] uppercase tracking-[0.08em] text-ink-faint">
             {row.label}
           </span>
           <span className="h-1.5 flex-1 rounded-full bg-white/[0.05]">
@@ -51,28 +51,28 @@ function StealthPriceArt() {
   return (
     <div className="flex size-full flex-col justify-center gap-2.5">
       <div className="flex items-center gap-2">
-        <span className="w-[62px] shrink-0 font-mono text-[8px] uppercase tracking-[0.1em] text-brand-300/80">
+        <span className="w-[68px] shrink-0 font-mono text-[10px] uppercase tracking-[0.08em] text-brand-300/80">
           Us
         </span>
         <span className="h-2 flex-1 rounded-full bg-white/[0.05]">
           <span className="mf-draw-x block h-full w-[7%] min-w-[10px] rounded-full bg-brand-400/70" />
         </span>
-        <span className="tabular shrink-0 font-mono text-[9px] font-bold text-brand-300">
+        <span className="tabular shrink-0 font-mono text-[11px] font-bold text-brand-300">
           $0
         </span>
       </div>
       <div className="flex items-center gap-2">
-        <span className="w-[62px] shrink-0 font-mono text-[8px] uppercase tracking-[0.1em] text-ink-faint">
+        <span className="w-[68px] shrink-0 font-mono text-[10px] uppercase tracking-[0.08em] text-ink-faint">
           Cluely
         </span>
         <span className="h-2 flex-1 rounded-full bg-white/[0.05]">
           <span className="mf-draw-x block h-full w-full rounded-full bg-white/[0.14]" />
         </span>
-        <span className="tabular shrink-0 font-mono text-[9px] font-bold text-ink-tertiary">
+        <span className="tabular shrink-0 font-mono text-[11px] font-bold text-ink-tertiary">
           $150
         </span>
       </div>
-      <p className="pl-[70px] font-mono text-[8px] uppercase tracking-[0.1em] text-ink-faint">
+      <p className="pl-[76px] font-mono text-[10px] uppercase tracking-[0.08em] text-ink-faint">
         per month, for stealth
       </p>
     </div>
@@ -101,7 +101,7 @@ function PriceLadderArt() {
             className="flex h-full flex-1 flex-col justify-end gap-1"
           >
             <span
-              className={`tabular text-center font-mono text-[8.5px] font-bold ${
+              className={`tabular text-center font-mono text-[10.5px] font-bold ${
                 rung.lit ? "text-brand-300" : "text-ink-faint"
               }`}
             >
@@ -121,7 +121,7 @@ function PriceLadderArt() {
         {rungs.map((rung) => (
           <span
             key={rung.label}
-            className={`flex-1 truncate text-center font-mono text-[8px] uppercase tracking-[0.08em] ${
+            className={`flex-1 truncate text-center font-mono text-[10px] uppercase tracking-[0.06em] ${
               rung.lit ? "text-brand-300/80" : "text-ink-faint"
             }`}
           >
@@ -171,13 +171,13 @@ export function ValuePillars() {
         <div className="mf-enter flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-2xl">
             <SectionBadge className="mb-4">Why Meeting Flow</SectionBadge>
-            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
               Three reasons people{" "}
             <span className="text-brand-300">
                 switch
               </span>
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-[#98989f]">
+            <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary text-pretty">
               Same live answers as the interview copilots. Wider scope, no
               stealth paywall, and a fraction of the monthly bill.
             </p>

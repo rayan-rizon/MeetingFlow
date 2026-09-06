@@ -216,7 +216,7 @@ function CellMark({
     return (
       <span
         className={`tabular font-mono text-[13.5px] font-bold ${
-          isUs ? "text-brand-300" : "text-[#d4d4d8]"
+          isUs ? "text-brand-300" : "text-ink-secondary"
         }`}
       >
         {cell.price}
@@ -228,13 +228,15 @@ function CellMark({
     if (cell.kind === "yes") {
       return (
         <span className="inline-flex size-6 items-center justify-center rounded-full border border-brand-400/40 bg-brand-400/20 text-brand-300 shadow-[0_0_10px_rgba(255,85,0,0.25)]">
-          <Check className="size-3.5" strokeWidth={2.5} />
+          <Check className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
+          <span className="sr-only">Included</span>
         </span>
       );
     }
     return (
       <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.02] text-ink-tertiary">
-        <Minus className="size-2.5" strokeWidth={2} />
+        <Minus className="size-2.5" strokeWidth={2} aria-hidden="true" />
+        <span className="sr-only">Partially included</span>
       </span>
     );
   }
@@ -249,22 +251,25 @@ function CellMark({
 
     return (
       <span className={`inline-flex size-5.5 items-center justify-center rounded-full border ${border} ${bg} ${text}`}>
-        <Check className="size-3" strokeWidth={2.2} />
+        <Check className="size-3" strokeWidth={2.2} aria-hidden="true" />
+        <span className="sr-only">Included</span>
       </span>
     );
   }
 
   if (cell.kind === "no") {
     return (
-      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.04] bg-white/[0.015] text-[#52525b]">
-        <X className="size-2.5" strokeWidth={2} />
+      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.04] bg-white/[0.015] text-ink-tertiary">
+        <X className="size-2.5" strokeWidth={2} aria-hidden="true" />
+        <span className="sr-only">Not included</span>
       </span>
     );
   }
 
   return (
-    <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.04] bg-white/[0.015] text-[#52525b]">
-      <Minus className="size-2.5" strokeWidth={2} />
+    <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.04] bg-white/[0.015] text-ink-tertiary">
+      <Minus className="size-2.5" strokeWidth={2} aria-hidden="true" />
+      <span className="sr-only">Partially included</span>
     </span>
   );
 }
@@ -277,13 +282,13 @@ function ComparisonHeader() {
   return (
     <div className="mf-enter max-w-2xl">
       <SectionBadge className="mb-4">Comparison</SectionBadge>
-      <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+      <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
         Meeting Flow vs. the{" "}
         <span className="text-brand-300">
           interview copilots
         </span>
       </h2>
-      <p className="mt-4 text-[15px] leading-relaxed text-[#a1a1aa]">
+      <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary text-pretty">
         Cluely, Final Round AI, and LockedIn AI focus strictly on job interviews.
         Meeting Flow assists you across every call on your calendar, with stealth
         included on every tier.
@@ -355,7 +360,7 @@ function ComparisonDesktopTable() {
                       <Icon className="size-3.5" />
                     </span>
                     <div className="min-w-0">
-                      <div className="text-[13.5px] font-medium text-[#f5f5f7]">
+                      <div className="text-[13.5px] font-medium text-ink">
                         {feature.name}
                       </div>
                       {feature.subtitle && (
@@ -402,7 +407,7 @@ function ComparisonMobileCards() {
                 <Icon className="size-3.5" />
               </span>
               <div>
-                <h3 className="text-[13.5px] font-semibold text-[#f5f5f7]">
+                <h3 className="text-[13.5px] font-semibold text-ink">
                   {feature.name}
                 </h3>
                 {feature.subtitle && (
@@ -447,7 +452,7 @@ function ComparisonMobileCards() {
 function ComparisonFooter() {
   return (
     <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-2 text-[11.5px] leading-relaxed text-[#a1a1aa]">
+      <div className="flex items-center gap-2 text-[11.5px] leading-relaxed text-ink-tertiary">
         <ShieldCheck className="size-3.5 shrink-0 text-zinc-500" />
         <p>
           Competitor names are trademarks of their owners. Figures reflect

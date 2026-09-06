@@ -29,6 +29,11 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
     private IReadOnlyList<LiveFactItem> _liveFacts = Array.Empty<LiveFactItem>();
     private IReadOnlyList<GuidanceChecklistItem> _checklistItems = Array.Empty<GuidanceChecklistItem>();
     private string _recoveryLabel = string.Empty;
+    private string _coverageLabel = string.Empty;
+    private IReadOnlyList<GuidanceChecklistItem> _coverageItems = Array.Empty<GuidanceChecklistItem>();
+    private string _clarificationLabel = string.Empty;
+    private string _clarificationPrompt = string.Empty;
+    private string _deliveryPrompt = string.Empty;
 
     private LiveAssistService()
     {
@@ -37,6 +42,7 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         AppPreferences.Shared.PropertyChanged += HandlePreferencesChanged;
+        ConversationContextManager.Shared.HistoryChanged += RebuildLiveFactsAndGuidance;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -71,8 +77,18 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         private set => SetField(ref _recoveryLabel, value);
     }
 
-    public bool HasContent => HasUnseenAnswer || GlanceBullets.Count > 0 ||
-        LiveFacts.Count > 0 || ChecklistItems.Count > 0 || !string.IsNullOrWhiteSpace(RecoveryLabel);
+    public string CoverageLabel { get => _coverageLabel; private set => SetField(ref _coverageLabel, value); }
+    public IReadOnlyList<GuidanceChecklistItem> CoverageItems { get => _coverageItems; private set => SetField(ref _coverageItems, value); }
+    public string CoverageProgress => $"{CoverageItems.Count(item => item.IsCovered)}/{CoverageItems.Count}";
+    public string ChecklistProgress => $"{ChecklistItems.Count(item => item.IsCovered)}/{ChecklistItems.Count}";
+    public string ClarificationLabel { get => _clarificationLabel; private set => SetField(ref _clarificationLabel, value); }
+    public string ClarificationPrompt { get => _clarificationPrompt; private set => SetField(ref _clarificationPrompt, value); }
+    public string DeliveryPrompt { get => _deliveryPrompt; private set => SetField(ref _deliveryPrompt, value); }
+
+    public bool HasContent => HasUnseenAnswer || (IsGlanceMode && GlanceBullets.Count > 0) ||
+        LiveFacts.Count > 0 || ChecklistItems.Count > 0 || CoverageItems.Count > 0 ||
+        !string.IsNullOrWhiteSpace(RecoveryLabel) || !string.IsNullOrWhiteSpace(ClarificationPrompt) ||
+        !string.IsNullOrWhiteSpace(DeliveryPrompt);
 
     public bool IsGlanceMode
     {
@@ -95,14 +111,13 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         ChecklistItems = Array.Empty<GuidanceChecklistItem>();
         RecoveryLabel = string.Empty;
         _candidateDraft = string.Empty;
+        ResetCoaching();
     }
 
     private void HandleResponseComplete(ResponseCompleteEvent evt)
     {
         var text = evt.FullText?.Trim() ?? string.Empty;
-        GlanceBullets = text.Length == 0
-            ? Array.Empty<string>()
-            : uniffi.meeting_flow_core.MeetingFlowCoreMethods.GlanceBullets(text, MaxGlanceBullets);
+        UpdateDisplayedResponse(text);
 
         // The collapsed overlay is the Windows equivalent of macOS's hidden
         // transcript state. Opening/expanding it is what marks the answer seen.
@@ -113,14 +128,25 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         RebuildLiveFactsAndGuidance();
     }
 
-    private void HandleTranscriptionComplete(TranscriptionEvent _)
+    public void UpdateDisplayedResponse(string text)
     {
-        RebuildLiveFactsAndGuidance();
+        GlanceBullets = string.IsNullOrWhiteSpace(text)
+            ? Array.Empty<string>()
+            : uniffi.meeting_flow_core.MeetingFlowCoreMethods.GlanceBullets(text.Trim(), MaxGlanceBullets);
+    }
+
+    private void HandleTranscriptionComplete(TranscriptionEvent evt)
+    {
+        if (evt.Speaker == SpeakerLabel.Candidate) _candidateDraft = string.Empty;
+        // HistoryChanged drives rebuilding after the session orchestrator has
+        // committed this event. EventBus subscriber order is not data authority.
     }
 
     private void HandlePartialTranscription(PartialTranscriptionEvent evt)
     {
-        _candidateDraft = evt.Speaker == SpeakerLabel.Candidate ? evt.Text : string.Empty;
+        // The interviewer lane must never erase an in-progress candidate draft.
+        if (evt.Speaker != SpeakerLabel.Candidate) return;
+        _candidateDraft = evt.Text;
         RebuildLiveFactsAndGuidance();
     }
 
@@ -132,20 +158,29 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
 
     private void HandlePreferencesChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(AppPreferences.OverlayExpanded) && AppPreferences.Shared.OverlayExpanded)
+            MarkAnswerSeen();
         if (e.PropertyName is nameof(AppPreferences.GlanceMode) or nameof(AppPreferences.AnswerReadyChime))
+        {
             OnPropertyChanged(e.PropertyName == nameof(AppPreferences.GlanceMode)
                 ? nameof(IsGlanceMode)
                 : nameof(HasUnseenAnswer));
+            OnPropertyChanged(nameof(HasContent));
+        }
     }
 
     private void RebuildLiveFactsAndGuidance()
     {
         var history = ConversationContextManager.Shared.History;
+        if (history.Count == 0)
+        {
+            Reset();
+            return;
+        }
         var recentText = history
-            .Where(turn => !string.Equals(turn.Speaker, "ai", StringComparison.OrdinalIgnoreCase))
             .TakeLast(FactsWindowTurns)
+            .Where(turn => !string.Equals(turn.Speaker, "ai", StringComparison.OrdinalIgnoreCase))
             .Select(turn => turn.Text)
-            .Append(_candidateDraft)
             .Where(text => !string.IsNullOrWhiteSpace(text))
             .ToList();
 
@@ -173,6 +208,7 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         {
             ChecklistItems = Array.Empty<GuidanceChecklistItem>();
             RecoveryLabel = string.Empty;
+            ResetCoaching();
             return;
         }
 
@@ -190,6 +226,18 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         ChecklistItems = checklist
             .Select(item => new GuidanceChecklistItem(item.id, item.text, item.isCovered))
             .ToArray();
+        OnPropertyChanged(nameof(ChecklistProgress));
+
+        var category = CoreMappings.ParseQuestionCategory(history[questionIndex].QuestionCategory);
+        if (category == uniffi.meeting_flow_core.QuestionCategory.Unknown)
+            category = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ClassifyQuestion(question);
+        var coaching = uniffi.meeting_flow_core.MeetingFlowCoreMethods.LiveAnswerCoaching(question, category, candidateSpeech);
+        CoverageLabel = coaching.coverageLabel;
+        CoverageItems = coaching.coverageItems.Select(item => new GuidanceChecklistItem(item.id, item.text, item.isCovered)).ToArray();
+        ClarificationLabel = coaching.clarificationLabel;
+        ClarificationPrompt = coaching.clarificationPrompt;
+        DeliveryPrompt = coaching.deliveryPrompt;
+        OnPropertyChanged(nameof(CoverageProgress));
 
         var previousQuestion = history.Take(questionIndex)
             .LastOrDefault(turn => string.Equals(turn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase));
@@ -207,6 +255,14 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         var recovery = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ClassifyFollowUpRecovery(
             previousQuestion.Text, priorAnswer, question);
         RecoveryLabel = recovery.mode.ToString() == "FreshQuestion" ? string.Empty : recovery.label;
+    }
+
+    private void ResetCoaching()
+    {
+        CoverageLabel = ClarificationLabel = ClarificationPrompt = DeliveryPrompt = string.Empty;
+        CoverageItems = Array.Empty<GuidanceChecklistItem>();
+        OnPropertyChanged(nameof(CoverageProgress));
+        OnPropertyChanged(nameof(ChecklistProgress));
     }
 
     private void PlayAnswerReadyChime()
@@ -244,9 +300,14 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         AppPreferences.Shared.PropertyChanged -= HandlePreferencesChanged;
+        ConversationContextManager.Shared.HistoryChanged -= RebuildLiveFactsAndGuidance;
         _answerReadyPlayer.Dispose();
     }
 }
 
 public sealed record LiveFactItem(string Kind, string Text);
-public sealed record GuidanceChecklistItem(string Id, string Text, bool IsCovered);
+public sealed record GuidanceChecklistItem(string Id, string Text, bool IsCovered)
+{
+    public string Marker => IsCovered ? "✓" : "○";
+    public string AccessibilityLabel => $"{Text}, {(IsCovered ? "covered" : "not covered")}";
+}

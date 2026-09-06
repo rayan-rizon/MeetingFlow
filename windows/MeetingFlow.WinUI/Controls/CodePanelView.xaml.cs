@@ -19,6 +19,8 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     private string _solutionApproach = "";
     private string _solutionCode = "";
     private string _complexityText = "";
+    private bool _showSolutionTab;
+    public bool ShowSolutionTab { get => _showSolutionTab; private set { _showSolutionTab = value; OnPropertyChanged(); } }
 
     public CodePanelView()
     {
@@ -29,7 +31,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
 
     public bool IsProblemTab { get => _isProblemTab; set { _isProblemTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSolutionTab)); } }
     public bool IsSolutionTab => !_isProblemTab;
-    public bool IsAnalyzing { get => _isAnalyzing; set { _isAnalyzing = value; OnPropertyChanged(); } }
+    public bool IsAnalyzing { get => _isAnalyzing; set { _isAnalyzing = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); } }
     public string AnalysisStatusText { get => _analysisStatusText; set { _analysisStatusText = value; OnPropertyChanged(); } }
     public string ProblemStatement { get => _problemStatement; set { _problemStatement = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); } }
     public string ExtractedCode { get => _extractedCode; set { _extractedCode = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasExtractedCode)); } }
@@ -45,6 +47,20 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool HasComplexity => !string.IsNullOrEmpty(_complexityText);
     public bool ShowEmptyState => string.IsNullOrEmpty(_problemStatement) && !_isAnalyzing;
 
+    public void SetAnalysis(Services.CodeAnalysisResult analysis)
+    {
+        Clear();
+        var sections = new System.Collections.Generic.List<string>();
+        if (!string.IsNullOrWhiteSpace(analysis.Headline)) sections.Add(analysis.Headline);
+        sections.AddRange(analysis.KeyPoints);
+        if (!string.IsNullOrWhiteSpace(analysis.Ask)) sections.Add("Ask: " + analysis.Ask);
+        if (!string.IsNullOrWhiteSpace(analysis.WatchOut)) sections.Add("Watch out: " + analysis.WatchOut);
+        if (!string.IsNullOrWhiteSpace(analysis.ProblemStatement)) sections.Add(analysis.ProblemStatement);
+        SetProblem(sections.Count > 0 ? string.Join("\n\n", sections) : analysis.ScreenContext,
+            analysis.ExtractedCode, analysis.Language, analysis.Constraints);
+        ShowSolutionTab = analysis.WarrantsSolutionCall && analysis.ContainsCode;
+    }
+
     public void SetProblem(string statement, string code, string language, string constraints)
     {
         ProblemStatement = statement;
@@ -59,6 +75,7 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         SolutionApproach = approach;
         SolutionCode = code;
         ComplexityText = complexity;
+        ShowSolutionTab = true;
         IsProblemTab = false;
     }
 
@@ -72,6 +89,8 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         ComplexityText = "";
         IsAnalyzing = false;
         IsProblemTab = true;
+        ShowSolutionTab = false;
+        DetectedLanguage = string.Empty;
     }
 
     private void TabChanged(object sender, RoutedEventArgs e)
@@ -81,7 +100,9 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)
     {
-        var textToCopy = _isProblemTab ? _extractedCode : _solutionCode;
+        var textToCopy = _isProblemTab
+            ? (string.IsNullOrEmpty(_extractedCode) ? _problemStatement : _extractedCode)
+            : _solutionCode;
         if (string.IsNullOrEmpty(textToCopy)) return;
 
         var package = new DataPackage();

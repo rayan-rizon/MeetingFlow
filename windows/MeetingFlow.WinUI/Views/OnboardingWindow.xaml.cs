@@ -210,7 +210,7 @@ public sealed partial class OnboardingWindow : Window
                     if (window.AudioLangBox?.SelectedItem is ComboBoxItem langItem)
                     {
                         var lang = langItem.Content?.ToString() ?? "Auto (Detect)";
-                        AppPreferences.Shared.MeetingAudioLanguage = lang == "Auto (Detect)" ? "Auto" : lang;
+                        AppPreferences.Shared.MeetingAudioLanguage = lang == "Auto (Detect)" ? "Auto-detect" : lang;
                     }
                     break;
 

@@ -301,6 +301,7 @@ public class MeetingSession
 /// <summary>Lightweight report snapshot persisted alongside a MeetingSession.</summary>
 public class MeetingReport
 {
+    public List<MeetingFlow.WinUI.Models.ReportCapture> Captures { get; set; } = new();
     public int InterviewerQuestions { get; set; }
     public int CandidateResponses { get; set; }
     public int AiResponsesGenerated { get; set; }

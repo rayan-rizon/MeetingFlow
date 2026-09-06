@@ -33,6 +33,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     {
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         RefreshTargets();
+        EventBus.Shared.OnSessionEvent += HandleSessionEvent;
     }
 
     // ── State ─────────────────────────────────────────────────
@@ -50,6 +51,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         Array.Empty<Services.ScreenCaptureService.CaptureTarget>();
     private Services.ScreenCaptureService.CaptureTarget? _selectedTarget;
     private CancellationTokenSource? _cts;
+    private bool _isMeetingActive;
+    public event Action? TargetSelectionRequested;
 
     // ── Bindable Properties ───────────────────────────────────
 
@@ -131,7 +134,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
 
     public bool IsAvailableForUser =>
         Services.SupabaseService.Shared.IsAuthenticated &&
-        !Services.SubscriptionService.Shared.IsFreePlan &&
+        Services.SubscriptionService.Shared.CanUseVision &&
         Services.SubscriptionService.Shared.CanStartBillableRequest;
 
     public void RefreshTargets()
@@ -140,8 +143,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         {
             var targets = Services.ScreenCaptureService.Shared.GetAvailableTargets();
             AvailableTargets = targets;
-            if (SelectedTarget is null || !targets.Any(target => target.Id == SelectedTarget.Id))
-                SelectedTarget = targets.FirstOrDefault(target => target.IsMonitor);
+            SelectedTarget = targets.FirstOrDefault(target => target.Id == SelectedTarget?.Id);
         }
         catch (Exception ex)
         {
@@ -156,14 +158,47 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// Manually triggered capture. Safe to call from any thread.
     /// </summary>
-    public async Task TriggerCaptureAsync()
+    public Task TriggerCaptureAsync()
+    {
+        if (_dispatcherQueue.HasThreadAccess) return TriggerCaptureOnUIAsync();
+
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!_dispatcherQueue.TryEnqueue(async () =>
+        {
+            try
+            {
+                await TriggerCaptureOnUIAsync();
+                completion.SetResult();
+            }
+            catch (Exception ex)
+            {
+                completion.SetException(ex);
+            }
+        }))
+            completion.SetException(new InvalidOperationException("The capture dispatcher is unavailable."));
+        return completion.Task;
+    }
+
+    private async Task TriggerCaptureOnUIAsync()
     {
         if (IsBusy) return;
+        if (!_isMeetingActive)
+        {
+            StatusText = "Start a meeting before capturing a window.";
+            return;
+        }
+        RefreshTargets();
+        if (SelectedTarget is null)
+        {
+            StatusText = "Choose the window you want Meeting Flow to analyze.";
+            TargetSelectionRequested?.Invoke();
+            return;
+        }
 
         if (!IsAvailableForUser)
         {
-            StatusText = Services.SubscriptionService.Shared.IsFreePlan
-                ? "Screen capture requires a paid plan. Upgrade to use this feature."
+            StatusText = !Services.SubscriptionService.Shared.CanUseVision
+                ? "Screen capture is not included in this plan."
                 : "AI usage limit reached. Please upgrade your plan.";
 
             EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", StatusText));
@@ -172,7 +207,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
 
         if (!Services.SubscriptionService.Shared.TryBeginScreenCapture())
         {
-            StatusText = "Screen capture is cooling down. Try again shortly.";
+            StatusText = "Screen capture is cooling down or its hourly limit was reached. Try again later.";
             EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", StatusText));
             return;
         }
@@ -181,6 +216,9 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         _cts?.Cancel();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
+        var captureGeneration = SessionCaptureStore.Shared.Generation;
+        var captureId = Guid.NewGuid();
+        var capturedAt = DateTime.UtcNow;
 
         try
         {
@@ -211,9 +249,14 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             ct.ThrowIfCancellationRequested();
 
             AnalysisResult = analysis;
+            CodeSolution = null;
+            IsCodePanelVisible = true;
             ScreenContext = analysis.ScreenContext;
             HasScreenContext = !string.IsNullOrWhiteSpace(analysis.ScreenContext);
             HasCodeResult = analysis.ContainsCode;
+            var reportCapture = new Models.ReportCapture(captureId, capturedAt, analysis.ScreenContext,
+                analysis.ProblemType.ToString(), analysis.Language, analysis.ProblemStatement, analysis.ContainsCode);
+            SessionCaptureStore.Shared.Record(captureGeneration, reportCapture);
 
             // Push context so the AI response system prompt is aware of the screen content
             PushScreenContextToResponseManager(analysis.ScreenContext);
@@ -241,16 +284,21 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             ct.ThrowIfCancellationRequested();
 
             CodeSolution = solution;
+            if (solution is not null)
+                SessionCaptureStore.Shared.Record(captureGeneration, reportCapture with
+                { SolutionApproach = solution.Approach, SolutionCode = solution.Code });
             IsCodePanelVisible = solution is not null;
             StatusText = solution is not null ? "Solution ready." : "Could not generate solution.";
         }
         catch (OperationCanceledException)
         {
             StatusText = "Capture cancelled.";
+            Services.ScreenCaptureService.Shared.ResetDuplicateTracking();
         }
         catch (Exception ex)
         {
             Services.AppLogger.AI.Error($"ScreenCaptureViewModel: {ex.Message}");
+            Services.ScreenCaptureService.Shared.ResetDuplicateTracking();
             StatusText = $"Error: {ex.Message}";
             EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", ex.Message, ex));
         }
@@ -276,6 +324,23 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // ── Private Helpers ───────────────────────────────────────
+
+    private void HandleSessionEvent(SessionEvent evt)
+    {
+        _isMeetingActive = evt.Type == Models.SessionEventType.Started ||
+            (_isMeetingActive && evt.Type == Models.SessionEventType.Cleared);
+        if (evt.Type is Models.SessionEventType.Stopped or Models.SessionEventType.Cleared)
+        {
+            _cts?.Cancel();
+            DismissCodePanel();
+            SelectedTarget = null;
+            ScreenContext = string.Empty;
+            HasScreenContext = false;
+            PushScreenContextToResponseManager(string.Empty);
+            ConversationContextManager.Shared.SetScreenContext(null);
+            Services.ScreenCaptureService.Shared.ResetDuplicateTracking();
+        }
+    }
 
     private static void PushScreenContextToResponseManager(string context)
     {
@@ -325,6 +390,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         _cts?.Cancel();
         _cts?.Dispose();
     }

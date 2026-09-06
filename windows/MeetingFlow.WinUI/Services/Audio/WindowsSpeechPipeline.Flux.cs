@@ -174,7 +174,9 @@ internal sealed partial class WindowsSpeechPipeline
     private void PublishFluxDraft(SpeakerLabel source, string text)
     {
         string normalized = text.Trim();
-        string stableDraft = DraftFor(source).Ingest(normalized);
+        // Flux/Nova emits revised full hypotheses. Consensus would hide every
+        // changing frame; macOS renders this provider's words immediately.
+        string stableDraft = normalized;
         if (stableDraft.Length == 0 || !AcceptPartial(new(stableDraft, source)))
         {
             return;

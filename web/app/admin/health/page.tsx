@@ -56,8 +56,10 @@ const COMPONENT: Record<string, { label: string; blurb: string }> = {
     label: "AI answers",
     blurb: "The suggestion lane users actually wait on",
   },
+  // The `nova-stt` id is pinned by a CHECK constraint and every historical
+  // health row; only the label follows the model (now MAI-Transcribe 2).
   "nova-stt": {
-    label: "Nova fallback STT",
+    label: "Batch fallback STT",
     blurb: "Batch transcription when Flux is unavailable",
   },
   "flux-relay": {

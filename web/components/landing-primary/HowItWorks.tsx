@@ -32,11 +32,11 @@ function ContextIngestArt() {
             <FileText className="size-3" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-ink font-medium text-[10px] leading-tight">Candidate_Resume.pdf</p>
-            <p className="text-[8px] text-ink-faint leading-none">142 KB</p>
+            <p className="truncate text-ink font-medium text-[11px] leading-tight">Candidate_Resume.pdf</p>
+            <p className="text-[10px] text-ink-faint leading-none">142 KB</p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/10 px-2 py-0.5 text-[8.5px] font-bold text-brand-300 shrink-0 ml-2">
+        <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/10 px-2 py-0.5 text-[10px] font-bold text-brand-300 shrink-0 ml-2">
           <Check className="size-2 text-brand-300" />
           Indexed
         </span>
@@ -49,11 +49,11 @@ function ContextIngestArt() {
             <FileCode2 className="size-3" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-[10px] leading-tight text-ink-secondary">Interview_Notes.md</p>
-            <p className="text-[8px] text-ink-faint leading-none">18 KB</p>
+            <p className="truncate text-[11px] leading-tight text-ink-secondary">Interview_Notes.md</p>
+            <p className="text-[10px] text-ink-faint leading-none">18 KB</p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-ok/25 bg-ok/10 px-2 py-0.5 font-mono text-[8.5px] font-bold text-ok shrink-0 ml-2">
+        <span className="inline-flex items-center gap-1 rounded-full border border-ok/25 bg-ok/10 px-2 py-0.5 font-mono text-[10px] font-bold text-ok shrink-0 ml-2">
           <span className="size-1 rounded-full bg-ok shadow-[0_0_4px_rgba(52,211,153,0.8)] animate-pulse" />
           Ready
         </span>
@@ -93,7 +93,7 @@ function MeetingJoinArt() {
       </div>
 
       {/* Telemetry Status Bar */}
-      <div className="flex items-center justify-between rounded-full border border-white/[0.08] bg-white/[0.025] py-1 px-3 font-mono text-[9px] text-ink-secondary">
+      <div className="flex items-center justify-between rounded-full border border-white/[0.08] bg-white/[0.025] py-1 px-3 font-mono text-[10px] text-ink-secondary">
         <span className="flex items-center gap-1.5">
           <span className="size-1.5 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.9)] animate-pulse" />
           <span>Direct system audio</span>
@@ -115,25 +115,25 @@ function LiveTeleprompterArt() {
 
       {/* Live Badge */}
       <div className="flex items-center justify-between pb-1 border-b border-white/[0.06]">
-        <span className="flex items-center gap-1.5 font-display text-[10px] font-bold text-ink">
+        <span className="flex items-center gap-1.5 font-display text-[11px] font-bold text-ink">
           <Sparkles className="size-2.5 text-brand-400 animate-spin" style={{ animationDuration: "8s" }} />
           Live Suggestion
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/10 px-1.5 py-0.5 text-[8px] font-mono font-semibold text-brand-300">
+        <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/10 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-brand-300">
           <span className="size-1 rounded-full bg-brand-400 animate-pulse" />
           HUD
         </span>
       </div>
 
       {/* Streaming Answer Prose with Caret */}
-      <p className="line-clamp-2 text-[10.5px] leading-snug text-ink font-medium">
+      <p className="line-clamp-2 text-[11px] leading-snug text-ink font-medium">
         &ldquo;I led our billing migration, cutting reconciliation from 4 days to 6h...&rdquo;
         <span className="mf-caret ml-1 inline-block h-2.5 w-0.5 bg-brand-300 align-middle shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
       </p>
 
       {/* Grounded tag */}
-      <div className="flex items-center gap-1 text-[8px] font-mono text-ink-tertiary">
-        <Zap className="size-2 text-brand-400" />
+      <div className="flex items-center gap-1 text-[10px] font-mono text-ink-tertiary">
+        <Zap className="size-2.5 text-brand-400" />
         <span>Grounding score 99.8%</span>
       </div>
     </div>
@@ -145,10 +145,10 @@ function LiveTeleprompterArt() {
    ──────────────────────────────────────────────────────────────────────────── */
 function PostCallArt() {
   return (
-    <div className="flex size-full flex-col justify-center gap-2 font-mono text-[9.5px]">
+    <div className="flex size-full flex-col justify-center gap-2 font-mono text-[10.5px]">
       {/* Talk Ratio Bar */}
       <div>
-        <div className="flex items-center justify-between text-[9px] mb-1">
+        <div className="flex items-center justify-between text-[10px] mb-1">
           <span className="text-ink-tertiary">Talk Ratio</span>
           <span className="text-ink font-semibold">You: <strong className="text-brand-300">42%</strong> / Others: 58%</span>
         </div>
@@ -160,12 +160,12 @@ function PostCallArt() {
       </div>
 
       {/* Extracted Takeaways & Export */}
-      <div className="flex items-center justify-between pt-1 border-t border-white/[0.06] text-[8.5px]">
+      <div className="flex items-center justify-between pt-1 border-t border-white/[0.06] text-[10px]">
         <span className="flex items-center gap-1 text-ok font-medium">
           <CheckCircle2 className="size-2.5 text-ok" />
           <span>4 Action Items</span>
         </span>
-        <span className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[8px] text-ink-secondary">
+        <span className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-ink-secondary">
           <Download className="size-2 text-ink-tertiary" />
           PDF &bull; MD
         </span>
@@ -221,13 +221,13 @@ export function HowItWorks() {
         {/* ── Section Header ─────────────────────────────────────────────── */}
         <div className="mf-enter max-w-2xl">
           <SectionBadge className="mb-4">How It Works</SectionBadge>
-          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
+          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
             Four simple steps.{" "}
             <span className="text-brand-300">
               Zero friction on call.
             </span>
           </h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-[#98989f]">
+          <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary text-pretty">
             No meeting bots joining your attendee list, no calendar bot invites,
             and no meeting links to paste. It runs locally and listens to the
             audio on your machine.
@@ -264,10 +264,10 @@ export function HowItWorks() {
 
                 {/* Step Copy */}
                 <div className="mt-6">
-                  <h3 className="font-display text-[17px] font-bold tracking-tight text-[#f5f5f7] transition-colors group-hover:text-white">
+                  <h3 className="font-display text-[17px] font-bold tracking-tight text-ink transition-colors group-hover:text-white">
                     {step.title}
                   </h3>
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink-secondary text-pretty">
                     {step.body}
                   </p>
                 </div>

@@ -915,8 +915,8 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
-    func testNova3UsesJsonResponseFormat() {
-        XCTAssertEqual(OpenAITranscriptionEngine.transcriptionModel, "deepgram/nova-3")
+    func testBatchSTTModelUsesJsonResponseFormat() {
+        XCTAssertEqual(OpenAITranscriptionEngine.transcriptionModel, "microsoft/mai-transcribe-2")
         XCTAssertEqual(OpenAITranscriptionEngine.proxyRequestType, "openrouter_stt")
         XCTAssertEqual(
             OpenAITranscriptionEngine.responseFormat(for: OpenAITranscriptionEngine.transcriptionModel),

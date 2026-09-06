@@ -85,7 +85,7 @@ const LANE_TONE: Record<string, SignalTone> = {
 const COMPONENT_LABEL: Record<string, string> = {
   database: "Database",
   "ai-proxy": "AI answers",
-  "nova-stt": "Nova STT",
+  "nova-stt": "Batch STT",
   "flux-relay": "Flux STT",
   vision: "Vision",
   "stripe-webhook": "Billing",

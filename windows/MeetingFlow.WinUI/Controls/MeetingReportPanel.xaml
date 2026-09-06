@@ -484,6 +484,21 @@
 
                     <!-- ── PERFORMANCE ── -->
                     <!-- macOS: "PERFORMANCE" + Avg Response / Tokens / Est. Cost mini-stats -->
+                    <StackPanel x:Name="CaptureSection" Spacing="8" Visibility="Collapsed">
+                        <TextBlock Text="SCREEN CAPTURES" FontSize="11" FontWeight="SemiBold"/>
+                        <ItemsControl x:Name="CaptureItems" AutomationProperties.Name="Session screen captures">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Spacing="6" Margin="0,0,0,12">
+                                        <TextBlock Text="{Binding ScreenContext}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                        <TextBlock Text="{Binding ProblemText}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding SolutionApproach}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding SolutionCode}" TextWrapping="Wrap" FontFamily="Consolas" IsTextSelectionEnabled="True"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
                     <StackPanel x:Name="PerformanceSection" Spacing="8">
                         <!-- Section header -->
                         <StackPanel Orientation="Horizontal" Spacing="6">

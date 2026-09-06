@@ -193,6 +193,7 @@ public sealed partial class OverlayWindow : Window
         // results into the overlay's CodePanelView and toggle ShowCodePanel.
         _screenCapture = ScreenCaptureViewModel.Shared;
         _screenCapture.PropertyChanged += OnScreenCapturePropertyChanged;
+        _screenCapture.TargetSelectionRequested += ShowCaptureTargetPicker;
 
         // ── Get compositor for animations ──
         _compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer).Compositor;
@@ -916,13 +917,9 @@ public sealed partial class OverlayWindow : Window
                 break;
 
             case nameof(ScreenCaptureViewModel.AnalysisResult):
-                if (_screenCapture.AnalysisResult is { } analysis && analysis.ContainsCode)
+                if (_screenCapture.AnalysisResult is { } analysis)
                 {
-                    CodePanel?.SetProblem(
-                        analysis.ProblemStatement,
-                        analysis.ExtractedCode,
-                        analysis.Language,
-                        analysis.Constraints);
+                    CodePanel?.SetAnalysis(analysis);
                     ViewModel.ShowCodePanel = true;
                     ViewModel.IsExpanded = true;
                 }
@@ -941,8 +938,8 @@ public sealed partial class OverlayWindow : Window
                 break;
 
             case nameof(ScreenCaptureViewModel.IsCodePanelVisible):
-                if (_screenCapture.IsCodePanelVisible)
-                    ViewModel.ShowCodePanel = true;
+                ViewModel.ShowCodePanel = _screenCapture.IsCodePanelVisible;
+                if (!_screenCapture.IsCodePanelVisible) CodePanel?.Clear();
                 break;
         }
     }
@@ -950,6 +947,12 @@ public sealed partial class OverlayWindow : Window
     private void CaptureFlyout_Opened(object sender, object e)
     {
         _screenCapture.RefreshTargets();
+    }
+
+    private void ShowCaptureTargetPicker()
+    {
+        ViewModel.IsExpanded = true;
+        CaptureWindowButton.Flyout?.ShowAt(CaptureWindowButton);
     }
 
     // ── Orb Visual State ──────────────────────────────────────
@@ -1150,6 +1153,7 @@ public sealed partial class OverlayWindow : Window
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.ExpansionChanged -= OnExpansionChanged;
         _screenCapture.PropertyChanged -= OnScreenCapturePropertyChanged;
+        _screenCapture.TargetSelectionRequested -= ShowCaptureTargetPicker;
         ViewModel.BarMinimizedChanged -= OnBarMinimizedChanged;
         AppPreferences.Shared.PropertyChanged -= OnPreferencesChanged;
     }

@@ -8,7 +8,7 @@ public static class AppConfig
 {
     public const double TeleprompterScrollSpeed = 18.0;
     public const double EstimatedMixedCreditsPerMinute = 17.0;
-    public const double CreditCostSttPerMinute = 5.44;
+    public const double CreditCostSttPerMinute = 2.11;
 
     // Audio
     public const int AudioSampleRate = 16_000;

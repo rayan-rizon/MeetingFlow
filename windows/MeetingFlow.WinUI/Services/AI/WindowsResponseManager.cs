@@ -317,6 +317,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     public void BeginSession()
     {
+        SessionCaptureStore.Shared.Begin();
         _sessionStartedAtUtc = DateTime.UtcNow;
         _currentSessionSaved = false;
     }
@@ -392,7 +393,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
     public void SaveAndReset(string profileName, string role, string industry)
     {
         var turns = SnapshotSessionTurns();
-        if (turns.Count > 0 && !_currentSessionSaved)
+        var captures = SessionCaptureStore.Shared.Finish();
+        if ((turns.Count > 0 || captures.Count > 0) && !_currentSessionSaved)
         {
             int avgLatency = _latencyCount > 0 ? (int)(_totalLatencyMs / _latencyCount) : 0;
 
@@ -411,6 +413,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
                     .Where(t => t.Speaker == "interviewer" && !string.IsNullOrWhiteSpace(t.Category))
                     .GroupBy(t => t.Category!)
                     .ToDictionary(g => g.Key, g => g.Count()),
+                Captures = captures,
             };
 
             var session = new MeetingSession
@@ -1008,7 +1011,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     private async Task<List<string>> GenerateAlternativesAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens, CancellationToken cancellationToken)
     {
-        if (!CanGenerateBillableAlternative())
+        if (!CanGenerateBillableAlternative() || !SubscriptionService.Shared.TryBeginAlternatives())
         {
             return [];
         }

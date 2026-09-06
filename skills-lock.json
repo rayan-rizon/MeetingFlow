@@ -5,6 +5,12 @@
       "source": "smithery.ai",
       "sourceType": "well-known",
       "computedHash": "1dee790889e403e8fe1de691a35432f4c7ebd10b1fc3ef60f9c87e065763d697"
+    },
+    "playwright-skill": {
+      "source": "LambdaTest/agent-skills",
+      "sourceType": "github",
+      "skillPath": "playwright-skill/SKILL.md",
+      "computedHash": "7cd22c321c29f22cb1456a7fc874359ab44f3dcaeb7c85d3ebe4645e0f4cbe90"
     }
   }
 }

@@ -11,7 +11,7 @@ export type ButtonVariant =
 export type ButtonSize = "sm" | "md" | "lg";
 
 const base =
-  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[transform,background-color,border-color,color,box-shadow] duration-200 ease-out-quint disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98]";
+  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[transform,background-color,border-color,color,box-shadow] duration-200 ease-out-quint disabled:pointer-events-none disabled:opacity-50 active:scale-[0.96]";
 
 const variants: Record<ButtonVariant, string> = {
   primary:

@@ -1,26 +1,56 @@
 # macOS ↔ Windows Platform Parity Audit
 
-**Date:** 2026-08-27
-**Source of truth:** macOS app (`Sources/MeetingFlow/`, Swift/SwiftUI)
-**Target:** Windows app (`windows/MeetingFlow.WinUI/`, WinUI 3 / .NET 10)
-**Method:** Full re-verification against current code (not carried over from the 2026-08-25 audit). Every claim below was checked against the tree today via direct search of Swift, C#, XAML, Rust, and TypeScript sources.
-**Status:** authoritative parity ledger and audit. Earlier parity notes were consolidated here and removed so this is the only parity-specific Markdown file.
+**Updated:** 2026-09-06
+**Source of truth:** `Sources/MeetingFlow/` (macOS)
+**Target:** `windows/MeetingFlow.WinUI/` (.NET 10 / WinUI 3)
+
+## Current assessment
+
+Full functional parity is **not yet verified**. Comparing current macOS behavior with Windows revealed substantive gaps after the August audit. The earlier blanket claim of functional parity is withdrawn. The changes below are implemented locally; they are not a Windows release or end-to-end certification.
+
+## Architecture and implemented corrections
+
+Reusable coaching, transcription language decisions, model compatibility, and cloud routing policy live in the Rust core and are exported through UniFFI. WinUI owns native capture, dispatcher delivery, UI presentation, and platform storage. Session capture persistence is independent of the panel lifetime and uses session generations to reject late results from an earlier meeting.
+
+| Area | Current implementation |
+|---|---|
+| Live coaching | Shared coverage frameworks, clarification prompts, and delivery guidance; Windows renders coverage/checklist progress. Facts use the last six committed history turns. History changes drive refresh, avoiding subscription-order lag; navigating answers updates glance guidance. |
+| Live transcript | Independent lanes preserve real partial text across empty frames, avoid VAD-only placeholder bubbles, and hand off matching finals with a 650 ms linger. Flux bypasses batch hypothesis stabilization. |
+| Language and privacy | Shared language normalization, multilingual Whisper model selection, script rejection, and final-only local English translation. Local Privacy and Smart Saver microphone transcription cannot enter cloud rescue. Auto-detect is available in settings. |
+| Overlay | Explicit Boolean-to-Visibility converters for ordinary WinUI bindings; corrected profile-picker command lookup; accessible names on icon commands; coverage and screen results rendered in the existing overlay. |
+| Capture | Explicit external-window selection; no display capture or desktop-pixel fallback. Revalidate process/window identity and bounds, reject minimized targets, scope duplicate detection to target, and clear context on session end. Capture requires a running meeting and vision entitlement. |
+| Screen insight/report | All analysis types appear in the Screen panel; solutions are conditional. Persist text-only capture analysis/solution metadata with session reports and include it in report UI/PDF output. Late results cannot populate a new session. |
+| Session shutdown | Serialize start/stop and enqueue report snapshot after final transcript delivery on the UI dispatcher. |
+| Feature limits | Per-action rolling-hour limits for capture, regeneration, intent classification, and alternatives match macOS cap values. Atomic admission prevents concurrent oversubscription; cooldowns/caps use the current plan sort order. |
+| Build reliability | Regenerated all three C# bindings. PowerShell build/sync commands check native exit codes. Portable policy tests exercise actual linked production policies and the shared core. |
+
+## Validation and evidence boundaries
+
+- Latest Rust run: **390 unit + 10 integration tests passed**.
+- Latest portable C# run: **26 tests passed**, including live transcript, coaching/language/routing FFI, XAML visibility contracts, capture session generations, and concurrent/hour-boundary action limits.
+- Earlier in this implementation pass, focused macOS suites passed: 99 live-answer/transcript/model/STT tests and 48 guidance/language/capture tests. These selections may overlap; they are not a combined unique-test count.
+- Latest C# semantic compilation against restored application references passed using temporary XAML field stubs. This checks C# type consistency, including shutdown and limiter integration; it does **not** validate generated WinUI XAML or rendering.
+- All source XAML parses; all three checked-in generated binding copies match. PowerShell fail-fast helpers were parsed and exercised with simulated native exit codes earlier in this pass.
+- The actual WinUI build on macOS reaches the Windows XAML compiler and cannot execute its Windows binary. A successful macOS semantic compile is not a successful Windows app build.
+- The configured Windows host `meeting-flow-windows` (`192.168.50.182`) is currently unreachable over SSH. No current Windows DLL rebuild, app launch, device capture, authenticated provider test, or rendered UI proof was obtained.
+
+## Open completion gates
+
+1. Rebuild the Windows Rust DLL and run `windows/scripts/verify-winui-parity.ps1 -Configuration Release` on Windows. Verify native ABI loading and both shipping architectures independently.
+2. Exercise microphone/system audio, final transcript delivery at stop, language changes/local translation, provider reconnects, and confirm local-only routing with network observations.
+3. Render the overlay, coaching, settings/onboarding, profile picker, window picker, and reports at supported DPI scales. Check keyboard/screen-reader navigation and multi-monitor transitions.
+4. Verify explicit-window capture with ordinary and GPU-rendered apps. Current `PrintWindow` capture may fail or return black pixels for some targets; Windows Graphics Capture support remains open. Never restore a full-display fallback to mask failure.
+5. Test encrypted persistence/DPAPI, session report reload/PDF export, companion pairing, authenticated usage refresh, billing gates, and account transitions on Windows.
+6. Review model-switch/disposal concurrency under active Whisper decoding on Windows; the current initialization and transcription locks do not establish one shared decoder-lifetime gate.
+7. Complete packaging, signing, installation/update behavior, and accessibility breadth. These remain product/release gaps, not test passes.
+
+No commit, push, deployment, or production mutation was performed for this parity work. Existing unrelated worktree changes were preserved.
 
 ---
 
-## 1. Executive Summary
+## Historical audit — 2026-08-26/27
 
-The core runtime pipeline (audio capture → dual-lane live STT → AI response generation → overlay delivery) is **at functional parity**, including the Tier-2 decision logic served by the shared Rust core. The implementation passes on 2026-08-26 and 2026-08-27 closed the stale-binding, live-assist, converter, cache, cooldown, watchdog, subscription-sync, proxy-backpressure, onboarding-preview, and crash-reporting findings locally.
-
-Windows still requires a Windows-host build and runtime pass before it can be called release-ready:
-
-1. **Screen capture** — target enumeration, multi-monitor capture, bounded JPEG encoding, 17×16 dHash dedup (Hamming threshold 4), and plan-gated capture cooldowns are implemented. Windows Graphics Capture/picker polish and host validation remain open.
-2. **Shared bindings** — all three checked-in C# copies were regenerated from the current macOS release core and now contain screen insight, glance, facts, and checklist exports. The Windows DLL must be rebuilt by `sync-rust-core.ps1` on Windows and compiled against those bindings.
-3. **Release engineering** — Windows remains unpackaged/unsigned without an updater; macOS still lacks notarization/stapling. This remains a release blocker.
-4. **Host proof** — the Windows host, .NET 10 SDK, Rust core sync, Visual Studio MSBuild Release build, rebuilt parity suites, and release-host launch are verified. `OverlayWindow` now binds its `FrameworkElement` root directly to `OverlayViewModel`, replacing the compiler-incompatible `Window`-rooted `x:Bind` expressions without changing binding paths or commands. The Windows DLL ABI, Win32 capture, DPAPI, rendered updated UI at every DPI, and packaging remain separate release gates.
-5. **Remaining product gaps** — accessibility breadth, packaging/update distribution, and host-only verification remain open; the source-level feature gaps found in the first pass are closed below.
-
-**Bottom line:** the code-level parity queue is materially smaller, but Windows-host validation and distribution are still mandatory gates.
+The remainder records the earlier audit, not current verification. Its inventories, hashes, display-capture behavior, and host results are historical; the current assessment above supersedes conflicting claims.
 
 ### Implementation update — 2026-08-26
 

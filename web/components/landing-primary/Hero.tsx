@@ -78,7 +78,7 @@ function HeroHeader() {
         />
 
         <h1
-          className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.02] font-extrabold tracking-[-0.038em]"
+          className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.02] font-extrabold tracking-[-0.038em] text-balance"
           style={{ animationDelay: "140ms" }}
         >
           {/* The H1 is the strongest on-page ranking signal there is, so it
@@ -94,7 +94,7 @@ function HeroHeader() {
       </div>
 
       <p
-        className="animate-rise mt-6 max-w-2xl text-[15px] leading-[1.7] text-ink-secondary md:text-[17px]"
+        className="animate-rise mt-6 max-w-2xl text-[15px] leading-[1.7] text-ink-secondary md:text-[17px] text-pretty"
         style={{ animationDelay: "220ms" }}
       >
         Meeting Flow listens to your live calls in Zoom, Teams and Google Meet
@@ -180,7 +180,10 @@ function HeroCtaGroup() {
 
 function HeroAppToolbar() {
   return (
-    <div className="relative z-10 mx-auto mb-4 flex w-fit max-w-full items-center gap-2 overflow-x-auto rounded-full border border-white/[0.1] bg-[#121116]/95 px-2.5 py-2 shadow-[0_16px_40px_-8px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.04)] backdrop-blur-2xl">
+    <div
+      aria-hidden="true"
+      className="relative z-10 mx-auto mb-4 flex w-fit max-w-full select-none items-center gap-2 overflow-x-auto rounded-full border border-white/[0.1] bg-[#121116]/95 px-2.5 py-2 shadow-[0_16px_40px_-8px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.04)] backdrop-blur-2xl"
+    >
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-400 shadow-[0_0_14px_rgba(255,85,0,0.6)]">
         <AudioLines className="size-4 text-brand-fg" strokeWidth={2.75} />
       </span>
@@ -342,7 +345,7 @@ function HeroAppAiResponse() {
       </div>
 
       {/* Prompt Modifiers */}
-      <div className="mt-3.5 flex flex-wrap gap-2">
+      <div className="mt-3.5 flex flex-wrap gap-2" aria-hidden="true">
         <ActionChip icon={AlignLeft} label="Elaborate" />
         <ActionChip icon={Lightbulb} label="Give Example" />
         <ActionChip icon={ArrowRight} label="Next Point" />
@@ -378,7 +381,7 @@ function HeroAppReplica() {
               Listening to meeting
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5" aria-hidden="true">
             <OverlayIconButton icon={Eye} />
             <OverlayIconButton icon={Search} />
             <OverlayIconButton icon={Trash2} hideOnMobile />
@@ -397,11 +400,11 @@ function HeroAppReplica() {
           <div className="flex min-w-0 items-center gap-4">
             <span className="flex shrink-0 items-center gap-1.5">
               <span aria-hidden="true" className="size-2 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-              <span className="font-mono text-[11px] text-[#c5c0b8]">
+              <span className="font-mono text-[11px] text-ink-secondary">
                 Streaming STT · on-device mode available
               </span>
             </span>
-            <span className="hidden truncate font-mono text-[11px] text-[#7a7771] sm:block">
+            <span className="hidden truncate font-mono text-[11px] text-ink-faint sm:block">
               Hidden from screen share &amp; recording
             </span>
           </div>

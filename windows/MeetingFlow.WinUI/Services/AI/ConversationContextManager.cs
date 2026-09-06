@@ -91,6 +91,9 @@ public sealed class ConversationContextManager
 
     // ── Public API ────────────────────────────────────────────────────────
 
+    /// <summary>Raised on the UI dispatcher after the authoritative history changes.</summary>
+    public event Action? HistoryChanged;
+
     public IReadOnlyList<ConversationTurn> History
     {
         get { lock (_lock) { return _history.ToList().AsReadOnly(); } }
@@ -138,6 +141,7 @@ public sealed class ConversationContextManager
             PruneHistoryIfNeeded();
             InvalidatePromptCache();
         }
+        EventBus.DispatchUI(() => HistoryChanged?.Invoke());
     }
 
     public void TogglePin(Guid turnId)
@@ -180,6 +184,7 @@ public sealed class ConversationContextManager
             _cachedHistorySection = null;
             AppLogger.Core.Info("Conversation context cleared for new session");
         }
+        EventBus.DispatchUI(() => HistoryChanged?.Invoke());
     }
 
     public void RestoreHistory(IEnumerable<ConversationTurn> turns)
@@ -191,6 +196,7 @@ public sealed class ConversationContextManager
             InvalidatePromptCache();
             AppLogger.Core.Info($"Conversation context restored ({_history.Count} turns)");
         }
+        EventBus.DispatchUI(() => HistoryChanged?.Invoke());
     }
 
     public List<ConversationTurn> GetRecentTurns(int count = 5)

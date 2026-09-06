@@ -58,7 +58,7 @@ export function DocPage({
               "[&_ul]:mt-4 [&_ul]:space-y-2.5 [&_ul]:pl-1",
               "[&_li]:relative [&_li]:pl-5 [&_li]:text-[14px] [&_li]:leading-[1.7] [&_li]:text-ink-secondary",
               "[&_li]:before:absolute [&_li]:before:left-0 [&_li]:before:top-[0.65em] [&_li]:before:size-1 [&_li]:before:rounded-full [&_li]:before:bg-brand-400/70",
-              "[&_a]:text-brand-300 [&_a]:underline-offset-4 hover:[&_a]:underline",
+              "[&_a]:text-brand-300 [&_a]:underline [&_a]:decoration-brand-400/40 [&_a]:underline-offset-4 hover:[&_a]:decoration-brand-300",
               "[&_strong]:font-semibold [&_strong]:text-ink",
               "[&_code]:rounded [&_code]:bg-white/[0.06] [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[12px] [&_code]:text-ink",
             ].join(" ")}

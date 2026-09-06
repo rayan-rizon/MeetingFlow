@@ -127,6 +127,7 @@ function NavLink({
     <Link
       href={item.href}
       onClick={onNavigate}
+      title={rail ? item.name : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
         "group relative flex items-center rounded-xl text-[13px] font-medium transition-colors duration-200",
@@ -145,7 +146,7 @@ function NavLink({
       ) : null}
       {/* Amber rail marks the active row — the one place colour is spent in nav. */}
       {active ? (
-        <span className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-brand-400" />
+        <span className="absolute start-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-brand-400" />
       ) : null}
       <Icon
         className={cn(
@@ -232,6 +233,7 @@ function SidebarContent({
           <Link
             href="/admin"
             onClick={onNavigate}
+            title={rail ? "Admin panel" : undefined}
             className={cn(
               "group flex items-center rounded-xl text-[13px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.04] hover:text-ink-secondary",
               rail ? "size-9 justify-center" : "gap-3 px-3 py-2.5",

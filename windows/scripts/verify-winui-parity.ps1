@@ -9,6 +9,10 @@ Param(
 
 $ErrorActionPreference = "Stop"
 
+function Assert-NativeSuccess([string]$Step) {
+    if ($LASTEXITCODE -ne 0) { throw "$Step failed (exit code $LASTEXITCODE)." }
+}
+
 Write-Host "[verify] Starting Windows parity verification..." -ForegroundColor Cyan
 Write-Host "[verify] Configuration: $Configuration"
 
@@ -50,12 +54,14 @@ if (-not $SkipRestore) {
     Write-Host "[verify] Restoring solution..." -ForegroundColor Yellow
     if ($msbuild) { & $msbuild $solutionPath /restore /p:Configuration=$Configuration /m /v:minimal }
     else { dotnet restore $solutionPath }
+    Assert-NativeSuccess "Solution restore"
 }
 
 if (-not $SkipBuild) {
     Write-Host "[verify] Building solution..." -ForegroundColor Yellow
     if ($msbuild) { & $msbuild $solutionPath /p:Configuration=$Configuration /m /v:minimal }
     else { dotnet build $solutionPath --configuration $Configuration --no-restore }
+    Assert-NativeSuccess "Solution build"
 }
 
 $testArgs = @(
@@ -72,8 +78,14 @@ if ($Coverage) {
 
 Write-Host "[verify] Running all tests..." -ForegroundColor Yellow
 dotnet @testArgs
+Assert-NativeSuccess "Full Windows test suite"
+
+Write-Host "[verify] Running portable policy and native binding contracts..." -ForegroundColor Yellow
+dotnet test (Join-Path $repoRoot "MeetingFlow.PolicyTests/MeetingFlow.PolicyTests.csproj") --configuration $Configuration --no-build --logger "console;verbosity=minimal"
+Assert-NativeSuccess "Portable policy and binding tests"
 
 Write-Host "[verify] Running WinUI parity subset..." -ForegroundColor Yellow
-dotnet test $testsPath --configuration $Configuration --no-build --filter "FullyQualifiedName~WinUiParityTests|FullyQualifiedName~AdaptivePolicyParityTests" --logger "console;verbosity=minimal"
+dotnet test $testsPath --configuration $Configuration --no-build --filter "FullyQualifiedName~ParityTests|FullyQualifiedName~LiveTranscriptLaneTests" --logger "console;verbosity=minimal"
+Assert-NativeSuccess "Focused parity tests"
 
 Write-Host "[verify] Parity verification completed successfully." -ForegroundColor Green
