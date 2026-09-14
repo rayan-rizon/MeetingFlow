@@ -35,9 +35,15 @@ const nextConfig = {
     // Belt-and-braces on top of robots.txt and the per-page robots meta. A
     // header cannot be missed by a crawler that ignores robots.txt, and it
     // covers non-HTML responses (sitemap.xml, the manifest) that carry no meta
-    // tag at all. Flipping NEXT_PUBLIC_SEO_INDEXABLE to "true" removes it.
+    // tag at all. Production is indexable by default; previews remain closed.
+    const isVercelPreview =
+      Boolean(process.env.VERCEL_ENV) && process.env.VERCEL_ENV !== "production";
+    const seoIndexable =
+      process.env.NEXT_PUBLIC_SEO_INDEXABLE !== "false" &&
+      process.env.NODE_ENV === "production" &&
+      !isVercelPreview;
     const indexingHeaders =
-      process.env.NEXT_PUBLIC_SEO_INDEXABLE === "true"
+      seoIndexable
         ? []
         : [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
 

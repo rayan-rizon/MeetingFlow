@@ -5,6 +5,32 @@ import XCTest
 /// Regression coverage for the single unified overlay contract. Collapsing the
 /// transcript must shrink the real native panel, not leave a tall click surface.
 final class OverlayWindowLayoutTests: XCTestCase {
+    func testScreenInsightResizeTracksEveryDragPointAndClampsAtReadableBounds() {
+        XCTAssertEqual(
+            CodePanelResizeBehavior.height(startHeight: 420, verticalTranslation: 60),
+            360
+        )
+        XCTAssertEqual(
+            CodePanelResizeBehavior.height(startHeight: 420, verticalTranslation: -80),
+            500
+        )
+        XCTAssertEqual(
+            CodePanelResizeBehavior.height(startHeight: 220, verticalTranslation: 100),
+            CodePanelResizeBehavior.minimumHeight
+        )
+        XCTAssertEqual(
+            CodePanelResizeBehavior.height(startHeight: 680, verticalTranslation: -100),
+            CodePanelResizeBehavior.maximumHeight
+        )
+    }
+
+    func testContentGrowthAfterManualResizeIsRelativeAndBounded() {
+        XCTAssertEqual(OverlayWindowLayout.growingHeight(baselinePanel: 300, baselineContent: 500, content: 580), 380)
+        XCTAssertEqual(OverlayWindowLayout.growingHeight(baselinePanel: 300, baselineContent: 500, content: 480), 300)
+        XCTAssertEqual(OverlayWindowLayout.growingHeight(baselinePanel: 300, baselineContent: 500, content: 2500), 1000)
+        XCTAssertEqual(OverlayWindowLayout.growingHeight(baselinePanel: 400, baselineContent: 580, content: 600), 420)
+    }
+
     private let visible = NSRect(x: 0, y: 0, width: 1_440, height: 900)
 
     private func barFrame(y: CGFloat = 824, height: CGFloat = OverlayWindowLayout.barHeight) -> NSRect {
@@ -310,6 +336,33 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.defaultWidth)
         XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minWidth)
         XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minimizedWidth * 4)
+    }
+
+    @MainActor
+    func testCaptureExpandsBeyondSavedCompactHeightAndProtectsResize() {
+        let defaults = UserDefaults.standard
+        let saved = defaults.object(forKey: "overlayHeight")
+        let capture = ScreenCaptureViewModel.shared
+        let wasVisible = capture.showCodePanel
+        let controller = UnifiedWindowController.shared
+        defer {
+            capture.showCodePanel = wasVisible
+            if let saved { defaults.set(saved, forKey: "overlayHeight") }
+            else { defaults.removeObject(forKey: "overlayHeight") }
+            if controller.runtimeSnapshot?.transcriptVisible == true { controller.toggleTranscript() }
+            settleFrameAnimation()
+        }
+        controller.setup()
+        settleFrameAnimation()
+        defaults.set(300, forKey: "overlayHeight")
+        capture.showCodePanel = true
+        settleFrameAnimation()
+        guard let snapshot = controller.runtimeSnapshot, let window = controller.window else {
+            return XCTFail("Expected capture panel")
+        }
+        XCTAssertGreaterThan(snapshot.frame.height, 300)
+        XCTAssertGreaterThanOrEqual(controller.windowWillResize(window, to: NSSize(width: 900, height: 260)).height, 360)
+        XCTAssertEqual(defaults.double(forKey: "overlayHeight"), 300, "Automatic growth must preserve the manual preference")
     }
 
     func testSavedHeightRejectsClippingValues() {

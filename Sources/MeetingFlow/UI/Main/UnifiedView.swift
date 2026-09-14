@@ -33,6 +33,8 @@ struct UnifiedView: View {
         VStack(spacing: 0) {
             // ── Top Control Bar ──────────────────────────────────
             ControlBarView(isTranscriptVisible: presentation.isTranscriptVisible)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(2)
                 .zIndex(1) // Keep bar on top
 
             // Keep stop/permission feedback below the control bar. The bar is

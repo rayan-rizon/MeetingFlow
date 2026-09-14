@@ -42,7 +42,7 @@ function ParticipantVideo({ room }: { room: Participant["room"] }) {
             ? "/landing/interviewer-portrait.jpg"
             : "/landing/user-portrait.jpg"
         }
-        alt={isInterviewer ? "Interviewer" : "You"}
+        alt={isInterviewer ? "Meeting host" : "You"}
         fill
         sizes="(max-width: 768px) 50vw, 360px"
         className="object-cover object-center transition-transform duration-700 hover:scale-105"
@@ -221,7 +221,7 @@ function ExcludedOverlaySlot() {
    ──────────────────────────────────────────────────────────────────────────── */
 
 const PEOPLE: Participant[] = [
-  { id: "interviewer", label: "Interviewer", room: "interviewer" },
+  { id: "interviewer", label: "Meeting host", room: "interviewer" },
   { id: "you", label: "You", room: "you", speaking: true },
 ];
 

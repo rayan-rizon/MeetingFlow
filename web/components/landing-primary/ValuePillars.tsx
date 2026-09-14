@@ -139,7 +139,7 @@ const pillars = [
     art: EveryMeetingArt,
     stat: "Any call",
     title: "Built for every meeting",
-    body: "The alternatives are interview tools. Meeting Flow is the same live copilot in a sales call, a client review, a standup or a pitch — because it listens to your system audio, not to a job-interview script.",
+    body: "Use the same live AI assistant in a sales call, client review, standup, presentation, lecture, or interview. It listens to your system audio instead of relying on a meeting-specific integration.",
   },
   {
     icon: EyeOff,
@@ -178,8 +178,8 @@ export function ValuePillars() {
               </span>
             </h2>
             <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary text-pretty">
-              Same live answers as the interview copilots. Wider scope, no
-              stealth paywall, and a fraction of the monthly bill.
+              Private live answers across your whole calendar, with no meeting
+              bot, no stealth paywall, and a free plan to start.
             </p>
           </div>
 

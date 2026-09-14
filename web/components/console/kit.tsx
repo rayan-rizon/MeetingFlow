@@ -32,7 +32,7 @@ export const MICRO =
   "font-sans text-[11.5px] font-semibold uppercase tracking-[0.04em]";
 
 /** Panel/card title — legible on its own, distinct from a MICRO label. */
-export const TITLE = "text-[14.5px] font-bold tracking-tight text-[#f5f5f7]";
+export const TITLE = "text-[14.5px] font-bold tracking-tight text-ink";
 
 export const MUTED = "text-ink-secondary";
 
@@ -89,7 +89,7 @@ export function DeckHeader({
           <SectionLabel tone={tone}>{label}</SectionLabel>
         </div>
       ) : null}
-      {title ? <p className="font-display text-[13.5px] font-bold tracking-tight text-[#f5f5f7]">{title}</p> : null}
+      {title ? <p className="font-display text-[13.5px] font-bold tracking-tight text-ink">{title}</p> : null}
       {note ? (
         <p className="mt-0.5 text-[11px] leading-snug text-ink-secondary">
           {note}
@@ -357,7 +357,7 @@ export function RailCell({
           className={cn(
             NUM,
             "text-[18px] font-bold leading-none",
-            tone ? SIGNAL_TEXT[tone] : "text-[#f5f5f7]",
+            tone ? SIGNAL_TEXT[tone] : "text-ink",
           )}
         >
           {value}
@@ -371,7 +371,7 @@ export function RailCell({
       {spark ? <div className="mt-1.5">{spark}</div> : null}
 
       {sub ? (
-        <p className="mt-0.5 truncate font-sans text-[11px] font-medium text-[#a1a1aa]">
+        <p className="mt-0.5 truncate font-sans text-[11px] font-medium text-ink-tertiary">
           {sub}
         </p>
       ) : null}
@@ -413,11 +413,11 @@ export function Meter({
   return (
     <div className={cn("space-y-1.5", className)}>
       <div className="flex items-center justify-between text-[12px]">
-        <div className="flex items-center gap-1.5 font-medium text-[#ded9cf]">
+        <div className="flex items-center gap-1.5 font-medium text-ink-secondary">
           <span>{label}</span>
           {trailing}
         </div>
-        <span className={cn(NUM, "font-bold text-[#f5f5f7]")}>{value}</span>
+        <span className={cn(NUM, "font-bold text-ink")}>{value}</span>
       </div>
       <div className="relative h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
         <div
@@ -471,7 +471,7 @@ export function FunnelRung({
         <div className={cn("relative h-8 flex-1 overflow-hidden rounded-md", WELL)}>
           <div
             className={cn(
-              "mf-grow absolute inset-y-0 left-0 rounded-md",
+              "mf-grow absolute inset-y-0 start-0 rounded-md",
               worst ? "bg-danger/20" : "bg-brand-400/20",
             )}
             style={{ width: `${Math.max(share, 2)}%` }}
@@ -707,7 +707,7 @@ export function PageHead({
             <SectionLabel tone="brand">{eyebrow}</SectionLabel>
           </div>
         ) : null}
-        <h1 className="font-display text-[24px] font-extrabold leading-none tracking-tight text-[#f5f5f7]">
+        <h1 className="font-display text-[24px] font-extrabold leading-none tracking-tight text-ink text-balance">
           {title}
         </h1>
         {description ? (
@@ -776,7 +776,7 @@ export function WindowPicker({
  * rather than to the proportions of a signup form.
  */
 export const FIELD =
-  "h-8.5 w-full rounded-lg border border-hairline bg-white/[0.03] px-2.5 text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/50 focus:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-60";
+  "h-8.5 w-full rounded-lg border border-hairline bg-white/[0.03] px-2.5 text-base sm:text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/50 focus:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-60";
 
 export function Field({
   label,
@@ -830,7 +830,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition-colors active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60",
+        "inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition-colors active:scale-[0.96] disabled:pointer-events-none disabled:opacity-60",
         BUTTON_TONE[tone],
         className,
       )}

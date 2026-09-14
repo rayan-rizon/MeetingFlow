@@ -837,14 +837,15 @@ export function Features() {
         <div className="mf-enter mx-auto max-w-3xl text-center">
           <SectionBadge className="mb-3">Features</SectionBadge>
           <h2 className="font-display text-[clamp(2.4rem,5vw,3.8rem)] font-extrabold leading-[1.06] tracking-[-0.035em] text-[#f5f5f7]">
-            Your private AI copilot for{" "}
+            A real-time AI assistant for{" "}
             <span className="text-brand-300">
-              interviews and meetings
+              every meeting
             </span>
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-[#a1a1aa]">
-            Meeting Flow listens, transcribes, and drafts answers in real time &mdash;
-            while staying private and hidden from screen share.
+            From sales calls and team syncs to client reviews and interviews,
+            Meeting Flow listens, transcribes, and drafts answers while staying
+            hidden from screen share.
           </p>
         </div>
 
@@ -875,7 +876,7 @@ export function Features() {
             icon={Sparkles}
             iconClass="border-amber-500/25 bg-amber-500/10 text-amber-300"
             title="Real-Time AI Responses"
-            description="Tailored answer suggestions stream in seconds using your role, résumé, and live context."
+            description="Tailored answer suggestions stream in seconds using your agenda, documents, prior notes, and live context."
             layout="cockpit"
           >
             <RealTimeCoachingVisual />

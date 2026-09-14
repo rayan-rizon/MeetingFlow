@@ -179,12 +179,16 @@ const SCENARIOS: ScenarioData[] = [
   },
 ];
 
+// Lead the visible tabs with general meeting workflows. Interview mode remains
+// available, but it should not define the first impression of the product.
+const DISPLAY_SCENARIOS = [...SCENARIOS.slice(1), SCENARIOS[0]];
+
 /* ────────────────────────────────────────────────────────────────────────────
    UseCases Component
    ──────────────────────────────────────────────────────────────────────────── */
 
 export function UseCases() {
-  const [activeId, setActiveId] = useState<string>("interview");
+  const [activeId, setActiveId] = useState<string>("sales");
 
   const current = SCENARIOS.find((s) => s.id === activeId) || SCENARIOS[0];
 
@@ -206,22 +210,22 @@ export function UseCases() {
             <SectionBadge className="mb-4">Use Cases</SectionBadge>
 
             <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
-              Real-time intelligence for{" "}
-            <span className="text-brand-300">
-                every conversation
+              One invisible AI assistant for{" "}
+              <span className="text-brand-300">
+                every meeting
               </span>
             </h2>
             <p className="mt-4 text-[15px] leading-relaxed text-[#98989f]">
-              Other tools are designed solely for interview practice. Meeting Flow
-              assists you across discovery calls, architecture reviews, board pitches,
-              and executive syncs.
+              Use Meeting Flow for sales discovery, client reviews, architecture
+              discussions, board pitches, team syncs, presentations, and job
+              interviews — without changing tools or inviting a bot.
             </p>
           </div>
         </div>
 
         {/* ── Tab Switcher ───────────────────────────────────────────────── */}
         <div className="mf-enter mt-12 flex items-center justify-start gap-2 overflow-x-auto border-b border-white/[0.06] pb-4 scrollbar-none">
-          {SCENARIOS.map((item) => {
+          {DISPLAY_SCENARIOS.map((item) => {
             const isActive = activeId === item.id;
             return (
               <button

@@ -52,11 +52,11 @@ export function SectionHeader({
     >
       <div className="min-w-0">
         {eyebrow ? <p className="mf-eyebrow mb-1.5">{eyebrow}</p> : null}
-        <h2 className="font-display text-xl font-bold tracking-tight text-ink">
+        <h2 className="font-display text-xl font-bold tracking-tight text-ink text-balance">
           {title}
         </h2>
         {description ? (
-          <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink-secondary">
+          <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink-secondary text-pretty">
             {description}
           </p>
         ) : null}
@@ -106,7 +106,7 @@ export function StatusPill({
           <span className="relative inline-flex size-1.5 rounded-full bg-current" />
         </span>
       ) : Icon ? (
-        <Icon className="size-3" />
+        <Icon className="size-3" aria-hidden="true" />
       ) : null}
       {children}
     </span>
@@ -149,7 +149,7 @@ export function Meter({
     <div className={cn("space-y-2", className)}>
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2 text-[13px] font-medium text-ink-secondary">
-          {Icon ? <Icon className="size-3.5 text-ink-tertiary" /> : null}
+          {Icon ? <Icon className="size-3.5 text-ink-tertiary" aria-hidden="true" /> : null}
           {label}
         </span>
         <span className="tabular text-[13px] font-semibold text-ink">
@@ -201,7 +201,7 @@ export function EmptyState({
       )}
     >
       <div className="mb-3 flex size-10 items-center justify-center rounded-xl border border-hairline bg-white/[0.03] text-ink-tertiary">
-        <Icon className="size-[18px]" />
+        <Icon className="size-[18px]" aria-hidden="true" />
       </div>
       <p className="font-display text-[14px] font-semibold text-ink">{title}</p>
       <p className="mt-1.5 max-w-sm text-[12.5px] leading-relaxed text-ink-tertiary">

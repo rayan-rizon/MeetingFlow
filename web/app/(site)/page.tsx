@@ -11,25 +11,26 @@ import {
 } from "@/lib/seo";
 
 /**
- * The title leads with "AI meeting assistant" because that is the phrase with
- * the demand behind it (3.6k/mo US). The two qualifiers after the dash are the
- * ones this product can actually defend — competitors send a bot into the call
- * and show up in the participant list. See lib/seo.ts for the keyword map.
+ * The title keeps the category phrase intact, then leads with the product's
+ * defensible difference: private assistance that never appears in a screen
+ * share. See lib/seo.ts for the keyword map and dated research notes.
  */
 export const metadata: Metadata = {
   ...pageMetadata({
-    title: "AI Meeting Assistant — No Bot, Invisible on Screen Share",
+    title: "Invisible AI Meeting Assistant for Every Call | Meeting Flow",
     description:
-      "Real-time AI meeting assistant for Zoom, Teams and Google Meet. Live transcription and grounded answers — no bot joins your call, and the overlay stays invisible on screen share.",
+      "Get real-time answers, live transcription and meeting notes in Zoom, Teams, Meet and more. Meeting Flow stays invisible on screen share—no meeting bot.",
     path: "/",
     keywords: keywordsFor("home"),
-    ogTitle: "Meeting Flow — Real-Time AI Meeting Assistant, No Bot Required",
+    ogTitle: "Invisible AI for Every Meeting | Meeting Flow",
     ogDescription:
-      "Live transcription and AI answers in an overlay nobody else can see. No bot joins your call. Free plan, paid from $9.99/mo.",
+      "Private, real-time answers and transcription for sales calls, client meetings, team syncs, presentations and interviews. No bot joins the call.",
   }),
-  // The homepage is the one route that should not carry the "| Meeting Flow"
-  // suffix — it leads with the category term instead.
-  title: { absolute: "AI Meeting Assistant — No Bot, Invisible on Screen Share" },
+  // Keep the homepage title absolute so the root template cannot append the
+  // brand a second time.
+  title: {
+    absolute: "Invisible AI Meeting Assistant for Every Call | Meeting Flow",
+  },
 };
 
 function structuredData() {
@@ -58,12 +59,12 @@ function structuredData() {
     url: appConfig.siteUrl,
     publisher: { "@id": ORGANIZATION_ID },
     description:
-      "Real-time AI meeting assistant for macOS and Windows: live transcription and context-aware answer suggestions in an overlay excluded from screen capture, for interviews, sales calls, client reviews and pitches. No meeting bot joins the call.",
+      "Invisible AI meeting assistant for macOS and Windows with live transcription, meeting notes and context-aware answers for sales calls, client meetings, team syncs, presentations and interviews. No meeting bot joins the call.",
     featureList: [
       "Runs without a meeting bot — nothing joins the participant list",
       "Dual-channel live streaming audio capture",
       "Overlay excluded from screen sharing and recording on every plan",
-      "Answers grounded in your own résumé, documents and job description",
+      "Answers grounded in agendas, documents, deal notes, prior meetings, or interview materials",
       "Optional fully on-device Whisper transcription",
       "Live screen OCR and code analysis",
       "Post-meeting transcript and intelligence report",

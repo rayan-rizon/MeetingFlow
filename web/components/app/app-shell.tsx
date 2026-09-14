@@ -261,7 +261,7 @@ function SidebarContent({
             title={rail ? "Expand sidebar" : "Collapse sidebar"}
             aria-expanded={!rail}
             className={cn(
-              "group hidden items-center justify-center rounded-xl text-ink-tertiary transition-colors hover:bg-white/[0.04] hover:text-ink lg:flex",
+              "group hidden items-center justify-center rounded-xl text-ink-tertiary transition-colors active:scale-[0.96] hover:bg-white/[0.04] hover:text-ink lg:flex",
               rail ? "mx-auto size-9" : "h-8 w-full py-1.5",
             )}
           >
@@ -282,7 +282,7 @@ function SidebarContent({
           <Link
             href="/dashboard/billing"
             onClick={onNavigate}
-            className="grid size-9 place-items-center rounded-xl bg-brand-400 font-mono text-[10px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
+            className="grid size-9 place-items-center rounded-xl bg-brand-400 font-mono text-[10px] font-bold text-brand-fg transition-colors active:scale-[0.96] hover:bg-brand-300"
           >
             <CreditCard className="size-4" />
             <span className="sr-only">
@@ -307,7 +307,7 @@ function SidebarContent({
             <Link
               href="/dashboard/billing"
               onClick={onNavigate}
-              className="mt-3 flex h-8 w-full items-center justify-center rounded-lg bg-brand-400 text-[12px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
+              className="mt-3 flex h-8 w-full items-center justify-center rounded-lg bg-brand-400 text-[12px] font-bold text-brand-fg transition-colors active:scale-[0.96] hover:bg-brand-300"
             >
               {plan.isPaid ? "Manage plan" : "Upgrade"}
             </Link>
@@ -321,7 +321,7 @@ function SidebarContent({
               href="/dashboard/profile"
               onClick={onNavigate}
               title="Account settings"
-              className="mx-auto grid size-9 place-items-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary transition-colors hover:bg-white/[0.12] hover:text-ink"
+              className="mx-auto grid size-9 place-items-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary transition-colors active:scale-[0.96] hover:bg-white/[0.12] hover:text-ink"
             >
               {user.initials}
               <span className="sr-only">Account settings</span>
@@ -356,7 +356,7 @@ function SidebarContent({
             type="button"
             onClick={onSignOut}
             className={cn(
-              "group flex items-center rounded-xl text-[13px] font-medium text-ink-tertiary transition-colors hover:bg-danger-dim hover:text-danger",
+              "group flex items-center rounded-xl text-[13px] font-medium text-ink-tertiary transition-colors active:scale-[0.96] hover:bg-danger-dim hover:text-danger",
               rail ? "size-9 justify-center" : "w-full gap-3 px-3 py-2.5",
             )}
           >
@@ -425,7 +425,7 @@ export function AppShell({
       }
     >
       {/* ── Desktop sidebar ─────────────────────────────────────────────── */}
-      <aside aria-label="Dashboard navigation" className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken transition-[width] duration-200 ease-out-expo lg:block">
+      <aside aria-label="Dashboard navigation" className="fixed inset-y-0 start-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken transition-[width] duration-200 ease-out-expo lg:block">
         <SidebarContent
           pathname={pathname}
           plan={plan}
@@ -455,7 +455,7 @@ export function AppShell({
               exit={{ x: "-100%" }}
               transition={{ type: "spring", stiffness: 420, damping: 40 }}
               style={{ width: WIDTH_OPEN }}
-              className="fixed inset-y-0 left-0 z-50 border-r border-hairline bg-surface-sunken lg:hidden"
+              className="fixed inset-y-0 start-0 z-50 border-r border-hairline bg-surface-sunken pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
             >
               <SidebarContent
                 pathname={pathname}
@@ -471,13 +471,13 @@ export function AppShell({
       </AnimatePresence>
 
       {/* ── Content column ──────────────────────────────────────────────── */}
-      <div className="lg:pl-(--sidebar-width)">
+      <div className="lg:ps-(--sidebar-width)">
         <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-hairline-subtle bg-surface-base/85 px-4 backdrop-blur-xl md:px-6">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open navigation"
-            className="flex size-11 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink lg:hidden"
+            className="flex size-11 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink active:scale-[0.96] lg:hidden"
           >
             <Menu className="size-4" />
           </button>
@@ -506,7 +506,7 @@ export function AppShell({
               }}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex min-h-11 items-center gap-2 rounded-full border border-hairline bg-white/[0.04] py-1 pl-1 pr-2.5 transition-colors hover:bg-white/[0.08]"
+              className="flex min-h-11 items-center gap-2 rounded-full border border-hairline bg-white/[0.04] py-1 ps-1 pe-2.5 transition-colors active:scale-[0.96] hover:bg-white/[0.08]"
             >
               <span className="flex size-7 items-center justify-center rounded-full bg-brand-400 font-mono text-[11px] font-bold text-brand-fg">
                 {user.initials}

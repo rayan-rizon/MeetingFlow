@@ -108,6 +108,11 @@ public final class STTService: ObservableObject {
     private var preloadTask: Task<Void, Never>?
     private var candidateAttributionDeferralStartedAt: Date?
 
+    static let streamingUnavailableWarning =
+        "Live streaming transcription is unavailable; using the slower batch engine for this meeting."
+    static let streamingDroppedWarning =
+        "Live streaming transcription dropped; using the slower batch engine."
+
     /// When the last speech segment ended (for continuation detection).
     /// If new speech starts within `continuationWindow` of the last segment end,
     /// it's treated as a continuation of the same turn (no transcript reset).
@@ -266,6 +271,16 @@ public final class STTService: ObservableObject {
     /// Clears a speaker-capture warning once the underlying problem is resolved.
     public func clearSystemAudioWarning() {
         guard warningMessage != nil else { return }
+        warningMessage = nil
+    }
+
+    /// Falling back is automatic and leaves transcription working. It is not a
+    /// user-actionable error, so it belongs in diagnostics rather than in the
+    /// meeting UI. Also removes a fallback banner left by an older app build,
+    /// while preserving unrelated permission and capture warnings.
+    func handleStreamingFallbackNotice() {
+        guard warningMessage == Self.streamingUnavailableWarning
+                || warningMessage == Self.streamingDroppedWarning else { return }
         warningMessage = nil
     }
 
@@ -697,7 +712,7 @@ public final class STTService: ObservableObject {
             disconnectFluxLanes()
             guard isListening, !Task.isCancelled else { return }
             AppLogger.stt.error("⚡ Deepgram \(kind == .nova3 ? "Nova-3" : "Flux", privacy: .public) unavailable, falling back to batch transcription: \(error.localizedDescription, privacy: .public)")
-            warningMessage = "Live streaming transcription is unavailable; using the slower batch engine for this meeting."
+            handleStreamingFallbackNotice()
             // The batch path still needs its on-device draft lane resolved.
             await prepareAppleSpeechLanes(announce: false)
             guard isListening, !Task.isCancelled else { return }
@@ -737,6 +752,7 @@ public final class STTService: ObservableObject {
             guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
             connectedFluxSources.insert(source)
             guard connectedFluxSources.isSuperset(of: requiredFluxSources), !isFluxConnected else { return }
+            handleStreamingFallbackNotice()
             isFluxConnected = true
             scheduleFluxLeaseRenewal()
             startFluxIdleAudit()
@@ -767,7 +783,7 @@ public final class STTService: ObservableObject {
             connectedFluxSources.remove(source)
             isFluxConnected = false
             AppLogger.stt.error("⚡ Deepgram \(self.activeStreamingKind == .nova3 ? "Nova-3" : "Flux", privacy: .public) socket lost — reverting to batch transcription: \(reason, privacy: .public)")
-            warningMessage = "Live streaming transcription dropped; using the slower batch engine."
+            handleStreamingFallbackNotice()
             disconnectFluxLanes()
             Task { [weak self] in
                 await self?.prepareAppleSpeechLanes(announce: false)

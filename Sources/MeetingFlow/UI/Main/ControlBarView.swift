@@ -222,7 +222,7 @@ struct ControlBarView: View {
                             } else {
                                 Image(systemName: sttService.isListening ? "stop.circle.fill" : "play.circle.fill")
                                     .font(.system(size: 15, weight: .bold))
-                                    .symbolEffect(.pulse, isActive: sttService.isListening)
+
                             }
                             Text(isStartingMeeting ? "Starting…" : (sttService.isListening ? "Stop Meeting" : "Start Meeting"))
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
@@ -237,10 +237,10 @@ struct ControlBarView: View {
                             }
                         )
                         .foregroundColor(.white)
-                        .shadow(color: (sttService.isListening ? Color.destructiveAction : Color.brandOrange).opacity(0.5),
-                                radius: isHoveringStart ? 7 : 4,
+                        .shadow(color: (sttService.isListening ? Color.destructiveAction : Color.brandOrange).opacity(0.20),
+                                radius: isHoveringStart ? 5 : 2,
                                 y: isHoveringStart ? 3 : 2)
-                        .scaleEffect(isHoveringStart ? 1.015 : 1.0)
+
                         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHoveringStart)
                     }
                     .buttonStyle(.plain)

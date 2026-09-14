@@ -126,7 +126,7 @@ export function PlanSelector({
                 aria-checked={isSelected}
                 onClick={() => setBilling(option)}
                 className={cn(
-                  "relative z-10 flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition-colors duration-200 cursor-pointer select-none",
+                  "relative z-10 flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition-all duration-200 cursor-pointer select-none active:scale-[0.96]",
                   isSelected
                     ? "text-brand-fg font-bold"
                     : "text-ink-secondary hover:text-ink",
@@ -238,7 +238,7 @@ export function PlanSelector({
               )}
             >
               {copy?.badge ? (
-                <span className="absolute -top-3 left-6 z-10">
+                <span className="absolute -top-3 start-6 z-10">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/40 bg-surface-base px-3 py-1 font-sans text-[10.5px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_4px_12px_rgba(0,0,0,0.8)] ring-1 ring-brand-400/20">
                     <span className="size-1.5 rounded-full bg-brand-400 animate-pulse" />
                     {copy.badge}
@@ -325,7 +325,7 @@ export function PlanSelector({
                 onClick={() => checkout(plan.id)}
                 disabled={pending !== null || isCurrent || currency === "BDT"}
                 className={cn(
-                  "mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-colors disabled:cursor-not-allowed",
+                  "mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all active:scale-[0.96] disabled:cursor-not-allowed disabled:active:scale-100",
                   isCurrent
                     ? "border border-hairline bg-white/[0.03] text-ink-tertiary"
                     : copy?.featured

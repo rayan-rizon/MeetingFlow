@@ -170,79 +170,75 @@ struct OverlayView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
-                // ── Post-Meeting Report (replaces main content) ──────────────
-                if reportService.currentReport != nil && !sttService.isListening {
-                    MeetingReportView(report: reportService.currentReport!)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
-                        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: reportService.currentReport != nil)
-                } else {
-                    // ── Main Content Area (Side-by-Side) ──────────────
-                    if hasAnyContent {
-                        HStack(alignment: .top, spacing: 0) {
-                            // ── Live Transcript Panel ─────────────────────────
-                            if hasPersistentHistory || hasTranscript || hasInterviewerTranscript {
-                                TranscriptPanelView(
-                                    sttService: sttService,
-                                    contextManager: contextManager,
-                                    searchQuery: $searchQuery,
-                                    isSearching: $isSearching
-                                )
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                // No horizontal slide. The transcript is already on
-                                // screen when the answer panel arrives; sliding it
-                                // while its width halves made every bubble re-wrap
-                                // mid-flight, which is the jump users notice most.
-                                .transition(.opacity)
-                            }
+                // The conversation and Screen insight share one constrained region.
+                // The conversation takes the flexible space above the panel, while
+                // the panel keeps its lower edge docked. Growing from the top handle
+                // therefore moves the top edge instead of pushing the bottom down.
+                VStack(alignment: .leading, spacing: 0) {
+                    Group {
+                        // ── Post-Meeting Report (replaces main content) ──────────
+                        if reportService.currentReport != nil && !sttService.isListening {
+                            MeetingReportView(report: reportService.currentReport!)
+                                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                                .animation(.spring(response: 0.5, dampingFraction: 0.8), value: reportService.currentReport != nil)
+                        } else {
+                            VStack(alignment: .leading, spacing: 0) {
+                                // ── Main Content Area (Side-by-Side) ──────────
+                                if hasAnyContent {
+                                    HStack(alignment: .top, spacing: 0) {
+                                        // ── Live Transcript Panel ─────────────
+                                        if hasPersistentHistory || hasTranscript || hasInterviewerTranscript {
+                                            TranscriptPanelView(
+                                                sttService: sttService,
+                                                contextManager: contextManager,
+                                                searchQuery: $searchQuery,
+                                                isSearching: $isSearching
+                                            )
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                            .transition(.opacity)
+                                        }
 
-                            // ── Divider ───────────────────────────────────────
-                            if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript) && hasResponse {
-                                Divider()
-                                    .opacity(0.12)
-                                    .padding(.vertical, 12)
-                                    .transition(.opacity)
-                            }
+                                        if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript) && hasResponse {
+                                            Divider()
+                                                .opacity(0.12)
+                                                .padding(.vertical, 12)
+                                                .transition(.opacity)
+                                        }
 
-                            // ── AI Response Panel ─────────────────────────────
-                            if hasResponse {
-                                responsePanel
+                                        if hasResponse {
+                                            responsePanel
+                                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                                .transition(.opacity)
+                                        }
+                                    }
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                    .transition(.opacity)
+                                    .frame(minHeight: 160)
+                                    .animation(.spring(response: 0.42, dampingFraction: 0.9), value: hasResponse)
+                                }
+
+                                reasoningHintsSection
+
+                                if !hasAnyContent && !captureVM.showCodePanel {
+                                    emptyState
+                                        .frame(maxHeight: .infinity)
+                                }
                             }
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .frame(minHeight: 160)
-                        .layoutPriority(1)
-                        // One spring governs the whole split so both panels settle
-                        // together instead of racing separate animations.
-                        .animation(.spring(response: 0.42, dampingFraction: 0.9), value: hasResponse)
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .layoutPriority(0)
 
-                    // ── Reasoning Hints (collapsible) ─────────────────
-                    reasoningHintsSection
-
-                    // ── Empty State ───────────────────────────────────
-                    // Also covers "listening, nothing said yet" — `emptyState`
-                    // already carries the copy for it.
-                    if !hasAnyContent && !captureVM.showCodePanel {
-                        emptyState
-                            .frame(maxHeight: .infinity)
+                    // ── Screen insight ───────────────────────────────
+                    if captureVM.showCodePanel {
+                        CodePanelView(viewModel: captureVM)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .layoutPriority(2)
+                            .padding(.top, 4)
+                            .padding(.horizontal, 12)
+                            .padding(.bottom, 6)
                     }
                 }
-
-                // ── Code Panel (Screen Capture) ───────────────────
-                // Rendered OUTSIDE the transcript/response area so it remains
-                // visible even when the overview transcript is hidden/empty.
-                if captureVM.showCodePanel {
-                    Spacer(minLength: 4).frame(maxHeight: 8)
-
-                    CodePanelView(viewModel: captureVM)
-                        .padding(.horizontal, 12)
-                        .padding(.bottom, 6)
-                } else {
-                    Spacer(minLength: 0)
-                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
 
                 // ── Live Facts ─────────────────────────────────────
                 // Directly above the footer so it stays in the same place all
@@ -273,8 +269,8 @@ struct OverlayView: View {
             }
         // The window controller owns the panel's size; the overlay only asks not
         // to be squeezed below a readable minimum inside it.
-        .frame(minHeight: 200, maxHeight: .infinity)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(minHeight: 200, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
         .onReceive(NotificationCenter.default.publisher(for: .newSessionRequested)) { _ in
             // Auto-dismiss report on new session

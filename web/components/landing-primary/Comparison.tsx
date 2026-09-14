@@ -167,7 +167,7 @@ const FEATURES: FeatureRow[] = [
   },
   {
     icon: FileText,
-    name: "Context & Resume Grounding",
+    name: "Context & Document Grounding",
     subtitle: "Personalized to you & the role",
     us: { kind: "yes" },
     them: [{ kind: "yes" }, { kind: "yes" }, { kind: "partial" }, { kind: "no" }],

@@ -18,6 +18,20 @@ final class DeepgramFluxTests: XCTestCase {
         DeepgramFluxEngine.parse(Data(json.utf8))
     }
 
+    @MainActor
+    func testStreamingFallbackUsesTheWorkingBatchEngineWithoutShowingAWarning() {
+        let service = STTService.shared
+        service.warningMessage = nil
+
+        service.handleStreamingFallbackNotice()
+        XCTAssertNil(service.warningMessage)
+
+        service.warningMessage = "Speech Recognition permission is required."
+        service.handleStreamingFallbackNotice()
+        XCTAssertEqual(service.warningMessage, "Speech Recognition permission is required.")
+        service.warningMessage = nil
+    }
+
     /// The regression that made Flux silent: everything is wrapped in `TurnInfo`.
     func testEventNameIsReadFromTheEventFieldNotTheFrameType() {
         let captured = #"{"type":"TurnInfo","request_id":"019ff42a","event":"Update","turn_index":0,"audio_window_start":0.0,"audio_window_end":1.2,"transcript":"So how would you","words":[{"word":"So","confidence":1.0}],"end_of_turn_confidence":0.0053,"sequence_id":6}"#

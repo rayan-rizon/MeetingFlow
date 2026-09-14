@@ -217,6 +217,7 @@ export function AdminShell({
                   href={item.href}
                   onClick={() => setOpen(false)}
                   aria-current={active ? "page" : undefined}
+                  title={rail ? item.name : undefined}
                   className={cn(
                     "group relative flex items-center rounded-lg text-[12.5px] font-medium transition-colors duration-200",
                     rail ? "size-9 justify-center" : "gap-2.5 px-2.5 py-2",
@@ -243,7 +244,7 @@ export function AdminShell({
                   {active ? (
                     <span
                       aria-hidden="true"
-                      className="absolute left-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-brand-400"
+                      className="absolute start-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-brand-400"
                     />
                   ) : null}
                   <Icon
@@ -281,7 +282,7 @@ export function AdminShell({
           title={rail ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!rail}
           className={cn(
-            "group hidden items-center justify-center rounded-lg text-ink-tertiary transition-colors hover:bg-white/[0.03] hover:text-ink lg:flex",
+            "group hidden items-center justify-center rounded-lg text-ink-tertiary transition-colors active:scale-[0.96] hover:bg-white/[0.03] hover:text-ink lg:flex",
             rail ? "size-9 justify-center" : "h-8 w-full py-1.5",
           )}
         >
@@ -296,6 +297,7 @@ export function AdminShell({
 
         <Link
           href="/dashboard"
+          title={rail ? "Back to app" : undefined}
           className={cn(
             "flex items-center rounded-lg text-[12.5px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.03] hover:text-ink-secondary",
             rail ? "size-9 justify-center" : "gap-2.5 px-2.5 py-2",
@@ -317,7 +319,7 @@ export function AdminShell({
         } as React.CSSProperties
       }
     >
-      <aside aria-label="Admin navigation" className="fixed inset-y-0 left-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken transition-[width] duration-200 ease-out-expo lg:block">
+      <aside aria-label="Admin navigation" className="fixed inset-y-0 start-0 z-30 hidden w-(--sidebar-width) border-r border-hairline-subtle bg-surface-sunken transition-[width] duration-200 ease-out-expo lg:block">
         {sidebar(collapsed)}
       </aside>
 
@@ -331,7 +333,7 @@ export function AdminShell({
           />
           <aside
             aria-label="Admin navigation"
-            className="fixed inset-y-0 left-0 z-50 border-r border-hairline bg-surface-sunken lg:hidden"
+            className="fixed inset-y-0 start-0 z-50 border-r border-hairline bg-surface-sunken pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
             style={{ width: WIDTH_OPEN }}
           >
             {sidebar(false)}
@@ -339,13 +341,13 @@ export function AdminShell({
         </>
       ) : null}
 
-      <div className="lg:pl-(--sidebar-width)">
+      <div className="lg:ps-(--sidebar-width)">
         <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-hairline-subtle bg-surface-base/85 px-4 backdrop-blur-xl md:px-6">
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-label={open ? "Close navigation" : "Open navigation"}
-            className="grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink lg:hidden"
+            className="grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink active:scale-[0.96] lg:hidden"
           >
             {open ? <X className="size-3.5" /> : <Menu className="size-3.5" />}
           </button>

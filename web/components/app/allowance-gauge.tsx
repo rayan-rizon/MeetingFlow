@@ -62,7 +62,9 @@ export function AllowanceGauge({
         aria-label={
           unlimited
             ? "Unlimited credits"
-            : `${Math.round(remaining)} of ${limit} credits remaining`
+            : packCredits > 0
+              ? `${headline} credits available (${Math.round(remaining)} monthly allowance, ${Math.round(packCredits)} add-on)`
+              : `${Math.round(remaining)} of ${limit} credits remaining`
         }
         // Rotated so the 90° gap sits at the bottom, centred.
         style={{ transform: "rotate(135deg)" }}

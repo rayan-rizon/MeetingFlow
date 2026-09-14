@@ -1,15 +1,34 @@
 import SwiftUI
 
+enum CodePanelResizeBehavior {
+    static let minimumHeight: CGFloat = 200
+    static let maximumHeight: CGFloat = 700
+    static let defaultHeight: CGFloat = 420
+
+    static func clamped(_ height: CGFloat) -> CGFloat {
+        min(max(height, minimumHeight), maximumHeight)
+    }
+
+    /// SwiftUI's vertical drag translation is negative when the pointer moves
+    /// upward. The panel grows upward from its top handle, hence the subtraction.
+    static func height(startHeight: CGFloat, verticalTranslation: CGFloat) -> CGFloat {
+        clamped(startHeight - verticalTranslation)
+    }
+}
+
 // MARK: - CodePanelView
 
 /// Stealthy code analysis panel that appears in the overlay when code is detected.
 /// Shows extracted problem + AI-generated solution with syntax highlighting.
 struct CodePanelView: View {
     @ObservedObject var viewModel: ScreenCaptureViewModel
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var copiedProblem = false
     @State private var copiedSolution = false
-    @AppStorage("codePanelHeight") private var codePanelHeight: Double = 420
+    @AppStorage("codePanelHeight") private var savedCodePanelHeight: Double = 420
+    @State private var codePanelHeight: CGFloat = CodePanelResizeBehavior.defaultHeight
+    @State private var resizeStartHeight: CGFloat?
     @State private var isResizeHovered = false
 
     /// Height of the screen tab's content, and of the box it has to fit in.
@@ -48,10 +67,11 @@ struct CodePanelView: View {
                 }
             }
             .frame(maxWidth: .infinity,
-                   minHeight: hasScrollableContent ? 200 : 150,
-                   maxHeight: hasScrollableContent ? codePanelHeight : 260)
+                   minHeight: displayedContentHeight,
+                   idealHeight: displayedContentHeight,
+                   maxHeight: displayedContentHeight)
         }
-        .background(Material.ultraThinMaterial)
+        .background(colorScheme == .dark ? Color(white: 0.12) : Color(white: 0.97))
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
@@ -74,6 +94,13 @@ struct CodePanelView: View {
         .shadow(color: .black.opacity(0.22), radius: 18, y: 6)
         .animation(.easeInOut(duration: 0.25), value: viewModel.screenAnalysis?.kind)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+        .onAppear {
+            codePanelHeight = CodePanelResizeBehavior.clamped(CGFloat(savedCodePanelHeight))
+        }
+        .onChange(of: savedCodePanelHeight) { _, newHeight in
+            guard resizeStartHeight == nil else { return }
+            codePanelHeight = CodePanelResizeBehavior.clamped(CGFloat(newHeight))
+        }
     }
 
     // MARK: - Content State
@@ -81,6 +108,10 @@ struct CodePanelView: View {
     /// Whether the currently-selected tab has real, potentially long content
     /// (a detected problem or a generated solution). Drives the panel height:
     /// transient/empty states stay compact, real content gets the resizable area.
+    private var displayedContentHeight: CGFloat {
+        hasScrollableContent ? codePanelHeight : 150
+    }
+
     private var hasScrollableContent: Bool {
         switch viewModel.selectedTab {
         case .screen:
@@ -94,6 +125,9 @@ struct CodePanelView: View {
 
     private var resizeHandle: some View {
         ZStack {
+            Rectangle()
+                .fill(Color.clear)
+
             // Visual grip lines
             VStack(spacing: 2) {
                 ForEach(0..<3, id: \.self) { _ in
@@ -102,18 +136,68 @@ struct CodePanelView: View {
                         .frame(width: 28, height: 2)
                 }
             }
-            .allowsHitTesting(false) // Let the AppKit view underneath get all mouse events
-
-            // AppKit overlay fills the full hit area — handles drag & blocks window movement
-            CodePanelResizeHandleRepresentable(
-                height: $codePanelHeight,
-                onHoverChanged: { isResizeHovered = $0 }
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 10)
-        .padding(.top, 4)
+        .frame(height: 16)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                .onChanged { value in
+                    let startHeight = resizeStartHeight ?? codePanelHeight
+                    if resizeStartHeight == nil {
+                        resizeStartHeight = startHeight
+                    }
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        codePanelHeight = CodePanelResizeBehavior.height(
+                            startHeight: startHeight,
+                            verticalTranslation: value.translation.height
+                        )
+                    }
+                }
+                .onEnded { value in
+                    let startHeight = resizeStartHeight ?? codePanelHeight
+                    let finalHeight = CodePanelResizeBehavior.height(
+                        startHeight: startHeight,
+                        verticalTranslation: value.translation.height
+                    )
+                    codePanelHeight = finalHeight
+                    resizeStartHeight = nil
+                    // Persist once at the end. Writing UserDefaults at every
+                    // pointer event invalidated the entire overlay repeatedly.
+                    savedCodePanelHeight = Double(finalHeight)
+                }
+        )
+        .onHover { hovering in
+            isResizeHovered = hovering
+            if hovering {
+                NSCursor.resizeUpDown.set()
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
+        .onDisappear {
+            if isResizeHovered { NSCursor.arrow.set() }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Resize screen insight")
+        .accessibilityValue("\(Int(codePanelHeight)) points high")
+        .accessibilityHint("Drag up or down to resize the screen insight panel")
+        .accessibilityAdjustableAction { direction in
+            let step: CGFloat = 40
+            switch direction {
+            case .increment:
+                codePanelHeight = CodePanelResizeBehavior.clamped(codePanelHeight + step)
+            case .decrement:
+                codePanelHeight = CodePanelResizeBehavior.clamped(codePanelHeight - step)
+            @unknown default:
+                return
+            }
+            savedCodePanelHeight = Double(codePanelHeight)
+        }
+        .help("Drag up or down to resize Screen insight")
         .animation(.easeInOut(duration: 0.12), value: isResizeHovered)
     }
 
@@ -124,6 +208,10 @@ struct CodePanelView: View {
             // Tabs sit first because they are the only control here that
             // changes what you are looking at. A single-tab picker is not a
             // choice, so it is hidden rather than shown permanently selected.
+            if viewModel.visibleTabs.count == 1 {
+                Label("Screen insight", systemImage: "macwindow")
+                    .font(.system(size: 12, weight: .semibold))
+            }
             if viewModel.visibleTabs.count > 1 {
                 HStack(spacing: 2) {
                     ForEach(viewModel.visibleTabs, id: \.self) { tab in
@@ -155,7 +243,7 @@ struct CodePanelView: View {
 
             if !viewModel.captureStatus.isEmpty {
                 Text(viewModel.captureStatus)
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3.5)
@@ -191,11 +279,12 @@ struct CodePanelView: View {
             Image(systemName: systemName)
                 .font(.system(size: 9, weight: .bold))
                 .foregroundStyle(.secondary)
-                .frame(width: 21, height: 21)
+                .frame(width: 28, height: 28)
                 .background(Circle().fill(Color.primary.opacity(0.06)))
         }
         .buttonStyle(.plain)
         .help(help)
+        .accessibilityLabel(help)
     }
 
     // MARK: - Screen Tab
@@ -593,28 +682,36 @@ struct CodePanelView: View {
     }
 
     private var analyzingView: some View {
-        VStack(spacing: 16) {
+        HStack(spacing: 18) {
             if let thumbnail = viewModel.captureThumbnail {
-                ScanningThumbnail(image: thumbnail)
-            } else {
-                ZStack {
-                    Circle()
-                        .fill(Color.statusInfo.opacity(0.12))
-                        .frame(width: 52, height: 52)
-                    Image(systemName: "sparkle.magnifyingglass")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(.statusInfo)
-                }
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 156, height: 100)
+                    .background(Color.primary.opacity(0.05))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .accessibilityLabel("Captured window preview")
             }
-
-            // No spinner. The scan sweeping the capture already says work is
-            // happening, and says it about the thing being worked on.
-            Text("Reading your screen…")
-                .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Reading selected window…")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                if let target = viewModel.selectedTarget {
+                    Text(target.displayName)
+                        .font(.system(size: 12))
+                        .lineLimit(2)
+                }
+                Text("Key points and useful follow-ups will appear here.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: 150)
-        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
+        .padding(.vertical, 12)
     }
 
     private var errorMessageView: some View {
@@ -894,57 +991,6 @@ struct CodePanelView: View {
     }
 }
 
-// MARK: - Scanning Thumbnail
-
-/// The captured window with a light bar sweeping down it while the model reads.
-///
-/// Replaces a generic spinner. A spinner says "something is loading"; this says
-/// "this window, right now" — the wait is attached to the thing being waited on,
-/// which is the difference between the panel feeling inert and feeling alive.
-private struct ScanningThumbnail: View {
-    let image: NSImage
-
-    @State private var sweep: CGFloat = -0.35
-
-    var body: some View {
-        Image(nsImage: image)
-            .resizable()
-            .scaledToFit()
-            .frame(maxHeight: 132)
-            .overlay {
-                GeometryReader { proxy in
-                    let height = proxy.size.height
-                    LinearGradient(
-                        colors: [
-                            .clear,
-                            Color.statusInfo.opacity(0.18),
-                            Color.statusInfo.opacity(0.55),
-                            Color.statusInfo.opacity(0.18),
-                            .clear,
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: max(height * 0.28, 18))
-                    .offset(y: sweep * height)
-                    .blendMode(.plusLighter)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(Color.statusInfo.opacity(0.35), lineWidth: 1)
-            )
-            .shadow(color: .black.opacity(0.2), radius: 10, y: 4)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {
-                    sweep = 1.05
-                }
-            }
-            .accessibilityLabel("Reading the captured window")
-    }
-}
-
 // MARK: - Screen Tab Overflow Measurement
 
 private struct ScreenTabContentHeightKey: PreferenceKey {
@@ -1106,102 +1152,4 @@ extension AttributedString {
         }
         return current
     }
-}
-
-// MARK: - Code Panel Resize Handle (AppKit)
-
-/// Uses an AppKit event-tracking loop to resize the code panel.
-/// Writes directly to UserDefaults so @AppStorage picks up changes via KVO
-/// even during the .eventTracking runloop mode.
-struct CodePanelResizeHandleRepresentable: NSViewRepresentable {
-    @Binding var height: Double
-    var onHoverChanged: (Bool) -> Void
-
-    func makeNSView(context: Context) -> CodePanelResizeNSView {
-        let view = CodePanelResizeNSView()
-        view.onHoverChanged = onHoverChanged
-        view.onHeightChanged = { newH in
-            DispatchQueue.main.async {
-                self.height = newH
-            }
-        }
-        return view
-    }
-
-    func updateNSView(_ nsView: CodePanelResizeNSView, context: Context) {
-        nsView.currentHeight = height
-    }
-}
-
-class CodePanelResizeNSView: NSView {
-    var currentHeight: Double = 420
-    var onHeightChanged: ((Double) -> Void)?
-    var onHoverChanged: ((Bool) -> Void)?
-
-    private var trackingArea: NSTrackingArea?
-    private var isCursorPushed = false
-
-    override var mouseDownCanMoveWindow: Bool { false }
-    
-    // Draw clear to ensure the entire bounds registers hit tests natively
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.clear.set()
-        dirtyRect.fill()
-    }
-
-    // MARK: Cursor tracking
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let t = trackingArea { removeTrackingArea(t) }
-        let opts: NSTrackingArea.Options = [.mouseEnteredAndExited, .activeAlways, .enabledDuringMouseDrag]
-        let t = NSTrackingArea(rect: bounds, options: opts, owner: self, userInfo: nil)
-        addTrackingArea(t)
-        trackingArea = t
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        onHoverChanged?(true)
-        if !isCursorPushed { NSCursor.resizeUpDown.push(); isCursorPushed = true }
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        onHoverChanged?(false)
-        if isCursorPushed { NSCursor.pop(); isCursorPushed = false }
-    }
-
-    deinit { if isCursorPushed { NSCursor.pop() } }
-
-    // MARK: Drag
-
-    override func mouseDown(with event: NSEvent) {
-        guard let window = self.window else { return }
-        let startY = NSEvent.mouseLocation.y
-        let startHeight = currentHeight
-
-        var keepGoing = true
-        while keepGoing {
-            guard let next = window.nextEvent(
-                matching: [.leftMouseUp, .leftMouseDragged],
-                until: .distantFuture,
-                inMode: .eventTracking,
-                dequeue: true
-            ) else { continue }
-
-            switch next.type {
-            case .leftMouseDragged:
-                let dy = NSEvent.mouseLocation.y - startY
-                // Dragging UP (positive dy on screen) = taller panel
-                let newH = min(max(startHeight + dy, 200), 700)
-                currentHeight = newH
-                onHeightChanged?(newH)
-            case .leftMouseUp:
-                keepGoing = false
-            default:
-                break
-            }
-        }
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

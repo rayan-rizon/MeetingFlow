@@ -60,7 +60,7 @@ export function CreditPackSelector({
             <article key={pack.id} className="rounded-2xl border border-hairline-subtle bg-white/[0.02] p-5">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="font-display text-lg font-bold text-ink">{pack.name}</h2>
-                <Coins className="size-4 text-brand-300" />
+                <Coins className="size-4 text-brand-300" aria-hidden="true" />
               </div>
               <p className="mt-3 tabular text-3xl font-bold text-ink">{credits.toLocaleString()}</p>
               <p className="text-xs text-ink-tertiary">non-expiring cloud credits</p>
@@ -69,7 +69,7 @@ export function CreditPackSelector({
                 type="button"
                 onClick={() => buy(pack.id)}
                 disabled={pending !== null || localCheckoutPending}
-                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300 disabled:cursor-not-allowed disabled:opacity-55"
+                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg transition-all active:scale-[0.96] hover:bg-brand-300 disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
               >
                 {pending === pack.id ? <Loader2 className="size-4 animate-spin" /> : null}
                 {localCheckoutPending ? "Local payments coming soon" : "Buy credits"}
@@ -78,7 +78,7 @@ export function CreditPackSelector({
           );
         })}
       </div>
-      <p className="text-xs leading-relaxed text-ink-faint">
+      <p className="text-xs leading-relaxed text-ink-faint text-pretty">
         Pack credits are used only after your monthly allowance and do not expire.
         Local transcription does not use pack credits. Cloud transcription and AI work are billed from this balance.
       </p>

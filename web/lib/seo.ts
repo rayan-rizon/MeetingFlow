@@ -2,18 +2,23 @@ import type { Metadata } from "next";
 import { appConfig, absoluteUrl } from "@/lib/config";
 
 /**
- * Search indexing is OFF by default and opens with one explicit switch.
+ * Search indexing is ON for production unless it is explicitly disabled.
  *
- * Everything else in this file — canonicals, structured data, keyword targeting,
- * OG images — is built to be correct on the day that switch flips. Keeping the
- * site out of the index is a launch decision, not a reason to ship weak SEO:
- * a page that is discovered for the first time already carrying its final
- * titles and schema ranks sooner than one Google has to re-learn.
+ * Canonicals, structured data, keyword targeting, and OG images are built for
+ * the public production site. Preview and development builds stay closed so
+ * they cannot compete with the canonical production domain. Set
+ * NEXT_PUBLIC_SEO_INDEXABLE=false to close a production build deliberately
+ * during maintenance or before launch.
  *
  * Static access (`process.env.NEXT_PUBLIC_X`) is required — Next inlines these
  * at build time, so they cannot be read through a dynamic key.
  */
-export const seoIndexable = process.env.NEXT_PUBLIC_SEO_INDEXABLE === "true";
+const isVercelPreview =
+  Boolean(process.env.VERCEL_ENV) && process.env.VERCEL_ENV !== "production";
+export const seoIndexable =
+  process.env.NEXT_PUBLIC_SEO_INDEXABLE !== "false" &&
+  process.env.NODE_ENV === "production" &&
+  !isVercelPreview;
 
 /**
  * `noindex, nofollow` while closed. `nofollow` matters as much as `noindex`
@@ -43,14 +48,13 @@ export const robotsMeta: Metadata["robots"] = seoIndexable
    Keyword targeting
 
    One page owns one primary keyword. Volume/difficulty are US Google figures
-   from keyword research (Aug 2026); they are recorded here so the next person
-   to touch a title tag can see what it was aimed at rather than guessing.
+   from Ubersuggest research (Sep 12, 2026); they are recorded here so the next
+   person to touch a title tag can see what it was aimed at rather than guessing.
 
-   The category head term ("ai meeting assistant", 3.6k/mo, difficulty 58) is
-   not winnable cold. The reachable demand is in the qualifiers this product
-   genuinely satisfies and most competitors do not — no meeting bot, hidden
-   from screen share, on-device transcription — plus competitor alternative
-   terms, which convert far above their volume.
+   The category head term ("ai meeting assistant", 4.4k/mo, difficulty 17) is
+   the homepage target. "Invisible AI meeting assistant" currently has no
+   measurable US volume, so invisibility is the click/conversion differentiator
+   rather than a replacement for the category phrase.
    ──────────────────────────────────────────────────────────────────────────── */
 
 export type KeywordTarget = {
@@ -67,8 +71,8 @@ export type KeywordTarget = {
 export const KEYWORDS = {
   home: {
     primary: "ai meeting assistant",
-    volume: 3600,
-    difficulty: 58,
+    volume: 4400,
+    difficulty: 17,
     secondary: [
       "real time ai meeting assistant",
       "ai meeting assistant without bot",

@@ -8,8 +8,12 @@ import { SectionBadge } from "./SectionBadge";
  */
 export const FAQS = [
   {
+    q: "What is an invisible AI meeting assistant?",
+    a: "An invisible AI meeting assistant listens to a call, transcribes the conversation, and privately shows context-aware answers or talking points without appearing in the participant list or screen share. Meeting Flow runs as a desktop overlay for sales calls, client meetings, team syncs, presentations, lectures, and interviews.",
+  },
+  {
     q: "Is this only for job interviews?",
-    a: "No — and that is the main difference from Cluely, Final Round AI and LockedIn AI, which are all built around the interview. Meeting Flow listens to whatever your speakers are playing, so the same live copilot works in a sales call, a client review, a standup, a pitch or a lecture. Interviews are one use case, not the product.",
+    a: "No. Meeting Flow listens to whatever your speakers are playing, so the same live AI assistant works in a sales call, client review, team standup, presentation, pitch, lecture, or interview. Interviews are one supported meeting type, not the product's entire focus.",
   },
   {
     q: "Can other people on the call see the overlay?",
@@ -28,7 +32,7 @@ export const FAQS = [
     a: "On the default setting, yes: live transcription streams your enabled audio lanes over an encrypted, authenticated relay, which is what lets an answer arrive the moment a question ends. We do not record or store the audio. You can switch to a fully on-device engine in Settings at any time, and then nothing leaves your machine at all.",
   },
   {
-    q: "What happens to my résumé and context?",
+    q: "What happens to my documents and meeting context?",
     a: "Your context is encrypted and used only to ground suggestions during a session. It is never used to train external models, and you can delete your profile and session records at any time.",
   },
   {

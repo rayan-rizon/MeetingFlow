@@ -32,7 +32,7 @@ function ContextIngestArt() {
             <FileText className="size-3" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-ink font-medium text-[11px] leading-tight">Candidate_Resume.pdf</p>
+            <p className="truncate text-ink font-medium text-[11px] leading-tight">Client_Brief.pdf</p>
             <p className="text-[10px] text-ink-faint leading-none">142 KB</p>
           </div>
         </div>
@@ -49,7 +49,7 @@ function ContextIngestArt() {
             <FileCode2 className="size-3" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-[11px] leading-tight text-ink-secondary">Interview_Notes.md</p>
+            <p className="truncate text-[11px] leading-tight text-ink-secondary">Meeting_Agenda.md</p>
             <p className="text-[10px] text-ink-faint leading-none">18 KB</p>
           </div>
         </div>
@@ -183,7 +183,7 @@ const steps = [
     art: ContextIngestArt,
     number: "01",
     title: "Add Your Context",
-    body: "Upload your résumé or notes. AI grounds every suggestion in your actual experience.",
+    body: "Upload an agenda, notes, or key documents. AI grounds every suggestion in the context that matters for this meeting.",
   },
   {
     icon: AudioLines,

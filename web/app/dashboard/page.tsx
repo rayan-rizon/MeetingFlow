@@ -136,10 +136,10 @@ export default async function DashboardOverviewPage() {
               ? `Resets ${formatDate(subscription.current_period_end)}`
               : "Resets each billing period"}
           </p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink">
+          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink text-balance">
             Welcome back, {displayName(user).split(" ")[0]}
           </h1>
-          <p className="mt-1.5 text-sm text-ink-secondary">
+          <p className="mt-1.5 text-sm text-ink-secondary text-pretty">
             {hasSession
               ? `You have run ${totalSessions.toLocaleString()} ${totalSessions === 1 ? "meeting" : "meetings"} with Meeting Flow.`
               : hasUsage

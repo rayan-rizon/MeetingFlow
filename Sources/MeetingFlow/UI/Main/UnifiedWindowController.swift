@@ -66,6 +66,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var isBannerVisible = false
     private var isCodePanelVisible = false
     private var interactionEnabled = true
+    private var measuredTranscriptHeight: CGFloat = 0
+    private var growthBaseline: (content: CGFloat, panel: CGFloat)?
+    private var automaticHeight: CGFloat = 0
 
     private var hotKeyRef1: EventHotKeyRef?
     private var hotKeyRefLeft: EventHotKeyRef?
@@ -227,7 +230,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             )
         }
         return OverlayWindowLayout.constrainedExpandedSize(
-            frameSize,
+            NSSize(width: frameSize.width, height: max(frameSize.height, minimumExpandedHeight)),
             within: activeVisibleFrame(for: panel)
         )
     }
@@ -235,7 +238,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     public func windowDidResize(_ notification: Notification) {
         guard notification.object as? NSPanel === panel,
               !isApplyingFrame,
-              let panel else { return }
+              let panel, panel.inLiveResize, NSEvent.pressedMouseButtons & 1 != 0 else { return }
 
         let visibleFrame = activeVisibleFrame(for: panel)
         if !presentation.isTranscriptVisible {
@@ -273,6 +276,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
         UserDefaults.standard.set(fitted.width, forKey: "overlayWidth")
         UserDefaults.standard.set(fitted.height, forKey: "overlayHeight")
+        growthBaseline = (measuredTranscriptHeight, fitted.height)
+        automaticHeight = fitted.height
         collapsedBarFrame = OverlayWindowLayout.collapsedFrame(
             from: fitted,
             barHeight: currentBarHeight,
@@ -447,7 +452,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         // Banners live in the same native panel, below the toolbar. If a user
         // previously saved a compact height, returning that height here would
         // put the banner over the transcript or under the panel edge.
-        return bannerMayBeVisible ? max(saved, currentExpandedHeight) : saved
+        let contentFloor = (bannerMayBeVisible || isCodePanelVisible) ? currentExpandedHeight : 0
+        return max(saved, automaticHeight, contentFloor)
     }
 
     /// The banner publisher is intentionally asynchronous because it originates
@@ -483,6 +489,10 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         panel?.maxSize = size
     }
 
+    private var minimumExpandedHeight: CGFloat {
+        isCodePanelVisible ? (hasTranscriptContent ? 520 : 360) : OverlayWindowLayout.minHeight
+    }
+
     private func applyPanelSizeConstraints(for frame: NSRect) {
         guard let panel else { return }
         guard presentation.isTranscriptVisible else {
@@ -499,7 +509,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             return
         }
         let visibleFrame = activeVisibleFrame(for: panel)
-        panel.minSize = NSSize(width: OverlayWindowLayout.minWidth, height: OverlayWindowLayout.minHeight)
+        panel.minSize = NSSize(width: OverlayWindowLayout.minWidth, height: min(minimumExpandedHeight, visibleFrame.height - OverlayWindowLayout.screenMargin * 2))
         panel.maxSize = NSSize(
             width: min(OverlayWindowLayout.maxWidth, visibleFrame.width),
             height: min(OverlayWindowLayout.maxHeight, visibleFrame.height - OverlayWindowLayout.screenMargin * 2)
@@ -662,6 +672,31 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// content-aware height in `currentExpandedHeight` would only ever be
     /// sampled on an unrelated event.
     private func subscribeToContentSizeChanges() {
+        NotificationCenter.default.publisher(for: .liveTranscriptHeightChanged)
+            .compactMap { $0.object as? CGFloat }
+            .debounce(for: .milliseconds(180), scheduler: RunLoop.main)
+            .sink { [weak self] height in
+                guard let self else { return }
+                self.measuredTranscriptHeight = height
+                guard STTService.shared.isListening,
+                      self.presentation.isTranscriptVisible,
+                      let panel = self.panel, !panel.inLiveResize else { return }
+                if self.growthBaseline == nil {
+                    self.growthBaseline = (height, panel.frame.height)
+                }
+                guard let baseline = self.growthBaseline else { return }
+                let target = OverlayWindowLayout.growingHeight(
+                    baselinePanel: baseline.panel,
+                    baselineContent: baseline.content,
+                    content: height
+                )
+                self.automaticHeight = max(self.automaticHeight, target)
+                if self.preferredExpandedHeight > panel.frame.height + 2 {
+                    self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
+                }
+            }
+            .store(in: &cancellables)
+
         let transcriptActivity = Publishers.Merge(
             STTService.shared.$partialTranscript.map { _ in () },
             STTService.shared.$speakerPartialTranscript.map { _ in () }
@@ -674,22 +709,21 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         )
 
         contentChanged
-            .map { [weak self] _ in self?.hasTranscriptContent ?? false }
             .receive(on: RunLoop.main)
+            .map { [weak self] _ in self?.hasTranscriptContent ?? false }
             .sink { [weak self] hasContent in
                 guard let self else { return }
+                if !hasContent {
+                    self.growthBaseline = nil
+                    self.automaticHeight = 0
+                }
                 let shouldReveal = OverlayWindowInteraction.shouldRevealTranscriptForTranscriptActivity(
                     isMeetingActive: STTService.shared.isListening,
                     hasTranscriptContent: hasContent
                 )
                 if shouldReveal {
-                    // A user may keep a compact idle height, but once live words
-                    // arrive the panel must grow enough to show the transcript.
-                    // Persist the live height before reconciling so later partial
-                    // updates cannot be constrained by a stale compact value.
-                    let requiredHeight = self.currentExpandedHeight
-                    if UserDefaults.standard.overlayHeight < requiredHeight {
-                        UserDefaults.standard.set(requiredHeight, forKey: "overlayHeight")
+                    if self.growthBaseline == nil {
+                        self.automaticHeight = max(self.automaticHeight, self.currentExpandedHeight)
                     }
                 }
                 if !self.presentation.isTranscriptVisible, shouldReveal {
@@ -843,6 +877,12 @@ enum OverlayWindowLayout {
     /// Shared duration for the native panel resize and SwiftUI content
     /// transition when transcript visibility changes.
     static let frameAnimationDuration: TimeInterval = 0.28
+
+    /// A manual resize establishes a new baseline. Only subsequent content
+    /// adds height; shorter partial revisions must not make the window jump.
+    static func growingHeight(baselinePanel: CGFloat, baselineContent: CGFloat, content: CGFloat) -> CGFloat {
+        min(maxHeight, baselinePanel + max(0, content - baselineContent))
+    }
 
     static func cornerRadius(transcriptVisible: Bool, isMinimized: Bool) -> CGFloat {
         if !transcriptVisible {

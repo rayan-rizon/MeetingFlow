@@ -58,7 +58,7 @@ export function UserSearch({
       <div className="relative flex-1">
         <Search
           aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint"
+          className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint"
         />
         <input
           type="search"
@@ -66,9 +66,9 @@ export function UserSearch({
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search by email or name"
           aria-label="Search users"
-          className={cn(FIELD, "pl-9 pr-9")}
+          className={cn(FIELD, "ps-9 pe-9")}
         />
-        <span className="absolute right-3 top-1/2 -translate-y-1/2">
+        <span className="absolute end-3 top-1/2 -translate-y-1/2 flex items-center">
           {pending ? (
             <Loader2 aria-hidden="true" className="size-3.5 animate-spin text-ink-faint" />
           ) : query ? (
@@ -76,9 +76,9 @@ export function UserSearch({
               type="button"
               onClick={() => setQuery("")}
               aria-label="Clear search"
-              className="text-ink-faint transition-colors hover:text-ink-secondary"
+              className="flex size-6 items-center justify-center -mr-1 rounded-md text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-ink-secondary active:scale-[0.96]"
             >
-              <X className="size-3.5" />
+              <X className="size-3.5" aria-hidden="true" />
             </button>
           ) : null}
         </span>

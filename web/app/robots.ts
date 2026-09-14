@@ -3,8 +3,9 @@ import { appConfig } from "@/lib/config";
 import { seoIndexable } from "@/lib/seo";
 
 /**
- * While `NEXT_PUBLIC_SEO_INDEXABLE` is unset, this serves a blanket disallow and
- * withholds the sitemap, so nothing is crawled and nothing is discovered.
+ * Development, preview, and explicitly closed production builds serve a
+ * blanket disallow and withhold the sitemap. Normal production builds are
+ * indexable by default.
  *
  * The disallow is a crawl instruction, not an index instruction — a URL linked
  * from elsewhere can still surface as a bare result. The `noindex` header and

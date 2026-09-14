@@ -53,7 +53,7 @@ export function AccountForm({
       console.error("[profile] update failed", error);
       setNotice({
         tone: "danger",
-        text: "Could not save your profile. Try again.",
+        text: "Could not save changes. Please check your connection and try again.",
       });
       return;
     }
@@ -71,7 +71,7 @@ export function AccountForm({
     setResetting(false);
     setResetNotice(
       error
-        ? { tone: "danger", text: "Could not send the reset email. Try again." }
+        ? { tone: "danger", text: "Could not send the password reset email. Please try again or contact support." }
         : { tone: "ok", text: `Reset link sent to ${email}.` },
     );
   }
@@ -123,13 +123,13 @@ export function AccountForm({
           <div className="flex-1 space-y-3">
             <Field label="Display name" htmlFor="full_name">
               <div className="relative">
-                <UserRound className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint" />
+                <UserRound aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint" />
                 <input
                   id="full_name"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   placeholder="Your name"
-                  className={cn(FIELD, "pl-9")}
+                  className={cn(FIELD, "ps-9")}
                 />
               </div>
             </Field>
@@ -140,21 +140,26 @@ export function AccountForm({
               hint="Contact support to change the address on the account."
             >
               <div className="relative">
-                <Mail className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint" />
+                <Mail aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-3.5 -translate-y-1/2 text-ink-faint" />
                 <input
                   id="email"
                   value={email}
                   readOnly
                   className={cn(
                     FIELD,
-                    "cursor-not-allowed pl-9 pr-9 text-ink-tertiary",
+                    "cursor-not-allowed ps-9 pe-9 text-ink-tertiary",
                   )}
                 />
                 {emailVerified ? (
-                  <ShieldCheck
-                    aria-label="Verified"
-                    className="absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-ok"
-                  />
+                  <span
+                    title="Verified"
+                    className="absolute end-3 top-1/2 -translate-y-1/2 flex items-center"
+                  >
+                    <ShieldCheck
+                      aria-label="Verified"
+                      className="size-3.5 text-ok"
+                    />
+                  </span>
                 ) : null}
               </div>
             </Field>
