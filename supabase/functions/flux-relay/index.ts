@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
+import { classifyDeepgramOutage } from "./provider-status.ts";
 
 // Authenticated, metered WebSocket relay for Deepgram streaming STT. Flux and
 // Nova-3 use different provider protocols, but both stay behind this relay so
@@ -244,12 +245,31 @@ Deno.serve(async (request) => {
       }
       client.send(event.data);
     };
+    // A socket that never reached `Connected` tells us nothing about WHY. Ask
+    // Deepgram's management API, so an exhausted balance or a dead key is
+    // recorded as the incident it is instead of a generic dropped connection.
+    // The probe is cached and runs only after the socket has already failed, so
+    // it cannot slow down a working session.
+    // `onerror` is normally followed by `onclose`; record the failure once so
+    // one dead socket counts as one incident rather than two.
+    let failureRecorded = false;
+    const recordUpstreamFailure = async (fallback: string) => {
+      if (failureRecorded || healthRecorded) return;
+      failureRecorded = true;
+      const code = await classifyDeepgramOutage(deepgramApiKey).catch(() => null);
+      if (code === "PROVIDER_OUT_OF_CREDIT" || code === "PROVIDER_AUTH_FAILED") {
+        // Loud, because this one does not resolve on its own.
+        console.error(`PROVIDER INCIDENT ${code} — Deepgram / ${model}`);
+      }
+      await recordHealth("error", code ?? fallback);
+    };
+
     upstream.onerror = () => {
-      void recordHealth("error", "UPSTREAM_SOCKET_ERROR");
+      void recordUpstreamFailure("UPSTREAM_SOCKET_ERROR");
       closeRelay(1011, "Transcription provider unavailable");
     };
     upstream.onclose = () => {
-      if (!healthRecorded) void recordHealth("error", "UPSTREAM_CLOSED_BEFORE_READY");
+      if (!healthRecorded) void recordUpstreamFailure("UPSTREAM_CLOSED_BEFORE_READY");
       clearTimeout(lifetime);
       if (client.readyState === WebSocket.OPEN) client.close(1012, "Transcription stream ended");
       void finalize();

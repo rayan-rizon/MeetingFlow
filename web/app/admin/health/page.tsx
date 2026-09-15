@@ -4,6 +4,7 @@ import {
   AudioWaveform,
   Cpu,
   HeartPulse,
+  Wallet,
   Radio,
 } from "lucide-react";
 import { StackStrip } from "@/components/console/charts";
@@ -35,6 +36,7 @@ import {
   getAIUsageBreakdown,
   getFluxLaneHealth,
   getOverviewV2,
+  getProviderBalances,
   getProviderIncidents,
   getRateLimitPressure,
   getRequestMix,
@@ -94,7 +96,7 @@ export default async function AdminHealthPage({
 
   const days = parseWindow((await searchParams).days);
 
-  const [health, models, mix, flux, overview, incidents, pressure] =
+  const [health, models, mix, flux, overview, incidents, pressure, accounts] =
     await Promise.all([
       getSystemHealth(),
       getAIUsageBreakdown(days),
@@ -103,12 +105,16 @@ export default async function AdminHealthPage({
       getOverviewV2(days),
       getProviderIncidents(24),
       getRateLimitPressure(10),
+      getProviderBalances(),
     ]);
 
   // A provider account with no money left is the one failure that stops the
   // whole product and never clears itself. It gets its own banner above
   // everything else rather than being averaged into a success rate.
   const blocking = incidents.filter((row) => row.severity === "critical");
+  const fundingAlerts = accounts.filter(
+    (row) => row.state === "empty" || row.state === "low",
+  );
   const elevated = incidents.filter((row) => row.severity === "high");
 
   const totalCost = models.reduce(
@@ -266,7 +272,9 @@ export default async function AdminHealthPage({
             title={
               blocking.some((row) => row.error_code === "PROVIDER_OUT_OF_CREDIT")
                 ? "A provider account is out of credit"
-                : "A provider is rejecting our credentials"
+                : blocking.some((row) => row.error_code === "PROVIDER_AUTH_FAILED")
+                  ? "A provider is rejecting our credentials"
+                  : "A provider is refusing our traffic"
             }
             className="border-danger/20"
           />
@@ -276,9 +284,11 @@ export default async function AdminHealthPage({
                 key={`${row.component}-${row.error_code}-${row.model}`}
                 tone="danger"
                 label={`${row.provider} · ${row.model}`}
-                detail={`${row.headline} — ${num(Number(row.events))} failure${
-                  Number(row.events) === 1 ? "" : "s"
-                } in 24h, most recent ${ago(row.last_seen)}`}
+                detail={`${row.headline} — ${num(Number(row.events))} of ${num(
+                  Number(row.total_calls),
+                )} calls failed (${Number(row.failure_share).toFixed(0)}%) in 24h, most recent ${ago(
+                  row.last_seen,
+                )}`}
                 href="/admin/health"
               />
             ))}
@@ -286,8 +296,11 @@ export default async function AdminHealthPage({
           <p className="border-t border-danger/15 px-4 py-2.5 text-[12.5px] leading-relaxed text-ink-secondary">
             Users are seeing failed answers right now. Every affected request is
             refunded automatically, so nobody is being charged for it — but the
-            feature stays broken until the provider account is topped up or the
-            key is replaced.
+            feature stays broken until the provider account is fixed: topped up,
+            re-keyed, or moved off a quota it has outgrown. A provider rejecting
+            everything we send reaches this banner however it phrases the
+            refusal, because what makes it an outage is the share of our traffic
+            it is eating, not the code it returns.
           </p>
         </Deck>
       ) : null}
@@ -306,7 +319,9 @@ export default async function AdminHealthPage({
                 key={`${row.component}-${row.error_code}-${row.model}`}
                 tone="warn"
                 label={`${row.provider} · ${row.model}`}
-                detail={`${row.headline} — ${num(Number(row.events))} in 24h, last ${ago(row.last_seen)}`}
+                detail={`${row.headline} — ${num(Number(row.events))} of ${num(
+                  Number(row.total_calls),
+                )} calls (${Number(row.failure_share).toFixed(0)}%) in 24h, last ${ago(row.last_seen)}`}
                 href="/admin/health"
               />
             ))}
@@ -314,11 +329,113 @@ export default async function AdminHealthPage({
         </Deck>
       ) : null}
 
+      <Deck
+        className={
+          fundingAlerts.some((row) => row.state === "empty")
+            ? "border-danger/40 bg-danger-dim"
+            : fundingAlerts.length > 0
+              ? "border-warn/25 bg-warn-dim"
+              : undefined
+        }
+      >
+        <DeckHeader
+          label="Provider accounts"
+          tone={
+            fundingAlerts.some((row) => row.state === "empty")
+              ? "danger"
+              : fundingAlerts.length > 0
+                ? "warn"
+                : "ok"
+          }
+          title="What is left to spend"
+          note="Read live from each provider, not from our own usage figures."
+          tip="Every other number on this page is derived from traffic that already happened, so it can only say what has been spent. This is the remaining balance at the provider — the one figure that lets a top-up happen before an outage instead of after one."
+        />
+        {accounts.length === 0 ? (
+          <Blank icon={Wallet} title="Balances unavailable">
+            The provider-balances function did not answer. Deploy it, or check
+            that the provider keys are set in the function secrets.
+          </Blank>
+        ) : (
+          <Grid
+            minWidth={620}
+            columns={[
+              { key: "provider", label: "Account" },
+              { key: "remaining", label: "Remaining", align: "right" },
+              { key: "detail", label: "Detail" },
+              { key: "state", label: "State", align: "right" },
+            ]}
+          >
+            {accounts.map((row) => (
+              <Row key={row.provider}>
+                <Cell>
+                  <span className="flex items-center gap-2.5">
+                    <Wallet
+                      aria-hidden="true"
+                      className={cn(
+                        "size-3.5 shrink-0",
+                        row.state === "empty"
+                          ? "text-danger"
+                          : row.state === "low"
+                            ? "text-warn"
+                            : row.state === "ok"
+                              ? "text-ok"
+                              : "text-ink-faint",
+                      )}
+                    />
+                    <span className="min-w-0">
+                      <span className="block font-semibold text-ink">
+                        {row.provider}
+                      </span>
+                      <span className="block truncate text-[11px] text-ink-faint">
+                        {row.covers}
+                      </span>
+                    </span>
+                  </span>
+                </Cell>
+                <Cell
+                  align="right"
+                  className={cn(
+                    NUM,
+                    "font-semibold",
+                    row.state === "empty"
+                      ? "text-danger"
+                      : row.state === "low"
+                        ? "text-warn"
+                        : "text-ink",
+                  )}
+                >
+                  {row.remaining === null ? "—" : cost(row.remaining)}
+                </Cell>
+                <Cell className={cn(MUTED, "text-[11.5px]")}>{row.detail}</Cell>
+                <Cell align="right">
+                  <span className="flex justify-end">
+                    <Chip
+                      tone={
+                        row.state === "empty"
+                          ? "danger"
+                          : row.state === "low"
+                            ? "warn"
+                            : row.state === "ok"
+                              ? "ok"
+                              : "idle"
+                      }
+                    >
+                      {row.state === "unavailable" ? "not published" : row.state}
+                    </Chip>
+                  </span>
+                </Cell>
+              </Row>
+            ))}
+          </Grid>
+        )}
+      </Deck>
+
       {pressure.length > 0 ? (
         <Deck>
           <DeckHeader
             label="Rate limiting"
-            title={`${pressure.length} account${pressure.length === 1 ? "" : "s"} hitting the request budget`}
+            title={`${pressure.length} account${pressure.length === 1 ? "" : "s"} hit the request budget in the last 24 hours`}
           />
           <Grid
             minWidth={560}
@@ -361,7 +478,11 @@ export default async function AdminHealthPage({
             either the plan caps are too tight for real use, or something is
             looping. Burst rejections alone are usually normal traffic peaks.
             Background suggestions are shed before live answers, so these
-            counters do not mean anyone lost an answer they were waiting on.
+            counters do not mean anyone lost an answer they were waiting on. The
+            totals are lifetime; only accounts rejected within the last 24 hours
+            are listed. This limiter is per account and cannot see the fleet — a
+            provider throttling us across all users appears above as an
+            incident, not here.
           </p>
         </Deck>
       ) : null}
@@ -377,11 +498,11 @@ export default async function AdminHealthPage({
           <div className="space-y-0.5 p-2">
             {degraded.map((row) => (
               <AttentionRow
-                key={row.component}
+                key={`${row.component}-${row.provider}`}
                 tone="warn"
-                label={COMPONENT[row.component]?.label ?? row.component}
+                label={`${COMPONENT[row.component]?.label ?? row.component} · ${row.provider}`}
                 detail={
-                  `${row.provider} — ${Number(row.success_rate).toFixed(1)}% success over 24h${
+                  `${Number(row.success_rate).toFixed(1)}% success over 24h${
                     row.last_error_code ? `, last error ${row.last_error_code}` : ""
                   }`
                 }
@@ -415,7 +536,7 @@ export default async function AdminHealthPage({
               const rate = Number(row.success_rate);
               const meta = COMPONENT[row.component];
               return (
-                <Row key={row.component} id={`component-${row.component}`}>
+                <Row key={`${row.component}-${row.provider}`} id={`component-${row.component}`}>
                   <Cell>
                     <span className="flex items-center gap-2.5">
                       <HeartPulse

@@ -143,6 +143,9 @@ function providerErrorMessage(code: string): string {
   }
 }
 
+/** A provider failure that a successful fallback hid from the response. */
+type MaskedSTTFailure = { model: string; code: string };
+
 function healthIdentity(requestType: string, model: string): { component: string; provider: string } {
   // `nova-stt` is the batch cloud-STT health channel. The id outlived the model
   // it was named for (Nova-3 -> MAI-Transcribe 2) and is pinned by a CHECK
@@ -1195,7 +1198,7 @@ async function proxyOpenRouterSTT(
   audioData: Uint8Array,
   model: string,
   language: string | null,
-): Promise<{ response: Response; servedModel: string }> {
+): Promise<{ response: Response; servedModel: string; maskedFailure?: MaskedSTTFailure }> {
   if (!openRouterApiKey) {
     return {
       response: jsonResponse({ error: "OpenRouter not configured" }, 503),
@@ -1224,14 +1227,28 @@ async function proxyOpenRouterSTT(
   // the assistant would answer a question nobody asked. A failed final is
   // recoverable; a confident wrong one is not.
   const capacityRefusal = result.status === 429 || result.status >= 500;
+  let maskedFailure: MaskedSTTFailure | undefined;
   if (capacityRefusal && languageCode !== null && model !== OPENROUTER_STT_FALLBACK_MODEL) {
     console.warn(`STT ${model} returned ${result.status}; falling back to ${OPENROUTER_STT_FALLBACK_MODEL}`);
+    const primaryStatus = result.status;
+    const primaryBody = await result.clone().text().catch(() => "");
     const fallback = await requestOpenRouterSTT(audioBase64, OPENROUTER_STT_FALLBACK_MODEL, languageCode);
     // Only adopt the fallback if it actually did better — otherwise report the
     // primary's failure, which is the more accurate diagnosis.
     if (fallback.status < 400) {
       result = fallback;
       servedModel = OPENROUTER_STT_FALLBACK_MODEL;
+      // The user is served, so this request logs as a success — but the primary
+      // model still failed, and that failure is the only evidence we get that
+      // it is unhealthy. Reporting only the outcome means a primary STT model
+      // that is out of credit, or rejecting our key, looks perfectly fine on
+      // the admin panel for as long as the fallback keeps absorbing it: 100%
+      // success, no incident, and a silently higher per-minute bill. Carry the
+      // masked failure out so it is recorded against the model that produced it.
+      maskedFailure = {
+        model,
+        code: classifyProviderFailure(primaryStatus, primaryBody),
+      };
     }
   }
 
@@ -1241,6 +1258,7 @@ async function proxyOpenRouterSTT(
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     }),
     servedModel,
+    maskedFailure,
   };
 }
 
@@ -1388,11 +1406,13 @@ Deno.serve(async (req: Request) => {
     if (profileError) return profileError;
   }
   const health = healthIdentity(requestType, requestedModel);
-  const recordHealth = (status: "ok" | "error", errorCode?: string) => {
+  const recordHealth = (status: "ok" | "error", errorCode?: string, model?: string) => {
     const write = supabase.from("provider_health_events").insert({
       component: health.component,
       provider: health.provider,
-      model: requestedModel,
+      // Defaults to the requested model. Overridden only when filing a failure
+      // against a model other than the one this request ended up served by.
+      model: model ?? requestedModel,
       status,
       latency_ms: Date.now() - startTime,
       error_code: errorCode?.slice(0, 80) || null,
@@ -1442,6 +1462,19 @@ Deno.serve(async (req: Request) => {
         const stt = await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"));
         response = stt.response;
         servedModel = stt.servedModel;
+        if (stt.maskedFailure) {
+          // Filed against the failing model, not the one that rescued the
+          // request, so the incident view attributes it correctly.
+          recordHealth("error", stt.maskedFailure.code, stt.maskedFailure.model);
+          if (
+            stt.maskedFailure.code === "PROVIDER_OUT_OF_CREDIT" ||
+            stt.maskedFailure.code === "PROVIDER_AUTH_FAILED"
+          ) {
+            console.error(
+              `PROVIDER INCIDENT ${stt.maskedFailure.code} — ${health.provider} / ${stt.maskedFailure.model} (masked by fallback)`,
+            );
+          }
+        }
         if (servedModel !== requestedModel) {
           // The fallback is dearer than the model the hold was sized for, so
           // settle up. STT rows are otherwise logged at the reserved figure.

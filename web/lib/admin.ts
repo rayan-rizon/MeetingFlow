@@ -657,6 +657,10 @@ export type ProviderIncident = {
   severity: "critical" | "high" | "medium" | "low";
   headline: string;
   events: number;
+  /** Every call to this provider+model in the window, successes included. */
+  total_calls: number;
+  /** `events` as a percentage of `total_calls`. 100 means a total outage. */
+  failure_share: number;
   first_seen: string;
   last_seen: string;
 };
@@ -687,9 +691,10 @@ export type RateLimitPressureRow = {
  * the caps are set wrong; a single account generating all of them is an abuse
  * signal. Both need looking at, and neither was visible before.
  */
-export function getRateLimitPressure(limit = 20) {
+export function getRateLimitPressure(limit = 20, hours = 24) {
   return rpc<RateLimitPressureRow[]>("admin_rate_limit_pressure", {
     p_limit: limit,
+    p_hours: hours,
   });
 }
 
@@ -723,3 +728,49 @@ export type EditableCreditPack = {
   is_active: boolean | null;
   sort_order: number | null;
 };
+
+/* ── Provider accounts ────────────────────────────────────────────────────── */
+
+export type ProviderBalanceState = "ok" | "low" | "empty" | "unavailable" | "error";
+
+export type ProviderAccount = {
+  provider: string;
+  covers: string;
+  state: ProviderBalanceState;
+  remaining: number | null;
+  currency: string | null;
+  detail: string;
+};
+
+/**
+ * What is left in each provider account.
+ *
+ * Read through the `provider-balances` edge function rather than the database:
+ * the figure is live at the provider and the keys that can ask for it exist
+ * only in function secrets. Every other number on the health page is derived
+ * from traffic that already happened, which can say what has been spent but
+ * never what remains — so an account emptying was only ever visible after it
+ * had emptied and started failing requests.
+ *
+ * Never throws. A balance that cannot be read must not take down the page that
+ * reports the outage.
+ */
+export async function getProviderBalances(): Promise<ProviderAccount[]> {
+  try {
+    const supabase = await createClient();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) return [];
+
+    const { data, error } = await supabase.functions.invoke("provider-balances", {
+      body: {},
+    });
+    if (error) {
+      console.error("[admin] provider-balances failed", error.message);
+      return [];
+    }
+    return (data?.accounts ?? []) as ProviderAccount[];
+  } catch (error) {
+    console.error("[admin] provider-balances threw", error);
+    return [];
+  }
+}
