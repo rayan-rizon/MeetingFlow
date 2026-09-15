@@ -30,8 +30,12 @@ public actor OpenAITranscriptionEngine {
     /// thread-safe and each call is independent.
     private nonisolated let session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = AppConfig.openAITranscriptionTimeout
-        config.timeoutIntervalForResource = AppConfig.openAITranscriptionTimeout * 2
+        // Session-wide ceiling. Each request narrows this to a value scaled to
+        // its own clip length via `request.timeoutInterval`, so this must be the
+        // maximum rather than the typical case — a lower value here would clamp
+        // the per-request deadline back down and re-break long utterances.
+        config.timeoutIntervalForRequest = AppConfig.openAITranscriptionTimeoutCeiling
+        config.timeoutIntervalForResource = AppConfig.openAITranscriptionTimeoutCeiling * 2
         config.httpMaximumConnectionsPerHost = 6
         config.waitsForConnectivity = true
         config.tlsMinimumSupportedProtocolVersion = .TLSv13
@@ -72,10 +76,17 @@ public actor OpenAITranscriptionEngine {
         let start = Date()
         
         // ── Bound Audio Length ──
-        // Cap at 15 seconds of audio to prevent massive payloads and slow inference.
-        // 15s * 16000Hz = 240,000 samples.
-        let maxSamples = 240_000
+        // Bounded to the same window the speech buffer keeps, so a long utterance
+        // is uploaded whole. This was a hardcoded 15s against a 30s buffer, and
+        // because the cap keeps the *suffix*, the first half of a long question
+        // was silently dropped before it ever reached the provider.
+        let maxSamples = Int(AppConfig.cloudTranscriptionMaxAudioSeconds * AppConfig.audioSampleRate)
         let cappedSamples = samples.count > maxSamples ? Array(samples.suffix(maxSamples)) : samples
+        if samples.count > maxSamples {
+            AppLogger.stt.warning(
+                "Utterance exceeded the \(AppConfig.cloudTranscriptionMaxAudioSeconds, privacy: .public)s cloud window; \(samples.count - maxSamples, privacy: .public) leading samples dropped"
+            )
+        }
         let durationSec = Double(cappedSamples.count) / AppConfig.audioSampleRate
         
         // Route through Supabase Edge Function proxy (no API key needed — stored server-side)
@@ -173,7 +184,9 @@ public actor OpenAITranscriptionEngine {
             let nsError = error as NSError
             if nsError.domain == NSURLErrorDomain {
                 if nsError.code == NSURLErrorTimedOut {
-                    throw AppError.timeout(after: AppConfig.openAITranscriptionTimeout)
+                    throw AppError.timeout(
+                        after: AppConfig.cloudTranscriptionTimeout(forAudioSeconds: durationSec)
+                    )
                 }
                 // URLSession cancellation shows up as NSURLErrorCancelled
                 if nsError.code == NSURLErrorCancelled {
@@ -252,7 +265,9 @@ public actor OpenAITranscriptionEngine {
         // Pass the user's selected language to the proxy for accurate transcription
         let langCode = WhisperModelResolver.currentLanguageCode()
         request.setValue(langCode, forHTTPHeaderField: "x-language")
-        request.timeoutInterval = AppConfig.openAITranscriptionTimeout
+        // Scaled to this clip: a short utterance still fails fast, a full-length
+        // one gets the room it needs to land.
+        request.timeoutInterval = AppConfig.cloudTranscriptionTimeout(forAudioSeconds: durationSec)
         request.httpBody = audioData
         return request
     }

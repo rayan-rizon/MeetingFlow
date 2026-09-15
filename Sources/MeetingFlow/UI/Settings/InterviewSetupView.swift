@@ -317,7 +317,7 @@ public struct InterviewSetupView: View {
                 }
             } catch {
                 await MainActor.run {
-                    self.parseError = error.localizedDescription
+                    self.parseError = ErrorPresentation.message(for: error, fallback: "Couldn't read that résumé. Try a different file.")
                     self.isParsing = false
                 }
             }
@@ -363,7 +363,7 @@ public struct InterviewSetupView: View {
                 self.parseError = "Permission denied to access the file."
             }
         } catch {
-            self.parseError = "Error reading file: \(error.localizedDescription)"
+            self.parseError = ErrorPresentation.message(for: error, fallback: "Couldn't read that file. Check it isn't open elsewhere and try again.")
         }
     }
 }

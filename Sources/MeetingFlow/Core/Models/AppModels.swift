@@ -456,6 +456,13 @@ public enum AppError: Error, LocalizedError, Sendable {
     case contextWindowExceeded
     case safetyFiltered(reason: String)
     case apiResponseMalformed
+    /// The proxy refused because the account's email is not confirmed yet.
+    /// Distinct from `invalidAPIKey`: signing out and back in does not fix it.
+    case emailVerificationRequired(message: String?)
+    /// The proxy refused because the current plan does not include this feature
+    /// (vision tier, model allowlist, capability, saved-profile limit) or the
+    /// monthly credit allowance is spent.
+    case planUpgradeRequired(message: String?)
 
     // Network
     case networkUnavailable
@@ -485,6 +492,8 @@ public enum AppError: Error, LocalizedError, Sendable {
         case .contextWindowExceeded:         return "Conversation too long. Summarizing history."
         case .safetyFiltered(let r):         return "Response filtered: \(r)"
         case .apiResponseMalformed:          return "Selected model returned an incompatible response."
+        case .emailVerificationRequired(let m): return m ?? "Email address not confirmed."
+        case .planUpgradeRequired(let m):    return m ?? "Not included in the current plan."
         case .networkUnavailable:            return "No internet connection. No answer was generated."
         case .timeout(let t):               return "Request timed out after \(Int(t))s."
         case .requestFailed(let c, _):       return "API request failed (HTTP \(c))."
@@ -512,6 +521,7 @@ public enum AppError: Error, LocalizedError, Sendable {
             return statusCode <= 0
         case .rateLimitExceeded, .modelOverloaded,
              .invalidAPIKey, .contextWindowExceeded, .safetyFiltered, .apiResponseMalformed,
+             .emailVerificationRequired, .planUpgradeRequired,
              .audioInputUnavailable, .audioPermissionDenied, .transcriptionFailed, .modelNotFound,
              .keychainAccessFailed, .databaseError, .cacheCorrupted,
              .hotkeyRegistrationFailed, .overlayCreationFailed:
@@ -538,8 +548,43 @@ public enum AppError: Error, LocalizedError, Sendable {
             return "AI service temporarily unavailable. Try again in a few seconds."
         case .apiResponseMalformed:
             return "This model is not available right now. Try Gemini 2.5 Flash."
-        default:
-            return localizedDescription
+        case .emailVerificationRequired(let message):
+            // Never "sign out and back in" — the link in the signup email is the
+            // only thing that clears this, and sending the user to re-auth just
+            // loops them through a flow that cannot help.
+            return message ?? "Confirm your email address to start using AI features. Check your inbox for the link."
+        case .planUpgradeRequired(let message):
+            return message ?? "This feature is not included in your current plan."
+        case .requestFailed(let code, _) where code == 402:
+            return "The AI service is temporarily out of capacity. This is on our side — please try again shortly."
+
+        // The cases below have technical `errorDescription` text intended for
+        // logs. They previously fell through to `localizedDescription`, so a
+        // user could be shown an OSStatus number, a raw provider string, or —
+        // worst — `modelNotFound`'s "Run 'make whisper-model'", which is an
+        // instruction to a developer holding a checkout of this repository.
+        case .modelNotFound:
+            return "The offline speech model isn't ready yet. Reopen Settings › Audio & Model to finish setting it up, or switch to cloud transcription."
+        case .keychainAccessFailed:
+            return "macOS blocked access to your saved credentials. Unlock your login keychain in Keychain Access, then try again."
+        case .databaseError, .cacheCorrupted:
+            return "Local data couldn't be read and is being rebuilt. Your meeting can continue — recent history may be missing."
+        case .audioInputUnavailable:
+            return "No microphone is available. Check your input device in System Settings › Sound."
+        case .transcriptionFailed:
+            return "Couldn't transcribe that audio. Check your connection and try speaking again."
+        case .safetyFiltered:
+            return "That response was blocked by the safety filter. Try rephrasing the question."
+        case .contextWindowExceeded:
+            return "This conversation is long, so earlier turns are being summarized to make room."
+        case .hotkeyRegistrationFailed:
+            return "The global shortcut couldn't be registered. Grant Accessibility access in System Settings › Privacy & Security."
+        case .overlayCreationFailed:
+            return "The overlay window couldn't be opened. Restart Meeting Flow, and check that no other app is blocking overlays."
+        case .audioPermissionDenied:
+            return "Microphone access is off. Turn it on in System Settings › Privacy & Security › Microphone, then restart Meeting Flow."
+        case .requestFailed:
+            return "The AI service returned an unexpected response. Try again in a few seconds."
         }
     }
 }

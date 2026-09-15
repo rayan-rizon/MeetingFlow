@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Threading;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -17,7 +18,11 @@ public sealed class OpenAITranscriptionService
 
     private const string ProxyUrl = SupabaseService.ProxyUrl;
     private const string Model = "microsoft/mai-transcribe-2";
-    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(AppConfig.OpenAITranscriptionTimeoutSeconds) };
+    // Client-wide ceiling. Each request narrows this to a value scaled to its own
+    // clip length via a linked CancellationTokenSource, so this must be the maximum
+    // rather than the typical case — a lower value here would clamp the per-request
+    // deadline back down and re-break long utterances.
+    private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromSeconds(AppConfig.OpenAITranscriptionTimeoutCeilingSeconds) };
 
     private OpenAITranscriptionService()
     {
@@ -38,8 +43,11 @@ public sealed class OpenAITranscriptionService
         await WaitForSubscriptionReadinessAsync();
         EnsureKnownQuotaAllowsTranscription();
 
-        var cappedSamples = samples.Length > 240_000
-            ? samples[(samples.Length - 240_000)..]
+        // Bounded to the same window the capture buffer keeps, so a long utterance
+        // is uploaded whole rather than having its opening dropped.
+        int maxSamples = (int)(AppConfig.CloudTranscriptionMaxAudioSeconds * AppConfig.AudioSampleRate);
+        var cappedSamples = samples.Length > maxSamples
+            ? samples[(samples.Length - maxSamples)..]
             : samples;
         double durationSeconds = cappedSamples.Length / (double)AppConfig.AudioSampleRate;
 
@@ -61,7 +69,11 @@ public sealed class OpenAITranscriptionService
         request.Headers.Add("x-language", WhisperService.GetCurrentLanguageCode());
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 
-        using var response = await _httpClient.SendAsync(request);
+        // Scaled to this clip: a short utterance still fails fast, a full-length one
+        // gets the room it needs to land.
+        using var timeout = new CancellationTokenSource(
+            TimeSpan.FromSeconds(AppConfig.CloudTranscriptionTimeoutSeconds(durationSeconds)));
+        using var response = await _httpClient.SendAsync(request, timeout.Token);
         byte[] responseBody = await response.Content.ReadAsByteArrayAsync();
 
         if (!response.IsSuccessStatusCode)

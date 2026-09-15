@@ -1209,7 +1209,7 @@ struct SubscriptionView: View {
                 }
             } catch {
                 await MainActor.run {
-                    promoMessage = error.localizedDescription
+                    promoMessage = ErrorPresentation.message(for: error, fallback: "Couldn't check that promo code. Try again.")
                     promoIsValid = false
                     isCheckingPromo = false
                 }

@@ -931,3 +931,73 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 }
+
+extension STTHardeningTests {
+
+    /// The cloud uploader keeps the *suffix* of the speech buffer, so any gap
+    /// between these two bounds is silently discarded audio — the opening of a
+    /// long question, which is exactly the part that says what is being asked.
+    /// They were 15s and 30s, so every utterance over 15 seconds reached the
+    /// provider truncated and the assistant answered a sentence fragment.
+    func testCloudTranscriptionWindowMatchesSpeechBuffer() {
+        XCTAssertEqual(
+            AppConfig.cloudTranscriptionMaxAudioSeconds,
+            AppConfig.maxWhisperContextSeconds,
+            "Cloud upload window must match the retained speech buffer, or leading audio is dropped"
+        )
+    }
+
+    /// The proxy rejects clips longer than 60s before reserving credits. The
+    /// client window has to stay comfortably under that or ordinary long
+    /// utterances would start failing in live meetings.
+    func testCloudTranscriptionWindowFitsServerCeiling() {
+        let serverCeilingSeconds: Double = 60
+        XCTAssertLessThanOrEqual(
+            AppConfig.cloudTranscriptionMaxAudioSeconds,
+            serverCeilingSeconds / 2,
+            "Client window should keep 2x headroom under the proxy's MAX_STT_AUDIO_SECONDS"
+        )
+    }
+
+    /// The timeout scales with the clip so both ends of the range are served.
+    ///
+    /// A flat value cannot: sized for short clips it abandons long utterances
+    /// mid-flight (and the proxy bills the reservation anyway); sized for long
+    /// clips it makes every short utterance — the common case in a live meeting —
+    /// stall twice as long before giving up.
+    func testTranscriptionTimeoutScalesWithClipLength() {
+        // Short utterances keep exactly the fast-failure they have always had.
+        XCTAssertEqual(
+            AppConfig.cloudTranscriptionTimeout(forAudioSeconds: 3),
+            AppConfig.openAITranscriptionTimeoutFloor,
+            "A short utterance must not stall a live meeting any longer than before"
+        )
+
+        // A full-length clip gets materially more room than a short one.
+        let fullLength = AppConfig.cloudTranscriptionTimeout(
+            forAudioSeconds: AppConfig.cloudTranscriptionMaxAudioSeconds
+        )
+        XCTAssertGreaterThan(
+            fullLength,
+            AppConfig.cloudTranscriptionTimeout(forAudioSeconds: 3),
+            "A full-length clip needs more headroom than a short one"
+        )
+
+        // Monotonic: a longer clip never gets less time than a shorter one.
+        var previous = 0.0
+        for seconds in stride(from: 0.0, through: 40.0, by: 2.0) {
+            let timeout = AppConfig.cloudTranscriptionTimeout(forAudioSeconds: seconds)
+            XCTAssertGreaterThanOrEqual(timeout, previous, "timeout must be monotonic in clip length")
+            previous = timeout
+        }
+
+        // Bounded at both ends, and always inside the proxy's 90s deadline so the
+        // client decides when to give up rather than the server.
+        for seconds in [-5.0, 0.0, 1.0, 30.0, 120.0, 10_000.0] {
+            let timeout = AppConfig.cloudTranscriptionTimeout(forAudioSeconds: seconds)
+            XCTAssertGreaterThanOrEqual(timeout, AppConfig.openAITranscriptionTimeoutFloor)
+            XCTAssertLessThanOrEqual(timeout, AppConfig.openAITranscriptionTimeoutCeiling)
+            XCTAssertLessThan(timeout, 90, "must expire before the proxy's transcription deadline")
+        }
+    }
+}

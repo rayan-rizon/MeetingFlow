@@ -1,3 +1,4 @@
+using System;
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
@@ -40,7 +41,45 @@ public static class AppConfig
     public const double OnlineNovaPartialIntervalSeconds = 2.4;
     public const double OnlineNovaPartialWindowSeconds = 4.0;
     public const int OnlineNovaMaximumPartialRequestsPerSegment = 4;
-    public const double OpenAITranscriptionTimeoutSeconds = 10.0;
+    /// <summary>
+    /// Longest utterance uploaded for cloud transcription (seconds).
+    /// Must track <see cref="MaxWhisperContextSeconds"/>, which is what the capture
+    /// buffer keeps. This was hardcoded to 15s against a 30s buffer and kept the
+    /// suffix, so a speaker who ran past 15 seconds had the opening of their own
+    /// question silently discarded. Mirrors macOS AppConfig.cloudTranscriptionMaxAudioSeconds.
+    /// </summary>
+    public const double CloudTranscriptionMaxAudioSeconds = MaxWhisperContextSeconds;
+
+    /// <summary>
+    /// Ceiling for a cloud transcription request (seconds). Stays well under the
+    /// proxy's own 90s transcription deadline so the client decides when to give up.
+    /// Mirrors macOS AppConfig.openAITranscriptionTimeoutCeiling.
+    /// </summary>
+    public const double OpenAITranscriptionTimeoutCeilingSeconds = 20.0;
+
+    /// <summary>
+    /// Floor for a cloud transcription request (seconds). On the cloud-first path a
+    /// timeout yields no transcript at all, so this is how long a live meeting stalls
+    /// before an utterance is abandoned. Short utterances keep the 10s fast-failure
+    /// they have always had. Mirrors macOS AppConfig.openAITranscriptionTimeoutFloor.
+    /// </summary>
+    public const double OpenAITranscriptionTimeoutFloorSeconds = 10.0;
+
+    /// <summary>
+    /// Request timeout scaled to the clip actually being sent. A flat value cannot
+    /// serve both ends: sized for short clips it abandons long utterances mid-flight
+    /// while the proxy bills the reservation anyway; sized for long clips it makes
+    /// every short utterance stall twice as long. Mirrors macOS
+    /// AppConfig.cloudTranscriptionTimeout(forAudioSeconds:).
+    /// </summary>
+    public static double CloudTranscriptionTimeoutSeconds(double audioSeconds)
+    {
+        const double fixedOverhead = 8.0;
+        const double perAudioSecond = 0.4;
+        double scaled = fixedOverhead + (Math.Max(0, audioSeconds) * perAudioSecond);
+        return Math.Min(OpenAITranscriptionTimeoutCeilingSeconds,
+                        Math.Max(OpenAITranscriptionTimeoutFloorSeconds, scaled));
+    }
     public const double SubscriptionReadinessWaitSeconds = 0.5;
     public const double CloudMinAudioDurationSeconds = 1.0;
     public const double CloudMinFinalAudioDurationSeconds = AudioChunkDuration;

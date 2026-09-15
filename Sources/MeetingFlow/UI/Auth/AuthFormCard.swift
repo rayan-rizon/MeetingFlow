@@ -349,7 +349,7 @@ struct AuthFormCard: View {
                                 showForgotPassword = false
                             }
                         } catch {
-                            await MainActor.run { errorMessage = error.localizedDescription }
+                            await MainActor.run { errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn't complete sign-in. Try again.") }
                         }
                     }
                 } label: {
@@ -425,7 +425,7 @@ struct AuthFormCard: View {
                 }
             } catch {
                 await MainActor.run {
-                    errorMessage = error.localizedDescription
+                    errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn't complete sign-in. Try again.")
                     isSubmitting = false
                 }
             }
@@ -443,7 +443,7 @@ struct AuthFormCard: View {
                 await MainActor.run { isGoogleSubmitting = false }
             } catch {
                 await MainActor.run {
-                    errorMessage = error.localizedDescription
+                    errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn't complete sign-in. Try again.")
                     isGoogleSubmitting = false
                 }
             }

@@ -1049,6 +1049,67 @@ public enum SupabaseError: Error, LocalizedError {
         case .apiError(let code, let msg): return "API error (\(code)): \(msg)"
         }
     }
+
+    /// What a signed-out person should actually read.
+    ///
+    /// `errorDescription` is for logs and interpolates whatever the auth API
+    /// returned — which reaches the sign-in form as "API error (400): {...}" or
+    /// a raw `NSError` description. GoTrue's own strings are terse and
+    /// occasionally alarming ("Invalid login credentials"), so the ones users
+    /// actually hit are translated here into something that says what to do next.
+    public var userFacingMessage: String {
+        switch self {
+        case .notAuthenticated:
+            return "Please sign in to continue."
+        case .noRefreshToken:
+            return "Your session expired. Sign in again to continue."
+        case .invalidURL:
+            return "Couldn't reach the sign-in service. Check your connection and try again."
+        case .networkError:
+            return "Couldn't reach the server. Check your internet connection and try again."
+        case .authFailed(let raw), .apiError(_, let raw):
+            return Self.friendlyAuthMessage(raw)
+        }
+    }
+
+    /// Map the auth service's own wording onto copy that tells the user what to do.
+    /// Matching is on substrings because the upstream strings are not a stable,
+    /// documented enum; anything unrecognised falls back to a neutral message
+    /// rather than being shown verbatim.
+    static func friendlyAuthMessage(_ raw: String) -> String {
+        let text = raw.lowercased()
+
+        if text.contains("invalid login credentials") || text.contains("invalid_grant") {
+            return "That email and password don't match an account. Check both and try again."
+        }
+        if text.contains("email not confirmed") || text.contains("email_not_confirmed") {
+            return "Confirm your email address first — check your inbox for the link we sent."
+        }
+        if text.contains("already registered") || text.contains("already been registered")
+            || text.contains("user_already_exists") {
+            return "An account with this email already exists. Try signing in instead."
+        }
+        if text.contains("password should be") || text.contains("weak_password") {
+            return "Choose a longer password — at least 8 characters."
+        }
+        if text.contains("for security purposes") || text.contains("rate limit")
+            || text.contains("too many requests") || text.contains("over_email_send_rate_limit") {
+            return "Too many attempts. Wait a minute, then try again."
+        }
+        if text.contains("captcha") {
+            return "The security check didn't pass. Reload the window and try again."
+        }
+        if text.contains("network") || text.contains("timed out") || text.contains("offline")
+            || text.contains("connection") {
+            return "Couldn't reach the server. Check your internet connection and try again."
+        }
+        if text.contains("email address") && text.contains("invalid") {
+            return "That email address doesn't look valid. Check it and try again."
+        }
+        // Unrecognised: never echo the raw payload, which may be JSON or an
+        // internal identifier.
+        return "Something went wrong signing you in. Try again, or contact support if it continues."
+    }
 }
 
 // MARK: - AuthPresentationContext

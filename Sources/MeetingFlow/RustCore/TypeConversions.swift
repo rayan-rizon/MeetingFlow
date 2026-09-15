@@ -214,6 +214,13 @@ extension AppError {
             return .SafetyFiltered(reason: reason)
         case .apiResponseMalformed:
             return .ApiResponseMalformed
+        case .emailVerificationRequired(let message):
+            // Deliberately NOT `.RequestFailed`: the Rust fallback decision
+            // inspects status codes to decide whether retrying another model
+            // could help, and neither of these is fixed by a different model.
+            return .General(message: message ?? "emailVerificationRequired")
+        case .planUpgradeRequired(let message):
+            return .General(message: message ?? "planUpgradeRequired")
         case .networkUnavailable:
             return .NetworkUnavailable
         case .timeout(let after):

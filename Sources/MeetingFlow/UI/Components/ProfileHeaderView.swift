@@ -191,7 +191,7 @@ public struct ProfileHeaderView: View {
                 showingAddProfile = false
                 newProfileName = ""
             } catch {
-                profileError = error.localizedDescription
+                profileError = ErrorPresentation.message(for: error, fallback: "Couldn't update your profile. Try again.")
             }
             isCreatingProfile = false
         }

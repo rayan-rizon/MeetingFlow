@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
 import { annotateResponseWithBudget } from "./response-budget.ts";
+import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
@@ -24,6 +25,15 @@ const corsHeaders = {
 // OpenRouter's JSON/base64 STT request holds several simultaneous copies of
 // the payload.  Keep the raw input below 8 MiB to stay within Edge memory.
 const MAX_STT_AUDIO_BYTES = 8 * 1024 * 1024;
+// Longest clip this endpoint will transcribe, independent of byte size.
+//
+// Both desktop clients cap a batch utterance at 240,000 samples — exactly 15
+// seconds at 16 kHz — so this is 4x the largest clip either one can produce.
+// The byte cap alone does not bound cost: 8 MiB is ~17x a real 15-second
+// payload, and a denser declared format stretches the same bytes further. This
+// ceiling bounds what a single request can ever cost the provider, whatever the
+// header claims, and is the backstop behind the recomputed duration itself.
+const MAX_STT_AUDIO_SECONDS = 60;
 const MAX_VISION_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_PROMPT_CHARACTERS = 120_000;
 const MAX_SYSTEM_INSTRUCTION_CHARACTERS = 60_000;
@@ -362,49 +372,6 @@ async function moderateOpenRouterInput(options: GeminiRequestOptions): Promise<R
     .filter((value): value is string => typeof value === "string" && value.length > 0)
     .join("\n\n");
   return moderateOpenRouterText(text, 400);
-}
-
-function decodeASCII(data: Uint8Array, start: number, length: number): string {
-  return new TextDecoder("ascii").decode(data.subarray(start, start + length));
-}
-
-function validWavDuration(byteRate: number | null, dataBytes: number | null): number | null {
-  if (byteRate == null) return null;
-  if (byteRate <= 0) return null;
-  if (dataBytes == null) return null;
-  return dataBytes / byteRate;
-}
-
-function hasWavSignature(audioData: Uint8Array): boolean {
-  return decodeASCII(audioData, 0, 4) === "RIFF"
-    && decodeASCII(audioData, 8, 4) === "WAVE";
-}
-
-function parseWavDurationSeconds(audioData: Uint8Array): number | null {
-  if (audioData.length < 44) return null;
-  const view = new DataView(audioData.buffer, audioData.byteOffset, audioData.byteLength);
-  if (!hasWavSignature(audioData)) return null;
-
-  let offset = 12;
-  let byteRate: number | null = null;
-  let dataBytes: number | null = null;
-
-  while (offset + 8 <= audioData.length) {
-    const chunkId = decodeASCII(audioData, offset, 4);
-    const chunkSize = view.getUint32(offset + 4, true);
-    const chunkDataStart = offset + 8;
-    if (chunkDataStart + chunkSize > audioData.length) break;
-
-    if (chunkId === "fmt " && chunkSize >= 16) {
-      byteRate = view.getUint32(chunkDataStart + 8, true);
-    } else if (chunkId === "data") {
-      dataBytes = chunkSize;
-    }
-
-    offset = chunkDataStart + chunkSize + (chunkSize % 2);
-  }
-
-  return validWavDuration(byteRate, dataBytes);
 }
 
 function tokenCountsTimeout(ms: number): Promise<TokenCounts> {
@@ -1421,7 +1388,17 @@ Deno.serve(async (req: Request) => {
       if (audioData.byteLength > MAX_STT_AUDIO_BYTES) {
         return jsonResponse({ error: "Audio payload too large" }, 413);
       }
-      trustedAudioDurationSeconds = parseWavDurationSeconds(audioData);
+      // An unparseable header is not a one-second clip. Bill the shortest
+      // duration the payload could possibly encode rather than the old `?? 1`
+      // fallback, which let a caller drop the `fmt ` chunk to buy minutes of
+      // transcription for the price of a second.
+      trustedAudioDurationSeconds = parseWavDurationSeconds(audioData)
+        ?? wavDurationFloorSeconds(audioData.byteLength);
+      // Reject before reserving or calling the provider: an over-long clip is a
+      // forged or non-client payload, never something the desktop produces.
+      if (trustedAudioDurationSeconds > MAX_STT_AUDIO_SECONDS) {
+        return jsonResponse({ error: "Audio clip too long" }, 413);
+      }
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, trustedAudioDurationSeconds);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;

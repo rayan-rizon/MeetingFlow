@@ -257,7 +257,12 @@ public actor GeminiAPIClient {
                     }
 
                     updateProxyBackpressure(httpResponse)
-                    try validateHTTPResponse(httpResponse)
+                    if !(200...299).contains(httpResponse.statusCode) {
+                        try validateHTTPResponse(
+                            httpResponse,
+                            body: await self.collectErrorBody(from: bytes)
+                        )
+                    }
                     // P5: Auto-detect rate limit from API headers
                     self.extractRateLimitHeaders(httpResponse)
                     await self.storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction, model: resolvedModel)
@@ -316,7 +321,12 @@ public actor GeminiAPIClient {
                                 throw AppError.apiResponseMalformed
                             }
                             updateProxyBackpressure(fbHttp)
-                            try validateHTTPResponse(fbHttp)
+                            if !(200...299).contains(fbHttp.statusCode) {
+                                try validateHTTPResponse(
+                                    fbHttp,
+                                    body: await self.collectErrorBody(from: fbBytes)
+                                )
+                            }
                             let fbOutcome = try await self.processSSEStream(
                                 bytes: fbBytes, continuation: continuation,
                                 traceId: traceId, startTime: startTime,
@@ -384,7 +394,12 @@ public actor GeminiAPIClient {
                                     throw AppError.apiResponseMalformed
                                 }
                                 updateProxyBackpressure(fbHttp)
-                                try validateHTTPResponse(fbHttp)
+                                if !(200...299).contains(fbHttp.statusCode) {
+                                    try validateHTTPResponse(
+                                        fbHttp,
+                                        body: await self.collectErrorBody(from: fbBytes)
+                                    )
+                                }
                                 let fbOutcome = try await self.processSSEStream(
                                     bytes: fbBytes,
                                     continuation: continuation,
@@ -489,7 +504,7 @@ public actor GeminiAPIClient {
                 throw AppError.apiResponseMalformed
             }
             updateProxyBackpressure(httpResponse)
-            try validateHTTPResponse(httpResponse)
+            try validateHTTPResponse(httpResponse, body: data)
             await storeCachedContentIfPresent(httpResponse, systemInstruction: systemInstruction, model: model)
 
             let parsed = try parseNonStreamingResponse(data)
@@ -528,7 +543,7 @@ public actor GeminiAPIClient {
                     throw AppError.apiResponseMalformed
                 }
                 updateProxyBackpressure(fallbackHTTP)
-                try validateHTTPResponse(fallbackHTTP)
+                try validateHTTPResponse(fallbackHTTP, body: fallbackData)
                 await storeCachedContentIfPresent(fallbackHTTP, systemInstruction: systemInstruction, model: fallback)
 
                 let parsed = try parseNonStreamingResponse(fallbackData)
@@ -615,7 +630,7 @@ public actor GeminiAPIClient {
             }
 
             extractRateLimitHeaders(httpResponse)
-            try validateHTTPResponse(httpResponse)
+            try validateHTTPResponse(httpResponse, body: data)
 
             let parsed = try parseNonStreamingResponse(data)
             return parsed.text
@@ -976,15 +991,118 @@ public actor GeminiAPIClient {
         return streaming ? "gemini_stream" : "gemini_generate"
     }
 
-    private func validateHTTPResponse(_ response: HTTPURLResponse) throws {
-        switch response.statusCode {
-        case 200...299: return
-        case 400:       throw AppError.apiResponseMalformed
-        case 401, 403:  throw AppError.invalidAPIKey
-        case 429:       throw AppError.rateLimitExceeded(retryAfter: 60)
-        case 500...503: throw AppError.modelOverloaded
-        default:        throw AppError.requestFailed(statusCode: response.statusCode, body: "")
+    /// The structured error the proxy returns alongside a non-2xx status.
+    ///
+    /// The status code alone is ambiguous and mapping on it was actively
+    /// misleading users. The proxy answers 403 for five different, separately
+    /// actionable conditions (email unconfirmed, vision tier, model allowlist,
+    /// capability gate, saved-profile limit) and 429 for two (a transient burst
+    /// limit versus a spent monthly allowance). These flags are what tell them
+    /// apart.
+    struct ProxyErrorPayload: Decodable {
+        let error: String?
+        let verificationRequired: Bool?
+        let upgradeRequired: Bool?
+        let retryAfter: Double?
+        let scope: String?
+
+        enum CodingKeys: String, CodingKey {
+            case error
+            case verificationRequired = "verification_required"
+            case upgradeRequired = "upgrade_required"
+            case retryAfter = "retry_after"
+            case scope
         }
+
+        static func decode(_ body: Data?) -> ProxyErrorPayload? {
+            guard let body, !body.isEmpty else { return nil }
+            return try? JSONDecoder().decode(ProxyErrorPayload.self, from: body)
+        }
+    }
+
+    /// Map a proxy response to an error that says what the user must actually do.
+    ///
+    /// This used to key on the status code alone and discard the body entirely,
+    /// which produced two harmful outcomes. Every 403 became `invalidAPIKey` —
+    /// "Session expired, please sign out and back in" — so a user who simply had
+    /// not clicked the link in their signup email, or who needed a higher plan,
+    /// was sent through a re-authentication loop that could never fix it. And
+    /// every 429 became "Monthly AI credits exhausted. Upgrade your plan", so
+    /// asking three questions in twenty seconds — which the proxy treats as an
+    /// ordinary exchange and recovers from in about a second — produced a false
+    /// upsell instead of "try again in a moment".
+    private func validateHTTPResponse(_ response: HTTPURLResponse, body: Data? = nil) throws {
+        if (200...299).contains(response.statusCode) { return }
+        throw Self.proxyError(
+            status: response.statusCode,
+            body: body,
+            retryAfterHeader: response.value(forHTTPHeaderField: "Retry-After")
+        )
+    }
+
+    /// Pure status+body -> error mapping, separated so the contract with the
+    /// proxy can be tested without standing up a URLSession.
+    static func proxyError(status: Int, body: Data?, retryAfterHeader: String?) -> AppError {
+        let payload = ProxyErrorPayload.decode(body)
+        let serverMessage = payload?.error?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let message = (serverMessage?.isEmpty == false) ? serverMessage : nil
+
+        switch status {
+        case 400:
+            return .apiResponseMalformed
+
+        case 403:
+            if payload?.verificationRequired == true {
+                return .emailVerificationRequired(message: message)
+            }
+            if payload?.upgradeRequired == true {
+                return .planUpgradeRequired(message: message)
+            }
+            // A 403 with no marker is a genuine credential problem.
+            return .invalidAPIKey
+
+        case 401:
+            return .invalidAPIKey
+
+        case 429:
+            // `upgrade_required` separates a spent allowance from ordinary
+            // pacing. Prefer the server's own Retry-After over a flat 60s so the
+            // client stands down for as long as the limiter actually needs.
+            let retryAfter = payload?.retryAfter ?? retryAfterHeader.flatMap(Double.init) ?? 60
+            if payload?.upgradeRequired == true {
+                return .planUpgradeRequired(
+                    message: message ?? "Monthly AI credits exhausted. Upgrade your plan to continue."
+                )
+            }
+            return .rateLimitExceeded(retryAfter: retryAfter, message: message)
+
+        case 500...503:
+            return .modelOverloaded
+
+        default:
+            return .requestFailed(statusCode: status, body: message ?? "")
+        }
+    }
+
+    /// Read a bounded error body from a streaming response.
+    ///
+    /// The streaming path has an `AsyncBytes` rather than a `Data`, and an error
+    /// response is a small JSON object, so collecting it costs nothing and is
+    /// what lets the streaming path produce the same actionable errors as the
+    /// non-streaming one. Bounded so a misbehaving upstream cannot stream
+    /// unbounded data into a buffer here.
+    private func collectErrorBody(from bytes: URLSession.AsyncBytes) async -> Data? {
+        var collected = Data()
+        let limit = 8 * 1024
+        do {
+            for try await byte in bytes {
+                collected.append(byte)
+                if collected.count >= limit { break }
+            }
+        } catch {
+            return collected.isEmpty ? nil : collected
+        }
+        return collected.isEmpty ? nil : collected
     }
 
     /// How to combine a response's `parts[]`, which differs by entry point.

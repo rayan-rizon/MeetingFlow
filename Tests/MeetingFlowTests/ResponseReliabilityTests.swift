@@ -181,6 +181,53 @@ final class ResponseAlternativeParserTests: XCTestCase {
             ]
         )
     }
+
+    /// Alternatives cost a credit and are only ever generated when the user taps
+    /// "Generate alternates". Handing back a reworded copy of the answer they
+    /// already have spends that credit for nothing, so the primary is seeded
+    /// into the parse and falls under the same >90% overlap rule the core
+    /// already applies between alternatives.
+    func testAVariantThatMerelyRewordsThePrimaryIsNotSoldAsAnAlternative() {
+        let primary = "I led the migration to a queue-backed pipeline and cut p99 latency by half."
+        // Differs only in trailing punctuation — the exact-equality check this
+        // replaced let this through.
+        let echo = primary + "!"
+        let distinct = "I focused on the rollout plan first, then measured the latency win afterwards."
+
+        let seeded = "\(primary)\n---\n\(echo)\n---\n\(distinct)"
+        let parts = ResponseAlternativeParser(response: seeded)
+            .validated()
+            .filter { $0 != primary }
+
+        XCTAssertEqual(parts, [distinct], "an echo of the primary must not be offered as a variant")
+    }
+
+    func testSeedingThePrimaryStillKeepsGenuinelyDifferentAlternatives() {
+        let primary = "I stabilised the service by adding backpressure at the ingest boundary."
+        let first = "I started from the incident timeline and worked backwards to the root cause."
+        let second = "My instinct was to shed load early rather than let the queue grow unbounded."
+
+        let seeded = "\(primary)\n---\n\(first)\n---\n\(second)"
+        let parts = ResponseAlternativeParser(response: seeded)
+            .validated()
+            .filter { $0 != primary }
+
+        XCTAssertEqual(parts, [first, second])
+    }
+
+    /// The seeding trick relies on the primary surviving validation so it can be
+    /// filtered back out by identity. Below the length floor it is dropped, and
+    /// the caller must not seed — otherwise a real alternative is silently lost.
+    func testAPrimaryBelowTheLengthFloorWouldBeDroppedByValidation() {
+        let shortPrimary = "Yes, exactly."
+        XCTAssertLessThan(shortPrimary.count, ResponseAlternativeParser.defaultMinimumLength)
+
+        let alternative = "A fully formed alternative answer with enough substance to display."
+        let parts = ResponseAlternativeParser(response: "\(shortPrimary)\n---\n\(alternative)").validated()
+
+        XCTAssertEqual(parts, [alternative])
+        XCTAssertFalse(parts.contains(shortPrimary))
+    }
 }
 
 @MainActor

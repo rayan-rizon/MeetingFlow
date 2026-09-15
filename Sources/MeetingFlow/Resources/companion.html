@@ -999,8 +999,8 @@
         html += `
           <div class="transcript-item">
             <div class="transcript-header">
-              <span class="speaker-tag ${speakerClass}">${speakerIcon} ${turn.speaker}</span>
-              <span class="turn-time">${turn.time || ""}</span>
+              <span class="speaker-tag ${speakerClass}">${speakerIcon} ${escapeHTML(turn.speaker)}</span>
+              <span class="turn-time">${escapeHTML(turn.time || "")}</span>
             </div>
             <div class="turn-bubble">${escapeHTML(turn.text)}</div>
           </div>
@@ -1014,7 +1014,7 @@
         html += `
           <div class="transcript-item">
             <div class="transcript-header">
-              <span class="speaker-tag ${speakerClass}">${speakerIcon} ${livePartialSpeaker} (Live)</span>
+              <span class="speaker-tag ${speakerClass}">${speakerIcon} ${escapeHTML(livePartialSpeaker)} (Live)</span>
             </div>
             <div class="turn-bubble live-streaming">${escapeHTML(livePartialText)}<span class="cursor"></span></div>
           </div>

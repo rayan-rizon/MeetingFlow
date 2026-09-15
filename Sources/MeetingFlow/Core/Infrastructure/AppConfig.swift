@@ -345,8 +345,52 @@ public enum AppConfig {
     // MARK: OpenAI Transcription
     /// OpenAI transcription API endpoint.
     public static let openAITranscriptionEndpoint = URL(string: "https://api.openai.com/v1/audio/transcriptions")!
-    /// Timeout for OpenAI transcription requests (seconds).
-    public static let openAITranscriptionTimeout: Double = 10.0
+    /// Longest utterance uploaded for cloud transcription (seconds).
+    ///
+    /// This MUST track `maxWhisperContextSeconds`, which is what
+    /// `trimSpeechFrames` leaves in the speech buffer. The uploader used to cap
+    /// at a hardcoded 15s while the buffer held 30s, and it kept the *suffix* —
+    /// so anyone who spoke for longer than 15 seconds had the opening of their
+    /// own question silently discarded, and the assistant answered the tail of a
+    /// sentence it never saw the start of. A long scenario question is ordinary
+    /// in a real meeting, so that truncation was routine rather than an edge
+    /// case. The two bounds are tied together here so they cannot drift again.
+    public static let cloudTranscriptionMaxAudioSeconds: Double = maxWhisperContextSeconds
+
+    /// Ceiling for a cloud transcription request (seconds). Stays well under the
+    /// proxy's own 90s transcription deadline so the client, not the server,
+    /// decides when to give up.
+    public static let openAITranscriptionTimeoutCeiling: Double = 20.0
+
+    /// Floor for a cloud transcription request (seconds).
+    ///
+    /// On the cloud-first path a timeout yields no transcript at all, so this is
+    /// how long a live meeting stalls before the utterance is abandoned. Short
+    /// utterances are the overwhelming majority of meeting speech, and they keep
+    /// exactly the 10s fast-failure they have always had.
+    public static let openAITranscriptionTimeoutFloor: Double = 10.0
+
+    /// Request timeout scaled to the clip actually being sent.
+    ///
+    /// A flat timeout cannot serve both ends of the range. At 10s it was sized
+    /// for short clips and would abandon a long utterance mid-flight — while the
+    /// proxy carried on to its 90s deadline and still billed the reservation, so
+    /// the user paid for a transcript that was thrown away. Raising the flat
+    /// value instead would make every *short* utterance — the common case in a
+    /// live meeting — fail twice as slowly, which is the worse trade.
+    ///
+    /// Scaling keeps both: a 3s utterance still gives up at 10s, while a
+    /// full-length 30s clip gets the room it needs to actually land.
+    public static func cloudTranscriptionTimeout(forAudioSeconds audioSeconds: Double) -> Double {
+        // Connection setup, upload, and provider queueing, independent of length.
+        let fixedOverhead: Double = 8.0
+        // Transcription runs far faster than realtime; this is deliberately
+        // generous so normal variance never trips the deadline.
+        let perAudioSecond: Double = 0.4
+        let scaled = fixedOverhead + (max(0, audioSeconds) * perAudioSecond)
+        return min(openAITranscriptionTimeoutCeiling,
+                   max(openAITranscriptionTimeoutFloor, scaled))
+    }
 
     // MARK: System Audio / Speaker Suppression
     /// RMS energy threshold to consider system audio "active" (interviewer speaking).

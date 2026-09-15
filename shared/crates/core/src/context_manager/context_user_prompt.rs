@@ -256,15 +256,22 @@ fn is_ambiguous_follow_up_question(
 }
 
 fn brief_continuation_instruction(state: &ContextState, turn: &ConversationTurn) -> String {
+    // This text lands in CURRENT RESPONSE MODE — instruction context, above and
+    // outside the `<user_speech>` boundary that `escape_prompt_data` protects.
+    // Participant speech reaching it unescaped is the one place a meeting guest
+    // could address the model directly instead of being quoted to it, so it is
+    // escaped here for the same reason the tagged sections are.
+    let spoken = escape_prompt_data(&turn.text);
     if let Some(prior) = last_substantive_ai_text(state, 200) {
         return format!(
             "The speaker said '{}' — this is a brief continuation prompt. Add ONE more specific detail or outcome to your previous answer about: \"{}\". Keep it to 1-3 sentences. Do NOT explain what you are assuming or expose any reasoning process.",
-            turn.text, prior
+            spoken,
+            escape_prompt_data(&prior)
         );
     }
     format!(
         "The speaker said '{}' — a very brief prompt. If you have context from the conversation, add one more relevant detail naturally. If you truly have no context, ask a single short clarifying question like 'Could you clarify what you'd like me to expand on?'. NEVER explain your assumptions or reasoning process in the response.",
-        turn.text
+        spoken
     )
 }
 
@@ -286,9 +293,12 @@ fn follow_up_anchor(previous: &str) -> String {
     } else {
         ""
     };
+    // Prior model output is replayed into instruction context too; escape it so a
+    // manipulated earlier answer cannot close a tag on the next turn.
     format!(
         "your previous answer — specifically: \"{}{}\"",
-        previous, ellipsis
+        escape_prompt_data(previous),
+        ellipsis
     )
 }
 

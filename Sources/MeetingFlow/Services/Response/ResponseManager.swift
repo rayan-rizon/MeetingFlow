@@ -1943,18 +1943,35 @@ public final class ResponseManager: ObservableObject {
         Do not number them, label them, or add any preamble. Just the two responses separated by ---.
         """
 
+        // Alternatives are an extra angle on an answer the user already has, not
+        // the answer they are waiting for. Defaulting this to `.interactive` put
+        // it in the same queue as the live answer and made it unsheddable, so it
+        // competed for exactly the capacity it should yield.
         let response = try await apiClient.generateResponse(
             prompt: batchPrompt,
             systemInstruction: systemInstruction,
             model: .gemini25FlashLite,
             temperature: min(temperature + 0.1, 1.0),
-            maxOutputTokens: 768
+            maxOutputTokens: 768,
+            priority: .background
         )
 
         var alts: [AIResponse] = []
-        let parts = ResponseAlternativeParser(response: response).validated()
+        // The core parser already drops an alternative that overlaps an earlier
+        // one by more than 90%, but it only ever compared alternatives against
+        // each other. The primary was filtered by exact string equality, so a
+        // variant that merely reworded it survived and was presented as an
+        // alternative — the user spent a credit to be shown their own answer
+        // back. Seeding the parse with the primary applies the core's existing
+        // overlap rule to it too, rather than adding a second, divergent one.
+        let primaryTrimmed = primary.trimmingCharacters(in: .whitespacesAndNewlines)
+        let canSeedPrimary = primaryTrimmed.count >= ResponseAlternativeParser.defaultMinimumLength
+        let parsed = canSeedPrimary
+            ? ResponseAlternativeParser(response: "\(primaryTrimmed)\n---\n\(response)").validated()
+            : ResponseAlternativeParser(response: response).validated()
+        let parts = parsed.filter { $0 != primaryTrimmed }
 
-        for altText in parts where !altText.isEmpty && altText != primary {
+        for altText in parts where !altText.isEmpty {
             let alt = AIResponse(
                 text: altText,
                 questionText: turn.text,
