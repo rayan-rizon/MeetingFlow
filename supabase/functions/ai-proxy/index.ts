@@ -124,6 +124,25 @@ function classifyProviderFailure(status: number, body: string): string {
   return `HTTP_${status}`;
 }
 
+/// User-facing copy for a provider failure.
+///
+/// Deliberately says nothing about the user's plan or credits: every case here
+/// is a fault between this service and its supplier, and the user cannot fix
+/// any of them by spending money.
+function providerErrorMessage(code: string): string {
+  switch (code) {
+    case "PROVIDER_RATE_LIMITED":
+      return "The AI provider is busy right now. Trying again shortly usually works.";
+    case "PROVIDER_OUT_OF_CREDIT":
+    case "PROVIDER_AUTH_FAILED":
+      return "AI answers are temporarily unavailable. This is on our side and we have been alerted.";
+    case "PROVIDER_UNAVAILABLE":
+      return "The AI provider is having trouble. No answer was generated.";
+    default:
+      return "The AI provider rejected this request. No answer was generated.";
+  }
+}
+
 function healthIdentity(requestType: string, model: string): { component: string; provider: string } {
   // `nova-stt` is the batch cloud-STT health channel. The id outlived the model
   // it was named for (Nova-3 -> MAI-Transcribe 2) and is pinned by a CHECK
@@ -710,6 +729,13 @@ async function reserveUsageCredits(
 
   const row = data?.[0];
   if (!row?.allowed) {
+    // Every 429 this function can emit says "Usage limit exceeded" or nothing
+    // useful, which made a refused request impossible to attribute from the
+    // outside: three different gates, one indistinguishable response.
+    console.warn(
+      `REFUSED reserve_usage_credits_v2 user=${userId} cost=${creditsCost} ` +
+      `used=${row?.credits_used ?? "?"} limit=${row?.credit_limit ?? "?"} plan=${row?.plan_id ?? "?"}`,
+    );
     return jsonResponse({
       error: "Usage limit exceeded",
       credits_used: row?.credits_used ?? 0,
@@ -1253,6 +1279,10 @@ Deno.serve(async (req: Request) => {
   // 2. CHECK PLAN & USAGE
   const plan = await checkPlanAndUsage(user.id);
   if (!plan.allowed) {
+    console.warn(
+      `REFUSED check_usage_limit_v2 user=${user.id} type=${requestType} ` +
+      `used=${plan.creditsUsed} limit=${plan.creditsLimit} plan=${plan.planId}`,
+    );
     return jsonResponse({
       error: "Usage limit exceeded",
       credits_used: plan.creditsUsed,
@@ -1322,6 +1352,11 @@ Deno.serve(async (req: Request) => {
       : "interactive";
     requestBudget = await consumeRequestBudget(supabase, user.id, priority);
     if (!requestBudget.allowed) {
+      console.warn(
+        `REFUSED consume_request_budget user=${user.id} type=${requestType} ` +
+        `priority=${priority} scope=${requestBudget.scope} ` +
+        `burst=${requestBudget.burstRemaining} retry=${requestBudget.retryAfterSeconds}`,
+      );
       const isShed = requestBudget.scope === "background_shed";
       return new Response(JSON.stringify({
         error: isShed
@@ -1536,7 +1571,38 @@ Deno.serve(async (req: Request) => {
       }
       await refundReservedCredits(supabase, user.id, reservedCreditsCost);
       reservation = null;
-      return response;
+
+      // Never hand the provider's own response back to the client.
+      //
+      // Forwarding it verbatim meant an upstream 429 — the provider throttling
+      // *us* — arrived at the app indistinguishable from this function's own
+      // quota and rate-limit refusals, which are also 429. The client could
+      // only read the status, so it told the user "Monthly AI credits
+      // exhausted. Upgrade your plan" while their credits were barely touched.
+      // That is a false upsell caused by our own supplier.
+      //
+      // A provider rate limit is a transient capacity problem on our side of
+      // the contract, so it is reported as 503: the client already treats
+      // 500-503 as `modelOverloaded` ("AI model is busy"), which is both true
+      // and the state its retry logic is built for. `upgrade_required` is
+      // always false here — nothing the user buys fixes our supplier.
+      const providerStatus = code === "PROVIDER_RATE_LIMITED" ? 503 : response.status;
+      const retryAfter = response.headers.get("retry-after");
+      return new Response(
+        JSON.stringify({
+          error: providerErrorMessage(code),
+          provider_error: code,
+          upgrade_required: false,
+        }),
+        {
+          status: providerStatus,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            ...(retryAfter ? { "Retry-After": retryAfter } : {}),
+          },
+        },
+      );
     }
 
     // 5. LOG USAGE (fire-and-forget, don't block response)
