@@ -69,11 +69,98 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
     }
 
+    // ── Fallback catalogue ────────────────────────────────
+    //
+    // Port of `fallbackPlans` in macOS SubscriptionService.swift. The plan
+    // catalogue is public data, but the app needs it before — and without — a
+    // successful fetch: on a first launch with no network there is no grace
+    // cache to fall back to, and an empty catalogue means the Plans page shows
+    // nothing, MaxProfiles collapses to 1 and IsModelAllowed rejects every
+    // model. Seeding the same rows macOS ships keeps both clients showing the
+    // same entitlements offline.
+    //
+    // The server row always wins when one arrives; these values must track the
+    // `plans` table and the macOS copy.
+
+    private static List<PlanRow> BuildFallbackPlans() =>
+    [
+        new PlanRow(
+            Id: "free", Name: "Free",
+            PriceUsdCents: 0, PriceBdtCents: 0,
+            UsageLimitMinutes: 11, MaxRpm: 10,
+            AllowedModels: ["gemini-2.5-flash-lite"],
+            MaxLanguages: 1, MaxHistorySessions: 3, SortOrder: 0,
+            StripePriceIdUsd: null, StripePriceIdBdt: null,
+            StripePriceIdUsdAnnual: null, StripePriceIdBdtAnnual: null,
+            Features: null)
+        {
+            CreditLimit = 200, CreditLimitBdt = 200,
+            VisionTier = "none", MaxProfiles = 1, AiInsightsEnabled = false
+        },
+        new PlanRow(
+            Id: "starter", Name: "Starter",
+            PriceUsdCents: 999, PriceBdtCents: 49_900,
+            UsageLimitMinutes: 94, MaxRpm: 20,
+            AllowedModels: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite"],
+            MaxLanguages: 3, MaxHistorySessions: 10, SortOrder: 1,
+            StripePriceIdUsd: "price_1T82jO87jcnM05LFzQQPoEb7",
+            StripePriceIdBdt: "price_1T82jP87jcnM05LFEonQI4ot",
+            StripePriceIdUsdAnnual: "price_1TD2H487jcnM05LFP2HFYecK",
+            StripePriceIdBdtAnnual: "price_1TD2H487jcnM05LF81IwsGsK",
+            Features: null)
+        {
+            CreditLimit = 1_600, CreditLimitBdt = 650,
+            VisionTier = "basic", MaxProfiles = 3, AiInsightsEnabled = false
+        },
+        new PlanRow(
+            Id: "pro", Name: "Pro",
+            PriceUsdCents: 1_499, PriceBdtCents: 79_900,
+            UsageLimitMinutes: 247, MaxRpm: 40,
+            AllowedModels:
+            [
+                "deepseek/deepseek-v4-flash-0731",
+                "gemini-2.5-flash-lite",
+                "gemini-2.5-flash",
+                "gemini-3.0-flash"
+            ],
+            MaxLanguages: 10, MaxHistorySessions: 50, SortOrder: 2,
+            StripePriceIdUsd: "price_1T82jP87jcnM05LFYLuCGIv9",
+            StripePriceIdBdt: "price_1T82jQ87jcnM05LFkUNH8Hr2",
+            StripePriceIdUsdAnnual: "price_1TD2H487jcnM05LFmPQiXmQA",
+            StripePriceIdBdtAnnual: "price_1TD2H587jcnM05LFM2NTV3Bj",
+            Features: null)
+        {
+            CreditLimit = 4_200, CreditLimitBdt = 1_600,
+            VisionTier = "advanced", MaxProfiles = 10, AiInsightsEnabled = true
+        },
+        new PlanRow(
+            Id: "unlimited", Name: "Premium",
+            PriceUsdCents: 1_999, PriceBdtCents: 149_900,
+            UsageLimitMinutes: 529, MaxRpm: 60,
+            AllowedModels:
+            [
+                "deepseek/deepseek-v4-flash-0731",
+                "gemini-2.5-flash-lite",
+                "gemini-2.5-flash",
+                "gemini-3.0-flash"
+            ],
+            MaxLanguages: -1, MaxHistorySessions: -1, SortOrder: 3,
+            StripePriceIdUsd: "price_1T82jR87jcnM05LFvwh96Cj8",
+            StripePriceIdBdt: "price_1T82jR87jcnM05LFnGoARCTf",
+            StripePriceIdUsdAnnual: "price_1TD2H587jcnM05LFZjtT6SvH",
+            StripePriceIdBdtAnnual: "price_1TD2H687jcnM05LFa0Qvt8gN",
+            Features: null)
+        {
+            CreditLimit = 9_000, CreditLimitBdt = 4_200,
+            VisionTier = "advanced", MaxProfiles = -1, AiInsightsEnabled = true
+        },
+    ];
+
     // ── State ─────────────────────────────────────────────
     private PlanRow? _currentPlan;
     private UserSubscriptionRow? _subscription;
     private UsageSummaryRow? _usageSummary;
-    private List<PlanRow> _allPlans = new();
+    private List<PlanRow> _allPlans = BuildFallbackPlans();
     private List<CreditPackRow> _creditPacks = new();
     private double _packCreditsAvailable;
     private bool _isLoading;
@@ -338,7 +425,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         CurrentPlan = null;
         Subscription = null;
         UsageSummary = null;
-        AllPlans = new List<PlanRow>();
+        AllPlans = BuildFallbackPlans();
         CreditPacks = new List<CreditPackRow>();
         PackCreditsAvailable = 0;
         IsLoading = false;
@@ -365,11 +452,12 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             try
             {
                 var fetchedPlans = await SupabaseService.Shared.FetchPlansAsync();
-                if (fetchedPlans.Count > 0) AllPlans = fetchedPlans;
+                AllPlans = fetchedPlans.Count > 0 ? fetchedPlans : BuildFallbackPlans();
             }
             catch (Exception ex)
             {
                 AppLogger.Net.Warning($"Plan catalogue fetch failed; keeping cached/fallback cards: {ex.Message}");
+                if (AllPlans.Count == 0) AllPlans = BuildFallbackPlans();
             }
 
             try

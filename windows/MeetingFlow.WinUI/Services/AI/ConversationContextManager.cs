@@ -102,6 +102,34 @@ public sealed class ConversationContextManager
     public int TurnCount { get { lock (_lock) { return _history.Count; } } }
     public string DetectedLanguage { get { lock (_lock) { return _detectedLanguage; } } }
 
+    /// <summary>
+    /// Everything the model was shown that counts as something a person said —
+    /// transcript, rolled-up summary and shared screen. Used to check that
+    /// figures in an answer were actually mentioned; deliberately excludes the
+    /// prompt scaffolding, whose own numbers are instructions, not meeting facts.
+    /// Mirrors macOS <c>ConversationContextManager.groundingContext</c>.
+    /// </summary>
+    public string GroundingContext
+    {
+        get
+        {
+            lock (_lock)
+            {
+                var parts = new List<string>();
+                if (!string.IsNullOrEmpty(_historicalSummary))
+                {
+                    parts.Add(_historicalSummary);
+                }
+                parts.AddRange(_history.Select(turn => turn.Text));
+                if (!string.IsNullOrWhiteSpace(_screenContext))
+                {
+                    parts.Add(_screenContext);
+                }
+                return string.Join("\n", parts);
+            }
+        }
+    }
+
     public IReadOnlyList<ConversationTurn> PinnedTurns
     {
         get

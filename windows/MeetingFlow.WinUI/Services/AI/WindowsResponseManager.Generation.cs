@@ -18,11 +18,22 @@ internal sealed partial class WindowsResponseManager
             return false;
         }
 
+        // A cache entry can outlive the rules that produced it: the store has a
+        // seven-day TTL, so an entry written by an earlier build is published by
+        // this one. macOS revalidates every hit for exactly that reason, and a
+        // cached answer that no longer passes is not worth showing.
+        string? cachedText = FinalizedResponseTextOrNull(cached.Text, context);
+        if (cachedText is null)
+        {
+            AppLogger.AI.Warning("Cache entry withheld because it was not valid model output.");
+            return false;
+        }
+
         DiscardSpeculativeResponse();
         CacheHitsThisSession += 1;
         await PublishCompletedResponseAsync(
             context.ResponseId,
-            cached.Text,
+            cachedText,
             context.Category,
             context.Stopwatch.ElapsedMilliseconds,
             cached.EstimatedTokens,
@@ -93,6 +104,26 @@ internal sealed partial class WindowsResponseManager
         ScheduleFollowUpSuggestionRefreshIfNeeded(context);
         AppLogger.AI.Info("Speculative HIT — response delivered from partial transcription");
         return true;
+    }
+
+    /// <summary>
+    /// Run stored text through the same finalization the live path uses, and
+    /// return null if it is not usable. Policy fitting is deliberately omitted:
+    /// this runs before the generation plan exists, matching macOS
+    /// <c>finalizedResponseText(for:profile:text:)</c>.
+    /// </summary>
+    private string? FinalizedResponseTextOrNull(string text, PrimaryResponseContext context)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (MeetingFlowCoreMethods.IsInvalidGeneratedOutput(text)) return null;
+
+        string finalized = MeetingFlowCoreMethods.FinalizeResponseText(
+            text,
+            ToCoreTurn(context),
+            context.Profile.ToCoreProfile(),
+            LatestPriorResponse());
+
+        return MeetingFlowCoreMethods.IsInvalidGeneratedOutput(finalized) ? null : finalized;
     }
 
     private ProxyGenerationResult? ConsumeSpeculativeResponse(string finalText)

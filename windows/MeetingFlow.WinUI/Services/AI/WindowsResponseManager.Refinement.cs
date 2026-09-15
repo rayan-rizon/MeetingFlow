@@ -435,11 +435,39 @@ internal sealed partial class WindowsResponseManager
             FillerPenalty = quality.FillerPenalty,
             PlaceholderPenalty = quality.PlaceholderPenalty,
             QuestionEchoPenalty = quality.QuestionEchoPenalty,
-            SubstancePenalty = quality.SubstancePenalty,
+            SubstancePenalty = quality.SubstancePenalty + GroundingPenaltyFor(text),
             LanguageMismatchPenalty = quality.LanguageMismatchPenalty,
             CoherencePenalty = coherence,
             TruncationPenalty = quality.TruncationPenalty,
         };
+    }
+
+    /// <summary>
+    /// Charge an answer for quoting figures nobody in the meeting said.
+    ///
+    /// A wrong number delivered confidently is the worst thing this product can
+    /// do, and it is the one failure the shape-based penalties cannot see. The
+    /// check is a pass over the transcript in the shared core — no model call,
+    /// no added cost — so it runs on every response. It compares by magnitude,
+    /// so an answer that writes $184K for $184,000 is not punished for
+    /// reformatting.
+    ///
+    /// Folded into substance: an answer built on numbers nobody said has not
+    /// actually said anything about this meeting. Mirrors macOS
+    /// <c>ResponseManager.applyGroundingPenalty</c>.
+    /// </summary>
+    private float GroundingPenaltyFor(string responseText)
+    {
+        string groundingContext = ConversationContextManager.Shared.GroundingContext;
+        if (string.IsNullOrWhiteSpace(groundingContext)) return 0f;
+
+        float penalty = MeetingFlowCoreMethods.GroundingPenalty(responseText, groundingContext);
+        if (penalty <= 0) return 0f;
+
+        var invented = MeetingFlowCoreMethods.UngroundedFigures(responseText, groundingContext);
+        AppLogger.AI.Warning(
+            $"Response quoted ungrounded figures: {string.Join(", ", invented)}");
+        return penalty;
     }
 
     private static bool ShouldAcceptRefinedReplacement(

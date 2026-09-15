@@ -40,6 +40,35 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private readonly HashSet<SpeakerLabel> _requiredFluxLanes = [];
     private readonly HashSet<SpeakerLabel> _connectedFluxLanes = [];
 
+    // Idle lane suspension.
+    //
+    // Deepgram bills connected stream-time, so a socket held open over a silent
+    // lane costs exactly as much as one carrying speech. In a two-party meeting
+    // each lane is quiet for most of the call, which made live STT the single
+    // largest line in the credit model by a wide margin.
+    //
+    // A lane whose local VAD has been quiet past AppConfig.FluxIdleSuspendSeconds
+    // closes its socket; the relay finalizes its lease from server time and the
+    // meter stops. Speech onset reopens it and replays the pre-roll ring.
+    // Mirrors STTService.swift's idle audit.
+
+    /// <summary>When each lane last carried speech, per the local VAD. The VAD
+    /// runs on every chunk regardless of engine, so this stays accurate while
+    /// the lane is suspended.</summary>
+    private readonly Dictionary<SpeakerLabel, DateTime> _fluxLaneLastSpeechAt = [];
+    /// <summary>Lanes currently closed to save cost. Deliberately separate from
+    /// <c>_connectedFluxLanes</c> so a suspension is never mistaken for a
+    /// failure.</summary>
+    private readonly HashSet<SpeakerLabel> _suspendedFluxLanes = [];
+    /// <summary>Guards against a second resume being launched while the first is
+    /// still opening its socket.</summary>
+    private readonly HashSet<SpeakerLabel> _resumingFluxLanes = [];
+    private CancellationTokenSource? _fluxIdleAuditCts;
+    /// <summary>Session accounting, so the saving is visible rather than merely
+    /// claimed.</summary>
+    private double _fluxSuspendedSeconds;
+    private readonly Dictionary<SpeakerLabel, DateTime> _fluxSuspendStartedAt = [];
+
     private readonly List<float> _micBuffer = [];
     private readonly List<float> _systemBuffer = [];
 
@@ -306,6 +335,12 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
         _micVad.Reset();
         _systemVad.Reset();
+        lock (_fluxGate)
+        {
+            _fluxSuspendedSeconds = 0;
+            _fluxSuspendStartedAt.Clear();
+            _fluxLaneLastSpeechAt.Clear();
+        }
         _lastCandidatePartial = string.Empty;
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;

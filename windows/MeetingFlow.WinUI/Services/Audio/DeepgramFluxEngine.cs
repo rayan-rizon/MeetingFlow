@@ -34,6 +34,19 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     private DateTime _lastAnySendAt = DateTime.MinValue;
     private bool _expectedDisconnect;
 
+    /// <summary>
+    /// Credentials captured at connect so a resume can reopen without another
+    /// round trip through the caller.
+    /// </summary>
+    private string _lastLanguageHint = "en";
+
+    /// <summary>
+    /// Audio captured while suspended, replayed on resume so the first syllable
+    /// of the utterance that woke the lane is not lost.
+    /// </summary>
+    private readonly RecentSampleBuffer _preRoll = new(
+        (int)(AppConfig.AudioSampleRate * AppConfig.FluxResumePreRollSeconds));
+
     internal DeepgramFluxEngine(FluxAudioLane lane) => _lane = lane;
 
     internal event Action<DeepgramFluxEvent>? EventReceived;
@@ -44,6 +57,14 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     /// socket accepted its configuration.
     /// </summary>
     internal bool IsConnected { get; private set; }
+
+    /// <summary>
+    /// True while this lane is deliberately closed to stop the meter during
+    /// silence. Distinct from "disconnected", which means something failed —
+    /// the caller must not treat a suspension as a reason to fall back to the
+    /// batch engine.
+    /// </summary>
+    internal bool IsSuspended { get; private set; }
 
     internal static int RecommendedFrameSampleCount =>
         (int)(AppConfig.AudioSampleRate * SilenceFrameDuration.TotalSeconds);
@@ -65,12 +86,22 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             ? "flux-general-en"
             : "flux-general-multi";
 
-    internal async Task ConnectAsync(
+    internal Task ConnectAsync(
         string accessToken,
         string languageHint,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        ConnectAsync(accessToken, languageHint, preservePreRoll: false, cancellationToken);
+
+    private async Task ConnectAsync(
+        string accessToken,
+        string languageHint,
+        bool preservePreRoll,
+        CancellationToken cancellationToken)
     {
-        await DisconnectAsync().ConfigureAwait(false);
+        // A resume keeps the ring: it is mid-meeting and that audio is the
+        // speech that woke the lane. Any other connect crosses a meeting
+        // boundary, where retained audio belongs to a call that is over.
+        await DisconnectAsync(clearPreRoll: !preservePreRoll).ConfigureAwait(false);
 
         var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", $"Bearer {accessToken}");
@@ -94,7 +125,9 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             _expectedDisconnect = false;
             _lastRealSendAt = DateTime.UtcNow;
             _lastAnySendAt = _lastRealSendAt;
+            _lastLanguageHint = languageHint;
             IsConnected = false;
+            IsSuspended = false;
         }
 
         try
@@ -108,7 +141,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
         }
         catch
         {
-            await DisconnectAsync().ConfigureAwait(false);
+            await DisconnectAsync(clearPreRoll: !preservePreRoll).ConfigureAwait(false);
             throw;
         }
     }
@@ -120,12 +153,19 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     /// </summary>
     internal void Send(ReadOnlySpan<float> samples)
     {
+        if (samples.IsEmpty) return;
+
         Channel<byte[]>? queue;
         lock (_stateGate)
         {
             queue = _sendQueue;
-            if (queue is null || samples.IsEmpty)
+            if (queue is null)
             {
+                // Suspended (or mid-reconnect): hold the newest audio so the
+                // resume can replay it. The ring is bounded, so a lane that
+                // stays quiet for an hour costs the same memory as one quiet
+                // for a second.
+                _preRoll.Append(samples);
                 return;
             }
             _lastRealSendAt = DateTime.UtcNow;
@@ -148,7 +188,99 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
         }
     }
 
-    internal async Task DisconnectAsync()
+    /// <summary>
+    /// Close this lane's socket to stop the provider meter while nobody is
+    /// speaking into it.
+    ///
+    /// This is not a disconnect: no Disconnected event is emitted, because the
+    /// caller must not treat it as a failure and fall back to the batch engine.
+    /// Audio keeps arriving and keeps filling the pre-roll ring.
+    /// </summary>
+    internal async Task SuspendAsync()
+    {
+        lock (_stateGate)
+        {
+            if (IsSuspended) return;
+        }
+
+        // Keep the ring: chunks landing during this teardown belong to the
+        // meeting that is still running, not to a finished one.
+        await DisconnectAsync(clearPreRoll: false).ConfigureAwait(false);
+        lock (_stateGate)
+        {
+            IsSuspended = true;
+        }
+        AppLogger.STT.Info(
+            $"Flux lane suspended ({_lane.ToWireValue()}) — idle, meter stopped");
+    }
+
+    /// <summary>
+    /// Reopen a suspended lane and replay whatever the pre-roll caught.
+    ///
+    /// The relay can answer 409 when a resume outruns its own lease
+    /// finalization — the socket closed locally, but the server has not yet
+    /// committed the finalize. Retrying briefly is correct: audio is still
+    /// accumulating in the ring, so nothing is lost while we wait.
+    /// </summary>
+    internal async Task ResumeAsync(
+        string accessToken,
+        CancellationToken cancellationToken = default)
+    {
+        lock (_stateGate)
+        {
+            if (!IsSuspended) return;
+        }
+
+        string languageHint;
+        lock (_stateGate)
+        {
+            languageHint = _lastLanguageHint;
+        }
+
+        for (int attempt = 1; ; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await ConnectAsync(accessToken, languageHint, preservePreRoll: true, cancellationToken)
+                    .ConfigureAwait(false);
+
+                // Everything captured while the lane was closed, replayed
+                // before the lane carries anything new. Chunks arriving during
+                // the handshake itself queue directly (ConnectAsync publishes
+                // the send queue before awaiting the upgrade), so a resume that
+                // races live speech can interleave one frame boundary — the
+                // same window macOS has, and it falls inside the 1.5 s of
+                // pre-onset silence the ring exists to cover.
+                float[] buffered = _preRoll.Drain();
+                if (buffered.Length > 0)
+                {
+                    Send(buffered);
+                }
+                AppLogger.STT.Info(
+                    $"Flux lane resumed ({_lane.ToWireValue()}), replayed {buffered.Length} samples");
+                return;
+            }
+            catch (Exception) when (attempt < AppConfig.FluxResumeMaxAttempts)
+            {
+                await Task.Delay(
+                    TimeSpan.FromSeconds(AppConfig.FluxResumeRetryDelaySeconds),
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                lock (_stateGate)
+                {
+                    IsSuspended = true;
+                }
+                throw;
+            }
+        }
+    }
+
+    internal Task DisconnectAsync() => DisconnectAsync(clearPreRoll: true);
+
+    private async Task DisconnectAsync(bool clearPreRoll)
     {
         ClientWebSocket? socket;
         CancellationTokenSource? lifetime;
@@ -171,8 +303,16 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             _silencePumpTask = null;
             _sendQueue = null;
             IsConnected = false;
+            // A real teardown ends any suspension: the next ConnectAsync starts
+            // a fresh lease, so retained pre-roll audio belongs to a meeting
+            // that is over and must not be replayed into the new one.
+            IsSuspended = false;
         }
 
+        if (clearPreRoll)
+        {
+            _preRoll.Clear();
+        }
         queue?.Writer.TryComplete();
         lifetime?.Cancel();
 

@@ -11,6 +11,12 @@
       "sourceType": "github",
       "skillPath": "playwright-skill/SKILL.md",
       "computedHash": "7cd22c321c29f22cb1456a7fc874359ab44f3dcaeb7c85d3ebe4645e0f4cbe90"
+    },
+    "swiftui-pro": {
+      "source": "twostraws/swiftui-agent-skill",
+      "sourceType": "github",
+      "skillPath": "swiftui-pro/SKILL.md",
+      "computedHash": "07033426e384295a4b49cf0b2ffdefd4098cae4af53fef16bc1f2d9281118c41"
     }
   }
 }

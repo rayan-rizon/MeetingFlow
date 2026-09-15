@@ -33,6 +33,32 @@ public static class AppConfig
     /// <summary>The multilingual Flux model is 1.2x the English rate.</summary>
     public const double CreditCostFluxMultilingualPerLaneMinute = 9.36;
 
+    // Idle lane suspension.
+    //
+    // Deepgram bills *connected stream-minutes*, not spoken minutes, and live
+    // STT is roughly 88% of what an assisted minute costs. In a two-party
+    // conversation each lane is silent for most of the call, and every second
+    // of that silence was billed at the full lane rate.
+    //
+    // A lane whose local VAD has heard nothing for FluxIdleSuspendSeconds closes
+    // its socket, which ends its lease and stops the meter. The next speech
+    // onset reopens it and replays a short pre-roll so the first syllable is not
+    // clipped. Mirrors macOS AppConfig.fluxIdleSuspendSeconds and friends.
+    //
+    // The threshold is deliberately far longer than any conversational pause —
+    // Flux finalizes a turn after 1.8s of silence, so 15s cannot interrupt one.
+
+    /// <summary>Local-VAD silence after which a Flux lane closes its socket.</summary>
+    public const double FluxIdleSuspendSeconds = 15.0;
+    /// <summary>Audio retained while suspended and replayed on resume, in seconds.</summary>
+    public const double FluxResumePreRollSeconds = 1.5;
+    /// <summary>Retries when a resume races its own lease finalization (relay 409).</summary>
+    public const int FluxResumeMaxAttempts = 4;
+    public const double FluxResumeRetryDelaySeconds = 0.3;
+    /// <summary>How often the idle sweep runs. Coarse on purpose: decisions are
+    /// made against a 15s threshold, so polling faster only burns wakeups.</summary>
+    public const double FluxIdleAuditIntervalSeconds = 2.0;
+
     // Audio
     public const int AudioSampleRate = 16_000;
     public const double AudioChunkDuration = 0.3;
@@ -140,6 +166,7 @@ public static class AppConfig
 
     // Rate limiting
     public const int MaxRequestsPerMinute = 8;
+
     public const double InitialBackoffSeconds = 1.0;
     public const double MaxBackoffSeconds = 30.0;
 

@@ -53,6 +53,17 @@ internal sealed partial class WindowsSpeechPipeline
     private bool SendFluxChunk(SpeakerLabel speaker, AudioChunk chunk, VADResult vad)
     {
         if (!UsesFluxStreaming) return false;
+
+        // The local VAD runs on every chunk regardless of which engine owns the
+        // lane, so it stays accurate while a lane is suspended. Speech both
+        // resets the idle clock and reopens a lane that was closed to stop the
+        // provider meter; the chunk below still lands, in the engine's pre-roll
+        // ring, while the socket is reopening.
+        if (vad.IsSpeech)
+        {
+            NoteFluxLaneSpeech(speaker);
+        }
+
         if (speaker == SpeakerLabel.Candidate)
         {
             if (vad.IsSpeech)

@@ -1,0 +1,87 @@
+using System.Linq;
+using MeetingFlow.WinUI.Services;
+using Xunit;
+
+namespace MeetingFlow.Tests;
+
+/// <summary>
+/// The plan catalogue must be present before — and without — a successful
+/// fetch. Windows previously started with an empty list, so a first launch with
+/// no network (no grace cache to fall back to either) showed no plans, collapsed
+/// MaxProfiles to 1 and made IsModelAllowed reject every model, while macOS in
+/// the same state showed the full catalogue and correct free-tier entitlements.
+///
+/// Source of truth: `fallbackPlans` in macOS SubscriptionService.swift.
+/// </summary>
+public sealed class FallbackPlanCatalogueParityTests
+{
+    private static PlanRow Plan(string id) =>
+        SubscriptionService.Shared.AllPlans.Single(plan => plan.Id == id);
+
+    [Fact]
+    public void Catalogue_IsSeededBeforeAnyFetch()
+    {
+        Assert.Equal(
+            ["free", "starter", "pro", "unlimited"],
+            SubscriptionService.Shared.AllPlans
+                .OrderBy(plan => plan.SortOrder)
+                .Select(plan => plan.Id));
+    }
+
+    [Fact]
+    public void FreePlan_MatchesMacOsEntitlements()
+    {
+        var free = Plan("free");
+        Assert.Equal(0, free.SortOrder);
+        Assert.Equal(0, free.PriceUsdCents);
+        Assert.Equal(200, free.CreditLimit);
+        Assert.Equal(11, free.UsageLimitMinutes);
+        Assert.Equal(10, free.MaxRpm);
+        Assert.Equal(1, free.MaxProfiles);
+        Assert.Equal("none", free.VisionTier);
+        Assert.False(free.AiInsightsEnabled);
+        Assert.Equal(["gemini-2.5-flash-lite"], free.AllowedModels);
+    }
+
+    [Fact]
+    public void PaidPlans_MatchMacOsCreditsAndRpm()
+    {
+        Assert.Equal((1_600, 20, 3, "basic"),
+            (Plan("starter").CreditLimit, Plan("starter").MaxRpm,
+             Plan("starter").MaxProfiles, Plan("starter").VisionTier));
+        Assert.Equal((4_200, 40, 10, "advanced"),
+            (Plan("pro").CreditLimit, Plan("pro").MaxRpm,
+             Plan("pro").MaxProfiles, Plan("pro").VisionTier));
+        Assert.Equal((9_000, 60, -1, "advanced"),
+            (Plan("unlimited").CreditLimit, Plan("unlimited").MaxRpm,
+             Plan("unlimited").MaxProfiles, Plan("unlimited").VisionTier));
+    }
+
+    [Fact]
+    public void PremiumPlan_TreatsUnlimitedAsNegativeOne()
+    {
+        // macOS encodes "unlimited" as -1 rather than a large number; the UI
+        // branches on the sign, so a positive placeholder would render a cap.
+        var premium = Plan("unlimited");
+        Assert.Equal(-1, premium.MaxLanguages);
+        Assert.Equal(-1, premium.MaxHistorySessions);
+        Assert.Equal(-1, premium.MaxProfiles);
+    }
+
+    [Fact]
+    public void ModelGate_AllowsTheFreeModelOffline()
+    {
+        // The point of the catalogue: entitlements resolve with no network.
+        Assert.Contains("gemini-2.5-flash-lite", Plan("free").AllowedModels);
+        Assert.DoesNotContain("gemini-2.5-flash", Plan("free").AllowedModels);
+        Assert.Contains("gemini-3.0-flash", Plan("pro").AllowedModels);
+    }
+
+    [Fact]
+    public void AnnualPricing_IsFifteenPercentOffTwelveMonths()
+    {
+        var pro = Plan("pro");
+        Assert.Equal((int)(1_499 * 12 * 0.85), pro.AnnualPriceUsdCents);
+        Assert.Equal((int)(79_900 * 12 * 0.85), pro.AnnualPriceBdtCents);
+    }
+}

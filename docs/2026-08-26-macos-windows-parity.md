@@ -1,12 +1,156 @@
 # macOS ↔ Windows Platform Parity Audit
 
-**Updated:** 2026-09-06
+**Updated:** 2026-09-16
 **Source of truth:** `Sources/MeetingFlow/` (macOS)
 **Target:** `windows/MeetingFlow.WinUI/` (.NET 10 / WinUI 3)
 
 ## Current assessment
 
 Full functional parity is **not yet verified**. Comparing current macOS behavior with Windows revealed substantive gaps after the August audit. The earlier blanket claim of functional parity is withdrawn. The changes below are implemented locally; they are not a Windows release or end-to-end certification.
+
+---
+
+## Differential re-audit — 2026-09-16 (macOS host, source-level only)
+
+A fresh differential pass over the current tree rather than a re-reading of this
+ledger. Method: diff `AppConfig.swift` against `AppConfig.cs` literal by literal,
+then diff *shared-core consumption* — every `#[uniffi::export]` function against
+the Swift and C# call sites — so a behaviour that lives in the core but is only
+invoked by one client shows up as a gap even when both clients "have" the module.
+
+**No build or test ran for this pass.** `dotnet` is not installed on this host
+and no Windows machine was reachable, so every Windows change below is
+source-level. The gates in §9 and the seven items under "Open completion gates"
+are untouched by this pass and remain open.
+
+### Fixed: Windows never suspended an idle Flux lane (severity: high — cost)
+
+macOS closes a live STT lane whose local VAD has been quiet for
+`fluxIdleSuspendSeconds` (15 s), which ends its relay lease and stops the
+Deepgram meter; speech onset reopens it and replays a 1.5 s pre-roll ring so the
+first syllable is not clipped. Windows had **none** of it: no config constants,
+no `suspend`/`resume` on `DeepgramFluxEngine`, no idle sweep in
+`WindowsSpeechPipeline`. Both lanes stayed connected for the whole meeting.
+
+Deepgram bills connected stream-minutes, not spoken minutes, and live STT is
+roughly 88 % of what an assisted meeting minute costs. In a two-party call each
+lane is silent for most of the duration, so the Windows client was billing close
+to twice what macOS bills for the same meeting — silently, and only in the
+provider invoice.
+
+Ported, mirroring the macOS structure:
+
+- `AppConfig.cs` — `FluxIdleSuspendSeconds` 15.0, `FluxResumePreRollSeconds` 1.5,
+  `FluxResumeMaxAttempts` 4, `FluxResumeRetryDelaySeconds` 0.3, plus a
+  `FluxIdleAuditIntervalSeconds` 2.0 tick.
+- `RecentSampleBuffer.cs` (new) — port of the macOS bounded ring: two range
+  copies per append, never a per-sample loop, because this sits on the capture
+  path.
+- `DeepgramFluxEngine` — `IsSuspended`, `SuspendAsync`, `ResumeAsync`. `Send`
+  diverts to the pre-roll whenever there is no send queue, so audio arriving
+  while the socket reopens is replayed in capture order rather than lost. A
+  suspension reuses `DisconnectAsync`, which already sets `_expectedDisconnect`,
+  so no `Disconnected` event fires and the caller cannot mistake a suspension
+  for a failure and fall back to batch Nova-3.
+- `TranscriptTurnCoordinator.IsTurnOpen` — mirrors `TurnAssembly.isTurnOpen`. The
+  sweep never cuts a lane mid-turn: Flux finalizes after 1.8 s of silence, so an
+  open turn means the speaker is still going.
+- `WindowsSpeechPipeline.Flux.cs` — idle sweep, per-lane last-speech clock,
+  resume-on-onset from `SendFluxChunk`, and `FluxSuspendedSeconds` accounting.
+  A resume that exhausts its retries hands the whole path back to the batch
+  engine rather than leaving a lane silently closed.
+
+The sweep reads turn state **outside** `_fluxGate` and re-checks under it: the
+commit path takes the coordinator lock first, so holding both in the other order
+would invert the lock ordering.
+
+Covered by `MeetingFlow.Tests/FluxIdleSuspensionParityTests.cs` (ring semantics,
+`IsTurnOpen`, config literals). Socket suspend/resume against the real relay is a
+Windows-host gate and is **not** claimed.
+
+### Fixed: Windows shipped no offline plan catalogue (severity: medium)
+
+macOS seeds `allPlans` from a hardcoded `fallbackPlans` table at init and falls
+back to it on every fetch failure. Windows started from `new()` and only ever
+populated from the server or the DPAPI grace cache. On a first launch with no
+network there is no cache either, so the Plans page rendered nothing,
+`MaxProfiles` collapsed to 1, and `AllowedModels` was empty — `IsModelAllowed`
+rejected *every* model, including the free-tier one. macOS in the same state
+showed the full catalogue and correct free-tier entitlements.
+
+The Windows file already carried `FallbackCreditPacks` and a log line reading
+"keeping cached/fallback cards", so the omission was the data, not the design.
+`BuildFallbackPlans()` now mirrors the macOS rows exactly (ids, prices, credit
+limits, RPM, profile/language/history caps, vision tier, Stripe price ids,
+`-1` for unlimited) and is used at init, on `Reset`, on an empty fetch, and in
+the fetch catch. Covered by
+`MeetingFlow.Tests/FallbackPlanCatalogueParityTests.cs`.
+
+### Fixed: no grounding penalty on Windows (severity: medium)
+
+`grounding_penalty` / `ungrounded_figures` are exported by the shared core and
+called by macOS on every response: an answer that quotes figures nobody in the
+meeting said is charged against its substance score, which is the one failure the
+shape-based penalties cannot see. Windows called neither. A Windows user got no
+protection at all from a confidently invented number.
+
+`ConversationContextManager.GroundingContext` now mirrors the macOS property
+(summary + transcript + screen context, deliberately excluding prompt
+scaffolding, whose own numbers are instructions rather than meeting facts), and
+`ValidateWithSessionCoherence` folds the core's penalty into `SubstancePenalty`
+exactly as `applyGroundingPenalty` does.
+
+### Fixed: cached responses were published unvalidated on Windows (severity: low)
+
+`TryPublishCachedResponseAsync` handed `cached.Text` straight to
+`PublishCompletedResponseAsync`. The store has a seven-day TTL, so an entry
+written by an earlier build is published by this one. macOS revalidates every
+hit. Windows now runs cache hits through `IsInvalidGeneratedOutput` and
+`FinalizeResponseText` and withholds the entry if it no longer passes — policy
+fitting omitted, matching macOS, because the cached path runs before the
+generation plan exists.
+
+### Confirmed equivalent (checked, not a gap)
+
+Worth recording so they are not re-raised:
+
+- **Deterministic final guards.** macOS calls `ensure_client_call_client_first`,
+  `ensure_interview_minimum_depth` and `ensure_ambiguous_follow_up_grounded`
+  explicitly. Windows does not — but `finalize_response_text`, which both
+  clients call, applies all three internally. Same output.
+- **Output sanitizer.** Windows never calls `sanitize_response_output`; it is the
+  first thing `finalize_response_text` does.
+- **Alternatives.** macOS `split_response_alternatives` vs Windows
+  `parse_response_alternatives(…, 20)` — the second is the first plus the
+  length/dedup validation macOS applies at its own call site.
+- **Burst limits.** macOS `AppConfig.burstLimitsPerMinute` and Windows
+  `CurrentPlan.MaxRpm` resolve to the same 10/20/40/60. Different plumbing, same
+  numbers; no Windows constant was added, because an unused table is drift.
+- **`streamMinCharactersBeforeTimeout`.** Declared in `AppConfig.swift` and never
+  read — dead on macOS, so its absence on Windows is not a gap.
+
+### Still open after this pass
+
+- **`hasProfileFactConflict` is macOS-only.** macOS retries a response that
+  contradicts an exact metric in the résumé or extra context, and withholds a
+  cache hit that does. The implementation is ~140 lines of Swift-native regex
+  work in `ResponseQualityValidator+FactAccuracy.swift`, not in the shared core.
+  Porting it to C# would create a second copy of regex-heavy logic — exactly the
+  kind that drifts. The correct fix is to move it **into the Rust core** and have
+  both clients call it, which needs a binding regeneration and a Windows DLL
+  rebuild. Not attempted here.
+- **Screen capture backend.** Windows still captures with `PrintWindow` +
+  `PW_RENDERFULLCONTENT` only. The industry-standard counterpart to macOS's
+  ScreenCaptureKit is **Windows.Graphics.Capture** (what Teams, Zoom and OBS
+  use); `PrintWindow` returns black for GPU-composited and many DirectX windows.
+  This is the largest remaining functional divergence and needs a Windows host to
+  develop against.
+- **Audio pipeline lag.** macOS measures capture-to-processing lag against
+  `audioPipelineLagWarningSeconds` and warns when the pipeline falls behind real
+  time. Windows `AudioChunk` carries no capture timestamp, so the measurement is
+  impossible without touching every construction site. Diagnostics only; no
+  constant was added on the Windows side to avoid dead config.
+- Everything already listed under "Open completion gates" below.
 
 ---
 

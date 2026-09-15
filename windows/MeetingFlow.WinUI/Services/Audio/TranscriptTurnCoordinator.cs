@@ -56,6 +56,26 @@ internal sealed class TranscriptTurnCoordinator
         }
     }
 
+    /// <summary>
+    /// True while this lane still owns unfinished work.
+    ///
+    /// Idle-lane suspension reads this before closing a socket: a turn that has
+    /// started but not committed means the speaker is still going, and dropping
+    /// the connection there would lose the tail of what they said. Finals still
+    /// in flight count as open for the same reason. Mirrors macOS
+    /// <c>TurnAssembly.isTurnOpen</c>.
+    /// </summary>
+    public bool IsTurnOpen
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _isSpeechActive || _pendingFinalCount > 0 || _confirmed.Count > 0;
+            }
+        }
+    }
+
     public void SetSpeechActive(bool value)
     {
         lock (_gate)
