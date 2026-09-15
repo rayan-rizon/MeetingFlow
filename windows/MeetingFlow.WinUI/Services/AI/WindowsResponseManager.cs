@@ -62,6 +62,16 @@ internal sealed partial class WindowsResponseManager : IDisposable
         CancellationToken CancellationToken)
     {
         public bool ForceRefresh { get; init; }
+
+        /// <summary>
+        /// Work the user is not waiting on — speculation, follow-up prefetch,
+        /// alternates. The proxy sheds these while a reserve of the rate budget
+        /// remains, so a live answer still lands under pressure. Windows never
+        /// sent this header, so every one of its background calls was counted as
+        /// interactive and competed with the answer on screen.
+        /// Mirrors <c>GeminiAPIClient.RequestPriority</c> on macOS.
+        /// </summary>
+        public bool IsBackground { get; init; }
     }
     private sealed record ActiveGeneration(Guid ResponseId, int Sequence, CancellationToken Token);
     private sealed record TurnAnalysis(UtteranceIntent Intent, string Category);
@@ -1028,7 +1038,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 temperature,
                 maxTokens,
                 HttpCompletionOption.ResponseContentRead,
-                cancellationToken));
+                cancellationToken)
+            {
+                // An extra angle on an answer the user already has — it yields
+                // to the answer they are waiting for.
+                IsBackground = true,
+            });
             var alternate = alternateResult.Text;
 
             if (string.IsNullOrWhiteSpace(alternate))
@@ -1188,7 +1203,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 0.2,
                 AppConfig.FollowUpGenerationMaxOutputTokens,
                 HttpCompletionOption.ResponseContentRead,
-                linkedCts.Token));
+                linkedCts.Token)
+            {
+                IsBackground = true,
+            });
 
             var items = ParseFollowUpSuggestions(result.Text);
             return SelectFollowUpQuestions(items, request);
@@ -2055,6 +2073,12 @@ Recent Conversation:
         request.Headers.Add("x-request-type", requestOptions.RequestType);
         request.Headers.Add("x-model", model);
         request.Headers.Add("x-device-id", DeviceFingerprint);
+        // The proxy treats a missing header as "interactive", so only the
+        // background case needs sending — same contract as macOS.
+        if (requestOptions.IsBackground)
+        {
+            request.Headers.Add("x-request-priority", "background");
+        }
 
         if (requestOptions.RequestType.EndsWith("_stream", StringComparison.Ordinal))
         {

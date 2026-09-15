@@ -82,7 +82,12 @@ internal sealed partial class WindowsResponseManager
                 GetTemperatureForTurn(profile.MeetingType, analysis.Intent),
                 Math.Min(policy.MaxOutputTokens, 320),
                 HttpCompletionOption.ResponseContentRead,
-                cts.Token));
+                cts.Token)
+            {
+                // Speculation is a bet on what the speaker is about to finish
+                // saying. It is the first thing that should stop under pressure.
+                IsBackground = true,
+            });
 
             cts.Token.ThrowIfCancellationRequested();
             lock (_requestLock)
@@ -207,7 +212,10 @@ internal sealed partial class WindowsResponseManager
             0.2,
             AppConfig.FollowUpGenerationMaxOutputTokens,
             HttpCompletionOption.ResponseContentRead,
-            linked.Token));
+            linked.Token)
+        {
+            IsBackground = true,
+        });
         return MeetingFlowCoreMethods.ParseGeneratedSilenceSuggestions(result.Text)
             .Select(suggestion => suggestion.text.Trim())
             .Where(text => !string.IsNullOrWhiteSpace(text))
