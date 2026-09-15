@@ -295,8 +295,8 @@ final class ConversationContextDeduplicationTests: XCTestCase {
 
     var manager: ConversationContextManager!
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         manager = ConversationContextManager.shared
         manager.clear()
     }
@@ -714,9 +714,9 @@ final class FollowUpPredictorTests: XCTestCase {
 @MainActor
 final class ConversationContextManagerTests: XCTestCase {
 
-    override func tearDown() {
+    override func tearDown() async throws {
         ConversationContextManager.shared.clear()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testDropsCandidateDuplicateWhenInterviewerTurnAlreadyExists() {

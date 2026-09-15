@@ -33,8 +33,8 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
     }
 
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         // Force Flash 2.0 for final comprehensive evaluation as requested.
         UserDefaults.standard.set(GeminiModel.gemini2Flash.rawValue, forKey: "selectedModel")
         
@@ -47,7 +47,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
                 await ResponseCache.shared.clearAll()
                 cacheExpectation.fulfill()
             }
-            wait(for: [cacheExpectation], timeout: 30)
+            await fulfillment(of: [cacheExpectation], timeout: 30)
             Self.cacheCleared = true
         }
 
@@ -63,7 +63,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
                     _ = try? await SupabaseService.shared.signIn(email: email, password: password)
                     signInExpectation.fulfill()
                 }
-                wait(for: [signInExpectation], timeout: 15)
+                await fulfillment(of: [signInExpectation], timeout: 15)
             }
             Self.signedIn = true
         }

@@ -250,9 +250,9 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         XCTAssertEqual(ResponseTransientRecoveryPolicy.nonStreamingRecoveryAttempts, 2)
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         manager.replaceStateForTesting(currentResponse: nil, responseHistory: [])
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testRestoredResponseHistoryHasBoundedDisplayWindow() {

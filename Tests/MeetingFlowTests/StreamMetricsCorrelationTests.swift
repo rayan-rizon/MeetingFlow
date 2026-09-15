@@ -81,12 +81,21 @@ final class StreamMetricsCorrelationTests: XCTestCase {
         // The prefetch finishes *after* the answer — under the old shared-slot
         // design this is exactly the interleaving that overwrote the answer's
         // usage before it was collected.
-        async let answer = makeConsumer().consume(
-            stream(text: "The user's actual answer, long enough to deliver. ", usage: answerUsage, ttftMs: 120)
+        let answerConsumer = makeConsumer()
+        let answerStream = stream(
+            text: "The user's actual answer, long enough to deliver. ",
+            usage: answerUsage,
+            ttftMs: 120
         )
-        async let prefetch = makeConsumer().consume(
-            stream(text: "A background prefetch result, also long enough. ", usage: prefetchUsage, ttftMs: 8)
+        let prefetchConsumer = makeConsumer()
+        let prefetchStream = stream(
+            text: "A background prefetch result, also long enough. ",
+            usage: prefetchUsage,
+            ttftMs: 8
         )
+
+        async let answer = answerConsumer.consume(answerStream)
+        async let prefetch = prefetchConsumer.consume(prefetchStream)
 
         let (answerResult, prefetchResult) = try await (answer, prefetch)
 

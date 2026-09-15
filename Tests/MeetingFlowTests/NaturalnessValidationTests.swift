@@ -30,8 +30,8 @@ final class NaturalnessValidationTests: XCTestCase {
     }
 
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared, minRequestIntervalSeconds: 2.0)
 
         if !Self.cacheCleared {
@@ -40,7 +40,7 @@ final class NaturalnessValidationTests: XCTestCase {
                 await ResponseCache.shared.clearAll()
                 cacheExpectation.fulfill()
             }
-            wait(for: [cacheExpectation], timeout: 30)
+            await fulfillment(of: [cacheExpectation], timeout: 30)
             Self.cacheCleared = true
         }
 
@@ -54,7 +54,7 @@ final class NaturalnessValidationTests: XCTestCase {
                     _ = try? await SupabaseService.shared.signIn(email: email, password: password)
                     signInExpectation.fulfill()
                 }
-                wait(for: [signInExpectation], timeout: 15)
+                await fulfillment(of: [signInExpectation], timeout: 15)
             }
             Self.signedIn = true
         }

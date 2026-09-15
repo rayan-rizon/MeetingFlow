@@ -34,6 +34,7 @@ enum OverlayWindowInteraction {
 
 /// SwiftUI renders this state; the window controller synchronously applies the
 /// corresponding native frame. There is no mirrored view-local visibility flag.
+@MainActor
 final class OverlayPresentationState: ObservableObject {
     static let shared = OverlayPresentationState()
 
@@ -342,10 +343,12 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             context.allowsImplicitAnimation = true
             panel.animator().setFrame(frame, display: true)
         } completionHandler: { [weak self] in
-            guard let self, self.frameAnimationGeneration == generation else { return }
-            self.applyPanelSizeConstraints(for: frame)
-            self.applyPanelCornerMask()
-            self.isApplyingFrame = false
+            Task { @MainActor [weak self] in
+                guard let self, self.frameAnimationGeneration == generation else { return }
+                self.applyPanelSizeConstraints(for: frame)
+                self.applyPanelCornerMask()
+                self.isApplyingFrame = false
+            }
         }
     }
 

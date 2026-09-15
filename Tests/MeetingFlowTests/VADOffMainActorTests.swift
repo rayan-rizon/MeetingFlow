@@ -11,6 +11,23 @@ import XCTest
 /// same instance `STTPipelineState.reset()` resets.
 final class VADOffMainActorTests: XCTestCase {
 
+    private final class BoolCollector: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [Bool] = []
+
+        func append(_ value: Bool) {
+            lock.lock()
+            values.append(value)
+            lock.unlock()
+        }
+
+        func snapshot() -> [Bool] {
+            lock.lock()
+            defer { lock.unlock() }
+            return values
+        }
+    }
+
     // MARK: - Helpers
 
     /// A chunk of voiced-looking audio, well above the detection threshold.
@@ -18,7 +35,7 @@ final class VADOffMainActorTests: XCTestCase {
     /// ~760Hz. The detector weighs zero-crossing rate as well as energy, so it
     /// correctly rejects both a very low tone and broadband noise at the same
     /// amplitude — neither is a usable stand-in for speech here.
-    private func speech(seed: Float = 0.3) -> AudioChunk {
+    private static func speech(seed: Float = 0.3) -> AudioChunk {
         var samples = [Float](repeating: 0, count: 4_800)
         for i in 0..<samples.count {
             samples[i] = sin(Float(i) * seed) * 0.35
@@ -26,7 +43,7 @@ final class VADOffMainActorTests: XCTestCase {
         return AudioChunk(samples: samples)
     }
 
-    private func silence() -> AudioChunk {
+    private static func silence() -> AudioChunk {
         AudioChunk(samples: [Float](repeating: 0, count: 4_800))
     }
 
@@ -36,14 +53,14 @@ final class VADOffMainActorTests: XCTestCase {
         // The same frame sequence through two detectors: one driven inline,
         // one driven from a serial background queue. A state machine that
         // depended on main-actor isolation would diverge here.
-        let sequence = [silence(), speech(), speech(), speech(), silence(), silence(), speech()]
+        let sequence = [Self.silence(), Self.speech(), Self.speech(), Self.speech(), Self.silence(), Self.silence(), Self.speech()]
 
         let reference = VADProcessor()
         let expected = sequence.map { reference.process($0).isSpeech }
 
         let queue = DispatchQueue(label: "test.capture.serial")
         let subject = VADProcessor()
-        var actual: [Bool] = []
+        let actual = BoolCollector()
         let done = expectation(description: "serial queue drained")
 
         for chunk in sequence {
@@ -52,7 +69,7 @@ final class VADOffMainActorTests: XCTestCase {
         queue.async { done.fulfill() }
         wait(for: [done], timeout: 5)
 
-        XCTAssertEqual(actual, expected, "off-main serial processing changed the verdict sequence")
+        XCTAssertEqual(actual.snapshot(), expected, "off-main serial processing changed the verdict sequence")
     }
 
     func testConcurrentSourcesDoNotShareDetectorState() {
@@ -66,11 +83,11 @@ final class VADOffMainActorTests: XCTestCase {
         let systemDone = expectation(description: "system")
 
         DispatchQueue.global().async {
-            for _ in 0..<iterations { _ = vads.microphone.process(self.speech()) }
+            for _ in 0..<iterations { _ = vads.microphone.process(Self.speech()) }
             micDone.fulfill()
         }
         DispatchQueue.global().async {
-            for _ in 0..<iterations { _ = vads.systemAudio.process(self.silence()) }
+            for _ in 0..<iterations { _ = vads.systemAudio.process(Self.silence()) }
             systemDone.fulfill()
         }
 
@@ -78,8 +95,8 @@ final class VADOffMainActorTests: XCTestCase {
 
         // Sustained speech on one lane and sustained silence on the other must
         // still read as speech and silence respectively.
-        XCTAssertTrue(vads.microphone.process(speech()).isSpeech)
-        XCTAssertFalse(vads.systemAudio.process(silence()).isSpeech)
+        XCTAssertTrue(vads.microphone.process(Self.speech()).isSpeech)
+        XCTAssertFalse(vads.systemAudio.process(Self.silence()).isSpeech)
     }
 
     func testProcessorsAreDistinctPerSource() {
@@ -109,9 +126,9 @@ final class VADOffMainActorTests: XCTestCase {
         // Drive it into the speech state from "the capture queue". The 800ms
         // silence hangover is what makes this observable: while the detector
         // holds segment state, a quiet frame still reads as speech.
-        for _ in 0..<10 { _ = shared.process(speech()) }
+        for _ in 0..<10 { _ = shared.process(Self.speech()) }
         XCTAssertTrue(
-            shared.process(silence()).isSpeech,
+            shared.process(Self.silence()).isSpeech,
             "precondition: detector should still be in hangover after speech"
         )
 
@@ -121,7 +138,7 @@ final class VADOffMainActorTests: XCTestCase {
         // quiet frame reads as silence. If `reset()` had landed on a different
         // instance, the hangover above would still be in effect here.
         XCTAssertFalse(
-            shared.process(silence()).isSpeech,
+            shared.process(Self.silence()).isSpeech,
             "reset() through the pipeline did not reach the detector the queue drives"
         )
     }

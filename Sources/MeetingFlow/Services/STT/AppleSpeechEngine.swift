@@ -73,7 +73,9 @@ public actor AppleSpeechEngine {
 
     // MARK: - Continuation Wrapper
     
-    private class ContinuationWrapper<T, E: Error> {
+    /// Synchronizes the one-shot continuation shared with Speech's callback.
+    /// The lock protects both the continuation and the resume/nil transition.
+    private final class ContinuationWrapper<T: Sendable, E: Error & Sendable>: @unchecked Sendable {
         private var continuation: CheckedContinuation<T, E>?
         private let lock = NSLock()
         

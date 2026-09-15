@@ -14,6 +14,9 @@ ENTITLEMENTS  := Sources/MeetingFlow/Resources/MeetingFlow.entitlements
 MODEL_DIR     := Sources/MeetingFlow/Resources/Models
 WHISPER_MODEL := ggml-base.en.bin
 WHISPER_URL   := https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$(WHISPER_MODEL)
+MACOS_DEPLOYMENT_TARGET := 14.0
+MACOS_SDK_VERSION := $(shell xcrun --sdk macosx --show-sdk-version)
+RELEASE_PLATFORM_FLAGS := -Xlinker -platform_version -Xlinker macos -Xlinker $(MACOS_DEPLOYMENT_TARGET) -Xlinker $(MACOS_SDK_VERSION)
 
 # Signing Identity Detection
 # Tries to find 'Apple Development' identity, falls back to ad-hoc '-'
@@ -35,7 +38,7 @@ build:
 ## Build release (optimized, stripped)
 build-release:
 	@echo "→ Building (Release)..."
-	@swift build -c release 2>&1
+	@swift build -c release $(RELEASE_PLATFORM_FLAGS) 2>&1
 
 ## Bundle: compile + wrap in a proper .app bundle with Info.plist
 ## REQUIRED for macOS permission dialogs (TCC) to work correctly.

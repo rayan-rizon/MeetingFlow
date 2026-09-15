@@ -1,4 +1,4 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.4
 import PackageDescription
 
 let package = Package(
@@ -51,5 +51,6 @@ let package = Package(
             path: "Tests/MeetingFlowTests",
             exclude: ["Golden"]
         )
-    ]
+    ],
+    swiftLanguageModes: [.v6]
 )

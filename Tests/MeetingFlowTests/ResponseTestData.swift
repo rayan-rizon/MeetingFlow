@@ -315,6 +315,7 @@ public struct ResponseTestResult: Codable {
 // MARK: - Test Harness
 
 /// Orchestrates test execution and response collection
+@MainActor
 public final class ResponseTestHarness {
     
     public typealias ResponseCallback = (ResponseTestResult, TimeInterval) -> Void
@@ -348,20 +349,16 @@ public final class ResponseTestHarness {
         modelOverride: GeminiModel? = nil,
         completion: @escaping ResponseCallback
     ) {
-        // Dispatch to main thread for @MainActor operations
-        DispatchQueue.main.async {
-            self.executeTestOnMainThread(
-                profile: profile,
-                question: question,
-                questionCategory: questionCategory,
-                utteranceIntent: utteranceIntent,
-                modelOverride: modelOverride,
-                completion: completion
-            )
-        }
+        executeTestOnMainThread(
+            profile: profile,
+            question: question,
+            questionCategory: questionCategory,
+            utteranceIntent: utteranceIntent,
+            modelOverride: modelOverride,
+            completion: completion
+        )
     }
 
-    @MainActor
     private func executeTestOnMainThread(
         profile: UserProfile,
         question: String,

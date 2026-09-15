@@ -51,13 +51,29 @@ struct MeetingFlowCircleGlass: ViewModifier {
 
 struct MeetingFlowOverlayGlass: ViewModifier {
     let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
-            content.glassEffect(.regular, in: .rect(cornerRadius: cornerRadius))
+            content.glassEffect(
+                .regular.tint(overlayTint),
+                in: .rect(cornerRadius: cornerRadius)
+            )
         } else {
             content
         }
+    }
+
+    /// A large floating panel samples far more of the desktop than a compact
+    /// toolbar control. A subtle neutral tint keeps text and controls readable
+    /// over both bright and mid-tone windows while preserving native refraction.
+    private var overlayTint: Color {
+        let isIncreasedContrast = colorSchemeContrast == .increased
+        if colorScheme == .dark {
+            return .black.opacity(isIncreasedContrast ? 0.46 : 0.32)
+        }
+        return .white.opacity(isIncreasedContrast ? 0.42 : 0.28)
     }
 }
 

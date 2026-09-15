@@ -687,7 +687,8 @@ public final class LocalWebServer: ObservableObject {
                     var hostname = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                     getnameinfo(interface.ifa_addr, socklen_t(interface.ifa_addr.pointee.sa_len),
                                 &hostname, socklen_t(hostname.count), nil, 0, NI_NUMERICHOST)
-                    let ip = String(cString: hostname)
+                    let ipBytes = hostname.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+                    let ip = String(decoding: ipBytes, as: UTF8.self)
 
                     if ip != "127.0.0.1" && !ip.hasPrefix("169.254.") {
                         if name == "en0" && wifiIP == nil {

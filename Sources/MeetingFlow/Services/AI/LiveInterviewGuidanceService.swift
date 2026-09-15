@@ -4,7 +4,10 @@ import MeetingFlowCore
 
 /// A deterministic snapshot derived from the transcript already held by the app.
 /// No provider request or additional credit is required.
-public struct LiveInterviewGuidanceSnapshot: Equatable {
+// UniFFI currently generates the contained Rust value records without
+// `Sendable` conformances. This snapshot owns copies of those records and is
+// immutable after initialization, so it is safe to transfer as a value.
+public struct LiveInterviewGuidanceSnapshot: Equatable, @unchecked Sendable {
     public let checklistItems: [QuestionChecklistItem]
     public let recovery: FollowUpRecoverySuggestion?
     public let answerCoverage: AnswerCoverageState?

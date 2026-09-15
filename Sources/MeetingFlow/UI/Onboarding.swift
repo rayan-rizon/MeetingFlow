@@ -1151,16 +1151,13 @@ private struct PreviewStep: View {
 
     private func streamResponse() {
         let words = fullAIResponse.components(separatedBy: " ")
-        var currentIdx = 0
-        
-        Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { timer in
-            if currentIdx < words.count {
-                streamingText += (currentIdx == 0 ? "" : " ") + words[currentIdx]
-                currentIdx += 1
-            } else {
-                timer.invalidate()
-                withAnimation { animStep = 6 }
+        Task { @MainActor in
+            for (index, word) in words.enumerated() {
+                try? await Task.sleep(for: .milliseconds(80))
+                guard !Task.isCancelled else { return }
+                streamingText += (index == 0 ? "" : " ") + word
             }
+            withAnimation { animStep = 6 }
         }
     }
 

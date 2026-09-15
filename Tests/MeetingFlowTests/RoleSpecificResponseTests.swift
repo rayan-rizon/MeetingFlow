@@ -26,8 +26,8 @@ final class RoleSpecificResponseTests: XCTestCase {
     }
 
     
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared)
         
         // Create export directory for batch results

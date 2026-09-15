@@ -93,9 +93,9 @@ final class SystemPromptCacheTests: XCTestCase {
 @MainActor
 final class ConversationContextSummaryRegressionTests: XCTestCase {
 
-    override func tearDown() {
+    override func tearDown() async throws {
         ConversationContextManager.shared.clear()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testBuildPromptUsesEarlierConversationSummaryWhenHistoryOverflows() {

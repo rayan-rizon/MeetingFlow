@@ -390,6 +390,7 @@ struct OverlayView: View {
                                              isFocusMode.toggle()
                                          }
                                      })
+                .accessibilityValue(isFocusMode ? "On" : "Off")
 
                 TranscriptActionButton(icon: isGlanceMode ? "list.bullet.rectangle.fill" : "list.bullet.rectangle",
                                      color: isGlanceMode ? .statusInfo : .secondary,
@@ -400,6 +401,7 @@ struct OverlayView: View {
                                              isGlanceMode.toggle()
                                          }
                                      })
+                .accessibilityValue(isGlanceMode ? "On" : "Off")
 
                 TranscriptActionButton(icon: "magnifyingglass",
                                      color: isSearching ? .statusInfo : .secondary,
@@ -411,6 +413,8 @@ struct OverlayView: View {
                                              UnifiedWindowController.shared.activateForSearch()
                                          }
                                      })
+                .opacity(hasPersistentHistory ? 1.0 : 0.4)
+                .disabled(!hasPersistentHistory)
 
                 TranscriptActionButton(icon: clearConfirm ? "trash.fill" : "trash",
                                      color: clearConfirm ? .statusDanger : .secondary,
@@ -1564,6 +1568,7 @@ struct GlanceBulletsView: View {
         }
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Key points: \(bullets.joined(separator: ". "))")
     }
 }

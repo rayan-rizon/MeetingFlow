@@ -8,8 +8,8 @@ final class SmokeTest: XCTestCase {
     
     var testHarness: ResponseTestHarness!
     
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared)
         print("\n🔥 Starting Smoke Test - Quick infrastructure validation\n")
     }

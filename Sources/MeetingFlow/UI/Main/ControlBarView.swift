@@ -11,6 +11,7 @@ struct ControlBarView: View {
     @ObservedObject private var profileManager = ProfileManager.shared
     @ObservedObject private var liveAssist = LiveAssistService.shared
     @Environment(\.colorScheme) var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showProfilePopover = false
     @State private var showSettingsPopover = false
     @State private var isHoveringProfile = false
@@ -52,7 +53,7 @@ struct ControlBarView: View {
                         color: (liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.statusDanger).opacity(0.8),
                         radius: 3
                     )
-                    .symbolEffect(.pulse, isActive: true)
+                    .symbolEffect(.pulse, isActive: !reduceMotion)
                     .transition(.scale.combined(with: .opacity))
                     .animation(.easeInOut(duration: 0.25), value: liveAssist.hasUnseenAnswer)
                     .help(liveAssist.hasUnseenAnswer ? "An AI answer is ready" : "Recording")

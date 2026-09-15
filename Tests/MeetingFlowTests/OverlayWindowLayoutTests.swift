@@ -279,6 +279,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 9_999), OverlayWindowLayout.defaultWidth)
     }
 
+    @MainActor
     func testPresentationStateIsTheSingleVisibilitySource() {
         let state = OverlayPresentationState.shared
         state.setTranscriptVisible(false)

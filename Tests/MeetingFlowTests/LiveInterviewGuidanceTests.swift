@@ -123,9 +123,9 @@ final class LiveInterviewGuidanceEngineTests: XCTestCase {
 
 @MainActor
 final class FollowUpRecoveryPromptTests: XCTestCase {
-    override func tearDown() {
+    override func tearDown() async throws {
         ConversationContextManager.shared.clear()
-        super.tearDown()
+        try await super.tearDown()
     }
 
     func testPrimaryPromptReceivesInterruptionRecoveryInstruction() {

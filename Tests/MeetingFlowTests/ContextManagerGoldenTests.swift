@@ -14,16 +14,16 @@ import XCTest
 /// experience/profile-field/history/intent variation), not exhaustive.
 final class ContextManagerGoldenTests: XCTestCase {
 
-    struct HistoryTurn {
+    struct HistoryTurn: Sendable {
         let speaker: SpeakerLabel
         let text: String
         let category: QuestionCategory
         let intent: UtteranceIntent
     }
 
-    struct Case {
+    struct Case: Sendable {
         let name: String
-        let configure: (inout UserProfile) -> Void
+        let configure: @Sendable (inout UserProfile) -> Void
         var history: [HistoryTurn] = []
         var pinnedHistoryIndices: [Int] = []
         var screenContext: String = ""

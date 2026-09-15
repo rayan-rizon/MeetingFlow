@@ -37,8 +37,8 @@ final class AllModelsQualityTests: XCTestCase {
     }
 
 
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared, minRequestIntervalSeconds: 2.0)
 
         if !Self.signedIn {
@@ -51,7 +51,7 @@ final class AllModelsQualityTests: XCTestCase {
                     _ = try? await SupabaseService.shared.signIn(email: email, password: password)
                     signInExpectation.fulfill()
                 }
-                wait(for: [signInExpectation], timeout: 15)
+                await fulfillment(of: [signInExpectation], timeout: 15)
             }
             Self.signedIn = true
         }

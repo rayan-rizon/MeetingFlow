@@ -24,8 +24,8 @@ final class ContextRelevanceTests: XCTestCase {
     }
 
     
-    override func setUp() {
-        super.setUp()
+    override func setUp() async throws {
+        try await super.setUp()
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared)
         
         let timestamp = ISO8601DateFormatter().string(from: Date())

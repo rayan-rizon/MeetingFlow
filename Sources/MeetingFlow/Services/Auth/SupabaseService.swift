@@ -378,15 +378,7 @@ public final class SupabaseService: ObservableObject {
 
         let refreshedSession = try await tokenRefreshCoordinator.refresh { [weak self, refresh] in
             guard let self else { throw SupabaseError.notAuthenticated }
-            let result: AuthResponse = try await self.post(
-                path: "/auth/v1/token?grant_type=refresh_token",
-                body: ["refresh_token": refresh],
-                authenticated: false
-            )
-            guard let session = result.session else {
-                throw SupabaseError.authFailed("Refresh failed")
-            }
-            return session
+            return try await self.requestRefreshedSession(refreshToken: refresh)
         }
 
         // Do not let an old refresh overwrite a sign-in or sign-out that
@@ -394,6 +386,20 @@ public final class SupabaseService: ObservableObject {
         // the already-installed rotated token and can safely use it.
         guard refreshToken == refresh || refreshToken == refreshedSession.refresh_token else { return }
         updateSession(refreshedSession)
+    }
+
+    /// Keeps the broad, type-erased auth response on the main actor and only
+    /// sends the immutable token pair back to the refresh coordinator.
+    private func requestRefreshedSession(refreshToken: String) async throws -> SessionData {
+        let result: AuthResponse = try await post(
+            path: "/auth/v1/token?grant_type=refresh_token",
+            body: ["refresh_token": refreshToken],
+            authenticated: false
+        )
+        guard let session = result.session else {
+            throw SupabaseError.authFailed("Refresh failed")
+        }
+        return session
     }
 
     private func updateSession(_ session: SessionData) {

@@ -48,6 +48,11 @@ struct PulsingOrb: View {
     @State private var innerScale: CGFloat = 1.0
     @State private var outerScale: CGFloat = 1.0
     @State private var outerOpacity: Double = 0.4
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var shouldAnimate: Bool {
+        state.isAnimating && !reduceMotion
+    }
 
     var body: some View {
         ZStack {
@@ -73,15 +78,15 @@ struct PulsingOrb: View {
                         .stroke(.white.opacity(0.25), lineWidth: 0.5)
                 )
         }
-        .onChange(of: state.isAnimating) { _, animating in
+        .onChange(of: shouldAnimate) { _, animating in
             if animating { startBreathing() } else { stopBreathing() }
         }
         .onAppear {
-            if state.isAnimating { startBreathing() }
+            if shouldAnimate { startBreathing() }
         }
         .animation(.easeInOut(duration: 0.4), value: state.primaryColor)
         .accessibilityLabel(state.accessibilityDescription)
-        .accessibilityAddTraits(.updatesFrequently)
+        .accessibilityAddTraits(shouldAnimate ? .updatesFrequently : [])
     }
 
     private func startBreathing() {
