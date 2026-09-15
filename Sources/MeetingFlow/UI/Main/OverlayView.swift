@@ -1291,6 +1291,25 @@ struct OverlayView: View {
                     }
                     .buttonStyle(.plain)
                 }
+
+                // `alternativeErrorMessage` was assigned in three places and
+                // rendered in none, so a failed or empty generation was
+                // completely silent: the user pressed "Generate alternates",
+                // nothing happened, and nothing said why.
+                if let alternativeError = responseManager.alternativeErrorMessage {
+                    HStack(spacing: 4) {
+                        Image(systemName: "exclamationmark.circle")
+                            .font(.system(size: 10))
+                        Text(alternativeError)
+                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .foregroundStyle(.brandOrange.opacity(0.9))
+                    .padding(.leading, 8)
+                    .transition(.opacity)
+                    .accessibilityLabel("Alternates unavailable: \(alternativeError)")
+                }
             } else if responseManager.isGenerating {
                 // Intentionally silent. The header already says "Generating
                 // response" and the response panel already says "Composing…";

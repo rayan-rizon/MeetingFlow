@@ -122,7 +122,7 @@ public enum InterviewPreflightEngine {
             checks.append(check(
                 "transcription",
                 "Transcription",
-                inputs.transcriptionReady ? "On-device model ready · no credits" : "On-device model is still loading",
+                inputs.transcriptionReady ? "On-device model ready · uses no credits" : "On-device model is still loading",
                 "waveform.and.mic",
                 state
             ))
@@ -132,7 +132,7 @@ public enum InterviewPreflightEngine {
             switch inputs.speechPermission {
             case .authorized:
                 state = .ready
-                detail = "Apple Dictation ready · no credits"
+                detail = "Apple Dictation ready · uses no credits"
             case .notDetermined:
                 state = .limited
                 detail = "Permission will be requested when you start"
@@ -161,8 +161,15 @@ public enum InterviewPreflightEngine {
                 detail = "Online · \(inputs.networkLatencyMs) ms"
                 state = inputs.networkLatencyMs >= 300 ? .limited : .ready
             } else {
-                detail = "Online · latency not measured yet"
-                state = .limited
+                // Not having measured latency yet is the app's own outstanding
+                // work, not a limitation of the user's setup. Reporting it as
+                // `.limited` escalated the whole panel to "Ready with
+                // limitations" behind an orange warning icon on every launch
+                // before the first measurement — a false alarm on the last
+                // screen someone sees before walking into an interview. Online
+                // is everything this check can honestly assert, so it says that.
+                detail = "Online"
+                state = .ready
             }
             checks.append(check("network", "Internet", detail, "wifi", state))
         } else {

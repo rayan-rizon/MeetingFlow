@@ -39,14 +39,18 @@ public struct AppearanceSettingsView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 16)
-                        Picker("", selection: $toggleHotkeyRaw) {
-                            ForEach(ToggleHotkeyBinding.allCases) { binding in
-                                Text(binding.displayName).tag(binding.rawValue)
-                            }
-                        }
-                        .labelsHidden()
-                        .accessibilityLabel("Show or hide overlay shortcut")
-                        .frame(width: 130)
+                        // The last `Picker` in settings: it had no explicit
+                        // `.pickerStyle`, so it was missed by the first sweep and
+                        // stayed a 20pt AppKit popup among 28pt pills.
+                        PillPicker(
+                            options: ToggleHotkeyBinding.allCases.map(\.rawValue),
+                            selection: $toggleHotkeyRaw,
+                            title: { raw in
+                                ToggleHotkeyBinding(rawValue: raw)?.displayName ?? raw
+                            },
+                            width: 150,
+                            accessibilityName: "Show or hide overlay shortcut"
+                        )
                     }
 
                     if let note = ToggleHotkeyBinding(rawValue: toggleHotkeyRaw)?.note {

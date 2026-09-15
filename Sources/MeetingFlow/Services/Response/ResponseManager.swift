@@ -2030,7 +2030,16 @@ public final class ResponseManager: ObservableObject {
             } catch {
                 await MainActor.run {
                     guard self.alternativesRequestID == requestID else { return }
-                    self.alternativeErrorMessage = "Couldn't load variants right now."
+                    // Route through the same resolver every other surface uses,
+                    // so a plan gate, an unverified email or a rate limit each
+                    // says what it actually is. The flat string this replaced
+                    // could not tell the user whether to wait, upgrade, or stop
+                    // trying — and it was never displayed at all.
+                    self.alternativeErrorMessage = ErrorPresentation.message(
+                        for: error,
+                        fallback: "Couldn't load variants right now."
+                    )
+                    AppLogger.ai.error("Alternates failed: \(String(describing: error), privacy: .public)")
                 }
             }
         }
