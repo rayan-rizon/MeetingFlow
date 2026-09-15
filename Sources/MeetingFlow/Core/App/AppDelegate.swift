@@ -1061,8 +1061,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.styleMask = Self.settingsWindowStyleMask
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
-        window.backgroundColor = .clear
-        window.isOpaque = false
+        // The title bar is its own strip now that the content view no longer
+        // spans it, and a clear, non-opaque window left that strip painting the
+        // desktop straight through — the traffic lights floated on the
+        // wallpaper. Only the SwiftUI content was ever filling that area.
+        // `titlebarAppearsTransparent` still removes the divider and lets the
+        // window's own background run up behind the buttons, which is the
+        // unified look this window wants; it just needs a background to show.
+        window.backgroundColor = .windowBackgroundColor
+        window.isOpaque = true
         window.hasShadow = true
         window.isReleasedWhenClosed = false
 

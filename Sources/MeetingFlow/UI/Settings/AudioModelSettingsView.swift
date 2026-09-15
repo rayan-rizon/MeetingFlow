@@ -73,7 +73,7 @@ public struct AudioModelSettingsView: View {
                                 }
                                 #endif
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(.pill)
                             .controlSize(.small)
                         }
                         .padding(10)
@@ -151,7 +151,7 @@ public struct AudioModelSettingsView: View {
                                     Button("Try Again") {
                                         handleSystemAudioChange(true)
                                     }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.pill)
                                     .controlSize(.small)
                                 }
                             }
@@ -195,16 +195,15 @@ public struct AudioModelSettingsView: View {
                         title: "Mode",
                         description: activeRoutingMode.description
                     ) {
-                        Picker("", selection: $transcriptionRoutingMode) {
-                            ForEach(TranscriptionRoutingMode.allCases, id: \.rawValue) { mode in
-                                Text(mode.displayName).tag(mode.rawValue)
-                            }
-                        }
-                        .labelsHidden()
-                        .accessibilityLabel("Transcription routing mode")
-                        .pickerStyle(.menu)
-                        .controlSize(.large)
-                        .frame(width: 220)
+                        PillPicker(
+                            options: TranscriptionRoutingMode.allCases.map(\.rawValue),
+                            selection: $transcriptionRoutingMode,
+                            title: { raw in
+                                TranscriptionRoutingMode(rawValue: raw)?.displayName ?? raw
+                            },
+                            width: 220,
+                            accessibilityName: "Transcription routing mode"
+                        )
                         .onChange(of: transcriptionRoutingMode) { _, newValue in
                             handleRoutingModeChange(newValue)
                         }
@@ -226,16 +225,15 @@ public struct AudioModelSettingsView: View {
                             title: "Engine",
                             description: TranscriptionEngine(rawValue: transcriptionEngine)?.description
                         ) {
-                            Picker("", selection: $transcriptionEngine) {
-                                ForEach(availableTranscriptionEngines, id: \.rawValue) { engine in
-                                    Text(engine.displayName).tag(engine.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                            .accessibilityLabel("Speech recognition engine")
-                            .pickerStyle(.menu)
-                            .controlSize(.large)
-                            .frame(width: 220)
+                            PillPicker(
+                                options: availableTranscriptionEngines.map(\.rawValue),
+                                selection: $transcriptionEngine,
+                                title: { raw in
+                                    TranscriptionEngine(rawValue: raw)?.displayName ?? raw
+                                },
+                                width: 220,
+                                accessibilityName: "Speech recognition engine"
+                            )
                             .onChange(of: transcriptionEngine) { _, newValue in
                                 handleEngineChange(newValue)
                             }
@@ -270,15 +268,15 @@ public struct AudioModelSettingsView: View {
                             Spacer(minLength: 0)
 
                             VStack(alignment: .trailing, spacing: 8) {
-                                Picker("", selection: $selectedWhisper) {
-                                    ForEach(WhisperModelSize.allCases, id: \.rawValue) { size in
-                                        Text(size.displayName).tag(size.rawValue)
-                                    }
-                                }
-                                .labelsHidden()
-                                .pickerStyle(.menu)
-                                .controlSize(.large)
-                                .frame(width: 220)
+                                PillPicker(
+                                    options: WhisperModelSize.allCases.map(\.rawValue),
+                                    selection: $selectedWhisper,
+                                    title: { raw in
+                                        WhisperModelSize(rawValue: raw)?.displayName ?? raw
+                                    },
+                                    width: 220,
+                                    accessibilityName: "On-device model size"
+                                )
                                 .onChange(of: selectedWhisper) { _, newValue in
                                     handleModelSizeChange(newValue)
                                 }
@@ -326,15 +324,22 @@ public struct AudioModelSettingsView: View {
                         title: "Answer Model",
                         description: "Used for detailed coaching answers."
                     ) {
-                        Picker("", selection: selectedModelBinding) {
-                            ForEach(allModelOptions, id: \.rawValue) { model in
-                                Text(modelOptionLabel(for: model)).tag(model.rawValue)
-                                    .disabled(!isModelSelectable(model))
+                        PillPicker(
+                            options: allModelOptions.map(\.rawValue),
+                            selection: selectedModelBinding,
+                            title: { raw in
+                                guard let model = allModelOptions.first(where: { $0.rawValue == raw })
+                                else { return raw }
+                                return modelOptionLabel(for: model)
+                            },
+                            width: 220,
+                            accessibilityName: "Answer model",
+                            isSelectable: { raw in
+                                guard let model = allModelOptions.first(where: { $0.rawValue == raw })
+                                else { return true }
+                                return isModelSelectable(model)
                             }
-                        }
-                        .pickerStyle(.menu)
-                        .controlSize(.large)
-                        .frame(width: 220)
+                        )
                     }
 
                     VStack(alignment: .leading, spacing: 8) {

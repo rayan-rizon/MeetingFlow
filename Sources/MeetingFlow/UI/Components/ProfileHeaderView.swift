@@ -52,8 +52,8 @@ public struct ProfileHeaderView: View {
                         .font(.system(size: 10, weight: .semibold))
                         .accessibilityHidden(true)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 7)
+                .padding(.horizontal, PillChrome.horizontalPadding)
+                .padding(.vertical, PillChrome.verticalPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
@@ -73,8 +73,7 @@ public struct ProfileHeaderView: View {
                 } label: {
                     Image(systemName: "trash")
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.regular)
+                .buttonStyle(.pillDestructive)
                 .help("Delete Active Profile")
             }
 
@@ -85,8 +84,7 @@ public struct ProfileHeaderView: View {
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 14))
             }
-            .buttonStyle(.bordered)
-            .controlSize(.regular)
+            .buttonStyle(.pill)
             .help("Add New Profile")
             .disabled(!subscriptionCanAddProfile)
         }
@@ -124,13 +122,10 @@ public struct ProfileHeaderView: View {
         .frame(width: 240)
     }
 
-    private var profilePickerFill: Color {
-        colorScheme == .dark ? .white.opacity(0.12) : .black.opacity(0.07)
-    }
+    // Shared with every other pill so they cannot drift apart.
+    private var profilePickerFill: Color { PillChrome.fill(colorScheme) }
 
-    private var profilePickerStroke: Color {
-        colorScheme == .dark ? .white.opacity(0.14) : .black.opacity(0.12)
-    }
+    private var profilePickerStroke: Color { PillChrome.stroke(colorScheme) }
 
     private var addProfilePopover: some View {
         VStack(spacing: 16) {

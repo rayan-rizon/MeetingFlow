@@ -91,7 +91,7 @@ struct CaptureTargetPickerView: View {
                 Button("Cancel") {
                     viewModel.showTargetPicker = false
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.pill)
                 Button("Capture window") {
                     viewModel.captureSelectedTarget()
                 }

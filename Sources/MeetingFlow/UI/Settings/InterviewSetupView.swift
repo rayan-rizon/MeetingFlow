@@ -53,8 +53,7 @@ public struct InterviewSetupView: View {
                                     Text("Upload Resume")
                                 }
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.regular)
+                            .buttonStyle(.pill)
                             .disabled(isParsing)
                             
                             Button(action: {
@@ -72,10 +71,13 @@ public struct InterviewSetupView: View {
                                     }
                                 }
                             }
-                            .font(.system(size: 13, weight: .semibold))
+                            // Same metrics as `.buttonStyle(.pill)` beside it —
+                            // only the fill differs, because this is the
+                            // primary action.
+                            .font(PillChrome.buttonFont)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 7)
+                            .padding(.horizontal, PillChrome.horizontalPadding)
+                            .padding(.vertical, PillChrome.verticalPadding)
                             .background(
                                 Color.brandOrange.opacity(canParseResume ? 1 : 0.45),
                                 in: Capsule()
@@ -93,7 +95,18 @@ public struct InterviewSetupView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             label("Company Name")
                             TextField("e.g. Google, Apple...", text: profileBinding(\.companyName))
-                                .textFieldStyle(.roundedBorder)
+                                .textFieldStyle(.plain)
+                                .font(PillChrome.labelFont)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(Color.primary.opacity(0.06))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                                )
                         }
                         
                         VStack(alignment: .leading, spacing: 6) {
@@ -108,14 +121,12 @@ public struct InterviewSetupView: View {
                         HStack {
                             label("Meeting Type")
                             Spacer()
-                            Picker("", selection: profileBinding(\.meetingType)) {
-                                ForEach(MeetingType.allCases, id: \.self) { type in
-                                    Text(type.displayName).tag(type)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .controlSize(.regular)
-                            .frame(width: 200)
+                            PillPicker(
+                                options: MeetingType.allCases,
+                                selection: profileBinding(\.meetingType),
+                                title: { $0.displayName },
+                                accessibilityName: "Meeting Type"
+                            )
                         }
                     }
                 }
@@ -126,27 +137,23 @@ public struct InterviewSetupView: View {
                         HStack {
                             label("Response Tone")
                             Spacer()
-                            Picker("", selection: profileBinding(\.tone)) {
-                                ForEach(ResponseTone.allCases, id: \.self) { tone in
-                                    Text(tone.displayName).tag(tone)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .controlSize(.regular)
-                            .frame(width: 200)
+                            PillPicker(
+                                options: ResponseTone.allCases,
+                                selection: profileBinding(\.tone),
+                                title: { $0.displayName },
+                                accessibilityName: "Response Tone"
+                            )
                         }
                         
                         HStack {
                             label("Response Length")
                             Spacer()
-                            Picker("", selection: profileBinding(\.length)) {
-                                ForEach(ResponseLength.allCases, id: \.self) { length in
-                                    Text(length.displayName).tag(length)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .controlSize(.regular)
-                            .frame(width: 200)
+                            PillPicker(
+                                options: ResponseLength.allCases,
+                                selection: profileBinding(\.length),
+                                title: { $0.displayName },
+                                accessibilityName: "Response Length"
+                            )
                         }
 
                         Text("Adaptive: short prompts stay short, while deeper questions can expand up to your selected level.")
@@ -204,14 +211,14 @@ public struct InterviewSetupView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Picker("", selection: profileBinding(\.interviewLanguage)) {
-                                ForEach(SupportedLanguage.all) { lang in
-                                    Text(lang.displayName).tag(lang.code)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .controlSize(.regular)
-                            .frame(width: 200)
+                            PillPicker(
+                                options: SupportedLanguage.all.map(\.code),
+                                selection: profileBinding(\.interviewLanguage),
+                                title: { code in
+                                    SupportedLanguage.all.first { $0.code == code }?.displayName ?? code
+                                },
+                                accessibilityName: "Output Language"
+                            )
                         }
                         
                         HStack {
@@ -222,16 +229,13 @@ public struct InterviewSetupView: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Picker("", selection: meetingAudioLanguageBinding) {
-                                Text(WhisperModelResolver.automaticLanguageDisplayName)
-                                    .tag(WhisperModelResolver.automaticLanguageDisplayName)
-                                ForEach(SupportedLanguage.all) { lang in
-                                    Text(lang.displayName).tag(lang.displayName)
-                                }
-                            }
-                            .pickerStyle(.menu)
-                            .controlSize(.regular)
-                            .frame(width: 200)
+                            PillPicker(
+                                options: [WhisperModelResolver.automaticLanguageDisplayName]
+                                    + SupportedLanguage.all.map(\.displayName),
+                                selection: meetingAudioLanguageBinding,
+                                title: { $0 },
+                                accessibilityName: "Meeting Audio Language"
+                            )
                         }
                     }
                 }

@@ -47,7 +47,7 @@ public struct HistoryDataView: View {
                                 Button(cacheCleared ? "✓ Cleared" : (isClearingCache ? "Clearing…" : "Clear Cache")) {
                                     clearCache()
                                 }
-                                .buttonStyle(.bordered)
+                                .buttonStyle(.pill)
                                 .controlSize(.regular)
                                 .disabled(isClearingCache || cacheCleared)
                                 .tint(cacheCleared ? .statusSuccess : nil)
@@ -66,7 +66,7 @@ public struct HistoryDataView: View {
                                 }
                                 Spacer()
                                 Button("Wipe All Data") { showWipeConfirm = true }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.pill)
                                     .controlSize(.regular)
                                     .tint(.statusDanger)
                                     .confirmationDialog("Are you sure?", isPresented: $showWipeConfirm) {

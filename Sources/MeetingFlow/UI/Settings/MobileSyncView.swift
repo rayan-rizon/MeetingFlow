@@ -101,7 +101,7 @@ public struct MobileSyncView: View {
                                         Label("Open in Browser", systemImage: "safari")
                                             .font(.system(size: 12, weight: .medium))
                                     }
-                                    .buttonStyle(.bordered)
+                                    .buttonStyle(.pill)
                                     .controlSize(.regular)
                                 }
 

@@ -1620,7 +1620,7 @@ struct CaptureUpgradePrompt: View {
             HStack(spacing: 8) {
                 Spacer()
                 Button("Not now") { isPresented = false }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.pill)
                 Button("See plans") {
                     isPresented = false
                     EventBus.shared.publish(.settingsOpenRequested(tab: "Subscription"))
