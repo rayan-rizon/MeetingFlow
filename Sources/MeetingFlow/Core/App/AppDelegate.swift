@@ -1015,6 +1015,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         override var canBecomeMain: Bool { true }
     }
 
+    /// Style mask for the Settings window.
+    ///
+    /// `.fullSizeContentView` must NOT be in this set. It extends the content
+    /// view under the title bar, and `NavigationSplitView` compensates by
+    /// insetting its sidebar's safe area — but SwiftUI applied that inset when
+    /// *drawing* the sidebar rows and not to their interactive geometry. Every
+    /// row's click target therefore sat ~28pt, one whole row, above the row the
+    /// user could see: clicking "Mobile Sync" selected "History & Data", and
+    /// the bottom row had no hit target at all. Letting the title bar own its
+    /// own space keeps drawing and hit-testing in a single coordinate space.
+    ///
+    /// The transparent-titlebar look is preserved by `titlebarAppearsTransparent`
+    /// and `titleVisibility`, neither of which moves the content view.
+    static let settingsWindowStyleMask: NSWindow.StyleMask =
+        [.titled, .closable, .miniaturizable, .resizable]
+
     public func showSettings(tabIdentifier: String? = nil) {
         if let existing = settingsWindow, existing.isVisible {
             UnifiedWindowController.shared.setInteractionEnabled(false)
@@ -1042,7 +1058,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let hosting = NSHostingController(rootView: SettingsView(initialTab: initialTab))
         let window = SettingsWindow(contentViewController: hosting)
         window.title = "Meeting Flow Settings"
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.styleMask = Self.settingsWindowStyleMask
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.backgroundColor = .clear
