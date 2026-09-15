@@ -241,6 +241,16 @@ export default async function AdminOverviewPage({
   const idle = health.filter(
     (row) => row.status === "idle" || row.status === "stale",
   );
+  // Health is reported per component AND provider, so a component id is no
+  // longer unique. Where it repeats, the dot has to name its provider —
+  // otherwise two chips read "AI answers" and the degraded one is unidentifiable.
+  const providersPerComponent = health.reduce<Record<string, number>>(
+    (acc, row) => {
+      acc[row.component] = (acc[row.component] ?? 0) + 1;
+      return acc;
+    },
+    {},
+  );
   const margin = economics.gross_margin_pct;
   const contextCoverage =
     context && context.users > 0
@@ -264,7 +274,10 @@ export default async function AdminOverviewPage({
         </Link>
       </PageHead>
 
-      {/* ── Service strip. Six components, one line, always visible. ─────── */}
+      {/* ── Service strip. Every component+provider, one line, always visible.
+           A component can report more than one provider — `ai-proxy` covers
+           both Google and OpenRouter — and those must stay separable here, or
+           one provider's outage hides behind the other's healthy dot. ────── */}
       <Deck className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5">
         <span className="flex items-center gap-1.5">
           <LiveDot tone={degraded.length ? "warn" : "ok"} />
@@ -277,6 +290,11 @@ export default async function AdminOverviewPage({
           </span>
         </span>
         {health.map((row) => {
+          const label = COMPONENT_LABEL[row.component] ?? row.component;
+          const name =
+            providersPerComponent[row.component] > 1
+              ? `${label} · ${row.provider}`
+              : label;
           const tone: SignalTone =
             row.status === "ok"
               ? "ok"
@@ -285,7 +303,7 @@ export default async function AdminOverviewPage({
                 : "warn";
           return (
             <Tip
-              key={row.component}
+              key={`${row.component}-${row.provider}`}
               content={
                 <>
                   <span className="block font-semibold text-ink">
@@ -318,7 +336,7 @@ export default async function AdminOverviewPage({
                   )}
                 />
                 <span className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
-                  {COMPONENT_LABEL[row.component] ?? row.component}
+                  {name}
                 </span>
               </span>
             </Tip>

@@ -506,7 +506,7 @@ export default async function AdminHealthPage({
                     row.last_error_code ? `, last error ${row.last_error_code}` : ""
                   }`
                 }
-                href={`#component-${row.component}`}
+                href={`#component-${row.component}-${row.provider}`}
               />
             ))}
           </div>
@@ -536,7 +536,10 @@ export default async function AdminHealthPage({
               const rate = Number(row.success_rate);
               const meta = COMPONENT[row.component];
               return (
-                <Row key={`${row.component}-${row.provider}`} id={`component-${row.component}`}>
+                <Row
+                  key={`${row.component}-${row.provider}`}
+                  id={`component-${row.component}-${row.provider}`}
+                >
                   <Cell>
                     <span className="flex items-center gap-2.5">
                       <HeartPulse
