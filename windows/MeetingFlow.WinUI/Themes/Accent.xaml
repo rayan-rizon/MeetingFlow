@@ -1,0 +1,94 @@
+﻿<!--
+    Accent.xaml — brand the WinUI system accent.
+
+    Every stock control that paints an "accent" (ToggleSwitch, CheckBox, RadioButton, Slider,
+    ProgressBar/ProgressRing, hyperlinks, selection highlights, focus visuals) reads these
+    resources. Left alone they render in whatever accent the user set in Windows
+    personalisation, which is why the settings toggles came out purple.
+
+    The colour here is macOS system blue, and that is deliberate rather than a brand slip.
+    The reference screenshots show the Mac app using TWO accents with a clear division of
+    labour, because AppKit switches and sliders tint from the SYSTEM accent while the app
+    paints its own controls:
+
+      system blue #0A84FF — switches, sliders, selection, focus. Chrome the OS owns.
+      brand orange #FF5500 — Start Meeting, Parse & Autofill, plan badges, step numbers,
+                             lightning glyphs. Anything the product itself is saying.
+
+    Making the switches orange collapses that distinction and, worse, makes every toggle
+    compete with the one control on screen that should actually pull the eye. Primary actions
+    stay orange through the explicit AccentOrange brush on those specific buttons.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ResourceDictionary.ThemeDictionaries>
+
+        <!-- ── Dark ────────────────────────────────────────────────────────── -->
+        <ResourceDictionary x:Key="Default">
+            <Color x:Key="SystemAccentColor">#0A84FF</Color>
+            <Color x:Key="SystemAccentColorLight1">#3D9BFF</Color>
+            <Color x:Key="SystemAccentColorLight2">#6BB2FF</Color>
+            <Color x:Key="SystemAccentColorLight3">#99C9FF</Color>
+            <Color x:Key="SystemAccentColorDark1">#0069D9</Color>
+            <Color x:Key="SystemAccentColorDark2">#0054AD</Color>
+            <Color x:Key="SystemAccentColorDark3">#003F82</Color>
+
+            <!-- macOS switches read as the flat system blue rather than a lifted tint, so the
+                 fill stays on the base colour instead of walking up the Light ramp. -->
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#0A84FF"/>
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#E60A84FF"/>
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#CC0A84FF"/>
+            <SolidColorBrush x:Key="AccentFillColorDisabledBrush" Color="#28FFFFFF"/>
+
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#6BB2FF"/>
+            <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#3D9BFF"/>
+            <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#0A84FF"/>
+            <SolidColorBrush x:Key="AccentTextFillColorDisabledBrush" Color="#5DFFFFFF"/>
+
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimary" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#CCFFFFFF"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorDisabledBrush" Color="#87FFFFFF"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorSelectedTextBrush" Color="#FFFFFF"/>
+
+            <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="#33FFFFFF"/>
+        </ResourceDictionary>
+
+        <!-- ── Light ───────────────────────────────────────────────────────── -->
+        <ResourceDictionary x:Key="Light">
+            <Color x:Key="SystemAccentColor">#007AFF</Color>
+            <Color x:Key="SystemAccentColorLight1">#3D9BFF</Color>
+            <Color x:Key="SystemAccentColorLight2">#6BB2FF</Color>
+            <Color x:Key="SystemAccentColorLight3">#99C9FF</Color>
+            <Color x:Key="SystemAccentColorDark1">#0062CC</Color>
+            <Color x:Key="SystemAccentColorDark2">#004C9E</Color>
+            <Color x:Key="SystemAccentColorDark3">#003670</Color>
+
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#007AFF"/>
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#E6007AFF"/>
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#CC007AFF"/>
+            <SolidColorBrush x:Key="AccentFillColorDisabledBrush" Color="#37000000"/>
+
+            <SolidColorBrush x:Key="AccentTextFillColorPrimaryBrush" Color="#0062CC"/>
+            <SolidColorBrush x:Key="AccentTextFillColorSecondaryBrush" Color="#004C9E"/>
+            <SolidColorBrush x:Key="AccentTextFillColorTertiaryBrush" Color="#007AFF"/>
+            <SolidColorBrush x:Key="AccentTextFillColorDisabledBrush" Color="#5C000000"/>
+
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimary" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorPrimaryBrush" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorSecondaryBrush" Color="#CCFFFFFF"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorDisabledBrush" Color="#87FFFFFF"/>
+            <SolidColorBrush x:Key="TextOnAccentFillColorSelectedTextBrush" Color="#FFFFFF"/>
+
+            <SolidColorBrush x:Key="AccentControlElevationBorderBrush" Color="#29000000"/>
+        </ResourceDictionary>
+
+        <!-- ── High contrast ───────────────────────────────────────────────── -->
+        <!-- Deliberately empty: high-contrast users have chosen system colours over brand
+             colours, and overriding the accent there would defeat the setting. -->
+        <ResourceDictionary x:Key="HighContrast"/>
+
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

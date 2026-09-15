@@ -232,7 +232,18 @@ public sealed partial class App : Application
         try
         {
             if (!await ShowInterviewPreflightAsync())
+            {
+                // Cancelling the preflight has to end the transition, not just skip the start.
+                //
+                // OverlayViewModel sets _isMeetingTransitioning when the button is pressed and
+                // clears it only on a SessionEvent. Returning silently here left that flag stuck
+                // on, so CanToggleMeeting stayed false and Start Meeting was dead for the rest of
+                // the session — one cancelled preflight disabled the app's primary action until
+                // restart.
+                EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
                 return;
+            }
+
             await EnsureSession().StartSessionAsync(AppPreferences.Shared.EnableSystemAudio);
         }
         catch (Exception ex)
@@ -242,41 +253,23 @@ public sealed partial class App : Application
         }
     }
 
-    private async Task<bool> ShowInterviewPreflightAsync()
+    /// <summary>
+    /// Show the pre-interview check and wait for the user to start or cancel.
+    /// </summary>
+    /// <remarks>
+    /// This was a <see cref="ContentDialog"/> parented to the overlay's XamlRoot. A ContentDialog
+    /// lays out inside its root's bounds, and the overlay is a 44px-tall control bar when the
+    /// transcript is hidden — so the dialog was crushed into that strip and rendered as a single
+    /// clipped line of text smeared across the bar. macOS presents this as a popover anchored
+    /// under the Start Meeting button, which floats free of the panel; the overlay window already
+    /// does exactly that for its profile and settings popovers, so the preflight now uses the
+    /// same mechanism.
+    /// </remarks>
+    private Task<bool> ShowInterviewPreflightAsync()
     {
-        var root = _overlayWindow?.Content as FrameworkElement;
-        if (root?.XamlRoot is null) return true;
-
-        var snapshot = InterviewPreflightService.Current();
-        var content = new StackPanel { Spacing = 8 };
-        foreach (var check in snapshot.Checks)
-        {
-            content.Children.Add(new TextBlock
-            {
-                Text = $"{StateGlyph(check.State)}  {check.Title}: {check.Detail}",
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = 12,
-            });
-        }
-
-        var dialog = new ContentDialog
-        {
-            Title = snapshot.StatusLabel,
-            Content = content,
-            PrimaryButtonText = "Start interview",
-            CloseButtonText = "Cancel",
-            DefaultButton = ContentDialogButton.Primary,
-            XamlRoot = root.XamlRoot,
-        };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        if (_overlayWindow is null) return Task.FromResult(true);
+        return _overlayWindow.ShowInterviewPreflightAsync(InterviewPreflightService.Current());
     }
-
-    private static string StateGlyph(InterviewPreflightState state) => state switch
-    {
-        InterviewPreflightState.Ready => "✓",
-        InterviewPreflightState.Limited => "–",
-        _ => "!",
-    };
 
     private async Task StopMeetingAsync()
     {
@@ -579,29 +572,67 @@ public sealed partial class App : Application
                 AppLogger.Core.Info("Settings window Closed");
                 if (ReferenceEquals(_settingsWindow, window))
                     _settingsWindow = null;
-                if (_overlayWindow is not null)
-                    WindowHelper.SetTopmost(_overlayWindow, true);
+
+                // Bring the control bar back exactly as it was before Settings opened.
+                RestoreOverlayAfterSettings();
             };
 
             window.SelectTab(tabIndex);
 
-            // Temporarily drop overlay topmost so settings can surface above it.
-            if (_overlayWindow is not null)
-                WindowHelper.SetTopmost(_overlayWindow, false);
+            // macOS hides the floating control bar while Settings is open: the bar is an
+            // always-on-top panel, so leaving it up means it hovers over the very window the
+            // user just asked to look at. Hiding it (rather than only dropping topmost) is what
+            // the Mac does, and it also removes the topmost tug-of-war this code used to run.
+            HideOverlayForSettings();
 
             window.Activate();                 // exactly once, on a fresh window
             WindowHelper.BringToFront(window);  // Win32 — safe, ensures foreground
-
-            _dispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
-            {
-                if (_overlayWindow is not null)
-                    WindowHelper.SetTopmost(_overlayWindow, true);
-            });
         }
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to open settings window", ex);
             _settingsWindow = null;
+            RestoreOverlayAfterSettings();
+        }
+    }
+
+    /// <summary>Whether the control bar was on screen when Settings took over.</summary>
+    private bool _overlayHiddenBySettings;
+
+    /// <summary>
+    /// Hide the always-on-top control bar for the duration of the Settings window, matching
+    /// macOS. Remembers whether it was actually visible so closing Settings does not summon a
+    /// bar the user had deliberately dismissed.
+    /// </summary>
+    private void HideOverlayForSettings()
+    {
+        if (_overlayWindow is null) return;
+        try
+        {
+            var appWindow = _overlayWindow.AppWindow;
+            _overlayHiddenBySettings = appWindow?.IsVisible ?? false;
+            if (_overlayHiddenBySettings)
+                appWindow!.Hide();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Hiding overlay for settings failed: {ex.Message}");
+            _overlayHiddenBySettings = false;
+        }
+    }
+
+    private void RestoreOverlayAfterSettings()
+    {
+        if (_overlayWindow is null || !_overlayHiddenBySettings) return;
+        _overlayHiddenBySettings = false;
+        try
+        {
+            _overlayWindow.AppWindow?.Show();
+            WindowHelper.SetTopmost(_overlayWindow, true);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Restoring overlay after settings failed: {ex.Message}");
         }
     }
 

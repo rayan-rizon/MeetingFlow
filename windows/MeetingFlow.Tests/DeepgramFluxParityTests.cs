@@ -156,6 +156,30 @@ public sealed class DeepgramFluxParityTests
         Assert.Equal(0.5, AppConfig.SubscriptionReadinessWaitSeconds);
     }
 
+    [Theory]
+    [InlineData(true, true, false)]   // Nova finals, local drafts working → draft locally.
+    [InlineData(true, false, true)]   // Local draft lane has failed → bounded Nova drafts.
+    [InlineData(false, true, false)]
+    [InlineData(false, false, false)]
+    public void DraftLaneChoiceMatchesTheCadenceThatWasPlannedForIt(
+        bool usesBatchNova,
+        bool isLocalDraftLaneAvailable,
+        bool expectsNovaDrafts)
+    {
+        var context = new WindowsSpeechPipeline.DraftLaneContext(
+            usesBatchNova,
+            isLocalDraftLaneAvailable);
+
+        Assert.Equal(expectsNovaDrafts, WindowsSpeechPipeline.ShouldDraftWithNova(context));
+
+        // The metered per-segment cap belongs to the Nova lane and only to it. When the
+        // executor drafted with Nova while the policy handed out the unmetered local
+        // cadence, the speaker's live text stopped after four partials and stayed frozen
+        // for the rest of the question.
+        var policy = WindowsSpeechPipeline.ResolveStreamingPartialPolicy(context);
+        Assert.Equal(expectsNovaDrafts, policy.MaximumRequestsPerSegment is not null);
+    }
+
     public static TheoryData<CommitDelayCase> CommitDelayCases => new()
     {
         new(true, "How would you scale this?", UtteranceIntent.Question, 0.35),

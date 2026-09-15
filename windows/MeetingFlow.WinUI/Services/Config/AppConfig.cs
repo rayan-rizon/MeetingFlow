@@ -11,6 +11,28 @@ public static class AppConfig
     public const double EstimatedMixedCreditsPerMinute = 17.0;
     public const double CreditCostSttPerMinute = 2.11;
 
+    // Credits charged per AI response, keyed by model tier. Mirrors
+    // `creditCostFlashLite` / `creditCostFlash` / `creditCostPro` in the macOS
+    // `AppConfig.swift`. These drive the optimistic local display only; the
+    // server remains authoritative for billing.
+    public const double CreditCostFlashLite = 0.5;
+    public const double CreditCostFlash = 1.5;
+    public const double CreditCostPro = 6.0;
+    /// <summary>Credits for screen capture + vision analysis (advanced tier).</summary>
+    public const double CreditCostVision = 2.0;
+    /// <summary>Credits for the basic (Gemini) vision path available on Starter.</summary>
+    public const double CreditCostVisionBasic = 0.8;
+    /// <summary>Credits per alternative batch (2 alternatives, uses Flash Lite).</summary>
+    public const double CreditCostAlternatives = 0.5;
+    /// <summary>Credits per intent-bubble interaction.</summary>
+    public const double CreditCostIntentBubble = 0.5;
+    /// <summary>Buffered credits per 60 s of one direct Deepgram Nova-3 stream.</summary>
+    public const double CreditCostNovaStreamingPerLaneMinute = 5.76;
+    /// <summary>Buffered credits per 60 s of one live Flux lane (English model).</summary>
+    public const double CreditCostFluxPerLaneMinute = 7.8;
+    /// <summary>The multilingual Flux model is 1.2x the English rate.</summary>
+    public const double CreditCostFluxMultilingualPerLaneMinute = 9.36;
+
     // Audio
     public const int AudioSampleRate = 16_000;
     public const double AudioChunkDuration = 0.3;

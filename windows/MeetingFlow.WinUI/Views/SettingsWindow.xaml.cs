@@ -53,8 +53,11 @@ public sealed partial class SettingsWindow : Window
         WindowHelper.ApplyAcrylicBackdrop(this, ThemeManager.IsDark);
         ApplyAdaptiveSettingsTheme();
 
-        // Size to macOS ideal: 800×650
-        appWindow.Resize(new Windows.Graphics.SizeInt32(800, 650));
+        // 900×700 — the conventional Windows settings-window size, and wide enough that the
+        // two-column rows (label left, control right) stop colliding. 800 truncated the
+        // "Active Profile" caption mid-word; 980 was wider than any stock Windows settings
+        // dialog and read as oversized rather than spacious.
+        appWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));
 
         // Hide minimize/maximize, keep close (macOS settings window parity)
         if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
@@ -853,6 +856,10 @@ public sealed partial class SettingsWindow : Window
         SetSettingsBrush("SidebarSelected", isLight ? Color.FromArgb(24, 17, 24, 39) : Color.FromArgb(45, 255, 255, 255));
         SetSettingsBrush("SidebarAccent", isLight ? Color.FromArgb(32, 14, 116, 144) : Color.FromArgb(22, 125, 211, 252));
         SetSettingsBrush("GlassHighlight", isLight ? Color.FromArgb(85, 255, 255, 255) : Color.FromArgb(38, 255, 255, 255));
+        // Both of these were added as fixed white values and so disappeared in light theme:
+        // a white sidebar glyph on a light sidebar, and a white@8% badge on a white card.
+        SetSettingsBrush("NavIcon", isLight ? Color.FromArgb(230, 55, 65, 81) : Color.FromArgb(216, 255, 255, 255));
+        SetSettingsBrush("ValueBadgeBg", isLight ? Color.FromArgb(20, 17, 24, 39) : Color.FromArgb(20, 255, 255, 255));
 
         if (SideNav is not null)
         {

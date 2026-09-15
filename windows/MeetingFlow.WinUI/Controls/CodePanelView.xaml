@@ -1,4 +1,4 @@
-<!-- CodePanelView.xaml — Code capture analysis and solution panel -->
+﻿<!-- CodePanelView.xaml — Code capture analysis and solution panel -->
 <UserControl
     x:Class="MeetingFlow.WinUI.Controls.CodePanelView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -36,6 +36,7 @@
 
                 <!-- Copy button -->
                 <Button Grid.Column="1" Click="CopyButton_Click"
+                    AutomationProperties.Name="Copy code to clipboard"
                         Padding="6,4" CornerRadius="6"
                         ToolTipService.ToolTip="Copy to clipboard">
                     <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8C8;" FontSize="12"/>

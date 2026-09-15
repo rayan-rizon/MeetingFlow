@@ -33,11 +33,22 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     ];
 
     /// <summary>Matches the macOS optimistic credit display; server billing remains authoritative.</summary>
+    /// <remarks>
+    /// One arm per macOS <c>GeminiModel</c> case (see
+    /// <c>SubscriptionService.creditCost(for:)</c>). The Pro tier used to fall
+    /// through to the Flash Lite rate, so Windows displayed 0.5 credits for a
+    /// <c>gemini-2.5-pro</c> / <c>gemini-3.0-pro</c> answer that macOS showed
+    /// as 6.0.
+    /// </remarks>
     public static double CreditCostForModel(string model) => model switch
     {
-        "deepseek/deepseek-v4-flash-0731" or "gemini-2.5-flash-lite" => 0.5,
-        "gemini-2.5-flash" or "gemini-3.0-flash" => 1.5,
-        _ => 0.5,
+        "deepseek/deepseek-v4-flash-0731" or "gemini-2.5-flash-lite"
+            => AppConfig.CreditCostFlashLite,
+        "gemini-2.5-flash" or "gemini-2.0-flash" or "gemini-3.0-flash"
+            => AppConfig.CreditCostFlash,
+        "gemini-2.5-pro" or "gemini-3.0-pro" or "gemini-3.1-pro-preview"
+            => AppConfig.CreditCostPro,
+        _ => AppConfig.CreditCostFlashLite,
     };
     private static readonly List<CreditPackRow> FallbackCreditPacks =
     [

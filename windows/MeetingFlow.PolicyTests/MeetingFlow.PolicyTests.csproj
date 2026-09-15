@@ -16,6 +16,20 @@
     <Compile Include="../MeetingFlow.WinUI/Models/ReportCapture.cs" Link="ReportCapture.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Session/SessionCaptureStore.cs" Link="SessionCaptureStore.cs" />
     <Content Include="../MeetingFlow.WinUI/Views/OverlayWindow.xaml" Link="OverlayWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Views/AuthWindow.xaml" Link="AuthWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Copied so the portable suite can assert XAML contracts (accessible
+         names, binding shapes) without a WinUI host. -->
+    <Content Include="../MeetingFlow.WinUI/Views/SettingsWindow.xaml" Link="SettingsWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Views/OnboardingWindow.xaml" Link="OnboardingWindow.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Controls/CodePanelView.xaml" Link="CodePanelView.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Controls/MeetingReportPanel.xaml" Link="MeetingReportPanel.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Controls/TranscriptSearchBar.xaml" Link="TranscriptSearchBar.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Controls/StreamingResponseView.xaml" Link="StreamingResponseView.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Generic.xaml plus the templated controls' sources: the template-part
+         contract between them is compile-clean when broken, so it needs a test. -->
+    <Content Include="../MeetingFlow.WinUI/Themes/Generic.xaml" Link="Generic.xaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Controls/InstantText.cs" Link="ControlSources/InstantText.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Controls/AudioLevelBars.cs" Link="ControlSources/AudioLevelBars.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Libraries/meeting_flow_core.dll" Condition="Exists('../MeetingFlow.WinUI/Libraries/meeting_flow_core.dll')" Link="meeting_flow_core.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

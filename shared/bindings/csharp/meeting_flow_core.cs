@@ -4228,7 +4228,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -4239,7 +4239,7 @@ internal class CircuitBreaker : ICircuitBreaker, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -4463,7 +4463,7 @@ internal class ContextManager : IContextManager, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -4474,7 +4474,7 @@ internal class ContextManager : IContextManager, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -4739,7 +4739,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -4750,7 +4750,7 @@ internal class DeadLetterQueue : IDeadLetterQueue, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -4993,7 +4993,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -5004,7 +5004,7 @@ internal class GeminiClient : IGeminiClient, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -5229,7 +5229,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -5240,7 +5240,7 @@ internal class RateLimitManager : IRateLimitManager, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -5517,7 +5517,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -5528,7 +5528,7 @@ internal class ResponseMemoryCache : IResponseMemoryCache, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -5772,7 +5772,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -5783,7 +5783,7 @@ internal class SpeechConfidenceCoach : ISpeechConfidenceCoach, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -5953,7 +5953,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -5964,7 +5964,7 @@ internal class SystemPromptCache : ISystemPromptCache, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -6162,7 +6162,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -6173,7 +6173,7 @@ internal class TurnAssembly : ITurnAssembly, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -6414,7 +6414,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
     {
         IncrementCallCounter();
         try {
-            action(this.pointer);
+            action(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();
@@ -6425,7 +6425,7 @@ internal class VadProcessor : IVadProcessor, IDisposable {
     {
         IncrementCallCounter();
         try {
-            return func(this.pointer);
+            return func(CloneRustArcPtr());
         }
         finally {
             DecrementCallCounter();

@@ -9,6 +9,25 @@
     <!-- Cascadia Mono: Windows equivalent to macOS SF Mono -->
     <FontFamily x:Key="MonoFont">Cascadia Mono</FontFamily>
 
+    <!-- ═══ Switches ═══ -->
+    <!-- WinUI writes "On"/"Off" beside every ToggleSwitch by default. macOS never labels a
+         switch — the knob position IS the state — so the word is redundant, and because it
+         changes width between the two states it also makes rows twitch as they are toggled.
+         Implicit style, so this holds for every switch in the app rather than the handful that
+         happened to set OnContent explicitly. -->
+    <!-- WinUI reserves 154px for every ToggleSwitch through this theme resource, to leave room
+         for the "On"/"Off" text. Setting MinWidth="0" on the control does NOT shrink it, because
+         the width is baked into the template's own column — which is why the settings popover
+         labels were being clipped to "Capture" and "Stealth M" no matter what the instance
+         asked for. With the labels gone, the switch only needs its 40px track plus padding. -->
+    <x:Double x:Key="ToggleSwitchThemeMinWidth">44</x:Double>
+
+    <Style TargetType="ToggleSwitch">
+        <Setter Property="OnContent" Value=""/>
+        <Setter Property="OffContent" Value=""/>
+        <Setter Property="MinWidth" Value="0"/>
+    </Style>
+
     <!-- ═══ Glass Card Style ═══ -->
     <!-- macOS uses 14pt card radius, 1pt border, 14pt padding -->
     <Style x:Key="GlassCardStyle" TargetType="Border">

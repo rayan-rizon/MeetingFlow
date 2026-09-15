@@ -24,16 +24,39 @@ namespace MeetingFlow.WinUI.Views;
 /// </summary>
 public sealed partial class OverlayWindow : Window
 {
-    private const int CompactBarWidth = 890;
-    // The full control bar deliberately has a wider fixed layout, while the
-    // expanded transcript/report surface follows macOS's 540 pt minimum.
-    private const int MinExpandedWidth = 540;
-    private const int MinimizedBarWidth = 74;
+    // Mirrors macOS OverlayWindowLayout. The Windows values had drifted well below the Mac's
+    // and that is what made the expanded overlay look clipped: at 540×240 there is no room for
+    // the transcript column and the answer column to sit side by side, so the content area
+    // collapsed to a sliver under the control bar.
+    //   macOS: defaultWidth 1040, minWidth 900, defaultHeight 580, idleHeight 240, minHeight 260
+    // 940 rather than macOS's 1040: a Mac's menu-bar-anchored panel has more room to breathe
+    // than a floating Windows bar, and at 1040 the trailing cluster sat a long way from the
+    // leading controls with dead glass between them. Still comfortably above MinExpandedWidth.
+    private const int CompactBarWidth = 940;
+    private const int MinExpandedWidth = 860;
+    // Idle pill: logo + expand chevron. macOS sizes this pill to its content, and its content
+    // grows during a meeting — the live dot, the elapsed clock and the stop button all appear.
+    // A fixed 74px would clip all three, so the width follows the state the way macOS's
+    // intrinsic sizing does.
+    // The idle pill has to fit its own content: a 28pt logo footprint (LogoSize 16 + 12) plus
+    // an 8pt gap plus a 28pt chevron button, inside 10pt horizontal padding on each side — 84pt
+    // in total. At 74 the chevron was clipped against the right edge of the pill.
+    private const int MinimizedBarWidthIdle = 88;
+    private const int MinimizedBarWidthListening = 200;
+
+    private int MinimizedBarWidth =>
+        ViewModel.IsListening ? MinimizedBarWidthListening : MinimizedBarWidthIdle;
     private const int CompactBarHeight = 44;
     private const int MinimizedBarHeight = 32;
-    // macOS OverlayWindowLayout.minHeight = 240; keep the expanded shell at the
-    // same compact floor so the Windows card does not feel vertically heavier.
-    private const int MinExpandedHeight = 240;
+    /// <summary>macOS OverlayWindowLayout.minHeight — the floor a user may drag down to.</summary>
+    private const int MinExpandedHeight = 260;
+
+    /// <summary>
+    /// macOS OverlayWindowLayout.defaultHeight — what the overlay opens at when nothing has
+    /// been saved. The old code reused the 240pt idle floor as the default, so the panel always
+    /// opened at its smallest possible size and every session started with clipped content.
+    /// </summary>
+    private const int DefaultExpandedHeight = 520;
     private const int MinReportHeight = (int)ReportWindowLayout.PreferredHeight;
 
     // ── Canonical corner radii (single source of truth) ──
@@ -48,6 +71,23 @@ public sealed partial class OverlayWindow : Window
     private const int CompactBarRadius = 22;
     private const int MinimizedBarRadius = 16;
     private const int ExpandedRadius = 12;
+
+    /// <summary>
+    /// The height the expanded overlay should use: the user's saved size when they have
+    /// actually chosen one, otherwise macOS's default rather than the bare minimum.
+    /// </summary>
+    /// <remarks>
+    /// This used to be <c>Math.Max(MinExpandedHeight, saved)</c> at three call sites, which
+    /// meant an unset or floor-valued preference resolved to the smallest legal window. The
+    /// overlay therefore opened at its minimum every time and the content looked cut off.
+    /// </remarks>
+    private int ResolveExpandedHeight()
+    {
+        var saved = (int)AppPreferences.Shared.OverlayHeight;
+        if (saved <= MinExpandedHeight)
+            return DefaultExpandedHeight;
+        return Math.Min(1000, saved);
+    }
 
     /// <summary>The corner radius that matches the current bar state.</summary>
     private int CurrentCornerRadius =>
@@ -71,6 +111,14 @@ public sealed partial class OverlayWindow : Window
 
     // Composition for orb animations
     private Compositor? _compositor;
+
+    // True when the window got real acrylic behind it; drives how heavy the XAML scrim needs
+    // to be for the panel to stay legible.
+    private bool _hasShapedBackdrop;
+
+    // True when the window surface itself is per-pixel transparent, so XAML owns the shape.
+    // False means the surface is opaque and the shape must be cut with a GDI region.
+    private bool _isSurfaceTransparent;
 
     // ── Height animation (macOS spring(0.4, 0.8) parity) ──
     // We animate the WINDOW height ourselves because SetWindowPos is instant.
@@ -149,12 +197,48 @@ public sealed partial class OverlayWindow : Window
         // ── Strip ALL window chrome (macOS NSPanel.borderless parity) ──
         // OverlappedPresenter.SetBorderAndTitleBar leaves a 1–2 px DWM rectangle
         // around the rounded XAML pill. Converting the HWND to WS_POPUP removes
-        // every pixel of OS chrome so SetWindowRgn cleanly defines the shape.
+        // every pixel of OS chrome so the XAML Border alone defines the shape.
         WindowHelper.MakeBorderlessPopup(this);
+
+        // ── Per-pixel alpha (macOS NSPanel.isOpaque = false parity) ──
+        // Must come after the content exists. Everything the XAML tree leaves unpainted is
+        // now genuinely see-through, which is what lets MainContainer's anti-aliased rounded
+        // Border be the window's silhouette instead of a GDI region's staircase.
+        // ── Panel surface: transparent if the runtime allows it, acrylic if not ──
+        //
+        // Two mutually exclusive ways to get a rounded panel on Windows, and which one is
+        // available is a runtime fact, not a build-time one:
+        //
+        //   Transparent surface — the XAML Border is the silhouette, anti-aliased at any
+        //   radius, and the panel is genuinely see-through. This is the macOS-equivalent
+        //   result and is preferred whenever the SDK lets us clear the window to alpha.
+        //
+        //   Opaque surface + acrylic — DesktopAcrylicController blurs what is behind the
+        //   window but fills the whole HWND rectangle, so the shape has to be cut with a GDI
+        //   region. That region is a one-bit stencil and its arc visibly stair-steps; it is
+        //   the lesser option, kept only so a failure here can never leave a bare rectangle
+        //   on screen.
+        _isSurfaceTransparent = WindowHelper.MakeWindowSurfaceTransparent(this)
+            || WindowHelper.EnablePerPixelAlpha(this);
+
+        if (_isSurfaceTransparent)
+        {
+            WindowHelper.ClearWindowShapeToXaml(this);
+            _hasShapedBackdrop = false;
+        }
+        else
+        {
+            _hasShapedBackdrop = WindowHelper.ApplyShapedAcrylicBackdrop(this, CurrentCornerRadius, ThemeManager.IsDark);
+        }
+
+        AppLogger.UI.Info(
+            $"Overlay surface: transparent={_isSurfaceTransparent} acrylic={_hasShapedBackdrop} " +
+            $"({WindowHelper.TransparencyDiagnostic}); theme pref='{AppPreferences.Shared.Theme}' " +
+            $"windowsDark={ThemeManager.IsWindowsDark} resolvedDark={ThemeManager.IsDark}");
 
         // ── Start compact: ControlBar only (~56px), minimum width 540 ──
         var savedWidth = Math.Max(CompactBarWidth, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth));
-        var savedHeight = Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
+        var savedHeight = ResolveExpandedHeight();
         if (ViewModel.IsBarMinimized && !ViewModel.IsExpanded)
             SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
         else if (ViewModel.IsExpanded)
@@ -446,7 +530,7 @@ public sealed partial class OverlayWindow : Window
                 ? Math.Max(CompactBarWidth, Math.Min(1200, (int)AppPreferences.Shared.OverlayWidth))
                 : CompactBarWidth;
             var barH = ViewModel.IsExpanded
-                ? Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight))
+                ? ResolveExpandedHeight()
                 : CompactBarHeight;
             UpdateContainerShape(
                 cornerRadius: ViewModel.IsExpanded ? ExpandedRadius : CompactBarRadius,
@@ -493,7 +577,7 @@ public sealed partial class OverlayWindow : Window
                 SetLogicalWindowSize(expandW, currentH);
             }
             UpdateContentMode(animate: true);
-            var savedHeight = Math.Max(MinExpandedHeight, Math.Min(1000, (int)AppPreferences.Shared.OverlayHeight));
+            var savedHeight = ResolveExpandedHeight();
             var targetH = ViewModel.ShowMeetingReport
                 ? CurrentReportTargetHeight(savedHeight)
                 : savedHeight;
@@ -526,40 +610,77 @@ public sealed partial class OverlayWindow : Window
     {
         try
         {
-            // Apply the correct radius — callers pass 28 (pill), 22 (expanded), 18 (mini-pill)
-            var cr = new CornerRadius(cornerRadius);
-            MainContainer.CornerRadius = cr;
-            InnerContainer.CornerRadius = cr;
+            ApplyPanelCornerRadius(cornerRadius);
 
             MainContainer.BorderThickness = new Thickness(0);
             MainContainer.BorderBrush = null;
 
-            if (ViewModel.IsExpanded)
-                WindowHelper.UseAntialiasedDwmCorners(this);
-            else
-                ApplyWindowRegion(cornerRadius);
+            ApplyWindowRegion(cornerRadius);
         }
         catch { }
     }
 
+    /// <summary>
+    /// Hand the window's silhouette to XAML in every bar state.
+    /// </summary>
+    /// <remarks>
+    /// This used to branch: DWM rounding when expanded, a GDI <c>SetWindowRgn</c> capsule
+    /// otherwise. Both were wrong for different reasons. A GDI region is a one-bit stencil, so
+    /// its arc is a visible staircase — the pixelated corners on the compact bar. DWM's own
+    /// rounding is anti-aliased but its radius is the shell's, not the 22px this app draws, so
+    /// the expanded card's corners were the wrong size. With the window surface transparent,
+    /// the rounded Border inside <c>MainContainer</c> is the shape, at whatever radius the
+    /// state calls for, anti-aliased by the compositor.
+    /// </remarks>
     private void ApplyWindowRegion(int? cornerRadius = null)
     {
         try
         {
-            if (ViewModel.IsExpanded)
+            var radius = cornerRadius ?? CurrentCornerRadius;
+            ApplyPanelCornerRadius(radius);
+
+            if (_isSurfaceTransparent)
             {
-                WindowHelper.UseAntialiasedDwmCorners(this);
+                // XAML owns the silhouette; no region, and DWM must not round on top of it.
+                WindowHelper.ClearWindowShapeToXaml(this);
                 return;
             }
 
-            var size = AppWindow.Size;
-            var logicalRadius = cornerRadius ?? CurrentCornerRadius;
-            var physicalRadius = ToPhysicalPixels(logicalRadius);
-            WindowHelper.UseCustomWindowRegion(this);
-            WindowHelper.SetRoundedWindowRegion(this, size.Width, size.Height, physicalRadius);
+            // Opaque surface: the acrylic fills the HWND rect, so the OS has to shape it.
+            // DWM's rounding is anti-aliased; a GDI region is not. See ShapeOpaqueWindow.
+            ShapeOpaqueWindow();
         }
         catch { }
     }
+
+    /// <summary>
+    /// Shape an opaque-surfaced overlay window with DWM's own anti-aliased rounding.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// When the window surface cannot be made per-pixel transparent, the acrylic backdrop
+    /// paints the whole HWND rectangle and something outside XAML has to cut the shape. There
+    /// are exactly two mechanisms, and they trade different things:
+    /// </para>
+    /// <list type="bullet">
+    /// <item><description>
+    /// <c>SetWindowRgn</c> can cut any radius, including macOS's full 22px pill, but a GDI
+    /// region is a one-bit stencil — every pixel is wholly kept or wholly cut, so the arc
+    /// renders as a visible staircase. This is what produced the reported jagged corners.
+    /// </description></item>
+    /// <item><description>
+    /// <c>DWMWCP_ROUND</c> is composited and properly anti-aliased, but its radius is the
+    /// shell's (about 8px) and cannot be set, so the compact bar reads as a rounded rectangle
+    /// rather than a pill.
+    /// </description></item>
+    /// </list>
+    /// <para>
+    /// Smooth-but-smaller beats sharp-but-jagged: aliasing looks like a rendering defect,
+    /// a smaller radius looks like a design choice. The XAML Border keeps drawing at the macOS
+    /// radius so its own edge treatment still reads correctly inside the DWM shape.
+    /// </para>
+    /// </remarks>
+    private void ShapeOpaqueWindow() => WindowHelper.UseAntialiasedDwmCorners(this);
 
     private double RasterizationScale =>
         Content?.XamlRoot?.RasterizationScale ?? WindowHelper.GetRasterizationScale(this);
@@ -573,19 +694,17 @@ public sealed partial class OverlayWindow : Window
         var ph = ToPhysicalPixels(height);
         WindowHelper.SetWindowSize(this, pw, ph);
 
-        // CRITICAL: use the size we just set, NOT AppWindow.Size — the latter is
-        // stale until WM_SIZE pumps. Reading AppWindow.Size here was causing the
-        // SetWindowRgn to clip to the OLD bounds, so a 720-wide rectangle stayed
-        // behind the new 200-wide minimized pill (image 2 of the bug report).
-        if (ViewModel.IsExpanded)
+        // Re-shape against the size we just set, NOT AppWindow.Size — the latter is stale
+        // until WM_SIZE pumps, which is what used to leave a region clipping the old bounds.
+        if (_isSurfaceTransparent)
         {
-            WindowHelper.UseAntialiasedDwmCorners(this);
+            ApplyPanelCornerRadius(CurrentCornerRadius);
+            WindowHelper.ClearWindowShapeToXaml(this);
         }
         else
         {
-            var physicalRadius = ToPhysicalPixels(CurrentCornerRadius);
-            WindowHelper.UseCustomWindowRegion(this);
-            WindowHelper.SetRoundedWindowRegion(this, pw, ph, physicalRadius);
+            ApplyPanelCornerRadius(CurrentCornerRadius);
+            ShapeOpaqueWindow();
         }
     }
 
@@ -775,7 +894,238 @@ public sealed partial class OverlayWindow : Window
                 if (ViewModel.IsGenerating && ViewModel.TeleprompterEnabled)
                     ResponseScrollViewer?.ChangeView(null, 0, null);
                 break;
+            case nameof(OverlayViewModel.IsListening):
+                // The collapsed pill gains a clock and a stop button during a meeting, so it
+                // has to be re-sized to its new content — macOS gets this from intrinsic
+                // sizing, Windows needs the window driven explicitly.
+                if (ViewModel.IsBarMinimized && !ViewModel.IsExpanded)
+                    SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
+                UpdateMinimizedDot();
+                break;
+            case nameof(OverlayViewModel.HasUnseenAnswer):
+                UpdateMinimizedDot();
+                break;
         }
+    }
+
+    /// <summary>
+    /// Present the pre-interview check as a popover anchored under the meeting button, and
+    /// resolve true when the user starts the interview.
+    /// </summary>
+    /// <remarks>
+    /// Anchored to <c>MeetingButton</c> with <c>ShouldConstrainToRootBounds = false</c>, exactly
+    /// like the profile and settings popovers on this bar. That is what lets it draw outside the
+    /// 44px control bar; hosted as a dialog inside the window it was clipped to a single line.
+    /// Mirrors macOS InterviewPreflightView: 370pt wide, header with a tinted state badge, one
+    /// row per check, and a trailing brand-orange "Start interview".
+    /// </remarks>
+    public Task<bool> ShowInterviewPreflightAsync(InterviewPreflightSnapshot snapshot)
+    {
+        var completion = new TaskCompletionSource<bool>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+
+        try
+        {
+            var (badgeColor, badgeGlyph) = snapshot.OverallState switch
+            {
+                InterviewPreflightState.Ready => (Color.FromArgb(255, 0x34, 0xD3, 0x99), "\uE73E"),
+                InterviewPreflightState.Limited => (Color.FromArgb(255, 0xFF, 0x55, 0x00), "\uE7BA"),
+                _ => (Color.FromArgb(255, 0xF8, 0x71, 0x71), "\uE783"),
+            };
+
+            var body = new StackPanel { Spacing = 14 };
+
+            // ── Header: state badge + label + subtitle ──
+            var header = new Grid();
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            var badge = new Grid { Width = 30, Height = 30, VerticalAlignment = VerticalAlignment.Top };
+            badge.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse
+            {
+                Fill = new SolidColorBrush(Color.FromArgb(31, badgeColor.R, badgeColor.G, badgeColor.B)),
+            });
+            badge.Children.Add(new FontIcon
+            {
+                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
+                Glyph = badgeGlyph,
+                FontSize = 15,
+                Foreground = new SolidColorBrush(badgeColor),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            header.Children.Add(badge);
+
+            var headerText = new StackPanel { Spacing = 3, Margin = new Thickness(11, 0, 0, 0) };
+            headerText.Children.Add(new TextBlock
+            {
+                Text = snapshot.StatusLabel,
+                FontSize = 16,
+                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                Foreground = OverlayBrush("TextPrimary"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            headerText.Children.Add(new TextBlock
+            {
+                Text = "A quick local check before the first question.",
+                FontSize = 11,
+                Foreground = OverlayBrush("TextDimmed"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+            Grid.SetColumn(headerText, 1);
+            header.Children.Add(headerText);
+            body.Children.Add(header);
+
+            // ── One row per check ──
+            var checks = new StackPanel { Spacing = 6 };
+            foreach (var check in snapshot.Checks)
+            {
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                row.Children.Add(new FontIcon
+                {
+                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
+                    Glyph = check.State switch
+                    {
+                        InterviewPreflightState.Ready => "\uE73E",       // checkmark
+                        InterviewPreflightState.Limited => "\uE7BA",    // warning
+                        _ => "\uE783",                                  // error
+                    },
+                    FontSize = 13,
+                    Width = 20,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, 2, 0, 0),
+                    Foreground = new SolidColorBrush(check.State == InterviewPreflightState.Ready
+                        ? Color.FromArgb(255, 0x34, 0xD3, 0x99)
+                        : badgeColor),
+                });
+
+                var rowText = new StackPanel { Spacing = 2, Margin = new Thickness(10, 0, 0, 0) };
+                rowText.Children.Add(new TextBlock
+                {
+                    Text = check.Title,
+                    FontSize = 13,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    Foreground = OverlayBrush("TextPrimary"),
+                    TextWrapping = TextWrapping.Wrap,
+                });
+                rowText.Children.Add(new TextBlock
+                {
+                    Text = check.Detail,
+                    FontSize = 11,
+                    Foreground = OverlayBrush("TextDimmed"),
+                    TextWrapping = TextWrapping.Wrap,
+                });
+                Grid.SetColumn(rowText, 1);
+                row.Children.Add(rowText);
+                checks.Children.Add(row);
+            }
+            body.Children.Add(checks);
+
+            // ── Actions ──
+            var actions = new Grid { Margin = new Thickness(0, 2, 0, 0) };
+            actions.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            actions.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var cancel = new Button
+            {
+                Content = "Cancel",
+                Background = new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                Padding = new Thickness(10, 6, 10, 6),
+                Foreground = OverlayBrush("TextSecondary"),
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(cancel, "Cancel");
+            actions.Children.Add(cancel);
+
+            var start = new Button
+            {
+                Content = "Start interview",
+                Background = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0x55, 0x00)),
+                Foreground = new SolidColorBrush(Colors.White),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(16, 7, 16, 7),
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(start, "Start interview");
+            Grid.SetColumn(start, 1);
+            actions.Children.Add(start);
+            body.Children.Add(actions);
+
+            var card = new Border
+            {
+                Width = 370,
+                CornerRadius = new CornerRadius(16),
+                Padding = new Thickness(18),
+                BorderThickness = new Thickness(0.75),
+                Background = OverlayBrush("GlassPopoverBg"),
+                BorderBrush = OverlayBrush("CardBorder"),
+                Child = body,
+            };
+
+            var flyout = new Flyout
+            {
+                Placement = FlyoutPlacementMode.Bottom,
+                ShouldConstrainToRootBounds = false,
+                Content = card,
+            };
+            // The presenter style lives in RootGrid's own resources, not the app's. A plain
+            // indexer lookup on a ResourceDictionary THROWS when the key is absent, so reaching
+            // for it on Application.Current aborted the whole popover — the caught failure is
+            // why clicking Start Meeting silently skipped the preflight entirely.
+            if (RootGrid.Resources.TryGetValue("GlassFlyoutPresenterStyle", out var presenterStyle)
+                && presenterStyle is Style style)
+            {
+                flyout.FlyoutPresenterStyle = style;
+            }
+
+            bool started = false;
+            start.Click += (_, _) => { started = true; flyout.Hide(); };
+            cancel.Click += (_, _) => flyout.Hide();
+            flyout.Closed += (_, _) =>
+            {
+                AppLogger.UI.Info($"Interview preflight closed: started={started}");
+                completion.TrySetResult(started);
+            };
+
+            flyout.ShowAt(MeetingButton);
+            AppLogger.UI.Info($"Interview preflight shown ({snapshot.Checks.Count} checks)");
+        }
+        catch (Exception ex)
+        {
+            // A broken preflight must never block starting a meeting.
+            AppLogger.UI.Error("Interview preflight popover failed", ex);
+            completion.TrySetResult(true);
+        }
+
+        return completion.Task;
+    }
+
+    /// <summary>
+    /// Look up one of the overlay's themed brushes without throwing when the key is absent —
+    /// the ResourceDictionary indexer does throw, and a missing brush must not take a whole
+    /// popover down with it.
+    /// </summary>
+    private Microsoft.UI.Xaml.Media.Brush OverlayBrush(string key)
+        => RootGrid.Resources.TryGetValue(key, out var value)
+            && value is Microsoft.UI.Xaml.Media.Brush brush
+                ? brush
+                : new SolidColorBrush(Colors.White);
+
+    /// <summary>
+    /// macOS tints the collapsed pill's live dot brand-orange while an answer is waiting, so
+    /// the pill can carry the answer-ready cue without being expanded.
+    /// </summary>
+    private void UpdateMinimizedDot()
+    {
+        if (MinLiveIndicator is null) return;
+        MinLiveIndicator.Fill = new SolidColorBrush(
+            ViewModel.HasUnseenAnswer
+                ? Color.FromArgb(0xFF, 0xFF, 0x55, 0x00)   // Color.brandOrange
+                : Color.FromArgb(0xFF, 0xF8, 0x71, 0x71)); // Color.statusDanger
     }
 
     private void UpdateContentMode(bool animate)
@@ -1001,9 +1351,11 @@ public sealed partial class OverlayWindow : Window
         UpdateMeetingButtonColor();
         if (MeetingButtonIcon is not null)
         {
+            // E71A "Stop" is the filled square SF's stop.circle.fill knocks out; E769 is Pause,
+            // which said the wrong thing about what the button does.
             MeetingButtonIcon.Glyph = ViewModel.MeetingButtonIsListening
-                ? "\uE769"  // stop
-                : "\uE768"; // microphone/play
+                ? "\uE71A"   // stop
+                : "\uE768";  // play
         }
 
         if (shouldPulse)
@@ -1127,18 +1479,33 @@ public sealed partial class OverlayWindow : Window
             AnimationHelper.ApplyHoverScale(FocusBtn, hoverScale: 1.0f, pressScale: 0.98f);
     }
 
+    /// <summary>
+    /// Paint the meeting capsule for its current state, and keep the knocked-out transport
+    /// glyph in the same colour as the capsule behind it.
+    /// </summary>
+    /// <remarks>
+    /// These were amber (#F6A50D) for start and salmon (#FF5F56) for stop — neither is in the
+    /// palette. macOS uses <c>Color.brandOrange</c> (#FF5500) and <c>Color.destructiveAction</c>
+    /// (#EE2B2B), which is why the Windows button never matched the screenshots even when its
+    /// shape did. Hover lifts the value slightly rather than changing hue; macOS expresses hover
+    /// through shadow and scale, so a hue shift here would read as a different button.
+    /// </remarks>
     private void UpdateMeetingButtonColor()
     {
         if (MeetingButtonBg is null)
             return;
 
-        MeetingButtonBg.Color = ViewModel.MeetingButtonIsListening
+        var color = ViewModel.MeetingButtonIsListening
             ? (_isMeetingButtonHovered
-                ? Color.FromArgb(255, 255, 117, 109)
-                : Color.FromArgb(255, 255, 95, 86))
+                ? Color.FromArgb(255, 0xF5, 0x3E, 0x3E)
+                : Color.FromArgb(255, 0xEE, 0x2B, 0x2B))   // Color.destructiveAction
             : (_isMeetingButtonHovered
-                ? Color.FromArgb(255, 255, 181, 43)
-                : Color.FromArgb(255, 246, 165, 13));
+                ? Color.FromArgb(255, 0xFF, 0x6A, 0x1F)
+                : Color.FromArgb(255, 0xFF, 0x55, 0x00));  // Color.brandOrange
+
+        MeetingButtonBg.Color = color;
+        if (MeetingButtonIconFill is not null)
+            MeetingButtonIconFill.Color = color;
     }
 
     // ── Cleanup ──────────────────────────────────────────────
@@ -1209,21 +1576,143 @@ public sealed partial class OverlayWindow : Window
             ResponseScrollViewer.ChangeView(null, nextOffset, null);
     }
 
+    /// <summary>
+    /// Repaint the panel's scrim for the current theme and the user's overlay-opacity
+    /// preference, following macOS <c>UnifiedView.panelBackground</c>.
+    /// </summary>
+    /// <remarks>
+    /// The old implementation painted a near-opaque tint onto <c>RootGrid</c> as well as the
+    /// container. That covered the whole window rectangle, so the panel could never be
+    /// translucent and the corners it drew were painted over anyway. The root is transparent
+    /// now; only the rounded scrim layer inside <c>MainContainer</c> is tinted.
+    ///
+    /// macOS uses black@0.34 (dark) / white@0.24 (light) over its material. The user's
+    /// opacity slider scales that: 0.5 → the macOS value, 1.0 → opaque enough to stay legible
+    /// over a bright desktop. When no real blur is available the floor is raised, because a
+    /// 34%-black scrim over bare desktop is unreadable.
+    /// </remarks>
     private void ApplyOverlayOpacity(double opacity)
     {
         try
         {
             var clamped = Math.Clamp(opacity, 0.5, 1.0);
-            var normalized = (clamped - 0.5) / 0.5;
-            byte tintAlpha = (byte)Math.Round((0.72 + (normalized * 0.24)) * 255.0);
-            var tint = ThemeManager.IsDark
-                ? Color.FromArgb(tintAlpha, 0x18, 0x18, 0x1C)
-                : Color.FromArgb((byte)Math.Max((int)tintAlpha, 220), 0xF5, 0xF7, 0xFB);
-            OverlayTintBrush.Color = tint;
-            RootGrid.Background = new SolidColorBrush(tint);
+            var normalized = (clamped - 0.5) / 0.5;   // 0 at the slider's floor, 1 at the top
+            bool isDark = ThemeManager.IsDark;
+            bool hasBlur = _hasShapedBackdrop;
+
+            // macOS applies overlayOpacity as a multiplier over the whole panel background,
+            // material included, so a light scrim is all it ever needs: `.thinMaterial` is blur
+            // plus a heavy tint, and it stays light in light appearance no matter what is
+            // behind it.
+            double minAlpha, maxAlpha;
+
+            if (hasBlur)
+            {
+                // A real acrylic backdrop does the same job, so the scrim can stay macOS-light.
+                minAlpha = isDark ? 0.20 : 0.16;
+                maxAlpha = isDark ? 0.44 : 0.34;
+            }
+            else
+            {
+                // No blur: the scrim is the ONLY thing standing between the panel's text and the
+                // desktop, and unlike a material it inherits whatever is behind it rather than
+                // frosting it.
+                //
+                // The reference screenshots settle the range. The Mac control bar is a dark
+                // charcoal slab that reads as a solid object with a little depth behind it, not
+                // a window onto the wallpaper — its chips, dividers and hairline border are only
+                // legible because the surface behind them is stable. Chasing maximum see-through
+                // is what made the Windows bar look like a tinted pane of nothing.
+                //
+                // The two appearances are also not symmetric. Light text on a dark scrim degrades
+                // gracefully; dark text on a light scrim disappears the moment the scrim thins
+                // over a dark wallpaper. Light mode's floor is therefore a legibility constraint.
+                minAlpha = isDark ? 0.72 : 0.78;
+                maxAlpha = isDark ? 0.94 : 0.96;
+            }
+
+            double alpha = minAlpha + ((maxAlpha - minAlpha) * normalized);
+
+            byte tintAlpha = (byte)Math.Round(Math.Clamp(alpha, 0, 1) * 255.0);
+            // Charcoal, not pure black — the Mac bar is #1C1C1E-ish, which is what lets a
+            // slightly lighter chip read as raised rather than as a grey box on a black one.
+            OverlayTintBrush.Color = isDark
+                ? Color.FromArgb(tintAlpha, 0x1C, 0x1C, 0x1E)
+                : Color.FromArgb(tintAlpha, 0xF7, 0xF7, 0xF9);
+
             MainContainer.Opacity = 1.0;
         }
         catch { /* non-critical */ }
+    }
+
+    /// <summary>
+    /// Point every panel-glass layer at the macOS colours for the active appearance —
+    /// <c>liquidSweepGradient</c>, <c>liquidEdgeGradient</c> and <c>specularEdgeGradient</c>
+    /// from <c>UnifiedView.swift</c>, transcribed stop for stop.
+    /// </summary>
+    private void ApplyPanelGlassTheme(bool isDark)
+    {
+        try
+        {
+            // liquidSweepGradient — white, white, brandOrange, primary.
+            SweepStop0.Color = isDark ? White(0.12) : White(0.46);
+            SweepStop1.Color = isDark ? White(0.05) : White(0.18);
+            SweepStop2.Color = Color.FromArgb((byte)Math.Round((isDark ? 0.025 : 0.045) * 255), 0xFF, 0x55, 0x00);
+            SweepStop3.Color = isDark ? White(0.045) : Black(0.025);
+
+            // liquidEdgeGradient — white, clear, white.
+            //
+            // macOS runs this top-to-bottom across a panel that is usually tall. Collapsed, the
+            // Windows bar is only 44px, so the gradient's bright first stop lands entirely on
+            // the top edge and reads as a drawn white rule rather than a sheen. Softened for
+            // that geometry; the intent (light gathering along the top) is preserved.
+            EdgeStop0.Color = isDark ? White(0.10) : White(0.26);
+            EdgeStop1.Color = Color.FromArgb(0, 0xFF, 0xFF, 0xFF);
+            EdgeStop2.Color = isDark ? White(0.03) : White(0.06);
+
+            // specularEdgeGradient — the panel's rim light. Same correction: white@0.92 on a
+            // 1.2px border around a short bar is a hard line, not a highlight.
+            StrokeStop0.Color = isDark ? White(0.28) : White(0.50);
+            StrokeStop1.Color = isDark ? White(0.02) : White(0.12);
+            StrokeStop2.Color = isDark ? White(0.08) : Black(0.06);
+            PanelStrokeLayer.BorderThickness = new Thickness(1.0);
+        }
+        catch { /* non-critical */ }
+
+        static Color White(double a) => Color.FromArgb((byte)Math.Round(a * 255), 0xFF, 0xFF, 0xFF);
+        static Color Black(double a) => Color.FromArgb((byte)Math.Round(a * 255), 0x00, 0x00, 0x00);
+    }
+
+    /// <summary>
+    /// Keep every rounded glass layer on the same radius as the window's current shape.
+    /// The blur pane is a composition visual, so it needs its radius set explicitly rather
+    /// than inheriting a XAML CornerRadius.
+    /// </summary>
+    /// <summary>
+    /// The radius DWM rounds an opaque window to. Not configurable by any API, so it is
+    /// mirrored here as a constant; the XAML scrim must agree with it or the acrylic shows
+    /// through as untinted wedges in the corners.
+    /// </summary>
+    private const int DwmShellCornerRadius = 8;
+
+    private void ApplyPanelCornerRadius(int radius)
+    {
+        // On an opaque surface the window's real shape is DWM's, not ours. Drawing the scrim
+        // at the macOS radius inside that shape would leave four bright wedges where the bare
+        // acrylic is visible past the scrim's rounded edge.
+        if (!_isSurfaceTransparent)
+            radius = Math.Min(radius, DwmShellCornerRadius);
+
+        var cr = new CornerRadius(radius);
+        MainContainer.CornerRadius = cr;
+        InnerContainer.CornerRadius = cr;
+        PanelTintLayer.CornerRadius = cr;
+        PanelSweepLayer.CornerRadius = cr;
+        PanelEdgeLayer.CornerRadius = cr;
+        PanelStrokeLayer.CornerRadius = cr;
+
+        // The acrylic lives behind the XAML tree, so its mask has to be told the new shape.
+        WindowHelper.UpdateShapedBackdrop(this, radius);
     }
 
     private void ApplyAdaptiveThemeResources()
@@ -1236,15 +1725,29 @@ public sealed partial class OverlayWindow : Window
         SetLocalBrush("TextPrimary", isDark ? Color.FromArgb(240, 240, 240, 240) : Color.FromArgb(255, 17, 24, 39));
         SetLocalBrush("TextSecondary", isDark ? Color.FromArgb(179, 255, 255, 255) : Color.FromArgb(255, 75, 85, 99));
         SetLocalBrush("TextDimmed", isDark ? Color.FromArgb(128, 255, 255, 255) : Color.FromArgb(255, 107, 114, 128));
-        SetLocalBrush("GlassCapsuleFill", isDark ? Color.FromArgb(92, 0, 0, 0) : Color.FromArgb(210, 255, 255, 255));
-        SetLocalBrush("GlassCapsuleFillHover", isDark ? Color.FromArgb(115, 0, 0, 0) : Color.FromArgb(235, 255, 255, 255));
+        // Chips sit one step LIGHTER than the bar — #2C2C2E on #1C1C1E in the reference. A white
+        // overlay gets there without having to know the composited backdrop, and keeps the chip
+        // reading as raised rather than as a hole punched in the bar.
+        SetLocalBrush("GlassCapsuleFill", isDark ? Color.FromArgb(38, 255, 255, 255) : Color.FromArgb(204, 255, 255, 255));
+        SetLocalBrush("GlassCapsuleFillHover", isDark ? Color.FromArgb(64, 255, 255, 255) : Color.FromArgb(235, 255, 255, 255));
         SetLocalBrush("ControlBarDivider", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(40, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapBorder", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(45, 17, 24, 39));
         SetLocalBrush("ControlBarHover", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
-        SetLocalBrush("GlassPopoverBg", isDark ? Color.FromArgb(242, 17, 19, 24) : Color.FromArgb(248, 250, 252, 255));
+        // macOS popovers are white@0.4 / black@0.3 over .ultraThinMaterial — clearly glass.
+        // A near-opaque plate (alpha 242/248) is what made these read as a big flat menu.
+        // Near-opaque on purpose. macOS backs its popovers with a blurring material, so nothing
+        // behind them is ever legible; Windows has no blur available on this shaped surface, and
+        // at 224/255 the window underneath showed through as readable text across the card.
+        SetLocalBrush("GlassPopoverBg", isDark ? Color.FromArgb(251, 20, 21, 26) : Color.FromArgb(252, 250, 251, 253));
         SetLocalBrush("GlassPopoverDivider", isDark ? Color.FromArgb(31, 255, 255, 255) : Color.FromArgb(28, 17, 24, 39));
         SetLocalBrush("BrandIconRim", isDark ? Color.FromArgb(61, 255, 255, 255) : Color.FromArgb(128, 184, 92, 0));
+        // macOS MeetingFlowCapsuleGlass: windowBackgroundColor@0.42 under a material, hairline
+        // stroke at primary@0.14. A flat stroke, never a gradient.
+        SetLocalBrush("GlassCapsuleStroke", isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(36, 17, 24, 39));
+        ApplyPanelGlassTheme(isDark);
+        WindowHelper.UpdateShapedBackdropTheme(isDark);
+        ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
         ViewModel.RefreshThemePresentation();
         WindowHelper.UpdateBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);

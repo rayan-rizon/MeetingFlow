@@ -10,10 +10,12 @@
     xmlns:converters="using:MeetingFlow.WinUI.Converters"
     Title="Meeting Flow">
 
-    <!-- Root and container use the same tint so no native rectangular surface can show
-         through around the rounded edge. Expanded mode is clipped by antialiased DWM
-         corners; compact pills use the exact GDI capsule region. -->
-    <Grid x:Name="RootGrid" Background="#E6131318">
+    <!-- The root is genuinely transparent: WindowHelper.MakeWindowSurfaceTransparent swaps
+         WinUI's opaque clear-colour for a transparent one, so MainContainer's rounded Border
+         is the only thing that paints and therefore the only thing that defines the window's
+         silhouette. That is what removes the staircased corners the GDI window region used
+         to cut, and what makes the panel translucent the way macOS's material is. -->
+    <Grid x:Name="RootGrid" Background="Transparent">
         <Grid.Resources>
             <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
             <converters:InverseBooleanToVisibilityConverter x:Key="BoolToInverseVisibilityConverter"/>
@@ -65,9 +67,13 @@
             <!-- Crisp rim light around the icon edge. -->
             <SolidColorBrush x:Key="BrandIconRim" Color="#3DFFFFFF"/>
 
-            <!-- ── Glass capsule brushes (macOS .thinMaterial + specular edge) ── -->
-            <SolidColorBrush x:Key="GlassCapsuleFill" Color="#5C000000"/>
-            <SolidColorBrush x:Key="GlassCapsuleFillHover" Color="#73000000"/>
+            <!-- ── Glass capsule brushes ──
+                 macOS MeetingFlowCapsuleGlass fills with windowBackgroundColor@0.42 under
+                 .ultraThinMaterial, then strokes primary@0.14 at 0.5pt. The Windows values
+                 below are that recipe, not the previous black@0.36 plus a bright white
+                 gradient — which read as a hard outlined chip rather than glass. -->
+            <SolidColorBrush x:Key="GlassCapsuleFill" Color="#1EFFFFFF"/>
+            <SolidColorBrush x:Key="GlassCapsuleFillHover" Color="#33FFFFFF"/>
             <!-- Every compact-bar surface has a named adaptive brush.  Keeping these out
                  of hard-coded white-on-black values is what makes the bar legible in light
                  mode as well as dark mode. -->
@@ -75,15 +81,12 @@
             <SolidColorBrush x:Key="ControlBarKeycapFill" Color="#0DFFFFFF"/>
             <SolidColorBrush x:Key="ControlBarKeycapBorder" Color="#33FFFFFF"/>
             <SolidColorBrush x:Key="ControlBarHover" Color="#14FFFFFF"/>
-            <SolidColorBrush x:Key="GlassPopoverBg" Color="#F2111318"/>
+            <SolidColorBrush x:Key="GlassPopoverBg" Color="#FB111318"/>
             <SolidColorBrush x:Key="GlassPopoverDivider" Color="#1FFFFFFF"/>
-            <!-- Specular glass edge: brighter at the top, fading down — the hallmark
-                 of macOS liquid-glass capsules. Replaces the flat white@0.10 stroke. -->
-            <LinearGradientBrush x:Key="GlassCapsuleStroke" StartPoint="0,0" EndPoint="0,1">
-                <GradientStop Color="#33FFFFFF" Offset="0"/>
-                <GradientStop Color="#14FFFFFF" Offset="0.5"/>
-                <GradientStop Color="#0AFFFFFF" Offset="1"/>
-            </LinearGradientBrush>
+            <!-- macOS strokes these capsules with a flat Color.primary@0.14 hairline
+                 (MeetingFlowCapsuleGlass), not a gradient. A gradient edge is what made the
+                 Windows chips look outlined instead of etched. -->
+            <SolidColorBrush x:Key="GlassCapsuleStroke" Color="#24FFFFFF"/>
 
             <!-- ── Glass Flyout Presenter: transparent bg so our custom Border is fully visible ── -->
             <Style x:Key="GlassFlyoutPresenterStyle" TargetType="FlyoutPresenter">
@@ -194,18 +197,71 @@
         <!-- Main overlay container — pill shape (22pt radius for 44h bar). DWM DWMWCP_DONOTROUND so this XAML border is the sole rounded shape. -->
         <Border x:Name="MainContainer"
                 CornerRadius="22"
+                Background="Transparent"
                 BorderThickness="0">
-            <Border.Background>
-                <SolidColorBrush x:Name="OverlayTintBrush" Color="#E618181C"/>
-            </Border.Background>
 
-            <!-- Blue tint overlay for depth -->
+            <!-- macOS UnifiedView.panelBackground, layer for layer. Each element below is one
+                 `backgroundShape.fill(...)` from the Swift source, in the same order, so the
+                 two panels resolve to the same colour. Code-behind repaints the four named
+                 brushes on theme change (ApplyPanelGlassTheme). -->
             <Border x:Name="InnerContainer"
-                    Background="{StaticResource BlueTint}"
+                    Background="Transparent"
                     CornerRadius="22"
                     Padding="0">
 
                 <Grid>
+                    <!-- 1. `.thinMaterial` is supplied by the window's shaped acrylic backdrop
+                            (WindowHelper.ApplyShapedAcrylicBackdrop), which sits *behind* the
+                            XAML tree and is itself masked to this same rounded rectangle. It has
+                            no element here because a system backdrop is not part of the XAML
+                            tree — that is precisely why it can blur the desktop. -->
+
+                    <!-- 2. Adaptive scrim: dark → black@0.34, light → white@0.24. Alpha is also
+                            where the user's overlayOpacity preference lands. -->
+                    <Border x:Name="PanelTintLayer" CornerRadius="22">
+                        <Border.Background>
+                            <SolidColorBrush x:Name="OverlayTintBrush" Color="#57000000"/>
+                        </Border.Background>
+                    </Border>
+
+                    <!-- 3. liquidSweepGradient — topLeading → bottomTrailing. -->
+                    <Border x:Name="PanelSweepLayer" CornerRadius="22">
+                        <Border.Background>
+                            <LinearGradientBrush x:Name="PanelSweepBrush" StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop x:Name="SweepStop0" Color="#1FFFFFFF" Offset="0"/>
+                                <GradientStop x:Name="SweepStop1" Color="#0DFFFFFF" Offset="0.35"/>
+                                <GradientStop x:Name="SweepStop2" Color="#06FF5500" Offset="0.7"/>
+                                <GradientStop x:Name="SweepStop3" Color="#0BFFFFFF" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+
+                    <!-- 4. liquidEdgeGradient — top → bottom. -->
+                    <Border x:Name="PanelEdgeLayer" CornerRadius="22">
+                        <Border.Background>
+                            <LinearGradientBrush x:Name="PanelEdgeBrush" StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop x:Name="EdgeStop0" Color="#29FFFFFF" Offset="0"/>
+                                <GradientStop x:Name="EdgeStop1" Color="#00FFFFFF" Offset="0.5"/>
+                                <GradientStop x:Name="EdgeStop2" Color="#0AFFFFFF" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+
+                    <!-- specularEdgeGradient stroke — macOS panelEdge. Drawn last so it sits on
+                         the very rim; 1px dark / 1.2px light exactly as in UnifiedView. -->
+                    <Border x:Name="PanelStrokeLayer"
+                            CornerRadius="22"
+                            Background="Transparent"
+                            BorderThickness="1">
+                        <Border.BorderBrush>
+                            <LinearGradientBrush x:Name="PanelStrokeBrush" StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop x:Name="StrokeStop0" Color="#59FFFFFF" Offset="0"/>
+                                <GradientStop x:Name="StrokeStop1" Color="#05FFFFFF" Offset="0.5"/>
+                                <GradientStop x:Name="StrokeStop2" Color="#1AFFFFFF" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.BorderBrush>
+                    </Border>
+
                     <!-- Low-contrast motion lives behind the controls, never over their text. -->
                     <controls:LiquidBackground LiquidStyle="Overlay" Opacity="0.85"/>
                     <Grid RowSpacing="0">
@@ -220,42 +276,62 @@
                     <Grid Grid.Row="0" x:Name="ControlBarDragArea">
 
                         <!-- ── MINIMIZED PILL (macOS: waveform icon + live dot + chevron.right) ── -->
+                        <!-- macOS minimizedBar is content only — the panel behind it already is
+                             the glass pill, so a second filled + stroked capsule in here drew a
+                             ring inside a ring. Padding matches Swift: horizontal 10, vertical 4,
+                             leading-aligned. -->
                         <Border x:Name="MinimizedBar"
                                 Visibility="{Binding IsBarMinimized, Converter={StaticResource BoolToVisibilityConverter}}"
                                 CornerRadius="16"
                                 Height="32"
-                                Padding="6,0,0,0"
-                                BorderThickness="1"
-                                Background="{StaticResource GlassCapsuleFill}"
-                                BorderBrush="{StaticResource GlassCapsuleStroke}"
+                                Padding="10,4"
+                                BorderThickness="0"
+                                Background="Transparent"
                                 HorizontalAlignment="Stretch"
                                 VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <!-- Gradient waveform icon dome (macOS waveform.circle.fill parity).
-                                     Layered: brand gradient + specular sheen + rim light + 5-bar waveform. -->
-                                <Grid Width="24" Height="24">
-                                    <Border CornerRadius="12"
-                                            Background="{StaticResource BrandIconGradient}"/>
-                                    <Border CornerRadius="12"
-                                            Background="{StaticResource BrandIconSpecular}"/>
-                                    <Border CornerRadius="12"
-                                            BorderThickness="0.75"
-                                            BorderBrush="{StaticResource BrandIconRim}"/>
-                                    <StackPanel Orientation="Horizontal" Spacing="1.8"
-                                                HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Rectangle Width="1.8" Height="5.5" Fill="White" RadiusX="0.9" RadiusY="0.9"/>
-                                        <Rectangle Width="1.8" Height="9"   Fill="White" RadiusX="0.9" RadiusY="0.9"/>
-                                        <Rectangle Width="1.8" Height="11.5" Fill="White" RadiusX="0.9" RadiusY="0.9"/>
-                                        <Rectangle Width="1.8" Height="9"   Fill="White" RadiusX="0.9" RadiusY="0.9"/>
-                                        <Rectangle Width="1.8" Height="5.5" Fill="White" RadiusX="0.9" RadiusY="0.9"/>
-                                    </StackPanel>
-                                </Grid>
-                                <!-- Live indicator dot (red, visible only when listening) -->
+                            <StackPanel Orientation="Horizontal" Spacing="8"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <!-- macOS minimizedBar: DraggableLogoView(size: 16) → a 28pt
+                                     brand-orange disc carrying the real AppLogoMark art. -->
+                                <controls:AppLogoMarkView LogoSize="16" VerticalAlignment="Center"/>
+                                <!-- Live indicator dot. macOS turns it brand-orange when an answer
+                                     is waiting so the collapsed pill carries the cue on its own;
+                                     code-behind swaps the fill (UpdateMinimizedDot). -->
                                 <Ellipse x:Name="MinLiveIndicator"
                                          Width="6" Height="6"
                                          Fill="{StaticResource AccentRed}"
                                          Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"
                                          VerticalAlignment="Center"/>
+
+                                <!-- Elapsed time. macOS added this to the collapsed pill because
+                                     the red dot alone said a recording was running but not for
+                                     how long. -->
+                                <TextBlock Text="{Binding MeetingDuration}"
+                                           Visibility="{Binding ShowMeetingElapsed, Converter={StaticResource BoolToVisibilityConverter}}"
+                                           FontSize="12" FontWeight="SemiBold"
+                                           FontFamily="{StaticResource MonoFont}"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           VerticalAlignment="Center"
+                                           AutomationProperties.Name="Meeting elapsed time"/>
+
+                                <!-- Stop control. Collapsing the bar used to remove every way to
+                                     end the meeting; macOS keeps this 18pt red circle reachable. -->
+                                <Button x:Name="MinimizedStopButton"
+                                        Style="{StaticResource ChromelessButtonStyle}"
+                                        AutomationProperties.Name="Stop meeting"
+                                        ToolTipService.ToolTip="Stop meeting"
+                                        Command="{Binding ToggleListeningCommand}"
+                                        Visibility="{Binding ShowMeetingElapsed, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        Width="18" Height="18" Padding="0"
+                                        CornerRadius="9"
+                                        VerticalAlignment="Center">
+                                    <Border CornerRadius="9" Background="#EE2B2B">
+                                        <Rectangle Width="6" Height="6" Fill="White"
+                                                   RadiusX="1" RadiusY="1"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"/>
+                                    </Border>
+                                </Button>
                                 <!-- Expand chevron — chevron.right on macOS -->
                                 <Button x:Name="MinimizeBarButton"
                                         Style="{StaticResource CircleHoverButtonStyle}"
@@ -264,10 +340,13 @@
                                         Width="28" Height="28" Padding="0"
                                         CornerRadius="14"
                                         VerticalAlignment="Center"
-                                        PointerEntered="Chevron_PointerEntered"
-                                        PointerExited="Chevron_PointerExited"
+                                                                               
+                                                                             
                                         ToolTipService.ToolTip="Expand control bar">
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;"
+                                    <!-- chevron.LEFT: the arrow points the way the bar will grow.
+                                         Sharing E76C with the collapse button meant two opposite
+                                         actions advertised the same direction. -->
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76B;"
                                               FontSize="12" Foreground="{StaticResource TextDimmed}"/>
                                 </Button>
                             </StackPanel>
@@ -277,7 +356,7 @@
                         <Border x:Name="ExpandedBar"
                                 Visibility="{Binding ShowExpandedBar, Converter={StaticResource BoolToVisibilityConverter}}"
                                 Height="44"
-                                Padding="14,0">
+                                Padding="12,0">
                             <Grid VerticalAlignment="Center">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>  <!-- App icon -->
@@ -285,37 +364,23 @@
                                     <ColumnDefinition Width="Auto"/>  <!-- Divider -->
                                     <ColumnDefinition Width="Auto"/>  <!-- New Session -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Show/Hide -->
-                                    <ColumnDefinition Width="12"/>    <!-- macOS HStack spacing -->
+                                    <!-- macOS Spacer(minLength: 12). A fixed 12px gap here left the
+                                         trailing cluster packed against Show/Hide with dead space
+                                         to its right, instead of splitting the toolbar leading and
+                                         trailing the way the Swift layout does. -->
+                                    <ColumnDefinition Width="*" MinWidth="12"/>
                                     <ColumnDefinition Width="Auto"/>  <!-- Profile chip -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Settings gear -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Minimize chevron -->
                                 </Grid.ColumnDefinitions>
 
-                                <!-- App Icon: macOS waveform.circle.fill — premium layered glass dome.
-                                     Layer 1: warm brand gradient fill.
-                                     Layer 2: top specular sheen (glossy highlight).
-                                     Layer 3: crisp rim light stroke.
-                                     Layer 4: symmetric 5-bar waveform with rounded caps. -->
-                                <Grid Grid.Column="0"
-                                      Width="26" Height="26"
-                                      Margin="0,0,10,0"
-                                      VerticalAlignment="Center">
-                                    <Border CornerRadius="13"
-                                            Background="{StaticResource BrandIconGradient}"/>
-                                    <Border CornerRadius="13"
-                                            Background="{StaticResource BrandIconSpecular}"/>
-                                    <Border CornerRadius="13"
-                                            BorderThickness="0.75"
-                                            BorderBrush="{StaticResource BrandIconRim}"/>
-                                    <StackPanel Orientation="Horizontal" Spacing="2"
-                                                HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Rectangle Width="2" Height="6"  Fill="White" RadiusX="1" RadiusY="1"/>
-                                        <Rectangle Width="2" Height="10" Fill="White" RadiusX="1" RadiusY="1"/>
-                                        <Rectangle Width="2" Height="13" Fill="White" RadiusX="1" RadiusY="1"/>
-                                        <Rectangle Width="2" Height="10" Fill="White" RadiusX="1" RadiusY="1"/>
-                                        <Rectangle Width="2" Height="6"  Fill="White" RadiusX="1" RadiusY="1"/>
-                                    </StackPanel>
-                                </Grid>
+                                <!-- macOS expandedBar: DraggableLogoView(size: 24) → a 36pt
+                                     brand-orange disc carrying the real AppLogoMark art. The
+                                     logo is also the bar's drag handle (ControlBarDragArea). -->
+                                <controls:AppLogoMarkView Grid.Column="0"
+                                                          LogoSize="24"
+                                                          Margin="0,0,8,0"
+                                                          VerticalAlignment="Center"/>
 
                                 <!-- Loading state (macOS: ProgressView + "Connecting..." in gray capsule) -->
                                 <Border Grid.Column="1"
@@ -347,15 +412,16 @@
                                         VerticalAlignment="Center"
                                         BorderThickness="0"
                                         BorderBrush="Transparent">
+                                    <!-- macOS: Capsule().fill(Color.brandOrange) — one flat brand
+                                         colour. The vertical gradient the Windows port used made
+                                         this the only control in either app with a two-tone fill. -->
                                     <Button.Background>
-                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                            <GradientStop Color="#FF9D5C" Offset="0"/>
-                                            <GradientStop Color="#FF5500" Offset="1"/>
-                                        </LinearGradientBrush>
+                                        <SolidColorBrush Color="#FF5500"/>
                                     </Button.Background>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <!-- E8FA "AddFriend" ≈ SF person.crop.circle.badge.plus -->
                                         <FontIcon FontFamily="Segoe Fluent Icons"
-                                                  Glyph="&#xE1E2;"
+                                                  Glyph="&#xE8FA;"
                                                   FontSize="14" Foreground="White"/>
                                         <TextBlock Text="Sign In"
                                                    FontSize="14" FontWeight="Bold"
@@ -380,126 +446,155 @@
                                     <!-- Inner border carries the state color (MeetingButtonBg, mutated in
                                          code-behind) plus a white specular stroke for the glass capsule edge. -->
                                     <Border x:Name="MeetingButtonCapsule"
-                                            CornerRadius="18" Padding="16,7" BorderThickness="0.75">
+                                            CornerRadius="19" Padding="14,8,18,8" BorderThickness="0.5">
                                         <Border.Background>
                                             <SolidColorBrush x:Name="MeetingButtonBg" Color="#FF5500"/>
                                         </Border.Background>
+                                        <!-- macOS: Capsule().stroke(Color.white.opacity(0.15), lineWidth: 0.5) -->
                                         <Border.BorderBrush>
-                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.22"/>
+                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.15"/>
                                         </Border.BorderBrush>
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <FontIcon x:Name="MeetingButtonIcon"
-                                                      FontFamily="Segoe Fluent Icons"
-                                                      Glyph="&#xE768;"
-                                                      FontSize="15" Foreground="White"/>
+                                        <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                                            <!-- SF play.circle.fill / stop.circle.fill: a solid white
+                                                 ring with the transport glyph knocked out of it. A bare
+                                                 triangle (E768) missed the ring entirely, which is most
+                                                 of why this button did not read like the Mac's. -->
+                                            <Grid Width="19" Height="19" VerticalAlignment="Center">
+                                                <Ellipse Fill="White"/>
+                                                <FontIcon x:Name="MeetingButtonIcon"
+                                                          FontFamily="Segoe Fluent Icons"
+                                                          Glyph="&#xE768;"
+                                                          FontSize="9"
+                                                          Margin="1,0,0,0"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center">
+                                                    <!-- Knocked out in the capsule's own colour;
+                                                         kept in step with MeetingButtonBg by
+                                                         UpdateMeetingButtonVisuals. -->
+                                                    <FontIcon.Foreground>
+                                                        <SolidColorBrush x:Name="MeetingButtonIconFill" Color="#FF5500"/>
+                                                    </FontIcon.Foreground>
+                                                </FontIcon>
+                                            </Grid>
                                             <TextBlock x:Name="MeetingButtonLabel"
                                                        Text="{Binding MeetingButtonText}"
-                                                       FontSize="14" FontWeight="Bold"
+                                                       FontSize="15" FontWeight="Bold"
                                                        FontFamily="{StaticResource RoundedFont}"
-                                                       Foreground="White"/>
+                                                       Foreground="White"
+                                                       VerticalAlignment="Center"/>
                                         </StackPanel>
                                     </Border>
                                 </Button>
 
-                                <!-- Divider (macOS: Divider().frame(height:20).opacity(0.2)) -->
-                                <Border Grid.Column="2"
-                                        Width="1" Height="20" Margin="10,0"
-                                        VerticalAlignment="Center"
-                                        Background="{StaticResource ControlBarDivider}"/>
+                                <!-- Elapsed meeting time + leading divider.
+                                     macOS orders these [meeting button] → [elapsed] → [divider];
+                                     they share one column so the elapsed label can appear and
+                                     disappear without leaving a gap in the bar. -->
+                                <StackPanel Grid.Column="2"
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            Margin="8,0"
+                                            VerticalAlignment="Center">
+                                    <!-- macOS MeetingElapsedLabel: 12pt semibold monospaced,
+                                         primary@0.7, visible in both bar states while listening. -->
+                                    <TextBlock Text="{Binding MeetingDuration}"
+                                               Visibility="{Binding ShowMeetingElapsed, Converter={StaticResource BoolToVisibilityConverter}}"
+                                               FontSize="12" FontWeight="SemiBold"
+                                               FontFamily="{StaticResource MonoFont}"
+                                               Foreground="{StaticResource TextSecondary}"
+                                               VerticalAlignment="Center"
+                                               AutomationProperties.Name="Meeting elapsed time"
+                                               ToolTipService.ToolTip="Time elapsed since the meeting started"/>
+                                    <!-- macOS: Divider().frame(height: 20).opacity(0.55) -->
+                                    <Border Width="1" Height="20"
+                                            VerticalAlignment="Center"
+                                            Background="{StaticResource ControlBarDivider}"/>
+                                </StackPanel>
 
-                                <!-- New Session — glass capsule: dark fill + icon + label + kbd hints -->
+                                <!-- New Session — macOS ControlActionButton: icon 12 bold +
+                                     label 12 semibold, spacing 7, padding 9/6, capsule glass.
+                                     macOS carries no keycap chips on these buttons; the shortcut
+                                     lives in the tooltip, which is where a hint belongs once the
+                                     control already has a label. -->
                                 <Button Grid.Column="3"
                                         x:Name="NewSessionButton"
                                         Style="{StaticResource ChromelessButtonStyle}"
-                                        AutomationProperties.Name="New session"
+                                        AutomationProperties.Name="New Session"
                                         Command="{Binding ClearHistoryCommand}"
                                         VerticalAlignment="Center"
                                         CornerRadius="18"
                                         Padding="0" BorderThickness="0"
-                                        Background="Transparent">
+                                        Background="Transparent"
+                                        ToolTipService.ToolTip="Start a fresh session and clear the current transcript (Ctrl+N)">
                                     <Border x:Name="NewSessionCapsule"
-                                            CornerRadius="18" Padding="11,6" BorderThickness="1"
+                                            CornerRadius="18" Padding="9,6" BorderThickness="0.5"
                                             Background="{StaticResource GlassCapsuleFill}"
                                             BorderBrush="{StaticResource GlassCapsuleStroke}">
-                                        <StackPanel Orientation="Horizontal" Spacing="12">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                                <FontIcon FontFamily="Segoe Fluent Icons"
-                                                          Glyph="&#xE948;" FontSize="13"
-                                                          Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="New Session" FontSize="13" FontWeight="SemiBold"
-                                                           FontFamily="{StaticResource RoundedFont}"
-                                                           Foreground="{StaticResource TextPrimary}"/>
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="3">
-                                                <!-- Windows hotkey (HotkeyService: Ctrl+N) — was ⌘N on macOS -->
-                                                <Border CornerRadius="4" Padding="5,2" BorderThickness="1"
-                                                        Background="{StaticResource ControlBarKeycapFill}"
-                                                        BorderBrush="{StaticResource ControlBarKeycapBorder}">
-                                                    <TextBlock Text="Ctrl" FontSize="9" FontWeight="SemiBold"
-                                                               FontFamily="{StaticResource MonoFont}"
-                                                               Foreground="{StaticResource TextDimmed}"/>
-                                                </Border>
-                                                <Border CornerRadius="4" Padding="5,2" BorderThickness="1"
-                                                        Background="{StaticResource ControlBarKeycapFill}"
-                                                        BorderBrush="{StaticResource ControlBarKeycapBorder}">
-                                                    <TextBlock Text="N" FontSize="9" FontWeight="SemiBold"
-                                                               FontFamily="{StaticResource MonoFont}"
-                                                               Foreground="{StaticResource TextDimmed}"/>
-                                                </Border>
-                                            </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                      Glyph="&#xE710;" FontSize="12"
+                                                      Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="New Session" FontSize="12" FontWeight="SemiBold"
+                                                       FontFamily="{StaticResource RoundedFont}"
+                                                       Foreground="{StaticResource TextPrimary}"/>
                                         </StackPanel>
                                     </Border>
                                 </Button>
 
-                                <!-- Show/Hide — glass capsule with Ctrl+Shift+Space kbd hint -->
-                                <!-- macOS HStack(spacing: 10) between New Session and Show/Hide -->
+                                <!-- Show / Hide Transcript. macOS names the button for the action
+                                     it performs and swaps text.bubble ↔ text.bubble.fill, and hangs
+                                     the answer-ready dot off its top-trailing corner. -->
                                 <Button Grid.Column="4"
                                         x:Name="ShowHideButton"
                                         Style="{StaticResource ChromelessButtonStyle}"
-                                        AutomationProperties.Name="Show or hide meeting overlay"
+                                        AutomationProperties.Name="{Binding TranscriptButtonText}"
                                         Command="{Binding ToggleExpandedCommand}"
                                         VerticalAlignment="Center"
-                                        Margin="10,0,0,0"
+                                        Margin="8,0,0,0"
                                         CornerRadius="18"
                                         Padding="0" BorderThickness="0"
-                                        Background="Transparent">
-                                    <Border x:Name="ShowHideCapsule"
-                                            CornerRadius="18" Padding="11,6" BorderThickness="1"
-                                            Background="{StaticResource GlassCapsuleFill}"
-                                            BorderBrush="{StaticResource GlassCapsuleStroke}">
-                                        <StackPanel Orientation="Horizontal" Spacing="12">
-                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                        Background="Transparent"
+                                        ToolTipService.ToolTip="Show or hide the live transcript and AI answers (Ctrl+Shift+Space)">
+                                    <Grid>
+                                        <Border x:Name="ShowHideCapsule"
+                                                CornerRadius="18" Padding="9,6" BorderThickness="0.5"
+                                                Background="{StaticResource GlassCapsuleFill}"
+                                                BorderBrush="{StaticResource GlassCapsuleStroke}">
+                                            <StackPanel Orientation="Horizontal" Spacing="7">
                                                 <FontIcon FontFamily="Segoe Fluent Icons"
-                                                          Glyph="&#xE737;" FontSize="13"
+                                                          Glyph="{Binding TranscriptButtonGlyph}" FontSize="12"
                                                           Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="Show/Hide" FontSize="13" FontWeight="SemiBold"
+                                                <TextBlock Text="{Binding TranscriptButtonText}"
+                                                           FontSize="12" FontWeight="SemiBold"
                                                            FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}"/>
                                             </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="3">
-                                                <!-- Windows hotkey (HotkeyService: Ctrl+Shift+Space) — was ⌥Space on macOS.
-                                                     Combine Ctrl+⇧ into one chip to keep two boxes for macOS visual parity. -->
-                                                <Border CornerRadius="4" Padding="5,2" BorderThickness="1"
-                                                        Background="{StaticResource ControlBarKeycapFill}"
-                                                        BorderBrush="{StaticResource ControlBarKeycapBorder}">
-                                                    <TextBlock Text="Ctrl+&#x21E7;" FontSize="9" FontWeight="SemiBold"
-                                                               FontFamily="{StaticResource MonoFont}"
-                                                               Foreground="{StaticResource TextDimmed}"/>
-                                                </Border>
-                                                <Border CornerRadius="4" Padding="5,2" BorderThickness="1"
-                                                        Background="{StaticResource ControlBarKeycapFill}"
-                                                        BorderBrush="{StaticResource ControlBarKeycapBorder}">
-                                                    <TextBlock Text="Space" FontSize="9" FontWeight="SemiBold"
-                                                               FontFamily="{StaticResource MonoFont}"
-                                                               Foreground="{StaticResource TextDimmed}"/>
-                                                </Border>
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
+                                        </Border>
+                                        <!-- macOS: 7pt brandOrange dot ringed by brandOrange@0.35,
+                                             offset (2,2) from the top-trailing corner. -->
+                                        <Ellipse Width="7" Height="7"
+                                                 Fill="{StaticResource AccentOrange}"
+                                                 StrokeThickness="3"
+                                                 Margin="0,-2,-2,0"
+                                                 HorizontalAlignment="Right"
+                                                 VerticalAlignment="Top"
+                                                 AutomationProperties.Name="An AI answer is ready"
+                                                 Visibility="{Binding ShowAnswerReadyDot, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Ellipse.Stroke>
+                                                <SolidColorBrush Color="#FF5500" Opacity="0.35"/>
+                                            </Ellipse.Stroke>
+                                        </Ellipse>
+                                    </Grid>
                                 </Button>
 
-                                <!-- Spacer -->
-                                <Grid Grid.Column="5"/>
+                                <!-- Flexible gap + trailing divider. macOS closes the leading
+                                     cluster with a second Divider before the profile chip; without
+                                     it the bar reads as one run of controls with a hole in it. -->
+                                <Border Grid.Column="5"
+                                        Width="1" Height="20"
+                                        HorizontalAlignment="Right"
+                                        VerticalAlignment="Center"
+                                        Background="{StaticResource ControlBarDivider}"/>
 
                                 <!-- Profile Chip — glass capsule + macOS ControlBarProfilePopover flyout -->
                                 <Button Grid.Column="6"
@@ -507,6 +602,7 @@
                                         Style="{StaticResource ChromelessButtonStyle}"
                                         AutomationProperties.Name="Choose active profile"
                                         VerticalAlignment="Center"
+                                        Margin="8,0,0,0"
                                         CornerRadius="18"
                                         Padding="0" BorderThickness="0"
                                         Background="Transparent">
@@ -515,7 +611,8 @@
                                         <Flyout Placement="Top"
                                                 ShouldConstrainToRootBounds="False"
                                                 FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
-                                            <Border Width="260" CornerRadius="16" Padding="16"
+                                            <!-- macOS ControlBarProfilePopover: .frame(width: 320) -->
+                                            <Border Width="320" CornerRadius="16" Padding="16"
                                                     BorderThickness="0.75"
                                                     Background="{StaticResource GlassPopoverBg}">
                                                 <Border.BorderBrush>
@@ -542,8 +639,9 @@
                                                             <StackLayout Spacing="2"/>
                                                         </ItemsRepeater.Layout>
                                                         <ItemsRepeater.ItemTemplate>
-                                                            <DataTemplate x:DataType="services:UserProfileModel">
+                                                            <DataTemplate                                       >
                                                                 <Button CommandParameter="{Binding Id}"
+                                                                    AutomationProperties.Name="Switch to this profile"
                                                                         Command="{Binding DataContext.SetActiveProfileCommand, ElementName=RootGrid}"
                                                                         HorizontalAlignment="Stretch"
                                                                         HorizontalContentAlignment="Left"
@@ -586,7 +684,7 @@
                                     </Button.Flyout>
                                     <!-- Glass capsule outer shell (matching macOS .thinMaterial capsule) -->
                                     <Border x:Name="ProfileCapsule"
-                                            CornerRadius="18" Padding="12,6" BorderThickness="1"
+                                            CornerRadius="18" Padding="12,6" BorderThickness="0.5"
                                             Background="{StaticResource GlassCapsuleFill}"
                                             BorderBrush="{StaticResource GlassCapsuleStroke}">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -621,8 +719,9 @@
                                         <Flyout Placement="Top"
                                                 ShouldConstrainToRootBounds="False"
                                                 FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
-                                            <!-- macOS ControlBarSettingsPopover — compact -->
-                                            <Border Width="240" CornerRadius="14" Padding="12"
+                                            <!-- macOS ControlBarSettingsPopover: .frame(width: 250),
+                                                 .padding(16), VStack spacing 10, corner radius 16. -->
+                                            <Border Width="250" CornerRadius="16" Padding="16"
                                                     BorderThickness="0.75"
                                                     Background="{StaticResource GlassPopoverBg}">
                                                 <Border.BorderBrush>
@@ -631,17 +730,18 @@
                                                         <GradientStop Color="#08FFFFFF" Offset="1"/>
                                                     </LinearGradientBrush>
                                                 </Border.BorderBrush>
-                                                <StackPanel Spacing="2">
+                                                <!-- macOS VStack(alignment: .leading, spacing: 10) -->
+                                                <StackPanel Spacing="10">
+                                                    <!-- macOS: .font(.system(size: 14, weight: .bold)) -->
                                                     <TextBlock Text="Settings"
-                                                               FontSize="13" FontWeight="SemiBold"
+                                                               FontSize="14" FontWeight="Bold"
                                                                FontFamily="{StaticResource RoundedFont}"
-                                                               Foreground="{StaticResource TextPrimary}"
-                                                               Margin="6,2,0,6"/>
-                                                    <Border Height="1" Margin="0,0,0,4" Opacity="0.10">
+                                                               Foreground="{StaticResource TextPrimary}"/>
+                                                    <Border Height="1" Opacity="0.10">
                                                         <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                     </Border>
                                                     <!-- Capture System Audio toggle -->
-                                                    <Grid Padding="6,6">
+                                                    <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="Auto"/>
@@ -651,12 +751,15 @@
                                                                    Foreground="{StaticResource TextPrimary}"
                                                                    VerticalAlignment="Center"/>
                                                         <ToggleSwitch Grid.Column="1"
+                                                            AutomationProperties.Name="Capture system audio"
                                                                       IsOn="{Binding PopoverSystemAudioEnabled, Mode=TwoWay}"
                                                                       OnContent="" OffContent=""
-                                                                      MinWidth="0" Margin="12,0,0,0"/>
+                                                                      MinWidth="0"
+                                                                      HorizontalAlignment="Right"
+                                                                      Margin="12,0,0,0"/>
                                                     </Grid>
                                                     <!-- Stealth Mode toggle -->
-                                                    <Grid Padding="6,6">
+                                                    <Grid>
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="Auto"/>
@@ -666,11 +769,14 @@
                                                                    Foreground="{StaticResource TextPrimary}"
                                                                    VerticalAlignment="Center"/>
                                                         <ToggleSwitch Grid.Column="1"
+                                                            AutomationProperties.Name="Stealth mode"
                                                                       IsOn="{Binding PopoverStealthMode, Mode=TwoWay}"
                                                                       OnContent="" OffContent=""
-                                                                      MinWidth="0" Margin="12,0,0,0"/>
+                                                                      MinWidth="0"
+                                                                      HorizontalAlignment="Right"
+                                                                      Margin="12,0,0,0"/>
                                                     </Grid>
-                                                    <Border Height="1" Margin="0,6" Opacity="0.10">
+                                                    <Border Height="1" Opacity="0.10">
                                                         <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                     </Border>
                                                     <!-- Action rows — Full Settings, Quit -->
@@ -678,7 +784,7 @@
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"
-                                                            Padding="6,8" CornerRadius="8" AutomationProperties.Name="Open settings">
+                                                            Padding="10,5" CornerRadius="6" AutomationProperties.Name="Open settings">
                                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                                             <FontIcon FontFamily="Segoe Fluent Icons"
                                                                       Glyph="&#xE9E9;" FontSize="14"
@@ -694,7 +800,7 @@
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"
-                                                            Padding="6,8" CornerRadius="8" AutomationProperties.Name="Quit Meeting Flow">
+                                                            Padding="10,5" CornerRadius="6" AutomationProperties.Name="Quit Meeting Flow">
                                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                                             <FontIcon FontFamily="Segoe Fluent Icons"
                                                                       Glyph="&#xE7E8;" FontSize="14"
@@ -706,21 +812,27 @@
                                                                        Foreground="{StaticResource TextSecondary}"/>
                                                         </StackPanel>
                                                     </Button>
-                                                    <Border Height="1" Margin="0,6" Opacity="0.10">
+                                                    <Border Height="1" Opacity="0.10">
                                                         <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                     </Border>
                                                     <!-- Account section -->
+                                                    <!-- macOS only renders this row inside the
+                                                         `if auth.isAuthenticated` branch. Leaving
+                                                         it always-present put an empty line plus two
+                                                         stack gaps into the signed-out popover, which
+                                                         is a good part of why it felt oversized. -->
                                                     <TextBlock Text="{Binding CurrentUserEmail}"
-                                                               FontSize="11" FontWeight="Medium"
+                                                               Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                               FontSize="10" FontWeight="Medium"
                                                                FontFamily="{StaticResource RoundedFont}"
                                                                Foreground="{StaticResource TextDimmed}"
-                                                               Padding="10,0" Margin="0,4,0,0"/>
+                                                               Padding="10,0"/>
                                                     <Button Command="{Binding SignOutCommand}"
                                                             Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVisibilityConverter}}"
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"
-                                                            Padding="6,8" CornerRadius="8" AutomationProperties.Name="Sign out">
+                                                            Padding="10,5" CornerRadius="6" AutomationProperties.Name="Sign out">
                                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                                             <FontIcon FontFamily="Segoe Fluent Icons"
                                                                       Glyph="&#xE8BB;" FontSize="14"
@@ -737,7 +849,7 @@
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"
-                                                            Padding="6,8" CornerRadius="8" AutomationProperties.Name="Sign in">
+                                                            Padding="10,5" CornerRadius="6" AutomationProperties.Name="Sign in">
                                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                                             <FontIcon FontFamily="Segoe Fluent Icons"
                                                                       Glyph="&#xE1E2;" FontSize="14"
@@ -753,11 +865,24 @@
                                             </Border>
                                         </Flyout>
                                     </Button.Flyout>
-                                    <FontIcon x:Name="SettingsGearIcon"
-                                              FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE713;"
-                                              FontSize="15"
-                                              Foreground="{StaticResource TextSecondary}"/>
+                                    <!-- macOS seats the gear in its own circular glass chip, the
+                                         same fill as the capsule buttons. Drawn as a real circle
+                                         here rather than relying on the hover layer, which only
+                                         appeared on pointer-over and left the control looking
+                                         like a bare glyph at rest. -->
+                                    <Grid>
+                                        <Ellipse Width="32" Height="32"
+                                                 Fill="{StaticResource GlassCapsuleFill}"
+                                                 Stroke="{StaticResource GlassCapsuleStroke}"
+                                                 StrokeThickness="0.5"/>
+                                        <FontIcon x:Name="SettingsGearIcon"
+                                                  FontFamily="Segoe Fluent Icons"
+                                                  Glyph="&#xE713;"
+                                                  FontSize="15"
+                                                  Foreground="{StaticResource TextPrimary}"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"/>
+                                    </Grid>
                                 </Button>
 
                                 <!-- Collapse/Minimize Chevron (macOS: chevron.right, circular hover) -->
@@ -771,8 +896,8 @@
                                         Width="28" Height="28"
                                         Padding="0" Margin="8,0,0,0"
                                         VerticalAlignment="Center"
-                                        PointerEntered="Chevron_PointerEntered"
-                                        PointerExited="Chevron_PointerExited"
+                                                                               
+                                                                             
                                         ToolTipService.ToolTip="Minimize control bar">
                                     <FontIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE76C;"
@@ -1139,17 +1264,46 @@
                                     BorderThickness="0"
                                     ToolTipService.ToolTip="Capture Screen" AutomationProperties.Name="Capture Screen">
                                 <Button.Flyout>
-                                    <Flyout Opened="CaptureFlyout_Opened" Placement="Bottom">
-                                        <StackPanel Spacing="8" MinWidth="240" Padding="4">
-                                            <TextBlock Text="Capture target" FontWeight="SemiBold"/>
-                                            <ComboBox ItemsSource="{Binding ScreenCapture.AvailableTargets}"
-                                                      SelectedItem="{Binding ScreenCapture.SelectedTarget, Mode=TwoWay}"
-                                                      DisplayMemberPath="PickerLabel"
-                                                      PlaceholderText="Choose a window" AutomationProperties.Name="Window to analyze"/>
-                                            <Button Content="Capture selected target"
-                                                    Command="{Binding RequestScreenCaptureCommand}"
-                                                    HorizontalAlignment="Stretch" AutomationProperties.Name="Capture screen"/>
-                                        </StackPanel>
+                                    <!-- ShouldConstrainToRootBounds=False for the same reason the
+                                         profile and settings popovers need it: this button sits in
+                                         a short overlay header, and a constrained flyout is clipped
+                                         to those bounds — which is why the capture picker appeared
+                                         cut off on the right. Styled as a glass card so it matches
+                                         the other popovers instead of being bare chrome. -->
+                                    <Flyout Placement="Bottom"
+                                            ShouldConstrainToRootBounds="False"
+                                            FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
+                                        <Border Width="320" CornerRadius="16" Padding="16"
+                                                BorderThickness="0.75"
+                                                Background="{StaticResource GlassPopoverBg}"
+                                                BorderBrush="{StaticResource CardBorder}">
+                                            <StackPanel Spacing="10">
+                                                <TextBlock Text="Capture target"
+                                                           FontSize="14" FontWeight="Bold"
+                                                           FontFamily="{StaticResource RoundedFont}"
+                                                           Foreground="{StaticResource TextPrimary}"/>
+                                                <!-- Window titles are long ("… - YouTube - Google
+                                                     Chrome"); without a cap the combo grew past the
+                                                     flyout and the text ran off the edge. -->
+                                                <ComboBox ItemsSource="{Binding ScreenCapture.AvailableTargets}"
+                                                          SelectedItem="{Binding ScreenCapture.SelectedTarget, Mode=TwoWay}"
+                                                          DisplayMemberPath="PickerLabel"
+                                                          HorizontalAlignment="Stretch"
+                                                          MaxWidth="288"
+                                                          PlaceholderText="Choose a window"
+                                                          AutomationProperties.Name="Window to analyze"/>
+                                                <Button Content="Capture selected target"
+                                                        Command="{Binding RequestScreenCaptureCommand}"
+                                                        HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Center"
+                                                        CornerRadius="8"
+                                                        Padding="12,7"
+                                                        Background="{StaticResource AccentOrange}"
+                                                        Foreground="White"
+                                                        BorderThickness="0"
+                                                        AutomationProperties.Name="Capture screen"/>
+                                            </StackPanel>
+                                        </Border>
                                     </Flyout>
                                 </Button.Flyout>
                                 <Grid Width="28" Height="28">
@@ -1343,7 +1497,7 @@
                                                 <StackLayout Spacing="4"/>
                                             </ItemsRepeater.Layout>
                                             <ItemsRepeater.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:TranscriptItem">
+                                                <DataTemplate                               >
                                                     <Grid Padding="8,6" CornerRadius="8">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*"/>
@@ -1650,26 +1804,27 @@
                                         <!-- Content (streaming + completed) -->
                                         <StackPanel Spacing="8"
                                                     Visibility="{Binding HasResponse, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <!-- Streaming buffer — macOS: 13pt medium rounded -->
-                                            <TextBlock x:Name="StreamingText"
-                                                       Text="{Binding ActiveStreamingBuffer}"
-                                                       Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                       TextWrapping="Wrap"
-                                                       Foreground="{StaticResource TextPrimary}"
-                                                       FontSize="13"
-                                                       FontFamily="{StaticResource RoundedFont}"
-                                                       LineHeight="20"
-                                                       IsTextSelectionEnabled="True"/>
+                                            <!-- Streaming buffer — macOS: 13pt medium rounded.
+                                                 The model answers in markdown, so a plain
+                                                 TextBlock printed literal "**race condition**"
+                                                 asterisks where macOS renders bold. -->
+                                            <controls:FormattedResponseText
+                                                x:Name="StreamingText"
+                                                MarkdownText="{Binding ActiveStreamingBuffer}"
+                                                ResponseFontSize="13"
+                                                Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                HorizontalContentAlignment="Stretch"
+                                                Foreground="{StaticResource TextPrimary}"
+                                                FontFamily="{StaticResource RoundedFont}"/>
 
                                             <!-- Completed response — macOS: 13pt medium rounded -->
-                                            <TextBlock x:Name="CompletedText"
-                                                       Text="{Binding CompletedResponseText}"
-                                                       TextWrapping="Wrap"
-                                                       Foreground="{StaticResource TextPrimary}"
-                                                       FontSize="13"
-                                                       FontFamily="{StaticResource RoundedFont}"
-                                                       LineHeight="20"
-                                                       IsTextSelectionEnabled="True"/>
+                                            <controls:FormattedResponseText
+                                                x:Name="CompletedText"
+                                                MarkdownText="{Binding CompletedResponseText}"
+                                                ResponseFontSize="13"
+                                                HorizontalContentAlignment="Stretch"
+                                                Foreground="{StaticResource TextPrimary}"
+                                                FontFamily="{StaticResource RoundedFont}"/>
 
                                             <!-- Paused state -->
                                             <Border Visibility="{Binding IsPausedForCandidate, Converter={StaticResource BoolToVisibilityConverter}}"
@@ -1789,7 +1944,7 @@
                                     <StackLayout Spacing="2"/>
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="x:String">
+                                    <DataTemplate                      >
                                         <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap"
                                                    Foreground="{StaticResource TextPrimary}"/>
                                     </DataTemplate>
@@ -1800,7 +1955,7 @@
                                     <StackLayout Orientation="Horizontal" Spacing="5"/>
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="services:LiveFactItem">
+                                    <DataTemplate                                   >
                                         <Border CornerRadius="8" Padding="6,2">
                                             <TextBlock Text="{Binding Text}" FontSize="10"
                                                        Foreground="{StaticResource TextSecondary}"/>
@@ -1823,7 +1978,7 @@
                                 </StackPanel>
                                 <ItemsRepeater ItemsSource="{Binding LiveAssist.CoverageItems}" AutomationProperties.Name="Answer coverage">
                                     <ItemsRepeater.ItemTemplate>
-                                        <DataTemplate x:DataType="services:GuidanceChecklistItem">
+                                        <DataTemplate                                            >
                                             <StackPanel Orientation="Horizontal" Spacing="5" AutomationProperties.Name="{Binding AccessibilityLabel}">
                                                 <TextBlock Text="{Binding Marker}" FontSize="10" Foreground="{StaticResource AccentGreen}"/>
                                                 <TextBlock Text="{Binding Text}" FontSize="10" Foreground="{StaticResource TextSecondary}"/>
@@ -1837,7 +1992,7 @@
                                     <StackLayout Spacing="2"/>
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="services:GuidanceChecklistItem">
+                                    <DataTemplate                                            >
                                         <StackPanel Orientation="Horizontal" Spacing="5" AutomationProperties.Name="{Binding AccessibilityLabel}">
                                             <TextBlock Text="{Binding Marker}" FontSize="10"
                                                        Foreground="{StaticResource AccentGreen}"/>
@@ -1896,7 +2051,7 @@
                                     <StackLayout Spacing="4"/>
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate x:DataType="x:String">
+                                    <DataTemplate                      >
                                         <StackPanel Orientation="Horizontal" Spacing="6" Padding="2,2">
                                             <TextBlock Text="•" FontSize="10"
                                                        Foreground="{StaticResource AccentAmber}" Opacity="0.6"/>
@@ -1912,14 +2067,31 @@
                     </Border>
 
                     <!-- ═══ INTERACTION BUBBLES ═══ -->
+                    <!-- macOS InteractionBubblesView puts a "REFINE ANSWER" eyebrow above a
+                         LEFT-aligned row of pills (spacing 6). The Windows port centred the row
+                         and dropped the label, so the controls read as a floating toolbar
+                         belonging to nothing rather than as actions on the answer above them.
+                         The eyebrow is a sibling row so the pills keep their own StackPanel. -->
+                    <TextBlock Grid.Row="7"
+                               Text="REFINE ANSWER"
+                               Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}"
+                               FontSize="9"
+                               FontWeight="Bold"
+                               CharacterSpacing="90"
+                               FontFamily="{StaticResource RoundedFont}"
+                               Foreground="{StaticResource TextDimmed}"
+                               Margin="14,6,14,0"
+                               HorizontalAlignment="Left"
+                               VerticalAlignment="Top"/>
                     <StackPanel Grid.Row="7"
                                 Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}"
                                 Orientation="Horizontal"
                                 Spacing="6"
-                                Margin="0,2"
-                                HorizontalAlignment="Center">
+                                Margin="14,20,14,2"
+                                HorizontalAlignment="Left">
                         <!-- Shorter -->
                         <Button CommandParameter="shorter"
+                            AutomationProperties.Name="Make the answer shorter"
                                 Command="{Binding RequestIntentResponseCommand}"
                                 CornerRadius="{StaticResource CardRadius}"
                                 Padding="10,6"
@@ -1939,6 +2111,7 @@
                         </Button>
                         <!-- Add example -->
                         <Button CommandParameter="giveExample"
+                            AutomationProperties.Name="Add an example to the answer"
                                 Command="{Binding RequestIntentResponseCommand}"
                                 CornerRadius="{StaticResource CardRadius}"
                                 Padding="10,6"
@@ -1958,6 +2131,7 @@
                         </Button>
                         <!-- More technical -->
                         <Button CommandParameter="moreTechnical"
+                            AutomationProperties.Name="Make the answer more technical"
                                 Command="{Binding RequestIntentResponseCommand}"
                                 CornerRadius="{StaticResource CardRadius}"
                                 Padding="10,6"
@@ -1977,6 +2151,7 @@
                         </Button>
                         <!-- Stronger result -->
                         <Button CommandParameter="strongerResult"
+                            AutomationProperties.Name="Emphasise a stronger result"
                                 Command="{Binding RequestIntentResponseCommand}"
                                 CornerRadius="{StaticResource CardRadius}"
                                 Padding="10,6"
@@ -1996,6 +2171,7 @@
                         </Button>
                         <!-- Clarify -->
                         <Button CommandParameter="clarify"
+                            AutomationProperties.Name="Ask the answer to clarify"
                                 Command="{Binding RequestIntentResponseCommand}"
                                 CornerRadius="{StaticResource CardRadius}"
                                 Padding="10,6"
@@ -2029,7 +2205,7 @@
                             Visibility="{Binding ShowFollowUpSection, Converter={StaticResource BoolToVisibilityConverter}}"
                             Margin="0,2"
                             Opacity="0"
-                            Loaded="FollowUpBorder_Loaded">
+                                                          >
                         <StackPanel Spacing="4">
                             <!-- Header -->
                             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -2052,7 +2228,7 @@
                                         <StackLayout Orientation="Horizontal" Spacing="6"/>
                                     </ItemsRepeater.Layout>
                                     <ItemsRepeater.ItemTemplate>
-                                        <DataTemplate x:DataType="x:String">
+                                        <DataTemplate                      >
                                             <Border CornerRadius="12"
                                                     Padding="12,6"
                                                     BorderThickness="1"
@@ -2087,33 +2263,29 @@
                         <StackPanel Grid.Column="0"
                                     Orientation="Horizontal"
                                     Spacing="4">
-                            <!-- Category badge — macOS CategoryBadge (tinted pill + category icon/color) -->
+                            <!-- Category badge — macOS CategoryBadge (tinted pill + category icon).
+                                 This is the one badge macOS actually draws here, so it stays a chip. -->
                             <controls:CategoryBadge Category="{Binding QuestionCategory}"
-                                                    VerticalAlignment="Center"/>
-                            <!-- Latency chip -->
-                            <Border Background="{StaticResource CardBg}"
-                                    CornerRadius="{StaticResource PillRadius}"
-                                    Padding="8,2">
-                                <TextBlock Text="{Binding LatencyText}"
-                                           Foreground="{StaticResource TextDimmed}"
-                                           FontSize="10"/>
-                            </Border>
-                            <!-- Token count chip -->
-                            <Border Background="{StaticResource CardBg}"
-                                    CornerRadius="{StaticResource PillRadius}"
-                                    Padding="8,2">
-                                <TextBlock Text="{Binding TokenCountText}"
-                                           Foreground="{StaticResource TextDimmed}"
-                                           FontSize="10"/>
-                            </Border>
-                            <!-- Model chip -->
-                            <Border Background="{StaticResource CardBg}"
-                                    CornerRadius="{StaticResource PillRadius}"
-                                    Padding="8,2">
-                                <TextBlock Text="{Binding ModelName}"
-                                           Foreground="{StaticResource TextDimmed}"
-                                           FontSize="10"/>
-                            </Border>
+                                                    VerticalAlignment="Center"
+                                                    Margin="0,0,4,0"/>
+
+                            <!-- Diagnostics as quiet inline metadata, not as chips.
+                                 macOS has no latency/token/model row in the overlay at all; the
+                                 Windows port wrapped each value in its own rounded pill, so four
+                                 ovals sat under the answer competing with the category badge and
+                                 with the refine actions. Keeping the numbers but demoting them to
+                                 dot-separated text is the closest honest translation — still
+                                 available at a glance, no longer shouting. -->
+                            <TextBlock Foreground="{StaticResource TextDimmed}"
+                                       FontSize="10"
+                                       VerticalAlignment="Center"
+                                       Margin="4,0,0,0">
+                                <Run Text="{Binding LatencyText}"/>
+                                <Run Text="·"/>
+                                <Run Text="{Binding TokenCountText}"/>
+                                <Run Text="·"/>
+                                <Run Text="{Binding ModelName}"/>
+                            </TextBlock>
                         </StackPanel>
 
                         <!-- Right: Questions answered -->
@@ -2141,19 +2313,27 @@
         </Border>             <!-- /MainContainer -->
 
         <!-- ═══ RESIZE HANDLE (bottom-right) ═══ -->
+        <!-- Resize grip.
+             The visible ridges are small on purpose, but the HIT area must not be: a 20×20
+             target tucked 4px from a rounded corner is most of the reason resizing felt
+             fiddly, because much of that square falls outside the panel's rounded edge. The
+             Canvas is enlarged to a 28×28 grab area with a transparent backing rectangle
+             (Canvas has no background of its own and is otherwise not hit-testable), while the
+             ridges stay where the eye expects them. Grip lines are also brighter and taper, so
+             the corner reads as draggable rather than as three stray marks. -->
         <Canvas x:Name="ResizeHandle"
-                Width="20" Height="20"
+                Width="28" Height="28"
                 HorizontalAlignment="Right"
                 VerticalAlignment="Bottom"
-                Margin="0,0,4,4"
+                Margin="0,0,2,2"
+                Background="Transparent"
                 Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibilityConverter}}"
-                PointerPressed="ResizeHandle_PointerPressed"
-                PointerMoved="ResizeHandle_PointerMoved"
-                PointerReleased="ResizeHandle_PointerReleased">
-            <!-- Three diagonal ridge lines -->
-            <Line X1="16" Y1="20" X2="20" Y2="16" Stroke="#40FFFFFF" StrokeThickness="1.5"/>
-            <Line X1="12" Y1="20" X2="20" Y2="12" Stroke="#40FFFFFF" StrokeThickness="1.5"/>
-            <Line X1="8" Y1="20" X2="20" Y2="8" Stroke="#40FFFFFF" StrokeThickness="1.5"/>
+                ToolTipService.ToolTip="Drag to resize"
+                AutomationProperties.Name="Resize overlay">
+            <Line X1="21" Y1="26" X2="26" Y2="21" Stroke="#8CFFFFFF" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <Line X1="16" Y1="26" X2="26" Y2="16" Stroke="#66FFFFFF" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+            <Line X1="11" Y1="26" X2="26" Y2="11" Stroke="#40FFFFFF" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
         </Canvas>
     </Grid>
 </Window>
+

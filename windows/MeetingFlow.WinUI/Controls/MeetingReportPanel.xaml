@@ -1,4 +1,4 @@
-<!-- MeetingReportPanel.xaml — Post-meeting report panel, macOS MeetingReportView parity -->
+﻿<!-- MeetingReportPanel.xaml — Post-meeting report panel, macOS MeetingReportView parity -->
 <UserControl
     x:Class="MeetingFlow.WinUI.Controls.MeetingReportPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -74,6 +74,7 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <!-- Copy -->
                     <Button x:Name="CopyButton"
+                        AutomationProperties.Name="Copy report to clipboard"
                             Click="CopyButton_Click"
                             Width="26" Height="26" Padding="0"
                             CornerRadius="13"
@@ -87,6 +88,7 @@
                     </Button>
                     <!-- Export PDF -->
                     <Button x:Name="ExportPdfButton"
+                        AutomationProperties.Name="Export report as PDF"
                             Click="ExportPdfButton_Click"
                             Width="26" Height="26" Padding="0"
                             CornerRadius="13"
@@ -100,6 +102,7 @@
                     </Button>
                     <!-- Dismiss -->
                     <Button x:Name="DismissButton"
+                        AutomationProperties.Name="Dismiss report"
                             Click="DismissButton_Click"
                             Width="26" Height="26" Padding="0"
                             CornerRadius="13"
@@ -379,6 +382,7 @@
                             </StackPanel>
                             <!-- Upgrade button (free users) -->
                             <Button x:Name="UpgradeButton"
+                                AutomationProperties.Name="Upgrade plan"
                                     Grid.Column="1"
                                     Click="UpgradeButton_Click"
                                     CornerRadius="10" Padding="8,3"

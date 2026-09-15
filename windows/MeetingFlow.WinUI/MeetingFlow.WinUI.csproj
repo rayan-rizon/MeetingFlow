@@ -54,6 +54,18 @@
       <Link>companion.html</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <!-- Brand assets are linked straight out of the macOS resource folder rather than
+         copied, so the two apps can never drift to different logos. AppLogoMarkView
+         masks this PNG with the macOS cream tint; AppLogo.png is the full lockup used
+         by the auth hero. -->
+    <Content Include="..\..\Sources\MeetingFlow\Resources\AppLogoMark.png">
+      <Link>Assets\AppLogoMark.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\Sources\MeetingFlow\Resources\AppLogo.png">
+      <Link>Assets\AppLogo.png</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <Target Name="EnsureRustCoreDll" BeforeTargets="Build">

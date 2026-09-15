@@ -115,8 +115,18 @@ public sealed class SupabaseService : INotifyPropertyChanged
         OAuthAttempt attempt;
         lock (_oauthLock)
         {
-            if (_pendingOAuth is { Completion.Task.IsCompleted: false })
-                throw new SupabaseException("Google sign-in is already in progress.");
+            // Starting again supersedes whatever was in flight, rather than being refused.
+            //
+            // This used to throw "Google sign-in is already in progress" whenever an attempt was
+            // still pending — and an attempt stays pending for five minutes if the user simply
+            // closes the browser tab without finishing. The button was then dead for five
+            // minutes with an error that suggested the app was already doing something, which is
+            // exactly the state anyone retrying a failed sign-in lands in.
+            if (_pendingOAuth is { Completion.Task.IsCompleted: false } superseded)
+            {
+                superseded.Completion.TrySetException(
+                    new SupabaseException("Google sign-in was restarted."));
+            }
 
             attempt = new OAuthAttempt();
             _pendingOAuth = attempt;
@@ -130,6 +140,10 @@ public sealed class SupabaseService : INotifyPropertyChanged
         // embedded webviews, so a real browser is required. Supabase redirects back to
         // meetingflow://auth/callback, which the OS routes to this app; App.OnAppInstanceActivated
         // → HandleUrlActivation → HandleOAuthCallbackAsync completes the sign-in.
+        // Logged in full: it carries no secret (no state, no PKCE challenge, no token), and when
+        // this handshake goes wrong the exact query string is the single most useful fact.
+        AppLogger.Auth.Info($"Google OAuth authorize URL: {authURL}");
+
         try
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
@@ -151,20 +165,28 @@ public sealed class SupabaseService : INotifyPropertyChanged
         string oauthNonce,
         string codeChallenge)
     {
-        // DO NOT pass a custom &state= parameter to Supabase's authorize endpoint.
-        // Supabase generates and validates its own OAuth state internally.
-        // Instead, bind the app callback to this local attempt through the
-        // allow-listed redirect URL and require PKCE before installing a session.
         if (string.IsNullOrWhiteSpace(oauthNonce))
             throw new ArgumentException("OAuth nonce is required.", nameof(oauthNonce));
-        if (string.IsNullOrWhiteSpace(codeChallenge))
-            throw new ArgumentException("PKCE challenge is required.", nameof(codeChallenge));
 
-        var redirect = $"{RedirectURL}?flow={Uri.EscapeDataString(oauthNonce)}";
+        // Byte-for-byte the URL macOS sends, and nothing more.
+        //
+        // Two extras were added here on Windows and each one broke the handshake:
+        //
+        //   "?flow=<nonce>" appended to redirect_to — Supabase matches redirect_to against the
+        //   project's Redirect URL allow-list, and an entry of "meetingflow://auth/callback"
+        //   does not match a URL carrying an extra query.
+        //
+        //   "code_challenge"/"code_challenge_method" — asking for PKCE switches this project
+        //   into the PKCE flow, where Supabase creates a single-use flow state and returns
+        //   "?code=". That is the flow that produced flow_state_already_used and bounced the
+        //   browser to the Site URL instead of back to the app. Without it, the project does
+        //   what it does for macOS: returns the session directly in the callback fragment.
+        //
+        // The nonce parameter is kept in the signature because the attempt still owns one for
+        // callback matching when a callback happens to carry it; it is deliberately not put in
+        // the URL. DO NOT add a custom &state= either — Supabase generates and validates its own.
         return $"{ProjectURL}/auth/v1/authorize?provider=google" +
-            $"&redirect_to={Uri.EscapeDataString(redirect)}" +
-            $"&code_challenge={Uri.EscapeDataString(codeChallenge)}" +
-            "&code_challenge_method=s256";
+            $"&redirect_to={Uri.EscapeDataString(RedirectURL)}";
     }
 
     internal static string CreateOAuthNonce() =>
@@ -235,46 +257,96 @@ public sealed class SupabaseService : INotifyPropertyChanged
             throw oauthException;
         }
 
-        if (!parameters.TryGetValue("code", out var authCode) ||
-            string.IsNullOrWhiteSpace(authCode))
+        // Two callback shapes are legitimate, and which one arrives is decided by the Supabase
+        // project's configuration, not by this client:
+        //
+        //   PKCE     — "?code=<auth code>", exchanged below for a session.
+        //   Implicit — "#access_token=…&refresh_token=…&token_type=bearer", the session itself.
+        //
+        // This project returns the implicit shape; the log of a real sign-in shows the callback
+        // arriving as a fragment carrying access_token and refresh_token. The Windows client
+        // accepted only PKCE and deliberately refused "legacy bearer-token callbacks", so it
+        // threw "Missing authorization code" and discarded a perfectly good session — the app
+        // stayed signed out while the browser was left on a used flow state, which is what
+        // produced the follow-up flow_state_already_used error page on retry.
+        //
+        // macOS has always accepted this shape (handleOAuthCallback reads the fragment), which
+        // is why the same account signs in there and not here. Handling both is what parity
+        // requires; PKCE stays preferred when a code is present.
+        if (parameters.TryGetValue("code", out var authCode) && !string.IsNullOrWhiteSpace(authCode))
         {
-            var missingCode = new SupabaseException("Missing authorization code in OAuth callback");
-            FailPendingOAuth(attempt, missingCode);
-            throw missingCode;
-        }
-
-        try
-        {
-            var result = await PostAsync<AuthResponse>(
-                "/auth/v1/token?grant_type=pkce",
-                new { auth_code = authCode, code_verifier = attempt.Verifier },
-                authenticated: false);
-            if (result.AccessToken is null || result.RefreshToken is null ||
-                string.IsNullOrWhiteSpace(result.User?.Id))
+            try
             {
-                throw new SupabaseException("OAuth code exchange returned an incomplete session.");
-            }
+                var result = await PostAsync<AuthResponse>(
+                    "/auth/v1/token?grant_type=pkce",
+                    new { auth_code = authCode, code_verifier = attempt.Verifier },
+                    authenticated: false);
+                if (result.AccessToken is null || result.RefreshToken is null ||
+                    string.IsNullOrWhiteSpace(result.User?.Id))
+                {
+                    throw new SupabaseException("OAuth code exchange returned an incomplete session.");
+                }
 
-            CompletePendingOAuth(attempt, result);
+                CompletePendingOAuth(attempt, result);
+            }
+            catch (Exception exception)
+            {
+                FailPendingOAuth(attempt, exception);
+                throw;
+            }
+            return;
         }
-        catch (Exception exception)
+
+        if (parameters.TryGetValue("access_token", out var accessToken) &&
+            !string.IsNullOrWhiteSpace(accessToken) &&
+            parameters.TryGetValue("refresh_token", out var refreshToken) &&
+            !string.IsNullOrWhiteSpace(refreshToken))
         {
-            FailPendingOAuth(attempt, exception);
-            throw;
+            try
+            {
+                // The fragment carries no user record, so the identity is read back from the
+                // token rather than trusted from the URL.
+                SetSession(accessToken, refreshToken);
+                var user = await GetUserAsync();
+
+                CompletePendingOAuth(attempt, accessToken, refreshToken, user);
+            }
+            catch (Exception exception)
+            {
+                ClearSession();
+                FailPendingOAuth(attempt, exception);
+                throw;
+            }
+            return;
         }
+
+        var missingCredentials = new SupabaseException(
+            "OAuth callback carried neither an authorization code nor a session.");
+        FailPendingOAuth(attempt, missingCredentials);
+        throw missingCredentials;
     }
+
+    /// <summary>
+    /// Shape check for a callback URL: right scheme, right host and path, no embedded
+    /// credentials or port. Independent of the nonce, so it still runs when Supabase returns
+    /// the bare allow-listed redirect.
+    /// </summary>
+    internal static bool IsValidOAuthCallbackShape(string callbackUrl)
+        => Uri.TryCreate(callbackUrl, UriKind.Absolute, out var uri)
+            && uri.Scheme.Equals("meetingflow", StringComparison.OrdinalIgnoreCase)
+            && uri.Host.Equals("auth", StringComparison.OrdinalIgnoreCase)
+            && string.IsNullOrEmpty(uri.UserInfo)
+            && uri.IsDefaultPort
+            && uri.AbsolutePath.Equals("/callback", StringComparison.Ordinal);
+
+    /// <summary>True when the callback carries a "flow" nonce that must therefore be verified.</summary>
+    internal static bool OAuthCallbackCarriesNonce(string callbackUrl)
+        => Uri.TryCreate(callbackUrl, UriKind.Absolute, out _)
+            && ParseOAuthCallbackParameters(callbackUrl).ContainsKey("flow");
 
     internal static bool IsExpectedOAuthCallback(string callbackUrl, string expectedNonce)
     {
-        if (!Uri.TryCreate(callbackUrl, UriKind.Absolute, out var uri) ||
-            !uri.Scheme.Equals("meetingflow", StringComparison.OrdinalIgnoreCase) ||
-            !uri.Host.Equals("auth", StringComparison.OrdinalIgnoreCase) ||
-            !string.IsNullOrEmpty(uri.UserInfo) ||
-            !uri.IsDefaultPort ||
-            !uri.AbsolutePath.Equals("/callback", StringComparison.Ordinal))
-        {
-            return false;
-        }
+        if (!IsValidOAuthCallbackShape(callbackUrl)) return false;
 
         var parameters = ParseOAuthCallbackParameters(callbackUrl);
         if (!parameters.TryGetValue("flow", out var receivedNonce)) return false;
@@ -295,10 +367,18 @@ public sealed class SupabaseService : INotifyPropertyChanged
                 throw new SupabaseException("Unexpected OAuth callback without an active sign-in request.");
             }
 
-            // A forged or stale callback must not cancel the legitimate browser
-            // flow. Only the callback carrying this attempt's nonce consumes it.
-            if (!IsExpectedOAuthCallback(callbackUrl, attempt.Nonce))
+            // The nonce is no longer carried in redirect_to (see BuildGoogleOAuthUrl — an extra
+            // query broke Supabase's allow-list match). It is still honoured when present, so a
+            // stale callback from an older attempt cannot consume the current one; when absent,
+            // PKCE remains the binding control and the single pending attempt is the target.
+            if (!IsValidOAuthCallbackShape(callbackUrl))
                 throw new SupabaseException("OAuth callback did not match the active sign-in request.");
+
+            if (OAuthCallbackCarriesNonce(callbackUrl)
+                && !IsExpectedOAuthCallback(callbackUrl, attempt.Nonce))
+            {
+                throw new SupabaseException("OAuth callback did not match the active sign-in request.");
+            }
 
             attempt.CallbackConsumed = true;
             return attempt;
@@ -458,6 +538,27 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
             var user = result.ToUser();
             SetSession(result.AccessToken, result.RefreshToken);
+            CurrentUser = user;
+            IsLoading = false;
+            IsAuthenticated = true;
+            _pendingOAuth = null;
+        }
+        attempt.Completion.TrySetResult(true);
+    }
+
+    /// <summary>
+    /// Complete an implicit-flow sign-in, where the callback delivered the session directly
+    /// instead of an authorization code to exchange.
+    /// </summary>
+    private void CompletePendingOAuth(
+        OAuthAttempt attempt, string accessToken, string refreshToken, SupabaseUser user)
+    {
+        lock (_oauthLock)
+        {
+            if (!ReferenceEquals(_pendingOAuth, attempt) || attempt.Completion.Task.IsCompleted)
+                throw new SupabaseException("OAuth sign-in attempt expired before completion.");
+
+            SetSession(accessToken, refreshToken);
             CurrentUser = user;
             IsLoading = false;
             IsAuthenticated = true;

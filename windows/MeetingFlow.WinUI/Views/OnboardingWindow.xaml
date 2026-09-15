@@ -235,7 +235,7 @@
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Industry" FontSize="12" Foreground="#99FFFFFF"/>
-                                <ComboBox x:Name="IndustryBox" HorizontalAlignment="Stretch"
+                                <ComboBox x:Name="IndustryBox" AutomationProperties.Name="Industry" HorizontalAlignment="Stretch"
                                           CornerRadius="12" Padding="12,10">
                                     <ComboBoxItem Content="Technology" IsSelected="True"/>
                                     <ComboBoxItem Content="Finance"/>
@@ -249,7 +249,7 @@
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Experience Level" FontSize="12" Foreground="#99FFFFFF"/>
-                                <ComboBox x:Name="ExperienceLevelBox" HorizontalAlignment="Stretch"
+                                <ComboBox x:Name="ExperienceLevelBox" AutomationProperties.Name="Experience level" HorizontalAlignment="Stretch"
                                           CornerRadius="12" Padding="12,10">
                                     <ComboBoxItem Content="Junior (0–2 years)" IsSelected="True"/>
                                     <ComboBoxItem Content="Mid-Level (3–5 years)"/>
@@ -420,12 +420,13 @@
                                                    FontSize="11" Foreground="#99FFFFFF"/>
                                     </StackPanel>
                                     <ToggleSwitch x:Name="SystemAudioToggle" Grid.Column="1"
+                                        AutomationProperties.Name="Also transcribe speaker audio"
                                                   IsOn="True" OnContent="" OffContent="" VerticalAlignment="Center"/>
                                 </Grid>
                             </Border>
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Meeting Audio Language" FontSize="12" Foreground="#99FFFFFF"/>
-                                <ComboBox x:Name="AudioLangBox" HorizontalAlignment="Stretch"
+                                <ComboBox x:Name="AudioLangBox" AutomationProperties.Name="Meeting audio language" HorizontalAlignment="Stretch"
                                           CornerRadius="12" Padding="12,10">
                                     <ComboBoxItem Content="Auto (Detect)" IsSelected="True"/>
                                     <ComboBoxItem Content="English"/>
@@ -456,7 +457,7 @@
                         <StackPanel Spacing="10">
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Response Tone" FontSize="12" Foreground="#99FFFFFF"/>
-                                <ComboBox x:Name="ToneBox" HorizontalAlignment="Stretch"
+                                <ComboBox x:Name="ToneBox" AutomationProperties.Name="Response tone" HorizontalAlignment="Stretch"
                                           CornerRadius="12" Padding="12,10">
                                     <ComboBoxItem Content="Professional" IsSelected="True"/>
                                     <ComboBoxItem Content="Casual &amp; Friendly"/>
@@ -467,7 +468,7 @@
                             </StackPanel>
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Response Length" FontSize="12" Foreground="#99FFFFFF"/>
-                                <ComboBox x:Name="LengthBox" HorizontalAlignment="Stretch"
+                                <ComboBox x:Name="LengthBox" AutomationProperties.Name="Response length" HorizontalAlignment="Stretch"
                                           CornerRadius="12" Padding="12,10">
                                     <ComboBoxItem Content="Short (1–2 sentences)"/>
                                     <ComboBoxItem Content="Medium (3–5 sentences)" IsSelected="True"/>
@@ -488,6 +489,7 @@
                                                        FontSize="11" Foreground="#99FFFFFF"/>
                                         </StackPanel>
                                         <ToggleSwitch x:Name="BulletPointsToggle" Grid.Column="1"
+                                            AutomationProperties.Name="Format responses as lists"
                                                       IsOn="True" OnContent="" OffContent=""/>
                                     </Grid>
                                     <Grid>
@@ -501,6 +503,7 @@
                                                        FontSize="11" Foreground="#99FFFFFF"/>
                                         </StackPanel>
                                         <ToggleSwitch x:Name="SimpleLangToggle" Grid.Column="1"
+                                            AutomationProperties.Name="Use simple language"
                                                       IsOn="False" OnContent="" OffContent=""/>
                                     </Grid>
                                 </StackPanel>

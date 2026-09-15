@@ -1,4 +1,4 @@
-Param(
+﻿Param(
     [ValidateSet("x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc")]
     [string]$RustTarget = "x86_64-pc-windows-msvc",
     [switch]$SkipBuild
@@ -7,6 +7,22 @@ Param(
 $ErrorActionPreference = "Stop"
 
 function Assert-NativeSuccess([string]$Step) {
+    if ($LASTEXITCODE -ne 0) { throw "$Step failed (exit code $LASTEXITCODE)." }
+}
+
+# cargo, rustup and uniffi-bindgen-cs all report ordinary progress on stderr.
+# Under `$ErrorActionPreference = "Stop"` Windows PowerShell promotes any native
+# stderr line to a terminating NativeCommandError, which aborted this script on
+# successful no-op steps. Run native tools through here: stderr is echoed as
+# plain text and the step is judged by its exit code alone.
+function Invoke-NativeStep {
+    param(
+        [Parameter(Mandatory = $true)][string]$Step,
+        [Parameter(Mandatory = $true)][string]$Executable,
+        [string[]]$Arguments = @()
+    )
+    $ErrorActionPreference = "Continue"
+    & $Executable @Arguments 2>&1 | ForEach-Object { Write-Host "[rust-core] $_" }
     if ($LASTEXITCODE -ne 0) { throw "$Step failed (exit code $LASTEXITCODE)." }
 }
 
@@ -43,8 +59,10 @@ function Ensure-CSharpBindgen {
         Write-Host "[rust-core] Installing uniffi-bindgen-cs $requiredBindgenVersion..." -ForegroundColor Yellow
     }
 
-    cargo install uniffi-bindgen-cs --git $bindgenRepo --rev $bindgenRev --locked --force
-    Assert-NativeSuccess "C# binding generator installation"
+    Invoke-NativeStep "C# binding generator installation" "cargo" @(
+        "install", "uniffi-bindgen-cs", "--git", $bindgenRepo,
+        "--rev", $bindgenRev, "--locked", "--force"
+    )
 }
 
 function Copy-GeneratedBinding($Destination) {
@@ -53,21 +71,36 @@ function Copy-GeneratedBinding($Destination) {
     # BOM-less generated file as ANSI and mangles non-ASCII doc comments.
     $content = Get-Content -Raw -Encoding UTF8 $Destination
     $content = $content -replace "[ \t]+(\r?\n)", '$1'
-    # uniffi-bindgen-cs 0.9.2 clones every Arc for a normal instance method
-    # call, but the Rust ABI borrows those pointers. Borrow for methods; only
-    # `Lower` transfers an owned clone to Rust.
-    $content = $content -replace 'action\(CloneRustArcPtr\(\)\);', 'action(this.pointer);'
-    $content = $content -replace 'return func\(CloneRustArcPtr\(\)\);', 'return func(this.pointer);'
+    # DO NOT reintroduce a "methods borrow `this.pointer`" rewrite here.
+    #
+    # An earlier revision replaced `action(CloneRustArcPtr())` with
+    # `action(this.pointer)` inside `CallWithPointer`, on the theory that the
+    # Rust ABI borrows the pointer. It does not: UniFFI's method scaffolding
+    # *consumes* one strong reference per call, which is exactly why the
+    # generator clones the Arc first. Borrowing dropped the object's last
+    # strong reference on the first method call, so every subsequent call on a
+    # long-lived shared-core object (SystemPromptCache, CircuitBreaker,
+    # RateLimitManager, VADProcessor, ConversationContextManager, ...) read
+    # freed memory. It presented as silently wrong results when the freed block
+    # was still intact and as an 0xC0000005 access violation once the allocator
+    # reused it â€” see `SystemPromptCacheTests` and
+    # `RustArcLifetimeTests.CoreObject_SurvivesGarbageCollectionBetweenCalls`,
+    # which crashed the test host until the rewrite was removed.
     $content = $content -replace 'protected IntPtr CloneRustArcPtr\(\)', 'internal IntPtr CloneRustArcPtr()'
+    # `Lower` genuinely does transfer ownership to Rust, and upstream 0.9.2
+    # hands over the raw pointer without cloning. That one is a real fix.
     $content = $content -replace 'return value\.CallWithPointer\(thisPtr => thisPtr\);', 'return value.CloneRustArcPtr();'
-    Set-Content -Path $Destination -Value $content -NoNewline -Encoding utf8
+    # UTF-8 with NO byte-order mark. `Set-Content -Encoding utf8` emits a BOM on
+    # Windows PowerShell 5.1 but not on pwsh/macOS, so regenerating on the two
+    # platforms produced files that differed by three bytes and churned the diff.
+    [System.IO.File]::WriteAllText(
+        $Destination, $content, (New-Object System.Text.UTF8Encoding($false)))
 }
 
 Require-Command "cargo" "cargo is not installed or not in PATH. Install Rust first."
 
 if (Get-Command rustup -ErrorAction SilentlyContinue) {
-    rustup target add $RustTarget | Out-Host
-    Assert-NativeSuccess "Rust target installation"
+    Invoke-NativeStep "Rust target installation" "rustup" @("target", "add", $RustTarget)
 }
 
 Ensure-CSharpBindgen
@@ -78,8 +111,10 @@ if (-not (Test-Path $manifestPath)) {
 
 if (-not $SkipBuild) {
     Write-Host "[rust-core] Building meeting-flow-core for $RustTarget..." -ForegroundColor Yellow
-    cargo build --release -p meeting-flow-core --manifest-path $manifestPath --target $RustTarget
-    Assert-NativeSuccess "Rust core build"
+    Invoke-NativeStep "Rust core build" "cargo" @(
+        "build", "--release", "-p", "meeting-flow-core",
+        "--manifest-path", $manifestPath, "--target", $RustTarget
+    )
 }
 
 $dllPath = Join-Path $sharedRoot "target\$RustTarget\release\meeting_flow_core.dll"
@@ -93,8 +128,9 @@ Remove-Item (Join-Path $generatedDir "meeting_flow_core.cs") -ErrorAction Silent
 Push-Location $sharedRoot
 try {
     Write-Host "[rust-core] Generating C# bindings..." -ForegroundColor Yellow
-    uniffi-bindgen-cs --library $dllPath --out-dir $generatedDir --no-format
-    Assert-NativeSuccess "C# binding generation"
+    Invoke-NativeStep "C# binding generation" "uniffi-bindgen-cs" @(
+        "--library", $dllPath, "--out-dir", $generatedDir, "--no-format"
+    )
 }
 finally {
     Pop-Location

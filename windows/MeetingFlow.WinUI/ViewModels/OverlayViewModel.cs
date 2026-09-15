@@ -682,6 +682,43 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool MeetingButtonIsListening => IsListening && IsAuthenticated;
     public bool CanToggleMeeting => !_isMeetingTransitioning;
 
+    // ── ControlBar: transcript toggle ────────────────────────
+    // macOS ControlBarView labels this button for the action it performs and swaps the
+    // icon between the hollow and filled speech bubble. The Windows port showed a static
+    // "Show/Hide" with one icon, so the control never told you which way it would go.
+    public string TranscriptButtonText => IsExpanded ? "Hide Transcript" : "Show Transcript";
+
+    /// <summary>Segoe Fluent equivalents of SF Symbols text.bubble.fill / text.bubble.</summary>
+    public string TranscriptButtonGlyph => IsExpanded ? "\uE8BD" : "\uE90A";
+
+    /// <summary>
+    /// macOS shows a brand-orange dot on the transcript button when an answer landed while
+    /// the overlay was closed — the cue that makes it safe to keep the panel hidden.
+    /// </summary>
+    public bool ShowAnswerReadyDot => HasUnseenAnswer && !IsExpanded;
+
+    public bool HasUnseenAnswer
+    {
+        get => _hasUnseenAnswer;
+        set
+        {
+            if (!SetField(ref _hasUnseenAnswer, value)) return;
+            OnPropertyChanged(nameof(ShowAnswerReadyDot));
+            OnPropertyChanged(nameof(MinimizedDotBrushKeyIsBrand));
+        }
+    }
+
+    /// <summary>
+    /// macOS minimizedBar tints the live dot brand-orange while an answer waits, so the
+    /// collapsed pill can carry the answer-ready cue on its own.
+    /// </summary>
+    public bool MinimizedDotBrushKeyIsBrand => _hasUnseenAnswer;
+
+    /// <summary>Elapsed meeting time is shown in both bar states while listening.</summary>
+    public bool ShowMeetingElapsed => IsListening;
+
+    private bool _hasUnseenAnswer;
+
     // ── ControlBar: Silence Coach heading ───────────────────
     // macOS dynamically switches: "SUGGESTED FOLLOW-UPS" vs "YOU MIGHT EXPLORE"
     public string SilenceCoachHeading =>
@@ -750,7 +787,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string EmptyStateSubtitle => IsListening
         ? "Speak naturally to generate real-time AI answers"
         : "Click 'Start Meeting' to begin transcription";
-    public string EmptyStateTip => "Tip: Use \u2325Space to show/hide this overlay";
+    /// <summary>
+    /// The shortcut hint must name a key this keyboard has. This read "\u2325Space" \u2014 the macOS
+    /// Option glyph \u2014 which is not a Windows key and does not match what HotkeyService registers.
+    /// </summary>
+    public string EmptyStateTip => "Tip: Use Ctrl+Shift+Space to show/hide this overlay";
 
     public string StatusLabel =>
         IsGenerating ? "Generating response" :
@@ -852,6 +893,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(ShowCandidateLiveBubble));
             OnPropertyChanged(nameof(MeetingButtonText));
             OnPropertyChanged(nameof(MeetingButtonIsListening));
+            OnPropertyChanged(nameof(ShowMeetingElapsed));
             NotifyStatusPresentationChanged();
 
             if (value) StartMeetingTimer();
@@ -887,6 +929,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             ExpansionChanged?.Invoke(value);
             OnPropertyChanged();
             OnPropertyChanged(nameof(TranscriptToggleText));
+            OnPropertyChanged(nameof(TranscriptButtonText));
+            OnPropertyChanged(nameof(TranscriptButtonGlyph));
+            OnPropertyChanged(nameof(ShowAnswerReadyDot));
             if (clearedMinimizedState)
             {
                 OnPropertyChanged(nameof(IsBarMinimized));
@@ -1225,7 +1270,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void StartMeetingTimer()
     {
         _meetingStartTime = DateTime.Now;
-        MeetingDuration = "0:00";
+        // macOS MeetingElapsedLabel.formatted uses "%02d:%02d" — zero-padded minutes, so the
+        // label does not change width as it ticks past 9:59 and shove the bar's layout.
+        MeetingDuration = "00:00";
         _meetingTimer?.Stop();
         _meetingTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _meetingTimer.Tick += (_, _) =>
@@ -1233,7 +1280,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             var elapsed = DateTime.Now - _meetingStartTime;
             MeetingDuration = elapsed.TotalHours >= 1
                 ? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}"
-                : $"{elapsed.Minutes}:{elapsed.Seconds:D2}";
+                : $"{elapsed.Minutes:D2}:{elapsed.Seconds:D2}";
         };
         _meetingTimer.Start();
     }

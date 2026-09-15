@@ -100,9 +100,19 @@ internal sealed partial class WindowsSpeechPipeline
         }
     }
 
+    /// <summary>
+    /// Which lane transcribes a *draft*. Must agree with
+    /// <see cref="ResolveStreamingPartialPolicy"/>: that method hands back the metered
+    /// Nova policy on exactly this condition, so if the two disagree the speaker gets the
+    /// unmetered 0.3 s cadence applied to a lane that is capped at four requests per
+    /// segment — the live transcript then freezes mid-question until the turn ends.
+    /// </summary>
+    internal static bool ShouldDraftWithNova(DraftLaneContext context) =>
+        context.UsesBatchNova && !context.IsLocalDraftLaneAvailable;
+
     internal static StreamingPartialPolicy ResolveStreamingPartialPolicy(DraftLaneContext context)
     {
-        if (context.UsesBatchNova && !context.IsLocalDraftLaneAvailable)
+        if (ShouldDraftWithNova(context))
         {
             return new StreamingPartialPolicy(
                 AppConfig.OnlineNovaPartialMinimumAudioSeconds,
@@ -207,18 +217,44 @@ internal sealed partial class WindowsSpeechPipeline
     {
         try
         {
+            var started = DateTime.UtcNow;
             string text = await TranscribePartialTextAsync(request.Speaker, new(request.Audio));
-            if (string.IsNullOrWhiteSpace(text) ||
-                IsStalePartial(request.State, request.Generation)) return;
+            double elapsedMs = (DateTime.UtcNow - started).TotalMilliseconds;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                AppLogger.STT.Debug(
+                    $"Partial dropped ({request.Speaker}): no text after {elapsedMs:F0} ms");
+                return;
+            }
+            if (IsStalePartial(request.State, request.Generation))
+            {
+                AppLogger.STT.Debug($"Partial dropped ({request.Speaker}): stale generation");
+                return;
+            }
 
             string stableDraft = DraftFor(request.Speaker).Ingest(text);
-            if (string.IsNullOrWhiteSpace(stableDraft)) return;
+            if (string.IsNullOrWhiteSpace(stableDraft))
+            {
+                // The stabilizer withholds text until consecutive hypotheses agree. If this is
+                // the only line that ever appears, the draft lane is running but consensus never
+                // settles — which looks identical, from the UI, to partials not running at all.
+                AppLogger.STT.Debug(
+                    $"Partial withheld ({request.Speaker}): draft unstable, " +
+                    $"{text.Length} chars in {elapsedMs:F0} ms");
+                return;
+            }
 
             string confirmed = TurnFor(request.Speaker).ConfirmedText;
             string displayText = string.IsNullOrWhiteSpace(confirmed)
                 ? stableDraft
                 : $"{confirmed} {stableDraft}";
             if (!AcceptPartial(new(displayText, request.Speaker))) return;
+
+            // Success is logged as well as failure. Without this the log could not distinguish
+            // "partials never ran" from "partials ran and produced nothing", which is exactly
+            // the ambiguity that makes a not-streaming report hard to diagnose.
+            AppLogger.STT.Debug(
+                $"Partial published ({request.Speaker}, {displayText.Length} chars, {elapsedMs:F0} ms)");
 
             EventBus.Shared.PublishPartialTranscription(new PartialTranscriptionEvent(
                 displayText,
@@ -233,7 +269,13 @@ internal sealed partial class WindowsSpeechPipeline
 
     private async Task<string> TranscribePartialTextAsync(SpeakerLabel speaker, PartialAudio audio)
     {
-        if (UsesBatchNovaFor(speaker))
+        // Nova is the *batch* lane: it transcribes the final turn. Drafts belong to the local
+        // lane while it works, which is what ResolveStreamingPartialPolicy already assumes when
+        // it hands back the unmetered 0.3 s policy. Sending every draft to Nova instead capped
+        // the speaker at OnlineNovaMaximumPartialRequestsPerSegment (4) partials per segment, so
+        // a long uninterrupted question froze its live text after a few seconds and did not move
+        // again until the turn ended — and it billed cloud credits for each of those drafts.
+        if (ShouldDraftWithNova(new(UsesBatchNovaFor(speaker), _isLocalDraftLaneAvailable)))
         {
             return await TranscribeNovaPartialAsync(audio);
         }

@@ -22,8 +22,21 @@ public sealed class SystemAudioService : IDisposable
 
     private IWaveIn? _loopback;
     private const int TargetChunkSamples = AppConfig.AudioSampleRate * 3 / 10;
+    private static readonly TimeSpan ChunkDuration = TimeSpan.FromMilliseconds(300);
+    private static readonly TimeSpan IdleThreshold = TimeSpan.FromMilliseconds(250);
     private readonly object _sampleBufferLock = new();
     private readonly List<float> _pendingSamples = new(TargetChunkSamples * 2);
+
+    // ── Silence synthesis ───────────────────────────────────
+    // WASAPI loopback is a *rendered-audio* tap: while nothing is playing it hands back
+    // empty packets, so the pipeline downstream simply stops receiving chunks. The VAD
+    // therefore never observes the silence that ends an utterance, the interviewer turn
+    // never finalizes, and the transcript only lands when the meeting is stopped.
+    // macOS gets this for free — ScreenCaptureKit delivers continuous silent buffers —
+    // so the Windows tap has to manufacture the same steady cadence itself.
+    private System.Threading.Timer? _silenceTimer;
+    private DateTime _lastRealDataAt;
+    private DateTime _lastChunkAt;
 
     public bool IsCapturing { get; private set; }
 
@@ -45,6 +58,9 @@ public sealed class SystemAudioService : IDisposable
             _loopback.RecordingStopped += OnRecordingStopped;
             _loopback.StartRecording();
             IsCapturing = true;
+            _lastRealDataAt = _lastChunkAt = DateTime.UtcNow;
+            _silenceTimer = new System.Threading.Timer(
+                _ => EmitSilenceWhileIdle(), null, 100, 100);
             AppLogger.Audio.Info($"System audio capture started (format: {_loopback.WaveFormat})");
         }
         catch (Exception ex)
@@ -61,6 +77,8 @@ public sealed class SystemAudioService : IDisposable
     {
         if (!IsCapturing) return;
         IsCapturing = false;
+        _silenceTimer?.Dispose();
+        _silenceTimer = null;
         _loopback?.StopRecording();
         ClearPendingSamples();
         AppLogger.Audio.Info("System audio capture stopped");
@@ -132,10 +150,44 @@ public sealed class SystemAudioService : IDisposable
             }
         }
 
+        _lastRealDataAt = DateTime.UtcNow;
         foreach (var samples in readyChunks)
         {
             var chunkRms = VADProcessor.ComputeRMS(samples);
+            _lastChunkAt = DateTime.UtcNow;
             OnAudioChunk?.Invoke(new AudioChunk(samples, chunkRms, SpeakerLabel.Interviewer));
+        }
+    }
+
+    /// <summary>
+    /// Feeds the pipeline silent chunks at the normal 300 ms cadence while the loopback tap
+    /// is idle, so downstream VAD sees the end of an utterance instead of an abrupt gap.
+    /// </summary>
+    internal static int SilentChunksToEmit(TimeSpan sinceLastChunk, TimeSpan chunkDuration)
+    {
+        if (chunkDuration <= TimeSpan.Zero) return 0;
+        int due = (int)(sinceLastChunk.TotalMilliseconds / chunkDuration.TotalMilliseconds);
+        // A suspended or descheduled timer must not dump a backlog of silence into the VAD.
+        return Math.Clamp(due, 0, 4);
+    }
+
+    private void EmitSilenceWhileIdle()
+    {
+        if (!IsCapturing) return;
+
+        var now = DateTime.UtcNow;
+        if (now - _lastRealDataAt < IdleThreshold) return;
+
+        int count = SilentChunksToEmit(now - _lastChunkAt, ChunkDuration);
+        if (count == 0) return;
+
+        CurrentLevel = 0f;
+        _lastChunkAt = now;
+        ClearPendingSamples();
+        for (int index = 0; index < count; index++)
+        {
+            OnAudioChunk?.Invoke(new AudioChunk(
+                new float[TargetChunkSamples], 0f, SpeakerLabel.Interviewer));
         }
     }
 
@@ -147,6 +199,8 @@ public sealed class SystemAudioService : IDisposable
             OnError?.Invoke($"System audio capture stopped: {e.Exception.Message}");
         }
         IsCapturing = false;
+        _silenceTimer?.Dispose();
+        _silenceTimer = null;
         ClearPendingSamples();
 
         // Detach handlers and dispose the capture device so a subsequent Start

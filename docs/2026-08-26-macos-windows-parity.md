@@ -8,6 +8,128 @@
 
 Full functional parity is **not yet verified**. Comparing current macOS behavior with Windows revealed substantive gaps after the August audit. The earlier blanket claim of functional parity is withdrawn. The changes below are implemented locally; they are not a Windows release or end-to-end certification.
 
+---
+
+## Windows-host pass — 2026-09-06 (executed on Windows 11, VS 18 / .NET 10 SDK 10.0.204)
+
+This is the first pass in this ledger where the build and test gates were run on
+an actual Windows host rather than cross-checked from macOS. It found and fixed
+one memory-safety defect, two behavioural divergences and one class of
+accessibility gap, then re-ran the gates.
+
+### Fixed: use-after-free on every shared-core object call (severity: high)
+
+`windows/scripts/sync-rust-core.ps1` post-processed the generated UniFFI binding
+to replace `action(CloneRustArcPtr())` with `action(this.pointer)` inside
+`CallWithPointer`, on the stated theory that "the Rust ABI borrows those
+pointers". It does not — UniFFI's method scaffolding **consumes** one strong
+reference per call, which is precisely why the generator clones the Arc first.
+
+Consequence: the first method call on any long-lived core object released its
+last strong reference, and every later call read freed memory. Affected objects
+include `SystemPromptCache`, `CircuitBreaker`, `RateLimitManager`,
+`DeadLetterQueue`, `VADProcessor` and `ConversationContextManager`. It presented
+as silently wrong results while the freed block happened to survive, and as an
+`0xC0000005` access violation that killed the test host once the allocator
+reused the block.
+
+- The rewrite is removed; the `protected` → `internal` accessibility change and
+  the genuine `Lower` ownership fix are kept, with a comment saying why the
+  borrow rewrite must not come back.
+- Regression coverage: `MeetingFlow.Tests/RustArcLifetimeTests.cs` exercises a
+  core object across forced collections, so the failure is deterministic rather
+  than allocator-dependent.
+
+The checked-in `meeting_flow_core.dll` was also stale against the checked-in
+bindings (`uniffi_meeting_flow_core_checksum_func_compatible_whisper_model` was
+missing), which failed 34 of 166 app tests and 12 of 26 policy tests on a clean
+checkout. Both were resolved by a real Windows `sync-rust-core.ps1` run; all
+three binding copies are byte-identical again.
+
+### Fixed: model identity and per-model credit cost
+
+| Divergence | macOS | Windows before | Now |
+|---|---|---|---|
+| `gemini-2.5-pro` / `gemini-3.0-pro` → core enum | own variants | both collapsed to `Gemini25Flash` | own variants |
+| `Gemini25Pro` / `Gemini3Pro` → model id | own ids | both returned `gemini-2.5-flash` | own ids |
+| Credit cost of a Pro answer | 6.0 (`creditCostPro`) | 0.5 (fell through to Flash Lite) | 6.0 |
+| Credit cost of `gemini-2.0-flash` | 1.5 | 0.5 (fell through) | 1.5 |
+
+Windows now carries the full macOS credit-tier constant set in `AppConfig.cs`
+(`CreditCostFlashLite/Flash/Pro`, vision, alternatives, intent bubble, Nova and
+Flux per-lane rates) instead of inlining two of them. Covered by
+`GeminiModelParityTests`.
+
+### Fixed: sign-in screen UI parity
+
+The Windows auth screen had drifted from `AuthGateView.swift` /
+`AuthFormCard.swift`. Brought across:
+
+| macOS element | Windows before | Now |
+|---|---|---|
+| Warm ramp `#0D0D11 → #07070A → black` + one `#FF5500` radial at (0.5, 0.16) | flat `#07070A` with three drifting blue/purple/teal blobs | same ramp, one static warm radial (macOS removed the animation deliberately) |
+| Three feature pills (Live transcription / AI answers / Invisible) | absent | present |
+| `AuthTextField`: leading symbol, amber focus tint, in-field reveal toggle | bare `TextBox`/`PasswordBox`, no icon, no reveal | new `Controls/AuthTextField.cs` |
+| Sign-up strength meter (3 segments + Too short/Weak/Good/Strong) | absent | new `Controls/PasswordStrengthBar.cs`, scoring mirrored in `AuthViewModel.ScorePassword` |
+| `GoogleLogoView` four-path mark | gradient-filled letter "G" | new `Controls/GoogleLogoView.cs`, same 18×18 path data |
+| Flat 16pt card, one hairline; flat amber submit | 20pt card with gradient specular stroke + `ThemeShadow`; 3-stop gradient submit | flat, matching the treatment macOS moved to |
+| Forgot-password sheet (always shown, prefilled) | fired the reset silently when the email box was non-empty | dialog matches the macOS sheet |
+| `.onSubmit` from any field | click-only | Enter submits from any field |
+| Adaptive light/dark from the shared tokens | ad-hoc palette | tokens taken from `AuthFormCard`/`AuthGateView`/`Color+Theme` |
+
+Also fixed the XAML compiler warning `WMC1506` on `AuthWindow.xaml`: the
+forgot-password link was bound to a non-notifying code-behind `IsNotSignUp`
+getter and never re-evaluated, so it stayed on screen in sign-up mode. It now
+binds to a notifying `AuthViewModel.IsSignIn`. The Windows build is warning-free.
+
+### Fixed: W-23 accessibility — interactive controls without an accessible name
+
+SwiftUI names controls from their labels for free; WinUI does not, and a
+`ToolTip` is not an accessible name. Audit found 158 interactive controls with
+40 `AutomationProperties.Name` attributes — icon-only buttons announced as
+"button", and every settings `ToggleSwitch` announced as "on"/"off" with no
+subject.
+
+All interactive controls in `AuthWindow`, `OverlayWindow`, `SettingsWindow`,
+`OnboardingWindow`, `CodePanelView`, `MeetingReportPanel` and
+`TranscriptSearchBar` now expose a name (95 attributes), guarded by
+`MeetingFlow.PolicyTests/AccessibleNameTests.cs`, which fails on any interactive
+control that has neither an explicit name nor its own `Content`/`Header`/
+`PlaceholderText`.
+
+### Fixed: build script robustness
+
+Windows PowerShell 5.1 under `$ErrorActionPreference = "Stop"` promotes any
+native stderr line to a terminating `NativeCommandError`.
+`rustup target add` printing "component rust-std is up to date" aborted
+`sync-rust-core.ps1` on a successful no-op. rustup, cargo and
+`uniffi-bindgen-cs` now run through an `Invoke-NativeStep` helper that judges
+each step by its exit code.
+
+The script also wrote the bindings with `Set-Content -Encoding utf8`, which
+emits a byte-order mark on Windows PowerShell 5.1 but not on pwsh/macOS, so
+regenerating on the two platforms produced files differing by three bytes. It
+now writes UTF-8 without a BOM, so a Windows regeneration of an unchanged core
+is a no-op diff.
+
+### Gate results on the Windows host
+
+| Gate | Result |
+|---|---|
+| `sync-rust-core.ps1` (x86_64-pc-windows-msvc) | pass; three binding copies hash-identical |
+| Debug solution build (VS 18 MSBuild) | pass, 0 warnings |
+| `MeetingFlow.Tests` | **202 passed, 0 failed** (was 132 passed / 34 failed on entry) |
+| `MeetingFlow.PolicyTests` | **39 passed, 0 failed** (was 14 passed / 12 failed on entry) |
+
+### Still open after this pass
+
+The gates in §9 that need devices, a network, a provider account or a signing
+identity remain open and are **not** claimed here: audio capture, live STT and
+provider reconnects, real screen capture (`PrintWindow` vs Windows Graphics
+Capture), DPAPI persistence and checkout return, multi-DPI and multi-monitor
+rendering proof, companion pairing, ARM64 publish, and W-03 packaging/signing/
+update. Localization (P3) is still hardcoded English on both platforms.
+
 ## Architecture and implemented corrections
 
 Reusable coaching, transcription language decisions, model compatibility, and cloud routing policy live in the Rust core and are exported through UniFFI. WinUI owns native capture, dispatcher delivery, UI presentation, and platform storage. Session capture persistence is independent of the panel lifetime and uses session generations to reject late results from an earlier meeting.

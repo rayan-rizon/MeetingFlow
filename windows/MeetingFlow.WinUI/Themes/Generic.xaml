@@ -1,8 +1,32 @@
-<!-- Generic.xaml — Default control templates for all custom WinUI 3 controls. -->
+﻿<!-- Generic.xaml â€” Default control templates for all custom WinUI 3 controls. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:MeetingFlow.WinUI.Controls">
+
+    <!-- Section chrome, per appearance.
+         ModernSettingsSection is used on every settings page, so hard-coding its colours to
+         the dark palette made the whole of Settings unreadable in light theme. -->
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Default">
+            <SolidColorBrush x:Key="SectionTitleBrush" Color="#F1F5F9"/>
+            <SolidColorBrush x:Key="SectionIconBrush" Color="#B3FFFFFF"/>
+            <SolidColorBrush x:Key="SectionCardBrush" Color="#10FFFFFF"/>
+            <SolidColorBrush x:Key="SectionCardBorderBrush" Color="#1FFFFFFF"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="SectionTitleBrush" Color="#111827"/>
+            <SolidColorBrush x:Key="SectionIconBrush" Color="#6B7280"/>
+            <SolidColorBrush x:Key="SectionCardBrush" Color="#E6FFFFFF"/>
+            <SolidColorBrush x:Key="SectionCardBorderBrush" Color="#1A111827"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="SectionTitleBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SectionIconBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="SectionCardBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="SectionCardBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
 
     <Style TargetType="controls:AudioLevelBars">
         <Setter Property="Template">
@@ -29,8 +53,12 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:InstantText">
-                    <TextBlock x:Name="PART_Text"
-                               Text="{TemplateBinding Content}"
+                    <!-- The name must stay PART_TextBlock: InstantText.OnApplyTemplate looks the
+                         TextBlock up by that name and writes Text/FontSize/Weight directly. A
+                         mismatch here left every live partial transcript rendering blank, which
+                         read as "the transcript only appears once the speaker stops". Text is set
+                         from code-behind, never template-bound to Content. -->
+                    <TextBlock x:Name="PART_TextBlock"
                                Foreground="{TemplateBinding Foreground}"
                                FontSize="{TemplateBinding FontSize}"
                                FontFamily="{TemplateBinding FontFamily}"
@@ -120,29 +148,30 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:ModernSettingsSection">
-                    <StackPanel Spacing="7" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="6" HorizontalAlignment="Stretch">
                         <!-- Header row (sits above the card, macOS style) -->
                         <StackPanel Orientation="Horizontal" Spacing="7" Padding="2,0,0,0">
                             <FontIcon FontFamily="Segoe Fluent Icons"
                                       Glyph="{TemplateBinding IconGlyph}"
                                       FontSize="14"
-                                      Foreground="#B3FFFFFF"
+                                      Foreground="{ThemeResource SectionIconBrush}"
                                       VerticalAlignment="Center"/>
+                            <!-- macOS section titles are 16pt bold and clearly the loudest text
+                                 on the page; 14 semibold sat too close to the body copy for the
+                                 header to organise anything. -->
                             <TextBlock Text="{TemplateBinding Title}"
-                                       FontSize="14" FontWeight="SemiBold"
+                                       FontSize="15" FontWeight="Bold"
                                        FontFamily="Segoe UI Variable Display"
-                                       Foreground="#F1F5F9"
+                                       Foreground="{ThemeResource SectionTitleBrush}"
                                        VerticalAlignment="Center"/>
                         </StackPanel>
-                        <!-- Frosted glass card holding the section content -->
-                        <Border CornerRadius="11" Padding="14" BorderThickness="1"
-                                BorderBrush="#1FFFFFFF">
-                            <Border.Background>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                    <GradientStop Color="#14FFFFFF" Offset="0"/>
-                                    <GradientStop Color="#0AFFFFFF" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Border.Background>
+                        <!-- Frosted glass card holding the section content.
+                             Every colour here used to be a fixed white value, which is exactly
+                             why the settings pages went blank in light theme: white titles on a
+                             white page and a white-on-white card. Themed now. -->
+                        <Border CornerRadius="11" Padding="12" BorderThickness="1"
+                                BorderBrush="{ThemeResource SectionCardBorderBrush}"
+                                Background="{ThemeResource SectionCardBrush}">
                             <ContentPresenter Content="{TemplateBinding Content}"
                                               HorizontalAlignment="Stretch"
                                               HorizontalContentAlignment="Stretch"/>

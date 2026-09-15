@@ -1,4 +1,4 @@
-<!-- TranscriptSearchBar.xaml — Search bar for transcript filtering -->
+﻿<!-- TranscriptSearchBar.xaml — Search bar for transcript filtering -->
 <UserControl
     x:Class="MeetingFlow.WinUI.Controls.TranscriptSearchBar"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -49,6 +49,7 @@
 
             <!-- Close button -->
             <Button Grid.Column="3"
+                AutomationProperties.Name="Clear transcript search"
                     Click="CloseButton_Click"
                     Padding="4"
                     VerticalAlignment="Center"

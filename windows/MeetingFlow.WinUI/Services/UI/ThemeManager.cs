@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Win32;
 
@@ -14,10 +16,66 @@ internal static class ThemeManager
 {
     private static readonly List<WeakReference<Window>> _windows = new();
 
+    // Held for the process lifetime: UISettings stops raising events once collected.
+    private static Windows.UI.ViewManagement.UISettings? _uiSettings;
+    private static DispatcherQueue? _dispatcher;
+    private static bool _watchingSystemTheme;
+
     public static void Initialize(Window window)
     {
         _windows.Add(new WeakReference<Window>(window));
+        StartWatchingSystemTheme();
         ApplyCurrentTheme();
+    }
+
+    /// <summary>
+    /// Follow Windows' light/dark setting for as long as the app is running, not just at launch.
+    /// </summary>
+    /// <remarks>
+    /// The theme used to be read exactly once per window, at construction. Switching Windows
+    /// between light and dark left every open window painted for the old appearance until the
+    /// app was restarted. macOS repaints immediately because SwiftUI republishes
+    /// <c>colorScheme</c>; this is the Windows equivalent.
+    ///
+    /// <c>ColorValuesChanged</c> arrives on a background thread, so the repaint is marshalled
+    /// back to the UI thread before touching any window.
+    /// </remarks>
+    private static void StartWatchingSystemTheme()
+    {
+        if (_watchingSystemTheme) return;
+
+        try
+        {
+            _dispatcher ??= DispatcherQueue.GetForCurrentThread();
+            _uiSettings = new Windows.UI.ViewManagement.UISettings();
+            _uiSettings.ColorValuesChanged += (_, _) =>
+            {
+                // Only a "system" preference should react; an explicit Light/Dark choice is the
+                // user overriding Windows on purpose.
+                if (!IsFollowingSystem) return;
+                _dispatcher?.TryEnqueue(() =>
+                {
+                    try { ApplyCurrentTheme(); } catch { /* a window closed mid-repaint */ }
+                });
+            };
+            _watchingSystemTheme = true;
+        }
+        catch
+        {
+            // Without the watcher the app still picks up the theme at launch; it just will not
+            // follow a change made while it is running.
+        }
+    }
+
+    /// <summary>True when the app defers to the Windows setting rather than an explicit choice.</summary>
+    public static bool IsFollowingSystem
+    {
+        get
+        {
+            var pref = AppPreferences.Shared.Theme;
+            return !pref.Equals("light", StringComparison.OrdinalIgnoreCase)
+                && !pref.Equals("dark", StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     /// <summary>Apply theme based on user preference or system setting.</summary>
@@ -104,6 +162,9 @@ internal static class ThemeManager
         ShouldUseLightTheme() ? ElementTheme.Light : ElementTheme.Dark;
 
     public static bool IsDark => !ShouldUseLightTheme();
+
+    /// <summary>What Windows itself is set to, ignoring any app-level override.</summary>
+    public static bool IsWindowsDark => !IsWindowsLightTheme();
 
     private static bool ShouldUseLightTheme()
     {
