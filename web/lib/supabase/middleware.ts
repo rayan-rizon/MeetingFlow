@@ -2,9 +2,26 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { appConfig } from "@/lib/config";
 
+/**
+ * Header carrying the path being served, for server components.
+ *
+ * A React Server Component cannot see its own URL, so `requireAdmin()` had to
+ * hardcode `?next=/admin` when bouncing a signed-out visitor to sign-in. Any
+ * deep link into the panel — the user row in a support ticket, a bookmarked
+ * /admin/health — therefore lost its destination at the door and dropped the
+ * operator on the overview to navigate again.
+ */
+export const PATHNAME_HEADER = "x-pathname";
+
 export async function updateSession(request: NextRequest) {
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set(
+    PATHNAME_HEADER,
+    `${request.nextUrl.pathname}${request.nextUrl.search}`,
+  );
+
   const response = NextResponse.next({
-    request
+    request: { headers: requestHeaders }
   });
 
   const supabase = createServerClient(

@@ -1,4 +1,6 @@
 import { cache } from "react";
+import { headers } from "next/headers";
+import { PATHNAME_HEADER } from "@/lib/supabase/middleware";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -150,13 +152,34 @@ export type AdminSession = {
  * the same check inside each SECURITY DEFINER function, so a forged request
  * that bypassed this would still be refused by Postgres.
  */
+/**
+ * Where sign-in should return a signed-out visitor.
+ *
+ * Only ever an /admin path. The value reaches us through a request header, so
+ * it is treated as untrusted: anything that is not a plain /admin path — a
+ * scheme, a host, a protocol-relative "//evil.test" — falls back to the panel
+ * root rather than becoming an open redirect out of the sign-in page.
+ */
+async function adminReturnPath(): Promise<string> {
+  const fallback = "/admin";
+  try {
+    const value = (await headers()).get(PATHNAME_HEADER);
+    if (!value) return fallback;
+    if (!value.startsWith("/admin")) return fallback;
+    if (value.startsWith("//") || value.includes("\\")) return fallback;
+    return value;
+  } catch {
+    return fallback;
+  }
+}
+
 export const requireAdmin = cache(async (): Promise<AdminSession> => {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) redirect("/sign-in?next=/admin");
+  if (!user) redirect(`/sign-in?next=${encodeURIComponent(await adminReturnPath())}`);
 
   const { data, error } = await supabase
     .from("user_roles")
@@ -177,8 +200,9 @@ export const requireAdmin = cache(async (): Promise<AdminSession> => {
 
   const role = data?.role;
   if (role !== "admin" && role !== "support") {
-    // Deliberately a 404, not a 403: an unauthorised visitor learns nothing
-    // about whether this path exists.
+    // A signed-in non-staff visitor is sent to their own dashboard rather than
+    // shown a 403: the redirect reveals nothing about whether this path exists
+    // or who is allowed on it.
     redirect("/dashboard");
   }
 
