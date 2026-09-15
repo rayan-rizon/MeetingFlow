@@ -11,10 +11,10 @@ struct InterviewPreflightView: View {
     @State private var refreshRotation: Double = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             header
 
-            VStack(spacing: 6) {
+            VStack(spacing: 5) {
                 ForEach(service.snapshot.checks) { check in
                     PreflightCheckRow(check: check)
                 }
@@ -30,9 +30,8 @@ struct InterviewPreflightView: View {
                         Text("Refresh")
                     }
                 }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-                .foregroundStyle(refreshPhase == .completed ? .statusSuccess : .primary)
+                .buttonStyle(.pill)
+                .foregroundStyle(refreshPhase == .completed ? Color.statusSuccess : Color.primary)
                 .disabled(refreshPhase == .refreshing)
                 .accessibilityLabel("Refresh")
                 .accessibilityValue(refreshAccessibilityValue)
@@ -44,17 +43,19 @@ struct InterviewPreflightView: View {
                     isPresented = false
                     onStart()
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.brandOrange)
-                .controlSize(.large)
+                // Was `.borderedProminent` + `.tint`, which let AppKit blend
+                // the brand colour with its own material and come out duller
+                // than the identical orange on "Parse & Autofill". One style,
+                // one fill.
+                .buttonStyle(.pillProminent)
                 .keyboardShortcut(.return, modifiers: [])
                 .accessibilityLabel("Start interview")
                 .accessibilityValue(service.snapshot.statusLabel)
                 .accessibilityHint("Starts audio capture using the settings shown above")
             }
         }
-        .padding(18)
-        .frame(width: 370)
+        .padding(16)
+        .frame(width: 384)
         .onAppear { service.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             service.refresh()
@@ -98,16 +99,16 @@ struct InterviewPreflightView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 11) {
+        HStack(alignment: .center, spacing: 10) {
             Image(systemName: overallIcon)
-                .font(.system(size: 18, weight: .semibold))
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(overallColor)
-                .frame(width: 30, height: 30)
+                .frame(width: 26, height: 26)
                 .background(overallColor.opacity(0.12), in: Circle())
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(service.snapshot.statusLabel)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
                 Text("A quick local check before the first question.")
                     .font(.system(size: 11, weight: .regular, design: .rounded))
                     .foregroundStyle(.secondary)
@@ -145,7 +146,7 @@ private struct PreflightCheckRow: View {
     let check: InterviewPreflightCheck
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .center, spacing: 9) {
             Image(systemName: check.icon)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
@@ -153,9 +154,9 @@ private struct PreflightCheckRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(check.title)
-                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                 Text(check.detail)
-                    .font(.system(size: 10, design: .rounded))
+                    .font(.system(size: 10.5, design: .rounded))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -166,13 +167,17 @@ private struct PreflightCheckRow: View {
                 Image(systemName: statusIcon)
                     .font(.system(size: 10, weight: .bold))
                 Text(check.state.label)
-                    .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
             }
             .foregroundStyle(statusColor)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .stroke(Color.primary.opacity(0.08), lineWidth: 0.5)
+        )
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(check.title): \(check.state.label). \(check.detail)")
     }

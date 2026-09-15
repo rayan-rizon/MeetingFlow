@@ -71,18 +71,7 @@ public struct InterviewSetupView: View {
                                     }
                                 }
                             }
-                            // Same metrics as `.buttonStyle(.pill)` beside it —
-                            // only the fill differs, because this is the
-                            // primary action.
-                            .font(PillChrome.buttonFont)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, PillChrome.horizontalPadding)
-                            .padding(.vertical, PillChrome.verticalPadding)
-                            .background(
-                                Color.brandOrange.opacity(canParseResume ? 1 : 0.45),
-                                in: Capsule()
-                            )
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pillProminent)
                             .accessibilityLabel("Parse and autofill profile")
                             .disabled(isParsing || profileManager.activeProfile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }

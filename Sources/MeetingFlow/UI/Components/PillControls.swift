@@ -58,6 +58,32 @@ struct PillButtonStyle: ButtonStyle {
     }
 }
 
+/// Pill for the one primary action in a view.
+///
+/// Replaces `.buttonStyle(.borderedProminent).tint(.brandOrange)`, which hands
+/// the fill to AppKit: it blends the tint with its own material, so the same
+/// `brandOrange` came out visibly duller than a capsule filled with that colour
+/// directly. Two "primary orange" buttons in the app did not match each other.
+struct PillProminentButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(PillChrome.buttonFont)
+            .foregroundStyle(.white)
+            .padding(.horizontal, PillChrome.horizontalPadding)
+            .padding(.vertical, PillChrome.verticalPadding)
+            .background(Color.brandOrange, in: Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1.0) : 0.45)
+            .contentShape(Capsule())
+    }
+}
+
+extension ButtonStyle where Self == PillProminentButtonStyle {
+    /// The single primary action in a view. Use at most one per screen.
+    static var pillProminent: PillProminentButtonStyle { PillProminentButtonStyle() }
+}
+
 extension ButtonStyle where Self == PillButtonStyle {
     /// Neutral pill button.
     static var pill: PillButtonStyle { PillButtonStyle() }
