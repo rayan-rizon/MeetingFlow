@@ -98,6 +98,18 @@ struct OverlayView: View {
         hasPersistentHistory || hasTranscript || hasInterviewerTranscript || hasResponse || responseManager.currentResponse != nil
     }
 
+    /// Whether `copyResponse()` would actually put something on the pasteboard.
+    ///
+    /// Must stay in step with the text `copyResponse()` selects. The button sat
+    /// at full opacity with nothing to copy, so clicking it silently did nothing
+    /// — no checkmark, no pasteboard change — directly beside a Clear button
+    /// that correctly dims itself when there is nothing to clear.
+    private var hasCopyableResponse: Bool {
+        !streamingText.isEmpty
+            || !(responseManager.currentResponse?.text ?? "").isEmpty
+            || !(responseManager.responseHistory.last?.text ?? "").isEmpty
+    }
+
     /// Whether there is anything at all to draw in the main content area.
     ///
     /// Deliberately does NOT include `isListening`. Keying the content area on
@@ -410,9 +422,15 @@ struct OverlayView: View {
 
                 TranscriptActionButton(icon: copyConfirm ? "checkmark" : "doc.on.doc",
                                      color: copyConfirm ? .statusSuccess : .secondary,
-                                     tooltip: "Copy response",
+                                     tooltip: hasCopyableResponse
+                                        ? "Copy response"
+                                        : "No answer to copy yet",
                                      isActive: copyConfirm,
                                      action: { copyResponse() })
+                // Matches the Clear button beside it: a control that cannot do
+                // anything must not look like it can.
+                .opacity(hasCopyableResponse ? 1.0 : 0.4)
+                .disabled(!hasCopyableResponse)
 
                 // Screen Capture button — disabled unless meeting is active
                 if captureVM.isPremiumUser {

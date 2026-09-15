@@ -511,13 +511,22 @@ public struct AudioModelSettingsView: View {
 
     // MARK: - System Audio Presentation
 
+    /// Orange means "this needs you"; it must not appear on a healthy source.
+    ///
+    /// `.idle` is the enabled-and-waiting state — its label is literally "Ready"
+    /// and `detailMessage` is nil — yet it painted orange, so an enabled,
+    /// working speaker source sat in a warning colour directly beneath a
+    /// microphone whose identical "Ready" was blue. `.starting` had the same
+    /// problem. The rule now matches the microphone and the state machine:
+    /// orange exactly when `SystemAudioStatus.detailMessage` has something to
+    /// say, blue when idle-but-ready, green when actually capturing.
     private var systemAudioAccent: Color {
         switch systemAudioStatus.state {
-        case .active:                     return .statusSuccess
-        case .starting:                   return .brandOrange
+        case .active:                                 return .statusSuccess
+        case .starting:                               return .statusInfo
         case .permissionRequired, .failed, .degraded: return .brandOrange
-        case .idle:                       return enableSystemAudio ? .brandOrange : .secondary
-        case .disabled:                   return .secondary
+        case .idle:                                   return enableSystemAudio ? .statusInfo : .secondary
+        case .disabled:                               return .secondary
         }
     }
 

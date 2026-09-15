@@ -61,41 +61,23 @@ public struct AppearanceSettingsView: View {
             }
 
             // --- SECTION 0b: IN-MEETING ASSISTANCE ---
+            // These two were hand-rolled rather than built from `ToggleRow`, and
+            // so missed its `.controlSize(.small)`. They rendered at AppKit's
+            // regular switch size (38×22) while every other switch on the page
+            // was small (32×18) — two switch sizes in one settings pane.
             ModernSettingsSection("During a Meeting", icon: "person.wave.2") {
                 VStack(alignment: .leading, spacing: 18) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Glance Mode")
-                                .font(.system(size: 13, weight: .medium))
-                            Text("Show short key points instead of full answers.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 16)
-                        Toggle("", isOn: $isGlanceMode)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .accessibilityLabel("Glance Mode")
-                            .accessibilityHint("Show short key points instead of full answers")
-                    }
+                    ToggleRow(
+                        title: "Glance Mode",
+                        description: "Show short key points instead of full answers.",
+                        isOn: $isGlanceMode
+                    )
 
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Answer Ready Sound")
-                                .font(.system(size: 13, weight: .medium))
-                            Text("Plays only when the overlay is hidden.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 16)
-                        Toggle("", isOn: $answerReadyChime)
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .accessibilityLabel("Answer Ready Sound")
-                            .accessibilityHint("Play a sound when an answer is ready and the overlay is hidden")
-                    }
+                    ToggleRow(
+                        title: "Answer Ready Sound",
+                        description: "Plays only when the overlay is hidden.",
+                        isOn: $answerReadyChime
+                    )
                 }
             }
 
@@ -198,8 +180,9 @@ public struct AppearanceSettingsView: View {
                 Text(description)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer()
+            Spacer(minLength: 16)
             Toggle("", isOn: isOn)
                 .toggleStyle(.switch)
                 .labelsHidden()

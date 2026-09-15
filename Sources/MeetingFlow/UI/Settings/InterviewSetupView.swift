@@ -28,9 +28,13 @@ public struct InterviewSetupView: View {
                             .foregroundStyle(.secondary)
                             .lineSpacing(2)
                             
-                        TextEditor(text: profileBinding(\.resumeText))
-                            .frame(height: 72)
-                            .font(.system(size: 13))
+                        fieldEditor(
+                            text: profileBinding(\.resumeText),
+                            // Short on purpose: the line above this section
+                            // already explains what to paste and why.
+                            placeholder: "Paste text here…",
+                            height: 72
+                        )
                             
                         if let error = parseError {
                             Text(error)
@@ -94,9 +98,11 @@ public struct InterviewSetupView: View {
                         
                         VStack(alignment: .leading, spacing: 6) {
                             label("Job Description")
-                            TextEditor(text: profileBinding(\.jobDescription))
-                                .frame(height: 60)
-                                .font(.system(size: 13))
+                            fieldEditor(
+                                text: profileBinding(\.jobDescription),
+                                placeholder: "Paste the job post, or a few lines about the role…",
+                                height: 60
+                            )
                         }
                         
                         HStack {
@@ -178,9 +184,11 @@ public struct InterviewSetupView: View {
                         
                         VStack(alignment: .leading, spacing: 6) {
                             label("Extra Context / Instructions")
-                            TextEditor(text: profileBinding(\.extraContext))
-                                .frame(height: 60)
-                                .font(.system(size: 13))
+                            fieldEditor(
+                                text: profileBinding(\.extraContext),
+                                placeholder: "Anything else the assistant should know…",
+                                height: 60
+                            )
                         }
                     }
                 }
@@ -269,6 +277,48 @@ public struct InterviewSetupView: View {
         Text(text)
             .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(.secondary)
+    }
+
+    /// A `TextEditor` styled to read as a field.
+    ///
+    /// A bare `TextEditor` draws no border and no placeholder, so on this dark
+    /// card the Job Description, Extra Context and resume boxes were invisible:
+    /// a bare label with empty space under it, sitting directly below a Company
+    /// Name field that *is* bordered (`.roundedBorder`). Nothing told the user
+    /// those areas could be typed into. This gives them the same edge and the
+    /// same prompt text a `TextField` gets.
+    private func fieldEditor(
+        text: Binding<String>,
+        placeholder: String,
+        height: CGFloat
+    ) -> some View {
+        TextEditor(text: text)
+            .font(.system(size: 13))
+            .scrollContentBackground(.hidden)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 6)
+            .frame(height: height)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.primary.opacity(0.06))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+            )
+            .overlay(alignment: .topLeading) {
+                // `TextEditor` has no prompt of its own. Hit-testing is disabled
+                // so the placeholder never swallows the click that focuses the
+                // editor underneath it.
+                if text.wrappedValue.isEmpty {
+                    Text(placeholder)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary.opacity(0.6))
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 14)
+                        .allowsHitTesting(false)
+                }
+            }
     }
     
     private func profileBinding<T>(_ keyPath: WritableKeyPath<UserProfile, T>) -> Binding<T> {
