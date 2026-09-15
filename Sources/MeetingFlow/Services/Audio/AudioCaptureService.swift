@@ -219,9 +219,9 @@ public final class AudioCaptureService: ObservableObject {
             guard let base = destination.baseAddress else { return }
             for channel in 0..<channelCount {
                 cblas_scopy(
-                    Int32(frames),
+                    frames,
                     floatData[channel], 1,
-                    base.advanced(by: channel), Int32(channelCount)
+                    base.advanced(by: channel), channelCount
                 )
             }
         }
@@ -268,8 +268,8 @@ public final class AudioCaptureService: ObservableObject {
             guard let base = source.baseAddress else { return }
             for channel in 0..<raw.channelCount {
                 cblas_scopy(
-                    Int32(frames),
-                    base.advanced(by: channel), Int32(raw.channelCount),
+                    frames,
+                    base.advanced(by: channel), raw.channelCount,
                     destination[channel], 1
                 )
             }

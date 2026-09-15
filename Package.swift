@@ -30,6 +30,14 @@ let package = Package(
             resources: [
                 .process("Resources")
             ],
+            swiftSettings: [
+                // Opt into Accelerate's current ILP64-capable CBLAS headers.
+                // The legacy interface is deprecated in the macOS 27 SDK.
+                .unsafeFlags([
+                    "-Xcc", "-DACCELERATE_NEW_LAPACK",
+                    "-Xcc", "-DACCELERATE_LAPACK_ILP64"
+                ])
+            ],
             linkerSettings: [
                 .unsafeFlags([
                     "-Xlinker", "-F", "-Xlinker", "shared/bindings/swift/MeetingFlowCore",

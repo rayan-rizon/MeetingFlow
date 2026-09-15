@@ -26,6 +26,7 @@ import AppKit
 /// the split view's sidebar rather than to the window or the rows themselves.
 ///
 /// Hit-testing cannot be exercised in a unit test, so this pins the cause.
+@MainActor
 final class SettingsWindowChromeTests: XCTestCase {
 
     func testSettingsWindowDoesNotExtendContentUnderTheTitleBar() {
@@ -81,5 +82,18 @@ final class SettingsWindowChromeTests: XCTestCase {
             SettingsView.SettingsTab(rawValue: "Overlay & Assistance"),
             "the display name must not be mistaken for a working deep-link identifier"
         )
+    }
+
+    func testEverySettingsDestinationHasPageContext() {
+        for tab in SettingsView.SettingsTab.allCases {
+            XCTAssertFalse(tab.subtitle.isEmpty, "\(tab) is missing its page summary")
+        }
+
+        XCTAssertTrue(SettingsView.SettingsTab.historyAndData.rendersOwnHeader)
+        XCTAssertTrue(SettingsView.SettingsTab.subscription.rendersOwnHeader)
+        XCTAssertFalse(SettingsView.SettingsTab.interviewSetup.rendersOwnHeader)
+        XCTAssertFalse(SettingsView.SettingsTab.audioAndModels.rendersOwnHeader)
+        XCTAssertFalse(SettingsView.SettingsTab.appearance.rendersOwnHeader)
+        XCTAssertFalse(SettingsView.SettingsTab.mobileSync.rendersOwnHeader)
     }
 }

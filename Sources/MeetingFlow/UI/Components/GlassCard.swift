@@ -8,7 +8,7 @@ struct GlassCard<Content: View>: View {
 
     let cornerRadius: CGFloat
     let borderOpacity: Double
-    let content: () -> Content
+    @ViewBuilder let content: Content
 
     init(
         cornerRadius: CGFloat = 16,
@@ -17,12 +17,12 @@ struct GlassCard<Content: View>: View {
     ) {
         self.cornerRadius = cornerRadius
         self.borderOpacity = borderOpacity
-        self.content = content
+        self.content = content()
     }
 
     var body: some View {
-        content()
-            .background(
+        content
+            .background {
                 ZStack {
                     // Base blur
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
@@ -38,12 +38,12 @@ struct GlassCard<Content: View>: View {
                             )
                         )
                 }
-            )
+            }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-            )
+            }
     }
 }
 
@@ -53,7 +53,7 @@ extension View {
     /// Apply glassmorphism styling to any view.
     func glassCard(cornerRadius: CGFloat = 16, borderOpacity: Double = 0.15) -> some View {
         self
-            .background(
+            .background {
                 ZStack {
                     RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                         .fill(.thickMaterial)
@@ -66,12 +66,12 @@ extension View {
                             )
                         )
                 }
-            )
+            }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
-            )
+            }
     }
 }
 

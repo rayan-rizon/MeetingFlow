@@ -108,18 +108,18 @@ final class STTHardeningTests: XCTestCase {
         try? XCTSkipIf(wasLoaded, "Speech Recognition already authorized in this environment")
 
         await engine.beginStreamingSegment()
-        await engine.appendStreamingAudio([Float](repeating: 0.01, count: 1_600))
+        engine.appendStreamingAudio([Float](repeating: 0.01, count: 1_600))
         await engine.endStreamingSegment()
 
         // Ending twice, or appending after ending, must also stay inert.
         await engine.endStreamingSegment()
-        await engine.appendStreamingAudio([Float](repeating: 0.01, count: 1_600))
+        engine.appendStreamingAudio([Float](repeating: 0.01, count: 1_600))
     }
 
     /// Appending an empty chunk (e.g. a dropped/zero-length audio buffer) must
     /// not be handed to the recognizer as a zero-length PCM buffer.
     func testAppendingEmptyAudioToAStreamingSessionIsANoOp() async {
-        await AppleSpeechEngine.systemAudio.appendStreamingAudio([])
+        AppleSpeechEngine.systemAudio.appendStreamingAudio([])
     }
 
     func testSpeakerOverridePersistsThroughCommitRouting() {

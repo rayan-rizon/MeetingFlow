@@ -31,6 +31,33 @@ struct SettingsView: View {
             case .subscription:      return "creditcard.fill"
             }
         }
+
+        var subtitle: String {
+            switch self {
+            case .interviewSetup:
+                "Shape the meeting context and the way assistance responds."
+            case .audioAndModels:
+                "Choose capture sources, transcription routing, and answer intelligence."
+            case .appearance:
+                "Tune the overlay, shortcuts, and in-meeting assistance."
+            case .mobileSync:
+                "Mirror live guidance privately to a phone on your local network."
+            case .historyAndData:
+                "Browse meetings, reports, and local data controls."
+            case .subscription:
+                "Review usage, plans, billing, and credit boosts."
+            }
+        }
+
+        /// These destinations already render richer, context-aware headers of
+        /// their own. The remaining settings pages share the compact header in
+        /// `SettingsView` so every destination starts with the same hierarchy.
+        var rendersOwnHeader: Bool {
+            switch self {
+            case .historyAndData, .subscription: true
+            default: false
+            }
+        }
     }
 
     @State private var selectedTab: SettingsTab
@@ -85,9 +112,15 @@ struct SettingsView: View {
         } detail: {
             // Content
             ScrollView(.vertical) {
-                tabContent(selectedTab)
-                    .padding(32)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 24) {
+                    if !selectedTab.rendersOwnHeader {
+                        settingsPageHeader(for: selectedTab)
+                    }
+
+                    liquidGlassContent(for: selectedTab)
+                }
+                .padding(32)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             // Recreate only the detail scroll surface for a new tab. This resets
             // the scroll position synchronously without ScrollViewReader's second
@@ -123,6 +156,33 @@ struct SettingsView: View {
     }
 
     // MARK: - Tab Content
+
+    private func settingsPageHeader(for tab: SettingsTab) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(tab.displayName)
+                .font(.title2)
+                .bold()
+
+            Text(tab.subtitle)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private func liquidGlassContent(for tab: SettingsTab) -> some View {
+        if #available(macOS 26.0, *) {
+            // Settings cards are related custom glass surfaces. Keeping them in
+            // one container lets the system sample and refract them coherently.
+            GlassEffectContainer(spacing: 24) {
+                tabContent(tab)
+            }
+        } else {
+            tabContent(tab)
+        }
+    }
 
     @ViewBuilder
     private func tabContent(_ tab: SettingsTab) -> some View {

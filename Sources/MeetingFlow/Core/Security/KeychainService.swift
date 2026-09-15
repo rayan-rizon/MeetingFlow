@@ -45,7 +45,7 @@ public enum KeychainService {
     /// The cost is a main-thread block, but only on sign-out — once, at a moment
     /// the UI is already changing — not on every token refresh.
     public static func deleteSyncing(key: String) {
-        writeQueue.sync {
+        _ = writeQueue.sync {
             delete(key: key)
         }
     }
