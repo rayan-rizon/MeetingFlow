@@ -226,7 +226,7 @@ export default async function AdminHealthPage({
           tip="Whole-call duration for the slowest one in twenty answer calls — not time to first token. Transcription lanes are excluded because their duration is audio length."
         />
         <RailCell
-          label="Components active"
+          label="Lanes reporting"
           value={`${active}/${health.length}`}
           tone={degraded.length ? "warn" : "ok"}
           sub={
@@ -236,7 +236,7 @@ export default async function AdminHealthPage({
                 ? `${idle.length} idle — no traffic`
                 : "all reporting healthy"
           }
-          tip="A component is degraded below 95% success over 24 hours. Idle means no event-driven traffic arrived in that window; it is not a failed health check."
+          tip="One lane per component and provider — `ai-proxy` reports separately for Google and for OpenRouter, because averaging them hides an outage behind the healthy one. A lane is degraded below 95% success over 24 hours. Idle means no event-driven traffic arrived in that window; it is not a failed health check."
         />
         <RailCell
           label="Flux leases"
