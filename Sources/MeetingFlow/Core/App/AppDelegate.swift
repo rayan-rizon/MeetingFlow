@@ -1082,11 +1082,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         
         // Set a comfortable minimum so long settings sections do not feel
         // trapped below the fold on the default frame.
-        window.minSize = NSSize(width: 760, height: 560)
+        window.minSize = NSSize(width: 860, height: 560)
 
         // Position at top middle of the main screen
         if let screen = NSScreen.main {
-            let width: CGFloat = 860
+            let width: CGFloat = 980
             let height: CGFloat = 740
             let x = (screen.visibleFrame.width - width) / 2 + screen.visibleFrame.minX
             let y = screen.visibleFrame.maxY - height - 80 // 80pt margin from the top

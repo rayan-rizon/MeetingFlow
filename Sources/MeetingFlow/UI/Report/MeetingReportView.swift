@@ -11,16 +11,28 @@ import AppKit
 /// telemetry stays out of the learner-facing report.
 @MainActor
 struct MeetingReportView: View {
+    enum Presentation {
+        case overlay
+        case embedded
+    }
+
     let report: MeetingReport
+    let presentation: Presentation
 
     @ObservedObject private var reportService = MeetingReportService.shared
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var appeared = false
     @State private var showAllQuestions = false
     @State private var copiedToClipboard = false
     @State private var exportedPDF = false
     @State private var showExportError = false
+
+    init(report: MeetingReport, presentation: Presentation = .overlay) {
+        self.report = report
+        self.presentation = presentation
+    }
 
     private var totalWords: Int {
         report.candidateWordTotal + report.speakerWordTotal
@@ -48,12 +60,16 @@ struct MeetingReportView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            headerSection
+            if presentation == .overlay {
+                headerSection
+            } else {
+                embeddedActions
+            }
 
             Divider()
                 .opacity(0.14)
 
-            ScrollView(.vertical, showsIndicators: false) {
+            ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 16) {
                     overviewSection
                     conversationBalanceSection
@@ -68,15 +84,51 @@ struct MeetingReportView: View {
             .scrollIndicators(.hidden)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(reportBackground)
+        .background {
+            if presentation == .overlay {
+                reportBackground
+            }
+        }
         .onAppear {
-            withAnimation(.easeOut(duration: 0.32)) {
+            if reduceMotion {
                 appeared = true
+            } else {
+                withAnimation(.easeOut(duration: 0.32)) {
+                    appeared = true
+                }
             }
         }
     }
 
     // MARK: - Header
+
+    private var embeddedActions: some View {
+        HStack(spacing: 8) {
+            Text("Report details")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            Spacer()
+
+            ReportActionButton(
+                icon: copiedToClipboard ? "checkmark" : "doc.on.doc",
+                color: copiedToClipboard ? .statusSuccess : .secondary,
+                tooltip: "Copy report to clipboard",
+                action: copyToClipboard
+            )
+
+            ReportActionButton(
+                icon: showExportError
+                    ? "exclamationmark.triangle.fill"
+                    : (exportedPDF ? "checkmark.circle.fill" : "arrow.up.doc"),
+                color: showExportError ? .brandOrange : (exportedPDF ? .statusSuccess : .secondary),
+                tooltip: showExportError ? "PDF export failed" : "Export as PDF",
+                action: exportPDF
+            )
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 6)
+    }
 
     private var headerSection: some View {
         HStack(spacing: 12) {
@@ -120,12 +172,14 @@ struct MeetingReportView: View {
                     action: exportPDF
                 )
 
-                ReportActionButton(
-                    icon: "xmark",
-                    color: .secondary,
-                    tooltip: "Dismiss report",
-                    action: dismissReport
-                )
+                if presentation == .overlay {
+                    ReportActionButton(
+                        icon: "xmark",
+                        color: .secondary,
+                        tooltip: "Dismiss report",
+                        action: dismissReport
+                    )
+                }
             }
         }
         .padding(.horizontal, 20)
@@ -219,13 +273,17 @@ struct MeetingReportView: View {
 
     private var overviewDescription: String {
         if report.interviewerQuestions > 0 && report.candidateResponses > 0 {
-            return "\(report.interviewerQuestions) questions, \(report.candidateResponses) recorded answers"
+            let questions = report.interviewerQuestions == 1 ? "question" : "questions"
+            let answers = report.candidateResponses == 1 ? "recorded answer" : "recorded answers"
+            return "\(report.interviewerQuestions) \(questions), \(report.candidateResponses) \(answers)"
         }
         if report.interviewerQuestions > 0 {
-            return "\(report.interviewerQuestions) questions captured"
+            let questions = report.interviewerQuestions == 1 ? "question" : "questions"
+            return "\(report.interviewerQuestions) \(questions) captured"
         }
         if report.candidateResponses > 0 {
-            return "\(report.candidateResponses) answers captured"
+            let answers = report.candidateResponses == 1 ? "answer" : "answers"
+            return "\(report.candidateResponses) \(answers) captured"
         }
         if !(report.captures ?? []).isEmpty {
             return "Screen analysis from this session"
@@ -352,7 +410,7 @@ struct MeetingReportView: View {
                         }
                     } else if let insights = report.aiInsights, !insights.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
-                            ForEach(Array(insightBullets(from: insights).enumerated()), id: \.offset) { _, bullet in
+                            ForEach(insightBullets(from: insights), id: \.self) { bullet in
                                 HStack(alignment: .top, spacing: 9) {
                                     Circle()
                                         .fill(Color.brandOrangeSoft.opacity(0.72))
@@ -378,7 +436,8 @@ struct MeetingReportView: View {
     }
 
     private func insightBullets(from insights: String) -> [String] {
-        insights
+        var seen = Set<String>()
+        return insights
             .components(separatedBy: .newlines)
             .map { line in
                 let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -387,6 +446,7 @@ struct MeetingReportView: View {
                     : trimmed
             }
             .filter { !$0.isEmpty }
+            .filter { seen.insert($0).inserted }
     }
 
     // MARK: - Questions
@@ -573,11 +633,16 @@ struct MeetingReportView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.adaptiveBackground)
+                    .fill(presentation == .embedded ? Color.settingsSurface : Color.adaptiveBackground)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.adaptiveStroke, lineWidth: 0.7)
+                    .strokeBorder(
+                        presentation == .embedded
+                            ? Color.settingsStroke.opacity(0.45)
+                            : Color.adaptiveStroke,
+                        lineWidth: presentation == .embedded ? 0.5 : 0.7
+                    )
             )
     }
 

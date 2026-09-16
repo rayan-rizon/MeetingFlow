@@ -23,9 +23,9 @@ public final class StatusBarController {
 
     public func setup() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        item.button?.image = NSImage(systemSymbolName: "waveform.circle",
-                                     accessibilityDescription: "Meeting Flow")
-        item.button?.image?.isTemplate = true
+        item.button?.image = Self.statusBarIcon
+        item.button?.imageScaling = .scaleProportionallyDown
+        item.button?.setAccessibilityLabel("Meeting Flow")
         item.button?.toolTip = "Meeting Flow — ⌥Space to show or hide transcript"
 
         let menu = buildMenu()
@@ -242,12 +242,27 @@ public final class StatusBarController {
     // MARK: - State Updates
 
     public func updateInterviewState(_ isListening: Bool) {
-        let iconName = isListening ? "waveform.circle.fill" : "waveform.circle"
-        statusItem?.button?.image = NSImage(systemSymbolName: iconName,
-                                            accessibilityDescription: "Meeting Flow")
-        statusItem?.button?.image?.isTemplate = true
+        statusItem?.button?.image = Self.statusBarIcon
+        statusItem?.button?.toolTip = isListening
+            ? "Meeting Flow — Meeting in progress"
+            : "Meeting Flow — ⌥Space to show or hide transcript"
         meetingMenuItem?.title = isListening ? "Stop Meeting" : "Start Meeting"
     }
+
+    /// The dedicated mark keeps the app recognizable at menu-bar size while
+    /// template rendering lets macOS adapt it to light, dark, and highlighted
+    /// menu-bar appearances.
+    private static let statusBarIcon: NSImage? = {
+        guard let url = Bundle.safeModule.url(forResource: "AppLogoMark", withExtension: "png"),
+              let image = NSImage(contentsOf: url) else {
+            return NSImage(systemSymbolName: "waveform.circle", accessibilityDescription: "Meeting Flow")
+        }
+
+        image.size = NSSize(width: 18, height: 18)
+        image.isTemplate = true
+        image.accessibilityDescription = "Meeting Flow"
+        return image
+    }()
 
     public func updateSessionStats() {
         // The SwiftUI MenuUsageStatsView automatically updates via SubscriptionService (@ObservedObject)
@@ -294,9 +309,7 @@ struct MenuHeaderView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "waveform.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(Color.brandOrange.gradient)
+                AppLogoMarkView(size: 16)
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Meeting Flow")

@@ -77,6 +77,69 @@ struct MeetingFlowOverlayGlass: ViewModifier {
     }
 }
 
+/// A native Liquid Glass surface for grouped content such as settings and
+/// pricing cards. The fallback remains appearance-aware on macOS 14 and 15.
+struct MeetingFlowRoundedGlass: ViewModifier {
+    let cornerRadius: CGFloat
+    let tint: Color?
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            // A private container prevents neighboring cards in dense grids
+            // from morphing into one another while preserving native glass.
+            GlassEffectContainer(spacing: 0) {
+                if let tint {
+                    content.glassEffect(
+                        .regular.tint(tint),
+                        in: .rect(cornerRadius: cornerRadius)
+                    )
+                } else {
+                    content.glassEffect(
+                        .regular,
+                        in: .rect(cornerRadius: cornerRadius)
+                    )
+                }
+            }
+        } else {
+            content
+                .background {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Color(nsColor: .windowBackgroundColor).opacity(0.48))
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 0.5)
+                }
+        }
+    }
+}
+
+/// Uses the platform button treatment on macOS 27 while preserving native
+/// bordered buttons on the app's older supported systems.
+struct MeetingFlowGlassButtonStyle: ViewModifier {
+    let prominent: Bool
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            if prominent {
+                content
+                    .buttonStyle(.glassProminent)
+                    .tint(.brandOrange)
+            } else {
+                content.buttonStyle(.bordered)
+            }
+        } else if prominent {
+            content
+                .buttonStyle(.borderedProminent)
+                .tint(.brandOrange)
+        } else {
+            content.buttonStyle(.bordered)
+        }
+    }
+}
+
 extension View {
     func meetingFlowCapsuleGlass(isInteractive: Bool = true) -> some View {
         modifier(MeetingFlowCapsuleGlass(isInteractive: isInteractive))
@@ -88,5 +151,13 @@ extension View {
 
     func meetingFlowOverlayGlass(cornerRadius: CGFloat) -> some View {
         modifier(MeetingFlowOverlayGlass(cornerRadius: cornerRadius))
+    }
+
+    func meetingFlowRoundedGlass(cornerRadius: CGFloat, tint: Color? = nil) -> some View {
+        modifier(MeetingFlowRoundedGlass(cornerRadius: cornerRadius, tint: tint))
+    }
+
+    func meetingFlowGlassButtonStyle(prominent: Bool = false) -> some View {
+        modifier(MeetingFlowGlassButtonStyle(prominent: prominent))
     }
 }

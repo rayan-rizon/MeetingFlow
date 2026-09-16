@@ -130,7 +130,7 @@ struct SettingsView: View {
             .background(Color(nsColor: .windowBackgroundColor))
             .navigationTitle("")
         }
-        .frame(minWidth: 760, idealWidth: 860, maxWidth: 1100,
+        .frame(minWidth: 860, idealWidth: 980, maxWidth: 1200,
                minHeight: 560, idealHeight: 740, maxHeight: 1000)
         .onReceive(NotificationCenter.default.publisher(for: .settingsTabChange)) { note in
             if let tabRaw = note.object as? String,
@@ -173,7 +173,12 @@ struct SettingsView: View {
 
     @ViewBuilder
     private func liquidGlassContent(for tab: SettingsTab) -> some View {
-        if #available(macOS 26.0, *) {
+        if tab == .subscription {
+            // Pricing cards are independent comparison surfaces. Placing the
+            // whole grid in one GlassEffectContainer makes adjacent cards
+            // merge into pointed bridges on macOS 27, obscuring their edges.
+            tabContent(tab)
+        } else if #available(macOS 26.0, *) {
             // Settings cards are related custom glass surfaces. Keeping them in
             // one container lets the system sample and refract them coherently.
             GlassEffectContainer(spacing: 24) {

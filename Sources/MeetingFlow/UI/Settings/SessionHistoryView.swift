@@ -62,38 +62,37 @@ struct SessionHistoryView: View {
             } else {
                 HStack(spacing: 0) {
                     sessionList
-
                     Divider()
-
-                    if let session = selectedSession {
-                        SessionDetailView(session: session) { id in
-                            store.deleteSession(id: id)
-                            if selectedSession?.id == id {
-                                selectedSession = nil
-                            }
-                        }
-                    } else {
-                        HistoryEmptyState(
-                            icon: "text.bubble",
-                            title: "Choose a meeting",
-                            message: "Select a session to open its transcript and report."
-                        )
-                    }
+                    selectedSessionDetail
                 }
             }
         }
-        .background(Color.settingsInset)
+        .background(Color.settingsInset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(Color.settingsStroke.opacity(0.8), lineWidth: 0.8)
-        }
         .task {
             store.loadSessions()
             selectFirstSessionIfNeeded()
         }
         .onChange(of: store.summaries) {
             selectFirstSessionIfNeeded()
+        }
+    }
+
+    @ViewBuilder
+    private var selectedSessionDetail: some View {
+        if let session = selectedSession {
+            SessionDetailView(session: session) { id in
+                store.deleteSession(id: id)
+                if selectedSession?.id == id {
+                    selectedSession = nil
+                }
+            }
+        } else {
+            HistoryEmptyState(
+                icon: "text.bubble",
+                title: "Choose a meeting",
+                message: "Select a session to open its transcript and report."
+            )
         }
     }
 
@@ -201,7 +200,7 @@ struct SessionHistoryView: View {
         // Keep the archive rail intentionally compact. The transcript is the
         // primary reading surface and should take the majority of the split
         // view at both the default and enlarged settings-window sizes.
-        .frame(width: 270)
+        .frame(width: 210)
         .frame(maxHeight: .infinity)
         .layoutPriority(-1)
         .background(Color.settingsSurface.opacity(0.44))
@@ -262,51 +261,40 @@ private struct SessionRow: View {
     @State private var isHovering = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(summary.date, format: .dateTime.month(.abbreviated).day())
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Text(summary.date, format: .dateTime.hour().minute())
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                    .foregroundStyle(isSelected ? .secondary : .tertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(width: 58, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
                 Text(summary.profileName)
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .lineLimit(1)
 
-                HStack(spacing: 7) {
-                    Label("\(summary.questionCount) Q", systemImage: "questionmark.bubble")
-                    Label(summary.turnCount == 0 ? "No transcript" : "\(summary.turnCount) turns", systemImage: "text.bubble")
-                }
-                .font(.system(size: 9, weight: .medium, design: .rounded))
-                .foregroundStyle(isSelected ? .secondary : .tertiary)
-                .lineLimit(1)
-            }
+                Spacer(minLength: 4)
 
-            Spacer(minLength: 4)
-
-            VStack(alignment: .trailing, spacing: 5) {
                 if summary.hasReport {
-                    Image(systemName: "chart.bar.doc.horizontal.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                    Image(systemName: "doc.text.fill")
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(isSelected ? Color.brandOrangeSoft : Color.statusInfo)
                         .help("Report available")
                 }
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(isSelected ? .secondary : .quaternary)
             }
+
+            HStack(spacing: 7) {
+                Text(summary.date, format: .dateTime.month(.abbreviated).day().hour().minute())
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+
+                Spacer(minLength: 2)
+
+                Label("\(summary.questionCount)", systemImage: "questionmark.bubble")
+                Label("\(summary.turnCount)", systemImage: "text.bubble")
+            }
+            .font(.system(size: 9, weight: .medium, design: .rounded))
+            .foregroundStyle(isSelected ? .secondary : .tertiary)
+            .lineLimit(1)
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, 10)
-        .padding(.vertical, 11)
+        .padding(.vertical, 9)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(isSelected
@@ -316,11 +304,7 @@ private struct SessionRow: View {
                     Capsule()
                         .fill(isSelected ? Color.statusInfo : Color.clear)
                         .frame(width: 3)
-                        .padding(.vertical, 9)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(isSelected ? Color.statusInfo.opacity(0.28) : Color.clear, lineWidth: 0.8)
+                        .padding(.vertical, 8)
                 }
         )
         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -332,9 +316,7 @@ private struct SessionRow: View {
 private struct SessionDetailView: View {
     let session: InterviewSession
     let onDelete: (UUID) -> Void
-    @Environment(\.colorScheme) var colorScheme
     @State private var selectedTab: DetailTab = .transcript
-    @State private var pdfExported = false
 
     enum DetailTab: String, CaseIterable {
         case transcript = "Transcript"
@@ -582,250 +564,14 @@ private struct SessionDetailView: View {
     @ViewBuilder
     private var reportContent: some View {
         if let report = session.report {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    // Stats
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 12) {
-                        historyStatCard(value: report.formattedDuration, label: "Duration", color: .statusInfo)
-                        historyStatCard(value: "\(report.interviewerQuestions)", label: "Questions", color: .brandOrange)
-                        historyStatCard(
-                            value: report.candidateWordTotal + report.speakerWordTotal > 0
-                                ? "\(Int((report.candidateTalkRatio * 100).rounded()))%"
-                                : "—",
-                            label: "You spoke",
-                            color: .statusSuccess
-                        )
-                        historyStatCard(
-                            value: report.candidateWordsPerMinute > 0 ? "\(report.candidateWordsPerMinute)" : "—",
-                            label: report.paceAssessment.map { "\($0.label) pace" } ?? "Words/min",
-                            color: report.paceAssessment?.isIdeal == true ? .statusSuccess : .brandOrange
-                        )
-                    }
-
-                    if !report.questionsAsked.isEmpty {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("QUESTIONS AND ANSWER COVERAGE")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.secondary)
-                                .tracking(1.0)
-
-                            ForEach(Array(report.questionsAsked.enumerated()), id: \.element.id) { index, question in
-                                let answerWords = question.answerWordCount ?? 0
-                                let aiAnswerWords = question.aiAnswerWordCount ?? 0
-                                let answerCoverage = answerWords > 0
-                                    ? "\(answerWords)-word answer captured"
-                                    : (aiAnswerWords > 0
-                                        ? "\(aiAnswerWords)-word AI assist captured"
-                                        : "No answer captured")
-                                HStack(alignment: .top, spacing: 10) {
-                                    Text("\(index + 1)")
-                                        .font(.system(size: 10, weight: .bold, design: .monospaced))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 18, alignment: .trailing)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(question.text)
-                                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                                            .textSelection(.enabled)
-                                        Text(answerCoverage)
-                                            .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                            .foregroundStyle(answerWords > 0
-                                                ? Color.secondary
-                                                : (aiAnswerWords > 0 ? Color.statusInfo : Color.brandOrange))
-                                    }
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(10)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                        .fill(Color.primary.opacity(colorScheme == .dark ? 0.04 : 0.025))
-                                )
-                            }
-                        }
-                    }
-
-                    // Categories
-                    if !report.categoryBreakdown.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("QUESTION BREAKDOWN")
-                                .font(.system(size: 10, weight: .bold, design: .rounded))
-                                .foregroundStyle(.secondary)
-                                .tracking(1.0)
-
-                            ForEach(report.sortedCategories, id: \.rawValue) { entry in
-                                HStack(spacing: 8) {
-                                    GeometryReader { geo in
-                                        ZStack(alignment: .leading) {
-                                            RoundedRectangle(cornerRadius: 4)
-                                                .fill(Color.primary.opacity(0.05))
-                                            RoundedRectangle(cornerRadius: 4)
-                                                .fill(Color.statusInfo.opacity(0.5))
-                                                .frame(width: geo.size.width * report.categoryFraction(count: entry.count))
-                                        }
-                                    }
-                                    .frame(height: 8)
-
-                                    Text("\(entry.displayName) (\(entry.count))")
-                                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 140, alignment: .trailing)
-                                }
-                            }
-                        }
-                        .padding(16)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.02))
-                        )
-                    }
-
-                    // AI Insights
-                    if let insights = report.aiInsights, !insights.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "brain.fill")
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundStyle(.brandOrangeSoft)
-                                Text("AI INSIGHTS")
-                                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.secondary)
-                                    .tracking(1.0)
-                            }
-
-                            let bullets = insights.components(separatedBy: "\n")
-                                .map { $0.trimmingCharacters(in: .whitespaces) }
-                                .filter { !$0.isEmpty }
-
-                            ForEach(Array(bullets.enumerated()), id: \.offset) { _, bullet in
-                                let cleanBullet = stripMarkdown(
-                                    bullet.hasPrefix("•") ? String(bullet.dropFirst()).trimmingCharacters(in: .whitespaces) : bullet
-                                )
-                                HStack(alignment: .top, spacing: 8) {
-                                    Circle()
-                                        .fill(Color.brandOrangeSoft.opacity(0.6))
-                                        .frame(width: 5, height: 5)
-                                        .padding(.top, 5)
-                                    Text(verbatim: cleanBullet)
-                                        .font(.system(size: 12, weight: .regular, design: .rounded))
-                                        .foregroundStyle(.primary.opacity(0.85))
-                                        .lineSpacing(3)
-                                }
-                            }
-                        }
-                        .padding(16)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(Color.brandOrangeSoft.opacity(colorScheme == .dark ? 0.06 : 0.04))
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(Color.brandOrangeSoft.opacity(0.12), lineWidth: 0.5)
-                        )
-                    }
-
-                    // Performance
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("SYSTEM USAGE")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .foregroundStyle(.secondary)
-                            .tracking(1.0)
-
-                        HStack(spacing: 20) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(report.avgResponseLatencyMs)ms")
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                Text("Avg AI response")
-                                    .font(.system(size: 9, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(report.totalInputTokens + report.totalOutputTokens)")
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                Text("Tokens")
-                                    .font(.system(size: 9, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                            }
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("$\(String(format: "%.4f", report.estimatedCost))")
-                                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
-                                Text("Provider cost")
-                                    .font(.system(size: 9, weight: .medium))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .padding(16)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.black.opacity(0.02))
-                    )
-
-                    // Export
-                    HStack {
-                        Spacer()
-                        Button {
-                            if let url = MeetingReportService.shared.exportToPDF(report: report) {
-                                NSWorkspace.shared.selectFile(
-                                    url.path,
-                                    inFileViewerRootedAtPath: url.deletingLastPathComponent().path
-                                )
-                                withAnimation(.easeInOut(duration: 0.2)) { pdfExported = true }
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-                                    withAnimation { pdfExported = false }
-                                }
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: pdfExported ? "checkmark.circle.fill" : "arrow.up.doc.fill")
-                                    .font(.system(size: 11))
-                                Text(pdfExported ? "Saved to Downloads" : "Export PDF")
-                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                            }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(
-                                Capsule().fill(pdfExported ? Color.statusSuccess : Color.statusInfo)
-                            )
-                            .foregroundColor(.white)
-                        }
-                        .buttonStyle(.plain)
-                        .animation(.easeInOut(duration: 0.2), value: pdfExported)
-                    }
-                }
-                .padding(20)
-            }
+            MeetingReportView(report: report, presentation: .embedded)
         } else {
-            VStack(spacing: 12) {
-                Image(systemName: "doc.text.magnifyingglass")
-                    .font(.system(size: 36))
-                    .foregroundStyle(.tertiary)
-                Text("No report available for this session.")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HistoryEmptyState(
+                icon: "doc.text.magnifyingglass",
+                title: "No report available",
+                message: "A report will appear here after the meeting is processed."
+            )
         }
-    }
-
-    private func historyStatCard(value: String, label: String, color: Color) -> some View {
-        VStack(spacing: 4) {
-            Text(value)
-                .font(.system(size: 18, weight: .bold, design: .rounded))
-                .foregroundStyle(.primary)
-            Text(label.uppercased())
-                .font(.system(size: 8, weight: .bold, design: .rounded))
-                .foregroundStyle(.secondary)
-                .tracking(0.6)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 14)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(color.opacity(colorScheme == .dark ? 0.08 : 0.06))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(color.opacity(0.15), lineWidth: 0.5)
-        )
     }
 }
 
