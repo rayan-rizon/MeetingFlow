@@ -4,6 +4,12 @@ import { createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
 import { annotateResponseWithBudget } from "./response-budget.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
+  buildJevDecisionRequest,
+  JEV_DECISION_MODEL,
+  normalizeJevDecisionResponse,
+  validateLiveTurnDecisionPayload,
+} from "./live-turn-decision.ts";
+import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
   OutboundRequestTimeoutError,
@@ -43,6 +49,7 @@ const MODERATION_DEADLINE_MS = 15_000;
 const GENERATION_DEADLINE_MS = 90_000;
 const STREAM_DEADLINE_MS = 120_000;
 const TRANSCRIPTION_DEADLINE_MS = 90_000;
+const DECISION_DEADLINE_MS = 5_000;
 
 const ALLOWED_REQUEST_TYPES = new Set([
   "openai_stt",
@@ -53,6 +60,7 @@ const ALLOWED_REQUEST_TYPES = new Set([
   "openrouter_generate",
   "gemini_stream",
   "openrouter_stream",
+  "openrouter_decision",
 ]);
 const STT_REQUEST_TYPES = new Set(["openai_stt", "openrouter_stt"]);
 const VISION_REQUEST_TYPES = new Set(["openai_vision", "gemini_vision"]);
@@ -151,6 +159,7 @@ function healthIdentity(requestType: string, model: string): { component: string
   // it was named for (Nova-3 -> MAI-Transcribe 2) and is pinned by a CHECK
   // constraint on `service_health` plus every historical row, so it stays as-is.
   if (requestType === "openrouter_stt") return { component: "nova-stt", provider: "OpenRouter" };
+  if (requestType === "openrouter_decision") return { component: "ai-proxy", provider: "OpenRouter" };
   if (VISION_REQUEST_TYPES.has(requestType)) {
     return { component: "vision", provider: requestType === "openai_vision" ? "OpenAI" : "Google" };
   }
@@ -555,6 +564,7 @@ const TOKEN_PRICES: Record<string, { input: number; output: number; fee: number 
   // OpenRouter list price. Was carried at $0.08/$0.252, which overstated the
   // default answer model's cost by ~1.3× and made the stated 20% buffer untrue.
   "deepseek/deepseek-v4-flash-0731": { input: 0.065, output: 0.18, fee: OPENROUTER_FEE_FACTOR },
+  "typesafe/jev-1.13":      { input: 0.042, output: 0, fee: OPENROUTER_FEE_FACTOR },
   "gpt-5.6-luna":          { input: 0.20, output: 1.20, fee: 1 },
   "gemini-2.5-flash-lite": { input: 0.10, output: 0.40, fee: 1 },
   "gemini-2.5-flash":      { input: 0.30, output: 2.50, fee: 1 },
@@ -693,6 +703,11 @@ function calculateReservationCredits(
       ? openRouterSTTRatePerMinute(requestedModel) * OPENROUTER_FEE_FACTOR
       : 0.003;
     return roundCreditsUp((minutes * providerRate * COST_BUFFER) / USD_PER_CREDIT);
+  }
+  if (requestType === "openrouter_decision") {
+    const text = typeof body?.text === "string" ? body.text : "";
+    // Include the fixed state/questions schema as conservative prompt overhead.
+    return creditsForTokens(requestedModel, estimateTokensForText(text) + 800, 0);
   }
   const inputEstimate = estimatedTextTokens(body);
   const maxOutput = resolveMaxOutputTokens(body);
@@ -1293,6 +1308,9 @@ Deno.serve(async (req: Request) => {
   if (requestType === "openai_vision" && requestedModel !== OPENAI_VISION_MODEL) {
     return jsonResponse({ error: "Unsupported vision model" }, 403);
   }
+  if (requestType === "openrouter_decision" && requestedModel !== JEV_DECISION_MODEL) {
+    return jsonResponse({ error: "Unsupported decision model" }, 403);
+  }
 
   // 2. CHECK PLAN & USAGE
   const plan = await checkPlanAndUsage(user.id);
@@ -1333,6 +1351,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if (!STT_REQUEST_TYPES.has(requestType) && requestType !== "openai_vision" &&
+      requestType !== "openrouter_decision" &&
       !isAllowedModel(requestedModel, plan.allowedModels)) {
     return jsonResponse({
       error: "Model not allowed for current plan",
@@ -1487,6 +1506,39 @@ Deno.serve(async (req: Request) => {
         }
       } else {
         response = await proxyOpenAISTT(audioData, requestedModel);
+      }
+    } else if (requestType === "openrouter_decision") {
+      const body = await req.json();
+      const payloadError = validateLiveTurnDecisionPayload(body);
+      if (payloadError) return jsonResponse({ error: payloadError }, 400);
+      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
+      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      if (reserveResult instanceof Response) return reserveResult;
+      reservation = reserveResult;
+      if (!openRouterApiKey) {
+        response = jsonResponse({ error: "OpenRouter not configured" }, 503);
+      } else {
+        const upstream = await fetchWithDeadline("https://openrouter.ai/api/alpha/decisions", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${openRouterApiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(buildJevDecisionRequest(body)),
+        }, DECISION_DEADLINE_MS);
+        const rawText = await upstream.text();
+        let raw: unknown = null;
+        try { raw = JSON.parse(rawText); } catch { /* classified below as malformed */ }
+        if (!upstream.ok) {
+          response = new Response(rawText || JSON.stringify({ error: "OpenRouter decision failed" }), {
+            status: upstream.status,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        } else {
+          const normalized = normalizeJevDecisionResponse(raw);
+          response = jsonResponse(normalized.body, 200);
+          finalTokenCounts = { tokensIn: normalized.tokensIn, tokensOut: normalized.tokensOut };
+        }
       }
     } else if (VISION_REQUEST_TYPES.has(requestType)) {
       // Vision (multimodal) — screen capture analysis

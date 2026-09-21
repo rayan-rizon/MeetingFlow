@@ -143,6 +143,9 @@ public final class ResponseManager: ObservableObject {
     private var speculationEligibilityTask: Task<Void, Never>?
     private var speculativeTask: Task<Void, Never>?
     private var speculativeGenerationID: UUID?
+    /// Prevents every interim STT revision from becoming a paid Jev request.
+    /// A new ambiguous partial must add meaningful speech before we classify it again.
+    private var lastPartialDecisionWordCount = 0
     private var clearStreamingTask: Task<Void, Never>?
     private var speculativePartialText: String?
     private var speculativeResponse: String?
@@ -255,29 +258,62 @@ public final class ResponseManager: ObservableObject {
         guard !isGenerating else { return }
         guard isOnline else { return }
 
+        let analysis = QuestionClassifier.shared.analyze(text)
+        let localDecision = LiveTurnRoutingPolicy.localDecision(
+            text: text,
+            phase: .partial,
+            analysis: analysis
+        )
+
+        if let localDecision {
+            guard localDecision.route == .answer else { return }
+        } else {
+            // Partial transcripts commonly arrive one word at a time. Four new
+            // words is enough context to justify another semantic decision.
+            guard words.count >= lastPartialDecisionWordCount + 4 else { return }
+            lastPartialDecisionWordCount = words.count
+        }
+
         // This is only an eligibility check. It must never replace the handle
         // to an in-flight billable request.
         speculationEligibilityTask?.cancel()
-        speculationEligibilityTask = Task { [weak self, text] in
+        speculationEligibilityTask = Task { [weak self, text, analysis, localDecision] in
             guard let self else { return }
             let allowed = await PerformanceProfiler.shared.shouldAllowSpeculation
             guard !Task.isCancelled, allowed else {
                 AppLogger.ai.debug("Speculative generation skipped: hit rate below threshold")
                 return
             }
-            self.performSpeculativeGeneration(text)
+
+            let decision: LiveTurnDecision
+            if let localDecision {
+                decision = localDecision
+            } else {
+                do {
+                    let remote = try await LiveTurnDecisionClient.shared.decide(
+                        text: text,
+                        phase: .partial,
+                        analysis: analysis
+                    )
+                    decision = LiveTurnRoutingPolicy.accepted(
+                        remote,
+                        phase: .partial,
+                        originalAnalysis: analysis
+                    )
+                } catch is CancellationError {
+                    return
+                } catch {
+                    // A classifier outage must never invent an answer for a
+                    // fragment. The completed turn still gets its normal path.
+                    decision = LiveTurnRoutingPolicy.fallback(phase: .partial, analysis: analysis)
+                }
+            }
+            guard !Task.isCancelled, decision.route == .answer else { return }
+            self.performSpeculativeGeneration(text, decision: decision)
         }
     }
 
-    private func performSpeculativeGeneration(_ text: String) {
-
-        // Check if partial looks like a question
-        let lowered = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
-        let questionLeads = ["who", "what", "when", "where", "why", "how", "can", "could", "would", "should", "do", "does", "did", "is", "are", "was", "were", "tell", "describe", "explain", "walk"]
-        let isLikelyQuestion = text.contains("?") || questionLeads.contains(where: { lowered.hasPrefix($0 + " ") })
-
-        guard isLikelyQuestion else { return }
-
+    private func performSpeculativeGeneration(_ text: String, decision: LiveTurnDecision) {
         // Cancellation may arrive after a server has accepted a request. Keep
         // one speculation per unfinished turn rather than replacing it for
         // every recognition revision.
@@ -299,7 +335,7 @@ public final class ResponseManager: ObservableObject {
                 speaker: .interviewer,
                 text: text,
                 confidence: 0.6,
-                questionCategory: .unknown,
+                questionCategory: decision.category ?? .unknown,
                 utteranceIntent: .question
             )
 
@@ -341,6 +377,7 @@ public final class ResponseManager: ObservableObject {
         defer {
             speculationEligibilityTask?.cancel()
             speculationEligibilityTask = nil
+            lastPartialDecisionWordCount = 0
             speculativeGenerationID = nil
             speculativeTask?.cancel()
             speculativeTask = nil
@@ -367,6 +404,17 @@ public final class ResponseManager: ObservableObject {
 
         AppLogger.ai.info("Speculative response discarded (similarity=\(String(format: "%.2f", similarity)))")
         return nil
+    }
+
+    private func discardSpeculativeResponse() {
+        speculationEligibilityTask?.cancel()
+        speculationEligibilityTask = nil
+        lastPartialDecisionWordCount = 0
+        speculativeGenerationID = nil
+        speculativeTask?.cancel()
+        speculativeTask = nil
+        speculativePartialText = nil
+        speculativeResponse = nil
     }
 
     /// Jaccard similarity between word sets of two strings.
@@ -505,26 +553,71 @@ public final class ResponseManager: ObservableObject {
     }
 
     public func generateResponse(for turn: ConversationTurn) async {
-        // Only respond to usable interviewer turns. The prompt/policy decides whether
-        // the reply should be a full answer or a brief conversational response.
+        // Only respond to usable interviewer turns.
         guard turn.speaker == .interviewer,
               turn.transcriptSource != .microphoneOnly,
               turn.isUsable else {
             return
         }
 
+        // Final speech supersedes any still-running partial classification, but
+        // an already-generated speculative answer remains eligible for reuse.
+        speculationEligibilityTask?.cancel()
+        speculationEligibilityTask = nil
+        lastPartialDecisionWordCount = 0
+
+        let classified = QuestionClassifier.shared.analyze(turn.text)
+        let analysis = TurnIntentAnalysis(
+            category: turn.questionCategory == .unknown ? classified.category : turn.questionCategory,
+            intent: turn.utteranceIntent == .unknown ? classified.intent : turn.utteranceIntent
+        )
+        let decision: LiveTurnDecision
+        if let local = LiveTurnRoutingPolicy.localDecision(
+            text: turn.text,
+            phase: .final,
+            analysis: analysis
+        ) {
+            decision = local
+        } else {
+            do {
+                let remote = try await LiveTurnDecisionClient.shared.decide(
+                    text: turn.text,
+                    phase: .final,
+                    analysis: analysis
+                )
+                decision = LiveTurnRoutingPolicy.accepted(
+                    remote,
+                    phase: .final,
+                    originalAnalysis: analysis
+                )
+            } catch is CancellationError {
+                return
+            } catch {
+                decision = LiveTurnRoutingPolicy.fallback(phase: .final, analysis: analysis)
+                AppLogger.ai.debug("Jev live-turn decision unavailable; using safe local fallback")
+            }
+        }
+
+        guard decision.route == .answer || decision.route == .brief else {
+            // Do not clear the useful answer already on screen for narration,
+            // acknowledgements, silence, or an unfinished fragment.
+            discardSpeculativeResponse()
+            return
+        }
+        let routedTurn = LiveTurnRoutingPolicy.routedTurn(turn, decision: decision)
+
         generationTask?.cancel()
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
         // Do NOT cancel speculativeTask here! Let consumeSpeculativeResponse() check it.
-        latestInterviewerTurn = turn
+        latestInterviewerTurn = routedTurn
         lastFailedTurn = nil
         canRetryLastResponse = false
         lastErrorMessage = nil
 
         isGenerating = true
         streamingText = ""
-        streamingQuestionText = turn.text
+        streamingQuestionText = routedTurn.text
         currentResponse = nil // Fix: clear previous response from UI immediately
         resetAlternatives()
 
@@ -534,7 +627,7 @@ public final class ResponseManager: ObservableObject {
         EventBus.shared.publish(.responseGenerationStarted(responseId: responseId))
 
         generationTask = Task {
-            await performGeneration(for: turn, responseId: responseId)
+            await performGeneration(for: routedTurn, responseId: responseId)
         }
     }
 
@@ -649,6 +742,9 @@ public final class ResponseManager: ObservableObject {
             latencyMs: Int(Date().timeIntervalSince(start) * 1000)
         )
         await deliver(response: response, streaming: false)
+        // A cache hit wins the race; do not leave the speculative request or
+        // its state alive into the next speaker turn.
+        discardSpeculativeResponse()
         AppLogger.ai.info("Cache HIT — skipped delay & API call")
         return true
     }

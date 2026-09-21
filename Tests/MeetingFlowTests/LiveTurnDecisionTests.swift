@@ -1,0 +1,150 @@
+import Foundation
+import XCTest
+@testable import MeetingFlow
+
+final class LiveTurnDecisionTests: XCTestCase {
+    func testProfileIdentifiersUseProxyCompatibleUUIDVersions() {
+        XCTAssertTrue(LiveTurnDecisionClient.isCompatibleProfileIdentifier("550e8400-e29b-41d4-a716-446655440000"))
+        XCTAssertFalse(LiveTurnDecisionClient.isCompatibleProfileIdentifier("10000000-0000-0000-0000-000000000002"))
+    }
+
+    func testRealClassifierFeedsExpectedLiveRoutes() {
+        let question = QuestionClassifier.shared.analyze("How would you design a resilient cache?")
+        XCTAssertEqual(question.intent, .question)
+        XCTAssertEqual(
+            LiveTurnRoutingPolicy.localDecision(
+                text: "How would you design a resilient cache?",
+                phase: .final,
+                analysis: question
+            )?.route,
+            .answer
+        )
+
+        let acknowledgement = QuestionClassifier.shared.analyze("Thanks, that makes sense.")
+        XCTAssertEqual(acknowledgement.intent, .acknowledgement)
+        XCTAssertEqual(
+            LiveTurnRoutingPolicy.localDecision(
+                text: "Thanks, that makes sense.",
+                phase: .final,
+                analysis: acknowledgement
+            )?.route,
+            .ignore
+        )
+
+        let partial = QuestionClassifier.shared.analyze("Can you explain how the cache invalidation strategy")
+        XCTAssertEqual(partial.intent, .question)
+        XCTAssertNil(LiveTurnRoutingPolicy.localDecision(
+            text: "Can you explain how the cache invalidation strategy",
+            phase: .partial,
+            analysis: partial
+        ))
+    }
+
+    func testObviousFinalQuestionUsesLocalAnswerPath() {
+        let result = LiveTurnRoutingPolicy.localDecision(
+            text: "How would you design a resilient cache?",
+            phase: .final,
+            analysis: TurnIntentAnalysis(category: .systemDesign, intent: .question)
+        )
+        XCTAssertEqual(result?.route, .answer)
+        XCTAssertEqual(result?.model, "local")
+    }
+
+    func testAcknowledgementAndShortStatementStaySilent() {
+        XCTAssertEqual(
+            LiveTurnRoutingPolicy.localDecision(
+                text: "Sounds good",
+                phase: .final,
+                analysis: TurnIntentAnalysis(category: .smallTalk, intent: .acknowledgement)
+            )?.route,
+            .ignore
+        )
+        XCTAssertEqual(
+            LiveTurnRoutingPolicy.localDecision(
+                text: "The release went well today.",
+                phase: .final,
+                analysis: TurnIntentAnalysis(category: .unknown, intent: .statement)
+            )?.route,
+            .ignore
+        )
+    }
+
+    func testMidSpeechQuestionRequiresSemanticDecision() {
+        let result = LiveTurnRoutingPolicy.localDecision(
+            text: "Can you explain how the cache invalidation strategy",
+            phase: .partial,
+            analysis: TurnIntentAnalysis(category: .technical, intent: .question)
+        )
+        XCTAssertNil(result)
+    }
+
+    func testCompletedPunctuatedPartialCanSpeculateImmediately() {
+        let result = LiveTurnRoutingPolicy.localDecision(
+            text: "Can you explain how the cache works?",
+            phase: .partial,
+            analysis: TurnIntentAnalysis(category: .technical, intent: .question)
+        )
+        XCTAssertEqual(result?.route, .answer)
+    }
+
+    func testLongDeclarativeFinalIsSentToJevForIndirectRequestDetection() {
+        let result = LiveTurnRoutingPolicy.localDecision(
+            text: "I was hoping you could walk us through the tradeoffs here.",
+            phase: .final,
+            analysis: TurnIntentAnalysis(category: .unknown, intent: .statement)
+        )
+        XCTAssertNil(result)
+    }
+
+    func testLowConfidencePartialWaitsInsteadOfInventingAnswer() {
+        let remote = LiveTurnDecision(
+            route: .answer,
+            confidence: 0.61,
+            category: .technical,
+            categoryConfidence: 0.8,
+            model: LiveTurnDecision.jevModel
+        )
+        let accepted = LiveTurnRoutingPolicy.accepted(
+            remote,
+            phase: .partial,
+            originalAnalysis: TurnIntentAnalysis(category: .unknown, intent: .unknown)
+        )
+        XCTAssertEqual(accepted.route, .wait)
+    }
+
+    func testJevCanPromoteIndirectRequestToAnswerAndCategory() {
+        let original = ConversationTurn(
+            speaker: .interviewer,
+            text: "I was hoping you could walk us through the tradeoffs here.",
+            confidence: 0.9,
+            questionCategory: .unknown,
+            utteranceIntent: .statement,
+            transcriptSource: .systemAudio
+        )
+        let decision = LiveTurnDecision(
+            route: .answer,
+            confidence: 0.91,
+            category: .technical,
+            categoryConfidence: 0.87,
+            model: LiveTurnDecision.jevModel
+        )
+        let routed = LiveTurnRoutingPolicy.routedTurn(original, decision: decision)
+        XCTAssertEqual(routed.utteranceIntent, .question)
+        XCTAssertEqual(routed.questionCategory, .technical)
+        XCTAssertEqual(routed.transcriptSource, .systemAudio)
+        XCTAssertEqual(routed.id, original.id)
+    }
+
+    func testJevProxyResponseDecodes() throws {
+        let data = Data(#"{"route":"wait","confidence":0.88,"category":"technical","category_confidence":0.77,"model":"typesafe/jev-1.13-20260917"}"#.utf8)
+        let decision = try LiveTurnDecisionClient.decode(data)
+        XCTAssertEqual(decision.route, .wait)
+        XCTAssertEqual(decision.category, .technical)
+        XCTAssertEqual(decision.confidence, 0.88, accuracy: 0.0001)
+    }
+
+    func testMalformedConfidenceIsRejected() {
+        let data = Data(#"{"route":"answer","confidence":1.4,"category":"technical","model":"typesafe/jev-1.13"}"#.utf8)
+        XCTAssertThrowsError(try LiveTurnDecisionClient.decode(data))
+    }
+}

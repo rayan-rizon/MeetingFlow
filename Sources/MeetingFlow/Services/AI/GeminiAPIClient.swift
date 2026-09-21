@@ -599,10 +599,9 @@ public actor GeminiAPIClient {
             useAdvancedVision ? "gpt-5.6-luna" : GeminiModel.gemini25FlashLite.rawValue,
             forHTTPHeaderField: "x-model"
         )
-        let profileID = await MainActor.run {
-            ProfileManager.shared.activeProfile.id.uuidString.lowercased()
+        if let profileID = await Self.proxyCompatibleProfileIdentifier() {
+            request.setValue(profileID, forHTTPHeaderField: "x-profile-id")
         }
-        request.setValue(profileID, forHTTPHeaderField: "x-profile-id")
 
         // Rebuild the body to include image data for the proxy
         var body: [String: Any] = [
@@ -647,6 +646,25 @@ public actor GeminiAPIClient {
 
     // MARK: - Request Priority
 
+    /// Saved profile identifiers are normally UUID v4 values. Omit the
+    /// optional header for legacy deterministic IDs so the proxy can use its
+    /// legacy slot instead of rejecting an otherwise valid AI request.
+    private static func proxyCompatibleProfileIdentifier() async -> String? {
+        let value = await MainActor.run {
+            ProfileManager.shared.activeProfile.id.uuidString.lowercased()
+        }
+        let characters = Array(value)
+        guard characters.count == 36,
+              characters[8] == "-", characters[13] == "-",
+              characters[18] == "-", characters[23] == "-",
+              "12345678".contains(characters[14]),
+              "89ab".contains(characters[19]) else { return nil }
+        guard characters.enumerated().allSatisfy({ index, character in
+            [8, 13, 18, 23].contains(index) || character.isHexDigit
+        }) else { return nil }
+        return value
+    }
+
     /// How a request should be treated when the account is under rate pressure.
     ///
     /// The server runs one token bucket per user. Interactive work — the answer
@@ -690,10 +708,9 @@ public actor GeminiAPIClient {
         request.setValue(requestModel.rawValue, forHTTPHeaderField: "x-model")
         request.setValue(model.rawValue, forHTTPHeaderField: "x-requested-model")
         request.setValue(priority.rawValue, forHTTPHeaderField: "x-request-priority")
-        let profileID = await MainActor.run {
-            ProfileManager.shared.activeProfile.id.uuidString.lowercased()
+        if let profileID = await Self.proxyCompatibleProfileIdentifier() {
+            request.setValue(profileID, forHTTPHeaderField: "x-profile-id")
         }
-        request.setValue(profileID, forHTTPHeaderField: "x-profile-id")
         if let capability {
             request.setValue(capability, forHTTPHeaderField: "x-capability")
         }
