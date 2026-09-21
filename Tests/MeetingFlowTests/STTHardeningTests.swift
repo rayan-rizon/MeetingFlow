@@ -3,6 +3,23 @@ import XCTest
 @testable import MeetingFlow
 
 final class STTHardeningTests: XCTestCase {
+    func testCommittedFinalClearsEquivalentLiveDraftWithoutErasingNewSpeech() {
+        XCTAssertTrue(STTService.shouldClearLiveTextAfterCommit(
+            liveText: "Can you hear me clearly",
+            committedText: "Can you hear me clearly?",
+            isSpeechDetected: false
+        ))
+        XCTAssertFalse(STTService.shouldClearLiveTextAfterCommit(
+            liveText: "Can you hear me clearly and tomorrow",
+            committedText: "Can you hear me clearly?",
+            isSpeechDetected: false
+        ))
+        XCTAssertFalse(STTService.shouldClearLiveTextAfterCommit(
+            liveText: "Can you hear me clearly",
+            committedText: "Can you hear me clearly?",
+            isSpeechDetected: true
+        ))
+    }
 
     @MainActor
     func testSmartSaverRoutesCandidateLocallyAndInterviewerToNova3() {

@@ -48,7 +48,7 @@ struct LiveInterviewGuidanceView: View {
 
                 if !guidance.checklistItems.isEmpty {
                     HStack {
-                        Text("QUESTION CHECKLIST")
+                        Text("YOUR ANSWER CHECKLIST")
                             .font(.system(size: 9, weight: .bold, design: .rounded))
                             .tracking(0.9)
                         Spacer()
@@ -129,7 +129,7 @@ private struct AnswerCoverageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
-                Text(coverage.label)
+                Text("YOUR \(coverage.label) COVERAGE")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
                     .tracking(0.9)
                 Spacer()
@@ -154,7 +154,7 @@ private struct AnswerCoverageView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(coverage.label) answer coverage")
+        .accessibilityLabel("Your \(coverage.label) answer coverage")
     }
 }
 

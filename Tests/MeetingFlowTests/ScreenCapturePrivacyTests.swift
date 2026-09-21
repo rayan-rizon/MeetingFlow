@@ -35,4 +35,17 @@ final class ScreenCapturePrivacyTests: XCTestCase {
             currentBundleIdentifier: "com.meetingflow.app"
         ))
     }
+
+    func testCaptureTargetDescriptionAlwaysMakesWindowSizeVisible() {
+        let target = ScreenCaptureService.CaptureTarget(
+            id: 42,
+            applicationName: "Browser",
+            windowTitle: "Meeting",
+            bundleIdentifier: "com.example.browser",
+            windowSize: CGSize(width: 1_280, height: 720)
+        )
+
+        XCTAssertEqual(target.displayName, "Meeting")
+        XCTAssertEqual(target.detail, "Browser · 1280×720")
+    }
 }

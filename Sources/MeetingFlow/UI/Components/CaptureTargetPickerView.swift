@@ -3,6 +3,7 @@ import SwiftUI
 /// Compact native window chooser. Capture remains a separate explicit action so
 /// merely inspecting the list never uploads pixels or consumes AI credits.
 struct CaptureTargetPickerView: View {
+    @Environment(\.dismiss) private var dismiss
     @ObservedObject var viewModel: ScreenCaptureViewModel
 
     var body: some View {
@@ -89,10 +90,17 @@ struct CaptureTargetPickerView: View {
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") {
-                    viewModel.showTargetPicker = false
+                    // Let SwiftUI dismiss its own presentation before it writes
+                    // the `isPresented` binding. Mutating the published source
+                    // directly from inside the popover caused a macOS runtime
+                    // warning about publishing during a view update.
+                    dismiss()
                 }
                 .buttonStyle(.pill)
                 Button("Capture window") {
+                    // The result should be visible as soon as capture starts;
+                    // leaving this popover open covers the answer and Screen insight.
+                    dismiss()
                     viewModel.captureSelectedTarget()
                 }
                 .buttonStyle(.borderedProminent)

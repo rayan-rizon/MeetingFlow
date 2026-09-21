@@ -5,6 +5,17 @@ import XCTest
 /// Regression coverage for the single unified overlay contract. Collapsing the
 /// transcript must shrink the real native panel, not leave a tall click surface.
 final class OverlayWindowLayoutTests: XCTestCase {
+    func testScreenInsightDefaultPreservesLiveAnswerSpace() {
+        XCTAssertEqual(CodePanelResizeBehavior.defaultHeight, 340)
+        XCTAssertLessThan(
+            OverlayWindowLayout.codeLoadingHeight,
+            OverlayWindowLayout.codeOnlyHeight(contentHeight: Double(CodePanelResizeBehavior.defaultHeight))
+        )
+        XCTAssertLessThan(OverlayWindowLayout.codeLoadingWithTranscriptHeight, OverlayWindowLayout.codeExpandedHeight)
+        XCTAssertEqual(OverlayWindowLayout.codeOnlyHeight(contentHeight: 340), 520)
+        XCTAssertEqual(OverlayWindowLayout.codeOnlyHeight(contentHeight: 0), 520)
+    }
+
     func testScreenInsightResizeTracksEveryDragPointAndClampsAtReadableBounds() {
         XCTAssertEqual(
             CodePanelResizeBehavior.height(startHeight: 420, verticalTranslation: 60),
@@ -29,6 +40,18 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(OverlayWindowLayout.growingHeight(baselinePanel: 300, baselineContent: 500, content: 480), 300)
         XCTAssertEqual(OverlayWindowLayout.growingHeight(baselinePanel: 300, baselineContent: 500, content: 2500), 1000)
         XCTAssertEqual(OverlayWindowLayout.growingHeight(baselinePanel: 400, baselineContent: 580, content: 600), 420)
+    }
+
+    func testTranscriptOnlyAutomaticGrowthStopsBeforeTakingTheWholeScreen() {
+        XCTAssertLessThan(OverlayWindowLayout.transcriptOnlyHeight, OverlayWindowLayout.defaultHeight)
+        XCTAssertEqual(
+            OverlayWindowLayout.boundedAutomaticHeight(900, hasResponse: false, hasScreenInsight: false),
+            OverlayWindowLayout.transcriptOnlyMaximumHeight
+        )
+        XCTAssertEqual(
+            OverlayWindowLayout.boundedAutomaticHeight(900, hasResponse: true, hasScreenInsight: false),
+            900
+        )
     }
 
     private let visible = NSRect(x: 0, y: 0, width: 1_440, height: 900)
@@ -265,10 +288,33 @@ final class OverlayWindowLayoutTests: XCTestCase {
     func testBarMovementIsClampedToVisibleDesktop() {
         let outside = NSRect(x: -900, y: 2_000, width: 900, height: 56)
         let adjusted = OverlayWindowLayout.constrainedBarFrame(outside, within: visible)
-        XCTAssertGreaterThanOrEqual(adjusted.minX, visible.minX)
-        XCTAssertLessThanOrEqual(adjusted.maxX, visible.maxX)
-        XCTAssertGreaterThanOrEqual(adjusted.minY, visible.minY)
-        XCTAssertLessThanOrEqual(adjusted.maxY, visible.maxY)
+        XCTAssertGreaterThanOrEqual(adjusted.minX, visible.minX + OverlayWindowLayout.screenMargin)
+        XCTAssertLessThanOrEqual(adjusted.maxX, visible.maxX - OverlayWindowLayout.screenMargin)
+        XCTAssertGreaterThanOrEqual(adjusted.minY, visible.minY + OverlayWindowLayout.screenMargin)
+        XCTAssertLessThanOrEqual(adjusted.maxY, visible.maxY - OverlayWindowLayout.screenMargin)
+    }
+
+    func testConstrainedDisplayKeepsNativeEdgesVisibleOnEverySide() {
+        let compactDisplay = NSRect(x: -1_024, y: 80, width: 1_024, height: 640)
+        let bar = OverlayWindowLayout.initialBarFrame(
+            within: compactDisplay,
+            width: OverlayWindowLayout.defaultWidth,
+            height: OverlayWindowLayout.barHeight
+        )
+        let expanded = OverlayWindowLayout.expandedFrame(
+            from: bar,
+            within: compactDisplay,
+            height: OverlayWindowLayout.codeExpandedHeight
+        )
+
+        for frame in [bar, expanded] {
+            XCTAssertGreaterThanOrEqual(frame.minX, compactDisplay.minX + OverlayWindowLayout.screenMargin)
+            XCTAssertLessThanOrEqual(frame.maxX, compactDisplay.maxX - OverlayWindowLayout.screenMargin)
+            XCTAssertGreaterThanOrEqual(frame.minY, compactDisplay.minY + OverlayWindowLayout.screenMargin)
+            XCTAssertLessThanOrEqual(frame.maxY, compactDisplay.maxY - OverlayWindowLayout.screenMargin)
+        }
+        XCTAssertEqual(expanded.width, compactDisplay.width - OverlayWindowLayout.screenMargin * 2)
+        XCTAssertEqual(expanded.height, compactDisplay.height - OverlayWindowLayout.screenMargin * 2)
     }
 
     func testSavedWidthRejectsClippingValues() {

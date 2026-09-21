@@ -2789,11 +2789,12 @@ public final class STTService: ObservableObject {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(140))
             guard let self else { return }
-            guard self.partialTranscript(for: source)
-                .trimmingCharacters(in: .whitespacesAndNewlines) == text else { return }
-
             let pipeline = source == .microphone ? self.micPipeline : self.systemPipeline
-            guard !pipeline.isSpeechDetected else { return }
+            guard Self.shouldClearLiveTextAfterCommit(
+                liveText: self.partialTranscript(for: source),
+                committedText: text,
+                isSpeechDetected: pipeline.isSpeechDetected
+            ) else { return }
             self.setPartialTranscript("", for: source)
         }
     }

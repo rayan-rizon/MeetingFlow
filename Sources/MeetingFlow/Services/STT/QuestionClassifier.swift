@@ -41,6 +41,7 @@ public final class QuestionClassifier: Sendable {
     private static let questionLeadPatterns: [String] = [
         #"^(what|why|how|when|where|who|which)\b"#,
         #"^(can|could|would|will|do|does|did|are|is|am|have|has|had|should)\b"#,
+        #"^(please\s+)?(explain|describe|define|compare|summarize|outline|list|name|tell me|walk me through|give me)\b"#,
     ]
 
     // MARK: - Pattern Definitions
@@ -221,10 +222,18 @@ public final class QuestionClassifier: Sendable {
     /// `#else` for non-binding builds.
     public func classifyIntent(_ text: String, category: QuestionCategory? = nil) -> UtteranceIntent {
         #if canImport(MeetingFlowCore)
-        return MeetingFlowCore.classifyIntent(
+        let normalized = normalize(text)
+        let rustIntent = MeetingFlowCore.classifyIntent(
             text: text,
             category: (category ?? .unknown).toRust()
         ).toSwift()
+        // Keep the native seam defensive while a checked-in binary binding may
+        // lag one source revision. Answer-seeking requests such as
+        // "Please explain …" must never enter the instruction micro-reply path.
+        if rustIntent == .instruction, looksLikeFullQuestion(normalized) {
+            return .question
+        }
+        return rustIntent
         #else
         let normalized = normalize(text)
 
@@ -240,7 +249,8 @@ public final class QuestionClassifier: Sendable {
             return .scheduling
         }
 
-        if matchesAnyCompiled(compiledInstruction, in: normalized) {
+        if matchesAnyCompiled(compiledInstruction, in: normalized),
+           !looksLikeFullQuestion(normalized) {
             return .instruction
         }
 

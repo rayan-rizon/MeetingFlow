@@ -188,6 +188,10 @@ static QUESTION_LEAD_PATTERNS: Lazy<RegexSet> = Lazy::new(|| {
     RegexSet::new([
         r"(?i)^(what|why|how|when|where|who|which)\b",
         r"(?i)^(can|could|would|will|do|does|did|are|is|am|have|has|had|should)\b",
+        // Spoken requests often omit a question mark. These are still prompts
+        // that require an answer, even when politeness also matches the broad
+        // instruction pattern below (for example, "Please explain …").
+        r"(?i)^(please\s+)?(explain|describe|define|compare|summarize|outline|list|name|tell me|walk me through|give me)\b",
     ])
     .expect("question lead patterns should compile")
 });
@@ -337,6 +341,22 @@ mod interruption_tests {
             assert_eq!(
                 classify_intent(text, QuestionCategory::Unknown),
                 UtteranceIntent::Instruction,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_polite_answer_request_is_a_question_without_punctuation() {
+        for text in [
+            "Please explain how a meeting assistant should protect user privacy during screen capture, and give three practical safeguards.",
+            "Describe the trade-offs of local and cloud transcription",
+            "Walk me through the rollout plan",
+            "Give me three practical safeguards",
+        ] {
+            assert_eq!(
+                classify_intent(text, QuestionCategory::Unknown),
+                UtteranceIntent::Question,
                 "{text}"
             );
         }

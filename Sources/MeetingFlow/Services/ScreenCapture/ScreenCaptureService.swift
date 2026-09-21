@@ -35,7 +35,7 @@ public final class ScreenCaptureService: ObservableObject {
         /// this window apart from its siblings.
         public var detail: String {
             let dimensions = "\(Int(windowSize.width))×\(Int(windowSize.height))"
-            guard let duplicateIndex else { return applicationName }
+            guard let duplicateIndex else { return "\(applicationName) · \(dimensions)" }
             return "\(applicationName) · Window \(duplicateIndex) · \(dimensions)"
         }
     }

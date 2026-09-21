@@ -175,6 +175,19 @@ extension STTService {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// A recognizer's live draft and confirmed final commonly differ only in
+    /// punctuation or casing. Once that final is in history, keep the draft only
+    /// if it contains genuinely newer words from the next utterance.
+    nonisolated static func shouldClearLiveTextAfterCommit(
+        liveText: String,
+        committedText: String,
+        isSpeechDetected: Bool
+    ) -> Bool {
+        guard !isSpeechDetected else { return false }
+        let live = normalizedComparisonText(.init(value: liveText))
+        return !live.isEmpty && live == normalizedComparisonText(.init(value: committedText))
+    }
+
     nonisolated static func candidateTextMatchesSpeakerText(_ match: SpeakerTextMatch) -> Bool {
         let normalizedMic = normalizedComparisonText(.init(value: match.candidateText))
         guard !normalizedMic.isEmpty else { return false }

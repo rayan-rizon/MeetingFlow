@@ -3,7 +3,10 @@ import SwiftUI
 enum CodePanelResizeBehavior {
     static let minimumHeight: CGFloat = 200
     static let maximumHeight: CGFloat = 700
-    static let defaultHeight: CGFloat = 420
+    // Keep the first-run panel compact enough that the live answer remains
+    // useful above it. The panel is still resizable and persists the user's
+    // chosen height after the first adjustment.
+    static let defaultHeight: CGFloat = 340
 
     static func clamped(_ height: CGFloat) -> CGFloat {
         min(max(height, minimumHeight), maximumHeight)
@@ -23,10 +26,11 @@ enum CodePanelResizeBehavior {
 struct CodePanelView: View {
     @ObservedObject var viewModel: ScreenCaptureViewModel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var copiedProblem = false
     @State private var copiedSolution = false
-    @AppStorage("codePanelHeight") private var savedCodePanelHeight: Double = 420
+    @AppStorage("codePanelHeight") private var savedCodePanelHeight: Double = 340
     @State private var codePanelHeight: CGFloat = CodePanelResizeBehavior.defaultHeight
     @State private var resizeStartHeight: CGFloat?
     @State private var isResizeHovered = false
@@ -125,62 +129,26 @@ struct CodePanelView: View {
 
     private var resizeHandle: some View {
         ZStack {
-            Rectangle()
-                .fill(Color.clear)
+            ScreenInsightResizeSurface(
+                onDrag: resizePanel,
+                onEnd: finishResizingPanel,
+                onHover: { isResizeHovered = $0 }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            // Visual grip lines
-            VStack(spacing: 2) {
-                ForEach(0..<3, id: \.self) { _ in
-                    Capsule()
-                        .fill(Color.primary.opacity(isResizeHovered ? 0.45 : 0.18))
-                        .frame(width: 28, height: 2)
-                }
+            HStack(spacing: 5) {
+                Capsule()
+                    .fill(Color.primary.opacity(isResizeHovered ? 0.58 : 0.32))
+                    .frame(width: 30, height: 3)
+                Image(systemName: "arrow.up.and.down")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(.secondary)
             }
             .allowsHitTesting(false)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 16)
+        .frame(height: 20)
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                .onChanged { value in
-                    let startHeight = resizeStartHeight ?? codePanelHeight
-                    if resizeStartHeight == nil {
-                        resizeStartHeight = startHeight
-                    }
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) {
-                        codePanelHeight = CodePanelResizeBehavior.height(
-                            startHeight: startHeight,
-                            verticalTranslation: value.translation.height
-                        )
-                    }
-                }
-                .onEnded { value in
-                    let startHeight = resizeStartHeight ?? codePanelHeight
-                    let finalHeight = CodePanelResizeBehavior.height(
-                        startHeight: startHeight,
-                        verticalTranslation: value.translation.height
-                    )
-                    codePanelHeight = finalHeight
-                    resizeStartHeight = nil
-                    // Persist once at the end. Writing UserDefaults at every
-                    // pointer event invalidated the entire overlay repeatedly.
-                    savedCodePanelHeight = Double(finalHeight)
-                }
-        )
-        .onHover { hovering in
-            isResizeHovered = hovering
-            if hovering {
-                NSCursor.resizeUpDown.set()
-            } else {
-                NSCursor.arrow.set()
-            }
-        }
-        .onDisappear {
-            if isResizeHovered { NSCursor.arrow.set() }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Resize screen insight")
         .accessibilityValue("\(Int(codePanelHeight)) points high")
@@ -199,6 +167,31 @@ struct CodePanelView: View {
         }
         .help("Drag up or down to resize Screen insight")
         .animation(.easeInOut(duration: 0.12), value: isResizeHovered)
+    }
+
+    private func resizePanel(verticalTranslation: CGFloat) {
+        let startHeight = resizeStartHeight ?? codePanelHeight
+        if resizeStartHeight == nil { resizeStartHeight = startHeight }
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            codePanelHeight = CodePanelResizeBehavior.height(
+                startHeight: startHeight,
+                verticalTranslation: verticalTranslation
+            )
+        }
+    }
+
+    private func finishResizingPanel(verticalTranslation: CGFloat) {
+        let startHeight = resizeStartHeight ?? codePanelHeight
+        let finalHeight = CodePanelResizeBehavior.height(
+            startHeight: startHeight,
+            verticalTranslation: verticalTranslation
+        )
+        codePanelHeight = finalHeight
+        resizeStartHeight = nil
+        // One preference write per gesture; not one per pointer event.
+        savedCodePanelHeight = Double(finalHeight)
     }
 
     // MARK: - Header
@@ -657,61 +650,63 @@ struct CodePanelView: View {
     // MARK: - Detail Views
 
     private var capturingView: some View {
-        VStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(Color.statusInfo.opacity(0.12))
-                    .frame(width: 52, height: 52)
-                Image(systemName: "camera.viewfinder")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.statusInfo)
-                    .symbolEffect(.pulse, isActive: true)
-            }
-
-            VStack(spacing: 4) {
-                Text("Capturing selected window…")
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary)
-                Text("Other windows and the desktop stay private")
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 150)
-        .padding(.vertical, 16)
+        captureLoadingView(isReading: false)
     }
 
     private var analyzingView: some View {
-        HStack(spacing: 18) {
-            if let thumbnail = viewModel.captureThumbnail {
-                Image(nsImage: thumbnail)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 156, height: 100)
-                    .background(Color.primary.opacity(0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                    .accessibilityLabel("Captured window preview")
+        captureLoadingView(isReading: true)
+    }
+
+    /// The same compact progress surface stays mounted across capture and
+    /// analysis, so the panel does not jump from a centred camera to an unrelated
+    /// row. The native indeterminate progress view supplies the motion and
+    /// respects Reduce Motion; the icon pulse is only an optional extra cue.
+    private func captureLoadingView(isReading: Bool) -> some View {
+        HStack(spacing: 16) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(Color.statusInfo.opacity(0.10))
+                if isReading, let thumbnail = viewModel.captureThumbnail {
+                    Image(nsImage: thumbnail)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(4)
+                        .accessibilityLabel("Captured window preview")
+                } else {
+                    Image(systemName: "camera.viewfinder")
+                        .font(.system(size: 25, weight: .medium))
+                        .foregroundStyle(.statusInfo)
+                        .symbolEffect(.pulse, isActive: !reduceMotion)
+                        .accessibilityHidden(true)
+                }
             }
+            .frame(width: 104, height: 78)
+
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Reading selected window…")
-                        .font(.system(size: 13, weight: .semibold))
-                }
-                if let target = viewModel.selectedTarget {
-                    Text(target.displayName)
-                        .font(.system(size: 12))
-                        .lineLimit(2)
-                }
-                Text("Key points and useful follow-ups will appear here.")
-                    .font(.system(size: 12))
+                Text(isReading ? "Reading the window" : "Capturing the window")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(isReading
+                     ? "Finding key points and useful follow-ups…"
+                     : "Only the selected window is captured.")
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                ProgressView()
+                    .progressViewStyle(.linear)
+                    .tint(.statusInfo)
+                    .accessibilityLabel(isReading ? "Reading window" : "Capturing window")
+                HStack(spacing: 10) {
+                    Label("Capture", systemImage: isReading ? "checkmark.circle.fill" : "circle.dotted")
+                        .foregroundStyle(isReading ? Color.statusSuccess : .primary)
+                    Label("Read", systemImage: isReading ? "circle.dotted" : "circle")
+                        .foregroundStyle(isReading ? Color.primary : .secondary)
+                }
+                .font(.system(size: 10, weight: .medium))
             }
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
-        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 125, alignment: .leading)
+        .padding(.vertical, 10)
     }
 
     private var errorMessageView: some View {

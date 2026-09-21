@@ -190,6 +190,13 @@ final class QuestionClassifierTests: XCTestCase {
         XCTAssertEqual(analysis.intent, .instruction)
     }
 
+    func testAnalyzeTreatsPoliteAnswerRequestAsQuestionWithoutQuestionMark() {
+        let analysis = classifier.analyze(
+            "Please explain how a meeting assistant should protect user privacy during screen capture, and give three practical safeguards."
+        )
+        XCTAssertEqual(analysis.intent, .question)
+    }
+
     func testAnalyzeDetectsSchedulingIntent() {
         let analysis = classifier.analyze("Okay, then we can start from next week.")
         XCTAssertEqual(analysis.intent, .scheduling)

@@ -70,6 +70,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var measuredTranscriptHeight: CGFloat = 0
     private var growthBaseline: (content: CGFloat, panel: CGFloat)?
     private var automaticHeight: CGFloat = 0
+    private var hadTranscriptContent = false
 
     private var hotKeyRef1: EventHotKeyRef?
     private var hotKeyRefLeft: EventHotKeyRef?
@@ -419,6 +420,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             || !responses.responseHistory.isEmpty
     }
 
+    private var hasResponseContent: Bool {
+        let responses = ResponseManager.shared
+        return !responses.streamingText.isEmpty
+            || responses.isGenerating
+            || !responses.responseHistory.isEmpty
+    }
+
     /// Height follows content instead of always claiming the maximum.
     ///
     /// The panel used to be a flat 580 (or 860 with the code panel) whatever was
@@ -430,13 +438,26 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         if MeetingReportService.shared.currentReport != nil {
             base = ReportWindowLayout.preferredHeight
         } else if isCodePanelVisible {
-            // With no transcript above it, the code panel doesn't need the full
-            // stacked height — it just needs room to be readable on its own.
-            base = hasTranscriptContent
-                ? OverlayWindowLayout.codeExpandedHeight
-                : OverlayWindowLayout.codeOnlyHeight
-        } else if hasTranscriptContent {
+            let hasCaptureResult = ScreenCaptureViewModel.shared.screenAnalysis?.hasInsight == true
+                || ScreenCaptureViewModel.shared.solution != nil
+            if !hasCaptureResult {
+                // Capture and analysis use a short progress card. Reserving the
+                // finished result's full height here leaves a huge empty slab
+                // over the loading indicator.
+                base = hasTranscriptContent
+                    ? OverlayWindowLayout.codeLoadingWithTranscriptHeight
+                    : OverlayWindowLayout.codeLoadingHeight
+            } else {
+                base = hasTranscriptContent
+                    ? OverlayWindowLayout.codeExpandedHeight
+                    : OverlayWindowLayout.codeOnlyHeight(
+                        contentHeight: UserDefaults.standard.double(forKey: "codePanelHeight")
+                    )
+            }
+        } else if hasResponseContent {
             base = OverlayWindowLayout.defaultHeight
+        } else if hasTranscriptContent {
+            base = OverlayWindowLayout.transcriptOnlyHeight
         } else {
             base = OverlayWindowLayout.idleHeight
         }
@@ -455,7 +476,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         // Banners live in the same native panel, below the toolbar. If a user
         // previously saved a compact height, returning that height here would
         // put the banner over the transcript or under the panel edge.
-        let contentFloor = (bannerMayBeVisible || isCodePanelVisible) ? currentExpandedHeight : 0
+        let contentFloor = currentExpandedHeight
         return max(saved, automaticHeight, contentFloor)
     }
 
@@ -498,24 +519,31 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 
     private func applyPanelSizeConstraints(for frame: NSRect) {
         guard let panel else { return }
+        let visibleFrame = activeVisibleFrame(for: panel)
+        let availableWidth = OverlayWindowLayout.availableWidth(within: visibleFrame)
         guard presentation.isTranscriptVisible else {
             if UserDefaults.standard.bool(forKey: "isControlBarMinimized") {
                 lockPanelSize(to: frame.size)
                 return
             }
-            let visibleFrame = activeVisibleFrame(for: panel)
-            panel.minSize = NSSize(width: OverlayWindowLayout.minWidth, height: frame.height)
+            panel.minSize = NSSize(
+                width: min(OverlayWindowLayout.minWidth, availableWidth),
+                height: frame.height
+            )
             panel.maxSize = NSSize(
-                width: min(OverlayWindowLayout.maxWidth, visibleFrame.width),
+                width: min(OverlayWindowLayout.maxWidth, availableWidth),
                 height: frame.height
             )
             return
         }
-        let visibleFrame = activeVisibleFrame(for: panel)
-        panel.minSize = NSSize(width: OverlayWindowLayout.minWidth, height: min(minimumExpandedHeight, visibleFrame.height - OverlayWindowLayout.screenMargin * 2))
+        let availableHeight = OverlayWindowLayout.availableHeight(within: visibleFrame)
+        panel.minSize = NSSize(
+            width: min(OverlayWindowLayout.minWidth, availableWidth),
+            height: min(minimumExpandedHeight, availableHeight)
+        )
         panel.maxSize = NSSize(
-            width: min(OverlayWindowLayout.maxWidth, visibleFrame.width),
-            height: min(OverlayWindowLayout.maxHeight, visibleFrame.height - OverlayWindowLayout.screenMargin * 2)
+            width: min(OverlayWindowLayout.maxWidth, availableWidth),
+            height: min(OverlayWindowLayout.maxHeight, availableHeight)
         )
     }
 
@@ -652,6 +680,28 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 guard let self else { return }
                 self.isCodePanelVisible = visible
                 if visible { self.setTranscriptVisible(true) }
+                if !visible {
+                    // A tall capture must not leave the conversation window
+                    // stretched after Screen insight is dismissed.
+                    self.growthBaseline = nil
+                    self.automaticHeight = 0
+                }
+                self.reconcilePanelFrame()
+            }
+            .store(in: &cancellables)
+
+        ScreenCaptureViewModel.shared.$screenAnalysis
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, self.isCodePanelVisible else { return }
+                self.reconcilePanelFrame()
+            }
+            .store(in: &cancellables)
+
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .debounce(for: .milliseconds(100), scheduler: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self, self.isCodePanelVisible else { return }
                 self.reconcilePanelFrame()
             }
             .store(in: &cancellables)
@@ -693,9 +743,17 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                     baselineContent: baseline.content,
                     content: height
                 )
-                self.automaticHeight = max(self.automaticHeight, target)
+                let boundedTarget = OverlayWindowLayout.boundedAutomaticHeight(
+                    target,
+                    hasResponse: self.hasResponseContent,
+                    hasScreenInsight: self.isCodePanelVisible
+                )
+                self.automaticHeight = max(self.automaticHeight, boundedTarget)
                 if self.preferredExpandedHeight > panel.frame.height + 2 {
-                    self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
+                    // Partial text can change several times a second. Animating
+                    // the native window for each change briefly clips and
+                    // remounts its SwiftUI host during the first spoken turn.
+                    self.reconcilePanelFrame()
                 }
             }
             .store(in: &cancellables)
@@ -716,6 +774,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .map { [weak self] _ in self?.hasTranscriptContent ?? false }
             .sink { [weak self] hasContent in
                 guard let self else { return }
+                let isFirstContent = hasContent && !self.hadTranscriptContent
+                self.hadTranscriptContent = hasContent
                 if !hasContent {
                     self.growthBaseline = nil
                     self.automaticHeight = 0
@@ -734,7 +794,10 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 } else {
                     let needsGrowth = shouldReveal
                         && (self.panel?.frame.height ?? 0) < self.preferredExpandedHeight
-                    self.reconcilePanelFrame(animated: needsGrowth && !self.prefersReducedMotion)
+                    // The first partial arrives while SwiftUI is inserting the
+                    // transcript. Keep that layout change atomic; reserve the
+                    // native frame animation for an explicit Show/Hide action.
+                    self.reconcilePanelFrame(animated: needsGrowth && !isFirstContent && !self.prefersReducedMotion)
                 }
             }
             .store(in: &cancellables)
@@ -861,12 +924,25 @@ enum OverlayWindowLayout {
     static let defaultWidth: CGFloat = 1_040
     static let barOnlyWidth: CGFloat = defaultWidth
     static let defaultHeight: CGFloat = 580
+    /// A transcript without an AI answer should not claim an entire desktop-
+    /// height overview. It grows from here as real rows accumulate.
+    static let transcriptOnlyHeight: CGFloat = 360
+    static let transcriptOnlyMaximumHeight: CGFloat = 520
     static let codeExpandedHeight: CGFloat = 860
+    static let codeLoadingWithTranscriptHeight: CGFloat = 540
+    static let codeLoadingHeight: CGFloat = 320
     /// Transcript open but nothing said yet — enough for the empty state and no
     /// more, so an idle overlay isn't a large blank pane over the user's meeting.
     static let idleHeight: CGFloat = 240
     /// Code panel with no transcript above it.
-    static let codeOnlyHeight: CGFloat = 620
+    /// Toolbar, resize handle, result header and breathing room around the
+    /// user's chosen Screen insight content height.
+    static func codeOnlyHeight(contentHeight: Double) -> CGFloat {
+        let preferred = contentHeight > 0
+            ? CGFloat(contentHeight)
+            : CodePanelResizeBehavior.defaultHeight
+        return CodePanelResizeBehavior.clamped(preferred) + 180
+    }
     /// Small enough to remain adjustable, but still wide enough for every
     /// labelled toolbar control in the active-meeting state.
     static let minWidth: CGFloat = 900
@@ -881,10 +957,22 @@ enum OverlayWindowLayout {
     /// transition when transcript visibility changes.
     static let frameAnimationDuration: TimeInterval = 0.28
 
+    static func availableWidth(within visibleFrame: NSRect) -> CGFloat {
+        max(1, visibleFrame.width - screenMargin * 2)
+    }
+
+    static func availableHeight(within visibleFrame: NSRect) -> CGFloat {
+        max(1, visibleFrame.height - screenMargin * 2)
+    }
+
     /// A manual resize establishes a new baseline. Only subsequent content
     /// adds height; shorter partial revisions must not make the window jump.
     static func growingHeight(baselinePanel: CGFloat, baselineContent: CGFloat, content: CGFloat) -> CGFloat {
         min(maxHeight, baselinePanel + max(0, content - baselineContent))
+    }
+
+    static func boundedAutomaticHeight(_ proposed: CGFloat, hasResponse: Bool, hasScreenInsight: Bool) -> CGFloat {
+        hasResponse || hasScreenInsight ? proposed : min(proposed, transcriptOnlyMaximumHeight)
     }
 
     static func cornerRadius(transcriptVisible: Bool, isMinimized: Bool) -> CGFloat {
@@ -915,7 +1003,7 @@ enum OverlayWindowLayout {
             return collapsedSize(isMinimized: true, hasBanner: hasBanner)
         }
         return NSSize(
-            width: min(max(proposed.width, minWidth), min(maxWidth, visibleFrame.width)),
+            width: min(max(proposed.width, minWidth), min(maxWidth, availableWidth(within: visibleFrame))),
             height: collapsedHeight(isMinimized: false, hasBanner: hasBanner)
         )
     }
@@ -951,10 +1039,10 @@ enum OverlayWindowLayout {
 
     static func constrainedExpandedSize(_ proposed: NSSize, within visibleFrame: NSRect) -> NSSize {
         NSSize(
-            width: min(max(proposed.width, minWidth), min(maxWidth, visibleFrame.width)),
+            width: min(max(proposed.width, minWidth), min(maxWidth, availableWidth(within: visibleFrame))),
             height: min(
                 max(proposed.height, minHeight),
-                min(maxHeight, visibleFrame.height - screenMargin * 2)
+                min(maxHeight, availableHeight(within: visibleFrame))
             )
         )
     }
@@ -962,7 +1050,10 @@ enum OverlayWindowLayout {
     static func initialBarFrame(within visibleFrame: NSRect, width: CGFloat, height: CGFloat) -> NSRect {
         // A compact bar is a real small panel, while the normal bar retains the
         // wider readable-control minimum. This prevents transparent side areas.
-        let fittedWidth = min(width < minWidth ? width : max(width, minWidth), visibleFrame.width)
+        let fittedWidth = min(
+            width < minWidth ? width : max(width, minWidth),
+            availableWidth(within: visibleFrame)
+        )
         return NSRect(
             x: visibleFrame.midX - fittedWidth / 2,
             y: visibleFrame.maxY - height - screenMargin,
@@ -972,9 +1063,9 @@ enum OverlayWindowLayout {
     }
 
     static func expandedFrame(from barFrame: NSRect, within visibleFrame: NSRect, width: CGFloat = defaultWidth, height: CGFloat) -> NSRect {
-        let maximumHeight = max(minHeight, min(maxHeight, visibleFrame.height - screenMargin * 2))
+        let maximumHeight = max(minHeight, min(maxHeight, availableHeight(within: visibleFrame)))
         let fittedHeight = min(max(height, minHeight), maximumHeight)
-        let width = min(max(width, minWidth), min(maxWidth, visibleFrame.width))
+        let width = min(max(width, minWidth), min(maxWidth, availableWidth(within: visibleFrame)))
         let top = min(barFrame.maxY, visibleFrame.maxY - screenMargin)
         let originY = max(visibleFrame.minY + screenMargin, top - fittedHeight)
         // Centre on the bar rather than pinning its leading edge. Now that the
@@ -982,7 +1073,10 @@ enum OverlayWindowLayout {
         // the transcript unfold sideways off one edge of the bar; `collapsedFrame`
         // already preserves the centre, so matching it here keeps expand and
         // collapse symmetric. Identical to the old behaviour at equal widths.
-        let originX = min(max(barFrame.midX - width / 2, visibleFrame.minX), visibleFrame.maxX - width)
+        let originX = min(
+            max(barFrame.midX - width / 2, visibleFrame.minX + screenMargin),
+            visibleFrame.maxX - screenMargin - width
+        )
         return NSRect(x: originX, y: originY, width: width, height: fittedHeight)
     }
 
@@ -992,7 +1086,10 @@ enum OverlayWindowLayout {
         let height = size.height
         let top = min(frame.maxY, visibleFrame.maxY - screenMargin)
         let originY = max(visibleFrame.minY + screenMargin, top - height)
-        let originX = min(max(frame.midX - width / 2, visibleFrame.minX), visibleFrame.maxX - width)
+        let originX = min(
+            max(frame.midX - width / 2, visibleFrame.minX + screenMargin),
+            visibleFrame.maxX - screenMargin - width
+        )
         return NSRect(x: originX, y: originY, width: width, height: height)
     }
 
@@ -1017,8 +1114,14 @@ enum OverlayWindowLayout {
 
     static func constrainedBarFrame(_ frame: NSRect, within visibleFrame: NSRect) -> NSRect {
         var result = frame
-        result.origin.x = min(max(result.origin.x, visibleFrame.minX), visibleFrame.maxX - result.width)
-        result.origin.y = min(max(result.origin.y, visibleFrame.minY), visibleFrame.maxY - result.height)
+        result.origin.x = min(
+            max(result.origin.x, visibleFrame.minX + screenMargin),
+            visibleFrame.maxX - screenMargin - result.width
+        )
+        result.origin.y = min(
+            max(result.origin.y, visibleFrame.minY + screenMargin),
+            visibleFrame.maxY - screenMargin - result.height
+        )
         return result
     }
 }

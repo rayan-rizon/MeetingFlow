@@ -44,7 +44,7 @@ public enum SettingsResetUtility {
         defaults.set(820.0, forKey: "overlayWidth")
         defaults.set(280.0, forKey: "overlayHeight")
         defaults.set(false, forKey: "isFocusMode")
-        defaults.set(420.0, forKey: "codePanelHeight")
+        defaults.set(340.0, forKey: "codePanelHeight")
         
         // --- Transcription & AI Settings ---
         defaults.set("whisper", forKey: "transcriptionEngine")

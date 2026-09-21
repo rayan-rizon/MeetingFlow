@@ -38,6 +38,9 @@ struct OverlayView: View {
     @State private var cachedFollowUps: [SilenceSuggestion] = []
     @State private var isLoadingFollowUps = false
     @State private var followUpRequestID = UUID()
+    /// A recognizer clears partial text between chunks. Once a human transcript
+    /// pane has appeared, keep the same view mounted through those short gaps.
+    @State private var hasShownTranscriptPane = false
 
     // Transcript Search & Pin
     @State private var searchQuery: String = ""
@@ -80,6 +83,12 @@ struct OverlayView: View {
     }
     private var hasInterviewerTranscript: Bool {
         !sttService.speakerPartialTranscript.isEmpty
+    }
+    private var hasHumanTranscript: Bool {
+        hasPersistentHistory || hasTranscript || hasInterviewerTranscript
+    }
+    private var showsTranscriptPane: Bool {
+        hasHumanTranscript || hasShownTranscriptPane
     }
     private var hasResponse: Bool {
         !responseManager.streamingText.isEmpty || 
@@ -196,10 +205,10 @@ struct OverlayView: View {
                         } else {
                             VStack(alignment: .leading, spacing: 0) {
                                 // ── Main Content Area (Side-by-Side) ──────────
-                                if hasAnyContent {
+                                if hasAnyContent || hasShownTranscriptPane {
                                     HStack(alignment: .top, spacing: 0) {
                                         // ── Live Transcript Panel ─────────────
-                                        if hasPersistentHistory || hasTranscript || hasInterviewerTranscript {
+                                        if showsTranscriptPane {
                                             TranscriptPanelView(
                                                 sttService: sttService,
                                                 contextManager: contextManager,
@@ -210,7 +219,7 @@ struct OverlayView: View {
                                             .transition(.opacity)
                                         }
 
-                                        if (hasPersistentHistory || hasTranscript || hasInterviewerTranscript) && hasResponse {
+                                        if showsTranscriptPane && hasResponse {
                                             Divider()
                                                 .opacity(0.12)
                                                 .padding(.vertical, 12)
@@ -225,19 +234,26 @@ struct OverlayView: View {
                                     }
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                                     .frame(minHeight: 160)
-                                    .animation(.spring(response: 0.42, dampingFraction: 0.9), value: hasResponse)
                                 }
 
                                 reasoningHintsSection
 
-                                if !hasAnyContent && !captureVM.showCodePanel {
+                                if !hasAnyContent && !hasShownTranscriptPane && !captureVM.showCodePanel {
                                     emptyState
                                         .frame(maxHeight: .infinity)
                                 }
                             }
                         }
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    // When Screen insight is docked below, the transcript is a
+                    // scrollable glance region. Letting this flexible region
+                    // claim the entire available height pushes the capture
+                    // result under the bottom edge on laptop displays.
+                    .frame(
+                        maxWidth: .infinity,
+                        maxHeight: captureVM.showCodePanel ? 240 : .infinity,
+                        alignment: .top
+                    )
                     .layoutPriority(0)
 
                     // ── Screen insight ───────────────────────────────
@@ -295,6 +311,12 @@ struct OverlayView: View {
         // so the words that just arrived spring into place instead of appearing.
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: transcriptFontSize)
         .animation(.spring(response: 0.4, dampingFraction: 0.85), value: whisperState.isDownloading)
+        .onAppear {
+            if hasHumanTranscript { hasShownTranscriptPane = true }
+        }
+        .onChange(of: hasHumanTranscript) { _, hasHumanTranscript in
+            if hasHumanTranscript { hasShownTranscriptPane = true }
+        }
         .modifier(FollowUpCacheModifier(
             isProlongedSilence: sttService.isProlongedSilence,
             contextManager: contextManager,
@@ -447,42 +469,52 @@ struct OverlayView: View {
                         tooltip: meetingReady
                             ? (captureVM.selectedTarget == nil
                                 ? "Choose a window to capture (⌥⌘S)"
-                                : "Capture \(captureVM.selectedTarget?.applicationName ?? "selected window") (⌥⌘S)")
+                                : "Capture \(captureVM.selectedTarget?.displayName ?? "selected window") (⌥⌘S)")
                             : "Start a meeting first to capture a window",
                         isActive: isBusy,
                         action: { captureVM.captureAndAnalyze() }
                     )
                     .opacity(meetingReady || isBusy ? 1.0 : 0.35)
                     .disabled(!meetingReady && !isBusy)
-                    .popover(isPresented: $captureVM.showTargetPicker, arrowEdge: .bottom) {
+                    .popover(isPresented: captureTargetPickerPresentation, arrowEdge: .bottom) {
                         CaptureTargetPickerView(viewModel: captureVM)
                     }
 
-                    if let target = captureVM.selectedTarget, !isBusy {
-                        Button {
-                            captureVM.presentTargetPicker()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "macwindow")
-                                Text(target.applicationName)
-                                    .lineLimit(1)
-                                Image(systemName: "chevron.down")
-                                    .font(.system(size: 7, weight: .bold))
-                            }
-                            .font(.system(size: 9.5, weight: .semibold))
+                    // Keep this control the same width for every target. A long
+                    // window title used to move the whole action cluster each
+                    // time the selected window changed; the full name belongs
+                    // in the picker and the tooltip, not the live toolbar.
+                    Button {
+                        captureVM.presentTargetPicker()
+                    } label: {
+                        Image(systemName: "macwindow")
+                            .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
-                            .frame(height: 24)
+                            .frame(width: 30, height: 24)
+                            .overlay(alignment: .topTrailing) {
+                                if captureVM.selectedTarget != nil {
+                                    Circle()
+                                        .fill(Color.statusInfo)
+                                        .frame(width: 5, height: 5)
+                                        .offset(x: -2, y: 2)
+                                }
+                            }
                             .background {
                                 if #unavailable(macOS 26.0) {
                                     Capsule().fill(Color.primary.opacity(0.06))
                                 }
                             }
-                        }
-                        .buttonStyle(.plain)
-                        .meetingFlowCapsuleGlass()
-                        .help("Change capture window")
                     }
+                    .buttonStyle(.plain)
+                    .meetingFlowCapsuleGlass()
+                    .disabled(!meetingReady || isBusy)
+                    .opacity(meetingReady ? 1.0 : 0.35)
+                    .accessibilityLabel(captureVM.selectedTarget.map {
+                        "Change capture window, currently \($0.displayName)"
+                    } ?? "Choose capture window")
+                    .help(captureVM.selectedTarget.map {
+                        "Capture target: \($0.displayName), \($0.detail). Click to change."
+                    } ?? "Choose a window to capture")
                 } else {
                     // Locked state reads as locked *before* the click. Previously
                     // this was a slightly dimmer camera that threw the whole
@@ -1105,7 +1137,10 @@ struct OverlayView: View {
     // ── Empty State ───────────────────────────────────────────────────
 
     private var emptyState: some View {
-        VStack(spacing: 16) {
+        // Keep this compact enough to fit the controller's idle panel even
+        // while the model-loading chip is present above it. The previous
+        // spacing pushed the keyboard tip below the native window edge.
+        VStack(spacing: 12) {
             ZStack {
                 Circle()
                     .fill(sttService.isListening ? Color.brandOrange.opacity(0.12) : Color.primary.opacity(0.03))
@@ -1140,7 +1175,24 @@ struct OverlayView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 18)
+        .padding(.vertical, 10)
+    }
+
+    /// AppKit closes a popover from inside its current view-update transaction.
+    /// Writing an `@Published` presentation flag synchronously from that setter
+    /// produces SwiftUI's undefined-behaviour warning, so defer only the
+    /// framework-originated binding write to the next main-actor turn.
+    private var captureTargetPickerPresentation: Binding<Bool> {
+        Binding(
+            get: { captureVM.showTargetPicker },
+            set: { isPresented in
+                guard captureVM.showTargetPicker != isPresented else { return }
+                Task { @MainActor in
+                    await Task.yield()
+                    captureVM.showTargetPicker = isPresented
+                }
+            }
+        )
     }
 
     // ── Supporting UI Elements ───────────────────────────────────────
@@ -1381,6 +1433,7 @@ struct OverlayView: View {
             showUndoToast = true
         }
         ResponseManager.shared.startNewSession()
+        hasShownTranscriptPane = false
 
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
             withAnimation { clearConfirm = false }
