@@ -6,7 +6,7 @@ This is the Next.js web application for Meeting Flow, providing the commercial a
 The web app is NOT the product runtime. It handles:
 - **Authentication**: Email/Password or Google via Supabase Auth.
 - **Account Workspace**: User-specific profile and billing management.
-- **Setup Management**: Configuring meeting context (role, company, resume) which is then synced to the native apps.
+- **Setup Management**: Plan and profile-slot controls; sensitive meeting context remains encrypted in each native app.
 - **Billing**: Membership and plan limits through Stripe (via Supabase Edge Functions).
 - **Distribution**: Providing download links for native macOS and Windows clients.
 

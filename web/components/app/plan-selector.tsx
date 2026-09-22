@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import { AlertCircle, Check, ExternalLink, Loader2, Minus } from "lucide-react";
 import { StatusPill } from "@/components/ui/primitives";
@@ -42,6 +42,7 @@ export function PlanSelector({
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [promoCode, setPromoCode] = useState("");
+  const checkoutRequestIds = useRef<Record<string, string>>({});
 
   const paid = plans
     .filter((plan) => plan.price_usd_cents > 0)
@@ -67,10 +68,16 @@ export function PlanSelector({
   async function checkout(planId: string) {
     setPending(planId);
     setError(null);
+    const intentKey = [planId, billing, promoCode.trim().toUpperCase()].join(":");
+    const requestId = checkoutRequestIds.current[intentKey] ?? crypto.randomUUID();
+    checkoutRequestIds.current[intentKey] = requestId;
     try {
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": requestId,
+        },
         // No `currency`: the server derives it from the request's geo-IP, so
         // sending one here would be ignored. It was previously trusted, which
         // made the local price available to anyone who edited the payload.
@@ -84,6 +91,7 @@ export function PlanSelector({
       if (!response.ok || !payload.url) {
         throw new Error(payload.error ?? "Could not start checkout.");
       }
+      delete checkoutRequestIds.current[intentKey];
       window.location.assign(payload.url);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Checkout failed.");

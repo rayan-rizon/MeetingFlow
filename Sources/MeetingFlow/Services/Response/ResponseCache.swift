@@ -32,6 +32,7 @@ public actor ResponseCache {
     // SQLite table/columns
     private let table        = Table("responses")
     private let colKey       = Expression<String>("key")
+    private let colSourceKey = Expression<String?>("source_key")
     private let colAnswer    = Expression<String>("answer")
     private let colModel     = Expression<String>("model")
     private let colConfidence = Expression<Double>("confidence")
@@ -72,6 +73,7 @@ public actor ResponseCache {
             // Create table if needed
             try db.run(table.create(ifNotExists: true) { t in
                 t.column(colKey, primaryKey: true)
+                t.column(colSourceKey)
                 t.column(colAnswer)
                 t.column(colModel)
                 t.column(colConfidence)
@@ -80,6 +82,23 @@ public actor ResponseCache {
                 t.column(colCreatedAt)
                 t.column(colAccessedAt)
             })
+
+            // Existing cache files used the normalized question itself as the
+            // primary key. Cached responses are disposable, so clear those
+            // legacy plaintext rows instead of attempting a risky in-place
+            // content migration.
+            let hasProtectedSourceKey = try db.scalar(
+                "SELECT COUNT(*) FROM pragma_table_info('responses') WHERE name = 'source_key'"
+            ) as? Int64 == 1
+            if !hasProtectedSourceKey {
+                try db.run(table.addColumn(colSourceKey))
+                AppLogger.cache.info("ResponseCache: cleared legacy plaintext disk cache")
+            }
+            // Repeat this check on every launch so even an interrupted schema
+            // upgrade cannot leave a plaintext or partially migrated row.
+            try db.run(
+                "DELETE FROM responses WHERE source_key IS NULL OR key NOT LIKE 'hmac256:%'"
+            )
 
             // Create index for fast lookups
             try db.run(table.createIndex(colKey, ifNotExists: true))
@@ -262,7 +281,7 @@ public actor ResponseCache {
         if let entry = semanticLookup(key: key) {
             guard !entry.isExpired else { return nil }
             let ms = Int(Date().timeIntervalSince(start) * 1000)
-            AppLogger.cache.debug("ResponseCache: semantic HIT for '\(normalizedKey.prefix(30), privacy: .public)' in \(ms, privacy: .public)ms")
+            AppLogger.cache.debug("ResponseCache: semantic HIT keyHash=\(normalizedKey.hashValue, privacy: .public) in \(ms, privacy: .public)ms")
             return entry
         }
 
@@ -567,13 +586,16 @@ public actor ResponseCache {
     // MARK: - Database Operations
 
     private func fetchFromDatabase(_ key: String) -> CacheEntry? {
-        guard let db = database else { return nil }
-        let query = table.filter(colKey == key).limit(1)
-        guard let row = try? db.pluck(query) else { return nil }
-
-        let decryptedAnswer = decryptIfNeeded(row[colAnswer])
+        guard let db = database,
+              let persistedKey = persistedLookupKey(key) else { return nil }
+        let query = table.filter(colKey == persistedKey).limit(1)
+        guard let row = try? db.pluck(query),
+              let encryptedSourceKey = row[colSourceKey],
+              let decryptedSourceKey = decrypt(encryptedSourceKey),
+              decryptedSourceKey == key,
+              let decryptedAnswer = decrypt(row[colAnswer]) else { return nil }
         return CacheEntry(
-            key: row[colKey],
+            key: decryptedSourceKey,
             answer: decryptedAnswer,
             model: row[colModel],
             confidence: Float(row[colConfidence]),
@@ -586,11 +608,18 @@ public actor ResponseCache {
     }
 
     private func persistToDatabase(_ entry: CacheEntry) {
-        guard let db = database else { return }
+        guard let db = database,
+              let persistedKey = persistedLookupKey(entry.key),
+              let encryptedSourceKey = encrypt(entry.key),
+              let encryptedAnswer = encrypt(entry.answer) else {
+            // L1 remains available; sensitive cache data is never persisted
+            // when Keychain or AES-GCM is unavailable.
+            return
+        }
         do {
-            let encryptedAnswer = encryptIfPossible(entry.answer)
             try db.run(table.insert(or: .replace,
-                colKey       <- entry.key,
+                colKey       <- persistedKey,
+                colSourceKey <- encryptedSourceKey,
                 colAnswer    <- encryptedAnswer,
                 colModel     <- entry.model,
                 colConfidence <- Double(entry.confidence),
@@ -613,47 +642,79 @@ public actor ResponseCache {
         }
         let key = SymmetricKey(size: .bits256)
         let keyData = key.withUnsafeBytes { Data($0) }
-        try? KeychainService.store(key: KeychainService.Keys.dbEncryptionKey, value: keyData.base64EncodedString())
-        return key
+        do {
+            try KeychainService.store(
+                key: KeychainService.Keys.dbEncryptionKey,
+                value: keyData.base64EncodedString()
+            )
+            return key
+        } catch {
+            AppLogger.logError(error, context: "ResponseCache.encryptionKey", logger: AppLogger.cache)
+            return nil
+        }
     }()
 
-    private func encryptIfPossible(_ plaintext: String) -> String {
+    private static let encryptedValuePrefix = "mfenc1:"
+    private static let persistedKeyPrefix = "hmac256:"
+
+    nonisolated static func persistedLookupKey(_ rawKey: String, keyData: Data) -> String {
+        let code = HMAC<SHA256>.authenticationCode(
+            for: Data(rawKey.utf8),
+            using: SymmetricKey(data: keyData)
+        )
+        return persistedKeyPrefix + code.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func persistedLookupKey(_ rawKey: String) -> String? {
+        guard let key = encryptionKey else { return nil }
+        let code = HMAC<SHA256>.authenticationCode(for: Data(rawKey.utf8), using: key)
+        return Self.persistedKeyPrefix + code.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func encrypt(_ plaintext: String) -> String? {
         guard let key = encryptionKey,
-              let data = plaintext.data(using: .utf8) else { return plaintext }
+              let data = plaintext.data(using: .utf8) else { return nil }
         do {
             let sealed = try AES.GCM.seal(data, using: key)
-            return sealed.combined?.base64EncodedString() ?? plaintext
+            guard let combined = sealed.combined else { return nil }
+            return Self.encryptedValuePrefix + combined.base64EncodedString()
         } catch {
-            return plaintext
+            AppLogger.logError(error, context: "ResponseCache.encrypt", logger: AppLogger.cache)
+            return nil
         }
     }
 
-    private func decryptIfNeeded(_ stored: String) -> String {
+    private func decrypt(_ stored: String) -> String? {
         guard let key = encryptionKey,
-              let combined = Data(base64Encoded: stored) else { return stored }
+              stored.hasPrefix(Self.encryptedValuePrefix),
+              let combined = Data(base64Encoded: String(stored.dropFirst(Self.encryptedValuePrefix.count))) else {
+            return nil
+        }
         do {
             let box = try AES.GCM.SealedBox(combined: combined)
             let decrypted = try AES.GCM.open(box, using: key)
-            return String(data: decrypted, encoding: .utf8) ?? stored
+            return String(data: decrypted, encoding: .utf8)
         } catch {
-            // Not encrypted (legacy data) or decryption failed — return as-is
-            return stored
+            return nil
         }
     }
 
     /// Every key currently persisted in L2.
     ///
-    /// Only the key column is read: the staleness test is a pure function of the
-    /// key, so there is no reason to decrypt answers to decide what to drop.
+    /// Original scoped keys are encrypted at rest and opened only for the
+    /// profile-staleness comparison.
     private func allDatabaseKeys() -> [String] {
         guard let db = database else { return [] }
-        guard let rows = try? db.prepare(table.select(colKey)) else { return [] }
-        return rows.map { $0[colKey] }
+        guard let rows = try? db.prepare(table.select(colSourceKey)) else { return [] }
+        return rows.compactMap { row in
+            guard let source = row[colSourceKey] else { return nil }
+            return decrypt(source)
+        }
     }
 
     private func deleteFromDatabase(_ key: String) {
-        guard let db = database else { return }
-        _ = try? db.run(table.filter(colKey == key).delete())
+        guard let db = database, let persistedKey = persistedLookupKey(key) else { return }
+        _ = try? db.run(table.filter(colKey == persistedKey).delete())
     }
 
     private func warmMemoryCache() {
@@ -665,9 +726,11 @@ public actor ResponseCache {
 
         let rows = (try? db.prepare(recent)) ?? AnySequence([])
         for row in rows {
-            let decryptedAnswer = decryptIfNeeded(row[colAnswer])
+            guard let encryptedSourceKey = row[colSourceKey],
+                  let decryptedSourceKey = decrypt(encryptedSourceKey),
+                  let decryptedAnswer = decrypt(row[colAnswer]) else { continue }
             let entry = CacheEntry(
-                key: row[colKey],
+                key: decryptedSourceKey,
                 answer: decryptedAnswer,
                 model: row[colModel],
                 confidence: Float(row[colConfidence]),

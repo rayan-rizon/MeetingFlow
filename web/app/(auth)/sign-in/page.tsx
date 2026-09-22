@@ -6,7 +6,7 @@ import { AuthForm } from "@/components/auth/auth-form";
 export const metadata: Metadata = {
   title: "Sign in",
   description:
-    "Sign in to Meeting Flow to manage your subscription, context profiles, usage, and desktop downloads.",
+    "Sign in to Meeting Flow to manage your subscription, usage, and desktop downloads.",
   robots: { index: false, follow: false },
 };
 
@@ -65,8 +65,8 @@ export default function SignInPage() {
           </span>
         </h1>
         <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-          Sign in to manage your plan, tune contextual assistant profiles,
-          monitor credit usage, and download the desktop client for macOS & Windows.
+          Sign in to manage your plan, monitor credit usage, and download the
+          desktop client for macOS & Windows. Context profiles stay encrypted in the app.
         </p>
 
       </section>

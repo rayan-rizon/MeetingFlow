@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
+import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
 
 // Authenticated, metered WebSocket relay for Deepgram streaming STT. Flux and
@@ -23,10 +24,16 @@ function json(body: unknown, status: number): Response {
   });
 }
 
-function deepgramURL(engine: "flux" | "nova3", model: string, language: string): string {
-  const url = new URL(engine === "nova3"
-    ? "wss://api.deepgram.com/v1/listen"
-    : "wss://api.deepgram.com/v2/listen");
+function deepgramURL(
+  engine: "flux" | "nova3",
+  model: string,
+  language: string,
+): string {
+  const url = new URL(
+    engine === "nova3"
+      ? "wss://api.deepgram.com/v1/listen"
+      : "wss://api.deepgram.com/v2/listen",
+  );
   url.searchParams.set("model", model);
   url.searchParams.set("encoding", "linear16");
   url.searchParams.set("sample_rate", "16000");
@@ -66,24 +73,72 @@ Deno.serve(async (request) => {
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: userData, error: userError } = await supabase.auth.getUser(token);
-  if (userError || !userData.user) return json({ error: "Invalid session" }, 401);
+  const { data: userData, error: userError } = await supabase.auth.getUser(
+    token,
+  );
+  if (userError || !userData.user) {
+    return json({ error: "Invalid session" }, 401);
+  }
 
   const input = new URL(request.url);
-  const engine = input.searchParams.get("engine") === "nova3" ? "nova3" : "flux";
-  const lane = input.searchParams.get("lane") === "system-audio" ? "system-audio" : "microphone";
-  const language = (input.searchParams.get("language") || "en").toLowerCase().slice(0, 8);
+  const engine = input.searchParams.get("engine") === "nova3"
+    ? "nova3"
+    : "flux";
+  const lane = input.searchParams.get("lane") === "system-audio"
+    ? "system-audio"
+    : "microphone";
+  const language = (input.searchParams.get("language") || "en").toLowerCase()
+    .slice(0, 8);
   const model = engine === "nova3"
     ? "nova-3"
     : language === "en" || language.startsWith("en-")
-      ? "flux-general-en"
-      : "flux-general-multi";
+    ? "flux-general-en"
+    : "flux-general-multi";
 
   const startedAt = Date.now();
   let finalizationPromise: Promise<void> | null = null;
   let healthRecorded = false;
-  let leaseId: string | null = null;
+  const { data: leaseRows, error: leaseError } = await supabase.rpc(
+    "start_deepgram_stream_usage_lease",
+    {
+      p_user_id: userData.user.id,
+      p_model: model,
+      p_lane_count: 1,
+      p_lane: lane,
+    },
+  );
+  if (leaseError) {
+    const failure = classifyLeaseAdmissionFailure(
+      leaseError.code,
+      leaseError.message,
+      engine,
+    );
+    return json({ error: failure.error }, failure.status);
+  }
+  const lease = leaseRows?.[0];
+  if (!lease?.allowed || !lease?.lease_id) {
+    return json({ error: "Usage limit exceeded" }, 429);
+  }
+
+  const leaseId: string = lease.lease_id;
   let upstream: WebSocket | null = null;
+
+  const finalize = (): Promise<void> => {
+    if (finalizationPromise) return finalizationPromise;
+    finalizationPromise = (async () => {
+      const { error } = await supabase.rpc(
+        "finalize_deepgram_stream_usage_lease",
+        {
+          p_user_id: userData.user.id,
+          p_lease_id: leaseId,
+        },
+      );
+      if (error) {
+        console.error("Flux lease finalization failed:", error.message);
+      }
+    })();
+    return finalizationPromise;
+  };
 
   let client: WebSocket;
   let response: Response;
@@ -93,25 +148,16 @@ Deno.serve(async (request) => {
     response = upgraded.response;
   } catch (error) {
     console.error("Flux client upgrade failed:", error);
+    await finalize();
     return json({ error: "WebSocket upgrade failed" }, 400);
   }
-
-  const finalize = (): Promise<void> => {
-    if (finalizationPromise || !leaseId) return finalizationPromise ?? Promise.resolve();
-    finalizationPromise = (async () => {
-      const { error } = await supabase.rpc("finalize_deepgram_stream_usage_lease", {
-        p_user_id: userData.user.id,
-        p_lease_id: leaseId,
-      });
-      if (error) console.error("Flux lease finalization failed:", error.message);
-    })();
-    return finalizationPromise;
-  };
 
   const pendingAudio = new BoundedAudioFrameBuffer(MAX_BUFFERED_BYTES);
   const closeRelay = (code: number, reason: string) => {
     if (client.readyState < WebSocket.CLOSING) client.close(code, reason);
-    if (upstream && upstream.readyState < WebSocket.CLOSING) upstream.close(code, reason);
+    if (upstream && upstream.readyState < WebSocket.CLOSING) {
+      upstream.close(code, reason);
+    }
   };
 
   const recordHealth = async (status: "ok" | "error", errorCode?: string) => {
@@ -132,10 +178,9 @@ Deno.serve(async (request) => {
     closeRelay(1000, "Session renewal required");
   }, MAX_SESSION_MS);
 
-  // The relay is ready to receive audio as soon as the authenticated client
-  // upgrade completes. Provider admission and the metered lease continue in
-  // the background, while `pendingAudio` preserves the first words instead of
-  // silently dropping them during the provider handshake.
+  // Authentication and metered/concurrency admission complete before the
+  // upgrade. `pendingAudio` still preserves the first words while the upstream
+  // provider socket is opening.
   client.onopen = () => {
     client.send(JSON.stringify({ type: "Connected", source: "relay" }));
   };
@@ -144,8 +189,8 @@ Deno.serve(async (request) => {
     const frame = event.data instanceof ArrayBuffer
       ? event.data
       : event.data instanceof Blob
-        ? await event.data.arrayBuffer()
-        : null;
+      ? await event.data.arrayBuffer()
+      : null;
     const bytes = frame?.byteLength ?? -1;
     if (!frame || bytes < 1 || bytes > MAX_AUDIO_FRAME_BYTES) {
       closeRelay(1008, "Invalid or excessive audio frame");
@@ -153,10 +198,15 @@ Deno.serve(async (request) => {
     }
 
     if (!upstream || upstream.readyState === WebSocket.CONNECTING) {
-      if (!pendingAudio.enqueue(frame)) closeRelay(1009, "Provider startup buffer exceeded");
+      if (!pendingAudio.enqueue(frame)) {
+        closeRelay(1009, "Provider startup buffer exceeded");
+      }
       return;
     }
-    if (upstream.readyState !== WebSocket.OPEN || upstream.bufferedAmount > MAX_BUFFERED_BYTES) {
+    if (
+      upstream.readyState !== WebSocket.OPEN ||
+      upstream.bufferedAmount > MAX_BUFFERED_BYTES
+    ) {
       closeRelay(1011, "Transcription provider unavailable");
       return;
     }
@@ -176,7 +226,9 @@ Deno.serve(async (request) => {
   };
   client.onclose = () => {
     clearTimeout(lifetime);
-    if (upstream && upstream.readyState < WebSocket.CLOSING) upstream.close(1000, "Client closed");
+    if (upstream && upstream.readyState < WebSocket.CLOSING) {
+      upstream.close(1000, "Client closed");
+    }
     void finalize();
   };
   client.onerror = () => {
@@ -187,36 +239,10 @@ Deno.serve(async (request) => {
 
   const startProvider = async () => {
     try {
-      const { data: leaseRows, error: leaseError } = await supabase.rpc("start_deepgram_stream_usage_lease", {
-        p_user_id: userData.user.id,
-        p_model: model,
-        p_lane_count: 1,
-        p_lane: lane,
-      });
-      const lease = leaseRows?.[0];
-      if (leaseError) {
-        // Verification is enforced inside the reservation the lease takes out,
-        // so an already-upgraded client receives a clean close rather than a
-        // delayed HTTP response that makes the first connection look hung.
-        const reason = leaseError.code === "P0002" || /not verified/i.test(leaseError.message ?? "")
-          ? "Confirm your email address to start live transcription."
-          : leaseError.message?.includes("already active")
-            ? `This ${engine === "nova3" ? "Nova-3" : "Flux"} lane is already active`
-            : "Usage reservation failed";
-        closeRelay(1013, reason);
-        return;
-      }
-      if (!lease?.allowed || !lease?.lease_id) {
-        closeRelay(1013, "Usage limit exceeded");
-        return;
-      }
-      leaseId = lease.lease_id;
-      if (client.readyState >= WebSocket.CLOSING) {
-        await finalize();
-        return;
-      }
-
-      upstream = new WebSocket(deepgramURL(engine, model, language), ["token", deepgramApiKey]);
+      upstream = new WebSocket(deepgramURL(engine, model, language), [
+        "token",
+        deepgramApiKey,
+      ]);
     } catch (error) {
       console.error("Flux provider startup failed:", error);
       closeRelay(1011, "Transcription provider could not be initialized");
@@ -232,13 +258,18 @@ Deno.serve(async (request) => {
     };
     upstream.onmessage = (event) => {
       if (client.readyState !== WebSocket.OPEN) return;
-      if (typeof event.data !== "string" || event.data.length > 1_000_000 || client.bufferedAmount > MAX_BUFFERED_BYTES) {
+      if (
+        typeof event.data !== "string" || event.data.length > 1_000_000 ||
+        client.bufferedAmount > MAX_BUFFERED_BYTES
+      ) {
         closeRelay(1011, "Invalid provider frame");
         return;
       }
       try {
         const frame = JSON.parse(event.data);
-      if (frame?.type === "Connected" || frame?.type === "Metadata") void recordHealth("ok");
+        if (frame?.type === "Connected" || frame?.type === "Metadata") {
+          void recordHealth("ok");
+        }
       } catch {
         // Frame validity is enforced by the desktop parser; telemetry only needs
         // the provider's explicit Connected event.
@@ -256,8 +287,12 @@ Deno.serve(async (request) => {
     const recordUpstreamFailure = async (fallback: string) => {
       if (failureRecorded || healthRecorded) return;
       failureRecorded = true;
-      const code = await classifyDeepgramOutage(deepgramApiKey).catch(() => null);
-      if (code === "PROVIDER_OUT_OF_CREDIT" || code === "PROVIDER_AUTH_FAILED") {
+      const code = await classifyDeepgramOutage(deepgramApiKey).catch(() =>
+        null
+      );
+      if (
+        code === "PROVIDER_OUT_OF_CREDIT" || code === "PROVIDER_AUTH_FAILED"
+      ) {
         // Loud, because this one does not resolve on its own.
         console.error(`PROVIDER INCIDENT ${code} — Deepgram / ${model}`);
       }
@@ -269,9 +304,13 @@ Deno.serve(async (request) => {
       closeRelay(1011, "Transcription provider unavailable");
     };
     upstream.onclose = () => {
-      if (!healthRecorded) void recordUpstreamFailure("UPSTREAM_CLOSED_BEFORE_READY");
+      if (!healthRecorded) {
+        void recordUpstreamFailure("UPSTREAM_CLOSED_BEFORE_READY");
+      }
       clearTimeout(lifetime);
-      if (client.readyState === WebSocket.OPEN) client.close(1012, "Transcription stream ended");
+      if (client.readyState === WebSocket.OPEN) {
+        client.close(1012, "Transcription stream ended");
+      }
       void finalize();
     };
   };
@@ -288,13 +327,19 @@ Deno.serve(async (request) => {
   const lifecycleDeadline = new Promise<void>((resolve) => {
     hardStop = setTimeout(resolve, MAX_SESSION_MS + 5_000);
   });
-  const lifecycle = Promise.race([closed, lifecycleDeadline]).finally(async () => {
-    clearTimeout(lifetime);
-    if (hardStop !== undefined) clearTimeout(hardStop);
-    if (client.readyState < WebSocket.CLOSING) client.close(1000, "Relay lifecycle ended");
-    if (upstream && upstream.readyState < WebSocket.CLOSING) upstream.close(1000, "Relay lifecycle ended");
-    await finalize();
-  });
+  const lifecycle = Promise.race([closed, lifecycleDeadline]).finally(
+    async () => {
+      clearTimeout(lifetime);
+      if (hardStop !== undefined) clearTimeout(hardStop);
+      if (client.readyState < WebSocket.CLOSING) {
+        client.close(1000, "Relay lifecycle ended");
+      }
+      if (upstream && upstream.readyState < WebSocket.CLOSING) {
+        upstream.close(1000, "Relay lifecycle ended");
+      }
+      await finalize();
+    },
+  );
   (globalThis as any).EdgeRuntime?.waitUntil?.(lifecycle);
   return response;
 });

@@ -242,7 +242,7 @@ export default function PrivacyPage() {
         <li><strong>Account and subscription records</strong> — for as long as the account exists.</li>
         <li><strong>Usage and billing counters</strong> — 24 months, for billing accuracy, support and dispute resolution.</li>
         <li><strong>Service health events</strong> — 90 days.</li>
-        <li><strong>Context profile</strong> — until you change or clear it.</li>
+        <li><strong>Context profile</strong> — encrypted on your device until you change or clear it in the desktop app. Profile content is sent only when needed to generate an answer.</li>
         <li>
           <strong>On deletion</strong> — everything tied to your user id is
           removed by cascade. Stripe retains invoice records separately, as tax
@@ -274,9 +274,10 @@ export default function PrivacyPage() {
         discriminated against for exercising them.
       </p>
       <p>
-        You can view and edit your context profile, usage and account details in
-        the dashboard at any time. <strong>Account → Danger zone</strong> deletes
-        the account and all associated records immediately and irreversibly. For
+        You can view usage and account details in the dashboard, and view or edit
+        your encrypted context profile in the desktop app. <strong>Account → Danger zone</strong> deletes
+        the account and its server records immediately and irreversibly; clear local
+        app data separately on each device. For
         an export or any other request, email{" "}
         <a href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>{" "}
         and we will respond within 30 days. If you are unhappy with our response,

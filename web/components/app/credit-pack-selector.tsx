@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AlertCircle, Coins, Loader2 } from "lucide-react";
 import { formatMoney, type Currency } from "@/lib/plans";
 
@@ -22,20 +22,27 @@ export function CreditPackSelector({
 }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const checkoutRequestIds = useRef<Record<string, string>>({});
   const localCheckoutPending = currency === "BDT";
 
   async function buy(packId: string) {
     setPending(packId);
     setError(null);
+    const requestId = checkoutRequestIds.current[packId] ?? crypto.randomUUID();
+    checkoutRequestIds.current[packId] = requestId;
     try {
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": requestId,
+        },
         // Currency is server-derived; see the note in plan-selector.
         body: JSON.stringify({ packId }),
       });
       const payload = (await response.json()) as { url?: string; error?: string };
       if (!response.ok || !payload.url) throw new Error(payload.error ?? "Could not start checkout.");
+      delete checkoutRequestIds.current[packId];
       window.location.assign(payload.url);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Checkout failed.");

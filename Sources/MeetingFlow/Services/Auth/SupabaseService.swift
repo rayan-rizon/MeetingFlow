@@ -597,6 +597,7 @@ public final class SupabaseService: ObservableObject {
     }
 
     public func insertUserSession(
+        sessionID: UUID = UUID(),
         meetingType: String,
         questionCount: Int,
         durationMinutes: Int,
@@ -604,35 +605,37 @@ public final class SupabaseService: ObservableObject {
         endedAt: Date,
         summary: String? = nil
     ) async throws {
-        guard let userId = currentUser?.id else { throw SupabaseError.notAuthenticated }
+        guard currentUser != nil else { throw SupabaseError.notAuthenticated }
 
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
 
         var body: [String: Any] = [
-            "user_id": userId,
-            "meeting_type": meetingType,
-            "question_count": max(0, questionCount),
-            "duration_minutes": max(0, durationMinutes),
-            "ended_at": formatter.string(from: endedAt)
+            "p_client_session_id": sessionID.uuidString.lowercased(),
+            "p_meeting_type": meetingType,
+            "p_question_count": max(0, questionCount),
+            "p_duration_minutes": max(0, durationMinutes),
+            "p_ended_at": formatter.string(from: endedAt)
         ]
 
         if let startedAt {
-            body["started_at"] = formatter.string(from: startedAt)
+            body["p_started_at"] = formatter.string(from: startedAt)
+        } else {
+            body["p_started_at"] = NSNull()
         }
 
         if let summary {
             let compactSummary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
             if !compactSummary.isEmpty {
-                body["summary"] = String(compactSummary.prefix(500))
+                body["p_summary"] = String(compactSummary.prefix(500))
             }
         }
+        if body["p_summary"] == nil { body["p_summary"] = NSNull() }
 
-        let _: [UserSessionInsertResponse] = try await post(
-            path: "/rest/v1/user_sessions",
+        let _: String = try await post(
+            path: "/rest/v1/rpc/record_user_session",
             body: body,
-            authenticated: true,
-            extraHeaders: ["Prefer": "return=representation"]
+            authenticated: true
         )
     }
 
@@ -896,10 +899,6 @@ public struct UsageSummaryRow: Codable {
         total_tokens_out = try c.decodeIfPresent(Int64.self, forKey: .total_tokens_out)
         period_start    = try c.decode(String.self, forKey: .period_start)
     }
-}
-
-private struct UserSessionInsertResponse: Codable {
-    let id: String
 }
 
 public struct PlanRow: Codable {

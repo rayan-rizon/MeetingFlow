@@ -4,12 +4,18 @@ import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
 } from "../_shared/outbound-fetch.ts";
+import {
+  checkoutIntentFingerprint,
+  resolveCheckoutRequestId,
+  stripeIdempotencyKey,
+} from "./security.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
-const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
+const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") ||
+  "2026-02-25.clover";
 const STRIPE_API_DEADLINE_MS = 15_000;
 
 const corsHeaders = {
@@ -38,7 +44,9 @@ async function stripePost(
   const data = await res.json();
   if (!res.ok) {
     throw new Error(
-      `Stripe API error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
+      `Stripe API error (${res.status}): ${
+        data.error?.message || JSON.stringify(data)
+      }`,
     );
   }
   return data;
@@ -54,7 +62,9 @@ async function stripeGet(path: string): Promise<any> {
   const data = await res.json();
   if (!res.ok) {
     throw new Error(
-      `Stripe API error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
+      `Stripe API error (${res.status}): ${
+        data.error?.message || JSON.stringify(data)
+      }`,
     );
   }
   return data;
@@ -68,7 +78,9 @@ async function ensureCreditPackPrice(
   let productID: string;
   if (existingPriceID) {
     const existingPrice = await stripeGet(`/prices/${existingPriceID}`);
-    if (existingPrice.unit_amount === pack.price_usd_cents && existingPrice.active) {
+    if (
+      existingPrice.unit_amount === pack.price_usd_cents && existingPrice.active
+    ) {
       return existingPrice.id;
     }
     if (typeof existingPrice.product !== "string" || !existingPrice.product) {
@@ -96,9 +108,14 @@ async function ensureCreditPackPrice(
   }, `meeting-flow-pack-price-${pack.id}-${pack.price_usd_cents}-v1`);
   const { error } = await supabase
     .from("credit_packs")
-    .update({ stripe_price_id_usd: price.id, updated_at: new Date().toISOString() })
+    .update({
+      stripe_price_id_usd: price.id,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", pack.id);
-  if (error) throw new Error(`Could not store credit pack price: ${error.message}`);
+  if (error) {
+    throw new Error(`Could not store credit pack price: ${error.message}`);
+  }
   return price.id;
 }
 
@@ -204,9 +221,15 @@ async function resolveBillingRegion(
     // user is about to be charged in.
     const { error } = await supabase
       .from("profiles")
-      .update({ country_code: measured, currency, updated_at: new Date().toISOString() })
+      .update({
+        country_code: measured,
+        currency,
+        updated_at: new Date().toISOString(),
+      })
       .eq("id", userId);
-    if (error) console.error("Could not persist billing region:", error.message);
+    if (error) {
+      console.error("Could not persist billing region:", error.message);
+    }
     return { country: measured, currency };
   }
 
@@ -267,7 +290,8 @@ function isAllowedReturnUrl(value: string): boolean {
     ) {
       return true;
     }
-    return url.protocol === "https:" && configuredCheckoutOrigins().has(url.origin);
+    return url.protocol === "https:" &&
+      configuredCheckoutOrigins().has(url.origin);
   } catch {
     return false;
   }
@@ -279,7 +303,10 @@ Deno.serve(async (req: Request) => {
     return new Response(null, { headers: corsHeaders });
   }
   if (req.method !== "POST") {
-    return new Response("Method not allowed", { status: 405, headers: corsHeaders });
+    return new Response("Method not allowed", {
+      status: 405,
+      headers: corsHeaders,
+    });
   }
 
   try {
@@ -296,6 +323,7 @@ Deno.serve(async (req: Request) => {
       pack_id,
       billing_interval = "monthly",
       promo_code,
+      request_id,
       success_url = "meetingflow://subscription/success",
       cancel_url = "meetingflow://subscription/cancel",
     } = await req.json();
@@ -331,6 +359,30 @@ Deno.serve(async (req: Request) => {
     const normalizedPromoCode = typeof promo_code === "string"
       ? promo_code.trim().toUpperCase()
       : "";
+    const intentMaterial = JSON.stringify({
+      userId,
+      plan_id: plan_id ?? null,
+      pack_id: pack_id ?? null,
+      billing_interval,
+      promo_code: normalizedPromoCode,
+      success_url,
+      cancel_url,
+      currency: normalizedCurrency,
+    });
+    const requestId = await resolveCheckoutRequestId(
+      request_id,
+      intentMaterial,
+    );
+    const intentFingerprint = await checkoutIntentFingerprint({
+      userId,
+      plan_id: plan_id ?? null,
+      pack_id: pack_id ?? null,
+      billing_interval,
+      promo_code: normalizedPromoCode,
+      success_url,
+      cancel_url,
+      currency: normalizedCurrency,
+    });
 
     // Determine which column to read
     let priceColumn: string;
@@ -358,7 +410,9 @@ Deno.serve(async (req: Request) => {
 
     if (productError || !product) {
       return new Response(
-        JSON.stringify({ error: `${isPack ? "Credit pack" : "Plan"} '${productId}' not found` }),
+        JSON.stringify({
+          error: `${isPack ? "Credit pack" : "Plan"} '${productId}' not found`,
+        }),
         {
           status: 404,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -367,15 +421,14 @@ Deno.serve(async (req: Request) => {
     }
 
     let stripePriceId = product[priceColumn];
-    if (isPack && !isBDT) {
-      stripePriceId = await ensureCreditPackPrice(supabase, product, stripePriceId ?? null);
-    }
-    if (!stripePriceId) {
+    if (!stripePriceId && (isBDT || !isPack)) {
       return new Response(
         JSON.stringify({
           error: isBDT
             ? "Bangladesh checkout is prepared but will open after the local payment provider is connected."
-            : `No Stripe price configured for ${isPack ? "credit pack" : "plan"} '${productId}'`,
+            : `No Stripe price configured for ${
+              isPack ? "credit pack" : "plan"
+            } '${productId}'`,
         }),
         {
           status: 400,
@@ -393,14 +446,21 @@ Deno.serve(async (req: Request) => {
     if (normalizedPromoCode) {
       if (isPack) {
         return new Response(
-          JSON.stringify({ error: "Promo codes apply to subscriptions, not credit packs." }),
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+          JSON.stringify({
+            error: "Promo codes apply to subscriptions, not credit packs.",
+          }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
         );
       }
 
       const { data: candidate, error: promoError } = await supabase
         .from("promo_codes")
-        .select("id,discount_percent,valid_from,valid_until,max_redemptions,current_redemptions,applicable_plans,stripe_coupon_id,is_active")
+        .select(
+          "id,discount_percent,valid_from,valid_until,max_redemptions,current_redemptions,applicable_plans,stripe_coupon_id,is_active",
+        )
         .eq("code", normalizedPromoCode)
         .eq("is_active", true)
         .maybeSingle();
@@ -413,20 +473,24 @@ Deno.serve(async (req: Request) => {
       }
 
       const now = Date.now();
-      const invalidReason = candidate.valid_from && new Date(candidate.valid_from).getTime() > now
-        ? "Promo code is not active yet."
-        : candidate.valid_until && new Date(candidate.valid_until).getTime() < now
-        ? "Promo code has expired."
-        : candidate.max_redemptions != null &&
-            Number(candidate.current_redemptions || 0) >= Number(candidate.max_redemptions)
-        ? "Promo code has been fully redeemed."
-        : Array.isArray(candidate.applicable_plans) &&
-            candidate.applicable_plans.length > 0 &&
-            !candidate.applicable_plans.includes(plan_id)
-        ? "Promo code does not apply to this plan."
-        : Number(candidate.discount_percent || 0) < 1 || Number(candidate.discount_percent || 0) > 100
-        ? "Promo code has no valid discount."
-        : null;
+      const invalidReason =
+        candidate.valid_from && new Date(candidate.valid_from).getTime() > now
+          ? "Promo code is not active yet."
+          : candidate.valid_until &&
+              new Date(candidate.valid_until).getTime() < now
+          ? "Promo code has expired."
+          : candidate.max_redemptions != null &&
+              Number(candidate.current_redemptions || 0) >=
+                Number(candidate.max_redemptions)
+          ? "Promo code has been fully redeemed."
+          : Array.isArray(candidate.applicable_plans) &&
+              candidate.applicable_plans.length > 0 &&
+              !candidate.applicable_plans.includes(plan_id)
+          ? "Promo code does not apply to this plan."
+          : Number(candidate.discount_percent || 0) < 1 ||
+              Number(candidate.discount_percent || 0) > 100
+          ? "Promo code has no valid discount."
+          : null;
 
       if (invalidReason) {
         return new Response(JSON.stringify({ error: invalidReason }), {
@@ -442,13 +506,92 @@ Deno.serve(async (req: Request) => {
         .eq("promo_code_id", candidate.id)
         .maybeSingle();
       if (priorRedemption) {
-        return new Response(JSON.stringify({ error: "You have already used this code." }), {
-          status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ error: "You have already used this code." }),
+          {
+            status: 400,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
 
-      let couponId = candidate.stripe_coupon_id as string | null;
+      promo = {
+        id: candidate.id,
+        stripe_coupon_id: candidate.stripe_coupon_id as string | null,
+        discount_percent: candidate.discount_percent,
+      };
+    }
+
+    const { data: admissionRows, error: admissionError } = await supabase.rpc(
+      "claim_checkout_intent",
+      {
+        p_user_id: userId,
+        p_request_id: requestId,
+        p_intent_fingerprint: intentFingerprint,
+      },
+    );
+    if (admissionError) {
+      console.error("Checkout admission failed:", admissionError.message);
+      return new Response(
+        JSON.stringify({
+          error: "Checkout admission is temporarily unavailable.",
+        }),
+        {
+          status: 503,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
+    const admission = admissionRows?.[0];
+    if (admission?.replay && admission.checkout_url) {
+      return new Response(
+        JSON.stringify({
+          url: admission.checkout_url,
+          session_id: admission.stripe_session_id,
+        }),
+        {
+          status: 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
+      );
+    }
+    if (!admission?.allowed) {
+      const isRateLimited = admission?.reason === "rate_limited";
+      return new Response(
+        JSON.stringify({
+          error: isRateLimited
+            ? "Too many checkout attempts. Please wait before trying again."
+            : "Another checkout is already being prepared. Please try again shortly.",
+          retry_after_seconds: admission?.retry_after_seconds ?? 30,
+        }),
+        {
+          status: isRateLimited ? 429 : 409,
+          headers: {
+            ...corsHeaders,
+            "Content-Type": "application/json",
+            "Retry-After": String(admission?.retry_after_seconds ?? 30),
+          },
+        },
+      );
+    }
+    if (typeof admission.promo_reservation_id === "string") {
+      promoReservationId = admission.promo_reservation_id;
+    }
+
+    // No Stripe API call occurs before durable per-user admission above.
+    if (isPack && !isBDT) {
+      stripePriceId = await ensureCreditPackPrice(
+        supabase,
+        product,
+        stripePriceId ?? null,
+      );
+    }
+    if (!stripePriceId) {
+      throw new Error("No Stripe price is configured for this checkout intent");
+    }
+
+    if (promo) {
+      let couponId = promo.stripe_coupon_id;
       if (couponId) {
         try {
           const existingCoupon = await stripeGet(`/coupons/${couponId}`);
@@ -458,59 +601,103 @@ Deno.serve(async (req: Request) => {
         }
       }
       if (!couponId) {
-        const coupon = await stripePost("/coupons", {
-          percent_off: String(candidate.discount_percent),
-          duration: "once",
-          name: `Meeting Flow ${normalizedPromoCode}`,
-          "metadata[promo_code_id]": candidate.id,
-          "metadata[admin_code]": normalizedPromoCode,
-        }, `meeting-flow-promo-${candidate.id}-${candidate.discount_percent}-v1`);
+        const coupon = await stripePost(
+          "/coupons",
+          {
+            percent_off: String(promo.discount_percent),
+            duration: "once",
+            name: `Meeting Flow ${normalizedPromoCode}`,
+            "metadata[promo_code_id]": promo.id,
+            "metadata[admin_code]": normalizedPromoCode,
+          },
+          `meeting-flow-promo-${promo.id}-${promo.discount_percent}-v1`,
+        );
         couponId = coupon.id;
         const { error: couponStoreError } = await supabase
           .from("promo_codes")
           .update({ stripe_coupon_id: couponId })
-          .eq("id", candidate.id);
-        if (couponStoreError) throw new Error(`Could not store Stripe coupon: ${couponStoreError.message}`);
+          .eq("id", promo.id);
+        if (couponStoreError) {
+          throw new Error(
+            `Could not store Stripe coupon: ${couponStoreError.message}`,
+          );
+        }
       }
-
-      promo = {
-        id: candidate.id,
-        stripe_coupon_id: couponId,
-        discount_percent: candidate.discount_percent,
-      };
+      promo.stripe_coupon_id = couponId;
     }
+
+    const completeIntent = async (session: { id: string; url: string }) => {
+      const { data, error } = await supabase.rpc("complete_checkout_intent", {
+        p_user_id: userId,
+        p_request_id: requestId,
+        p_intent_fingerprint: intentFingerprint,
+        p_stripe_session_id: session.id,
+        p_checkout_url: session.url,
+      });
+      if (error || data !== true) {
+        throw new Error(
+          `Could not store checkout result: ${
+            error?.message ?? "intent not found"
+          }`,
+        );
+      }
+    };
 
     // 4. Find or create Stripe customer for this user
     let stripeCustomerId: string | null = null;
 
     // Check if user already has a Stripe customer ID and active subscription
-    const { data: existingSub } = await supabase
+    const { data: existingSub, error: subscriptionLookupError } = await supabase
       .from("user_subscriptions")
       .select("stripe_customer_id, stripe_subscription_id, status")
       .eq("user_id", userId)
       .limit(1)
       .single();
+    if (subscriptionLookupError || !existingSub) {
+      throw new Error(
+        `Subscription record unavailable: ${
+          subscriptionLookupError?.message ?? "not found"
+        }`,
+      );
+    }
 
     if (existingSub?.stripe_customer_id) {
       // Test accounts can retain a customer from a previous Stripe mode or
       // account. Validate it against the currently configured secret instead
       // of letting every future checkout fail with "No such customer".
       try {
-        const customer = await stripeGet(`/customers/${existingSub.stripe_customer_id}`);
+        const customer = await stripeGet(
+          `/customers/${existingSub.stripe_customer_id}`,
+        );
         if (!customer.deleted) stripeCustomerId = customer.id;
       } catch {
-        console.warn("Stored Stripe customer is unavailable; creating a replacement");
+        console.warn(
+          "Stored Stripe customer is unavailable; creating a replacement",
+        );
       }
     }
 
     if (stripeCustomerId) {
       // If they already have an active subscription, redirect to Customer Portal to upgrade/downgrade
       // rather than creating a duplicate subscription
-      if (!isPack && existingSub.stripe_subscription_id && existingSub.status === "active") {
-        const portalSession = await stripePost("/billing_portal/sessions", {
-          customer: stripeCustomerId!,
-          return_url: cancel_url, // return to the app's cancel/settings url
-        });
+      if (
+        !isPack && existingSub.stripe_subscription_id &&
+        existingSub.status === "active"
+      ) {
+        const portalSession = await stripePost(
+          "/billing_portal/sessions",
+          {
+            customer: stripeCustomerId!,
+            return_url: cancel_url, // return to the app's cancel/settings url
+          },
+          await stripeIdempotencyKey(
+            "portal",
+            userId,
+            requestId,
+            intentFingerprint,
+          ),
+        );
+        await completeIntent(portalSession);
 
         return new Response(
           JSON.stringify({
@@ -525,10 +712,20 @@ Deno.serve(async (req: Request) => {
       }
     } else {
       // Create a new Stripe customer
-      const customer = await stripePost("/customers", {
-        email,
-        "metadata[supabase_user_id]": userId,
-      });
+      const customer = await stripePost(
+        "/customers",
+        {
+          email,
+          "metadata[supabase_user_id]": userId,
+          "metadata[checkout_request_id]": requestId,
+        },
+        await stripeIdempotencyKey(
+          "customer",
+          userId,
+          requestId,
+          intentFingerprint,
+        ),
+      );
       stripeCustomerId = customer.id;
       console.log("Created Stripe customer for checkout user");
 
@@ -544,8 +741,9 @@ Deno.serve(async (req: Request) => {
         .eq("user_id", userId);
 
       if (updateError) {
-        console.error("Failed to pre-store stripe_customer_id:", updateError.message);
-        // Non-fatal: webhook checkout.session.completed will still work via client_reference_id
+        throw new Error(
+          `Failed to pre-store stripe_customer_id: ${updateError.message}`,
+        );
       } else {
         console.log("Pre-stored stripe_customer_id for checkout user");
       }
@@ -554,29 +752,55 @@ Deno.serve(async (req: Request) => {
     // Reserve the promo slot immediately before creating the Stripe session.
     // The earlier catalog reads are only advisory and can race with another
     // checkout; the RPC locks the promo row and counts live reservations.
-    if (!isPack && promo) {
-      const { data: reservationId, error: reservationError } = await supabase.rpc(
-        "reserve_promo_redemption",
-        {
-          p_user_id: userId,
-          p_promo_code_id: promo.id,
-          p_plan_id: plan_id,
-        },
-      );
+    if (!isPack && promo && !promoReservationId) {
+      const { data: reservationId, error: reservationError } = await supabase
+        .rpc(
+          "reserve_promo_redemption",
+          {
+            p_user_id: userId,
+            p_promo_code_id: promo.id,
+            p_plan_id: plan_id,
+          },
+        );
       if (reservationError) {
         console.error("Promo reservation failed:", reservationError.message);
-        return new Response(JSON.stringify({ error: "Promo redemption is temporarily unavailable." }), {
-          status: 503,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({
+            error: "Promo redemption is temporarily unavailable.",
+          }),
+          {
+            status: 503,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
       if (typeof reservationId !== "string" || reservationId.length === 0) {
-        return new Response(JSON.stringify({ error: "Promo code is no longer available." }), {
-          status: 409,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
-        });
+        return new Response(
+          JSON.stringify({ error: "Promo code is no longer available." }),
+          {
+            status: 409,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          },
+        );
       }
       promoReservationId = reservationId;
+      const { data: storedReservation, error: reservationStoreError } =
+        await supabase.rpc(
+          "set_checkout_intent_promo_reservation",
+          {
+            p_user_id: userId,
+            p_request_id: requestId,
+            p_intent_fingerprint: intentFingerprint,
+            p_promo_reservation_id: promoReservationId,
+          },
+        );
+      if (reservationStoreError || storedReservation !== true) {
+        throw new Error(
+          `Could not bind promo reservation to checkout intent: ${
+            reservationStoreError?.message ?? "intent not found"
+          }`,
+        );
+      }
     }
 
     // 5. Create Stripe Checkout Session
@@ -592,6 +816,7 @@ Deno.serve(async (req: Request) => {
       // the region this checkout was priced for.
       "metadata[region_country]": region.country ?? "",
       "metadata[region_currency]": normalizedCurrency,
+      "metadata[checkout_request_id]": requestId,
     };
 
     // A VPN moves an IP; it does not move a payment method. Geo alone can
@@ -608,7 +833,8 @@ Deno.serve(async (req: Request) => {
       sessionParams["metadata[pack_id]"] = pack_id;
       sessionParams["metadata[supabase_user_id]"] = userId;
       sessionParams["metadata[currency]"] = normalizedCurrency;
-      sessionParams["payment_intent_data[metadata][purchase_type]"] = "credit_pack";
+      sessionParams["payment_intent_data[metadata][purchase_type]"] =
+        "credit_pack";
       sessionParams["payment_intent_data[metadata][pack_id]"] = pack_id;
       sessionParams["payment_intent_data[metadata][supabase_user_id]"] = userId;
     } else if (promo?.stripe_coupon_id) {
@@ -627,7 +853,14 @@ Deno.serve(async (req: Request) => {
     const checkoutSession = await stripePost(
       "/checkout/sessions",
       sessionParams,
+      await stripeIdempotencyKey(
+        "checkout",
+        userId,
+        requestId,
+        intentFingerprint,
+      ),
     );
+    await completeIntent(checkoutSession);
     // The Stripe session now owns the reservation via metadata. Keep the
     // reservation if the response path fails after Stripe accepts the
     // request; a transport error can be ambiguous and the expiry webhook (or

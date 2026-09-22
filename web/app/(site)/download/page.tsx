@@ -57,7 +57,7 @@ const requirements = [
   {
     icon: KeyRound,
     label: "Account",
-    value: "A free Meeting Flow account to sync plan and context",
+    value: "A free Meeting Flow account to sync plan and usage",
   },
   {
     icon: Lock,
@@ -77,7 +77,7 @@ const steps = [
   },
   {
     title: "Sign in",
-    body: "Your plan limits and context profile sync from your account automatically.",
+    body: "Your plan limits and usage sync automatically. Sensitive context profiles stay encrypted on this device.",
   },
   {
     title: "Press Start Meeting",

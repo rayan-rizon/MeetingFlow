@@ -20,6 +20,7 @@ export async function POST(request: Request) {
     billingInterval?: "monthly" | "annual";
     promoCode?: string;
   };
+  const requestId = request.headers.get("idempotency-key") ?? crypto.randomUUID();
 
   if ((!body.planId && !body.packId) || (body.planId && body.packId)) {
     return NextResponse.json({ error: "Choose one plan or credit pack." }, { status: 400 });
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
         pack_id: body.packId,
         billing_interval: body.billingInterval ?? "monthly",
         promo_code: body.promoCode?.trim() || undefined,
+        request_id: requestId,
         success_url: absoluteUrl("/dashboard/billing"),
         cancel_url: absoluteUrl("/dashboard/billing")
       })

@@ -221,7 +221,7 @@ export function AccountForm({
           label="Danger zone"
           tone="danger"
           title="Delete this account"
-          note="Permanently removes your profile, context profile, session history and usage records. Any active subscription must be cancelled separately in the Stripe portal. This cannot be undone."
+          note="Permanently removes your server-side profile, session history and usage records. Clear locally encrypted context profiles separately in the desktop app. Any active subscription must be cancelled separately in the Stripe portal. This cannot be undone."
           className="border-danger/15"
         />
         <div className="space-y-2 p-4">

@@ -21,7 +21,7 @@ export const RELEASES: Release[] = [
     summary:
       "The web account is now a proper workspace rather than a single page: sidebar navigation, usage analytics, and full session history.",
     changes: [
-      { kind: "added", text: "Your context profile now syncs from your account to every device you sign in on." },
+      { kind: "added", text: "Your plan, usage, and profile-slot limits now sync across signed-in devices; sensitive context profile content stays encrypted on each device." },
       { kind: "added", text: "Usage page with a 30-day breakdown by day and request type." },
       { kind: "added", text: "Full session history with pagination." },
       { kind: "added", text: "Self-service account deletion from Account → Danger zone." },

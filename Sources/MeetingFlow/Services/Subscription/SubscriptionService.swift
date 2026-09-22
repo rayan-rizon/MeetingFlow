@@ -26,6 +26,9 @@ public final class SubscriptionService: ObservableObject {
     /// time. Sharing it prevents a capture, settings view, and response flow
     /// from each starting the same five-request refresh cascade.
     private var activeRefreshTask: Task<Void, Never>?
+    /// Retained after transport failure so Retry uses the same purchase intent.
+    /// Removed only after the server returns a usable checkout URL.
+    private var checkoutRequestIDs: [String: UUID] = [:]
 
     /// Billing currency as the server has it, or `nil` before the first fetch.
     ///
@@ -723,6 +726,12 @@ public final class SubscriptionService: ObservableObject {
     /// Create a Stripe Checkout session and return the URL.
     /// - Parameter billingInterval: "monthly" (default) or "annual".
     public func createCheckout(planId: String, promoCode: String? = nil, billingInterval: String = "monthly") async throws -> URL {
+        let intentKey = [
+            "plan", planId, billingInterval,
+            promoCode?.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() ?? ""
+        ].joined(separator: ":")
+        let requestID = checkoutRequestIDs[intentKey] ?? UUID()
+        checkoutRequestIDs[intentKey] = requestID
         var body: [String: Any] = [
             // No "currency": the edge function resolves it server-side and
             // ignores anything sent here.
@@ -737,11 +746,12 @@ public final class SubscriptionService: ObservableObject {
 
         let response: CheckoutResponse = try await SupabaseService.shared.callEdgeFunction(
             name: "create-checkout",
-            body: body
+            body: body.merging(["request_id": requestID.uuidString.lowercased()]) { current, _ in current }
         )
         guard let url = URL(string: response.url) else {
             throw SupabaseError.invalidURL
         }
+        checkoutRequestIDs.removeValue(forKey: intentKey)
         return url
     }
 
@@ -755,15 +765,20 @@ public final class SubscriptionService: ObservableObject {
                 message: "Local credit-pack payments are coming soon."
             )
         }
+        let intentKey = "pack:\(packId)"
+        let requestID = checkoutRequestIDs[intentKey] ?? UUID()
+        checkoutRequestIDs[intentKey] = requestID
         let response: CheckoutResponse = try await SupabaseService.shared.callEdgeFunction(
             name: "create-checkout",
             body: [
                 "pack_id": packId,
+                "request_id": requestID.uuidString.lowercased(),
                 "success_url": "meetingflow://subscription/success",
                 "cancel_url": "meetingflow://subscription/cancel",
             ]
         )
         guard let url = URL(string: response.url) else { throw SupabaseError.invalidURL }
+        checkoutRequestIDs.removeValue(forKey: intentKey)
         return url
     }
 

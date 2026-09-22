@@ -24,6 +24,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 {
     // ── Singleton ─────────────────────────────────────────
     public static readonly SubscriptionService Shared = new();
+    private readonly Dictionary<string, string> _checkoutRequestIds = new();
     private static readonly string[] ModelPreferenceOrder =
     [
         "deepseek/deepseek-v4-flash-0731",
@@ -605,6 +606,12 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     public async Task<string> CreateCheckoutUrlAsync(string planId, string? promoCode = null, string billingInterval = "monthly")
     {
+        var intentKey = $"plan:{planId}:{billingInterval}:{promoCode?.Trim().ToUpperInvariant() ?? string.Empty}";
+        if (!_checkoutRequestIds.TryGetValue(intentKey, out var requestId))
+        {
+            requestId = Guid.NewGuid().ToString("D");
+            _checkoutRequestIds[intentKey] = requestId;
+        }
         var body = new Dictionary<string, object>
         {
             // No "currency": the edge function resolves it server-side and
@@ -613,12 +620,15 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             ["billing_interval"] = billingInterval,
             ["success_url"] = "meetingflow://subscription/success",
             ["cancel_url"] = "meetingflow://subscription/cancel",
+            ["request_id"] = requestId,
         };
         if (!string.IsNullOrEmpty(promoCode))
             body["promo_code"] = promoCode;
 
         var result = await SupabaseService.Shared.CallEdgeFunctionAsync("create-checkout", body);
-        return result.GetProperty("url").GetString() ?? throw new SupabaseException("No checkout URL");
+        var url = result.GetProperty("url").GetString() ?? throw new SupabaseException("No checkout URL");
+        _checkoutRequestIds.Remove(intentKey);
+        return url;
     }
 
     /// <summary>Creates a one-time checkout for a non-expiring credit pack.</summary>
@@ -627,13 +637,22 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         if (IsBangladeshi)
             throw new SupabaseException("Local credit-pack payments are coming soon.");
 
+        var intentKey = $"pack:{packId}";
+        if (!_checkoutRequestIds.TryGetValue(intentKey, out var requestId))
+        {
+            requestId = Guid.NewGuid().ToString("D");
+            _checkoutRequestIds[intentKey] = requestId;
+        }
         var result = await SupabaseService.Shared.CallEdgeFunctionAsync("create-checkout", new Dictionary<string, object>
         {
             ["pack_id"] = packId,
+            ["request_id"] = requestId,
             ["success_url"] = "meetingflow://subscription/success",
             ["cancel_url"] = "meetingflow://subscription/cancel",
         });
-        return result.GetProperty("url").GetString() ?? throw new SupabaseException("No checkout URL");
+        var url = result.GetProperty("url").GetString() ?? throw new SupabaseException("No checkout URL");
+        _checkoutRequestIds.Remove(intentKey);
+        return url;
     }
 
     public async Task<string> CreatePortalUrlAsync()
