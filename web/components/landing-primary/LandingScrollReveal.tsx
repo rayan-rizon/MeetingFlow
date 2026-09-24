@@ -50,7 +50,6 @@ export function LandingScrollReveal({ children }: LandingScrollRevealProps) {
         "#how-it-works",
         "#features",
         "#stealth",
-        "#use-cases",
         "#compare",
         "#faq",
       ];
@@ -92,9 +91,6 @@ export function LandingScrollReveal({ children }: LandingScrollRevealProps) {
       const rightDisplay = container.querySelector("#stealth figure:last-of-type") as HTMLElement | null;
       const centerMedallion = container.querySelector("#stealth .mf-cascade > div") as HTMLElement | null;
 
-      const useCasesTabs = container.querySelector("#use-cases .overflow-x-auto") as HTMLElement | null;
-      const useCasesStage = container.querySelector("#use-cases .mf-cascade") as HTMLElement | null;
-
       const compareTable = container.querySelector("#compare .overflow-hidden.rounded-2xl") as HTMLElement | null;
       const compareMobileCards = gsap.utils.toArray<HTMLElement>("#compare article", container);
       const compareFooter = container.querySelector("#compare .mt-6.flex") as HTMLElement | null;
@@ -119,8 +115,6 @@ export function LandingScrollReveal({ children }: LandingScrollRevealProps) {
           leftDisplay,
           rightDisplay,
           centerMedallion,
-          useCasesTabs,
-          useCasesStage,
           compareTable,
           ...compareMobileCards,
           compareFooter,
@@ -301,43 +295,6 @@ export function LandingScrollReveal({ children }: LandingScrollRevealProps) {
         }
       }
 
-      // 7. Use Cases (#use-cases) Tabs & Interactive Stage
-      if (useCasesTabs) {
-        gsap.set(useCasesTabs, { autoAlpha: 0, y: 20 });
-        gsap.to(useCasesTabs, {
-          y: 0,
-          autoAlpha: 1,
-          duration: 0.65,
-          ease: "power2.out",
-          fastScrollEnd: true,
-          scrollTrigger: {
-            trigger: useCasesTabs,
-            start: "top 88%",
-            once: true,
-            invalidateOnRefresh: true,
-          },
-          clearProps: "transform,will-change",
-        });
-      }
-
-      if (useCasesStage) {
-        gsap.set(useCasesStage, { autoAlpha: 0, y: 40, scale: 0.985 });
-        gsap.to(useCasesStage, {
-          y: 0,
-          scale: 1,
-          autoAlpha: 1,
-          duration: 0.8,
-          ease: "power2.out",
-          fastScrollEnd: true,
-          scrollTrigger: {
-            trigger: useCasesStage,
-            start: "top 85%",
-            once: true,
-            invalidateOnRefresh: true,
-          },
-          clearProps: "transform,will-change",
-        });
-      }
 
       // 8. Comparison Section (#compare) Table & Mobile Cards
       if (compareTable) {

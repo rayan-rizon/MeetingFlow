@@ -22,7 +22,6 @@ const navigation: { title: string; links: FooterLink[] }[] = [
       { label: "How it works", href: "/#how-it-works" },
       { label: "Features", href: "/#features" },
       { label: "Live Copilot", href: "/#features" },
-      { label: "Use cases", href: "/#use-cases" },
       { label: "Pricing", href: "/pricing" },
       { label: "Changelog", href: "/changelog", badge: "v1.2", badgeTone: "brand" },
     ],
@@ -73,7 +72,7 @@ function SocialIconLink({
       target="_blank"
       rel="noreferrer"
       aria-label={label}
-      className="flex size-8 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-ink-tertiary transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-95"
+      className="flex size-8 items-center justify-center rounded-lg border border-white/[0.05] bg-white/[0.03] text-ink-tertiary transition-all duration-200 hover:border-white/[0.06] hover:bg-white/[0.08] hover:text-white active:scale-95"
     >
       {children}
     </a>
@@ -167,8 +166,8 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
           iconClassName="h-6.5 w-6.5 shrink-0 transition-transform duration-300 group-hover:scale-105"
           textClassName="font-display text-[16px] font-bold tracking-tight text-ink group-hover:text-white transition-colors"
         />
-        <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/[0.08] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-brand-300">
-          <Sparkles className="size-2.5" />
+        <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-white">
+          <Sparkles className="size-2.5 text-brand-300" />
           Copilot
         </span>
       </div>
@@ -224,8 +223,8 @@ function FooterNavGrid() {
                         className={cn(
                           "rounded px-1.5 py-0.2 font-mono text-[8.5px] font-semibold uppercase tracking-wider",
                           link.badgeTone === "brand"
-                            ? "border border-brand-400/30 bg-brand-400/10 text-brand-300"
-                            : "border border-white/[0.08] bg-white/[0.04] text-ink-tertiary",
+                            ? "border border-white/[0.08] bg-white/[0.04] text-white"
+                            : "border border-white/[0.05] bg-white/[0.03] text-ink-tertiary",
                         )}
                       >
                         {link.badge}
@@ -243,8 +242,8 @@ function FooterNavGrid() {
                         className={cn(
                           "rounded px-1.5 py-0.2 font-mono text-[8.5px] font-semibold uppercase tracking-wider",
                           link.badgeTone === "brand"
-                            ? "border border-brand-400/30 bg-brand-400/10 text-brand-300"
-                            : "border border-white/[0.08] bg-white/[0.04] text-ink-tertiary",
+                            ? "border border-white/[0.08] bg-white/[0.04] text-white"
+                            : "border border-white/[0.05] bg-white/[0.03] text-ink-tertiary",
                         )}
                       >
                         {link.badge}
@@ -278,7 +277,7 @@ function FooterWatermark() {
 
 function FooterBottomBar({ year }: { year: number }) {
   return (
-    <div className="flex flex-col items-center justify-between gap-3 border-t border-white/[0.06] pt-3 sm:flex-row">
+    <div className="flex flex-col items-center justify-between gap-3 border-t border-white/[0.035] pt-3 sm:flex-row">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-center sm:text-left">
         <p className="text-[12px] text-ink-tertiary">
           © {year} Meeting Flow, Inc. All rights reserved.
@@ -307,11 +306,11 @@ export function SiteFooter() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="relative isolate overflow-hidden border-t border-[#2b2722]/80 bg-gradient-to-b from-[#0a0907] via-[#060605] to-[#030302] text-ink">
+    <footer className="relative isolate overflow-hidden border-t border-white/[0.035] bg-[#000000] text-ink">
       {/* ── Ambient lighting top seam ────────────────────────────────────── */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/40 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/25 to-transparent"
       />
       <div
         aria-hidden="true"

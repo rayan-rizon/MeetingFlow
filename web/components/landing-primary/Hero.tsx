@@ -1,68 +1,17 @@
 import Link from "next/link";
-import {
-  AlignLeft,
-  ArrowRight,
-  AudioLines,
-  Camera,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Eye,
-  EyeOff,
-  Lightbulb,
-  Play,
-  Plus,
-  Search,
-  Settings,
-  Sparkles,
-  Trash2,
-  User,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, CheckCircle2, EyeOff } from "lucide-react";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { getReleases } from "@/lib/downloads";
 import { SectionBadge } from "./SectionBadge";
 import { AnimatedHeroTitle } from "./AnimatedHeroTitle";
+import { HeroAppReplicaClient } from "./HeroAppReplicaClient";
 
 /**
- * Server component — the entrance is a staggered CSS animation driven by
- * `animation-delay` on each child, so the hero costs zero client JavaScript.
- *
- * The copy hierarchy answers, in order, the three questions that decide the
- * install: what is this (real-time AI for *any* meeting, not an interview-only
- * tool), who can see it (nobody), and what does it cost (free to start, and
+ * The hero answers, in order, the three questions that decide the install:
+ * what is this (real-time AI for any meeting, not an interview-only tool),
+ * who can see it (nobody), and what does it cost (free to start, and
  * stealth is not paywalled the way the category leader paywalls it).
  */
-
-function KeyChip({ children }: { children: string }) {
-  return <span className="mf-kbd">{children}</span>;
-}
-
-function OverlayIconButton({
-  icon: Icon,
-  hideOnMobile = false,
-}: {
-  icon: LucideIcon;
-  hideOnMobile?: boolean;
-}) {
-  return (
-    <span
-      className={`${
-        hideOnMobile ? "hidden sm:flex" : "flex"
-      } size-8 items-center justify-center rounded-full bg-white/[0.06] text-ink-tertiary`}
-    >
-      <Icon className="size-[13px]" />
-    </span>
-  );
-}function ActionChip({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
-  return (
-    <span className="flex items-center gap-1.5 rounded-full border border-hairline bg-white/[0.04] px-3 py-1.5 text-[11px] font-semibold text-ink-secondary">
-      <Icon className="size-3" />
-      {label}
-    </span>
-  );
-}
 
 function HeroHeader() {
   return (
@@ -156,17 +105,17 @@ function HeroCtaGroup() {
         className="animate-rise mt-5 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5"
         style={{ animationDelay: "340ms" }}
       >
-        <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
+        <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.05] bg-white/[0.02] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-white/[0.08] hover:bg-white/[0.04] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
           <AppleIcon size={12.5} className="text-ink/80 opacity-90 transition-transform duration-200 group-hover/pill:scale-110" />
           <span>macOS 14+ · Apple Silicon</span>
         </div>
 
-        <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
+        <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.05] bg-white/[0.02] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-white/[0.08] hover:bg-white/[0.04] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
           <EyeOff className="size-3 text-brand-400/90 transition-transform duration-200 group-hover/pill:scale-110" />
           <span>Invisible on screen share</span>
         </div>
 
-        <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
+        <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.05] bg-white/[0.02] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-white/[0.08] hover:bg-white/[0.04] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
           <CheckCircle2 className="size-3 text-ok/90 transition-transform duration-200 group-hover/pill:scale-110" />
           <span>Free plan · No card needed</span>
         </div>
@@ -175,244 +124,7 @@ function HeroCtaGroup() {
   );
 }
 
-function HeroAppToolbar() {
-  return (
-    <div
-      aria-hidden="true"
-      className="relative z-10 mx-auto mb-4 flex w-fit max-w-full select-none items-center gap-2 overflow-x-auto rounded-full border border-white/[0.1] bg-[#121116]/95 px-2.5 py-2 shadow-[0_16px_40px_-8px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.04)] backdrop-blur-2xl"
-    >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-400 shadow-[0_0_14px_rgba(255,85,0,0.6)]">
-        <AudioLines className="size-4 text-brand-fg" strokeWidth={2.75} />
-      </span>
 
-      <span className="group/btn relative flex shrink-0 cursor-pointer items-center gap-2.5 overflow-hidden rounded-full bg-gradient-to-b from-[#ff6014] via-[#ff5500] to-[#e63900] py-2 pl-2.5 pr-5 font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover/btn:translate-x-full"
-        />
-        <span className="flex size-5.5 items-center justify-center rounded-full bg-white shadow-sm shrink-0">
-          <Play className="ml-0.5 size-2.5 fill-brand-400 text-brand-400" />
-        </span>
-        <span className="text-sm font-extrabold tracking-tight text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.15)]">
-          Start Meeting
-        </span>
-      </span>
-
-      <span className="hidden shrink-0 cursor-pointer items-center gap-2.5 rounded-full border border-white/[0.06] bg-white/[0.04] px-3 py-2 transition-colors hover:border-white/[0.14] hover:bg-white/[0.08] sm:flex">
-        <span className="flex size-5 items-center justify-center rounded-full bg-white/90">
-          <Plus className="size-[11px] text-surface-base" strokeWidth={3} />
-        </span>
-        <span className="text-sm font-bold text-ink">New Session</span>
-        <span className="flex items-center gap-1">
-          <KeyChip>⌘</KeyChip>
-          <KeyChip>N</KeyChip>
-        </span>
-      </span>
-
-      <span className="hidden shrink-0 cursor-pointer items-center gap-2.5 rounded-full border border-white/[0.06] bg-white/[0.04] py-2 pl-3.5 pr-3 transition-colors hover:border-white/[0.14] hover:bg-white/[0.08] md:flex">
-        <span className="text-sm font-bold text-ink">Show/Hide</span>
-        <span className="flex items-center gap-1">
-          <KeyChip>⌥</KeyChip>
-          <KeyChip>Space</KeyChip>
-        </span>
-      </span>
-
-      <span className="hidden shrink-0 cursor-pointer items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.04] px-3.5 py-2 transition-colors hover:border-white/[0.14] hover:bg-white/[0.08] lg:flex">
-        <span className="flex size-5 items-center justify-center rounded-full bg-white/15">
-          <User className="size-[11px] text-ink" />
-        </span>
-        <span className="text-sm font-bold text-ink">Default Profile</span>
-        <ChevronDown className="size-3.5 text-ink-tertiary" />
-      </span>
-
-      <Settings className="mx-1 hidden size-4 shrink-0 text-ink-tertiary transition-transform duration-300 hover:rotate-90 sm:block" />
-      <ChevronRight className="mr-1 size-[15px] shrink-0 text-ink-tertiary" />
-    </div>
-  );
-}
-
-function HeroAppTranscript() {
-  const messages = [
-    {
-      text: "Before we renew — how does this compare to what we already run?",
-      time: "1m ago",
-      isRecent: false,
-    },
-    {
-      text: "And what did last quarter's migration actually cost us?",
-      time: "13s ago",
-      isRecent: true,
-    },
-  ];
-
-  return (
-    <div className="flex-1 space-y-4">
-      {messages.map((message) => (
-        <div
-          key={message.text}
-          className="flex flex-col items-start gap-1.5"
-        >
-          <span className="flex items-center gap-1.5 pl-1 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-info">
-            <span className="flex size-4 items-center justify-center rounded-full bg-info/20">
-              <User className="size-2.5 text-info" />
-            </span>
-            Speaker
-            <span className="font-sans font-medium normal-case tracking-normal text-ink-faint">
-              {message.time}
-            </span>
-          </span>
-          <p
-            className={`max-w-[92%] rounded-2xl border px-4 py-3 text-sm leading-relaxed transition-all duration-300 ${
-              message.isRecent
-                ? "border-info/35 bg-info/[0.08] text-ink shadow-[0_0_15px_rgba(56,189,248,0.06)]"
-                : "border-white/[0.06] bg-white/[0.02] text-ink-secondary"
-            }`}
-          >
-            {message.text}
-          </p>
-        </div>
-      ))}
-
-      {/* Transcribing pulse */}
-      <div className="mt-3 flex items-center gap-2 pl-1">
-        <span aria-hidden="true" className="flex gap-1.5">
-          {[0, 1, 2].map((i) => (
-            <span
-              key={i}
-              className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.8)]"
-              style={{
-                animation: `mf-signal-pulse 1.1s ease-in-out infinite ${i * 0.18}s`,
-              }}
-            />
-          ))}
-        </span>
-        <span className="font-mono text-xs text-brand-300">Transcribing…</span>
-      </div>
-    </div>
-  );
-}
-
-function HeroAppAiResponse() {
-  return (
-    <div className="relative flex w-full flex-col overflow-hidden rounded-2xl border border-white/[0.1] bg-[#111116]/95 p-4.5 shadow-[0_16px_40px_-10px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.04)] backdrop-blur-xl md:w-[48%]">
-      {/* Light passing shimmer */}
-      <div
-        aria-hidden="true"
-        className="mf-animate-beam pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/40 to-transparent"
-      />
-
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Sparkles className="size-3.5 text-brand-400" />
-          <span className="font-badge text-[12px] font-bold text-brand-300">
-            AI Response
-          </span>
-        </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/[0.08] px-2 py-0.5 font-badge text-[10px] font-semibold text-brand-300">
-          <span className="size-1 rounded-full bg-brand-400 animate-pulse" />
-          Streaming Live
-        </span>
-      </div>
-
-      {/* Context Question Box */}
-      <div className="mb-3 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-2.5">
-        <p className="text-xs leading-relaxed text-ink-secondary">
-          <span className="font-bold text-brand-400">Q:</span>{" "}
-          What did last quarter&rsquo;s migration actually cost us?
-        </p>
-      </div>
-
-      {/* Generated Answer with Blinking Caret */}
-      <div className="flex-1 rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5 shadow-inner">
-        <p className="text-[13.5px] leading-[1.65] text-ink/90">
-          Migration ran{" "}
-          <strong className="text-white font-semibold">
-            three weeks over
-          </strong>{" "}
-          on a fixed-fee contract, so billing was unchanged. It cut
-          reconciliation from{" "}
-          <strong className="text-brand-300 font-semibold">
-            four days to six hours
-          </strong>{" "}
-          and has held at{" "}
-          <strong className="text-ok font-semibold">99.97%</strong>{" "}
-          since.
-          <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 bg-brand-400 align-middle shadow-[0_0_8px_rgba(255,85,0,1)]" />
-        </p>
-      </div>
-
-      {/* Prompt Modifiers */}
-      <div className="mt-3.5 flex flex-wrap gap-2" aria-hidden="true">
-        <ActionChip icon={AlignLeft} label="Elaborate" />
-        <ActionChip icon={Lightbulb} label="Give Example" />
-        <ActionChip icon={ArrowRight} label="Next Point" />
-      </div>
-    </div>
-  );
-}
-
-function HeroAppReplica() {
-  return (
-    <div
-      className="animate-rise relative mx-auto mt-10 max-w-[1020px] md:mt-16"
-      style={{ animationDelay: "460ms" }}
-    >
-      {/* Ambient floor bloom */}
-      <div
-        aria-hidden="true"
-        className="mf-animate-subtle-pulse absolute -bottom-10 left-1/2 h-36 w-3/4 -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.3),transparent_70%)] blur-[80px]"
-      />
-
-      <HeroAppToolbar />
-
-      {/* Live overlay panel */}
-      <div className="relative overflow-hidden rounded-[24px] border border-white/[0.1] bg-[#0b0b0f]/95 shadow-[0_28px_80px_-15px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,255,255,0.03)] backdrop-blur-2xl">
-        {/* Top Chrome */}
-        <div className="flex items-center justify-between border-b border-white/[0.06] bg-white/[0.015] px-5 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <span className="relative flex size-2.5">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-75" />
-              <span className="relative inline-flex size-2.5 rounded-full bg-ok shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
-            </span>
-            <span className="text-[13.5px] font-semibold text-ink">
-              Listening to meeting
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5" aria-hidden="true">
-            <OverlayIconButton icon={Eye} />
-            <OverlayIconButton icon={Search} />
-            <OverlayIconButton icon={Trash2} hideOnMobile />
-            <OverlayIconButton icon={Copy} hideOnMobile />
-            <OverlayIconButton icon={Camera} hideOnMobile />
-          </div>
-        </div>
-
-        <div className="flex min-h-[330px] flex-col gap-5 p-5 md:flex-row md:p-6">
-          <HeroAppTranscript />
-          <HeroAppAiResponse />
-        </div>
-
-        {/* Status bar */}
-        <div className="flex items-center justify-between gap-3 border-t border-white/[0.06] bg-[#070709] px-5 py-2.5">
-          <div className="flex min-w-0 items-center gap-4">
-            <span className="flex shrink-0 items-center gap-1.5">
-              <span aria-hidden="true" className="size-2 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-              <span className="font-mono text-[11px] text-ink-secondary">
-                Streaming STT · on-device mode available
-              </span>
-            </span>
-            <span className="hidden truncate font-mono text-[11px] text-ink-faint sm:block">
-              Hidden from screen share &amp; recording
-            </span>
-          </div>
-          <span className="mf-animate-subtle-pulse shrink-0 rounded-full border border-brand-400/40 bg-brand-400/[0.1] px-3 py-1 font-mono text-[10.5px] font-bold text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.18)]">
-            Streaming
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export function Hero() {
   return (
@@ -430,8 +142,8 @@ export function Hero() {
           <HeroCtaGroup />
         </div>
 
-        {/* ── App replica ───────────────────────────────────────────────── */}
-        <HeroAppReplica />
+        {/* ── Interactive App replica with Libraries.dev Effects ─────────── */}
+        <HeroAppReplicaClient />
       </div>
     </section>
   );

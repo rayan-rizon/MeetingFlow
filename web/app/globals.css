@@ -21,38 +21,38 @@
   --text-2xs--line-height: 1rem;
   --text-2xs--letter-spacing: 0.04em;
 
-  /* ── Brand ramp (Vibrant Orange) ───────────────────────────────────────── */
+  /* ── Brand ramp (Vibrant Radiant Orange) ────────────────────────────── */
   --color-brand-50: #fff7ed;
   --color-brand-100: #ffedd5;
-  --color-brand-200: #fed7aa;
-  --color-brand-300: #ff9d5c;
-  --color-brand-hover: #ff681a;
-  --color-brand-400: #ff5500; /* canonical — matches vibrant orange */
-  --color-brand-500: #ea4a00;
+  --color-brand-200: #ffd0b0;
+  --color-brand-300: #ff8c42; /* vivid text accent, high saturation */
+  --color-brand-hover: #ff6314;
+  --color-brand-400: #ff5500; /* canonical — vibrant electric orange */
+  --color-brand-500: #eb4a00;
   --color-brand-600: #c43c00;
   --color-brand-700: #9c2e00;
   --color-brand-800: #772300;
   --color-brand: var(--color-brand-400);
   --color-brand-fg: #ffffff; /* text that sits on top of a brand fill */
 
-  /* ── Surfaces: warm-tinted near-blacks so orange sits naturally on them ─── */
-  --color-surface-base: #07070a;
-  --color-surface-sunken: #050507;
-  --color-surface-raised: #0d0d11;
-  --color-surface-overlay: #131318;
-  --color-surface-elevated: #1a1a21;
+  /* ── Surfaces: Pure pitch black foundations & deep solid obsidian-black cards ─ */
+  --color-surface-base: #000000;
+  --color-surface-sunken: #000000;
+  --color-surface-raised: #08080a;
+  --color-surface-overlay: #0b0b0e;
+  --color-surface-elevated: #101014;
 
   /* ── Hairlines ────────────────────────────────────────────────────────── */
-  --color-hairline-subtle: --alpha(#ffffff / 6%);
-  --color-hairline: --alpha(#ffffff / 10%);
-  --color-hairline-strong: --alpha(#ffffff / 16%);
+  --color-hairline-subtle: --alpha(#ffffff / 3%);
+  --color-hairline: --alpha(#ffffff / 5%);
+  --color-hairline-strong: --alpha(#ffffff / 8%);
 
-  /* ── Text ramp ────────────────────────────────────────────────────────── */
-  --color-ink: #f5f5f7;
+  /* ── Text ramp (Crisp, high-contrast, pure white & neutral zinc — zero faded purple haze) ─── */
+  --color-ink: #ffffff;
   --color-ink-primary: var(--color-ink);
-  --color-ink-secondary: #a5a5b0;
-  --color-ink-tertiary: #9696a2;
-  --color-ink-faint: #85858f;
+  --color-ink-secondary: #a1a1aa; /* clean neutral silver zinc-400 */
+  --color-ink-tertiary: #71717a; /* legible medium contrast zinc-500 */
+  --color-ink-faint: #52525b; /* subtle meta zinc-600 */
   --color-ink-brand: var(--color-brand-400);
 
   /* ── Status. Used for state only, never decoration. ───────────────────── */
@@ -75,27 +75,27 @@
   --color-ember: var(--color-brand-400);
   --color-graphite: var(--color-surface-base);
 
-  /* ── Elevation ────────────────────────────────────────────────────────── */
-  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.04) inset,
-    0 8px 24px -12px rgb(0 0 0 / 0.8);
-  --shadow-panel: 0 1px 0 0 rgb(255 255 255 / 0.05) inset,
-    0 24px 60px -24px rgb(0 0 0 / 0.9);
-  --shadow-pop: 0 1px 0 0 rgb(255 255 255 / 0.06) inset,
-    0 40px 100px -32px rgb(0 0 0 / 0.95);
-  --shadow-glow-brand: 0 0 0 1px rgb(255 85 0 / 0.28),
-    0 12px 40px -12px rgb(255 85 0 / 0.45);
-  --shadow-btn-3d: 0 1px 0 0 rgba(255, 255, 255, 0.32) inset,
-    0 -1.5px 0 0 rgba(0, 0, 0, 0.22) inset,
-    0 2px 8px -1px rgba(0, 0, 0, 0.45),
-    0 4px 14px -2px rgba(255, 85, 0, 0.35);
-  --shadow-btn-3d-hover: 0 1px 0 0 rgba(255, 255, 255, 0.45) inset,
-    0 -1.5px 0 0 rgba(0, 0, 0, 0.18) inset,
-    0 4px 14px -1px rgba(0, 0, 0, 0.45),
-    0 6px 20px -2px rgba(255, 85, 0, 0.5);
+  /* ── Elevation & Specular Light (Clean, light airy depth) ─────────────────── */
+  --shadow-card: inset 0 1px 0 0 rgba(255, 255, 255, 0.025),
+    0 4px 20px -2px rgba(0, 0, 0, 0.3);
+  --shadow-panel: inset 0 1px 0 0 rgba(255, 255, 255, 0.025),
+    0 8px 28px -4px rgba(0, 0, 0, 0.35);
+  --shadow-pop: inset 0 1px 0 0 rgba(255, 255, 255, 0.035),
+    0 14px 36px -6px rgba(0, 0, 0, 0.45);
+  --shadow-glow-brand: 0 0 0 1px rgba(255, 85, 0, 0.25),
+    0 14px 44px -8px rgba(255, 85, 0, 0.35);
+  --shadow-btn-3d: 0 1px 0 0 rgba(255, 255, 255, 0.28) inset,
+    0 -1.5px 0 0 rgba(0, 0, 0, 0.25) inset,
+    0 2px 8px -1px rgba(0, 0, 0, 0.5),
+    0 4px 16px -2px rgba(255, 85, 0, 0.35);
+  --shadow-btn-3d-hover: 0 1px 0 0 rgba(255, 255, 255, 0.4) inset,
+    0 -1.5px 0 0 rgba(0, 0, 0, 0.2) inset,
+    0 4px 16px -1px rgba(0, 0, 0, 0.5),
+    0 6px 24px -2px rgba(255, 85, 0, 0.45);
   --shadow-btn-3d-active: 0 1.5px 2px 0 rgba(0, 0, 0, 0.3) inset,
     0 1px 2px 0 rgba(0, 0, 0, 0.4);
-  --shadow-halo: 0 0 0 1px rgb(255 255 255 / 0.05),
-    0 25px 60px -15px rgb(0 0 0 / 0.6);
+  --shadow-halo: 0 0 0 1px rgba(255, 255, 255, 0.04),
+    0 12px 32px -8px rgba(0, 0, 0, 0.4);
 
   /* ── Layout ───────────────────────────────────────────────────────────────
      `max-w-content` is the single page-width rule for the marketing site, and
@@ -403,8 +403,8 @@
   }
 
   ::selection {
-    background: rgb(var(--brand-rgb) / 0.32);
-    color: var(--color-brand-50);
+    background: rgba(255, 85, 0, 0.35);
+    color: #ffffff;
   }
 
   ::-webkit-scrollbar {
@@ -452,21 +452,26 @@
 
 @layer components {
   .mf-card {
-    background: var(--color-surface-raised);
-    border: 1px solid var(--color-hairline-subtle);
-    border-radius: 1rem;
+    background: #08080a;
+    border: 1px solid var(--color-hairline);
+    border-radius: 1.25rem;
     box-shadow: var(--shadow-card);
   }
 
   .mf-panel {
-    background: linear-gradient(
-      160deg,
-      var(--color-surface-overlay),
-      var(--color-surface-raised)
-    );
+    background: #0b0b0e;
     border: 1px solid var(--color-hairline);
-    border-radius: 1.25rem;
+    border-radius: 1.35rem;
     box-shadow: var(--shadow-panel);
+  }
+
+  .mf-glass-card {
+    background: #08080a;
+    border: 1px solid var(--color-hairline);
+    border-radius: 1.35rem;
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.04),
+      0 6px 24px -4px rgba(0, 0, 0, 0.3);
+    backdrop-filter: blur(20px);
   }
 
   /* Keyboard chip, matching the desktop toolbar's shortcut hints. */
@@ -578,7 +583,7 @@
     width: clamp(2rem, 8vw, 5rem);
     background: linear-gradient(
       to right,
-      var(--color-brand-400),
+      rgba(255, 255, 255, 0.2),
       transparent
     );
     opacity: 0.5;
@@ -613,7 +618,7 @@
     background: linear-gradient(
       to right,
       transparent,
-      rgb(255 85 0 / 0.42),
+      rgb(255 255 255 / 0.07),
       transparent
     );
   }

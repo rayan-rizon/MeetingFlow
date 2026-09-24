@@ -18,7 +18,6 @@ type NavItem = { name: string; href: string };
 const navItems: NavItem[] = [
   { name: "How it works", href: "/#how-it-works" },
   { name: "Features", href: "/#features" },
-  { name: "Use cases", href: "/#use-cases" },
   // The comparison is the page's strongest argument, so it gets a nav slot of
   // its own rather than living only behind a scroll.
   { name: "Compare", href: "/#compare" },
@@ -66,20 +65,20 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
       href={cta.href}
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
       className={cn(
-        "group relative inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-brand-400 font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.96] active:shadow-btn-3d-active",
+        "group relative inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-gradient-to-b from-[#ff6b26] via-[#ff5500] to-[#e64700] font-semibold text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.32),inset_0_-1px_0_0_rgba(0,0,0,0.22),0_2px_8px_-1px_rgba(0,0,0,0.4),0_4px_16px_-2px_rgba(255,85,0,0.32)] transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.42),0_4px_20px_-2px_rgba(255,85,0,0.45)] hover:scale-[1.02] active:scale-[0.96] active:from-[#e64700] active:to-[#c93b00] active:shadow-[inset_0_1.5px_2px_0_rgba(0,0,0,0.35)]",
         lg ? "h-11 w-full text-sm" : "h-8 px-3.5 text-[12px]",
       )}
     >
       {/* Subtle shine sweep on hover */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-500 group-hover:translate-x-full"
+        className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-500 group-hover:translate-x-full"
       />
-      <span className="relative -top-0.5 flex size-4 shrink-0 items-center justify-center">
+      <span className="relative -top-0.5 flex size-4 shrink-0 items-center justify-center drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]">
         <PlatformMark platform={cta.platform} size={lg ? 15 : 13} />
       </span>
-      <span className="leading-none">{cta.label}</span>
-      <span className="flex size-4 shrink-0 items-center justify-center">
+      <span className="leading-none drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]">{cta.label}</span>
+      <span className="flex size-4 shrink-0 items-center justify-center drop-shadow-[0_1px_1px_rgba(0,0,0,0.25)]">
         <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
       </span>
     </Link>
@@ -284,7 +283,7 @@ function DesktopNav({
             {isHovered ? (
               <motion.span
                 layoutId="site-nav-hover-pill"
-                className="absolute inset-0 rounded-full bg-white/[0.08]"
+                className="absolute inset-0 rounded-full bg-white/[0.07] backdrop-blur-sm"
                 transition={{ type: "spring", stiffness: 450, damping: 32 }}
               />
             ) : null}
@@ -293,7 +292,7 @@ function DesktopNav({
             {active && !isHovered ? (
               <motion.span
                 layoutId="site-nav-active-pill"
-                className="absolute inset-0 rounded-full border border-white/[0.06] bg-white/[0.05]"
+                className="absolute inset-0 rounded-full border border-white/[0.06] bg-white/[0.035] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
                 transition={{ type: "spring", stiffness: 450, damping: 32 }}
               />
             ) : null}
@@ -301,7 +300,7 @@ function DesktopNav({
             <span className="relative z-10 flex items-center gap-1.5">
               {item.name}
               {active ? (
-                <span className="size-1 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
+                <span className="size-1 rounded-full bg-gradient-to-r from-brand-300 to-brand-400 shadow-[0_0_5px_rgba(255,107,38,0.5)]" />
               ) : null}
             </span>
           </Link>
@@ -329,19 +328,19 @@ function HeaderActionButtons({
       {isAuthenticated ? (
         <Link
           href="/dashboard"
-          className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.04] px-3.5 text-[12px] font-semibold text-ink transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] active:scale-[0.96] sm:inline-flex"
+          className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.06] bg-white/[0.03] px-3.5 text-[12px] font-semibold text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] backdrop-blur-md transition-all duration-200 hover:border-white/[0.09] hover:bg-white/[0.07] active:scale-[0.96] sm:inline-flex"
         >
-          <LayoutDashboard className="size-3.5 text-brand-400" />
+          <LayoutDashboard className="size-3.5 text-brand-300" />
           <span>Dashboard</span>
         </Link>
       ) : (
         <Link
           href="/sign-in"
           className={cn(
-            "hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-medium shadow-sm transition-all duration-200 active:scale-[0.96] sm:inline-flex",
+            "hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-medium backdrop-blur-md transition-all duration-200 active:scale-[0.96] sm:inline-flex",
             pathname === "/sign-in"
-              ? "border-brand-400/40 bg-brand-400/10 text-brand-300 font-semibold shadow-[0_0_12px_rgba(255,85,0,0.18)]"
-              : "border-white/[0.08] bg-white/[0.03] text-ink-secondary hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white",
+              ? "border-white/[0.09] bg-white/[0.07] text-white font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
+              : "border-white/[0.05] bg-white/[0.025] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)] hover:border-white/[0.08] hover:bg-white/[0.06] hover:text-white",
           )}
         >
           Sign in
@@ -359,7 +358,7 @@ function HeaderActionButtons({
         aria-expanded={mobileOpen}
         aria-controls="site-mobile-nav"
         aria-label={mobileOpen ? "Close menu" : "Open menu"}
-        className="flex size-11 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.04] text-ink transition-all duration-200 hover:border-white/[0.16] hover:bg-white/[0.08] active:scale-[0.96] lg:hidden"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.03] text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] backdrop-blur-md transition-all duration-200 hover:border-white/[0.09] hover:bg-white/[0.07] active:scale-[0.96] lg:hidden"
       >
         <AnimatePresence mode="wait" initial={false}>
           {mobileOpen ? (
@@ -455,7 +454,7 @@ function MobileMenuDrawer({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
-            className="fixed inset-x-3 top-[calc(var(--nav-height)+env(safe-area-inset-top,0px)+0.75rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-white/[0.1] bg-[#0d0c0a]/98 p-3.5 shadow-[0_24px_60px_-12px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,85,0,0.04)] backdrop-blur-2xl lg:hidden pointer-events-auto"
+            className="fixed inset-x-3 top-[calc(var(--nav-height)+env(safe-area-inset-top,0px)+0.75rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-white/[0.08] bg-[#08080a]/80 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.95)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden pointer-events-auto"
           >
             <nav aria-label="Mobile" className="flex flex-col gap-1">
               {navItems.map((item, i) => {
@@ -480,7 +479,7 @@ function MobileMenuDrawer({
                     >
                       <span className="flex items-center gap-2">
                         {active ? (
-                          <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.9)]" />
+                          <span className="size-1.5 rounded-full bg-gradient-to-r from-brand-300 to-brand-400 shadow-[0_0_6px_rgba(255,107,38,0.5)]" />
                         ) : null}
                         {item.name}
                       </span>
@@ -502,7 +501,7 @@ function MobileMenuDrawer({
                 <Link
                   href={isAuthenticated ? "/dashboard" : "/sign-in"}
                   onClick={onClose}
-                  className="flex h-9 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-[12.5px] font-medium text-ink-secondary shadow-sm transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-[0.96]"
+                  className="flex h-9 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.025] text-[12.5px] font-medium text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)] transition-all duration-200 hover:border-white/[0.09] hover:bg-white/[0.06] hover:text-white active:scale-[0.96]"
                 >
                   {isAuthenticated ? "Open dashboard" : "Sign in"}
                 </Link>
@@ -533,23 +532,23 @@ export function SiteHeader({
         <div
           className={cn(
             "relative mx-auto flex h-(--nav-height) w-full max-w-5xl items-center justify-between gap-3 sm:gap-6 rounded-full px-3 sm:px-4 pointer-events-auto transition-all duration-300",
-            "after:pointer-events-none after:absolute after:inset-x-8 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-[#ff9858]/15 after:to-transparent",
+            "after:pointer-events-none after:absolute after:inset-x-12 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-white/[0.14] after:to-transparent",
             scrolled
-              ? "border border-white/[0.1] bg-[#0d0c0a]/92 shadow-[0_12px_36px_-4px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,85,0,0.04)] backdrop-blur-2xl"
-              : "border border-white/[0.08] bg-[#0d0c0a]/70 shadow-[0_4px_24px_-2px_rgba(0,0,0,0.45)] backdrop-blur-xl hover:border-white/[0.14] hover:bg-[#0d0c0a]/85",
+              ? "border border-white/[0.08] bg-[#08080a]/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.09),0_14px_36px_-6px_rgba(0,0,0,0.85)] backdrop-blur-2xl backdrop-saturate-150"
+              : "border border-white/[0.06] bg-[#08080a]/45 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.07),0_8px_24px_-4px_rgba(0,0,0,0.5)] backdrop-blur-xl backdrop-saturate-150 hover:border-white/[0.09] hover:bg-[#08080a]/60",
           )}
         >
           {/* Read progress bar at bottom of the capsule */}
           <span
             aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute inset-x-6 bottom-0 h-[1.5px] overflow-hidden rounded-full transition-opacity duration-300",
+              "pointer-events-none absolute inset-x-8 bottom-0 h-[1px] overflow-hidden rounded-full bg-white/[0.03] transition-opacity duration-300",
               scrolled ? "opacity-100" : "opacity-0",
             )}
           >
             <span
               ref={progressRef}
-              className="block h-full origin-left bg-gradient-to-r from-brand-500 via-brand-400 to-brand-200 shadow-[0_0_8px_rgba(255,85,0,0.8)]"
+              className="block h-full origin-left bg-gradient-to-r from-brand-500/80 via-brand-400 to-brand-300 shadow-[0_0_6px_rgba(255,107,38,0.45)]"
               style={{ transform: "scaleX(0)" }}
             />
           </span>

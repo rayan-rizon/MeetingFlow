@@ -4,7 +4,6 @@ import { ValuePillars } from "./ValuePillars";
 import { HowItWorks } from "./HowItWorks";
 import { Features } from "./Features";
 import { Stealth } from "./Stealth";
-import { UseCases } from "./UseCases";
 import { Comparison } from "./Comparison";
 import { FAQ } from "./FAQ";
 import { CTASection } from "./CTASection";
@@ -19,7 +18,6 @@ export function LandingPage() {
       <HowItWorks />
       <Features />
       <Stealth />
-      <UseCases />
       <Comparison />
       <FAQ />
       <CTASection />

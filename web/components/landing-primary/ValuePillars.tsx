@@ -163,8 +163,9 @@ export function ValuePillars() {
       id="why"
       className="mf-seam relative isolate scroll-mt-24 border-b border-hairline-subtle px-6 py-24 md:px-10"
     >
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute inset-0 bg-lattice opacity-25" />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <div className="absolute -top-32 left-1/2 h-[420px] w-[800px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.08),transparent_70%)] blur-3xl" />
+        <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 
       <div className="mx-auto max-w-content">
@@ -196,28 +197,28 @@ export function ValuePillars() {
           {pillars.map(({ icon: Icon, art: Art, stat, title, body }) => (
             <article
               key={title}
-              className="mf-sweep mf-lit group relative flex flex-col overflow-hidden rounded-2xl border border-hairline-subtle bg-surface-raised p-6 transition-all duration-300 hover:-translate-y-0.5 hover:border-brand-400/25"
+              className="group relative flex flex-col overflow-hidden rounded-[22px] border border-white/[0.05] bg-[#08080a] p-6 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.3),inset_0_1px_0_0_rgba(255,255,255,0.025)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-white/[0.08] hover:shadow-[0_10px_30px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_0_rgba(255,255,255,0.04)]"
             >
               <div className="flex items-center justify-between gap-3">
-                <span className="flex size-9 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-secondary transition-colors duration-300 group-hover:border-brand-400/30 group-hover:text-brand-300">
+                <span className="flex size-9 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-sm transition-all duration-300 group-hover:border-white/[0.08] group-hover:bg-white/[0.06] group-hover:text-white">
                   <Icon className="size-4" />
                 </span>
-                <span className="tabular font-display text-[15px] font-bold tracking-tight text-brand-300">
+                <span className="tabular font-display text-[15px] font-extrabold tracking-tight text-ink drop-shadow-sm">
                   {stat}
                 </span>
               </div>
 
               <div
                 aria-hidden="true"
-                className="mf-lit relative mt-5 h-24 overflow-hidden rounded-xl border border-hairline-subtle bg-surface-sunken/70 px-3.5 py-3 transition-colors duration-300 group-hover:border-hairline"
+                className="relative mt-5 h-24 overflow-hidden rounded-xl border border-white/[0.035] bg-[#000000] px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.02),inset_0_2px_8px_rgba(0,0,0,0.8)] transition-colors duration-300 group-hover:border-white/[0.05]"
               >
                 <Art />
               </div>
 
-              <h3 className="mt-6 font-display text-[16px] font-bold text-ink">
+              <h3 className="mt-6 font-display text-[17px] font-bold text-ink transition-colors group-hover:text-white">
                 {title}
               </h3>
-              <p className="mt-2 text-[13.5px] leading-relaxed text-ink-tertiary">
+              <p className="mt-2 text-[13.5px] leading-relaxed text-ink-secondary text-pretty">
                 {body}
               </p>
             </article>

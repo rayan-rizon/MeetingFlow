@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
+import { BorderBeam } from "border-beam";
 import { SectionBadge } from "./SectionBadge";
 import { ALL_PLAN_COPY, formatMoney } from "@/lib/plans";
 import { useRegionCurrency } from "@/lib/use-region-currency";
@@ -42,7 +43,7 @@ export function Pricing() {
           </div>
         </div>
 
-        <div className="mf-cascade mt-10 grid max-w-[1360px] mx-auto gap-4.5 md:grid-cols-2 lg:grid-cols-4">
+        <div className="mf-cascade mt-10 grid max-w-[1360px] mx-auto gap-4.5 md:grid-cols-2 lg:grid-cols-4 items-stretch">
           {ALL_PLAN_COPY.map((plan) => {
             const free = plan.fallbackUsdCents === 0;
             const cents =
@@ -51,21 +52,20 @@ export function Pricing() {
               ? plan.fallbackBdtCredits
               : plan.fallbackCredits;
 
-            return (
+            const card = (
               <article
-                key={plan.id}
                 className={cn(
-                  "relative flex flex-col justify-between rounded-2xl p-5 md:p-5.5 transition-all duration-300 backdrop-blur-md",
+                  "relative flex flex-col justify-between rounded-2xl p-5 md:p-5.5 transition-all duration-300 backdrop-blur-md h-full",
                   plan.featured
-                    ? "border border-brand-400/35 bg-gradient-to-b from-brand-400/[0.06] via-[#100f0c]/90 to-[#0c0d12]/90 shadow-[0_4px_24px_rgba(255,85,0,0.12)]"
-                    : "border border-white/[0.08] bg-[#0c0d12]/80 hover:border-white/[0.14] hover:bg-[#111218]/90 shadow-card",
+                    ? "border border-white/[0.12] bg-gradient-to-b from-white/[0.03] via-[#08080a] to-[#040406] shadow-[0_6px_24px_-2px_rgba(0,0,0,0.35)]"
+                    : "border border-white/[0.05] bg-[#08080a] hover:border-white/[0.08] hover:bg-[#0c0c0e] shadow-card",
                 )}
               >
                 <div>
                   {plan.badge ? (
-                    <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap pointer-events-none">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-[#0d0d12] px-2.5 py-0.5 font-badge text-[11px] font-semibold text-brand-300 shadow-[0_2px_8px_rgba(0,0,0,0.8)] whitespace-nowrap">
-                        <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_6px_#ff5500] animate-pulse" />
+                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap pointer-events-none">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#08080a] px-3 py-0.5 font-badge text-[11px] font-bold uppercase tracking-wider text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
+                        <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse" />
                         <span>{plan.badge}</span>
                       </span>
                     </div>
@@ -79,7 +79,7 @@ export function Pricing() {
                     {plan.tagline}
                   </p>
 
-                  <div className="mt-3.5 border-t border-white/[0.06] pt-3.5">
+                  <div className="mt-3.5 border-t border-white/[0.035] pt-3.5">
                     <div className="flex items-baseline gap-1.5">
                       <span className="tabular text-3xl lg:text-[2.2rem] font-extrabold text-ink tracking-tight">
                         {formatMoney(cents, currency)}
@@ -93,7 +93,7 @@ export function Pricing() {
                     </p>
                   </div>
 
-                  <div className="mt-3.5 flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2">
+                  <div className="mt-3.5 flex items-center justify-between rounded-xl border border-white/[0.04] bg-white/[0.015] px-3 py-2">
                     <div>
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
                         Credits
@@ -102,7 +102,7 @@ export function Pricing() {
                         {credits.toLocaleString()}
                       </p>
                     </div>
-                    <div className="h-5 w-px bg-white/[0.08]" />
+                    <div className="h-5 w-px bg-white/[0.03]" />
                     <div className="text-right">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
                         Saved profiles
@@ -113,7 +113,7 @@ export function Pricing() {
                     </div>
                   </div>
 
-                  <div className="mt-4 border-t border-white/[0.06] pt-3.5">
+                  <div className="mt-4 border-t border-white/[0.035] pt-3.5">
                     <p className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-tertiary">
                       Included
                     </p>
@@ -134,18 +134,42 @@ export function Pricing() {
                   </div>
                 </div>
 
-                <Link
-                  href={free ? "/sign-in" : "/pricing"}
-                  className={cn(
-                    "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer",
-                    plan.featured
-                      ? "bg-brand-400 text-brand-fg shadow-[0_2px_12px_rgba(255,85,0,0.25)] hover:bg-brand-300 hover:scale-[1.01] active:scale-[0.96]"
-                      : "border border-white/[0.1] bg-white/[0.04] text-ink hover:bg-white/[0.09] hover:border-white/[0.2] hover:scale-[1.01] active:scale-[0.96]",
-                  )}
-                >
-                  {free ? "Start free" : "Compare plans"}
-                </Link>
+                {plan.featured ? (
+                  <Link
+                    href={free ? "/sign-in" : "/pricing"}
+                    className="mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:scale-[1.01] active:scale-[0.96] cursor-pointer"
+                  >
+                    {free ? "Start free" : "Upgrade to Pro"}
+                  </Link>
+                ) : (
+                  <Link
+                    href={free ? "/sign-in" : "/pricing"}
+                    className={cn(
+                      "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer",
+                      "border border-white/[0.06] bg-white/[0.03] text-ink hover:bg-white/[0.06] hover:border-white/[0.08] hover:scale-[1.01] active:scale-[0.96]",
+                    )}
+                  >
+                    {free ? "Start free" : "Compare plans"}
+                  </Link>
+                )}
               </article>
+            );
+
+            return plan.featured ? (
+              <BorderBeam
+                key={plan.id}
+                size="md"
+                colorVariant="mono"
+                theme="dark"
+                strength={0.4}
+                className="h-full flex flex-col"
+              >
+                {card}
+              </BorderBeam>
+            ) : (
+              <div key={plan.id} className="h-full flex flex-col">
+                {card}
+              </div>
             );
           })}
         </div>

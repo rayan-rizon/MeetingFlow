@@ -60,14 +60,14 @@ export function DownloadSection() {
                 key={release.id}
                 className={`mf-lit relative flex flex-col items-center overflow-hidden rounded-2xl border p-6 text-center transition-colors duration-300 ${
                   live
-                    ? "border-brand-400/30 bg-gradient-to-b from-brand-400/[0.07] to-surface-raised"
+                    ? "border-white/[0.12] bg-surface-raised"
                     : "border-hairline-subtle bg-surface-raised"
                 }`}
               >
                 <span
                   className={`flex size-12 items-center justify-center rounded-2xl border ${
                     live
-                      ? "border-brand-400/30 bg-brand-400/10 text-brand-300"
+                      ? "border-white/[0.12] bg-white/[0.04] text-white"
                       : "border-hairline-subtle bg-white/[0.03] text-ink-tertiary"
                   }`}
                 >

@@ -26,9 +26,9 @@ function ContextIngestArt() {
       <div className="pointer-events-none absolute inset-x-0 top-0 h-full w-1/3 bg-gradient-to-r from-transparent via-white/[0.06] to-transparent -skew-x-12 animate-scan-sweep" />
 
       {/* File 1: Resume (Indexed) */}
-      <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1.5 shadow-sm transition-all duration-200 hover:border-white/[0.14] hover:bg-white/[0.05]">
+      <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.03] px-2.5 py-1.5 shadow-sm transition-all duration-200 hover:border-white/[0.08] hover:bg-white/[0.05]">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex size-5 shrink-0 items-center justify-center rounded-md border border-brand-400/30 bg-brand-400/15 text-brand-300">
+          <div className="flex size-5 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] text-white">
             <FileText className="size-3" />
           </div>
           <div className="min-w-0">
@@ -36,14 +36,14 @@ function ContextIngestArt() {
             <p className="text-[10px] text-ink-faint leading-none">142 KB</p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/10 px-2 py-0.5 text-[10px] font-bold text-brand-300 shrink-0 ml-2">
-          <Check className="size-2 text-brand-300" />
+        <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-white shrink-0 ml-2">
+          <Check className="size-2 text-white" />
           Indexed
         </span>
       </div>
 
       {/* File 2: Job Spec / Guidelines (Ready) */}
-      <div className="flex items-center justify-between rounded-lg border border-white/[0.05] bg-white/[0.015] px-2.5 py-1.5 text-ink-secondary transition-all duration-200 hover:border-white/[0.1] hover:bg-white/[0.03]">
+      <div className="flex items-center justify-between rounded-lg border border-white/[0.05] bg-white/[0.015] px-2.5 py-1.5 text-ink-secondary transition-all duration-200 hover:border-white/[0.06] hover:bg-white/[0.03]">
         <div className="flex items-center gap-2 min-w-0">
           <div className="flex size-5 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.05] text-ink-tertiary">
             <FileCode2 className="size-3" />
@@ -71,19 +71,19 @@ function MeetingJoinArt() {
       {/* Platform Badges with Live Waveform Spectrum */}
       <div className="flex items-center justify-between gap-2 px-0.5">
         <div className="flex items-center gap-1.5">
-          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#13131a] shadow-sm transition-transform duration-200 hover:scale-105">
+          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.06] bg-[#0a0a0d] shadow-sm transition-transform duration-200 hover:scale-105">
             <ZoomIcon size={15} />
           </div>
-          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#13131a] shadow-sm transition-transform duration-200 hover:scale-105">
+          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.06] bg-[#0a0a0d] shadow-sm transition-transform duration-200 hover:scale-105">
             <GoogleMeetIcon size={15} />
           </div>
-          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.12] bg-[#13131a] shadow-sm transition-transform duration-200 hover:scale-105">
+          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.06] bg-[#0a0a0d] shadow-sm transition-transform duration-200 hover:scale-105">
             <TeamsIcon size={15} />
           </div>
         </div>
 
         {/* Live Animated Audio Waveform Equalizer */}
-        <div className="flex items-center gap-1 h-6 px-2.5 rounded-full border border-white/[0.1] bg-white/[0.03] shadow-sm">
+        <div className="flex items-center gap-1 h-6 px-2.5 rounded-full border border-white/[0.05] bg-white/[0.02] shadow-sm">
           <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-ok animate-equalizer" style={{ animationDelay: "0s" }} />
           <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-emerald-400 animate-equalizer" style={{ animationDelay: "0.2s" }} />
           <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-teal-300 animate-equalizer" style={{ animationDelay: "0.4s" }} />
@@ -93,7 +93,7 @@ function MeetingJoinArt() {
       </div>
 
       {/* Telemetry Status Bar */}
-      <div className="flex items-center justify-between rounded-full border border-white/[0.08] bg-white/[0.025] py-1 px-3 font-mono text-[10px] text-ink-secondary">
+      <div className="flex items-center justify-between rounded-full border border-white/[0.025] bg-white/[0.02] py-1 px-3 font-mono text-[10px] text-ink-secondary">
         <span className="flex items-center gap-1.5">
           <span className="size-1.5 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.9)] animate-pulse" />
           <span>Direct system audio</span>
@@ -109,17 +109,17 @@ function MeetingJoinArt() {
    ──────────────────────────────────────────────────────────────────────────── */
 function LiveTeleprompterArt() {
   return (
-    <div className="relative flex size-full flex-col justify-between overflow-hidden rounded-xl border border-white/[0.08] bg-gradient-to-b from-[#15151e] to-[#0d0d12] p-2.5 shadow-[0_8px_20px_rgba(0,0,0,0.6)]">
+    <div className="relative flex size-full flex-col justify-between overflow-hidden rounded-xl border border-white/[0.03] bg-[#000000] p-2.5 shadow-[0_4px_16px_rgba(0,0,0,0.3)]">
       {/* Top subtle specular sheen */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.15] to-transparent" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
 
       {/* Live Badge */}
-      <div className="flex items-center justify-between pb-1 border-b border-white/[0.06]">
+      <div className="flex items-center justify-between pb-1 border-b border-white/[0.025]">
         <span className="flex items-center gap-1.5 font-display text-[11px] font-bold text-ink">
           <Sparkles className="size-2.5 text-brand-400 animate-spin" style={{ animationDuration: "8s" }} />
           Live Suggestion
         </span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-brand-400/25 bg-brand-400/10 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-brand-300">
+        <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.045] bg-white/[0.03] px-1.5 py-0.5 text-[10px] font-mono font-semibold text-white">
           <span className="size-1 rounded-full bg-brand-400 animate-pulse" />
           HUD
         </span>
@@ -153,19 +153,19 @@ function PostCallArt() {
           <span className="text-ink font-semibold">You: <strong className="text-brand-300">42%</strong> / Others: 58%</span>
         </div>
         {/* Progress Split Visualizer */}
-        <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+        <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
           <div className="h-full w-[42%] rounded-l-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.8)]" />
           <div className="h-full w-[58%] rounded-r-full bg-white/20" />
         </div>
       </div>
 
       {/* Extracted Takeaways & Export */}
-      <div className="flex items-center justify-between pt-1 border-t border-white/[0.06] text-[10px]">
+      <div className="flex items-center justify-between pt-1 border-t border-white/[0.025] text-[10px]">
         <span className="flex items-center gap-1 text-ok font-medium">
           <CheckCircle2 className="size-2.5 text-ok" />
           <span>4 Action Items</span>
         </span>
-        <span className="inline-flex items-center gap-1 rounded border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-ink-secondary">
+        <span className="inline-flex items-center gap-1 rounded border border-white/[0.025] bg-white/[0.02] px-1.5 py-0.5 font-mono text-[9.5px] text-ink-secondary">
           <Download className="size-2 text-ink-tertiary" />
           PDF &bull; MD
         </span>
@@ -215,7 +215,7 @@ export function HowItWorks() {
   return (
     <section
       id="how-it-works"
-      className="scroll-mt-24 border-b border-white/[0.06] bg-[#07070a] px-6 py-24 md:px-10 lg:py-28"
+      className="scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-6 py-24 md:px-10 lg:py-28"
     >
       <div className="mx-auto max-w-content">
         {/* ── Section Header ─────────────────────────────────────────────── */}
@@ -243,21 +243,21 @@ export function HowItWorks() {
             return (
               <article
                 key={step.title}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/[0.14] hover:bg-[#0e0e14] hover:shadow-[0_20px_50px_rgba(0,0,0,0.85),0_1px_0_rgba(255,255,255,0.06)_inset]"
+                className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.05] bg-[#08080a] p-6 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.3),inset_0_1px_0_0_rgba(255,255,255,0.025)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-white/[0.08] hover:shadow-[0_10px_30px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_0_rgba(255,255,255,0.04)]"
               >
                 {/* Connecting Rail & Step Badge */}
                 <div className="flex items-center gap-3">
-                  <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.04] font-mono text-[11px] font-bold text-ink shadow-sm transition-all duration-300 group-hover:border-white/[0.22] group-hover:bg-white/[0.08] group-hover:text-white">
+                  <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] font-mono text-[11.5px] font-bold text-white shadow-sm transition-all duration-300 group-hover:border-white/[0.08] group-hover:bg-white/[0.06]">
                     {step.number}
                   </span>
-                  <div className="h-px flex-1 bg-gradient-to-r from-white/[0.12] to-transparent" />
-                  <Icon className="size-4 shrink-0 text-ink-tertiary transition-colors duration-300 group-hover:text-ink" />
+                  <div className="h-px flex-1 bg-gradient-to-r from-white/[0.08] via-white/[0.02] to-transparent" />
+                  <Icon className="size-4 shrink-0 text-ink-tertiary transition-colors duration-300 group-hover:text-white" />
                 </div>
 
                 {/* Animated Micro-Preview Visual Canvas */}
                 <div
                   aria-hidden="true"
-                  className="relative mt-6 h-28 overflow-hidden rounded-xl border border-white/[0.06] bg-[#09090e] p-3.5 shadow-inner transition-colors duration-300 group-hover:border-white/[0.12]"
+                  className="relative mt-6 h-28 overflow-hidden rounded-xl border border-white/[0.035] bg-[#000000] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.02),inset_0_2px_8px_rgba(0,0,0,0.8)] transition-colors duration-300 group-hover:border-white/[0.05]"
                 >
                   <Art />
                 </div>
@@ -267,7 +267,7 @@ export function HowItWorks() {
                   <h3 className="font-display text-[17px] font-bold tracking-tight text-ink transition-colors group-hover:text-white">
                     {step.title}
                   </h3>
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink-secondary text-pretty">
+                  <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary text-pretty">
                     {step.body}
                   </p>
                 </div>

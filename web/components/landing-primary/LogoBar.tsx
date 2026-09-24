@@ -18,12 +18,12 @@ const surfaces = [
 
 export function LogoBar() {
   return (
-    <section className="relative isolate border-y border-hairline-subtle bg-[#050507] py-10 overflow-hidden">
+    <section className="relative isolate border-y border-white/[0.035] bg-[#000000] py-10 overflow-hidden">
       <div className="mx-auto max-w-content px-6 text-center">
-        <p className="mf-enter-soft mb-6 inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-tertiary">
-          <span className="size-1.5 rounded-full bg-brand-400" />
+        <p className="mf-enter-soft mb-6 inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-ink-secondary">
+          <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
           Works with every meeting app — zero bots required
-          <span className="size-1.5 rounded-full bg-brand-400" />
+          <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
         </p>
       </div>
 
@@ -35,7 +35,7 @@ export function LogoBar() {
               <div
                 key={`${item.name}-${i}`}
                 aria-hidden={i >= surfaces.length}
-                className="group flex items-center gap-3 rounded-full border border-hairline bg-white/[0.025] px-4 py-2 text-ink-secondary backdrop-blur-sm transition-all duration-300 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink"
+                className="group flex items-center gap-3 rounded-full border border-white/[0.05] bg-[#08080a] px-4 py-2 text-ink-secondary backdrop-blur-sm transition-all duration-300 hover:border-white/[0.08] hover:bg-[#0e0e12] hover:text-white shadow-[0_2px_8px_rgba(0,0,0,0.25)]"
               >
                 <span className="flex size-6 items-center justify-center shrink-0">
                   <Icon className="size-4 shrink-0 transition-transform duration-300 group-hover:scale-110" />

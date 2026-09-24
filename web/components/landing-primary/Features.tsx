@@ -1,3 +1,5 @@
+"use client";
+
 import Image from "next/image";
 import {
   ArrowRight,
@@ -21,6 +23,7 @@ import {
   Wifi,
   X,
 } from "lucide-react";
+import { ThinkingOrb } from "thinking-orbs";
 import { SectionBadge } from "./SectionBadge";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -46,7 +49,7 @@ function ZoomLogo({ className = "size-5" }: { className?: string }) {
 function GoogleMeetLogo({ className = "size-5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none">
-      <circle cx="12" cy="12" r="12" fill="#181820" />
+      <circle cx="12" cy="12" r="12" fill="#08080a" />
       <path d="M13.5 12l4-3v6l-4-3z" fill="#00832d" />
       <path d="M6.5 8A1.5 1.5 0 0 1 8 6.5h4.5v11H8A1.5 1.5 0 0 1 6.5 16V8z" fill="#0066da" />
       <path d="M12.5 6.5h1.2a1.5 1.5 0 0 1 1.5 1.5v2.2h-2.7V6.5z" fill="#e53935" />
@@ -58,7 +61,7 @@ function GoogleMeetLogo({ className = "size-5" }: { className?: string }) {
 function TeamsLogo({ className = "size-5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none">
-      <circle cx="12" cy="12" r="12" fill="#181820" />
+      <circle cx="12" cy="12" r="12" fill="#08080a" />
       <path d="M14.5 8.5h2.8a1.2 1.2 0 0 1 1.2 1.2v4.6a1.2 1.2 0 0 1-1.2 1.2h-2.8V8.5z" fill="#5059C9" />
       <circle cx="15.8" cy="6.2" r="1.3" fill="#5059C9" />
       <path d="M5.5 9A1.5 1.5 0 0 1 7 7.5h5.5A1.5 1.5 0 0 1 14 9v6a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 15V9z" fill="#7B83EB" />
@@ -71,7 +74,7 @@ function TeamsLogo({ className = "size-5" }: { className?: string }) {
 function SlackLogo({ className = "size-5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none">
-      <circle cx="12" cy="12" r="12" fill="#181820" />
+      <circle cx="12" cy="12" r="12" fill="#08080a" />
       <path d="M7 10.8a1.1 1.1 0 0 1-1.1-1.1V7.2a1.1 1.1 0 1 1 2.2 0v2.5A1.1 1.1 0 0 1 7 10.8z" fill="#E01E5A" />
       <path d="M10.8 7a1.1 1.1 0 0 1 1.1-1.1h2.5a1.1 1.1 0 1 1 0 2.2h-2.5A1.1 1.1 0 0 1 10.8 7z" fill="#36C5F0" />
       <path d="M17 13.2a1.1 1.1 0 0 1 1.1 1.1v2.5a1.1 1.1 0 1 1-2.2 0v-2.5a1.1 1.1 0 0 1 1.1-1.1z" fill="#2EB67D" />
@@ -119,13 +122,13 @@ function OrbitingPlatformsVisual() {
   const radius = 78; // Increased orbit radius for generous height
 
   return (
-    <div className="relative flex min-h-[225px] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.06] bg-[#09090e] p-6 shadow-inner">
+    <div className="relative flex min-h-[225px] w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.05] bg-[#000000] p-6 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),inset_0_2px_8px_rgba(0,0,0,0.8)]">
       {/* Concentric Circular Dashed Radar Rings */}
-      <div className="pointer-events-none absolute size-[156px] rounded-full border border-dashed border-brand-400/25 animate-pulse" />
-      <div className="pointer-events-none absolute size-[196px] rounded-full border border-dashed border-white/[0.08]" />
+      <div className="pointer-events-none absolute size-[156px] rounded-full border border-dashed border-white/[0.08] animate-pulse" />
+      <div className="pointer-events-none absolute size-[196px] rounded-full border border-dashed border-white/[0.05]" />
 
       {/* Central Meeting Flow Logo Medallion (Circular Disc) */}
-      <div className="relative z-10 flex size-14 items-center justify-center rounded-full border border-brand-400/70 bg-gradient-to-b from-[#221410] to-[#0c0705] p-2 shadow-[0_0_30px_rgba(255,85,0,0.45)]">
+      <div className="relative z-10 flex size-14 items-center justify-center rounded-full border border-zinc-800 bg-gradient-to-b from-[#18181b] to-[#09090b] p-2 shadow-[0_4px_16px_rgba(0,0,0,0.4)]">
         <Image
           src="/logo.svg"
           alt="Meeting Flow Logo"
@@ -148,7 +151,7 @@ function OrbitingPlatformsVisual() {
           return (
             <div
               key={name}
-              className="absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/[0.14] bg-[#121218] shadow-md transition-transform"
+              className="absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/[0.06] bg-[#08080a] shadow-md transition-transform"
               style={{
                 left: `calc(50% + ${x}px)`,
                 top: `calc(50% + ${y}px)`,
@@ -205,7 +208,7 @@ function HybridSTTVisual() {
   ];
 
   return (
-    <div className="flex flex-col justify-between min-h-[225px] h-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-4 shadow-inner">
+    <div className="flex flex-col justify-between min-h-[225px] h-full rounded-2xl border border-white/[0.06] bg-[#000000] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),inset_0_2px_8px_rgba(0,0,0,0.8)]">
       {/* Auto-scrolling transcript feed with top & bottom fade mask */}
       <div className="relative h-[126px] overflow-hidden [mask-image:linear-gradient(to_bottom,transparent_0%,black_15%,black_85%,transparent_100%)]">
         <div className="animate-transcript-scroll space-y-2.5">
@@ -214,7 +217,7 @@ function HybridSTTVisual() {
             <div key={i} className="flex items-start gap-2.5 text-[11px] leading-snug">
               <span
                 className={`font-mono shrink-0 text-[10px] pt-0.5 ${
-                  turn.active ? "text-brand-300 font-bold" : "text-[#8e8e93]"
+                  turn.active ? "text-brand-300 font-bold" : "text-ink-tertiary"
                 }`}
               >
                 {turn.time}
@@ -230,8 +233,8 @@ function HybridSTTVisual() {
                 <span
                   className={
                     turn.active
-                      ? "text-[#f5f5f7] font-medium"
-                      : "text-[#a1a1aa]"
+                      ? "text-white font-medium"
+                      : "text-ink-secondary"
                   }
                 >
                   {turn.text}
@@ -243,10 +246,10 @@ function HybridSTTVisual() {
       </div>
 
       {/* Cloud AI Refinement Status Bar (Compact, perfectly fitting) */}
-      <div className="mt-2.5 rounded-lg border border-blue-500/25 bg-blue-500/[0.06] px-2.5 py-2">
+      <div className="mt-2.5 rounded-lg border border-blue-500/25 bg-blue-500/[0.06] px-2.5 py-1.5">
         <div className="flex items-center justify-between gap-1.5 whitespace-nowrap text-[10px]">
           <span className="flex items-center gap-1.5 font-medium text-blue-200 truncate">
-            <Sparkles className="size-2.5 text-blue-400 shrink-0 animate-spin" style={{ animationDuration: "6s" }} />
+            <ThinkingOrb state="searching" size={20} theme="dark" />
             Cloud AI Refinement
           </span>
           <span className="font-mono text-[9px] font-bold text-cyan-400 shrink-0">
@@ -268,9 +271,9 @@ function HybridSTTVisual() {
 
 function RealTimeCoachingVisual() {
   return (
-    <div className="flex flex-col justify-between h-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b0b10] shadow-[0_16px_40px_rgba(0,0,0,0.8)]">
+    <div className="flex flex-col justify-between h-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#000000] shadow-[0_4px_20px_rgba(0,0,0,0.35),inset_0_1px_0_0_rgba(255,255,255,0.025)]">
       {/* Top Application Window Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] bg-white/[0.02] px-3.5 py-2 text-[11px]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.02] px-3.5 py-2 text-[11px]">
         <div className="flex items-center gap-2">
           {/* App Icon */}
           <div className="flex size-4 items-center justify-center rounded-full bg-[#ef4444] text-white">
@@ -281,11 +284,11 @@ function RealTimeCoachingVisual() {
             <span className="size-1.5 rounded-full bg-white animate-ping" />
             Stop Meeting
           </span>
-          <span className="font-mono text-[#ded9cf] font-medium text-[10.5px]">02:42</span>
-          <span className="text-[#8e8e93] hover:text-white cursor-pointer text-[10.5px]">+ New Session</span>
-          <span className="text-[#8e8e93] hover:text-white cursor-pointer text-[10.5px] hidden sm:inline">Hide Transcript</span>
+          <span className="font-mono text-white font-medium text-[10.5px]">02:42</span>
+          <span className="text-ink-tertiary hover:text-white cursor-pointer text-[10.5px]">+ New Session</span>
+          <span className="text-ink-tertiary hover:text-white cursor-pointer text-[10.5px] hidden sm:inline">Hide Transcript</span>
         </div>
-        <div className="flex items-center gap-2 text-[#8e8e93]">
+        <div className="flex items-center gap-2 text-ink-tertiary">
           <span className="flex items-center gap-1 hover:text-white cursor-pointer text-[10.5px]">
             Default Profile ▾
             <Settings className="size-3" />
@@ -302,53 +305,53 @@ function RealTimeCoachingVisual() {
             Listening to meeting
           </div>
 
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5 text-[11px]">
-            <div className="flex items-center justify-between pb-1 text-[9.5px] text-[#8e8e93]">
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5 text-[11px]">
+            <div className="flex items-center justify-between pb-1 text-[9.5px] text-ink-tertiary">
               <span>2m ago</span>
               <span className="font-semibold text-emerald-400 flex items-center gap-1">
                 You <Mic className="size-2.5" />
               </span>
             </div>
-            <p className="text-[#ded9cf]">Hi, can you hear me properly?</p>
+            <p className="text-white font-medium">Hi, can you hear me properly?</p>
           </div>
 
-          <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5 text-[11px]">
-            <div className="flex items-center justify-between pb-1 text-[9.5px] text-[#8e8e93]">
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5 text-[11px]">
+            <div className="flex items-center justify-between pb-1 text-[9.5px] text-ink-tertiary">
               <span className="flex items-center gap-1 text-blue-400 font-medium">
                 <Mic className="size-2.5" />
                 Speaker
               </span>
             </div>
-            <p className="text-[#ded9cf] leading-relaxed">
+            <p className="text-ink-secondary leading-relaxed">
               Interview question number two is why do you want this job? Here&rsquo;s a great quick answer. I want this job because it is a role
             </p>
           </div>
         </div>
 
         {/* Right Column: AI Response HUD */}
-        <div className="relative flex flex-col justify-between rounded-xl border border-white/[0.08] bg-gradient-to-b from-[#18161e]/98 via-[#100e14]/98 to-[#09080b] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.6)] backdrop-blur-xl">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand-400/30 to-transparent" />
+        <div className="relative flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#08080a] p-3 shadow-[0_4px_16px_rgba(0,0,0,0.3),inset_0_1px_0_0_rgba(255,255,255,0.025)] backdrop-blur-xl h-full">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
           <div>
             <div className="flex items-center gap-1.5 font-display text-[11.5px] font-bold tracking-wider text-brand-300">
-              <Sparkles className="size-3 text-brand-400 animate-spin" style={{ animationDuration: "7s" }} />
+              <ThinkingOrb state="composing" size={20} theme="dark" />
               AI RESPONSE
             </div>
-            <p className="mt-2 text-[11px] leading-[1.65] text-[#ded9cf]">
+            <p className="mt-2 text-[11px] leading-[1.65] text-ink font-medium">
               I&rsquo;m looking for a role where I can own the product lifecycle from ideation through launch and iteration, and this opportunity aligns perfectly with that ambition. The chance to deeply understand customer needs and translate them into impactful solutions is what drives me.
             </p>
           </div>
 
           {/* Action Chips */}
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.04] bg-white/[0.02] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-ink">
+            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:border-white/[0.08] hover:text-white">
               <Sparkles className="size-2.5 text-brand-300" />
               Elaborate
             </span>
-            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.04] bg-white/[0.02] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-ink">
+            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:border-white/[0.08] hover:text-white">
               <Lightbulb className="size-2.5 text-blue-400" />
               Give Example
             </span>
-            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.04] bg-white/[0.02] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-ink">
+            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:border-white/[0.08] hover:text-white">
               ➔ Next Point
             </span>
           </div>
@@ -364,31 +367,31 @@ function RealTimeCoachingVisual() {
 
 function InvisibleOverlayVisual() {
   return (
-    <div className="flex flex-col justify-between h-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-3.5 shadow-inner">
+    <div className="flex flex-col justify-between h-full rounded-2xl border border-white/[0.05] bg-[#000000] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),inset_0_2px_8px_rgba(0,0,0,0.8)]">
       {/* Floating Mini Response HUD */}
-      <div className="relative rounded-xl border border-purple-500/25 bg-gradient-to-b from-[#181224] to-[#0d0914] p-3 shadow-[0_8px_24px_rgba(168,85,247,0.15)]">
-        <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.06]">
-          <span className="flex items-center gap-1.5 font-display text-[11px] font-bold text-purple-300">
-            <Sparkles className="size-3 text-purple-400" />
+      <div className="relative rounded-xl border border-white/[0.08] bg-[#08080a] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.8)]">
+        <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
+          <span className="flex items-center gap-1.5 font-display text-[11px] font-bold text-white">
+            <Sparkles className="size-3 text-brand-400" />
             AI Response
           </span>
-          <X className="size-3 text-[#8e8e93] cursor-pointer hover:text-white" />
+          <X className="size-3 text-ink-tertiary cursor-pointer hover:text-white" />
         </div>
         <div className="mt-2.5 space-y-1.5">
-          <div className="h-2 w-3/4 rounded-full bg-purple-400/20 animate-pulse" />
-          <div className="h-2 w-1/2 rounded-full bg-purple-400/15 animate-pulse" />
+          <div className="h-2 w-3/4 rounded-full bg-white/10 animate-pulse" />
+          <div className="h-2 w-1/2 rounded-full bg-white/10 animate-pulse" />
         </div>
       </div>
 
       {/* Hotkey Trigger Tiles */}
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5 text-center transition-colors hover:border-purple-400/30">
-          <span className="font-mono text-[13px] font-bold text-[#f5f5f7]">⌥ Space</span>
-          <span className="block font-mono text-[9.5px] text-[#8e8e93] mt-0.5">Show / Hide</span>
+        <div className="rounded-xl border border-white/[0.08] bg-[#08080a] p-2.5 text-center transition-all hover:border-white/[0.08] hover:bg-white/[0.04]">
+          <span className="font-mono text-[13px] font-bold text-white">⌥ Space</span>
+          <span className="block font-mono text-[9.5px] text-ink-tertiary mt-0.5">Show / Hide</span>
         </div>
-        <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5 text-center transition-colors hover:border-purple-400/30">
-          <span className="font-mono text-[13px] font-bold text-[#f5f5f7]">⌘ N</span>
-          <span className="block font-mono text-[9.5px] text-[#8e8e93] mt-0.5">New Session</span>
+        <div className="rounded-xl border border-white/[0.08] bg-[#08080a] p-2.5 text-center transition-all hover:border-white/[0.08] hover:bg-white/[0.04]">
+          <span className="font-mono text-[13px] font-bold text-white">⌘ N</span>
+          <span className="block font-mono text-[9.5px] text-ink-tertiary mt-0.5">New Session</span>
         </div>
       </div>
     </div>
@@ -401,11 +404,11 @@ function InvisibleOverlayVisual() {
 
 function ResponseActionsVisual() {
   return (
-    <div className="flex flex-col justify-center gap-2 rounded-2xl border border-white/[0.04] bg-[#09090e] p-3 shadow-inner">
+    <div className="flex flex-col justify-center gap-2 rounded-2xl border border-white/[0.05] bg-[#000000] p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),inset_0_2px_8px_rgba(0,0,0,0.8)]">
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.02] px-2.5 py-2 text-[11px] font-medium text-ink-secondary transition-all hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-ink active:scale-95"
+          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#08080a] px-2.5 py-2 text-[11px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:border-white/[0.08] hover:text-white active:scale-95"
         >
           <Sparkles className="size-3 text-brand-300 shrink-0" />
           Elaborate
@@ -413,7 +416,7 @@ function ResponseActionsVisual() {
 
         <button
           type="button"
-          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.02] px-2.5 py-2 text-[11px] font-medium text-ink-secondary transition-all hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-ink active:scale-95"
+          className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#08080a] px-2.5 py-2 text-[11px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:border-white/[0.08] hover:text-white active:scale-95"
         >
           <Lightbulb className="size-3 text-blue-400 shrink-0" />
           Give Example
@@ -422,7 +425,7 @@ function ResponseActionsVisual() {
 
       <button
         type="button"
-        className="w-full inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.04] bg-white/[0.02] px-3 py-2 text-[11px] font-medium text-ink-secondary transition-all hover:bg-white/[0.05] hover:border-white/[0.08] hover:text-ink active:scale-95"
+        className="w-full inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#08080a] px-3 py-2 text-[11px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:border-white/[0.08] hover:text-white active:scale-95"
       >
         <ArrowRight className="size-3 text-emerald-400 shrink-0" />
         Next Point
@@ -437,53 +440,53 @@ function ResponseActionsVisual() {
 
 function SessionReportsVisual() {
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-2xl border border-white/[0.06] bg-[#09090e] p-3.5 shadow-inner">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 rounded-2xl border border-white/[0.05] bg-[#000000] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),inset_0_2px_8px_rgba(0,0,0,0.8)]">
       {/* Left: 4 Metric Badges */}
       <div className="space-y-1.5">
-        <div className="text-[9.5px] font-mono text-[#8e8e93] pb-0.5">
+        <div className="text-[9.5px] font-mono text-ink-tertiary pb-0.5">
           Session report &bull; Aug 20, 2026 at 11:28 PM
         </div>
         <div className="space-y-1">
-          <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-1">
-            <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#f5f5f7]">
+          <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1">
+            <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-white">
               <Clock className="size-3 text-brand-300" /> 3m 39s
             </span>
-            <span className="text-[9px] text-[#8e8e93]">Duration</span>
+            <span className="text-[9px] text-ink-secondary">Duration</span>
           </div>
-          <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-1">
+          <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1">
             <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-[#f97316]">
               <HelpCircle className="size-3 text-[#f97316]" /> 1
             </span>
-            <span className="text-[9px] text-[#8e8e93]">Questions</span>
+            <span className="text-[9px] text-ink-secondary">Questions</span>
           </div>
-          <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-1">
+          <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1">
             <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-amber-300">
               <Volume2 className="size-3 text-amber-400" /> 19%
             </span>
-            <span className="text-[9px] text-[#8e8e93]">You spoke</span>
+            <span className="text-[9px] text-ink-secondary">You spoke</span>
           </div>
-          <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-1">
+          <div className="flex items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1">
             <span className="flex items-center gap-1.5 text-[10.5px] font-bold text-emerald-400">
               <Gauge className="size-3 text-emerald-400" /> 150
             </span>
-            <span className="text-[9px] text-[#8e8e93]">Words/min</span>
+            <span className="text-[9px] text-ink-secondary">Words/min</span>
           </div>
         </div>
       </div>
 
       {/* Right: Talk Balance Gauge & Full Report Button */}
-      <div className="flex flex-col justify-between rounded-xl border border-white/[0.06] bg-white/[0.02] p-2.5">
+      <div className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5">
         <div>
           <div className="flex items-center justify-between text-[10.5px]">
-            <span className="font-semibold text-[#f5f5f7]">Talk Balance</span>
-            <span className="font-mono text-[9.5px] text-blue-400">61% You / 39% Others</span>
+            <span className="font-semibold text-white">Talk Balance</span>
+            <span className="font-mono text-[9.5px] text-blue-400 font-semibold">61% You / 39% Others</span>
           </div>
           {/* Progress Split Bar */}
           <div className="mt-2 flex h-2 w-full overflow-hidden rounded-full bg-white/10">
             <div className="h-full w-[61%] rounded-l-full bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.6)]" />
             <div className="h-full w-[39%] rounded-r-full bg-white/30" />
           </div>
-          <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-[#8e8e93]">
+          <div className="mt-1.5 flex items-center justify-between text-[9.5px] text-ink-secondary">
             <span className="flex items-center gap-1">
               <span className="size-1.5 rounded-full bg-blue-500" />
               You 61%
@@ -497,7 +500,7 @@ function SessionReportsVisual() {
 
         <button
           type="button"
-          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] py-1 text-[10.5px] font-semibold text-[#f5f5f7] transition-all hover:bg-white/[0.06]"
+          className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.04] py-1 text-[10.5px] font-semibold text-white transition-all hover:bg-white/[0.08] hover:border-white/[0.1]"
         >
           View full report &rarr;
         </button>
@@ -512,15 +515,15 @@ function SessionReportsVisual() {
 
 function MobileSyncVisual() {
   return (
-    <div className="relative flex items-center justify-between min-h-[210px] w-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-3 sm:p-3.5 shadow-inner overflow-hidden">
+    <div className="relative flex items-center justify-between min-h-[210px] w-full rounded-2xl border border-white/[0.05] bg-[#000000] p-3 sm:p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),inset_0_2px_8px_rgba(0,0,0,0.8)] overflow-hidden">
       {/* Ambient background glow */}
-      <div className="pointer-events-none absolute -left-10 top-1/2 size-40 -translate-y-1/2 rounded-full bg-purple-500/10 blur-3xl" />
+      <div className="pointer-events-none absolute -left-10 top-1/2 size-40 -translate-y-1/2 rounded-full bg-brand-500/10 blur-3xl" />
       <div className="pointer-events-none absolute -right-10 top-1/2 size-40 -translate-y-1/2 rounded-full bg-blue-500/10 blur-3xl" />
 
       {/* Left: macOS Desktop Window */}
-      <div className="relative z-10 w-[52%] rounded-xl border border-white/[0.1] bg-[#121218] p-2.5 shadow-2xl transition-all duration-300 hover:border-white/20">
+      <div className="relative z-10 w-[52%] rounded-xl border border-white/[0.08] bg-gradient-to-b from-[#0e0e12] to-[#040406] p-2.5 shadow-2xl transition-all duration-300 hover:border-white/[0.12]">
         {/* macOS Window Controls */}
-        <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.06]">
+        <div className="flex items-center justify-between pb-1.5 border-b border-white/[0.08]">
           <div className="flex items-center gap-1">
             <span className="size-1.5 rounded-full bg-[#ef4444]" />
             <span className="size-1.5 rounded-full bg-[#f59e0b]" />
@@ -530,10 +533,10 @@ function MobileSyncVisual() {
         </div>
 
         {/* Floating AI Response Card */}
-        <div className="mt-2 rounded-lg border border-purple-500/30 bg-gradient-to-b from-[#181326] to-[#0f0c18] p-2 shadow-md">
+        <div className="mt-2 rounded-lg border border-white/[0.06] bg-gradient-to-b from-[#0f0e14] to-[#050507] p-2 shadow-md">
           <div className="flex items-center justify-between pb-0.5">
-            <div className="flex items-center gap-1 text-[8.5px] font-bold text-purple-300">
-              <Sparkles className="size-2.5 text-purple-400 animate-spin" style={{ animationDuration: "8s" }} />
+            <div className="flex items-center gap-1 text-[8.5px] font-bold text-brand-300">
+              <Sparkles className="size-2.5 text-brand-400 animate-spin" style={{ animationDuration: "8s" }} />
               Live Coaching
             </div>
             <span className="flex items-center gap-1 font-mono text-[7px] text-ok">
@@ -543,7 +546,7 @@ function MobileSyncVisual() {
           </div>
           <p className="mt-1 text-[9.5px] leading-snug text-ink font-medium">
             &ldquo;I led the migration, cutting latency by 85%...&rdquo;
-            <span className="mf-caret ml-0.5 inline-block h-2 w-0.5 bg-purple-400 align-middle shadow-[0_0_6px_rgba(168,85,247,0.8)]" />
+            <span className="mf-caret ml-0.5 inline-block h-2 w-0.5 bg-brand-400 align-middle shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
           </p>
         </div>
       </div>
@@ -557,13 +560,13 @@ function MobileSyncVisual() {
         </div>
         
         {/* Sub-ms badge */}
-        <span className="mt-1 rounded-full border border-blue-400/30 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[7px] font-bold text-blue-300 shadow-sm whitespace-nowrap">
+        <span className="mt-1 rounded-full border border-blue-400/35 bg-blue-500/15 px-1.5 py-0.5 font-mono text-[7px] font-bold text-blue-300 shadow-sm whitespace-nowrap">
           &lt; 1ms LAN
         </span>
       </div>
 
       {/* Right: Discreet iPhone Mockup */}
-      <div className="relative z-10 w-[40%] rounded-[18px] border-[2px] border-white/[0.18] bg-[#07070a] p-2 shadow-[0_16px_36px_rgba(0,0,0,0.85)]">
+      <div className="relative z-10 w-[40%] rounded-[18px] border-[2px] border-white/[0.1] bg-[#000000] p-2 shadow-[0_6px_20px_rgba(0,0,0,0.35)]">
         {/* Dynamic Island / Time Notch */}
         <div className="flex items-center justify-between px-1 text-[7px] font-mono text-ink-tertiary">
           <span>1:01</span>
@@ -572,19 +575,19 @@ function MobileSyncVisual() {
         </div>
 
         {/* App Title Bar */}
-        <div className="mt-1 flex items-center justify-between text-[8px] font-semibold text-ink-secondary pb-1 border-b border-white/[0.04]">
+        <div className="mt-1 flex items-center justify-between text-[8px] font-semibold text-ink-secondary pb-1 border-b border-white/[0.08]">
           <span className="flex items-center gap-0.5">
-            <span className="text-ink-faint">‹</span>
+            <span className="text-ink-tertiary">‹</span>
             <span>Companion</span>
           </span>
           <span className="size-1 rounded-full bg-ok shadow-[0_0_4px_rgba(52,211,153,0.9)] animate-pulse" />
         </div>
 
         {/* Floating Mirror AI Card */}
-        <div className="rounded-lg border border-purple-500/25 bg-[#171322] p-1.5 mt-1 shadow-sm">
+        <div className="rounded-lg border border-white/[0.06] bg-[#08080a] p-1.5 mt-1 shadow-sm">
           <div className="flex items-center justify-between pb-0.5">
-            <div className="flex items-center gap-1 text-[7.5px] font-bold text-purple-300">
-              <Sparkles className="size-2 text-purple-400" />
+            <div className="flex items-center gap-1 text-[7.5px] font-bold text-brand-300">
+              <Sparkles className="size-2 text-brand-400" />
               Synced HUD
             </div>
           </div>
@@ -595,7 +598,7 @@ function MobileSyncVisual() {
 
         {/* Bottom Status */}
         <div className="mt-1.5 text-center">
-          <div className="inline-flex items-center justify-center gap-1 rounded-full border border-ok/20 bg-ok/10 px-1.5 py-0.5 text-[7px] font-bold text-ok">
+          <div className="inline-flex items-center justify-center gap-1 rounded-full border border-ok/25 bg-ok/15 px-1.5 py-0.5 text-[7px] font-bold text-ok">
             <span className="size-1 rounded-full bg-ok animate-pulse" />
             192.168.1.42
           </div>
@@ -611,24 +614,24 @@ function MobileSyncVisual() {
 
 function PrivacyArchitectureVisual() {
   return (
-    <div className="flex flex-col justify-between min-h-[210px] w-full rounded-2xl border border-white/[0.06] bg-[#09090e] p-3 sm:p-3.5 shadow-inner">
+    <div className="flex flex-col justify-between min-h-[210px] w-full rounded-2xl border border-white/[0.05] bg-[#000000] p-3 sm:p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.025),inset_0_2px_8px_rgba(0,0,0,0.8)]">
       {/* 3-Node Architecture Flow */}
       <div className="flex items-center justify-between gap-1.5 sm:gap-3 pt-1">
         {/* Node 1: Your Device */}
         <div className="flex flex-1 flex-col items-center justify-center text-center">
           {/* Laptop SVG Outline with Live Screen */}
           <div className="relative">
-            <svg viewBox="0 0 48 40" className="size-9.5 sm:size-10 text-[#d1d1d6]" fill="none" stroke="currentColor">
-              <rect x="7" y="4" width="34" height="22" rx="2.5" strokeWidth="2" fill="#141419" />
-              <rect x="9.5" y="6.5" width="29" height="17" rx="1" strokeWidth="1" strokeOpacity="0.3" fill="#0b0b12" />
-              <path d="M2 30C2 28.5 3.5 28 5 28H43C44.5 28 46 28.5 46 30V32C46 33 45 34 43 34H5C3 34 2 33 2 32V30Z" strokeWidth="2" fill="#1e1e24" />
-              <path d="M21 28H27" strokeWidth="2" strokeLinecap="round" stroke="#ded9cf" />
+            <svg viewBox="0 0 48 40" className="size-9.5 sm:size-10 text-white" fill="none" stroke="currentColor">
+              <rect x="7" y="4" width="34" height="22" rx="2.5" strokeWidth="2" fill="#050507" />
+              <rect x="9.5" y="6.5" width="29" height="17" rx="1" strokeWidth="1" strokeOpacity="0.4" fill="#000000" />
+              <path d="M2 30C2 28.5 3.5 28 5 28H43C44.5 28 46 28.5 46 30V32C46 33 45 34 43 34H5C3 34 2 33 2 32V30Z" strokeWidth="2" fill="#08080a" />
+              <path d="M21 28H27" strokeWidth="2" strokeLinecap="round" stroke="#ffffff" />
             </svg>
             <span className="absolute right-1 top-1 size-1.5 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.9)] animate-pulse" />
           </div>
-          <span className="mt-1.5 text-[11px] font-bold text-[#f5f5f7]">Your Device</span>
-          <span className="text-[8.5px] text-ink-tertiary">Local Audio</span>
-          <span className="mt-1 rounded-full border border-ok/20 bg-ok/10 px-1.5 py-0.5 font-mono text-[7.5px] font-bold text-ok">
+          <span className="mt-1.5 text-[11px] font-bold text-white">Your Device</span>
+          <span className="text-[8.5px] text-ink-secondary">Local Audio</span>
+          <span className="mt-1 rounded-full border border-ok/25 bg-ok/15 px-1.5 py-0.5 font-mono text-[7.5px] font-bold text-ok">
             On-Device
           </span>
         </div>
@@ -697,28 +700,28 @@ function PrivacyArchitectureVisual() {
         <div className="flex flex-1 flex-col items-center justify-center text-center">
           {/* Server Rack SVG */}
           <div className="relative">
-            <svg viewBox="0 0 44 40" className="size-9.5 sm:size-10 text-[#d1d1d6]" fill="none" stroke="currentColor">
-              <rect x="4" y="5" width="36" height="13" rx="2.5" strokeWidth="2" fill="#141419" />
+            <svg viewBox="0 0 44 40" className="size-9.5 sm:size-10 text-white" fill="none" stroke="currentColor">
+              <rect x="4" y="5" width="36" height="13" rx="2.5" strokeWidth="2" fill="#08080a" />
               <circle cx="32" cy="11.5" r="1.5" fill="#3B82F6" stroke="none" className="animate-pulse" />
               <circle cx="36" cy="11.5" r="1.5" fill="#10B981" stroke="none" className="animate-pulse" />
               <line x1="8" y1="11.5" x2="26" y2="11.5" strokeWidth="1.8" strokeLinecap="round" strokeOpacity="0.4" />
 
-              <rect x="4" y="22" width="36" height="13" rx="2.5" strokeWidth="2" fill="#141419" />
+              <rect x="4" y="22" width="36" height="13" rx="2.5" strokeWidth="2" fill="#08080a" />
               <circle cx="32" cy="28.5" r="1.5" fill="#3B82F6" stroke="none" />
               <circle cx="36" cy="28.5" r="1.5" fill="#10B981" stroke="none" />
               <line x1="8" y1="28.5" x2="26" y2="28.5" strokeWidth="1.8" strokeLinecap="round" strokeOpacity="0.4" />
             </svg>
           </div>
-          <span className="mt-1.5 text-[11px] font-bold text-[#f5f5f7]">Secure Proxy</span>
-          <span className="text-[8.5px] text-ink-tertiary">Key Vault</span>
-          <span className="mt-1 rounded-full border border-blue-400/20 bg-blue-500/10 px-1.5 py-0.5 font-mono text-[7.5px] font-bold text-blue-300">
+          <span className="mt-1.5 text-[11px] font-bold text-white">Secure Proxy</span>
+          <span className="text-[8.5px] text-ink-secondary">Key Vault</span>
+          <span className="mt-1 rounded-full border border-blue-400/25 bg-blue-500/15 px-1.5 py-0.5 font-mono text-[7.5px] font-bold text-blue-300">
             No Logs
           </span>
         </div>
       </div>
 
       {/* Bottom Assurance Guarantee Pill */}
-      <div className="mt-2.5 flex items-center justify-center gap-1.5 rounded-full border border-blue-500/25 bg-blue-500/[0.05] py-1.5 px-3 text-[10.5px] font-medium text-blue-200 shadow-sm">
+      <div className="mt-2.5 flex items-center justify-center gap-1.5 rounded-full border border-blue-500/35 bg-blue-500/[0.08] py-1.5 px-3 text-[10.5px] font-medium text-blue-200 shadow-sm">
         <CheckCircle2 className="size-3 text-blue-400 shrink-0" />
         <span>Failed run? Automatic refund guarantee.</span>
       </div>
@@ -766,7 +769,7 @@ function BentoCard({
 
   return (
     <article
-      className={`group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#0c0c10] p-6 shadow-[0_16px_40px_rgba(0,0,0,0.7)] transition-all duration-300 hover:border-white/15 hover:bg-[#0e0e14] ${className}`}
+      className={`group relative flex flex-col justify-between overflow-hidden rounded-[24px] border border-white/[0.05] bg-[#08080a] p-6 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.3),inset_0_1px_0_0_rgba(255,255,255,0.025)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-white/[0.08] hover:shadow-[0_10px_30px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_0_rgba(255,255,255,0.04)] ${className}`}
     >
       {layout === "stacked" ? (
         <>
@@ -774,10 +777,10 @@ function BentoCard({
             <span className={`flex size-8 items-center justify-center rounded-xl border shadow-sm ${iconClass}`}>
               <Icon className="size-4.5" />
             </span>
-            <h3 className="mt-3 font-display text-[18px] font-bold tracking-tight text-[#f5f5f7]">
+            <h3 className="mt-3 font-display text-[18px] font-bold tracking-tight text-white transition-colors group-hover:text-white">
               {title}
             </h3>
-            <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+            <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary text-pretty">
               {description}
             </p>
           </div>
@@ -790,7 +793,7 @@ function BentoCard({
               <Icon className="size-4.5" />
             </span>
             <h3
-              className={`font-display font-bold tracking-tight text-[#f5f5f7] ${
+              className={`font-display font-bold tracking-tight text-white transition-colors group-hover:text-white ${
                 isWideHeader
                   ? "mt-3 text-[19px]"
                   : "mt-3.5 text-[18px] leading-snug"
@@ -798,7 +801,7 @@ function BentoCard({
             >
               {title}
             </h3>
-            <p className="mt-2 text-[12.5px] leading-relaxed text-[#98989f]">
+            <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary text-pretty">
               {description}
             </p>
           </div>
@@ -821,14 +824,14 @@ export function Features() {
   return (
     <section
       id="features"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.06] bg-[#07070a] px-6 pt-20 pb-20 md:px-10 md:pt-24 md:pb-24 lg:pt-28 lg:pb-28"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-6 pt-20 pb-20 md:px-10 md:pt-24 md:pb-24 lg:pt-28 lg:pb-28"
     >
       {/* Ambient Background Gradient Watermark */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
         <span className="absolute left-1/2 top-2 md:top-4 -translate-x-1/2 select-none whitespace-nowrap font-display text-[clamp(5.5rem,14vw,14rem)] font-extrabold uppercase tracking-widest text-white/[0.045] leading-none">
           Features
         </span>
-        <div className="absolute top-1/4 left-1/2 size-[650px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,85,0,0.035),transparent_70%)] blur-3xl" />
+        <div className="absolute top-1/4 left-1/2 size-[650px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,85,0,0.08),transparent_70%)] blur-3xl" />
         <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 
@@ -842,7 +845,7 @@ export function Features() {
               every meeting
             </span>
           </h2>
-          <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-[#a1a1aa]">
+          <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-ink-secondary text-pretty">
             From sales calls and team syncs to client reviews and interviews,
             Meeting Flow listens, transcribes, and drafts answers while staying
             hidden from screen share.
@@ -854,7 +857,7 @@ export function Features() {
           <BentoCard
             className="lg:col-span-6"
             icon={Layers}
-            iconClass="border-brand-400/25 bg-brand-400/10 text-brand-300"
+            iconClass="border-white/[0.08] bg-white/[0.03] text-white"
             title="Universal Platform Support"
             description="Works seamlessly with Zoom, Google Meet, Teams, Slack, Discord, and Webex without bots."
           >
@@ -864,7 +867,7 @@ export function Features() {
           <BentoCard
             className="lg:col-span-6"
             icon={AudioLines}
-            iconClass="border-blue-500/25 bg-blue-500/10 text-blue-400"
+            iconClass="border-blue-500/18 bg-blue-500/10 text-blue-400"
             title="Hybrid Speech-to-Text"
             description="Fast on-device transcription with cloud refinement for self-correcting transcripts."
           >
@@ -874,7 +877,7 @@ export function Features() {
           <BentoCard
             className="lg:col-span-8"
             icon={Sparkles}
-            iconClass="border-amber-500/25 bg-amber-500/10 text-amber-300"
+            iconClass="border-amber-500/18 bg-amber-500/10 text-amber-300"
             title="Real-Time AI Responses"
             description="Tailored answer suggestions stream in seconds using your agenda, documents, prior notes, and live context."
             layout="cockpit"
@@ -885,7 +888,7 @@ export function Features() {
           <BentoCard
             className="lg:col-span-4"
             icon={EyeOff}
-            iconClass="border-purple-500/25 bg-purple-500/10 text-purple-400"
+            iconClass="border-purple-500/18 bg-purple-500/10 text-purple-400"
             title="Invisible Overlay"
             description="A floating response panel hidden from screen share, with keyboard shortcuts for instant control."
             layout="stacked"
@@ -896,7 +899,7 @@ export function Features() {
           <BentoCard
             className="lg:col-span-4"
             icon={Sliders}
-            iconClass="border-indigo-500/25 bg-indigo-500/10 text-indigo-400"
+            iconClass="border-indigo-500/18 bg-indigo-500/10 text-indigo-400"
             title="Response Actions"
             description="Steer every reply with quick actions like Elaborate, Give Example, and Next Point."
             layout="stacked"
@@ -907,7 +910,7 @@ export function Features() {
           <BentoCard
             className="lg:col-span-8"
             icon={BarChart3}
-            iconClass="border-amber-500/25 bg-amber-500/10 text-amber-400"
+            iconClass="border-amber-500/18 bg-amber-500/10 text-amber-400"
             title="Session Reports & Local History"
             description="Review reports after every session with full control over retention and deletion."
             layout="reports"
@@ -918,7 +921,7 @@ export function Features() {
           <BentoCard
             className="lg:col-span-6"
             icon={Smartphone}
-            iconClass="border-purple-500/25 bg-purple-500/10 text-purple-400"
+            iconClass="border-purple-500/18 bg-purple-500/10 text-purple-400"
             title="Mobile Sync (LAN)"
             description="Mirror hints to your phone over your local network for a more discreet second screen."
             layout="split-mobile"
@@ -929,7 +932,7 @@ export function Features() {
           <BentoCard
             className="lg:col-span-6"
             icon={ShieldCheck}
-            iconClass="border-cyan-500/25 bg-cyan-500/10 text-cyan-400"
+            iconClass="border-cyan-500/18 bg-cyan-500/10 text-cyan-400"
             title="Privacy-First Architecture"
             description="Audio stays local by default, provider keys never live on the client, and failed AI runs are refunded automatically."
             layout="split-mobile"
