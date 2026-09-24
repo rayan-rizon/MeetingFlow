@@ -7,32 +7,39 @@ type BrandLogoProps = {
   className?: string;
   iconClassName?: string;
   textClassName?: string;
+  onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
 };
 
 export function BrandLogo({
-  href,
+  href = "/",
   className = "flex items-center gap-2.5",
   iconClassName = "h-8 w-8",
   textClassName = "text-base font-bold text-white",
+  onClick,
 }: BrandLogoProps) {
   const content = (
     <>
       <Image
         src="/logo.svg"
-        alt=""
+        alt="Meeting Flow"
         width={32}
         height={32}
         priority
         unoptimized
-        className={cn("shrink-0 object-contain", iconClassName)}
+        className={cn("shrink-0 object-contain pointer-events-none select-none", iconClassName)}
       />
-      <span className={textClassName}>Meeting Flow</span>
+      <span className={cn("select-none", textClassName)}>Meeting Flow</span>
     </>
   );
 
   if (href) {
     return (
-      <Link href={href} className={className} aria-label="Meeting Flow">
+      <Link
+        href={href}
+        onClick={onClick}
+        className={cn("cursor-pointer", className)}
+        aria-label={href === "/" ? "Meeting Flow homepage" : "Meeting Flow"}
+      >
         {content}
       </Link>
     );

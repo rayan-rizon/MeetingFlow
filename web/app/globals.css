@@ -53,6 +53,7 @@
   --color-ink-secondary: #a5a5b0;
   --color-ink-tertiary: #9696a2;
   --color-ink-faint: #85858f;
+  --color-ink-brand: var(--color-brand-400);
 
   /* ── Status. Used for state only, never decoration. ───────────────────── */
   --color-ok: #34d399;
@@ -368,6 +369,7 @@
     color-scheme: dark;
     /* Animated rails and decorative transforms must never widen the page. */
     overflow-x: clip;
+    scrollbar-gutter: stable;
     scroll-behavior: smooth;
     scroll-padding-top: calc(var(--nav-height) + 1.5rem);
     -webkit-font-smoothing: antialiased;
@@ -962,9 +964,9 @@
 @utility text-gradient-brand {
   background: linear-gradient(
     135deg,
-    var(--color-brand-200) 0%,
-    var(--color-brand-400) 48%,
-    var(--color-brand-600) 100%
+    #ff7722 0%,
+    var(--color-brand-400) 52%,
+    var(--color-brand-500) 100%
   );
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -1230,10 +1232,35 @@
 }
 
 .text-gradient-brand {
-  background: linear-gradient(135deg, #ffb37a 0%, #ff5500 50%, #e63900 100%);
+  background: linear-gradient(135deg, #ff7722 0%, #ff5500 52%, #ea4a00 100%);
   -webkit-background-clip: text !important;
   background-clip: text !important;
   -webkit-text-fill-color: transparent !important;
   color: transparent !important;
   display: inline;
 }
+
+/* ── GSAP ScrollTrigger & Lenis Smooth Scrolling ───────────────────────── */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+html.lenis {
+  scroll-behavior: auto !important;
+}
+
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+
+.lenis [data-lenis-prevent],
+.lenis [data-lenis-prevent-wheel],
+.lenis [data-lenis-prevent-touch] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+

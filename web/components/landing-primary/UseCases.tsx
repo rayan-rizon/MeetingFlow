@@ -211,7 +211,7 @@ export function UseCases() {
 
             <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-[#f5f5f7]">
               One invisible AI assistant for{" "}
-              <span className="text-brand-300">
+              <span className="text-gradient-brand">
                 every meeting
               </span>
             </h2>

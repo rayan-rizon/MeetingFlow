@@ -47,33 +47,57 @@ const highlights = [
 
 export default function SignInPage() {
   return (
-    <div className="mx-auto my-auto grid w-full max-w-6xl gap-8 px-6 py-8 md:px-10 lg:grid-cols-[minmax(0,1.15fr)_26.5rem] lg:grid-rows-[auto_auto] lg:gap-x-16 lg:gap-y-8 xl:gap-x-20">
-      {/* Narrative column — explains what the account is actually for. */}
-      <section className="max-w-xl lg:self-end">
-        <div className="inline-flex items-center gap-2 rounded-full border border-brand-400/25 bg-brand-400/10 px-3 py-1 text-brand-300 backdrop-blur-md">
-          <span className="size-1.5 rounded-full bg-brand-400 animate-pulse" />
-          <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em]">
-            Account Access
-          </span>
-        </div>
+    <div className="mx-auto grid w-full max-w-6xl items-start gap-8 px-6 py-4 sm:py-6 md:px-10 lg:grid-cols-[minmax(0,1.15fr)_26.5rem] lg:gap-x-16 xl:gap-x-20">
+      {/* Narrative & highlights column — anchored so it never shifts when the form changes height */}
+      <div className="flex flex-col gap-8 max-w-xl">
+        <section>
+          <div className="inline-flex items-center gap-2 rounded-full border border-brand-400/25 bg-brand-400/10 px-3 py-1 text-brand-300 backdrop-blur-md">
+            <span className="size-1.5 rounded-full bg-brand-400 animate-pulse" />
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em]">
+              Account Access
+            </span>
+          </div>
 
-        <h1 className="mt-4 font-display text-[clamp(2.25rem,4.5vw,3.25rem)] leading-[1.06] font-extrabold tracking-tight text-ink">
-          Your edge, ready
-          <br />
+          <h1 className="mt-4 font-display text-[clamp(2.25rem,4.5vw,3.25rem)] leading-[1.06] font-extrabold tracking-tight text-ink">
+            Your edge, ready
+            <br />
             <span className="text-brand-300">
-            before you speak.
-          </span>
-        </h1>
-        <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
-          Sign in to manage your plan, monitor credit usage, and download the
-          desktop client for macOS & Windows. Context profiles stay encrypted in the app.
-        </p>
+              before you speak.
+            </span>
+          </h1>
+          <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary">
+            Sign in to manage your plan, monitor credit usage, and download the
+            desktop client for macOS & Windows. Context profiles stay encrypted in the app.
+          </p>
+        </section>
 
-      </section>
+        <ul className="grid gap-3.5 sm:grid-cols-2">
+          {highlights.map(({ icon: Icon, badgeStyle, hoverBorder, title, body }) => (
+            <li
+              key={title}
+              className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4.5 backdrop-blur-sm transition-all duration-300 hover:bg-white/[0.045] ${hoverBorder}`}
+            >
+              <div>
+                <div
+                  className={`relative mb-3.5 inline-flex size-10 items-center justify-center overflow-hidden rounded-xl border backdrop-blur-md transition-all duration-300 group-hover:scale-105 ${badgeStyle}`}
+                >
+                  <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+                  <Icon className="size-[18px]" strokeWidth={2.2} />
+                </div>
+                <p className="text-[13.5px] font-semibold tracking-tight text-ink">
+                  {title}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-ink-tertiary">
+                  {body}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
 
-      {/* AuthForm reads `?next=` and `?plan=`, so it must sit behind a
-          Suspense boundary or the whole route opts out of static rendering. */}
-      <div className="w-full lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center">
+      {/* AuthForm column — anchored at top so the tab switcher stays in place */}
+      <div className="w-full lg:self-start">
         <Suspense
           fallback={
             <div className="mf-panel h-[32rem] p-8">
@@ -87,30 +111,6 @@ export default function SignInPage() {
           <AuthForm />
         </Suspense>
       </div>
-
-      <ul className="grid gap-3.5 sm:grid-cols-2 lg:col-start-1 lg:row-start-2 lg:self-start">
-        {highlights.map(({ icon: Icon, badgeStyle, hoverBorder, title, body }) => (
-          <li
-            key={title}
-            className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.06] bg-white/[0.02] p-4.5 backdrop-blur-sm transition-all duration-300 hover:bg-white/[0.045] ${hoverBorder}`}
-          >
-            <div>
-              <div
-                className={`relative mb-3.5 inline-flex size-10 items-center justify-center overflow-hidden rounded-xl border backdrop-blur-md transition-all duration-300 group-hover:scale-105 ${badgeStyle}`}
-              >
-                <span className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/30 to-transparent" />
-                <Icon className="size-[18px]" strokeWidth={2.2} />
-              </div>
-              <p className="text-[13.5px] font-semibold tracking-tight text-ink">
-                {title}
-              </p>
-              <p className="mt-1 text-xs leading-relaxed text-ink-tertiary">
-                {body}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

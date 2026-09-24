@@ -838,7 +838,7 @@ export function Features() {
           <SectionBadge className="mb-3">Features</SectionBadge>
           <h2 className="font-display text-[clamp(2.4rem,5vw,3.8rem)] font-extrabold leading-[1.06] tracking-[-0.035em] text-[#f5f5f7]">
             A real-time AI assistant for{" "}
-            <span className="text-brand-300">
+            <span className="text-gradient-brand">
               every meeting
             </span>
           </h2>

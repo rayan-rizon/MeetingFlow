@@ -284,7 +284,7 @@ function ComparisonHeader() {
       <SectionBadge className="mb-4">Comparison</SectionBadge>
       <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
         Meeting Flow vs. the{" "}
-        <span className="text-brand-300">
+        <span className="text-gradient-brand">
           interview copilots
         </span>
       </h2>

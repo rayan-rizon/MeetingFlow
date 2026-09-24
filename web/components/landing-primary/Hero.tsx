@@ -23,6 +23,7 @@ import {
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { getReleases } from "@/lib/downloads";
 import { SectionBadge } from "./SectionBadge";
+import { AnimatedHeroTitle } from "./AnimatedHeroTitle";
 
 /**
  * Server component — the entrance is a staggered CSS animation driven by
@@ -78,15 +79,13 @@ function HeroHeader() {
         />
 
         <h1
-          className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.02] font-extrabold tracking-[-0.038em] text-balance"
+          className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.04] font-extrabold tracking-[-0.038em] text-balance"
           style={{ animationDelay: "140ms" }}
         >
-          <span className="block bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
+          <span className="block sm:inline bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
             Invisible AI for{" "}
-            <span className="bg-gradient-to-r from-[#ffb37a] via-[#ff5500] to-[#e63900] bg-clip-text text-transparent">
-              every meeting
-            </span>
           </span>
+          <AnimatedHeroTitle />
         </h1>
       </div>
 

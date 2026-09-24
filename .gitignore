@@ -81,7 +81,18 @@ windows/MeetingFlow.WinUI/Libraries/*.dll
 .codex/
 .windsurf/
 .kiro/
+.codebuddy/
+.commandcode/
+.continue/
+.devin/
+.hermes/
+.pi/
+.trae/
 graphify-out/
+
+# Skills
+skills/
+
 
 # Editor / IDE
 .vscode/settings.json

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { MotionProvider } from "@/components/ui/motion-provider";
+import { SmoothScrollProvider } from "@/components/providers/smooth-scroll-provider";
 import "@/app/globals.css";
 import { fontClassNames } from "@/lib/fonts";
 import { appConfig } from "@/lib/config";
@@ -84,7 +85,9 @@ export default function RootLayout({
         >
           Skip to content
         </a>
-        <MotionProvider>{children}</MotionProvider>
+        <MotionProvider>
+          <SmoothScrollProvider>{children}</SmoothScrollProvider>
+        </MotionProvider>
         {/* One brand entity for the whole site; page-level schema references
             these by @id rather than redeclaring the publisher per route. */}
         {[organizationJsonLd(), websiteJsonLd()].map((graph) => (

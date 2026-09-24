@@ -9,6 +9,9 @@ import { BrandLogo } from "@/components/brand-logo";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import type { DownloadCta } from "@/lib/downloads";
 import { cn } from "@/lib/utils";
+import gsap from "gsap";
+import { ScrollTrigger } from "gsap/ScrollTrigger";
+import { useSmoothScroll } from "@/components/providers/smooth-scroll-provider";
 
 type NavItem = { name: string; href: string };
 
@@ -87,23 +90,33 @@ function useScrollProgress(progressRef: React.RefObject<HTMLSpanElement | null>)
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => {
-      const y = window.scrollY;
-      setScrolled(y > 10);
+    if (typeof window === "undefined") return;
 
-      const track = document.documentElement.scrollHeight - window.innerHeight;
-      const ratio = track > 0 ? Math.min(y / track, 1) : 0;
-      if (progressRef.current) {
-        progressRef.current.style.transform = `scaleX(${ratio})`;
+    gsap.registerPlugin(ScrollTrigger);
+
+    const trigger = ScrollTrigger.create({
+      start: "top top",
+      end: "max",
+      onUpdate: (self) => {
+        setScrolled(self.scroll() > 10);
+        if (progressRef.current) {
+          progressRef.current.style.transform = `scaleX(${self.progress})`;
+        }
+      },
+    });
+
+    const rafId = requestAnimationFrame(() => {
+      setScrolled(window.scrollY > 10);
+      const initialTrack =
+        document.documentElement.scrollHeight - window.innerHeight;
+      if (initialTrack > 0 && progressRef.current) {
+        progressRef.current.style.transform = `scaleX(${Math.min(window.scrollY / initialTrack, 1)})`;
       }
-    };
+    });
 
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll, { passive: true });
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      cancelAnimationFrame(rafId);
+      trigger.kill();
     };
   }, [progressRef]);
 
@@ -114,13 +127,22 @@ function useMobileMenuLock(
   mobileOpen: boolean,
   setMobileOpen: React.Dispatch<React.SetStateAction<boolean>>,
 ) {
-  // Lock body scroll when mobile menu is open
+  const { stop, start } = useSmoothScroll();
+
+  // Lock body scroll and pause Lenis smooth scroll when mobile menu is open
   useEffect(() => {
-    document.body.style.overflow = mobileOpen ? "hidden" : "";
+    if (mobileOpen) {
+      document.body.style.overflow = "hidden";
+      stop();
+    } else {
+      document.body.style.overflow = "";
+      start();
+    }
     return () => {
       document.body.style.overflow = "";
+      start();
     };
-  }, [mobileOpen]);
+  }, [mobileOpen, start, stop]);
 
   // Close mobile menu on Escape key
   useEffect(() => {
@@ -205,7 +227,32 @@ function DesktopNav({
   isActive: (href: string) => boolean;
   onItemClick: () => void;
 }) {
+  const pathname = usePathname();
+  const { scrollTo } = useSmoothScroll();
   const [hoveredHref, setHoveredHref] = useState<string | null>(null);
+
+  const handleNavClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+  ) => {
+    onItemClick();
+
+    if (href.startsWith("/#") || href.startsWith("#")) {
+      const hash = href.startsWith("/#") ? href.slice(1) : href;
+      if (pathname === "/" || pathname === "") {
+        e.preventDefault();
+        const target = document.querySelector(hash) as HTMLElement | null;
+        if (target) {
+          scrollTo(target, { offset: -80, duration: 1.2 });
+          window.history.pushState(null, "", hash);
+        }
+      }
+    } else if (href === "/" && (pathname === "/" || pathname === "")) {
+      e.preventDefault();
+      scrollTo(0, { duration: 1.2 });
+      window.history.pushState(null, "", "/");
+    }
+  };
 
   return (
     <nav
@@ -222,10 +269,10 @@ function DesktopNav({
             key={item.href}
             href={item.href}
             onMouseEnter={() => setHoveredHref(item.href)}
-            onClick={onItemClick}
+            onClick={(e) => handleNavClick(e, item.href)}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 whitespace-nowrap",
+              "relative rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 whitespace-nowrap active:scale-[0.96]",
               active
                 ? "text-ink font-semibold"
                 : isHovered
@@ -275,6 +322,8 @@ function HeaderActionButtons({
   mobileOpen: boolean;
   onToggleMobile: () => void;
 }) {
+  const pathname = usePathname();
+
   return (
     <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
       {isAuthenticated ? (
@@ -288,7 +337,12 @@ function HeaderActionButtons({
       ) : (
         <Link
           href="/sign-in"
-          className="hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 text-[12.5px] font-medium text-ink-secondary shadow-sm transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white active:scale-[0.96] sm:inline-flex"
+          className={cn(
+            "hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-medium shadow-sm transition-all duration-200 active:scale-[0.96] sm:inline-flex",
+            pathname === "/sign-in"
+              ? "border-brand-400/40 bg-brand-400/10 text-brand-300 font-semibold shadow-[0_0_12px_rgba(255,85,0,0.18)]"
+              : "border-white/[0.08] bg-white/[0.03] text-ink-secondary hover:border-white/[0.18] hover:bg-white/[0.08] hover:text-white",
+          )}
         >
           Sign in
         </Link>
@@ -350,6 +404,36 @@ function MobileMenuDrawer({
   isAuthenticated: boolean;
   cta: DownloadCta;
 }) {
+  const pathname = usePathname();
+  const { scrollTo } = useSmoothScroll();
+
+  const handleMobileNavClick = (
+    e: React.MouseEvent<HTMLAnchorElement>,
+    href: string,
+  ) => {
+    onClose();
+
+    if (href.startsWith("/#") || href.startsWith("#")) {
+      const hash = href.startsWith("/#") ? href.slice(1) : href;
+      if (pathname === "/" || pathname === "") {
+        e.preventDefault();
+        const target = document.querySelector(hash) as HTMLElement | null;
+        if (target) {
+          setTimeout(() => {
+            scrollTo(target, { offset: -80, duration: 1.2 });
+            window.history.pushState(null, "", hash);
+          }, 80);
+        }
+      }
+    } else if (href === "/" && (pathname === "/" || pathname === "")) {
+      e.preventDefault();
+      setTimeout(() => {
+        scrollTo(0, { duration: 1.2 });
+        window.history.pushState(null, "", "/");
+      }, 80);
+    }
+  };
+
   return (
     <AnimatePresence>
       {isOpen ? (
@@ -386,7 +470,7 @@ function MobileMenuDrawer({
                   >
                     <Link
                       href={item.href}
-                      onClick={onClose}
+                      onClick={(e) => handleMobileNavClick(e, item.href)}
                       className={cn(
                         "group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-all duration-200 active:scale-[0.96]",
                         active
@@ -439,6 +523,7 @@ export function SiteHeader({
   cta: DownloadCta;
 }) {
   const pathname = usePathname();
+  const { scrollTo } = useSmoothScroll();
   const { scrolled, mobileOpen, setMobileOpen, progressRef, isActive } =
     useHeaderState(pathname);
 
@@ -472,7 +557,17 @@ export function SiteHeader({
           {/* Logo */}
           <BrandLogo
             href="/"
-            className="group flex min-w-0 shrink-0 items-center gap-2 pr-0.5"
+            onClick={(e) => {
+              setMobileOpen(false);
+              if (pathname === "/" || pathname === "") {
+                e.preventDefault();
+                scrollTo(0, { duration: 1.2 });
+                if (window.location.hash) {
+                  window.history.pushState(null, "", "/");
+                }
+              }
+            }}
+            className="group flex min-w-0 shrink-0 items-center gap-2 pr-0.5 active:scale-[0.96] cursor-pointer"
             iconClassName="h-7 w-7 shrink-0 transition-transform duration-300 group-hover:scale-105"
             textClassName="font-display text-[15px] font-bold tracking-tight text-ink transition-colors group-hover:text-white whitespace-nowrap"
           />

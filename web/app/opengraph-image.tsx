@@ -36,7 +36,7 @@ export default function OpengraphImage() {
               width: 44,
               height: 44,
               borderRadius: 12,
-              background: "linear-gradient(135deg, #ffb37a, #ff5500)",
+              background: "linear-gradient(135deg, #ff7722, #ff5500)",
               display: "flex",
             }}
           />
