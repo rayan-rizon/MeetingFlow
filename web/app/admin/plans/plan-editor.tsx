@@ -179,8 +179,8 @@ function PlanForm({
             className={FIELD}
           >
             <option value="none">None — blocked</option>
-            <option value="basic">Basic — Gemini vision</option>
-            <option value="advanced">Advanced — adds GPT vision</option>
+            <option value="basic">Basic — screen analysis (GPT-6 Luna)</option>
+            <option value="advanced">Advanced — screen analysis (GPT-6 Luna)</option>
           </select>
         </Field>
 
