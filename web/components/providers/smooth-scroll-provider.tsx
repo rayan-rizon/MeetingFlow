@@ -149,57 +149,6 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
     };
     window.addEventListener("hashchange", handleHashChange);
 
-    // Fallback ScrollTrigger reveals for browsers lacking native CSS animation-timeline
-    const cleanupTriggers: ScrollTrigger[] = [];
-    if (
-      typeof CSS !== "undefined" &&
-      !CSS.supports("animation-timeline: view()") &&
-      !prefersReducedMotion
-    ) {
-      const enterElements = gsap.utils.toArray<HTMLElement>(
-        ".mf-enter, .mf-enter-soft"
-      );
-      enterElements.forEach((el) => {
-        gsap.set(el, { opacity: 0, y: 24 });
-        const trigger = ScrollTrigger.create({
-          trigger: el,
-          start: "top 88%",
-          once: true,
-          onEnter: () => {
-            gsap.to(el, {
-              opacity: 1,
-              y: 0,
-              duration: 0.7,
-              ease: "power3.out",
-            });
-          },
-        });
-        cleanupTriggers.push(trigger);
-      });
-
-      const cascadeContainers =
-        gsap.utils.toArray<HTMLElement>(".mf-cascade");
-      cascadeContainers.forEach((container) => {
-        const items = Array.from(container.children) as HTMLElement[];
-        gsap.set(items, { opacity: 0, y: 24 });
-        const trigger = ScrollTrigger.create({
-          trigger: container,
-          start: "top 85%",
-          once: true,
-          onEnter: () => {
-            gsap.to(items, {
-              opacity: 1,
-              y: 0,
-              duration: 0.7,
-              stagger: 0.08,
-              ease: "power3.out",
-            });
-          },
-        });
-        cleanupTriggers.push(trigger);
-      });
-    }
-
     // Refresh ScrollTrigger after initial mount and layout calculations
     const refreshTimer = setTimeout(() => {
       ScrollTrigger.refresh();
@@ -210,7 +159,6 @@ export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
       document.removeEventListener("click", handleAnchorClick);
       window.removeEventListener("hashchange", handleHashChange);
       gsap.ticker.remove(updateTicker);
-      cleanupTriggers.forEach((t) => t.kill());
       lenis.destroy();
       lenisRef.current = null;
     };

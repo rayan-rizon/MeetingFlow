@@ -652,40 +652,12 @@
    * not exist, so the content renders plainly — exactly as it did before.
    */
   @supports (animation-timeline: view()) {
-    .mf-enter {
-      animation: mf-rise 0.7s var(--ease-out-quint) both;
-      animation-timeline: view();
-      animation-range: entry 3% cover 20%;
-    }
-
-    /* Quieter variant for supporting detail that should not compete with the
-       element it belongs to. */
-    .mf-enter-soft {
-      animation: mf-fade 0.6s ease both;
-      animation-timeline: view();
-      animation-range: entry 2% cover 16%;
-    }
-
-    /*
-     * A row of siblings. Each child gets its own view() timeline, so in a
-     * vertical stack they already cascade by position; in a horizontal row
-     * they would all fire at once. Staggering the *range* rather than adding
-     * a delay is what makes both cases read the same — delay is measured in
-     * time, and a scroll timeline has none.
-     */
+    /* Entrance animations are driven with high performance and staggers via GSAP ScrollTrigger */
+    .mf-enter,
+    .mf-enter-soft,
     .mf-cascade > * {
-      animation: mf-rise 0.7s var(--ease-out-quint) both;
-      animation-timeline: view();
-      will-change: transform, opacity;
+      will-change: auto;
     }
-    .mf-cascade > *:nth-child(1) { animation-range: entry 2% cover 16%; }
-    .mf-cascade > *:nth-child(2) { animation-range: entry 4% cover 18%; }
-    .mf-cascade > *:nth-child(3) { animation-range: entry 6% cover 20%; }
-    .mf-cascade > *:nth-child(4) { animation-range: entry 8% cover 22%; }
-    .mf-cascade > *:nth-child(5) { animation-range: entry 10% cover 24%; }
-    .mf-cascade > *:nth-child(6) { animation-range: entry 12% cover 26%; }
-    .mf-cascade > *:nth-child(7) { animation-range: entry 14% cover 28%; }
-    .mf-cascade > *:nth-child(n + 8) { animation-range: entry 16% cover 30%; }
 
     /* A rule or meter that draws itself across as the section arrives. */
     .mf-draw-x {

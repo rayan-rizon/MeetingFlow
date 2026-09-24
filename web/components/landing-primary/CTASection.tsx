@@ -21,7 +21,7 @@ export function CTASection({
   const windows = releases.find((r) => r.id === "windows");
 
   return (
-    <section className="relative isolate overflow-hidden px-4 py-10 md:px-8 md:py-14">
+    <section id="cta-section" className="relative isolate overflow-hidden px-4 py-10 md:px-8 md:py-14">
       {/* ── Atmospheric background lighting ──────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <div className="mf-aurora absolute left-1/2 top-1/2 h-[420px] w-[800px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.14),transparent_65%)]" />
@@ -30,7 +30,7 @@ export function CTASection({
 
       <div className="mx-auto max-w-4xl">
         {/* ── Compact Luxury Glass Master Card ─────────────────────────── */}
-        <div className="relative overflow-hidden rounded-[28px] border border-white/[0.1] bg-gradient-to-b from-[#141216]/95 via-[#0d0c0f]/98 to-[#060608] px-6 py-8 text-center shadow-[0_24px_60px_-14px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,85,0,0.06)] backdrop-blur-3xl sm:px-10 sm:py-9 md:py-10">
+        <div id="cta-master-card" className="relative overflow-hidden rounded-[28px] border border-white/[0.1] bg-gradient-to-b from-[#141216]/95 via-[#0d0c0f]/98 to-[#060608] px-6 py-8 text-center shadow-[0_24px_60px_-14px_rgba(0,0,0,0.95),0_0_0_1px_rgba(255,85,0,0.06)] backdrop-blur-3xl sm:px-10 sm:py-9 md:py-10">
           {/* Top specular glow & ambient beam sweep */}
           <div
             aria-hidden="true"
