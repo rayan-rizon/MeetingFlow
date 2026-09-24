@@ -101,16 +101,11 @@ public final class SubscriptionService: ObservableObject {
     }
 
     /// Models the user is allowed to use.
-    public var allowedModels: [String] { currentPlan?.allowed_models ?? ["gemini-2.5-flash-lite"] }
+    public var allowedModels: [String] { currentPlan?.allowed_models ?? AppConfig.planAnswerModels }
 
     public var availableGeminiModels: [GeminiModel] {
         let resolved = allowedModels.compactMap(GeminiModel.init(rawValue:))
-        let preferredOrder: [GeminiModel] = [
-            .deepSeekV4Flash,
-            .gemini25FlashLite,
-            .gemini25Flash,
-            .gemini3Flash,
-        ]
+        let preferredOrder: [GeminiModel] = [.gpt6Luna, .deepSeekV4Flash]
 
         let source = resolved.isEmpty ? preferredOrder : resolved
         var seen = Set<String>()
@@ -198,15 +193,10 @@ public final class SubscriptionService: ObservableObject {
 
     /// Credit cost for a given model.
     public static func creditCost(for model: GeminiModel) -> Double {
+        // A local estimate only — the proxy settles on what OpenRouter billed.
         switch model {
-        case .deepSeekV4Flash:
+        case .gpt6Luna, .deepSeekV4Flash:
             return AppConfig.creditCostFlashLite
-        case .gemini25FlashLite:
-            return AppConfig.creditCostFlashLite
-        case .gemini25Flash, .gemini2Flash, .gemini3Flash:
-            return AppConfig.creditCostFlash
-        case .gemini25Pro, .gemini3Pro:
-            return AppConfig.creditCostPro
         }
     }
 
@@ -373,7 +363,7 @@ public final class SubscriptionService: ObservableObject {
             id: "free", name: "Free",
             price_usd_cents: 0, price_bdt_cents: 0,
             credit_limit: 200, credit_limit_bdt: 200, usage_limit_minutes: 11,
-            max_rpm: 10, allowed_models: ["gemini-2.5-flash-lite"],
+            max_rpm: 10, allowed_models: AppConfig.planAnswerModels,
             max_languages: 1, max_history_sessions: 3,
             max_profiles: 1, ai_insights_enabled: false,
             features: nil, vision_tier: "none",
@@ -385,7 +375,7 @@ public final class SubscriptionService: ObservableObject {
             id: "starter", name: "Starter",
             price_usd_cents: 999, price_bdt_cents: 49900,
             credit_limit: 1600, credit_limit_bdt: 650, usage_limit_minutes: 94,
-            max_rpm: 20, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite"],
+            max_rpm: 20, allowed_models: AppConfig.planAnswerModels,
             max_languages: 3, max_history_sessions: 10,
             max_profiles: 3, ai_insights_enabled: false,
             features: nil, vision_tier: "basic",
@@ -398,7 +388,7 @@ public final class SubscriptionService: ObservableObject {
             id: "pro", name: "Pro",
             price_usd_cents: 1499, price_bdt_cents: 79900,
             credit_limit: 4200, credit_limit_bdt: 1600, usage_limit_minutes: 247,
-            max_rpm: 40, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.0-flash"],
+            max_rpm: 40, allowed_models: AppConfig.planAnswerModels,
             max_languages: 10, max_history_sessions: 50,
             max_profiles: 10, ai_insights_enabled: true,
             features: nil, vision_tier: "advanced",
@@ -411,7 +401,7 @@ public final class SubscriptionService: ObservableObject {
             id: "unlimited", name: "Premium",
             price_usd_cents: 1999, price_bdt_cents: 149900,
             credit_limit: 9000, credit_limit_bdt: 4200, usage_limit_minutes: 529,
-            max_rpm: 60, allowed_models: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-3.0-flash"],
+            max_rpm: 60, allowed_models: AppConfig.planAnswerModels,
             max_languages: -1, max_history_sessions: -1,
             max_profiles: -1, ai_insights_enabled: true,
             features: nil, vision_tier: "advanced",
@@ -911,7 +901,7 @@ public final class SubscriptionService: ObservableObject {
         let preferred = rawValue.flatMap(GeminiModel.init(rawValue:)) ?? AppConfig.primaryGeminiModel
         guard currentPlan != nil else { return preferred }
         if isModelAllowed(preferred) { return preferred }
-        return availableGeminiModels.first ?? .gemini25FlashLite
+        return availableGeminiModels.first ?? AppConfig.primaryGeminiModel
     }
 
     public func clampModelRawValue(_ rawValue: String?) -> String {

@@ -54,7 +54,6 @@ Deno.serve(async (req) => {
   const accounts = await readProviderBalances({
     openRouterKey: Deno.env.get("OPENROUTER_API_KEY") || "",
     deepgramKey: Deno.env.get("DEEPGRAM_API_KEY") || "",
-    geminiKey: Deno.env.get("GEMINI_API_KEY") || "",
   });
 
   return new Response(JSON.stringify({ accounts, checked_at: new Date().toISOString() }), {

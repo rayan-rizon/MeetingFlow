@@ -3,19 +3,15 @@ import Foundation
 extension ResponseManager {
     nonisolated static func streamIdleTimeout(for model: GeminiModel) -> TimeInterval {
         switch model {
-        case .deepSeekV4Flash, .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
+        case .gpt6Luna, .deepSeekV4Flash:
             return min(AppConfig.streamIdleTimeoutSeconds, 2.2)
-        case .gemini25Pro, .gemini3Pro:
-            return min(max(AppConfig.streamIdleTimeoutSeconds, 3.2), 4.2)
         }
     }
 
     nonisolated static func streamAbortTimeout(for model: GeminiModel) -> TimeInterval {
         switch model {
-        case .deepSeekV4Flash, .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
+        case .gpt6Luna, .deepSeekV4Flash:
             return min(AppConfig.streamAbortTimeoutSeconds, 10.0)
-        case .gemini25Pro, .gemini3Pro:
-            return min(max(AppConfig.streamAbortTimeoutSeconds, 12.0), 14.0)
         }
     }
 
@@ -94,15 +90,12 @@ extension ResponseManager {
         return SubscriptionService.shared.effectiveModel(from: selected)
     }
 
+    /// Small talk used to be routed to a cheaper "lite" model. The primary model
+    /// is now GPT-6 Luna at $0.10/$0.50 per 1M tokens, so a two-line reply costs
+    /// a fraction of a cent either way; a second model for small talk would only
+    /// add an accuracy seam.
     func costOptimizedModel(for turn: ConversationTurn) -> GeminiModel {
-        let simpleCategories: Set<QuestionCategory> = [.smallTalk, .unknown]
-        let simpleIntents: Set<UtteranceIntent> = [.filler, .acknowledgement, .scheduling]
-
-        if simpleCategories.contains(turn.questionCategory) || simpleIntents.contains(turn.utteranceIntent),
-           SubscriptionService.shared.isModelAllowed(.gemini25FlashLite) {
-            return .gemini25FlashLite
-        }
-
+        _ = turn
         return selectedPrimaryModel()
     }
 
@@ -115,12 +108,10 @@ extension ResponseManager {
 
     private nonisolated static func streamTimingProfile(for model: GeminiModel) -> StreamTimingProfile {
         switch model {
-        case .deepSeekV4Flash, .gemini25FlashLite:
+        case .deepSeekV4Flash:
             return StreamTimingProfile(timeoutMinCharacters: 16, visiblePreviewMinimum: 4)
-        case .gemini25Flash, .gemini2Flash, .gemini3Flash:
+        case .gpt6Luna:
             return StreamTimingProfile(timeoutMinCharacters: 24, visiblePreviewMinimum: 6)
-        case .gemini25Pro, .gemini3Pro:
-            return StreamTimingProfile(timeoutMinCharacters: 32, visiblePreviewMinimum: 10)
         }
     }
 

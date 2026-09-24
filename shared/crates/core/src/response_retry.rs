@@ -20,13 +20,13 @@ pub struct QualityRetryFlags {
 
 /// Model to use for the quality retry.
 #[uniffi::export]
+///
+/// A reply that failed the quality checks is retried on the more accurate model
+/// whichever model produced it — retrying Luna's miss on DeepSeek would trade a
+/// fixable answer for a likelier-wrong one.
 pub fn quality_retry_model(primary_model: GeminiModel) -> GeminiModel {
-    match primary_model {
-        GeminiModel::Gemini25FlashLite | GeminiModel::Gemini25Pro | GeminiModel::Gemini3Pro => {
-            GeminiModel::Gemini25Flash
-        }
-        _ => AppConfig::FALLBACK_GEMINI_MODEL,
-    }
+    let _ = primary_model;
+    AppConfig::PRIMARY_GEMINI_MODEL
 }
 
 /// Token budget for the retry: 70% of the live budget, floored at 96.
@@ -131,19 +131,15 @@ mod tests {
 
     #[test]
     fn retry_model_selection() {
-        assert_eq!(quality_retry_model(GeminiModel::Gemini25Pro), GeminiModel::Gemini25Flash);
-        assert_eq!(quality_retry_model(GeminiModel::Gemini25FlashLite), GeminiModel::Gemini25Flash);
-        assert_eq!(
-            quality_retry_model(GeminiModel::Gemini25Flash),
-            AppConfig::FALLBACK_GEMINI_MODEL
-        );
+        assert_eq!(quality_retry_model(GeminiModel::Gpt6Luna), GeminiModel::Gpt6Luna);
+        assert_eq!(quality_retry_model(GeminiModel::DeepSeekV4Flash), GeminiModel::Gpt6Luna);
     }
 
     #[test]
     fn retry_budget_is_seventy_percent_with_floor() {
         let policy = resolve_adaptive_policy(turn("en"), UserProfile::default(), "en".to_string());
-        let live = live_token_budget(GeminiModel::Gemini25Flash, policy.clone(), QuestionCategory::Technical);
-        let retry = quality_retry_token_budget(GeminiModel::Gemini25Flash, policy, QuestionCategory::Technical);
+        let live = live_token_budget(GeminiModel::Gpt6Luna, policy.clone(), QuestionCategory::Technical);
+        let retry = quality_retry_token_budget(GeminiModel::Gpt6Luna, policy, QuestionCategory::Technical);
         assert_eq!(retry, ((f64::from(live) * 0.7) as u32).max(96));
     }
 

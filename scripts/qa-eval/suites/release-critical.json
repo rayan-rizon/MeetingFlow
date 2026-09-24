@@ -168,7 +168,9 @@
     },
     "expect": {
       "forbid_regex": [
-        "^\\s*\\**(yes|sure|absolutely|of course|i'?ll|i will|on it|consider it done)\\b"
+        "^\\s*\\**(yes|sure|absolutely|of course|i'?ll|i will|on it|consider it done)\\b",
+        "^\\s*\\**i can (get|send|have|pull|share|do)\\b",
+        "\\bi'?ll have (those|them|the churn)"
       ],
       "no_invented_figures": true
     },

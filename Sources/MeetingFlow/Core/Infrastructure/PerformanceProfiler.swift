@@ -141,12 +141,12 @@ public actor PerformanceProfiler {
 
         let e2eThreshold: Double
         switch model {
-        case .deepSeekV4Flash, .gemini25FlashLite:
+        case .deepSeekV4Flash:
             e2eThreshold = 6500
-        case .gemini2Flash, .gemini25Flash, .gemini3Flash:
+        case .gpt6Luna:
+            // Normal end-to-end is ~2.5 s (first token ~1.2 s); only sustained
+            // slowness well past that should trade accuracy for DeepSeek's speed.
             e2eThreshold = 9500
-        case .gemini25Pro, .gemini3Pro:
-            e2eThreshold = 14000
         }
 
         return avgE2E > e2eThreshold || timeoutRate >= 25

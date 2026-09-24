@@ -107,11 +107,23 @@ public enum AppConfig {
     /// smallest budget that can actually put words on screen.
     public static let onlineNovaMaximumPartialRequestsPerSegment: Int = 4
 
-    // MARK: AI / Gemini
-    /// Primary model for response generation.
-    public static let primaryGeminiModel: GeminiModel = .deepSeekV4Flash
-    /// Fallback model when primary fails or is slow.
-    public static let fallbackGeminiModel: GeminiModel = .gemini25FlashLite
+    // MARK: AI answer models
+    /// Primary model for every text job — live answers, alternatives, follow-ups,
+    /// résumé parsing, reports — and for screen vision. Must match the Rust core
+    /// (`PRIMARY_GEMINI_MODEL`) and AppConfig.cs.
+    public static let primaryGeminiModel: GeminiModel = .gpt6Luna
+    /// Automatic fallback when the primary fails or stalls: another provider, so
+    /// one provider's outage costs a retry rather than the answer.
+    public static let fallbackGeminiModel: GeminiModel = .deepSeekV4Flash
+    /// Every plan's answer-model allowlist (mirrors `subscription_plans.allowed_models`
+    /// after migration 20260924120000). The fallback must be on it too, or the
+    /// proxy would refuse the retry that the fallback exists for.
+    public static let planAnswerModels: [String] = [
+        GeminiModel.gpt6Luna.rawValue,
+        GeminiModel.deepSeekV4Flash.rawValue,
+    ]
+    /// Model for the optional "alternative answers" batch.
+    public static let alternativesModel: GeminiModel = .gpt6Luna
     /// Whether to automatically retry with fallback model on 503/429 errors.
     public static let enableModelFallback: Bool = true
     /// Max output tokens per response.
@@ -156,13 +168,19 @@ public enum AppConfig {
     /// they are kept even though the surrounding sentences are not. Bounded: the
     /// facts line costs a few hundred characters however long the meeting runs.
     public static let historySummaryMaxFacts = 24
-    /// Character budgets for prompt profile sections.
-    /// Reduced from (2400/1800/1200/120) — beyond ~1k chars LLMs average over injected text
-    /// rather than using it precisely, and shorter limits save ~350 tokens per request.
+    /// Fact-bearing sentences kept verbatim in the summary (≤180 chars each), so a
+    /// figure keeps what it referred to after its turn scrolls out. Matches Rust.
+    public static let historySummaryMaxStatements = 8
+    /// Character budgets for prompt profile sections (must match the Rust core).
+    /// Sized for a real two-page CV: at 1,600 the education and certification
+    /// sections were cut off, and the model then told interviewers the user held
+    /// no certifications they actually had (qa-eval `pc-01`/`pc-02`). A full
+    /// 6,000-character CV adds ~1,100 input tokens — a fraction of a cent per
+    /// meeting at the answer model's rates.
     public static let promptCompanyNameMaxCharacters = 80
-    public static let promptJobDescriptionMaxCharacters = 1_200
-    public static let promptResumeMaxCharacters = 1_600
-    public static let promptExtraContextMaxCharacters = 900
+    public static let promptJobDescriptionMaxCharacters = 2_500
+    public static let promptResumeMaxCharacters = 6_000
+    public static let promptExtraContextMaxCharacters = 2_000
 
     // MARK: - Credit Costs
     //
@@ -291,8 +309,8 @@ public enum AppConfig {
     public static let reducedMemoryBudgetBytes: Int = 128 * 1024 * 1024
     /// Maximum concurrent background prefetch requests.
     public static let prefetchMaxConcurrent: Int = 3
-    /// Dedicated low-cost model for follow-up question generation and answer prefetch.
-    public static let followUpGenerationModel: GeminiModel = .gemini25FlashLite
+    /// Model for follow-up question generation and answer prefetch.
+    public static let followUpGenerationModel: GeminiModel = .gpt6Luna
     /// Number of recent turns included when generating contextual follow-up questions.
     public static let followUpContextTurns: Int = 6
     /// Maximum tokens for combined follow-up generation output.

@@ -342,18 +342,19 @@ public struct InterviewSetupView: View {
                     if let industry = parsedData.industry, !industry.isEmpty {
                         updatedProfile.industry = industry
                     }
-                    if let companyName = parsedData.companyName, !companyName.isEmpty {
-                        updatedProfile.companyName = companyName
-                    }
+                    // `companyName` is the *target* company ("You're speaking with
+                    // someone at …"). A CV's company is the user's own employer, so
+                    // it must not overwrite the target (Windows already skips it).
                     if let role = parsedData.role, !role.isEmpty {
                         updatedProfile.role = role
                     }
                     if let experienceLevel = parsedData.experienceLevel, !experienceLevel.isEmpty {
                         updatedProfile.experienceLevel = experienceLevel
                     }
-                    if let extraContext = parsedData.extraContext, !extraContext.isEmpty {
-                        updatedProfile.resumeText = extraContext
-                    }
+                    // `resumeText` stays the full text the user supplied. The
+                    // parser's `extraContext` is a 2-3 sentence summary; writing it
+                    // over the CV left the answer model without the employers,
+                    // metrics, degree and certifications it is told to answer from.
                     
                     profileManager.saveProfile(updatedProfile)
                     isParsing = false

@@ -371,13 +371,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // ── AI Model Options (macOS GeminiModel.allCases parity) ──
-    public List<string> ModelOptions { get; } =
-    [
-        "deepseek/deepseek-v4-flash-0731",
-        "gemini-2.5-flash-lite",
-        "gemini-2.5-flash",
-        "gemini-3.0-flash",
-    ];
+    public List<string> ModelOptions { get; } = [.. AppConfig.PlanAnswerModels];
 
     public IReadOnlyList<ModelOptionItem> ModelOptionItems => ModelOptions
         .Select(rawValue => new ModelOptionItem(
@@ -393,10 +387,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private static string ModelDisplayName(string rawValue) => rawValue switch
     {
-        "deepseek/deepseek-v4-flash-0731" => "DeepSeek V4 Flash 0731",
-        "gemini-2.5-flash-lite" => "Gemini 2.5 Flash Lite",
-        "gemini-2.5-flash" => "Gemini 2.5 Flash",
-        "gemini-3.0-flash" => "Gemini 3.0 Flash",
+        AppConfig.PrimaryGeminiModel => "GPT-6 Luna",
+        AppConfig.FallbackGeminiModel => "DeepSeek V4 Flash",
         _ => rawValue,
     };
 
@@ -425,27 +417,21 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── Per-model speed / quality / use-case hints (macOS AudioModelSettingsView parity) ──
     public string SelectedModelSpeed => SelectedModel switch
     {
-        "deepseek/deepseek-v4-flash-0731" or "gemini-2.5-flash-lite" => "Fastest",
-        "gemini-3.0-flash" => "Fast",
+        AppConfig.FallbackGeminiModel => "Fastest",
         _ => "Fast",
     };
 
     public string SelectedModelQuality => SelectedModel switch
     {
-        "deepseek/deepseek-v4-flash-0731" => "Very Strong",
-        "gemini-2.5-flash-lite" => "Good",
-        "gemini-3.0-flash" => "Very Strong",
-        _ => "Strong",
+        AppConfig.FallbackGeminiModel => "Strong",
+        _ => "Best",
     };
 
+    // macOS GeminiModel.useCaseHint parity.
     public string SelectedModelUseCaseHint => SelectedModel switch
     {
-        "deepseek/deepseek-v4-flash-0731" => "Recommended — pinned, fast live coaching through OpenRouter.",
-        "gemini-2.5-flash-lite" => "Lowest latency — best for fast back-and-forth.",
-        "gemini-2.0-flash" => "Balanced speed and quality for everyday use.",
-        "gemini-2.5-flash" => "Strong everyday model with good speed.",
-        "gemini-3.0-flash" => "Latest fast model with very strong quality.",
-        _ => "Balanced speed and quality.",
+        AppConfig.FallbackGeminiModel => "Faster first word, less accurate. Used automatically if GPT-6 Luna is unavailable.",
+        _ => "Recommended — the most accurate answers.",
     };
 
     private void NotifyModelInfoChanged()

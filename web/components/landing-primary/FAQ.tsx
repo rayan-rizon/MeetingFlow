@@ -37,7 +37,7 @@ export const FAQS = [
   },
   {
     q: "Which platforms and OS versions are supported?",
-    a: "macOS 13 Ventura or later on Apple silicon (M1/M2/M3/M4). The native Windows 11 build is in active development and is coming soon.",
+    a: "macOS 14 Sonoma or later on Apple silicon (M1/M2/M3/M4). The native Windows 11 build is in active development and is coming soon.",
   },
   {
     q: "What happens when my plan credits run out?",

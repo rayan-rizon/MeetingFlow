@@ -1,6 +1,10 @@
+import { reportedCostUSD } from "./openrouter-cost.ts";
+
 export interface TokenCounts {
   tokensIn: number;
   tokensOut: number;
+  /** USD OpenRouter billed for this request (`usage.cost`), when reported. */
+  costUSD?: number;
 }
 
 interface OpenRouterStreamOptions {
@@ -14,8 +18,12 @@ interface OpenRouterStreamResult {
 }
 
 const encoder = new TextEncoder();
-// Keep output bounded for moderation without pausing at each sentence.
-const MAX_SAFETY_SEGMENT_CHARACTERS = 800;
+// The first release is the one the user waits on, so it goes out at the first
+// clause once there is enough text to moderate meaningfully. Later releases
+// follow sentences, with a size ceiling for prose that has no punctuation.
+const FIRST_SEGMENT_MIN_CHARACTERS = 24;
+const FIRST_SEGMENT_MAX_CHARACTERS = 160;
+const MAX_SAFETY_SEGMENT_CHARACTERS = 400;
 const STREAM_READ_IDLE_TIMEOUT_MS = 30_000;
 
 function readWithDeadline<T>(read: Promise<T>, timeoutMs: number): Promise<T> {
@@ -59,20 +67,28 @@ function geminiCompatiblePayload(data: any): Record<string, unknown> {
   return result;
 }
 
-function isSafetyBoundary(text: string): boolean {
-  // Providers usually split on token boundaries. Flush at a completed sentence
-  // for useful first-token latency, with a hard size ceiling for long prose
-  // that has no punctuation.
-  return text.length >= MAX_SAFETY_SEGMENT_CHARACTERS
-    || /[.!?][\]\)\"']*\s*$/.test(text);
+const SENTENCE_END = /[.!?][\]\)\"']*\s*$/;
+const CLAUSE_END = /[.!?,;:\u2013\u2014][\]\)\"']*\s*$/;
+
+export function isSafetyBoundary(text: string, isFirstSegment: boolean): boolean {
+  if (isFirstSegment) {
+    return text.length >= FIRST_SEGMENT_MAX_CHARACTERS
+      || SENTENCE_END.test(text)
+      || (text.length >= FIRST_SEGMENT_MIN_CHARACTERS && CLAUSE_END.test(text));
+  }
+  return text.length >= MAX_SAFETY_SEGMENT_CHARACTERS || SENTENCE_END.test(text);
 }
 
 /**
  * Converts OpenRouter SSE to the Gemini-shaped contract expected by the desktop.
  *
- * Each bounded sentence-sized segment is independently moderated before it is
- * released. This keeps the existing output safety gate, while avoiding the old
- * whole-response buffer that made first-token latency equal end-to-end latency.
+ * Output is released in segments, and nothing is released before it passes
+ * moderation. Moderation is pipelined: each segment's check starts the moment
+ * the segment closes, while the provider keeps streaming, and segments are
+ * released strictly in order as their verdicts arrive. A segment therefore
+ * waits one moderation round trip from when it was written, not the sum of
+ * every check before it. Each check covers the whole answer so far, so a
+ * segment is never judged without the text that led up to it.
  */
 export function createModeratedOpenRouterSSEStream(
   upstream: ReadableStream<Uint8Array>,
@@ -84,81 +100,123 @@ export function createModeratedOpenRouterSSEStream(
     resolveCounts = resolve;
     rejectCounts = reject;
   });
+  // Settlement awaits this; a caller that abandons the stream must not turn a
+  // rejection nobody reads into an isolate-level unhandled rejection.
+  tokenCounts.catch(() => undefined);
 
+  let abandon: (reason: unknown) => void = () => undefined;
   const stream = new ReadableStream<Uint8Array>({
+    cancel(reason) {
+      abandon(reason);
+    },
     start(controller) {
       void (async () => {
         let tokensIn = 0;
         let tokensOut = 0;
+        let costUSD: number | undefined;
         let lineBuffer = "";
+        const decoder = new TextDecoder();
+        const reader = upstream.getReader();
+        let answerSoFar = "";
+        let pendingText = "";
         let pendingEvents: string[] = [];
-        let decoder = new TextDecoder();
-        let reader = upstream.getReader();
-        let pending = { text: "", events: pendingEvents };
-        let flush = async () => {
-          if (pending.events.length === 0) return;
-          const safetyError = await options.moderate(pending.text);
-          if (safetyError) throw safetyError;
-          controller.enqueue(encoder.encode(pending.events.join("")));
-          pending.text = "";
-          pending.events.length = 0;
+        let segmentsQueued = 0;
+        let failure: Error | null = null;
+        let releaseChain: Promise<void> = Promise.resolve();
+        abandon = () => fail(new Error("OpenRouter stream was closed by the client"));
+
+        const fail = (error: Error) => {
+          if (failure) return;
+          failure = error;
+          void reader.cancel(error).catch(() => undefined);
         };
+
+        const queueSegment = () => {
+          if (pendingEvents.length === 0) return;
+          answerSoFar += pendingText;
+          const events = pendingEvents.join("");
+          const verdict = pendingText.trim()
+            ? options.moderate(answerSoFar).catch((error) =>
+              error instanceof Error ? error : new Error("OpenRouter output moderation failed")
+            )
+            : Promise.resolve(null);
+          pendingText = "";
+          pendingEvents = [];
+          segmentsQueued += 1;
+          releaseChain = releaseChain.then(async () => {
+            const error = await verdict;
+            if (failure) return;
+            if (error) {
+              fail(error);
+              return;
+            }
+            try {
+              controller.enqueue(encoder.encode(events));
+            } catch {
+              fail(new Error("OpenRouter stream was closed by the client"));
+            }
+          });
+        };
+
         let sawDone = false;
 
-        const processLine = async (line: string) => {
+        const processLine = (line: string) => {
           if (!line.startsWith("data:")) return;
           const payloadText = line.slice("data:".length).trim();
           if (!payloadText) return;
           if (payloadText === "[DONE]") {
-            await flush();
-            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+            sawDone = true;
             return;
           }
+          let parsed: any;
           try {
-            const parsed = JSON.parse(payloadText);
-            if (parsed?.error) throw new Error("OpenRouter returned an error");
-            const text = responseText(parsed);
-            if (parsed?.usage) {
-              tokensIn = parsed.usage.prompt_tokens ?? tokensIn;
-              tokensOut = parsed.usage.completion_tokens ?? tokensOut;
-            }
-            pending.events.push(`data: ${JSON.stringify(geminiCompatiblePayload(parsed))}\n\n`);
-            pending.text += text;
-            if (isSafetyBoundary(pending.text)) await flush();
-          } catch (error) {
-            if (error instanceof Error && error.message === "OpenRouter returned an error") throw error;
+            parsed = JSON.parse(payloadText);
+          } catch {
             // Ignore malformed provider keepalive chunks, matching the legacy adapter.
+            return;
           }
+          if (parsed?.error) throw new Error("OpenRouter returned an error");
+          const text = responseText(parsed);
+          if (parsed?.usage) {
+            tokensIn = parsed.usage.prompt_tokens ?? tokensIn;
+            tokensOut = parsed.usage.completion_tokens ?? tokensOut;
+            costUSD = reportedCostUSD(parsed.usage) ?? costUSD;
+          }
+          pendingEvents.push(`data: ${JSON.stringify(geminiCompatiblePayload(parsed))}\n\n`);
+          pendingText += text;
+          if (text && isSafetyBoundary(pendingText, segmentsQueued === 0)) queueSegment();
         };
 
         try {
-          while (true) {
+          while (!sawDone && !failure) {
             const next = await readWithDeadline(reader.read(), STREAM_READ_IDLE_TIMEOUT_MS);
             if (next.done) break;
             lineBuffer += decoder.decode(next.value, { stream: true });
             const lines = lineBuffer.split(/\r?\n/);
             lineBuffer = lines.pop() ?? "";
             for (const line of lines) {
-              if (line.trim() === "data: [DONE]") sawDone = true;
-              await processLine(line);
+              processLine(line);
+              if (sawDone) break;
             }
           }
-          lineBuffer += decoder.decode();
-          if (lineBuffer) {
-            if (lineBuffer.trim() === "data: [DONE]") sawDone = true;
-            await processLine(lineBuffer);
+          if (!sawDone && !failure) {
+            lineBuffer += decoder.decode();
+            if (lineBuffer) processLine(lineBuffer);
           }
-          if (!sawDone) {
-            await flush();
-            controller.enqueue(encoder.encode("data: [DONE]\n\n"));
-          }
-          resolveCounts({ tokensIn, tokensOut });
+          queueSegment();
+          await releaseChain;
+          if (failure) throw failure;
+          controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          resolveCounts(costUSD === undefined ? { tokensIn, tokensOut } : { tokensIn, tokensOut, costUSD });
           controller.close();
         } catch (error) {
-          const failure = error instanceof Error ? error : new Error("OpenRouter stream failed");
-          rejectCounts(failure);
-          await reader.cancel(failure).catch(() => undefined);
-          controller.error(failure);
+          const streamFailure = failure ?? (error instanceof Error ? error : new Error("OpenRouter stream failed"));
+          // Stops any segment still awaiting its verdict from writing to an
+          // errored controller.
+          failure = streamFailure;
+          rejectCounts(streamFailure);
+          await reader.cancel(streamFailure).catch(() => undefined);
+          controller.error(streamFailure);
         }
       })();
     },

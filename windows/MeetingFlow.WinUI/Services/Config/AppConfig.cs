@@ -134,8 +134,15 @@ public static class AppConfig
     public const float CloudMinRmsThreshold = 0.005f;
 
     // AI / generation
-    public const string PrimaryGeminiModel = "deepseek/deepseek-v4-flash-0731";
-    public const string FallbackGeminiModel = "gemini-2.5-flash-lite";
+    /// <summary>
+    /// Every text job and screen vision (macOS/Rust parity). Gemini was removed
+    /// 2026-09-24 — qa-eval: GPT-6 Luna 168/168, DeepSeek V4 Flash 153/168.
+    /// </summary>
+    public const string PrimaryGeminiModel = "openai/gpt-6-luna";
+    /// <summary>Automatic fallback only — another provider, so one outage costs a retry.</summary>
+    public const string FallbackGeminiModel = "deepseek/deepseek-v4-flash-0731";
+    /// <summary>Every plan's answer models; the fallback must be allowed or its retry is refused.</summary>
+    public static readonly string[] PlanAnswerModels = [PrimaryGeminiModel, FallbackGeminiModel];
     public static readonly bool EnableModelFallback = true;
     public const int MaxOutputTokens = 2048;
     /// <summary>Hard ceiling on accumulated streamed-response characters — guards against
@@ -157,10 +164,15 @@ public static class AppConfig
     /// line costs a few hundred characters however long the meeting runs.
     /// </summary>
     public const int HistorySummaryMaxFacts = 24;
+    /// <summary>
+    /// Fact-bearing sentences kept verbatim in the summary (≤180 chars each), so a
+    /// figure keeps what it referred to after its turn scrolls out. macOS/Rust parity.
+    /// </summary>
+    public const int HistorySummaryMaxStatements = 8;
     public const int PromptCompanyNameMaxCharacters = 80;     // macOS parity: 80
-    public const int PromptJobDescriptionMaxCharacters = 1_200; // macOS parity: 1,200
-    public const int PromptResumeMaxCharacters = 1_600;       // macOS parity: 1,600
-    public const int PromptExtraContextMaxCharacters = 900;   // macOS parity: 900
+    public const int PromptJobDescriptionMaxCharacters = 2_500; // macOS parity: 2,500
+    public const int PromptResumeMaxCharacters = 6_000;       // macOS parity: 6,000 — a full CV, not its first third
+    public const int PromptExtraContextMaxCharacters = 2_000; // macOS parity: 2,000
     public static readonly bool AutoGenerateAlternativesByDefault = false;
     public const double UsageRefreshDebounceSeconds = 1.5;
 
@@ -189,7 +201,7 @@ public static class AppConfig
     public const int PrefetchMaxConcurrent = 3;
     public const int FollowUpContextTurns = 6;
     public const int FollowUpGenerationMaxOutputTokens = 480;
-    public const string FollowUpGenerationModel = "gemini-2.5-flash-lite";
+    public const string FollowUpGenerationModel = PrimaryGeminiModel;
     public const double FollowUpSuggestionCacheTTLSeconds = 180;
     public const double FollowUpSuggestionIdleDelaySeconds = 2.0;
     public const double FollowUpSuggestionAITimeoutSeconds = 2.5;

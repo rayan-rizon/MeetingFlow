@@ -37,7 +37,7 @@ function classify(remaining: number): BalanceState {
 async function openRouter(key: string, fetchImpl: typeof fetch): Promise<ProviderAccount> {
   const base: ProviderAccount = {
     provider: "OpenRouter",
-    covers: "AI answers and batch transcription",
+    covers: "AI answers (GPT-6 Luna, DeepSeek fallback), screen vision and batch transcription",
     state: "error",
     remaining: null,
     currency: "USD",
@@ -132,35 +132,15 @@ async function deepgram(key: string, fetchImpl: typeof fetch): Promise<ProviderA
   }
 }
 
-/**
- * Google publishes no balance or quota endpoint for an AI Studio / Gemini API
- * key, so there is nothing to read. Saying so plainly matters more than it
- * looks: this is the provider that took a 100% outage in production, and an
- * operator who assumes a missing row means "fine" will look straight past the
- * one account that cannot warn them in advance.
- */
-function gemini(key: string): ProviderAccount {
-  return {
-    provider: "Google (Gemini)",
-    covers: "AI answers on the Gemini models",
-    state: key ? "unavailable" : "error",
-    remaining: null,
-    currency: null,
-    detail: key
-      ? "Google publishes no balance or quota endpoint for this key. A sustained rate limit in the incidents list above is the only warning you get — check the tier and quota in Google AI Studio."
-      : "No API key is configured for this provider.",
-  };
-}
-
 export function readProviderBalances(
-  keys: { openRouterKey: string; deepgramKey: string; geminiKey: string },
+  keys: { openRouterKey: string; deepgramKey: string },
   deps: Deps = {},
 ): Promise<ProviderAccount[]> {
   const fetchImpl = deps.fetchImpl ?? fetch;
-  // One slow provider must not hide the other two.
+  // One slow provider must not hide the other. Google (Gemini) was removed
+  // with the Gemini models on 2026-09-24; every answer now runs on OpenRouter.
   return Promise.all([
     openRouter(keys.openRouterKey, fetchImpl),
     deepgram(keys.deepgramKey, fetchImpl),
-    Promise.resolve(gemini(keys.geminiKey)),
   ]);
 }

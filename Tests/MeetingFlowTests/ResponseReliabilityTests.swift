@@ -260,7 +260,7 @@ final class ResponseManagerReliabilityTests: XCTestCase {
             AIResponse(
                 text: "Answer \(index)",
                 questionText: "Question \(index)",
-                model: .gemini25Flash
+                model: .gpt6Luna
             )
         }
 
@@ -285,14 +285,14 @@ final class ResponseManagerReliabilityTests: XCTestCase {
             ResponseManager.shouldArmStreamTimeout(
                 textLength: 7,
                 hasRenderedPreview: true,
-                model: .gemini25Flash
+                model: .gpt6Luna
             )
         )
         XCTAssertFalse(
             ResponseManager.shouldArmStreamTimeout(
                 textLength: 7,
                 hasRenderedPreview: false,
-                model: .gemini25Flash
+                model: .gpt6Luna
             )
         )
     }
@@ -460,9 +460,9 @@ final class ResponseManagerReliabilityTests: XCTestCase {
 
     func testAlternativesChangeDisplayedResponse() {
         let turn = ConversationTurn(speaker: .interviewer, text: "Tell me about your communication style.", confidence: 0.95)
-        let primary = AIResponse(text: "Primary answer", questionText: turn.text, model: .gemini25Flash, questionCategory: .behavioral)
-        let altOne = AIResponse(text: "Alternative one", questionText: turn.text, model: .gemini25FlashLite, questionCategory: .behavioral)
-        let altTwo = AIResponse(text: "Alternative two", questionText: turn.text, model: .gemini25FlashLite, questionCategory: .behavioral)
+        let primary = AIResponse(text: "Primary answer", questionText: turn.text, model: .gpt6Luna, questionCategory: .behavioral)
+        let altOne = AIResponse(text: "Alternative one", questionText: turn.text, model: .gpt6Luna, questionCategory: .behavioral)
+        let altTwo = AIResponse(text: "Alternative two", questionText: turn.text, model: .gpt6Luna, questionCategory: .behavioral)
 
         manager.replaceStateForTesting(
             currentResponse: primary,
@@ -485,7 +485,7 @@ final class ResponseManagerReliabilityTests: XCTestCase {
         let previous = AIResponse(
             text: "The previous answer.",
             questionText: "Earlier question",
-            model: .gemini25Flash
+            model: .gpt6Luna
         )
 
         manager.replaceStateForTesting(
@@ -500,7 +500,7 @@ final class ResponseManagerReliabilityTests: XCTestCase {
 
     func testAlternativeFailureStateStillAllowsRetry() {
         let turn = ConversationTurn(speaker: .interviewer, text: "Tell me about your communication style.", confidence: 0.95)
-        let primary = AIResponse(text: "Primary answer", questionText: turn.text, model: .gemini25Flash, questionCategory: .behavioral)
+        let primary = AIResponse(text: "Primary answer", questionText: turn.text, model: .gpt6Luna, questionCategory: .behavioral)
 
         manager.replaceStateForTesting(
             currentResponse: primary,

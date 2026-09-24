@@ -30,15 +30,11 @@ pub fn recovery_token_budget(
     live_token_budget: u32,
     policy: AdaptiveResponsePolicy,
 ) -> u32 {
+    // Both answer models are fast, non-reasoning tiers (reasoning is disabled
+    // on every request), so they share the recovery cap.
     let recovery_cap = match model {
-        GeminiModel::Gemini25FlashLite
-        | GeminiModel::Gemini25Flash
-        | GeminiModel::Gemini2Flash
-        | GeminiModel::Gemini3Flash => {
+        GeminiModel::Gpt6Luna | GeminiModel::DeepSeekV4Flash => {
             if policy.band == ResponseBand::Expanded { 720 } else { 420 }
-        }
-        GeminiModel::Gemini25Pro | GeminiModel::Gemini3Pro => {
-            if policy.band == ResponseBand::Expanded { 960 } else { 540 }
         }
     };
 
@@ -57,9 +53,7 @@ pub fn cut_off_signal_threshold(policy: AdaptiveResponsePolicy) -> u32 {
 
 fn model_base_cap(model: GeminiModel) -> u32 {
     match model {
-        GeminiModel::Gemini25FlashLite => 180,
-        GeminiModel::Gemini25Flash | GeminiModel::Gemini2Flash | GeminiModel::Gemini3Flash => 240,
-        GeminiModel::Gemini25Pro | GeminiModel::Gemini3Pro => 320,
+        GeminiModel::Gpt6Luna | GeminiModel::DeepSeekV4Flash => 240,
     }
 }
 
@@ -104,7 +98,7 @@ mod tests {
     #[test]
     fn live_budget_respects_policy_cap_and_floor() {
         let policy = policy_for(QuestionCategory::SystemDesign);
-        let budget = live_token_budget(GeminiModel::Gemini25Flash, policy.clone(), QuestionCategory::SystemDesign);
+        let budget = live_token_budget(GeminiModel::Gpt6Luna, policy.clone(), QuestionCategory::SystemDesign);
         assert!(budget >= 96);
         assert!(budget <= policy.max_output_tokens);
         // 240 base + 80 category + 180 band boost, under the 520 policy cap
@@ -115,25 +109,26 @@ mod tests {
     fn live_budget_never_exceeds_cross_platform_ceiling() {
         let mut policy = policy_for(QuestionCategory::SystemDesign);
         policy.max_output_tokens = MAX_LIVE_BUDGET + 10_000;
-        assert!(live_token_budget(GeminiModel::Gemini25Flash, policy, QuestionCategory::SystemDesign) <= MAX_LIVE_BUDGET);
+        assert!(live_token_budget(GeminiModel::Gpt6Luna, policy, QuestionCategory::SystemDesign) <= MAX_LIVE_BUDGET);
     }
 
     #[test]
     fn recovery_budget_scales_and_caps() {
         let policy = policy_for(QuestionCategory::SystemDesign);
-        let live = live_token_budget(GeminiModel::Gemini25Flash, policy.clone(), QuestionCategory::SystemDesign);
-        let recovery = recovery_token_budget(GeminiModel::Gemini25Flash, live, policy.clone());
+        let live = live_token_budget(GeminiModel::Gpt6Luna, policy.clone(), QuestionCategory::SystemDesign);
+        let recovery = recovery_token_budget(GeminiModel::Gpt6Luna, live, policy.clone());
         assert!(recovery >= live);
         assert!(recovery <= 720);
         assert!(recovery <= policy.alternative_max_output_tokens);
     }
 
     #[test]
-    fn pro_models_get_larger_recovery_caps() {
+    fn both_answer_models_share_the_recovery_cap() {
         let policy = policy_for(QuestionCategory::SystemDesign);
-        let flash = recovery_token_budget(GeminiModel::Gemini25Flash, 600, policy.clone());
-        let pro = recovery_token_budget(GeminiModel::Gemini25Pro, 600, policy);
-        assert!(pro >= flash);
+        assert_eq!(
+            recovery_token_budget(GeminiModel::Gpt6Luna, 600, policy.clone()),
+            recovery_token_budget(GeminiModel::DeepSeekV4Flash, 600, policy)
+        );
     }
 
     #[test]

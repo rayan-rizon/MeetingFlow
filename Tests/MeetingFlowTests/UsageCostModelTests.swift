@@ -3,17 +3,12 @@ import XCTest
 
 final class UsageCostModelTests: XCTestCase {
     func testPublishedModelPricesMatchServerCostTable() {
-        // Live OpenRouter list price, August 2026. These were carried at
-        // 0.08/0.252, which overstated the default answer model by ~1.3x and
-        // made the stated 20% cost buffer untrue.
-        XCTAssertEqual(GeminiModel.deepSeekV4Flash.inputCostPerMillionTokens, 0.065, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.deepSeekV4Flash.outputCostPerMillionTokens, 0.18, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.gemini25FlashLite.inputCostPerMillionTokens, 0.10, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.gemini25FlashLite.outputCostPerMillionTokens, 0.40, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.gemini25Flash.inputCostPerMillionTokens, 0.30, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.gemini25Flash.outputCostPerMillionTokens, 2.50, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.gemini25Pro.inputCostPerMillionTokens, 1.25, accuracy: 0.000_001)
-        XCTAssertEqual(GeminiModel.gemini25Pro.outputCostPerMillionTokens, 10.0, accuracy: 0.000_001)
+        // OpenRouter list prices, 2026-09-24. DeepSeek's is the typical
+        // latency-routed endpoint (Wafer); the proxy settles on billed cost.
+        XCTAssertEqual(GeminiModel.gpt6Luna.inputCostPerMillionTokens, 0.10, accuracy: 0.000_001)
+        XCTAssertEqual(GeminiModel.gpt6Luna.outputCostPerMillionTokens, 0.50, accuracy: 0.000_001)
+        XCTAssertEqual(GeminiModel.deepSeekV4Flash.inputCostPerMillionTokens, 0.087, accuracy: 0.000_001)
+        XCTAssertEqual(GeminiModel.deepSeekV4Flash.outputCostPerMillionTokens, 0.35, accuracy: 0.000_001)
     }
 
     func testMixedUseEstimateIsConservativeForTwoFluxLanes() {

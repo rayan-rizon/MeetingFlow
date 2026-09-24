@@ -63,6 +63,9 @@ const LANE_TONE: Record<string, SignalTone> = {
   openrouter_stream: "brand",
   gemini_generate: "ok",
   openrouter_generate: "ok",
+  openrouter_vision: "warn",
+  openai_vision: "warn",
+  gemini_vision: "warn",
 };
 
 function statusTone(status: string | undefined): SignalTone {

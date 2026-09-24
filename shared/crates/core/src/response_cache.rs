@@ -325,7 +325,7 @@ mod tests {
         CacheEntryRecord {
             key: key.to_string(),
             answer: answer.to_string(),
-            model: "gemini-2.5-flash".to_string(),
+            model: "openai/gpt-6-luna".to_string(),
             confidence,
             question_category: "competency".to_string(),
             hit_count: hits,

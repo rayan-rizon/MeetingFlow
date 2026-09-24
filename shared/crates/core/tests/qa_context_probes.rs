@@ -128,12 +128,22 @@ fn summary_stays_bounded_however_long_the_meeting_runs() {
 
     let narrative_lines = long
         .lines()
-        .filter(|l| !l.trim().is_empty() && !l.starts_with("Key facts mentioned earlier:"))
+        .filter(|l| {
+            !l.trim().is_empty()
+                && !l.starts_with("Key facts mentioned earlier:")
+                && !l.starts_with("Said earlier — ")
+        })
         .count();
     assert!(
         narrative_lines <= AppConfig::HISTORY_SUMMARY_MAX_ITEMS,
         "summary carries {narrative_lines} narrative lines; the cap is {}",
         AppConfig::HISTORY_SUMMARY_MAX_ITEMS
+    );
+    let statement_lines = long.lines().filter(|l| l.starts_with("Said earlier — ")).count();
+    assert!(
+        statement_lines <= AppConfig::HISTORY_SUMMARY_MAX_STATEMENTS,
+        "summary carries {statement_lines} fact sentences; the cap is {}",
+        AppConfig::HISTORY_SUMMARY_MAX_STATEMENTS
     );
 
     // Ten times the meeting must not mean a materially bigger summary.
@@ -184,6 +194,15 @@ fn an_opening_fact_is_still_recallable_late_in_the_meeting() {
     assert!(
         prompt.contains("2.4 million") && prompt.contains("November 30"),
         "the opening contract value and renewal date are no longer in the prompt"
+    );
+    // Present is not enough: "Key facts: Vantage, $2.4 million, November 30"
+    // does not say which date is the renewal, and a model told not to guess
+    // then declines to answer. The sentence must survive with its meaning.
+    assert!(
+        prompt
+            .lines()
+            .any(|l| l.contains("November 30") && l.contains("2.4 million") && l.contains("renew")),
+        "the renewal date survives only as a bare token, detached from what it dates"
     );
 }
 
@@ -378,7 +397,7 @@ fn the_prompt_and_the_reported_policy_agree_about_bullets() {
             let manager = ContextManager::new();
             manager.add_turn(live.clone());
             let prompt = manager.build_prompt_for_turn(live, &profile, vec![], String::new());
-            let prompt_wants_bullets = prompt.contains("use 2–4 short bullets");
+            let prompt_wants_bullets = prompt.contains("2–4 short bullets");
 
             assert_eq!(
                 policy.prefers_bullets, prompt_wants_bullets,

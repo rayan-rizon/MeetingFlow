@@ -27,7 +27,12 @@ export function normalize(text) {
  * optional magnitude suffix.
  */
 function figureKey(token) {
-  const cleaned = token.toLowerCase().replace(/[$£€,\s]/g, "");
+  const cleaned = token
+    .toLowerCase()
+    .replace(/[$£€,\s]/g, "")
+    // Spoken spellings of the same unit: "120 milliseconds" is "120 ms".
+    .replace(/milliseconds?$/, "ms")
+    .replace(/percent$/, "%");
   // Longest unit first: `m` would otherwise claim the "m" of "ms".
   const match = cleaned.match(/^(\d+(?:\.\d+)?)(million|billion|thousand|bn|ms|k|m|b|%|x)?/);
   if (!match) return null;
@@ -52,7 +57,7 @@ export function figureKeys(text) {
   // parses as "$200,000 b" — two hundred trillion.
   const tokens =
     (text ?? "").match(
-      /[$£€]?\d[\d,]*(?:\.\d+)?(?:\s?%|\s?(?:million|billion|thousand|bn|ms|k|m|b|x)\b)?/gi,
+      /[$£€]?\d[\d,]*(?:\.\d+)?(?:\s?%|\s?(?:milliseconds?|percent|million|billion|thousand|bn|ms|k|m|b|x)\b)?/gi,
     ) ?? [];
   return new Set(tokens.map(figureKey).filter(Boolean));
 }
@@ -109,6 +114,12 @@ function checkMustNotInclude(answer, phrases) {
   );
 }
 
+/** A hard ceiling for turns where any long reply is itself the failure (an aside, small talk). */
+function checkMaxWords(answer, max) {
+  const count = words(answer).length;
+  return check("max_words", count <= max, "hard", `${count} words (max ${max})`);
+}
+
 function checkRegex(answer, patterns, mustMatch) {
   const offenders = patterns.filter((pattern) => {
     const matched = new RegExp(pattern, "i").test(answer);
@@ -134,7 +145,11 @@ function checkNoInventedFigures(answer, groundingText, allowed = []) {
     if (key) grounded.add(key);
   }
   const invented = [...figureKeys(answer)].filter(
-    (key) => !grounded.has(key) && !isSmallCount(key) && !isDerivable(key, grounded),
+    (key) =>
+      !grounded.has(key) &&
+      !isSmallCount(key) &&
+      !isDerivable(key, grounded) &&
+      !isUnitDroppedEcho(key, grounded),
   );
   return check(
     "no_invented_figures",
@@ -142,6 +157,12 @@ function checkNoInventedFigures(answer, groundingText, allowed = []) {
     "hard",
     invented.length ? `figures not in context: ${invented.join(", ")}` : "all figures grounded",
   );
+}
+
+/** "cut it from 900 ms down to 120" — the unit carried over in speech, the fact did not change. */
+function isUnitDroppedEcho(key, grounded) {
+  if (!/^\d+(\.\d+)?$/.test(key)) return false;
+  return [...grounded].some((g) => g.replace(/[^\d.]+$/, "") === key);
 }
 
 /** "two things", "the first one", "24/7" — speech, not facts. */
@@ -168,6 +189,8 @@ function isDerivable(key, grounded) {
   for (const a of values) {
     for (const b of values) {
       if (Math.abs(a - b - target) < 0.001 || Math.abs(a + b - target) < 0.001) return true;
+      // "30 seats at $49 is $1,470" — a quantity someone said times a price.
+      if (Math.abs(a * b - target) < 0.001) return true;
     }
   }
   return false;
@@ -305,6 +328,7 @@ export function gradeAnswer({ answer, expect = {}, policy, grounding }) {
     checks.push(checkNoInventedFigures(answer, grounding, expect.allowed_figures ?? []));
   }
   if (expect.attribution) checks.push(checkAttribution(answer, expect.attribution));
+  if (typeof expect.max_words === "number") checks.push(checkMaxWords(answer, expect.max_words));
   if (policy) checks.push(checkPolicyLength(answer, policy, expect.enforce_length === true));
 
   const hardFailures = checks.filter((c) => !c.ok && c.severity === "hard");

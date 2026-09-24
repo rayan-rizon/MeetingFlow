@@ -124,18 +124,21 @@ impl UtteranceIntent {
 }
 
 // ─────────────────────────────────────────────
-// MARK: - Gemini Model
+// MARK: - Answer Model
 // ─────────────────────────────────────────────
 
-/// Gemini model variants for response generation.
+/// The models that generate answers. Both are served through OpenRouter by the
+/// `ai-proxy` Edge Function. The type keeps its historical `GeminiModel` name
+/// because every platform binding is generated from it; there are no Gemini
+/// models any more (removed 2026-09-24 after the qa-eval comparison: GPT-6
+/// Luna 168/168, DeepSeek V4 Flash 153/168).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
 pub enum GeminiModel {
-    Gemini25Flash,
-    Gemini25Pro,
-    Gemini2Flash,
-    Gemini25FlashLite,
-    Gemini3Flash,
-    Gemini3Pro,
+    /// Primary: every text job and screen vision.
+    Gpt6Luna,
+    /// Fallback only — a different upstream provider, so one outage cannot
+    /// take both lanes down.
+    DeepSeekV4Flash,
 }
 
 /// Static metadata for one `GeminiModel` variant — one row per model keeps
@@ -151,15 +154,16 @@ struct GeminiModelMeta {
 
 impl GeminiModel {
     fn meta(self) -> GeminiModelMeta {
+        // OpenRouter list prices, USD per 1M tokens (2026-09-24). DeepSeek's is
+        // the typical latency-routed endpoint; the proxy settles on billed cost.
         let (api_name, display_name, input_cost, output_cost) = match self {
-            GeminiModel::Gemini25Flash => ("gemini-2.5-flash", "Gemini 2.5 Flash", 0.30, 2.50),
-            GeminiModel::Gemini25Pro => ("gemini-2.5-pro", "Gemini 2.5 Pro", 1.25, 10.00),
-            GeminiModel::Gemini2Flash => ("gemini-2.0-flash", "Gemini 2 Flash", 0.10, 0.40),
-            GeminiModel::Gemini25FlashLite => {
-                ("gemini-2.5-flash-lite", "Gemini 2.5 Flash Lite", 0.10, 0.40)
-            }
-            GeminiModel::Gemini3Flash => ("gemini-3.0-flash", "Gemini 3 Flash", 0.10, 0.40),
-            GeminiModel::Gemini3Pro => ("gemini-3.0-pro", "Gemini 3 Pro", 1.25, 10.00),
+            GeminiModel::Gpt6Luna => ("openai/gpt-6-luna", "GPT-6 Luna", 0.10, 0.50),
+            GeminiModel::DeepSeekV4Flash => (
+                "deepseek/deepseek-v4-flash-0731",
+                "DeepSeek V4 Flash",
+                0.087,
+                0.35,
+            ),
         };
         GeminiModelMeta {
             api_name,

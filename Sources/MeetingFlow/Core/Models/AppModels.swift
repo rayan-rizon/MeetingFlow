@@ -374,73 +374,57 @@ public enum WhisperModelSize: String, CaseIterable, Sendable {
     }
 }
 
-// MARK: - Gemini Model
+// MARK: - Answer Model
 
-/// Gemini model variants for response generation.
+/// The models that generate answers, both served through OpenRouter by the
+/// `ai-proxy` Edge Function. The type keeps its historical `GeminiModel` name
+/// because the shared Rust core's generated bindings use it; there are no
+/// Gemini models any more (removed 2026-09-24 — qa-eval: GPT-6 Luna 168/168,
+/// DeepSeek V4 Flash 153/168).
 public enum GeminiModel: String, CaseIterable, Sendable {
+    /// Primary for every text job and screen vision.
+    case gpt6Luna = "openai/gpt-6-luna"
+    /// Automatic fallback only — a different upstream provider.
     case deepSeekV4Flash = "deepseek/deepseek-v4-flash-0731"
-    case gemini25Flash = "gemini-2.5-flash"
-    case gemini25Pro = "gemini-2.5-pro"
-    case gemini2Flash = "gemini-2.0-flash"
-    case gemini25FlashLite = "gemini-2.5-flash-lite"
-    case gemini3Flash = "gemini-3.0-flash"
-    case gemini3Pro = "gemini-3.0-pro"
+
+    /// Resolve a model id persisted by an older build (a saved preference, a
+    /// cached answer, a queued retry). Every retired Gemini id — and anything
+    /// else unknown — resolves to the primary model rather than failing.
+    public static func resolving(storedRawValue: String?) -> GeminiModel {
+        storedRawValue.flatMap(GeminiModel.init(rawValue:)) ?? AppConfig.primaryGeminiModel
+    }
 
     public var displayName: String {
         switch self {
-        case .deepSeekV4Flash: return "DeepSeek V4 Flash 0731"
-        case .gemini25Flash: return "Gemini 2.5 Flash"
-        case .gemini25Pro:   return "Gemini 2.5 Pro"
-        case .gemini2Flash:  return "Gemini 2.0 Flash"
-        case .gemini25FlashLite: return "Gemini 2.5 Flash Lite"
-        case .gemini3Flash:  return "Gemini 3.0 Flash"
-        case .gemini3Pro:    return "Gemini 3.0 Pro"
+        case .gpt6Luna: return "GPT-6 Luna"
+        case .deepSeekV4Flash: return "DeepSeek V4 Flash"
         }
     }
 
     /// One-line guidance shown in Settings to help users choose quickly.
     public var useCaseHint: String {
         switch self {
+        case .gpt6Luna:
+            return "Recommended — the most accurate answers."
         case .deepSeekV4Flash:
-            return "Recommended for fast, accurate coaching."
-        case .gemini25FlashLite:
-            return "Fastest for short replies."
-        case .gemini2Flash:
-            return "Fast and reliable for everyday Q&A."
-        case .gemini25Flash:
-            return "Best balance for most users."
-        case .gemini3Flash:
-            return "Fast with stronger reasoning."
-        case .gemini25Pro:
-            return "Deepest reasoning for complex answers."
-        case .gemini3Pro:
-            return "Deep reasoning for complex answers."
+            return "Faster first word, less accurate. Used automatically if GPT-6 Luna is unavailable."
         }
     }
 
-    /// Approximate cost per 1M input tokens in USD.
+    /// Approximate cost per 1M input tokens in USD (OpenRouter list, 2026-09-24).
+    /// The proxy bills what OpenRouter actually charged; this is for estimates.
     public var inputCostPerMillionTokens: Double {
         switch self {
-        case .deepSeekV4Flash: return 0.065
-        case .gemini25Flash: return 0.30
-        case .gemini25Pro:   return 1.25
-        case .gemini2Flash:  return 0.10
-        case .gemini25FlashLite: return 0.10
-        case .gemini3Flash:  return 0.30
-        case .gemini3Pro:    return 1.25
+        case .gpt6Luna: return 0.10
+        case .deepSeekV4Flash: return 0.087
         }
     }
 
     /// Approximate cost per 1M output tokens in USD.
     public var outputCostPerMillionTokens: Double {
         switch self {
-        case .deepSeekV4Flash: return 0.18
-        case .gemini25Flash: return 2.50
-        case .gemini25Pro:   return 10.00
-        case .gemini2Flash:  return 0.40
-        case .gemini25FlashLite: return 0.40
-        case .gemini3Flash:  return 2.50
-        case .gemini3Pro:    return 10.00
+        case .gpt6Luna: return 0.50
+        case .deepSeekV4Flash: return 0.35
         }
     }
 }
@@ -547,7 +531,7 @@ public enum AppError: Error, LocalizedError, Sendable {
         case .requestFailed(let code, _) where code >= 500:
             return "AI service temporarily unavailable. Try again in a few seconds."
         case .apiResponseMalformed:
-            return "This model is not available right now. Try Gemini 2.5 Flash."
+            return "This model is not available right now. Try again in a moment."
         case .emailVerificationRequired(let message):
             // Never "sign out and back in" — the link in the signup email is the
             // only thing that clears this, and sending the user to re-auth just

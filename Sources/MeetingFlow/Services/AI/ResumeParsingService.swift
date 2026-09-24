@@ -39,7 +39,7 @@ public actor ResumeParsingService {
         }
 
         let prompt = MeetingFlowCore.buildResumeParsingPrompt(text: text)
-        let responseString = try await GeminiAPIClient.shared.generateResponse(prompt: prompt, model: .gemini25Flash, temperature: 0.2)
+        let responseString = try await GeminiAPIClient.shared.generateResponse(prompt: prompt, model: AppConfig.primaryGeminiModel, temperature: 0.2)
 
         do {
             let parsed = try MeetingFlowCore.parseResumeProfile(raw: responseString)

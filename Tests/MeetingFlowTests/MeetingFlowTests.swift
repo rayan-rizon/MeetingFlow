@@ -246,7 +246,7 @@ final class ResponseCacheTests: XCTestCase {
     func testStoreAndRetrieve() async {
         let question = "What is your greatest strength?"
         let answer = "My greatest strength is problem decomposition."
-        await cache.set(key: question, answer: answer, model: .gemini25Flash, confidence: 0.9, category: .competency)
+        await cache.set(key: question, answer: answer, model: .gpt6Luna, confidence: 0.9, category: .competency)
 
         let retrieved = await cache.get(key: question)
         XCTAssertNotNil(retrieved)
@@ -255,21 +255,21 @@ final class ResponseCacheTests: XCTestCase {
     }
 
     func testCacheCountUpdatesOnInsert() async {
-        await cache.set(key: "Question One", answer: "A1", model: .gemini25Flash, confidence: 0.8, category: .behavioral)
-        await cache.set(key: "Question Two", answer: "A2", model: .gemini25Flash, confidence: 0.8, category: .technical)
+        await cache.set(key: "Question One", answer: "A1", model: .gpt6Luna, confidence: 0.8, category: .behavioral)
+        await cache.set(key: "Question Two", answer: "A2", model: .gpt6Luna, confidence: 0.8, category: .technical)
         let count = await cache.memoryCount
         XCTAssertGreaterThanOrEqual(count, 2)
     }
 
     func testRemoveDeletesEntry() async {
-        await cache.set(key: "removable question", answer: "some answer", model: .gemini25Flash, confidence: 0.7, category: .unknown)
+        await cache.set(key: "removable question", answer: "some answer", model: .gpt6Luna, confidence: 0.7, category: .unknown)
         await cache.remove(key: "removable question")
         let result = await cache.get(key: "removable question")
         XCTAssertNil(result)
     }
 
     func testClearAllEmptiesMemoryCache() async {
-        await cache.set(key: "Q3", answer: "A3", model: .gemini25Flash, confidence: 0.8, category: .behavioral)
+        await cache.set(key: "Q3", answer: "A3", model: .gpt6Luna, confidence: 0.8, category: .behavioral)
         await cache.clearAll()
         let count = await cache.memoryCount
         XCTAssertEqual(count, 0)
@@ -867,43 +867,43 @@ final class AdaptiveModelSelectorTests: XCTestCase {
     func testDefaultsToUserPreferredModel() async {
         let selector = AdaptiveModelSelector.shared
         await selector.updateNetworkQuality(.excellent)
-        await selector.setUserPreference(.gemini25Pro)
+        await selector.setUserPreference(.gpt6Luna)
         let model = await selector.selectModel()
-        XCTAssertEqual(model, .gemini25Pro)
+        XCTAssertEqual(model, .gpt6Luna)
     }
 
-    func testDowngradesToFlashOnFairNetwork() async {
+    func testFairNetworkKeepsTheChosenModel() async {
         let selector = AdaptiveModelSelector.shared
-        await selector.setUserPreference(.gemini25Pro)
+        await selector.setUserPreference(.gpt6Luna)
         await selector.updateNetworkQuality(.fair)
         let model = await selector.selectModel()
-        XCTAssertEqual(model, .gemini25Flash, "Should downgrade Pro to Flash on fair network")
+        XCTAssertEqual(model, .gpt6Luna, "Both models are remote; a slow link does not change the model")
     }
 
-    func testDowngradesToFlashLiteOnPoorNetwork() async {
+    func testPoorNetworkKeepsTheChosenModel() async {
         let selector = AdaptiveModelSelector.shared
-        await selector.setUserPreference(.gemini25Pro)
+        await selector.setUserPreference(.gpt6Luna)
         await selector.updateNetworkQuality(.poor)
         let model = await selector.selectModel()
-        XCTAssertEqual(model, .gemini25FlashLite, "Should use FlashLite on poor network")
+        XCTAssertEqual(model, .gpt6Luna, "There is no lighter model to drop to any more")
     }
 
     func testKeepsFlashOnFairNetwork() async {
         let selector = AdaptiveModelSelector.shared
-        await selector.setUserPreference(.gemini25Flash)
+        await selector.setUserPreference(.gpt6Luna)
         await selector.updateNetworkQuality(.fair)
         let model = await selector.selectModel()
         // Flash is already lightweight; should not downgrade further on fair
-        XCTAssertEqual(model, .gemini25Flash)
+        XCTAssertEqual(model, .gpt6Luna)
     }
 
     func testRestoresUserPreferenceOnGoodNetwork() async {
         let selector = AdaptiveModelSelector.shared
-        await selector.setUserPreference(.gemini25Pro)
+        await selector.setUserPreference(.gpt6Luna)
         await selector.updateNetworkQuality(.poor) // Downgrade
         await selector.updateNetworkQuality(.good) // Restore
         let model = await selector.selectModel()
-        XCTAssertEqual(model, .gemini25Pro, "Should restore user preference on good network")
+        XCTAssertEqual(model, .gpt6Luna, "Should restore user preference on good network")
     }
 
     func testIsOverriddenWhenNetworkPoor() async {
@@ -925,7 +925,7 @@ final class DeadLetterQueueTests: XCTestCase {
     func testEnqueueIncreasesCount() async {
         await DeadLetterQueue.shared.enqueue(
             prompt: "Test prompt",
-            model: .gemini25Flash,
+            model: .gpt6Luna,
             temperature: 0.4
         )
         let count = await DeadLetterQueue.shared.count
@@ -935,7 +935,7 @@ final class DeadLetterQueueTests: XCTestCase {
     func testClearAllRemovesEntries() async {
         await DeadLetterQueue.shared.enqueue(
             prompt: "Test prompt",
-            model: .gemini25Flash,
+            model: .gpt6Luna,
             temperature: 0.4
         )
         await DeadLetterQueue.shared.clearAll()
@@ -949,7 +949,7 @@ final class DeadLetterQueueTests: XCTestCase {
 
         await DeadLetterQueue.shared.enqueue(
             prompt: "Test",
-            model: .gemini25Flash,
+            model: .gpt6Luna,
             temperature: 0.4
         )
         let hasPendingAfter = await DeadLetterQueue.shared.hasPendingRetries

@@ -429,8 +429,10 @@ public sealed partial class SettingsWindow : Window
             // (Mirrors macOS InterviewSetupView.parseRawText writing to activeProfile.)
             var profile = ProfileManager.Shared.ActiveProfile;
             if (!string.IsNullOrWhiteSpace(result.Role)) profile.Role = result.Role;
-            if (!string.IsNullOrWhiteSpace(result.ExtraContext)) profile.ResumeText = result.ExtraContext;
-            else profile.ResumeText = rawText;
+            // Keep the full text. The parser's summary is 2-3 sentences; replacing
+            // the CV with it left the answer model without the employers, metrics,
+            // degree and certifications it is told to answer from.
+            profile.ResumeText = rawText;
             if (!string.IsNullOrWhiteSpace(result.ExperienceLevel)) profile.ExperienceLevel = result.ExperienceLevel;
             if (!string.IsNullOrWhiteSpace(result.Industry)) profile.Industry = result.Industry;
             ProfileManager.Shared.SaveProfile(profile);

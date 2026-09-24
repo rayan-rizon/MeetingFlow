@@ -30,14 +30,18 @@ public sealed class AppPreferences : INotifyPropertyChanged
             _data.MeetingAudioLanguage = "Auto-detect";
             Persist();
         }
-        if (_data.SelectedModel == "deepseek/deepseek-v4-flash")
+        // GPT-6 Luna replaced DeepSeek as the default and every Gemini model was
+        // removed (2026-09-24). Move whatever was stored to Luna exactly once;
+        // a later explicit DeepSeek choice then sticks (macOS parity).
+        if (!_data.AnswerModelMigratedToGpt6Luna)
         {
             _data.SelectedModel = AppConfig.PrimaryGeminiModel;
+            _data.AnswerModelMigratedToGpt6Luna = true;
             Persist();
         }
-        if (_data.SelectedModel is "gemini-2.5-pro" or "gemini-3.0-pro" or "gemini-3.1-pro-preview")
+        else if (Array.IndexOf(AppConfig.PlanAnswerModels, _data.SelectedModel) < 0)
         {
-            _data.SelectedModel = "gemini-2.5-flash";
+            _data.SelectedModel = AppConfig.PrimaryGeminiModel;
             Persist();
         }
         if (_data.TranscriptionEngine == "gpt4o_mini_transcribe")
@@ -414,7 +418,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool AdaptiveModelSelection { get; set; }
         public bool CompanionModeEnabled { get; set; }
         public bool EnableProcessDisguise { get; set; }
-        public string SelectedModel { get; set; } = "deepseek/deepseek-v4-flash-0731";
+        public string SelectedModel { get; set; } = AppConfig.PrimaryGeminiModel;
+        public bool AnswerModelMigratedToGpt6Luna { get; set; }
         public string SelectedWhisperModel { get; set; } = "base.en";
         public double GenerationTemperature { get; set; } = AppConfig.GenerationTemperature;
         public int MaxOutputTokens { get; set; } = AppConfig.MaxOutputTokens;

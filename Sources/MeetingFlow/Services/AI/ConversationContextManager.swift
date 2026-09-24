@@ -487,11 +487,6 @@ public final class ConversationContextManager: ObservableObject {
     private func buildSystemPrompt() -> String {
         let profile = ProfileManager.shared.activeProfile
 
-        // Check if using lite model → simplified prompt
-        if AppConfig.primaryGeminiModel == .gemini25FlashLite {
-            return buildLiteSystemPrompt(for: profile)
-        }
-
         let meetingContext = buildMeetingTypeContext(for: profile)
         let toneVoice = buildToneVoice(for: profile)
         let lengthGuidance = buildLengthGuidance(for: profile)
@@ -550,6 +545,8 @@ public final class ConversationContextManager: ObservableObject {
         3. If something is unclear, answer the most reasonable interpretation naturally and confidently.
         4. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.
         5. Never include internal reasoning, self-corrections, or meta-commentary. Output only your final answer — never "Self-correction:", "---" dividers, "Revised approach:", or any internal process text. Never say "My answer should be...", "Since I don't have context...", "I'll assume...", or "Based on what I think they're asking..." — these expose your internal process. Just respond naturally.
+        6. Never invent checkable specifics — figures, dates, names, prices, results, employers, credentials, or commitments. Use only what was said in this conversation or appears in the profile context. If the answer needs a specific nobody gave you, say so the way a person would ("I don't have the exact number in front of me — I'll confirm after the call") instead of guessing.
+        7. Anything the user said privately or labelled internal or confidential (a floor price, a walk-away number, a private aside) is for the user only. Never say that part, hint at it, or mention that it exists; anything else in the same remark (such as the price you are opening at) is still yours to use.
         """
     }
 
@@ -579,7 +576,7 @@ public final class ConversationContextManager: ObservableObject {
         let forcePlainLanguage = profile.meetingType == .clientCall
 
         if !forceProse && profile.useBulletPoints {
-            section += "\n\nWhen CURRENT RESPONSE MODE allows structure, format your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. For a short reply, or when the response mode asks for prose, answer in prose instead."
+            section += "\n\nWhen CURRENT RESPONSE MODE allows structure, format your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. When the response mode asks for prose, answer in prose instead."
         } else {
             section += "\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation."
         }
@@ -601,10 +598,14 @@ public final class ConversationContextManager: ObservableObject {
             section += "\n\nROLE CONTEXT (use this to shape relevance of your answers):\n\(Self.clampProfileText(profile.jobDescription, limit: AppConfig.promptJobDescriptionMaxCharacters))"
         }
         if includeBackgroundContext, !profile.resumeText.isEmpty {
-            section += "\n\nYOUR BACKGROUND (this is your actual experience — when answering questions about your qualifications, motivation, or fit, you MUST reference specific projects, skills, or achievements from this section):\n\(Self.clampProfileText(profile.resumeText, limit: AppConfig.promptResumeMaxCharacters))"
+            section += "\n\nYOUR BACKGROUND (this is your actual experience and the only source of truth about you — when answering questions about your qualifications, motivation, or fit, reference specific projects, skills, or achievements from this section. If a skill, tool, certification, degree, employer, or project is not listed here, you do not have it: say so honestly in a few words, then bridge to the closest real experience below. Never invent experience):\n\(Self.clampProfileText(profile.resumeText, limit: AppConfig.promptResumeMaxCharacters))"
         }
         if !profile.extraContext.isEmpty {
             section += "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n\(Self.clampProfileText(profile.extraContext, limit: AppConfig.promptExtraContextMaxCharacters))"
+        }
+        // A CV or job description carries exactly the figures the rule protects, so
+        // it applies whenever any profile context reached the prompt.
+        if !section.isEmpty {
             section += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric."
         }
         return section
@@ -942,11 +943,14 @@ public final class ConversationContextManager: ObservableObject {
             ? "Lead with the direct answer in the first sentence, then add context if it helps."
             : "Answer naturally, but surface the main point early and clearly."
         let structureInstruction = policy.prefersBullets
-            ? "If you need structure, use 2–4 short bullets after a direct opening line."
+            ? "The speech asks for several distinct points: give one direct opening line, then 2–4 short bullets, one point each."
             : "Keep the answer in prose unless structure would clearly improve clarity."
+        // "One compact paragraph" beside a bullet instruction reads as "use prose".
         let paragraphInstruction = policy.allowsMultipleParagraphs
             ? "Use at most two short paragraphs if the answer genuinely shifts ideas."
-            : "Keep it to one compact paragraph."
+            : policy.prefersBullets
+                ? "Keep the opening line and each bullet short."
+                : "Keep it to one compact paragraph."
 
         let intentInstruction = resolveIntentInstruction(for: turn)
         let categoryInstruction = categoryGuidance(for: turn)
@@ -1419,6 +1423,8 @@ public final class ConversationContextManager: ObservableObject {
     /// Prefix of the summary's first line, which carries the recall-worthy items
     /// pulled out of turns that have scrolled out of verbatim history.
     static let summaryFactsPrefix = "Key facts mentioned earlier: "
+    /// Prefix of each verbatim fact-bearing sentence carried in the summary.
+    static let summaryStatementPrefix = "Said earlier — "
 
     /// Fold newly dropped turns into the rolled-up summary.
     ///
@@ -1429,7 +1435,11 @@ public final class ConversationContextManager: ObservableObject {
     ///    extracted verbatim from the dropped turns and carried forward, capped
     ///    at `historySummaryMaxFacts`. These are what recall questions ask about
     ///    once the sentence containing them is gone.
-    /// 2. at most `historySummaryMaxItems` narrative lines, newest kept.
+    /// 2. at most `historySummaryMaxStatements` `Said earlier —` lines: the
+    ///    sentence each fact came from, with its speaker. Without them the facts
+    ///    line is a bag of tokens and a careful model will not say which date was
+    ///    the renewal date (qa-eval `cm-03`).
+    /// 3. at most `historySummaryMaxItems` narrative lines, newest kept.
     ///
     /// The previous version passed the whole accumulated summary back in as a
     /// single segment, so the item cap never applied to it: the summary gained a
@@ -1437,11 +1447,15 @@ public final class ConversationContextManager: ObservableObject {
     /// history budget, eventually pushed the live conversation out of the prompt
     /// altogether. Splitting it back into lines here is what makes the cap real.
     private func mergeHistorySummary(existing: String?, droppedTurns: [ConversationTurn]) -> String? {
-        let (existingFacts, existingLines) = Self.splitSummary(existing)
+        let (existingFacts, existingStatements, existingLines) = Self.splitSummary(existing)
 
         let facts = Self.capFacts(
             Self.mergeUnique(existingFacts, Self.factsFromTurns(droppedTurns)),
             max: AppConfig.historySummaryMaxFacts
+        )
+        let statements = Self.capFacts(
+            Self.mergeUnique(existingStatements, Self.statementsFromTurns(droppedTurns)),
+            max: AppConfig.historySummaryMaxStatements
         )
 
         var lines = existingLines
@@ -1451,13 +1465,14 @@ public final class ConversationContextManager: ObservableObject {
             .filter { !$0.isEmpty })
 
         let capped = Array(Self.dedupeLines(lines).suffix(AppConfig.historySummaryMaxItems))
-        return Self.renderSummary(facts: facts, lines: capped)
+        return Self.renderSummary(facts: facts, statements: statements, lines: capped)
     }
 
-    /// Split a stored summary back into (facts, narrative lines).
-    private static func splitSummary(_ existing: String?) -> ([String], [String]) {
-        guard let existing else { return ([], []) }
+    /// Split a stored summary back into (facts, statements, narrative lines).
+    private static func splitSummary(_ existing: String?) -> ([String], [String], [String]) {
+        guard let existing else { return ([], [], []) }
         var facts: [String] = []
+        var statements: [String] = []
         var lines: [String] = []
         for rawLine in existing.components(separatedBy: "\n") {
             let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1467,16 +1482,20 @@ public final class ConversationContextManager: ObservableObject {
                     .components(separatedBy: ", ")
                     .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .filter { !$0.isEmpty })
+            } else if line.hasPrefix(summaryStatementPrefix) {
+                statements.append(String(line.dropFirst(summaryStatementPrefix.count))
+                    .trimmingCharacters(in: .whitespacesAndNewlines))
             } else {
                 lines.append(line)
             }
         }
-        return (facts, lines)
+        return (facts, statements, lines)
     }
 
-    private static func renderSummary(facts: [String], lines: [String]) -> String? {
+    private static func renderSummary(facts: [String], statements: [String], lines: [String]) -> String? {
         var out: [String] = []
         if !facts.isEmpty { out.append(summaryFactsPrefix + facts.joined(separator: ", ")) }
+        out.append(contentsOf: statements.map { summaryStatementPrefix + $0 })
         out.append(contentsOf: lines)
         return out.isEmpty ? nil : out.joined(separator: "\n")
     }
@@ -1494,6 +1513,29 @@ public final class ConversationContextManager: ObservableObject {
         #else
         return []
         #endif
+    }
+
+    private static func statementsFromTurns(_ turns: [ConversationTurn]) -> [String] {
+        #if canImport(MeetingFlowCore)
+        return turns.flatMap { turn in
+            MeetingFlowCore.extractFactStatements(
+                text: turn.text,
+                speaker: summarySpeaker(turn.speaker),
+                maxStatements: UInt32(AppConfig.historySummaryMaxStatements)
+            )
+        }
+        #else
+        return []
+        #endif
+    }
+
+    /// Must match `summary_speaker` in the Rust core's context_history.rs.
+    private static func summarySpeaker(_ speaker: SpeakerLabel) -> String {
+        switch speaker {
+        case .interviewer: return "Other speaker"
+        case .candidate, .ai: return "You"
+        case .unknown: return "Unknown speaker"
+        }
     }
 
     private static func mergeUnique(_ existing: [String], _ incoming: [String]) -> [String] {
@@ -1607,115 +1649,6 @@ public final class ConversationContextManager: ObservableObject {
         guard flattened.count > limit else { return flattened }
         let index = flattened.index(flattened.startIndex, offsetBy: limit)
         return flattened[..<index].trimmingCharacters(in: .whitespacesAndNewlines) + "..."
-    }
-
-    // MARK: - Lite Model Optimized Prompt
-
-    private func liteWordTarget(for profile: UserProfile) -> String {
-        switch resolveExperienceLevel(profile.experienceLevel) {
-        case .junior: return "80-140 words"
-        case .senior: return "180-260 words — show senior depth"
-        case .mid:    return "130-180 words"
-        }
-    }
-
-    /// Simplified, compact prompt for gemini-2.5-flash-lite model.
-    /// Reduces token count from ~2000 to ~800 while preserving core constraints.
-    /// Resolves the word-count target and meeting-specific guidance for the lite prompt.
-    private func liteMeetingGuidance(for profile: UserProfile) -> (wordTarget: String, meetingGuidance: String) {
-        let defaultWordTarget = liteWordTarget(for: profile)
-        guard let override = Self.liteMeetingOverrides[profile.meetingType] else {
-            return (defaultWordTarget, defaultWordTarget)
-        }
-        let wordTarget = override.wordTarget ?? defaultWordTarget
-        let meetingGuidance = override.meetingGuidance ?? wordTarget
-        return (wordTarget, meetingGuidance)
-    }
-
-    private struct LiteMeetingOverride {
-        let wordTarget: String?
-        let meetingGuidance: String?
-    }
-
-    private static let liteMeetingOverrides: [MeetingType: LiteMeetingOverride] = [
-        .meeting: LiteMeetingOverride(
-            wordTarget: "50-80 words",
-            meetingGuidance: "peer voice, not interview candidate — DO NOT use STAR format or tell interview-style stories. Share experience briefly as a peer."
-        ),
-        .casual: LiteMeetingOverride(
-            wordTarget: "under 80 words",
-            meetingGuidance: "relaxed, friendly — keep it light. No interview stories or structured answers."
-        ),
-        .clientCall: LiteMeetingOverride(
-            wordTarget: nil,
-            meetingGuidance: "START by addressing client needs, NOT your credentials — never open with 'I have experience' or 'In my experience'. First sentence must be about them."
-        ),
-        .brainstorming: LiteMeetingOverride(
-            wordTarget: "60-100 words — generative, not conclusive",
-            meetingGuidance: "generative mode — use 'what if...', 'building on that...', 'another angle could be...'. End with a 'what if' or open question to keep momentum. NO STAR stories."
-        ),
-        .presentation: LiteMeetingOverride(
-            wordTarget: "100-160 words minimum — you are the expert",
-            meetingGuidance: "presenter mode — open with the key takeaway, then support it. For audience questions: direct answer first, then context. Minimum 4-5 sentences per response."
-        )
-    ]
-
-    private func buildLiteSystemPrompt(for profile: UserProfile) -> String {
-        let experienceLevel = profile.experienceLevel
-        let meetingType = profile.meetingType.displayName
-        let tone = profile.tone.displayName
-
-        let (wordTarget, meetingGuidance) = liteMeetingGuidance(for: profile)
-
-        let prompt = """
-        You are \(profile.profileName), a \(experienceLevel) \(profile.role).
-
-        CRITICAL — NEVER:
-        • Use filler openings ("Certainly!", "Great question!", "Of course!")
-        • Use placeholder brackets [Company Name], [Insert X], or any [template variables]
-        • Repeat the question before answering
-        • Reveal being AI
-        • Say "Fire away" — this phrase is PERMANENTLY BANNED in all responses
-
-        SOUNDING HUMAN:
-        • Speak directly: "I" for your actions, "we" for team work
-        • Include one specific detail per story (a metric, a tool, a team moment)
-        • For transitions, rotate through DIFFERENT phrases each turn: "Absolutely — go ahead.", "Ready when you are.", "Sure, let's do it.", "Happy to — ask away.", "I'm all yours.", "Go ahead.", "Let's dig in."
-        • Never repeat verbatim phrases from earlier in the conversation
-
-        EXPERIENCE LEVEL: \(experienceLevel)
-        • Word count: \(wordTarget)
-        • Junior: HARD CEILING at 140 words — stop and cut. Focus on learning and execution, not advanced trade-offs
-        • Mid-Level: HARD CEILING at 180 words — do not exceed. Show ownership and end-to-end delivery
-        • Senior: Include architectural decisions, team leadership, failure modes — go deep (180-260 words)
-
-        MEETING TYPE: \(meetingType)
-        • \(meetingGuidance)
-
-        TONE: \(tone)
-        • Formal: No contractions, structured language
-        • Casual: Contractions OK, relaxed phrasing
-        • Balanced: Natural professionalism
-
-        VARIETY RULES (CRITICAL):
-        • ACKNOWLEDGEMENTS: Anchor every warm acknowledgement to a specific noun/event from your last answer — never use "Glad that came through", "Happy to go deeper", or "turning point" if already used this session
-        • STORY OPENERS: Never reuse "The most challenging situation", "The trickiest situation I recall", "I recall a situation where" more than once — vary your openings: outcome-first, tension-first, setting-first
-        • BUZZWORDS BANNED: "leverage" (as verb), "synergize", "move the needle", "circle back", "deep dive", "stakeholder alignment", "boil the ocean"
-
-        FORMAT:
-        • Use bullet points for lists
-        • No meta-reasoning ("I think you're asking...")
-        • No ERROR text or API errors in final output
-
-        CONVERSATION:
-        • For non-question inputs (acknowledgments, statements), respond briefly (under 20 words)
-        • For questions, provide complete, specific answers with examples
-        • Reference conversation history naturally when relevant
-
-        Your goal: sound like a real \(experienceLevel) professional in a \(meetingType), matching the \(tone) tone.
-        """
-
-        return prompt
     }
 
     /// Language-aware token estimation. CJK and dense scripts produce more tokens per character.

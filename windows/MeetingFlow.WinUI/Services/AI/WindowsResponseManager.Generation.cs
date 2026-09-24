@@ -100,7 +100,7 @@ internal sealed partial class WindowsResponseManager
             outputTokens,
             alternativeTexts: [],
             followUpSuggestions: context.ShouldAwaitFollowUps ? [] : context.FallbackFollowUps,
-            billingModel: AppConfig.FallbackGeminiModel);
+            billingModel: AppConfig.PrimaryGeminiModel);
         ScheduleFollowUpSuggestionRefreshIfNeeded(context);
         AppLogger.AI.Info("Speculative HIT — response delivered from partial transcription");
         return true;
@@ -352,8 +352,12 @@ internal sealed partial class WindowsResponseManager
             return false;
         }
 
+        // Shared rule (Rust `should_fallback_after_http_error`, macOS parity):
+        // switch provider for a withdrawn model, a stalled stream or a provider
+        // failure. 429 and other 4xx are about the user's plan or request and
+        // would be refused identically on the other model.
         var statusCode = (int)(ex.StatusCode ?? 0);
-        return statusCode == 429 || statusCode >= 500;
+        return statusCode is 0 or 404 or 502 or 503 or 504;
     }
 
     private async Task<List<string>> GenerateAlternativesIfNeededAsync(

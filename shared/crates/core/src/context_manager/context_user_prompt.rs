@@ -203,12 +203,16 @@ fn policy_style_instructions(policy: &AdaptiveResponsePolicy) -> PolicyStyleInst
             "Answer naturally, but surface the main point early and clearly."
         },
         structure: if policy.prefers_bullets {
-            "If you need structure, use 2–4 short bullets after a direct opening line."
+            "The speech asks for several distinct points: give one direct opening line, then 2–4 short bullets, one point each."
         } else {
             "Keep the answer in prose unless structure would clearly improve clarity."
         },
+        // "One compact paragraph" beside a bullet instruction is a contradiction
+        // the model resolved as prose every time (qa-eval `rc-04`, 0/6).
         paragraph: if policy.allows_multiple_paragraphs {
             "Use at most two short paragraphs if the answer genuinely shifts ideas."
+        } else if policy.prefers_bullets {
+            "Keep the opening line and each bullet short."
         } else {
             "Keep it to one compact paragraph."
         },

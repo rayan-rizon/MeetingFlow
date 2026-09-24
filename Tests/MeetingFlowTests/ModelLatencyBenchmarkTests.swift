@@ -32,12 +32,7 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
         try await ensureAuthenticatedOrSkip()
 
         let prompt = "In 2 concise sentences, explain how you prioritize debugging steps when production latency suddenly spikes."
-        let models: [GeminiModel] = [
-            .deepSeekV4Flash,
-            .gemini25FlashLite,
-            .gemini25Flash,
-            .gemini25Pro,
-        ]
+        let models: [GeminiModel] = GeminiModel.allCases
 
         var summaries: [Summary] = []
         var failures: [String] = []
@@ -124,28 +119,11 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
             case .deepSeekV4Flash:
                 XCTAssertLessThan(s.avgE2EMs, 4_000, "DeepSeek live-coaching E2E regression")
                 XCTAssertLessThan(s.avgTTFTMs, 1_500, "DeepSeek live-coaching TTFT regression")
-            case .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
-                XCTAssertLessThan(
-                    s.avgE2EMs,
-                    12_000,
-                    "Flash-tier model too slow for live meetings: \(s.model.rawValue)=\(s.avgE2EMs)ms"
-                )
-                XCTAssertLessThan(
-                    s.avgTTFTMs,
-                    6_000,
-                    "Flash-tier TTFT too slow: \(s.model.rawValue)=\(s.avgTTFTMs)ms"
-                )
-            case .gemini25Pro, .gemini3Pro:
-                XCTAssertLessThan(
-                    s.avgE2EMs,
-                    20_000,
-                    "Pro-tier model too slow for practical live usage: \(s.model.rawValue)=\(s.avgE2EMs)ms"
-                )
-                XCTAssertLessThan(
-                    s.avgTTFTMs,
-                    10_000,
-                    "Pro-tier TTFT too slow: \(s.model.rawValue)=\(s.avgTTFTMs)ms"
-                )
+            case .gpt6Luna:
+                // Measured 2026-09-24 through OpenRouter: TTFT median 1.2 s,
+                // max 1.7 s; end-to-end ~2.5 s.
+                XCTAssertLessThan(s.avgE2EMs, 6_000, "GPT-6 Luna live-coaching E2E regression")
+                XCTAssertLessThan(s.avgTTFTMs, 3_000, "GPT-6 Luna live-coaching TTFT regression")
             }
         }
     }
@@ -174,23 +152,12 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
     }
 
     private func benchmarkRuntimeModel(for model: GeminiModel) -> GeminiModel {
-        switch model {
-        case .gemini3Flash:
-            return .gemini25Flash
-        case .gemini3Pro:
-            return .gemini25Pro
-        default:
-            return model
-        }
+        model
     }
 
     private func timeoutBudgetSeconds(for model: GeminiModel) -> Double {
-        switch model {
-        case .gemini25Pro, .gemini3Pro:
-            return 30
-        default:
-            return 20
-        }
+        _ = model
+        return 20
     }
 
     private func measureLatency(

@@ -72,16 +72,14 @@ pub fn should_override_for_tier(tier: NetworkQualityTier) -> bool {
 // MARK: - Model Selection
 // ─────────────────────────────────────────────
 
-/// Select the optimal model for the current network conditions.
+/// Select the model for the current conditions.
 ///
-/// Pure port of `AdaptiveModelSelector.selectModel()`. The actor state is passed
-/// in: `current_tier`, the user's `preferred_model`, whether the override is
-/// `override_active`, and the result of the native
-/// `PerformanceProfiler.shouldDowngrade(model:)` await as `should_downgrade`.
-///
-/// When the override is inactive the user's preference is honored; otherwise the
-/// tier table applies. Finally, if `should_downgrade` is true the chosen model is
-/// stepped down one tier via `latency_fallback`.
+/// Both answer models are served remotely through the same proxy, so the
+/// network tier no longer picks a "lighter" model — a slow link slows either
+/// one equally, and the lighter Gemini tiers it used to fall back to are gone.
+/// `current_tier` and `override_active` are kept for the platform contract.
+/// Sustained slowness of the chosen model itself (`should_downgrade`, measured
+/// by the platform profiler) still steps it down via `latency_fallback`.
 #[uniffi::export]
 pub fn select_model(
     current_tier: NetworkQualityTier,
@@ -89,39 +87,22 @@ pub fn select_model(
     override_active: bool,
     should_downgrade: bool,
 ) -> GeminiModel {
-    let tier_adjusted = if override_active {
-        match current_tier {
-            NetworkQualityTier::Excellent | NetworkQualityTier::Good => preferred_model,
-            NetworkQualityTier::Fair => match preferred_model {
-                // Downgrade to Flash if user was on Pro.
-                GeminiModel::Gemini25Pro | GeminiModel::Gemini3Pro => GeminiModel::Gemini25Flash,
-                _ => preferred_model,
-            },
-            // Poor / Offline → lightest available model.
-            NetworkQualityTier::Poor => GeminiModel::Gemini25FlashLite,
-            NetworkQualityTier::Offline => GeminiModel::Gemini25FlashLite,
-        }
+    let _ = (current_tier, override_active);
+    if should_downgrade {
+        latency_fallback(preferred_model)
     } else {
         preferred_model
-    };
-
-    if !should_downgrade {
-        return tier_adjusted;
     }
-
-    latency_fallback(tier_adjusted)
 }
 
-/// Step a model down one tier to protect live responsiveness.
-/// Port of `AdaptiveModelSelector.latencyFallback(for:)`.
+/// Step a consistently slow model down to the faster one. DeepSeek V4 Flash
+/// reaches its first token in ~0.44 s against GPT-6 Luna's ~1.2 s, at lower
+/// accuracy, so this is a responsiveness trade taken only under measured
+/// sustained slowness.
 #[uniffi::export]
 pub fn latency_fallback(model: GeminiModel) -> GeminiModel {
     match model {
-        GeminiModel::Gemini3Pro | GeminiModel::Gemini25Pro => GeminiModel::Gemini25Flash,
-        GeminiModel::Gemini3Flash | GeminiModel::Gemini25Flash | GeminiModel::Gemini2Flash => {
-            GeminiModel::Gemini25FlashLite
-        }
-        GeminiModel::Gemini25FlashLite => GeminiModel::Gemini25FlashLite,
+        GeminiModel::Gpt6Luna | GeminiModel::DeepSeekV4Flash => GeminiModel::DeepSeekV4Flash,
     }
 }
 
@@ -182,8 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn test_select_model_override_inactive_honors_preference() {
-        // Override off: always the user's preference, regardless of tier.
+    fn test_select_model_honors_preference_on_every_network_tier() {
         for tier in [
             NetworkQualityTier::Excellent,
             NetworkQualityTier::Good,
@@ -191,150 +171,25 @@ mod tests {
             NetworkQualityTier::Poor,
             NetworkQualityTier::Offline,
         ] {
-            assert_eq!(
-                select_model(tier, GeminiModel::Gemini25Pro, false, false),
-                GeminiModel::Gemini25Pro
-            );
-        }
-    }
-
-    #[test]
-    fn test_select_model_excellent_and_good_keep_preference() {
-        for tier in [NetworkQualityTier::Excellent, NetworkQualityTier::Good] {
-            assert_eq!(
-                select_model(tier, GeminiModel::Gemini3Pro, true, false),
-                GeminiModel::Gemini3Pro
-            );
-        }
-    }
-
-    #[test]
-    fn test_select_model_fair_downgrades_pro_to_flash() {
-        // Pro variants → Flash on fair networks.
-        assert_eq!(
-            select_model(
-                NetworkQualityTier::Fair,
-                GeminiModel::Gemini25Pro,
-                true,
-                false
-            ),
-            GeminiModel::Gemini25Flash
-        );
-        assert_eq!(
-            select_model(
-                NetworkQualityTier::Fair,
-                GeminiModel::Gemini3Pro,
-                true,
-                false
-            ),
-            GeminiModel::Gemini25Flash
-        );
-        // Non-Pro preference is left untouched on fair.
-        assert_eq!(
-            select_model(
-                NetworkQualityTier::Fair,
-                GeminiModel::Gemini25Flash,
-                true,
-                false
-            ),
-            GeminiModel::Gemini25Flash
-        );
-        assert_eq!(
-            select_model(
-                NetworkQualityTier::Fair,
-                GeminiModel::Gemini25FlashLite,
-                true,
-                false
-            ),
-            GeminiModel::Gemini25FlashLite
-        );
-        assert_eq!(
-            select_model(
-                NetworkQualityTier::Fair,
-                GeminiModel::Gemini3Flash,
-                true,
-                false
-            ),
-            GeminiModel::Gemini3Flash
-        );
-    }
-
-    #[test]
-    fn test_select_model_poor_and_offline_use_flash_lite() {
-        for tier in [NetworkQualityTier::Poor, NetworkQualityTier::Offline] {
-            for pref in [
-                GeminiModel::Gemini25Pro,
-                GeminiModel::Gemini3Pro,
-                GeminiModel::Gemini25Flash,
-                GeminiModel::Gemini3Flash,
-            ] {
+            for override_active in [false, true] {
                 assert_eq!(
-                    select_model(tier, pref, true, false),
-                    GeminiModel::Gemini25FlashLite
+                    select_model(tier, GeminiModel::Gpt6Luna, override_active, false),
+                    GeminiModel::Gpt6Luna
                 );
             }
         }
     }
 
     #[test]
-    fn test_select_model_applies_latency_fallback_when_downgrading() {
-        // Override off, preference Pro, but should_downgrade=true → latency_fallback(Pro)=Flash.
+    fn test_sustained_slowness_steps_down_to_the_faster_model() {
         assert_eq!(
-            select_model(
-                NetworkQualityTier::Good,
-                GeminiModel::Gemini25Pro,
-                false,
-                true
-            ),
-            GeminiModel::Gemini25Flash
+            select_model(NetworkQualityTier::Good, GeminiModel::Gpt6Luna, false, true),
+            GeminiModel::DeepSeekV4Flash
         );
-        // Override on, fair tier downgrades Pro→Flash, then latency fallback Flash→FlashLite.
+        assert_eq!(latency_fallback(GeminiModel::Gpt6Luna), GeminiModel::DeepSeekV4Flash);
         assert_eq!(
-            select_model(
-                NetworkQualityTier::Fair,
-                GeminiModel::Gemini25Pro,
-                true,
-                true
-            ),
-            GeminiModel::Gemini25FlashLite
-        );
-        // FlashLite is already lowest → latency fallback is a no-op.
-        assert_eq!(
-            select_model(
-                NetworkQualityTier::Good,
-                GeminiModel::Gemini25FlashLite,
-                false,
-                true
-            ),
-            GeminiModel::Gemini25FlashLite
-        );
-    }
-
-    #[test]
-    fn test_latency_fallback_table() {
-        assert_eq!(
-            latency_fallback(GeminiModel::Gemini3Pro),
-            GeminiModel::Gemini25Flash
-        );
-        assert_eq!(
-            latency_fallback(GeminiModel::Gemini25Pro),
-            GeminiModel::Gemini25Flash
-        );
-        assert_eq!(
-            latency_fallback(GeminiModel::Gemini3Flash),
-            GeminiModel::Gemini25FlashLite
-        );
-        assert_eq!(
-            latency_fallback(GeminiModel::Gemini25Flash),
-            GeminiModel::Gemini25FlashLite
-        );
-        assert_eq!(
-            latency_fallback(GeminiModel::Gemini2Flash),
-            GeminiModel::Gemini25FlashLite
-        );
-        assert_eq!(
-            latency_fallback(GeminiModel::Gemini25FlashLite),
-            GeminiModel::Gemini25FlashLite
+            latency_fallback(GeminiModel::DeepSeekV4Flash),
+            GeminiModel::DeepSeekV4Flash
         );
     }
 }

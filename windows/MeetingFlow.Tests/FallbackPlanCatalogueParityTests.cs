@@ -40,7 +40,7 @@ public sealed class FallbackPlanCatalogueParityTests
         Assert.Equal(1, free.MaxProfiles);
         Assert.Equal("none", free.VisionTier);
         Assert.False(free.AiInsightsEnabled);
-        Assert.Equal(["gemini-2.5-flash-lite"], free.AllowedModels);
+        Assert.Equal(["openai/gpt-6-luna", "deepseek/deepseek-v4-flash-0731"], free.AllowedModels);
     }
 
     [Fact]
@@ -69,12 +69,16 @@ public sealed class FallbackPlanCatalogueParityTests
     }
 
     [Fact]
-    public void ModelGate_AllowsTheFreeModelOffline()
+    public void ModelGate_EveryPlanAllowsThePrimaryAndItsFallbackOffline()
     {
-        // The point of the catalogue: entitlements resolve with no network.
-        Assert.Contains("gemini-2.5-flash-lite", Plan("free").AllowedModels);
-        Assert.DoesNotContain("gemini-2.5-flash", Plan("free").AllowedModels);
-        Assert.Contains("gemini-3.0-flash", Plan("pro").AllowedModels);
+        // The point of the catalogue: entitlements resolve with no network. The
+        // fallback must be allowed too, or the proxy refuses the retry.
+        foreach (var id in new[] { "free", "starter", "pro", "unlimited" })
+        {
+            Assert.Contains("openai/gpt-6-luna", Plan(id).AllowedModels);
+            Assert.Contains("deepseek/deepseek-v4-flash-0731", Plan(id).AllowedModels);
+            Assert.DoesNotContain(Plan(id).AllowedModels, m => m.StartsWith("gemini-"));
+        }
     }
 
     [Fact]

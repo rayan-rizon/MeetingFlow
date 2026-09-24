@@ -154,36 +154,22 @@ internal static class CoreMappings
     };
 
     /// <summary>
-    /// Model id → shared-core variant. Every id the core knows maps to its own
-    /// variant, matching the 1:1 <c>GeminiModel</c> raw values on macOS
-    /// (<c>Core/Models/AppModels.swift</c>). Both Pro ids used to collapse onto
-    /// <c>Gemini25Flash</c>, which silently downgraded Pro selections and made
-    /// the core price/latency tables disagree with the model the user picked.
-    ///
-    /// <c>deepseek/deepseek-v4-flash-0731</c> has no core variant; macOS treats
-    /// it as the Flash tier for core decisions, so the fallback does too.
+    /// Model id → shared-core variant, matching <c>GeminiModel.resolving</c> on
+    /// macOS: the two current ids map 1:1, and any retired Gemini id a previous
+    /// build persisted resolves to the primary (GPT-6 Luna) rather than failing.
     /// </summary>
     public static CoreGeminiModel ParseGeminiModel(string raw) => raw switch
     {
-        "gemini-2.5-flash" => CoreGeminiModel.Gemini25Flash,
-        "gemini-2.5-pro" => CoreGeminiModel.Gemini25Pro,
-        "gemini-2.0-flash" => CoreGeminiModel.Gemini2Flash,
-        "gemini-2.5-flash-lite" => CoreGeminiModel.Gemini25FlashLite,
-        "gemini-3.0-flash" => CoreGeminiModel.Gemini3Flash,
-        "gemini-3.0-pro" or "gemini-3.1-pro-preview" => CoreGeminiModel.Gemini3Pro,
-        _ => CoreGeminiModel.Gemini25Flash,
+        AppConfig.FallbackGeminiModel => CoreGeminiModel.DeepSeekV4Flash,
+        // The primary, and every retired Gemini id an older build persisted.
+        _ => CoreGeminiModel.Gpt6Luna,
     };
 
     /// <summary>Inverse of <see cref="ParseGeminiModel"/>: core model → model-id string.</summary>
     public static string ToModelId(this CoreGeminiModel model) => model switch
     {
-        CoreGeminiModel.Gemini25Flash => "gemini-2.5-flash",
-        CoreGeminiModel.Gemini25Pro => "gemini-2.5-pro",
-        CoreGeminiModel.Gemini2Flash => "gemini-2.0-flash",
-        CoreGeminiModel.Gemini25FlashLite => "gemini-2.5-flash-lite",
-        CoreGeminiModel.Gemini3Flash => "gemini-3.0-flash",
-        CoreGeminiModel.Gemini3Pro => "gemini-3.0-pro",
-        _ => "gemini-2.5-flash",
+        CoreGeminiModel.DeepSeekV4Flash => AppConfig.FallbackGeminiModel,
+        _ => AppConfig.PrimaryGeminiModel,
     };
 
     private static CoreMeetingType ParseMeetingType(string raw) => raw switch

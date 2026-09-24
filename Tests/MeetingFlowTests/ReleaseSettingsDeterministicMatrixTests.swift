@@ -63,10 +63,14 @@ final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
         XCTAssertEqual(combinations, MeetingType.allCases.count * ResponseTone.allCases.count * ResponseLength.allCases.count)
     }
 
-    func testDeepSeekIsConfiguredAsPrimaryAndUsesTheCurrentSlug() {
-        XCTAssertEqual(AppConfig.primaryGeminiModel, .deepSeekV4Flash)
+    func testLunaIsPrimaryAndDeepSeekIsTheFallbackWithCurrentSlugs() {
+        XCTAssertEqual(AppConfig.primaryGeminiModel, .gpt6Luna)
+        XCTAssertEqual(AppConfig.fallbackGeminiModel, .deepSeekV4Flash)
+        XCTAssertEqual(GeminiModel.gpt6Luna.rawValue, "openai/gpt-6-luna")
         XCTAssertEqual(GeminiModel.deepSeekV4Flash.rawValue, "deepseek/deepseek-v4-flash-0731")
-        XCTAssertTrue(GeminiModel.allCases.contains(.deepSeekV4Flash))
+        XCTAssertEqual(Set(GeminiModel.allCases), [.gpt6Luna, .deepSeekV4Flash])
+        // Every plan must allow the fallback, or the proxy refuses the retry.
+        XCTAssertEqual(AppConfig.planAnswerModels, [GeminiModel.gpt6Luna.rawValue, GeminiModel.deepSeekV4Flash.rawValue])
     }
 
     private func toneMarker(for tone: ResponseTone) -> String {

@@ -72,7 +72,7 @@ final class StreamTimeoutRegressionTests: XCTestCase {
     }
 
     func testSteadilyStreamingAnswerIsNotKilledByTheIdleTimeout() async throws {
-        let model = GeminiModel.gemini25Flash
+        let model = GeminiModel.gpt6Luna
         let idleTimeout = ResponseManager.streamIdleTimeout(for: model)
 
         // Sentences, not fragments: the timeout only arms once enough text has
@@ -109,7 +109,7 @@ final class StreamTimeoutRegressionTests: XCTestCase {
     /// The complement: a stream that genuinely goes quiet must still be caught,
     /// so the fix above cannot be "never time out".
     func testGenuinelyStalledStreamStillTimesOut() async throws {
-        let model = GeminiModel.gemini25Flash
+        let model = GeminiModel.gpt6Luna
         let idleTimeout = ResponseManager.streamIdleTimeout(for: model)
 
         let stream = AsyncThrowingStream<GeminiStreamEvent, Error> { continuation in

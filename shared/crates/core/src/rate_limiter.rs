@@ -140,6 +140,9 @@ impl RateLimitManager {
     /// Atomically check the rolling windows and reserve one request slot.
     /// Platform facades use this while holding their own executor/lock so a
     /// concurrent caller cannot pass the check and increment separately.
+    /// (Its only production caller, the removed direct Gemini client, is gone;
+    /// kept under test for the atomicity contract platform facades mirror.)
+    #[cfg(test)]
     pub(crate) fn try_reserve_request(&self) -> bool {
         let mut s = self.lock();
         s.prune();

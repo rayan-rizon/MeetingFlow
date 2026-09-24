@@ -75,10 +75,10 @@ internal sealed partial class WindowsResponseManager
                 PrimaryRequestsThisSession += 1;
             }
             ProxyGenerationResult result = await GenerateViaProxyAsync(new ProxyRequestOptions(
-                RequestTypeForModel(AppConfig.FallbackGeminiModel, streaming: false),
+                RequestTypeForModel(AppConfig.PrimaryGeminiModel, streaming: false),
                 prompt,
                 systemPrompt,
-                AppConfig.FallbackGeminiModel,
+                AppConfig.PrimaryGeminiModel,
                 GetTemperatureForTurn(profile.MeetingType, analysis.Intent),
                 Math.Min(policy.MaxOutputTokens, 320),
                 HttpCompletionOption.ResponseContentRead,

@@ -55,7 +55,7 @@ function structuredData() {
     name: appConfig.name,
     applicationCategory: "BusinessApplication",
     applicationSubCategory: "AI meeting assistant",
-    operatingSystem: "macOS 13 or later, Windows 11",
+    operatingSystem: "macOS 14 or later, Windows 11",
     url: appConfig.siteUrl,
     publisher: { "@id": ORGANIZATION_ID },
     description:

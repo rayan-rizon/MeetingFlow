@@ -25,32 +25,19 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     // ── Singleton ─────────────────────────────────────────
     public static readonly SubscriptionService Shared = new();
     private readonly Dictionary<string, string> _checkoutRequestIds = new();
-    private static readonly string[] ModelPreferenceOrder =
-    [
-        "deepseek/deepseek-v4-flash-0731",
-        "gemini-3.0-flash",
-        "gemini-2.5-flash",
-        "gemini-2.5-flash-lite"
-    ];
+    private static readonly string[] ModelPreferenceOrder = AppConfig.PlanAnswerModels;
 
     /// <summary>Matches the macOS optimistic credit display; server billing remains authoritative.</summary>
     /// <remarks>
-    /// One arm per macOS <c>GeminiModel</c> case (see
-    /// <c>SubscriptionService.creditCost(for:)</c>). The Pro tier used to fall
-    /// through to the Flash Lite rate, so Windows displayed 0.5 credits for a
-    /// <c>gemini-2.5-pro</c> / <c>gemini-3.0-pro</c> answer that macOS showed
-    /// as 6.0.
+    /// macOS parity (<c>SubscriptionService.creditCost(for:)</c>): both answer
+    /// models use the light rate. A local estimate only — the proxy settles on
+    /// what OpenRouter actually billed.
     /// </remarks>
-    public static double CreditCostForModel(string model) => model switch
+    public static double CreditCostForModel(string model)
     {
-        "deepseek/deepseek-v4-flash-0731" or "gemini-2.5-flash-lite"
-            => AppConfig.CreditCostFlashLite,
-        "gemini-2.5-flash" or "gemini-2.0-flash" or "gemini-3.0-flash"
-            => AppConfig.CreditCostFlash,
-        "gemini-2.5-pro" or "gemini-3.0-pro" or "gemini-3.1-pro-preview"
-            => AppConfig.CreditCostPro,
-        _ => AppConfig.CreditCostFlashLite,
-    };
+        _ = model;
+        return AppConfig.CreditCostFlashLite;
+    }
     private static readonly List<CreditPackRow> FallbackCreditPacks =
     [
         new("boost", "Boost", 400, 120, 499, 19900, null, null, 10),
@@ -89,7 +76,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Id: "free", Name: "Free",
             PriceUsdCents: 0, PriceBdtCents: 0,
             UsageLimitMinutes: 11, MaxRpm: 10,
-            AllowedModels: ["gemini-2.5-flash-lite"],
+            AllowedModels: [.. AppConfig.PlanAnswerModels],
             MaxLanguages: 1, MaxHistorySessions: 3, SortOrder: 0,
             StripePriceIdUsd: null, StripePriceIdBdt: null,
             StripePriceIdUsdAnnual: null, StripePriceIdBdtAnnual: null,
@@ -102,7 +89,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Id: "starter", Name: "Starter",
             PriceUsdCents: 999, PriceBdtCents: 49_900,
             UsageLimitMinutes: 94, MaxRpm: 20,
-            AllowedModels: ["deepseek/deepseek-v4-flash-0731", "gemini-2.5-flash-lite"],
+            AllowedModels: [.. AppConfig.PlanAnswerModels],
             MaxLanguages: 3, MaxHistorySessions: 10, SortOrder: 1,
             StripePriceIdUsd: "price_1T82jO87jcnM05LFzQQPoEb7",
             StripePriceIdBdt: "price_1T82jP87jcnM05LFEonQI4ot",
@@ -117,13 +104,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Id: "pro", Name: "Pro",
             PriceUsdCents: 1_499, PriceBdtCents: 79_900,
             UsageLimitMinutes: 247, MaxRpm: 40,
-            AllowedModels:
-            [
-                "deepseek/deepseek-v4-flash-0731",
-                "gemini-2.5-flash-lite",
-                "gemini-2.5-flash",
-                "gemini-3.0-flash"
-            ],
+            AllowedModels: [.. AppConfig.PlanAnswerModels],
             MaxLanguages: 10, MaxHistorySessions: 50, SortOrder: 2,
             StripePriceIdUsd: "price_1T82jP87jcnM05LFYLuCGIv9",
             StripePriceIdBdt: "price_1T82jQ87jcnM05LFkUNH8Hr2",
@@ -138,13 +119,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Id: "unlimited", Name: "Premium",
             PriceUsdCents: 1_999, PriceBdtCents: 149_900,
             UsageLimitMinutes: 529, MaxRpm: 60,
-            AllowedModels:
-            [
-                "deepseek/deepseek-v4-flash-0731",
-                "gemini-2.5-flash-lite",
-                "gemini-2.5-flash",
-                "gemini-3.0-flash"
-            ],
+            AllowedModels: [.. AppConfig.PlanAnswerModels],
             MaxLanguages: -1, MaxHistorySessions: -1, SortOrder: 3,
             StripePriceIdUsd: "price_1T82jR87jcnM05LFvwh96Cj8",
             StripePriceIdBdt: "price_1T82jR87jcnM05LFnGoARCTf",
@@ -268,7 +243,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         }
     }
 
-    public List<string> AllowedModels => CurrentPlan?.AllowedModels ?? new List<string> { "gemini-2.5-flash-lite" };
+    public List<string> AllowedModels => CurrentPlan?.AllowedModels ?? [.. AppConfig.PlanAnswerModels];
 
     public List<string> AvailableGeminiModels => AllowedModels
         .Distinct(StringComparer.Ordinal)
@@ -823,12 +798,14 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     {
         // Match macOS: before the initial plan fetch, preserve the user's stored
         // choice and let the model picker show every known option.
+        // A retired Gemini id from an older build is never a valid choice.
+        if (string.IsNullOrWhiteSpace(preferredModel) ||
+            Array.IndexOf(AppConfig.PlanAnswerModels, preferredModel) < 0)
+            preferredModel = AppConfig.PrimaryGeminiModel;
         if (CurrentPlan is null)
-            return string.IsNullOrWhiteSpace(preferredModel)
-                ? AppConfig.PrimaryGeminiModel
-                : preferredModel;
+            return preferredModel;
 
-        var fallback = AvailableGeminiModels.FirstOrDefault() ?? "gemini-2.5-flash-lite";
+        var fallback = AvailableGeminiModels.FirstOrDefault() ?? AppConfig.PrimaryGeminiModel;
         if (string.IsNullOrWhiteSpace(preferredModel))
         {
             return fallback;

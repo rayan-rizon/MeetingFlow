@@ -127,34 +127,23 @@ final class AdaptiveModelSelectorParityTests: XCTestCase {
                 shouldDowngrade: downgrade
             ).toSwift()
         }
-        // Override inactive → always the preference, regardless of tier.
+        // The network tier never changes the model: both answer models are
+        // remote and equally affected by a slow link.
         for tier in [MeetingFlow.NetworkQualityTier.excellent, .good, .fair, .poor, .offline] {
-            XCTAssertEqual(sel(tier, .gemini25Pro, override: false, downgrade: false), .gemini25Pro)
+            for override in [false, true] {
+                XCTAssertEqual(sel(tier, .gpt6Luna, override: override, downgrade: false), .gpt6Luna)
+                XCTAssertEqual(sel(tier, .deepSeekV4Flash, override: override, downgrade: false), .deepSeekV4Flash)
+            }
         }
-        // Override active, excellent/good → preference honored.
-        XCTAssertEqual(sel(.excellent, .gemini3Pro, override: true, downgrade: false), .gemini3Pro)
-        XCTAssertEqual(sel(.good, .gemini25Pro, override: true, downgrade: false), .gemini25Pro)
-        // Override active, fair → Pro downgraded to Flash, non-Pro unchanged.
-        XCTAssertEqual(sel(.fair, .gemini25Pro, override: true, downgrade: false), .gemini25Flash)
-        XCTAssertEqual(sel(.fair, .gemini3Pro, override: true, downgrade: false), .gemini25Flash)
-        XCTAssertEqual(sel(.fair, .gemini25Flash, override: true, downgrade: false), .gemini25Flash)
-        // Override active, poor/offline → FlashLite.
-        XCTAssertEqual(sel(.poor, .gemini25Pro, override: true, downgrade: false), .gemini25FlashLite)
-        XCTAssertEqual(sel(.offline, .gemini3Pro, override: true, downgrade: false), .gemini25FlashLite)
-        // shouldDowngrade → step down one tier via latencyFallback.
-        XCTAssertEqual(sel(.good, .gemini25Pro, override: false, downgrade: true), .gemini25Flash)
-        XCTAssertEqual(sel(.good, .gemini25Flash, override: false, downgrade: true), .gemini25FlashLite)
-        XCTAssertEqual(sel(.good, .gemini25FlashLite, override: false, downgrade: true), .gemini25FlashLite)
+        // Measured sustained slowness steps Luna down to the faster DeepSeek.
+        XCTAssertEqual(sel(.good, .gpt6Luna, override: false, downgrade: true), .deepSeekV4Flash)
+        XCTAssertEqual(sel(.good, .deepSeekV4Flash, override: false, downgrade: true), .deepSeekV4Flash)
     }
 
     func testLatencyFallbackExhaustive() {
         let expected: [MeetingFlow.GeminiModel: MeetingFlow.GeminiModel] = [
-            .gemini3Pro:        .gemini25Flash,
-            .gemini25Pro:       .gemini25Flash,
-            .gemini3Flash:      .gemini25FlashLite,
-            .gemini25Flash:     .gemini25FlashLite,
-            .gemini2Flash:      .gemini25FlashLite,
-            .gemini25FlashLite: .gemini25FlashLite
+            .gpt6Luna: .deepSeekV4Flash,
+            .deepSeekV4Flash: .deepSeekV4Flash,
         ]
         for (model, exp) in expected {
             XCTAssertEqual(MeetingFlowCore.latencyFallback(model: model.toRust()).toSwift(), exp,
@@ -176,15 +165,15 @@ final class DeadLetterQueueParityTests: XCTestCase {
         let q = MeetingFlowCore.DeadLetterQueue()
         XCTAssertEqual(q.count(), 0)
         XCTAssertFalse(q.hasPendingRetries())
-        q.enqueue(prompt: "a", model: GeminiModel.gemini25Flash.toRust(), temperature: 0.4)
-        q.enqueue(prompt: "b", model: GeminiModel.gemini25Pro.toRust(), temperature: 0.7)
+        q.enqueue(prompt: "a", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.4)
+        q.enqueue(prompt: "b", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.7)
         XCTAssertEqual(q.count(), 2)
         XCTAssertTrue(q.hasPendingRetries())
     }
 
     func testClearAll() {
         let q = MeetingFlowCore.DeadLetterQueue()
-        q.enqueue(prompt: "a", model: GeminiModel.gemini25Flash.toRust(), temperature: 0.4)
+        q.enqueue(prompt: "a", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.4)
         q.clearAll()
         XCTAssertEqual(q.count(), 0)
         XCTAssertFalse(q.hasPendingRetries())
@@ -192,17 +181,17 @@ final class DeadLetterQueueParityTests: XCTestCase {
 
     func testRetryableEntriesSnapshotAndStartRetryCount() {
         let q = MeetingFlowCore.DeadLetterQueue()
-        q.enqueue(prompt: "p1", model: GeminiModel.gemini25Flash.toRust(), temperature: 0.2)
+        q.enqueue(prompt: "p1", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.2)
         let entries = q.retryableEntries()
         XCTAssertEqual(entries.count, 1)
         XCTAssertEqual(entries.first?.prompt, "p1")
         XCTAssertEqual(entries.first?.retryCount, 0)
-        XCTAssertEqual(entries.first?.model.toSwift(), .gemini25Flash)
+        XCTAssertEqual(entries.first?.model.toSwift(), .gpt6Luna)
     }
 
     func testRecordRetrySuccessRemovesEntry() {
         let q = MeetingFlowCore.DeadLetterQueue()
-        q.enqueue(prompt: "p1", model: GeminiModel.gemini25Flash.toRust(), temperature: 0.2)
+        q.enqueue(prompt: "p1", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.2)
         let id = q.retryableEntries().first!.id
         XCTAssertTrue(q.recordRetrySuccess(id: id))
         XCTAssertEqual(q.count(), 0)
@@ -212,7 +201,7 @@ final class DeadLetterQueueParityTests: XCTestCase {
 
     func testRecordRetryFailureIncrementsThenDropsAtMaxRetries() {
         let q = MeetingFlowCore.DeadLetterQueue()
-        q.enqueue(prompt: "p1", model: GeminiModel.gemini25Flash.toRust(), temperature: 0.2)
+        q.enqueue(prompt: "p1", model: GeminiModel.gpt6Luna.toRust(), temperature: 0.2)
         let id = q.retryableEntries().first!.id
 
         // deadLetterMaxRetries == 3. Two failures keep it queued (retryCount 1, 2).

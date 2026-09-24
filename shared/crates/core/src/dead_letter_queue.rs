@@ -205,7 +205,7 @@ mod tests {
         Entry {
             id: Uuid::new_v4(),
             prompt: "p".to_string(),
-            model: GeminiModel::Gemini25Flash,
+            model: GeminiModel::Gpt6Luna,
             temperature: 0.4,
             created_at: Instant::now() - Duration::from_secs_f64(age_secs),
             retry_count,
@@ -218,11 +218,11 @@ mod tests {
         assert_eq!(q.count(), 0);
         assert!(!q.has_pending_retries());
 
-        q.enqueue("hello".to_string(), GeminiModel::Gemini25Pro, 0.4);
+        q.enqueue("hello".to_string(), GeminiModel::DeepSeekV4Flash, 0.4);
         assert_eq!(q.count(), 1);
         assert!(q.has_pending_retries());
 
-        q.enqueue("again".to_string(), GeminiModel::Gemini25Flash, 0.7);
+        q.enqueue("again".to_string(), GeminiModel::Gpt6Luna, 0.7);
         assert_eq!(q.count(), 2);
     }
 
@@ -242,7 +242,7 @@ mod tests {
         let future = Entry {
             id: Uuid::new_v4(),
             prompt: "p".to_string(),
-            model: GeminiModel::Gemini25Flash,
+            model: GeminiModel::Gpt6Luna,
             temperature: 0.4,
             created_at: Instant::now() + Duration::from_secs(1),
             retry_count: 0,
@@ -259,7 +259,7 @@ mod tests {
             entry(0, 1.0),
         ]);
         // Enqueuing prunes the stale one, then appends the new entry.
-        q.enqueue("new".to_string(), GeminiModel::Gemini25Flash, 0.4);
+        q.enqueue("new".to_string(), GeminiModel::Gpt6Luna, 0.4);
         // Fresh (1) + new (1) = 2; stale pruned.
         assert_eq!(q.count(), 2);
     }

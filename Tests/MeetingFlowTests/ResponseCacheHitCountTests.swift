@@ -11,7 +11,7 @@ final class ResponseCacheHitCountTests: XCTestCase {
         await cache.clearAll()
 
         let question = "cache-hitcount-insert-\(UUID().uuidString)"
-        await cache.set(key: question, answer: "an answer", model: .gemini25Flash, confidence: 0.9, category: .competency)
+        await cache.set(key: question, answer: "an answer", model: .gpt6Luna, confidence: 0.9, category: .competency)
 
         // Reading it back is the first hit; storing it was not one.
         let first = await cache.get(key: question)
@@ -25,7 +25,7 @@ final class ResponseCacheHitCountTests: XCTestCase {
         await cache.clearAll()
 
         let question = "cache-hitcount-reads-\(UUID().uuidString)"
-        await cache.set(key: question, answer: "an answer", model: .gemini25Flash, confidence: 0.9, category: .competency)
+        await cache.set(key: question, answer: "an answer", model: .gpt6Luna, confidence: 0.9, category: .competency)
 
         for expected in 1...4 {
             let entry = await cache.get(key: question)

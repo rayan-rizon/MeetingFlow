@@ -176,6 +176,65 @@ fn overlaps(claimed: &[(usize, usize)], start: usize, end: usize) -> bool {
 // MARK: - Tests
 // ─────────────────────────────────────────────
 
+/// Longest sentence kept in the rolled-up summary; a monologue must not buy a
+/// whole paragraph of prompt.
+const FACT_STATEMENT_MAX_CHARS: usize = 180;
+
+/// The sentences of `text` that carry a recallable fact, attributed to
+/// `speaker` and clipped to `FACT_STATEMENT_MAX_CHARS`.
+///
+/// The bare fact list ("Vantage, $2.4 million, November 30") survives a long
+/// meeting but loses what each item *was*: a model that will not guess cannot
+/// tell whether November 30 is the renewal date or the kickoff. Keeping the
+/// sentence restores that binding for a bounded cost.
+#[uniffi::export]
+pub fn extract_fact_statements(text: String, speaker: String, max_statements: u32) -> Vec<String> {
+    let max = max_statements as usize;
+    if max == 0 {
+        return Vec::new();
+    }
+    split_sentences(&text)
+        .into_iter()
+        .filter(|sentence| !extract_live_facts(sentence.to_string(), 1).is_empty())
+        .take(max)
+        .map(|sentence| format!("{}: {}", speaker, clip_chars(sentence, FACT_STATEMENT_MAX_CHARS)))
+        .collect()
+}
+
+/// Split after `.`, `!` or `?` followed by whitespace, so "$2.4 million" and
+/// "v1.2" stay whole.
+fn split_sentences(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((index, ch)) = chars.next() {
+        if matches!(ch, '.' | '!' | '?') {
+            let at_boundary = chars.peek().map_or(true, |(_, next)| next.is_whitespace());
+            if at_boundary {
+                let end = index + ch.len_utf8();
+                let sentence = text[start..end].trim();
+                if !sentence.is_empty() {
+                    out.push(sentence);
+                }
+                start = end;
+            }
+        }
+    }
+    let tail = text[start..].trim();
+    if !tail.is_empty() {
+        out.push(tail);
+    }
+    out
+}
+
+fn clip_chars(text: &str, max: usize) -> String {
+    if text.chars().count() <= max {
+        return text.to_string();
+    }
+    let clipped: String = text.chars().take(max).collect();
+    format!("{}…", clipped.trim_end())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -266,6 +325,29 @@ mod tests {
     fn empty_input_is_safe() {
         assert!(extract_live_facts(String::new(), 5).is_empty());
         assert!(extract_live_facts("   ".to_string(), 5).is_empty());
+    }
+
+    #[test]
+    fn fact_statements_keep_the_sentence_that_gives_a_fact_its_meaning() {
+        let statements = extract_fact_statements(
+            "Before anything else: the contract with Vantage is worth $2.4 million and it renews on November 30. Let's move on.".to_string(),
+            "Interviewer".to_string(),
+            4,
+        );
+        assert_eq!(
+            statements,
+            vec!["Interviewer: Before anything else: the contract with Vantage is worth $2.4 million and it renews on November 30."]
+        );
+    }
+
+    #[test]
+    fn fact_statements_skip_fact_free_speech_and_clip_monologues() {
+        assert!(extract_fact_statements("Sounds good to me.".to_string(), "You".to_string(), 4).is_empty());
+        let long = format!("We spent $40,000 on {}.", "consultants and tooling ".repeat(20));
+        let statement = &extract_fact_statements(long, "You".to_string(), 4)[0];
+        assert!(statement.chars().count() <= "You: ".len() + 181);
+        assert!(statement.ends_with('…'));
+        assert!(extract_fact_statements("It costs $5.".to_string(), "You".to_string(), 0).is_empty());
     }
 
     #[test]

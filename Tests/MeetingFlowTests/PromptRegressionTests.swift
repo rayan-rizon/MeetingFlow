@@ -30,8 +30,8 @@ final class SystemPromptCacheTests: XCTestCase {
     /// its own cache and resent the entire system instruction at full token
     /// price — every turn, on the latency-critical path.
     func testSecondaryModelDoesNotEvictPrimaryEntry() async {
-        let primary = GeminiModel.gemini25Pro
-        let secondary = GeminiModel.gemini25FlashLite
+        let primary = GeminiModel.gpt6Luna
+        let secondary = GeminiModel.deepSeekV4Flash
 
         let cache = SystemPromptCache.shared
         await cache.invalidate()
@@ -56,12 +56,12 @@ final class SystemPromptCacheTests: XCTestCase {
         let cache = SystemPromptCache.shared
         await cache.invalidate()
 
-        await cache.store(name: "a", for: "system prompt", profileHash: 7, model: .gemini25Pro)
-        await cache.store(name: "b", for: "system prompt", profileHash: 7, model: .gemini25Flash)
+        await cache.store(name: "a", for: "system prompt", profileHash: 7, model: .gpt6Luna)
+        await cache.store(name: "b", for: "system prompt", profileHash: 7, model: .deepSeekV4Flash)
         await cache.invalidate()
 
-        let pro = await cache.getIfValid(for: "system prompt", profileHash: 7, model: .gemini25Pro)
-        let flash = await cache.getIfValid(for: "system prompt", profileHash: 7, model: .gemini25Flash)
+        let pro = await cache.getIfValid(for: "system prompt", profileHash: 7, model: .gpt6Luna)
+        let flash = await cache.getIfValid(for: "system prompt", profileHash: 7, model: .deepSeekV4Flash)
         XCTAssertNil(pro)
         XCTAssertNil(flash)
     }
@@ -74,8 +74,8 @@ final class SystemPromptCacheTests: XCTestCase {
         // Named explicitly rather than read from AppConfig: the point of the
         // test is that two *different* models do not share a cache entry, and
         // it must keep testing that if the configured defaults ever converge.
-        let model = GeminiModel.gemini25Pro
-        let other = GeminiModel.gemini25Flash
+        let model = GeminiModel.gpt6Luna
+        let other = GeminiModel.deepSeekV4Flash
 
         let cache = SystemPromptCache.shared
         await cache.invalidate()
@@ -134,7 +134,46 @@ final class ConversationContextSummaryRegressionTests: XCTestCase {
             .components(separatedBy: "\n")
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             .filter { !$0.hasPrefix("Key facts mentioned earlier:") }
+            .filter { !$0.hasPrefix(ConversationContextManager.summaryStatementPrefix) }
         XCTAssertLessThanOrEqual(narrativeLines.count, AppConfig.historySummaryMaxItems)
+    }
+
+    /// The macOS summary producer is this Swift copy, not the Rust one, so the
+    /// "a fact keeps its meaning" guarantee is checked here too. A bare facts
+    /// line ("Vantage, $2.4 million, November 30") left a careful model unable
+    /// to say which date was the renewal (qa-eval `cm-03`).
+    func testOpeningFactKeepsItsSentenceAfterALongMeeting() {
+        let manager = ConversationContextManager.shared
+        manager.clear()
+
+        manager.addTurn(ConversationTurn(
+            speaker: .interviewer,
+            text: "Before anything else: the Vantage contract is worth $2.4 million and it renews on November 30.",
+            timestamp: Date(timeIntervalSince1970: 0),
+            confidence: 0.95
+        ))
+        for index in 1..<(AppConfig.maxHistoryTurns * 6) {
+            manager.addTurn(ConversationTurn(
+                speaker: index.isMultiple(of: 2) ? .interviewer : .candidate,
+                text: "Agenda item \(index) is a routine update with nothing worth recalling.",
+                timestamp: Date(timeIntervalSince1970: Double(index * 10)),
+                confidence: 0.95
+            ))
+        }
+
+        let prompt = manager.buildPrompt(for: "When does the Vantage contract renew?")
+        let summary = prompt
+            .components(separatedBy: "=== Earlier Conversation Summary ===")[1]
+            .components(separatedBy: "=== Conversation History ===")[0]
+        let statements = summary
+            .components(separatedBy: "\n")
+            .filter { $0.hasPrefix(ConversationContextManager.summaryStatementPrefix) }
+
+        XCTAssertTrue(
+            statements.contains { $0.contains("renews on November 30") && $0.contains("Other speaker:") },
+            "the renewal date survives only as a bare token: \(summary)"
+        )
+        XCTAssertLessThanOrEqual(statements.count, AppConfig.historySummaryMaxStatements)
     }
 
     func testBuildSystemInstructionTrimsHeavyProfileContextForCasualMeeting() {

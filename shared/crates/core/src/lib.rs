@@ -8,7 +8,7 @@
 //!
 //! - [`models`] — Core data types (enums, structs, errors)
 //! - [`config`] — Application configuration constants
-//! - [`gemini_client`] — Gemini API client with SSE streaming
+//! - [`gemini_client`] — answer-model fallback decisions and proxy SSE parsing
 //! - [`context_manager`] — Conversation context and prompt building
 //! - [`question_classifier`] — Regex-based question categorization
 //! - [`rate_limiter`] — Token-bucket rate limiting
@@ -61,7 +61,7 @@ pub use adaptive_response_policy::{
 pub use config::AppConfig;
 pub use context_manager::ContextManager;
 pub use dead_letter_queue::{DeadLetterEntry, DeadLetterQueue};
-pub use gemini_client::{GeminiClient, GeminiParsedChunk, GeminiTokenUsage, StreamCallback};
+pub use gemini_client::{GeminiParsedChunk, GeminiTokenUsage};
 pub use glance_mode::glance_bullets;
 pub use live_facts::{extract_live_facts, LiveFact, LiveFactKind};
 pub use live_interview_guidance::{

@@ -448,7 +448,7 @@ public actor GeminiAPIClient {
     public func generateResponse(
         prompt: String,
         systemInstruction: String? = nil,
-        model: GeminiModel = .gemini25Flash,
+        model: GeminiModel = AppConfig.primaryGeminiModel,
         temperature: Double = 0.7,
         maxOutputTokens: Int? = nil,
         priority: RequestPriority = .interactive,
@@ -469,7 +469,7 @@ public actor GeminiAPIClient {
     public func generateResponseDetailed(
         prompt: String,
         systemInstruction: String? = nil,
-        model: GeminiModel = .gemini25Flash,
+        model: GeminiModel = AppConfig.primaryGeminiModel,
         temperature: Double = 0.7,
         maxOutputTokens: Int? = nil,
         priority: RequestPriority = .interactive,
@@ -568,7 +568,7 @@ public actor GeminiAPIClient {
     // MARK: - Vision (Multimodal) Response
 
     /// Generates a non-streaming response with both text and image input using
-    /// GPT-5.6 Luna. The dedicated server route prevents a modified client from
+    /// GPT-6 Luna. The dedicated server route prevents a modified client from
     /// selecting an arbitrary multimodal model or bypassing vision billing.
     /// Used for screenshot analysis and screen context reading.
     public func generateVisionResponse(
@@ -585,20 +585,10 @@ public actor GeminiAPIClient {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
-        // Route by the plan's multimodal tier. Starter reaches the cheap Gemini
-        // path; Pro and Premium reach the sharper OpenAI model. Sending
-        // `openai_vision` on a Starter plan would simply be refused by the
-        // server, so choosing here turns a 403 into the answer the user
-        // actually paid for.
-        let useAdvancedVision = await SubscriptionService.shared.canUseAdvancedVision
-        request.setValue(
-            useAdvancedVision ? "openai_vision" : "gemini_vision",
-            forHTTPHeaderField: "x-request-type"
-        )
-        request.setValue(
-            useAdvancedVision ? "gpt-5.6-luna" : GeminiModel.gemini25FlashLite.rawValue,
-            forHTTPHeaderField: "x-model"
-        )
+        // One vision route and one model for every tier that has vision; the
+        // plan's vision tier is still enforced server-side.
+        request.setValue("openrouter_vision", forHTTPHeaderField: "x-request-type")
+        request.setValue(AppConfig.primaryGeminiModel.rawValue, forHTTPHeaderField: "x-model")
         if let profileID = await Self.proxyCompatibleProfileIdentifier() {
             request.setValue(profileID, forHTTPHeaderField: "x-profile-id")
         }
@@ -726,14 +716,8 @@ public actor GeminiAPIClient {
             "temperature": temperature,
         ]
 
-        // The Edge proxy owns safety instructions. Do not send a client-selected
-        // cached-content reference because Gemini treats it as an alternative to
-        // the system instruction.
-        if let sys = systemInstruction, model != .deepSeekV4Flash {
-            body["system_instruction"] = sys
-        } else if let sys = systemInstruction {
-            // Gemini cached-content names are provider-specific and cannot be
-            // reused by OpenRouter.
+        // The Edge proxy owns the safety instruction and appends it server-side.
+        if let sys = systemInstruction {
             body["system_instruction"] = sys
         }
         if let topP { body["topP"] = topP }
@@ -861,84 +845,34 @@ public actor GeminiAPIClient {
         return outcome
     }
 
-    // NOTE: `compatibilityFallbackModel` and `shouldFallbackAfterHTTPError` are
-    // intentionally NOT delegated to the Rust core. The Rust port's default
-    // branch resolves to `AppConfig::FALLBACK_GEMINI_MODEL = Gemini25Flash`,
-    // whereas the live Swift `AppConfig.fallbackGeminiModel = .gemini25FlashLite`.
-    // Wiring the Rust version would change live streaming fallback routing for
-    // the default-branch models (gemini25Flash / gemini2Flash / gemini25FlashLite)
-    // — e.g. a failing gemini25Flash request would stop falling back at all.
-    // This is a parity bug in shared/crates/core (config.rs FALLBACK_GEMINI_MODEL)
-    // that must be fixed in the crate before these two can be delegated safely.
+    // Fallback rules live in the shared Rust core (gemini_client.rs) so macOS
+    // and Windows cannot drift: each model retries on the other provider; 404,
+    // a stalled stream (0) and provider failures (502/503/504) fall back, plan
+    // and request errors do not.
     private nonisolated static func compatibilityFallbackModel(for model: GeminiModel) -> GeminiModel {
-        switch model {
-        case .deepSeekV4Flash:
-            return .gemini25Flash
-        case .gemini3Pro, .gemini25Pro:
-            return .gemini25Flash
-        case .gemini3Flash:
-            return .gemini25Flash
-        default:
-            return AppConfig.fallbackGeminiModel
-        }
+        MeetingFlowCore.compatibilityFallbackModel(model: model.toRust()).toSwift()
     }
 
     private nonisolated static func requestCompatibleModel(for model: GeminiModel) -> GeminiModel {
-        if model == .deepSeekV4Flash { return model }
-        #if canImport(MeetingFlowCore)
-        return MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift()
-        #else
-        return model
-        #endif
+        MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift()
     }
 
     private nonisolated static func shouldFallbackAfterMalformed(for model: GeminiModel) -> Bool {
-        if model == .deepSeekV4Flash { return true }
-        #if canImport(MeetingFlowCore)
-        return MeetingFlowCore.shouldFallbackAfterMalformed(model: model.toRust())
-        #else
-        switch model {
-        case .gemini25Pro, .gemini3Pro:
-            return true
-        default:
-            return false
-        }
-        #endif
+        MeetingFlowCore.shouldFallbackAfterMalformed(model: model.toRust())
     }
 
-    // NOT delegated to Rust — see note on `compatibilityFallbackModel`. The Rust
-    // version's `compatibility_fallback_model(model) == model` early-out diverges
-    // for the default-branch models because of the FALLBACK_GEMINI_MODEL mismatch.
     private nonisolated static func shouldFallbackAfterHTTPError(_ error: AppError, model: GeminiModel) -> Bool {
-        guard case .requestFailed(let statusCode, _) = error else { return false }
-        guard compatibilityFallbackModel(for: model) != model else { return false }
-        if statusCode == 404 { return true }
-
-        // Some unsupported/preview model IDs can hang and trigger a synthetic
-        // statusCode=0 stream timeout before a real HTTP status is surfaced.
-        if statusCode == 0 {
-            switch model {
-            case .deepSeekV4Flash, .gemini25Flash, .gemini2Flash, .gemini25Pro, .gemini3Flash, .gemini3Pro:
-                return true
-            default:
-                return false
-            }
-        }
-
-        return false
+        // Only an HTTP status can justify switching provider; the rule ignores
+        // every other error kind, so only that case needs converting.
+        guard case .requestFailed(let statusCode, let body) = error else { return false }
+        return MeetingFlowCore.shouldFallbackAfterHttpError(
+            error: .RequestFailed(statusCode: Int32(clamping: statusCode), body: body),
+            model: model.toRust()
+        )
     }
 
     private nonisolated static func firstTokenTimeoutSeconds(for model: GeminiModel) -> Double {
-        #if canImport(MeetingFlowCore)
-        return MeetingFlowCore.firstTokenTimeoutSeconds(model: model.toRust())
-        #else
-        switch model {
-        case .deepSeekV4Flash, .gemini25FlashLite, .gemini25Flash, .gemini2Flash, .gemini3Flash:
-            return min(AppConfig.sseFirstTokenTimeoutSeconds, 3.5)
-        case .gemini25Pro, .gemini3Pro:
-            return min(max(AppConfig.sseFirstTokenTimeoutSeconds, 5.5), 7.0)
-        }
-        #endif
+        MeetingFlowCore.firstTokenTimeoutSeconds(model: model.toRust())
     }
 
     // MARK: - Response Parsing
@@ -1001,11 +935,10 @@ public actor GeminiAPIClient {
         }
     }
 
+    /// Every answer model is served through OpenRouter.
     private nonisolated static func proxyRequestType(for model: GeminiModel, streaming: Bool) -> String {
-        if model == .deepSeekV4Flash {
-            return streaming ? "openrouter_stream" : "openrouter_generate"
-        }
-        return streaming ? "gemini_stream" : "gemini_generate"
+        _ = model
+        return streaming ? "openrouter_stream" : "openrouter_generate"
     }
 
     /// The structured error the proxy returns alongside a non-2xx status.

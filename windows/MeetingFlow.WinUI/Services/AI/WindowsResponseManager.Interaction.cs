@@ -83,10 +83,10 @@ internal sealed partial class WindowsResponseManager
                 """;
 
             var result = await GenerateViaProxyAsync(new ProxyRequestOptions(
-                RequestTypeForModel(AppConfig.FallbackGeminiModel, streaming: false),
+                RequestTypeForModel(AppConfig.PrimaryGeminiModel, streaming: false),
                 prompt,
                 systemPrompt,
-                AppConfig.FallbackGeminiModel,
+                AppConfig.PrimaryGeminiModel,
                 Math.Min(GetTemperatureForTurn(profile.MeetingType, UtteranceIntent.Question) + 0.05, 1.0),
                 outputTokenLimit,
                 System.Net.Http.HttpCompletionOption.ResponseContentRead,
@@ -109,7 +109,7 @@ internal sealed partial class WindowsResponseManager
                 outputTokens,
                 alternativeTexts: [],
                 followUpSuggestions: [],
-                billingModel: AppConfig.FallbackGeminiModel);
+                billingModel: AppConfig.PrimaryGeminiModel);
         }
         catch (OperationCanceledException)
         {

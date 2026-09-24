@@ -1,14 +1,33 @@
 {
-  "$comment": "Model registry for the QA harness. Adding a model to test is one entry here — nothing else in the harness changes. `provider` picks an adapter in lib/providers.mjs.",
-
+  "$comment": "Model registry for the QA harness. Adding a model to test is one entry here \u2014 nothing else in the harness changes. `provider` picks an adapter in lib/providers.mjs.",
   "deepseek-v4-flash": {
-    "label": "DeepSeek V4 Flash 0731 (production default)",
+    "label": "DeepSeek V4 Flash 0731 (production fallback)",
     "provider": "openrouter",
     "model": "deepseek/deepseek-v4-flash-0731",
     "apiKeyEnv": "OPENROUTER_API_KEY",
-    "notes": "AppConfig.primaryGeminiModel. Routed through supabase/functions/ai-proxy in production; this harness sends the same request body directly."
+    "notes": "AppConfig.fallbackGeminiModel since 2026-09-24. Routed through supabase/functions/ai-proxy; this harness sends the same request body directly."
   },
-
+  "gpt-6-luna": {
+    "label": "OpenAI GPT-6 Luna (production primary)",
+    "provider": "openrouter",
+    "model": "openai/gpt-6-luna",
+    "apiKeyEnv": "OPENROUTER_API_KEY",
+    "notes": "AppConfig.primaryGeminiModel since 2026-09-24 (168/168 vs DeepSeek 153/168). `body.provider` mirrors the proxy's Luna routing (OpenAI first for prompt-cache affinity).",
+    "body": {
+      "provider": {
+        "data_collection": "deny",
+        "allow_fallbacks": true,
+        "max_price": {
+          "prompt": 0.15,
+          "completion": 0.7
+        },
+        "order": [
+          "openai",
+          "azure"
+        ]
+      }
+    }
+  },
   "ox-alpha": {
     "label": "Stealth Ox Alpha (free)",
     "provider": "openrouter",
@@ -16,30 +35,26 @@
     "apiKeyEnv": "OPENROUTER_API_KEY",
     "disableReasoning": false,
     "minOutputTokens": 2048,
-    "notes": "Free stealth model on OpenRouter. Its endpoint refuses reasoning:false, and reasoning spends the band budget before any answer is emitted — hence the output floor. Registered for evaluation only."
+    "notes": "Free stealth model on OpenRouter. Its endpoint refuses reasoning:false, and reasoning spends the band budget before any answer is emitted \u2014 hence the output floor. Registered for evaluation only."
   },
-
   "gemini-2.5-flash": {
     "label": "Gemini 2.5 Flash",
     "provider": "gemini",
     "model": "gemini-2.5-flash",
     "apiKeyEnv": "GEMINI_API_KEY"
   },
-
   "gemini-2.0-flash": {
     "label": "Gemini 2 Flash",
     "provider": "gemini",
     "model": "gemini-2.0-flash",
     "apiKeyEnv": "GEMINI_API_KEY"
   },
-
   "gemini-2.5-flash-lite": {
     "label": "Gemini 2.5 Flash Lite",
     "provider": "gemini",
     "model": "gemini-2.5-flash-lite",
     "apiKeyEnv": "GEMINI_API_KEY"
   },
-
   "mock": {
     "label": "Mock (no network)",
     "provider": "mock",

@@ -1,6 +1,6 @@
 use super::{clamp_profile_text, prompt_meeting_type, ContextState, PromptMeetingType};
 use crate::config::AppConfig;
-use crate::live_facts::extract_live_facts;
+use crate::live_facts::{extract_fact_statements, extract_live_facts};
 use crate::models::{ConversationTurn, QuestionCategory, SpeakerLabel, UserProfile};
 use std::collections::HashSet;
 
@@ -32,6 +32,8 @@ pub(super) fn build_history_section(state: &ContextState, profile: &UserProfile)
 /// Prefix of the summary's first line, which carries the recall-worthy items
 /// pulled out of turns that have scrolled out of verbatim history.
 pub(super) const SUMMARY_FACTS_PREFIX: &str = "Key facts mentioned earlier: ";
+/// Prefix of each verbatim fact-bearing sentence carried in the summary.
+pub(super) const SUMMARY_STATEMENT_PREFIX: &str = "Said earlier — ";
 
 /// Fold newly dropped turns into the rolled-up summary.
 ///
@@ -41,7 +43,11 @@ pub(super) const SUMMARY_FACTS_PREFIX: &str = "Key facts mentioned earlier: ";
 ///    extracted verbatim from the dropped turns and carried forward, capped at
 ///    `HISTORY_SUMMARY_MAX_FACTS`. These are what recall questions ask about
 ///    once the sentence containing them is gone.
-/// 2. at most `HISTORY_SUMMARY_MAX_ITEMS` narrative lines, newest kept.
+/// 2. at most `HISTORY_SUMMARY_MAX_STATEMENTS` `Said earlier —` lines: the
+///    sentence each fact came from, with its speaker. Without them the facts
+///    line is a bag of tokens and a careful model will not say which date was
+///    the renewal date (qa-eval `cm-03`).
+/// 3. at most `HISTORY_SUMMARY_MAX_ITEMS` narrative lines, newest kept.
 ///
 /// The previous version passed the whole accumulated summary back in as a single
 /// segment, so the item cap never applied to it and the summary grew by a line
@@ -51,11 +57,15 @@ pub(super) fn merge_history_summary(
     existing: Option<String>,
     dropped_turns: &[ConversationTurn],
 ) -> Option<String> {
-    let (existing_facts, existing_lines) = split_summary(existing.as_deref());
+    let (existing_facts, existing_statements, existing_lines) = split_summary(existing.as_deref());
 
     let facts = cap_facts(
         merge_unique(existing_facts, facts_from_turns(dropped_turns)),
         AppConfig::HISTORY_SUMMARY_MAX_FACTS,
+    );
+    let statements = cap_facts(
+        merge_unique(existing_statements, statements_from_turns(dropped_turns)),
+        AppConfig::HISTORY_SUMMARY_MAX_STATEMENTS,
     );
 
     let mut lines = existing_lines;
@@ -68,15 +78,16 @@ pub(super) fn merge_history_summary(
     );
     let lines = suffix_owned(dedupe_lines(lines), AppConfig::HISTORY_SUMMARY_MAX_ITEMS);
 
-    render_summary(&facts, &lines)
+    render_summary(&facts, &statements, &lines)
 }
 
-/// Split a stored summary back into (facts, narrative lines).
-fn split_summary(existing: Option<&str>) -> (Vec<String>, Vec<String>) {
+/// Split a stored summary back into (facts, statements, narrative lines).
+fn split_summary(existing: Option<&str>) -> (Vec<String>, Vec<String>, Vec<String>) {
     let Some(text) = existing else {
-        return (Vec::new(), Vec::new());
+        return (Vec::new(), Vec::new(), Vec::new());
     };
     let mut facts = Vec::new();
+    let mut statements = Vec::new();
     let mut lines = Vec::new();
     for line in text.lines() {
         let trimmed = line.trim();
@@ -90,10 +101,13 @@ fn split_summary(existing: Option<&str>) -> (Vec<String>, Vec<String>) {
                     .filter(|f| !f.is_empty())
                     .map(str::to_string),
             ),
-            None => lines.push(trimmed.to_string()),
+            None => match trimmed.strip_prefix(SUMMARY_STATEMENT_PREFIX) {
+                Some(rest) => statements.push(rest.trim().to_string()),
+                None => lines.push(trimmed.to_string()),
+            },
         }
     }
-    (facts, lines)
+    (facts, statements, lines)
 }
 
 /// Every prune re-emits the same "Earlier topics:" line, and a repeated line
@@ -106,11 +120,12 @@ fn dedupe_lines(lines: Vec<String>) -> Vec<String> {
         .collect()
 }
 
-fn render_summary(facts: &[String], lines: &[String]) -> Option<String> {
+fn render_summary(facts: &[String], statements: &[String], lines: &[String]) -> Option<String> {
     let mut out: Vec<String> = Vec::new();
     if !facts.is_empty() {
         out.push(format!("{}{}", SUMMARY_FACTS_PREFIX, facts.join(", ")));
     }
+    out.extend(statements.iter().map(|s| format!("{}{}", SUMMARY_STATEMENT_PREFIX, s)));
     out.extend(lines.iter().cloned());
     if out.is_empty() {
         None
@@ -129,6 +144,28 @@ fn facts_from_turns(turns: &[ConversationTurn]) -> Vec<String> {
         })
         .map(|fact| fact.text)
         .collect()
+}
+
+fn statements_from_turns(turns: &[ConversationTurn]) -> Vec<String> {
+    turns
+        .iter()
+        .flat_map(|turn| {
+            extract_fact_statements(
+                turn.text.clone(),
+                summary_speaker(turn.speaker).to_string(),
+                AppConfig::HISTORY_SUMMARY_MAX_STATEMENTS as u32,
+            )
+        })
+        .collect()
+}
+
+/// Must match `summarySpeaker` in ConversationContextManager.swift.
+fn summary_speaker(speaker: SpeakerLabel) -> &'static str {
+    match speaker {
+        SpeakerLabel::Interviewer => "Other speaker",
+        SpeakerLabel::Candidate | SpeakerLabel::Ai => "You",
+        SpeakerLabel::Unknown => "Unknown speaker",
+    }
 }
 
 fn merge_unique(existing: Vec<String>, incoming: Vec<String>) -> Vec<String> {

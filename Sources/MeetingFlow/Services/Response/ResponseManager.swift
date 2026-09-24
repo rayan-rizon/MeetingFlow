@@ -736,7 +736,7 @@ public final class ResponseManager: ObservableObject {
             id: responseId,
             text: cachedText,
             questionText: turn.text,
-            model: GeminiModel(rawValue: cached.model) ?? .gemini25Flash,
+            model: GeminiModel.resolving(storedRawValue: cached.model),
             confidence: cached.confidence,
             questionCategory: QuestionCategory(rawValue: cached.questionCategory) ?? .unknown,
             latencyMs: Int(Date().timeIntervalSince(start) * 1000)
@@ -912,12 +912,6 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func selectedStreamModel(for turn: ConversationTurn) -> GeminiModel {
-        let simpleIntents: Set<UtteranceIntent> = [.filler, .acknowledgement, .scheduling]
-        if simpleIntents.contains(turn.utteranceIntent),
-           SubscriptionService.shared.isModelAllowed(.gemini25FlashLite) {
-            return .gemini25FlashLite
-        }
-
         let useAdaptive = UserDefaults.standard.bool(forKey: "adaptiveModelSelection")
         return useAdaptive ? costOptimizedModel(for: turn) : selectedPrimaryModel()
     }
@@ -2046,7 +2040,7 @@ public final class ResponseManager: ObservableObject {
         let response = try await apiClient.generateResponse(
             prompt: batchPrompt,
             systemInstruction: systemInstruction,
-            model: .gemini25FlashLite,
+            model: AppConfig.alternativesModel,
             temperature: min(temperature + 0.1, 1.0),
             maxOutputTokens: 768,
             priority: .background
@@ -2071,7 +2065,7 @@ public final class ResponseManager: ObservableObject {
             let alt = AIResponse(
                 text: altText,
                 questionText: turn.text,
-                model: .gemini25FlashLite,
+                model: AppConfig.alternativesModel,
                 confidence: 0.72,
                 questionCategory: turn.questionCategory
             )

@@ -42,7 +42,7 @@ final class StreamMetricsCorrelationTests: XCTestCase {
             responseId: UUID(),
             turn: turn,
             policy: makePolicy(),
-            model: .gemini25Flash,
+            model: .gpt6Luna,
             isGenerating: { true },
             currentStreamingText: { rendered },
             setStreamingText: { rendered = $0 }

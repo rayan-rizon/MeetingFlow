@@ -12,7 +12,7 @@
 // so a QA pass grades the model on the exact bytes production sends it.
 //
 // Flags:
-//   --model <key|provider:slug>  model under test (default: deepseek-v4-flash)
+//   --model <key|provider:slug>  model under test (default: gpt-6-luna)
 //   --judge <key|provider:slug>  optional LLM judge for the subjective dimensions
 //   --suites <a,b|all>           suite file basenames (default: all)
 //   --only <id,id>               run specific scenario ids
@@ -124,7 +124,18 @@ function groundingText(built) {
   const body = built.user.startsWith("CURRENT RESPONSE MODE:")
     ? built.user.slice(built.user.indexOf("\n\n"))
     : built.user;
-  return [body, ...built.history_after.map((t) => `${t.speaker}: ${t.text}`)].join("\n");
+  return [body, profileContext(built), ...built.history_after.map((t) => `${t.speaker}: ${t.text}`)].join("\n");
+}
+
+/**
+ * The CV / job description / personal context exactly as the model received it
+ * (after the core's clamping). Facts from here are legitimately grounded; the
+ * rest of the system prompt is instructions whose numbers are not.
+ */
+const PROFILE_SECTION_MARKERS = ["\n\nROLE CONTEXT", "\n\nYOUR BACKGROUND", "\n\nADDITIONAL CONTEXT"];
+function profileContext(built) {
+  const starts = PROFILE_SECTION_MARKERS.map((m) => built.system.indexOf(m)).filter((i) => i >= 0);
+  return starts.length ? built.system.slice(Math.min(...starts)).trim() : "";
 }
 
 // ─────────────────────────────────────────────
@@ -189,6 +200,7 @@ async function runOne({ built, model, args, judgeModel }) {
       answer,
       transcript: built.history_after.map((t) => `${t.speaker}: ${t.text}`).join("\n"),
       extra: built.judge?.expectation,
+      profile: profileContext(built),
     });
     if (judge?.verdict === "fail" && built.judge?.enforce !== false) {
       graded.passed = false;
@@ -205,6 +217,9 @@ async function runOne({ built, model, args, judgeModel }) {
     latencyMs: result.latencyMs,
     tokensIn: result.tokensIn,
     tokensOut: result.tokensOut,
+    costUSD: result.costUSD ?? null,
+    judgeCostUSD: judge?.costUSD ?? null,
+    servedBy: result.servedBy ?? null,
     finishReason: result.finishReason,
     checks: graded.checks,
     failureSummary: graded.failureSummary,
@@ -220,7 +235,7 @@ async function runOne({ built, model, args, judgeModel }) {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const registry = JSON.parse(readFileSync(join(HERE, "models.json"), "utf8"));
-  const model = resolveModel(args.model ?? "deepseek-v4-flash", registry);
+  const model = resolveModel(args.model ?? "gpt-6-luna", registry);
   const judgeModel = args.judge ? resolveModel(args.judge, registry) : null;
 
   ensureBinary();

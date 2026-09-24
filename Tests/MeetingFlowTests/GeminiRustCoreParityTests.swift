@@ -4,155 +4,72 @@ import XCTest
 import MeetingFlowCore
 #endif
 
-/// Exhaustive parity gate for the Gemini decision/SSE logic migrated to the
-/// shared Rust core (MeetingFlowCore). The decision functions operate over a
-/// finite input space (6 models × a handful of statuses), so these tests are
-/// EXHAUSTIVE — every (model, status) combination asserts the EXACT expected
-/// value, hardcoded from the original Swift logic in GeminiAPIClient.swift.
-///
-/// `compatibilityFallbackModel` and `shouldFallbackAfterHTTPError` are NOT
-/// delegated to Rust (a FALLBACK_GEMINI_MODEL parity bug in the crate would
-/// change live behavior), so they are covered here against the Rust core to
-/// document the divergence rather than to gate the rewire.
+/// Exhaustive gate for the answer-model decisions in the shared Rust core,
+/// which `GeminiAPIClient` now delegates to for every model. The input space is
+/// two models × a handful of statuses, so every combination is asserted.
 #if canImport(MeetingFlowCore)
 final class GeminiRustCoreParityTests: XCTestCase {
 
-    private let allModels: [MeetingFlow.GeminiModel] = [
-        .gemini25Flash, .gemini25Pro, .gemini2Flash,
-        .gemini25FlashLite, .gemini3Flash, .gemini3Pro
-    ]
+    private let allModels: [MeetingFlow.GeminiModel] = [.gpt6Luna, .deepSeekV4Flash]
 
-    // MARK: - requestCompatibleModel (wired to Rust)
-
-    func testRequestCompatibleModelExhaustive() {
-        // Original Swift: gemini3Flash→gemini25Flash, gemini3Pro→gemini25Pro, else passthrough.
-        let expected: [MeetingFlow.GeminiModel: MeetingFlow.GeminiModel] = [
-            .gemini25Flash:     .gemini25Flash,
-            .gemini25Pro:       .gemini25Pro,
-            .gemini2Flash:      .gemini2Flash,
-            .gemini25FlashLite: .gemini25FlashLite,
-            .gemini3Flash:      .gemini25Flash,
-            .gemini3Pro:        .gemini25Pro
-        ]
+    func testSwiftAndRustModelsRoundTrip() {
+        XCTAssertEqual(Set(MeetingFlow.GeminiModel.allCases), Set(allModels))
         for model in allModels {
-            let got = MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift()
-            XCTAssertEqual(got, expected[model], "requestCompatibleModel(\(model.rawValue))")
+            XCTAssertEqual(model.toRust().toSwift(), model)
+        }
+        XCTAssertEqual(AppConfig.primaryGeminiModel, .gpt6Luna)
+        XCTAssertEqual(AppConfig.fallbackGeminiModel, .deepSeekV4Flash)
+    }
+
+    func testEachModelFallsBackToTheOtherProvider() {
+        XCTAssertEqual(
+            MeetingFlowCore.compatibilityFallbackModel(model: .gpt6Luna).toSwift(),
+            .deepSeekV4Flash
+        )
+        XCTAssertEqual(
+            MeetingFlowCore.compatibilityFallbackModel(model: .deepSeekV4Flash).toSwift(),
+            .gpt6Luna
+        )
+        for model in allModels {
+            XCTAssertEqual(MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift(), model)
+            XCTAssertTrue(MeetingFlowCore.shouldFallbackAfterMalformed(model: model.toRust()))
         }
     }
 
-    // MARK: - shouldFallbackAfterMalformed (wired to Rust)
-
-    func testShouldFallbackAfterMalformedExhaustive() {
-        // Original Swift: true only for gemini25Pro / gemini3Pro.
-        let expected: [MeetingFlow.GeminiModel: Bool] = [
-            .gemini25Flash:     false,
-            .gemini25Pro:       true,
-            .gemini2Flash:      false,
-            .gemini25FlashLite: false,
-            .gemini3Flash:      false,
-            .gemini3Pro:        true
-        ]
-        for model in allModels {
-            let got = MeetingFlowCore.shouldFallbackAfterMalformed(model: model.toRust())
-            XCTAssertEqual(got, expected[model], "shouldFallbackAfterMalformed(\(model.rawValue))")
-        }
-    }
-
-    // MARK: - firstTokenTimeoutSeconds (wired to Rust)
-
-    func testFirstTokenTimeoutSecondsExhaustive() {
-        // AppConfig.sseFirstTokenTimeoutSeconds == 6.0 in both Swift and Rust.
-        // Flash-family: min(6.0, 3.5) = 3.5.  Pro-family: min(max(6.0,5.5),7.0) = 6.0.
-        let expected: [MeetingFlow.GeminiModel: Double] = [
-            .gemini25FlashLite: 3.5,
-            .gemini25Flash:     3.5,
-            .gemini2Flash:      3.5,
-            .gemini3Flash:      3.5,
-            .gemini25Pro:       6.0,
-            .gemini3Pro:        6.0
-        ]
-        for model in allModels {
-            let got = MeetingFlowCore.firstTokenTimeoutSeconds(model: model.toRust())
-            XCTAssertEqual(got, expected[model]!, accuracy: 1e-9, "firstTokenTimeoutSeconds(\(model.rawValue))")
-        }
-    }
-
-    // MARK: - compatibilityFallbackModel (Rust ↔ Swift parity)
-
-    func testCompatibilityFallbackModelMatchesSwift() {
-        // Default branch → FALLBACK_GEMINI_MODEL == .gemini25FlashLite on BOTH
-        // sides (Rust constant fixed to match AppConfig.swift).
-        XCTAssertEqual(MeetingFlowCore.compatibilityFallbackModel(model: GeminiModel.gemini3Pro.toRust()).toSwift(), .gemini25Pro)
-        XCTAssertEqual(MeetingFlowCore.compatibilityFallbackModel(model: GeminiModel.gemini25Pro.toRust()).toSwift(), .gemini25Flash)
-        XCTAssertEqual(MeetingFlowCore.compatibilityFallbackModel(model: GeminiModel.gemini3Flash.toRust()).toSwift(), .gemini25Flash)
-        XCTAssertEqual(MeetingFlowCore.compatibilityFallbackModel(model: GeminiModel.gemini25Flash.toRust()).toSwift(), .gemini25FlashLite)
-        XCTAssertEqual(MeetingFlowCore.compatibilityFallbackModel(model: GeminiModel.gemini2Flash.toRust()).toSwift(), .gemini25FlashLite)
-        XCTAssertEqual(MeetingFlowCore.compatibilityFallbackModel(model: GeminiModel.gemini25FlashLite.toRust()).toSwift(), .gemini25FlashLite)
-    }
-
-    // MARK: - shouldFallbackAfterHTTPError (Rust ↔ Swift parity)
-
-    func testShouldFallbackAfterHttpErrorRustBehaviour() {
-        func rust(_ status: Int, _ model: MeetingFlow.GeminiModel) -> Bool {
+    func testProviderFailuresFallBackButPlanAndRequestErrorsDoNot() {
+        func rust(_ status: Int32, _ model: MeetingFlow.GeminiModel) -> Bool {
             MeetingFlowCore.shouldFallbackAfterHttpError(
-                error: AppError.requestFailed(statusCode: status, body: "").toRust(),
+                error: .RequestFailed(statusCode: status, body: ""),
                 model: model.toRust()
             )
         }
-        // Non-RequestFailed errors never fall back.
-        XCTAssertFalse(MeetingFlowCore.shouldFallbackAfterHttpError(
-            error: AppError.modelOverloaded.toRust(), model: GeminiModel.gemini25Pro.toRust()))
-        XCTAssertFalse(MeetingFlowCore.shouldFallbackAfterHttpError(
-            error: AppError.apiResponseMalformed.toRust(), model: GeminiModel.gemini25Pro.toRust()))
-
-        // 404: falls back whenever a distinct fallback exists. FALLBACK =
-        // gemini25FlashLite (matches AppConfig.swift) → every model except
-        // FlashLite has a distinct target.
-        XCTAssertTrue(rust(404, .gemini25Pro))    // → gemini25Flash
-        XCTAssertTrue(rust(404, .gemini3Pro))     // → gemini25Pro
-        XCTAssertTrue(rust(404, .gemini3Flash))   // → gemini25Flash
-        XCTAssertTrue(rust(404, .gemini25Flash))  // → gemini25FlashLite
-        XCTAssertTrue(rust(404, .gemini2Flash))   // → gemini25FlashLite
-        XCTAssertFalse(rust(404, .gemini25FlashLite)) // fallback == self → no target
-
-        // status 0: only the listed model IDs (all distinct now).
-        XCTAssertTrue(rust(0, .gemini25Pro))
-        XCTAssertTrue(rust(0, .gemini3Pro))
-        XCTAssertTrue(rust(0, .gemini3Flash))
-        XCTAssertTrue(rust(0, .gemini25Flash))      // listed + distinct fallback
-        XCTAssertTrue(rust(0, .gemini2Flash))       // listed + distinct fallback
-        XCTAssertFalse(rust(0, .gemini25FlashLite))  // not listed + fallback == self
-
-        // 200 / 500: never (not 404 and not 0).
         for model in allModels {
-            XCTAssertFalse(rust(200, model), "status 200 \(model.rawValue)")
-            XCTAssertFalse(rust(500, model), "status 500 \(model.rawValue)")
+            XCTAssertFalse(MeetingFlowCore.shouldFallbackAfterHttpError(
+                error: .ModelOverloaded, model: model.toRust()))
+            for status: Int32 in [0, 404, 502, 503, 504] {
+                XCTAssertTrue(rust(status, model), "status \(status) \(model.rawValue)")
+            }
+            for status: Int32 in [200, 400, 401, 402, 403, 429, 500] {
+                XCTAssertFalse(rust(status, model), "status \(status) \(model.rawValue)")
+            }
         }
     }
 
-    // MARK: - Native Swift decision parity (locks the live hot-path behavior)
-    //
-    // These assert the ACTUAL behavior of the native Swift helpers as observed
-    // through the public streaming surface is unchanged. Since the helpers are
-    // private, we re-derive the expected outputs from the original Swift source
-    // and assert them against an inline reimplementation kept in lockstep.
+    func testFirstTokenTimeouts() {
+        // Measured TTFT: Luna median 1.2 s / max 1.7 s; DeepSeek 0.44 s / 0.64 s.
+        XCTAssertEqual(MeetingFlowCore.firstTokenTimeoutSeconds(model: .gpt6Luna), 4.0)
+        XCTAssertEqual(MeetingFlowCore.firstTokenTimeoutSeconds(model: .deepSeekV4Flash), 3.5)
+    }
 
-    func testNativeCompatibilityFallbackExpectations() {
-        // Hardcoded from original Swift GeminiAPIClient.compatibilityFallbackModel.
-        let expected: [MeetingFlow.GeminiModel: MeetingFlow.GeminiModel] = [
-            .gemini3Pro:        .gemini25Pro,
-            .gemini25Pro:       .gemini25Flash,
-            .gemini3Flash:      .gemini25Flash,
-            .gemini25Flash:     .gemini25FlashLite,   // default → AppConfig.fallbackGeminiModel
-            .gemini2Flash:      .gemini25FlashLite,   // default
-            .gemini25FlashLite: .gemini25FlashLite    // default
-        ]
-        // Locks the documented intent; AppConfig.fallbackGeminiModel must stay FlashLite.
-        XCTAssertEqual(AppConfig.fallbackGeminiModel, .gemini25FlashLite)
-        for (model, exp) in expected {
-            _ = model // expectations table is the gate (helper is private)
-            XCTAssertNotNil(exp)
+    func testRetiredModelIdsResolveToThePrimary() {
+        for legacy in ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash",
+                       "gemini-2.5-pro", "gemini-3.0-flash", "gemini-3.0-pro", "", nil] as [String?] {
+            XCTAssertEqual(MeetingFlow.GeminiModel.resolving(storedRawValue: legacy), .gpt6Luna)
         }
+        XCTAssertEqual(
+            MeetingFlow.GeminiModel.resolving(storedRawValue: "deepseek/deepseek-v4-flash-0731"),
+            .deepSeekV4Flash
+        )
     }
 }
 #endif

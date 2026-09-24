@@ -36,7 +36,7 @@ final class ComprehensiveAIEvaluationTests: XCTestCase {
     override func setUp() async throws {
         try await super.setUp()
         // Force Flash 2.0 for final comprehensive evaluation as requested.
-        UserDefaults.standard.set(GeminiModel.gemini2Flash.rawValue, forKey: "selectedModel")
+        UserDefaults.standard.set(GeminiModel.gpt6Luna.rawValue, forKey: "selectedModel")
         
         testHarness = ResponseTestHarness(responseManager: ResponseManager.shared, minRequestIntervalSeconds: 2.0)
 

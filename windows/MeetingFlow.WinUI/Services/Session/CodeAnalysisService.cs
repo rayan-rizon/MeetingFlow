@@ -65,8 +65,8 @@ public sealed class CodeAnalysisService
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
     private const string ProxyUrl = SupabaseService.ProxyUrl;
-    private const string VisionModel = "gemini-2.5-flash";
-    private const string SolutionModel = "gemini-2.5-flash";
+    private const string VisionModel = AppConfig.PrimaryGeminiModel;
+    private const string SolutionModel = AppConfig.PrimaryGeminiModel;
 
     // ── Analysis ──────────────────────────────────────────────
 
@@ -130,7 +130,7 @@ public sealed class CodeAnalysisService
             temperature,
             max_output_tokens = maxTokens
         };
-        return SendProxyRequestAsync("gemini_vision", model, JsonSerializer.Serialize(body), ct);
+        return SendProxyRequestAsync("openrouter_vision", model, JsonSerializer.Serialize(body), ct);
     }
 
     private static Task<string> CallGenerateAsync(string prompt, string system, string model, double temperature, int maxTokens, CancellationToken ct)
@@ -142,7 +142,7 @@ public sealed class CodeAnalysisService
             temperature,
             max_output_tokens = maxTokens
         };
-        return SendProxyRequestAsync("gemini_generate", model, JsonSerializer.Serialize(body), ct);
+        return SendProxyRequestAsync("openrouter_generate", model, JsonSerializer.Serialize(body), ct);
     }
 
     private static async Task<string> SendProxyRequestAsync(string requestType, string model, string bodyJson, CancellationToken ct)

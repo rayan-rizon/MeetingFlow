@@ -705,10 +705,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
         }
     }
 
-    private static string RequestTypeForModel(string model, bool streaming) =>
-        model.StartsWith("deepseek/", StringComparison.OrdinalIgnoreCase)
-            ? (streaming ? "openrouter_stream" : "openrouter_generate")
-            : (streaming ? "gemini_stream" : "gemini_generate");
+    /// <summary>Every answer model is served through OpenRouter.</summary>
+    private static string RequestTypeForModel(string model, bool streaming)
+    {
+        _ = model;
+        return streaming ? "openrouter_stream" : "openrouter_generate";
+    }
 
     /// <summary>
     /// Creates an HttpClient optimized for HTTP/2 with connection pooling,
@@ -988,11 +990,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     private double EstimateCost(int inputTokens, int outputTokens, string model)
     {
-        (double inputRate, double outputRate) = model.ToLowerInvariant() switch
+        // OpenRouter list prices, 2026-09-24 (macOS GeminiModel cost parity).
+        // An estimate for telemetry; the proxy bills what OpenRouter charged.
+        (double inputRate, double outputRate) = model switch
         {
-            var value when value.Contains("gemini-2.5-pro") || value.Contains("gemini-3.0-pro") => (1.25 / 1_000_000, 5.00 / 1_000_000),
-            var value when value.Contains("gemini-2.0-flash") => (0.10 / 1_000_000, 0.40 / 1_000_000),
-            _ => (0.075 / 1_000_000, 0.30 / 1_000_000),
+            AppConfig.FallbackGeminiModel => (0.087 / 1_000_000, 0.35 / 1_000_000),
+            _ => (0.10 / 1_000_000, 0.50 / 1_000_000),
         };
 
         return (inputTokens * inputRate) + (outputTokens * outputRate);
@@ -1014,7 +1017,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         var effectiveModel = SubscriptionService.Shared.ClampModelSelection(selectedModel);
         return effectiveModel?.Trim() switch
         {
-            null or "" => "gemini-2.5-flash-lite",
+            null or "" => AppConfig.PrimaryGeminiModel,
             var value => value,
         };
     }
@@ -1196,7 +1199,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
             using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(timeoutCts.Token, cancellationToken);
             var prompt = BuildFollowUpPrompt(request.Question, request.Category, request.Profile, request.History);
             var result = await GenerateViaProxyAsync(new ProxyRequestOptions(
-                "gemini_generate",
+                RequestTypeForModel(AppConfig.FollowUpGenerationModel, streaming: false),
                 prompt,
                 BuildFollowUpSystemPrompt(request.Profile.MeetingType),
                 AppConfig.FollowUpGenerationModel,

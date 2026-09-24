@@ -1312,206 +1312,6 @@ public func FfiConverterTypeDeadLetterQueue_lower(_ value: DeadLetterQueue) -> U
 
 
 /**
- * URLSession-equivalent Gemini API client using reqwest with SSE streaming.
- */
-public protocol GeminiClientProtocol : AnyObject {
-    
-    /**
-     * Generate a complete response (non-streaming).
-     * Used for alternative answer generation.
-     */
-    func generateResponse(prompt: String, model: GeminiModel, temperature: Double) async throws  -> String
-    
-    /**
-     * Update the API key (e.g., after user changes it in Settings).
-     */
-    func setApiKey(key: String) 
-    
-    /**
-     * Stream response tokens via SSE.
-     * Calls the callback's `on_token` for each token, `on_complete` when done,
-     * or `on_error` if something fails.
-     */
-    func streamResponse(prompt: String, model: GeminiModel, temperature: Double, callback: StreamCallback) async 
-    
-}
-
-/**
- * URLSession-equivalent Gemini API client using reqwest with SSE streaming.
- */
-open class GeminiClient:
-    GeminiClientProtocol {
-    fileprivate let pointer: UnsafeMutableRawPointer!
-
-    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public struct NoPointer {
-        public init() {}
-    }
-
-    // TODO: We'd like this to be `private` but for Swifty reasons,
-    // we can't implement `FfiConverter` without making this `required` and we can't
-    // make it `required` without making it `public`.
-    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
-        self.pointer = pointer
-    }
-
-    // This constructor can be used to instantiate a fake object.
-    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
-    //
-    // - Warning:
-    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public init(noPointer: NoPointer) {
-        self.pointer = nil
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
-        return try! rustCall { uniffi_meeting_flow_core_fn_clone_geminiclient(self.pointer, $0) }
-    }
-    /**
-     * Create a new Gemini client with the given API key.
-     */
-public convenience init(apiKey: String) {
-    let pointer =
-        try! rustCall() {
-    uniffi_meeting_flow_core_fn_constructor_geminiclient_new(
-        FfiConverterString.lower(apiKey),$0
-    )
-}
-    self.init(unsafeFromRawPointer: pointer)
-}
-
-    deinit {
-        guard let pointer = pointer else {
-            return
-        }
-
-        try! rustCall { uniffi_meeting_flow_core_fn_free_geminiclient(pointer, $0) }
-    }
-
-    
-
-    
-    /**
-     * Generate a complete response (non-streaming).
-     * Used for alternative answer generation.
-     */
-open func generateResponse(prompt: String, model: GeminiModel, temperature: Double)async throws  -> String {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_meeting_flow_core_fn_method_geminiclient_generate_response(
-                    self.uniffiClonePointer(),
-                    FfiConverterString.lower(prompt),FfiConverterTypeGeminiModel.lower(model),FfiConverterDouble.lower(temperature)
-                )
-            },
-            pollFunc: ffi_meeting_flow_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_meeting_flow_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_meeting_flow_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterString.lift,
-            errorHandler: FfiConverterTypeAppError.lift
-        )
-}
-    
-    /**
-     * Update the API key (e.g., after user changes it in Settings).
-     */
-open func setApiKey(key: String) {try! rustCall() {
-    uniffi_meeting_flow_core_fn_method_geminiclient_set_api_key(self.uniffiClonePointer(),
-        FfiConverterString.lower(key),$0
-    )
-}
-}
-    
-    /**
-     * Stream response tokens via SSE.
-     * Calls the callback's `on_token` for each token, `on_complete` when done,
-     * or `on_error` if something fails.
-     */
-open func streamResponse(prompt: String, model: GeminiModel, temperature: Double, callback: StreamCallback)async  {
-    return
-        try!  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_meeting_flow_core_fn_method_geminiclient_stream_response(
-                    self.uniffiClonePointer(),
-                    FfiConverterString.lower(prompt),FfiConverterTypeGeminiModel.lower(model),FfiConverterDouble.lower(temperature),FfiConverterCallbackInterfaceStreamCallback.lower(callback)
-                )
-            },
-            pollFunc: ffi_meeting_flow_core_rust_future_poll_void,
-            completeFunc: ffi_meeting_flow_core_rust_future_complete_void,
-            freeFunc: ffi_meeting_flow_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: nil
-            
-        )
-}
-    
-
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeGeminiClient: FfiConverter {
-
-    typealias FfiType = UnsafeMutableRawPointer
-    typealias SwiftType = GeminiClient
-
-    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> GeminiClient {
-        return GeminiClient(unsafeFromRawPointer: pointer)
-    }
-
-    public static func lower(_ value: GeminiClient) -> UnsafeMutableRawPointer {
-        return value.uniffiClonePointer()
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GeminiClient {
-        let v: UInt64 = try readInt(&buf)
-        // The Rust code won't compile if a pointer won't fit in a UInt64.
-        // We have to go via `UInt` because that's the thing that's the size of a pointer.
-        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
-        if (ptr == nil) {
-            throw UniffiInternalError.unexpectedNullPointer
-        }
-        return try lift(ptr!)
-    }
-
-    public static func write(_ value: GeminiClient, into buf: inout [UInt8]) {
-        // This fiddling is because `Int` is the thing that's the same size as a pointer.
-        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
-        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
-    }
-}
-
-
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeGeminiClient_lift(_ pointer: UnsafeMutableRawPointer) throws -> GeminiClient {
-    return try FfiConverterTypeGeminiClient.lift(pointer)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeGeminiClient_lower(_ value: GeminiClient) -> UnsafeMutableRawPointer {
-    return FfiConverterTypeGeminiClient.lower(value)
-}
-
-
-
-
-/**
  * Burst-protection rate limiter (thread-safe; no OS dependencies).
  */
 public protocol RateLimitManagerProtocol : AnyObject {
@@ -3195,6 +2995,80 @@ public func FfiConverterTypeAiResponse_lower(_ value: AiResponse) -> RustBuffer 
 }
 
 
+public struct AnswerCoverageItem {
+    public var id: String
+    public var text: String
+    public var isCovered: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, text: String, isCovered: Bool) {
+        self.id = id
+        self.text = text
+        self.isCovered = isCovered
+    }
+}
+
+
+
+extension AnswerCoverageItem: Equatable, Hashable {
+    public static func ==(lhs: AnswerCoverageItem, rhs: AnswerCoverageItem) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.isCovered != rhs.isCovered {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(text)
+        hasher.combine(isCovered)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnswerCoverageItem: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerCoverageItem {
+        return
+            try AnswerCoverageItem(
+                id: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                isCovered: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AnswerCoverageItem, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterBool.write(value.isCovered, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerCoverageItem_lift(_ buf: RustBuffer) throws -> AnswerCoverageItem {
+    return try FfiConverterTypeAnswerCoverageItem.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerCoverageItem_lower(_ value: AnswerCoverageItem) -> RustBuffer {
+    return FfiConverterTypeAnswerCoverageItem.lower(value)
+}
+
+
 /**
  * A chunk of raw audio samples ready for STT processing.
  */
@@ -4412,6 +4286,96 @@ public func FfiConverterTypeGeminiTokenUsage_lift(_ buf: RustBuffer) throws -> G
 #endif
 public func FfiConverterTypeGeminiTokenUsage_lower(_ value: GeminiTokenUsage) -> RustBuffer {
     return FfiConverterTypeGeminiTokenUsage.lower(value)
+}
+
+
+public struct LiveAnswerCoaching {
+    public var coverageLabel: String
+    public var coverageItems: [AnswerCoverageItem]
+    public var clarificationLabel: String
+    public var clarificationPrompt: String
+    public var deliveryPrompt: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(coverageLabel: String, coverageItems: [AnswerCoverageItem], clarificationLabel: String, clarificationPrompt: String, deliveryPrompt: String) {
+        self.coverageLabel = coverageLabel
+        self.coverageItems = coverageItems
+        self.clarificationLabel = clarificationLabel
+        self.clarificationPrompt = clarificationPrompt
+        self.deliveryPrompt = deliveryPrompt
+    }
+}
+
+
+
+extension LiveAnswerCoaching: Equatable, Hashable {
+    public static func ==(lhs: LiveAnswerCoaching, rhs: LiveAnswerCoaching) -> Bool {
+        if lhs.coverageLabel != rhs.coverageLabel {
+            return false
+        }
+        if lhs.coverageItems != rhs.coverageItems {
+            return false
+        }
+        if lhs.clarificationLabel != rhs.clarificationLabel {
+            return false
+        }
+        if lhs.clarificationPrompt != rhs.clarificationPrompt {
+            return false
+        }
+        if lhs.deliveryPrompt != rhs.deliveryPrompt {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(coverageLabel)
+        hasher.combine(coverageItems)
+        hasher.combine(clarificationLabel)
+        hasher.combine(clarificationPrompt)
+        hasher.combine(deliveryPrompt)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLiveAnswerCoaching: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LiveAnswerCoaching {
+        return
+            try LiveAnswerCoaching(
+                coverageLabel: FfiConverterString.read(from: &buf), 
+                coverageItems: FfiConverterSequenceTypeAnswerCoverageItem.read(from: &buf), 
+                clarificationLabel: FfiConverterString.read(from: &buf), 
+                clarificationPrompt: FfiConverterString.read(from: &buf), 
+                deliveryPrompt: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LiveAnswerCoaching, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.coverageLabel, into: &buf)
+        FfiConverterSequenceTypeAnswerCoverageItem.write(value.coverageItems, into: &buf)
+        FfiConverterString.write(value.clarificationLabel, into: &buf)
+        FfiConverterString.write(value.clarificationPrompt, into: &buf)
+        FfiConverterString.write(value.deliveryPrompt, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveAnswerCoaching_lift(_ buf: RustBuffer) throws -> LiveAnswerCoaching {
+    return try FfiConverterTypeLiveAnswerCoaching.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLiveAnswerCoaching_lower(_ value: LiveAnswerCoaching) -> RustBuffer {
+    return FfiConverterTypeLiveAnswerCoaching.lower(value)
 }
 
 
@@ -6429,17 +6393,24 @@ extension FollowUpRecoveryMode: Equatable, Hashable {}
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
- * Gemini model variants for response generation.
+ * The models that generate answers. Both are served through OpenRouter by the
+ * `ai-proxy` Edge Function. The type keeps its historical `GeminiModel` name
+ * because every platform binding is generated from it; there are no Gemini
+ * models any more (removed 2026-09-24 after the qa-eval comparison: GPT-6
+ * Luna 168/168, DeepSeek V4 Flash 153/168).
  */
 
 public enum GeminiModel {
     
-    case gemini25Flash
-    case gemini25Pro
-    case gemini2Flash
-    case gemini25FlashLite
-    case gemini3Flash
-    case gemini3Pro
+    /**
+     * Primary: every text job and screen vision.
+     */
+    case gpt6Luna
+    /**
+     * Fallback only — a different upstream provider, so one outage cannot
+     * take both lanes down.
+     */
+    case deepSeekV4Flash
 }
 
 
@@ -6453,17 +6424,9 @@ public struct FfiConverterTypeGeminiModel: FfiConverterRustBuffer {
         let variant: Int32 = try readInt(&buf)
         switch variant {
         
-        case 1: return .gemini25Flash
+        case 1: return .gpt6Luna
         
-        case 2: return .gemini25Pro
-        
-        case 3: return .gemini2Flash
-        
-        case 4: return .gemini25FlashLite
-        
-        case 5: return .gemini3Flash
-        
-        case 6: return .gemini3Pro
+        case 2: return .deepSeekV4Flash
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -6473,28 +6436,12 @@ public struct FfiConverterTypeGeminiModel: FfiConverterRustBuffer {
         switch value {
         
         
-        case .gemini25Flash:
+        case .gpt6Luna:
             writeInt(&buf, Int32(1))
         
         
-        case .gemini25Pro:
+        case .deepSeekV4Flash:
             writeInt(&buf, Int32(2))
-        
-        
-        case .gemini2Flash:
-            writeInt(&buf, Int32(3))
-        
-        
-        case .gemini25FlashLite:
-            writeInt(&buf, Int32(4))
-        
-        
-        case .gemini3Flash:
-            writeInt(&buf, Int32(5))
-        
-        
-        case .gemini3Pro:
-            writeInt(&buf, Int32(6))
         
         }
     }
@@ -7627,6 +7574,77 @@ extension StreamHealth: Equatable, Hashable {}
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum TranscriptLanguageDecision {
+    
+    case accept
+    case translate
+    case reject
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTranscriptLanguageDecision: FfiConverterRustBuffer {
+    typealias SwiftType = TranscriptLanguageDecision
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TranscriptLanguageDecision {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .accept
+        
+        case 2: return .translate
+        
+        case 3: return .reject
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TranscriptLanguageDecision, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .accept:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .translate:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .reject:
+            writeInt(&buf, Int32(3))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptLanguageDecision_lift(_ buf: RustBuffer) throws -> TranscriptLanguageDecision {
+    return try FfiConverterTypeTranscriptLanguageDecision.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTranscriptLanguageDecision_lower(_ value: TranscriptLanguageDecision) -> RustBuffer {
+    return FfiConverterTypeTranscriptLanguageDecision.lower(value)
+}
+
+
+
+extension TranscriptLanguageDecision: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
  * Lifecycle of a spoken turn from first partial to committed transcript.
  */
@@ -7892,165 +7910,6 @@ public func FfiConverterTypeVadEvent_lower(_ value: VadEvent) -> RustBuffer {
 extension VadEvent: Equatable, Hashable {}
 
 
-
-
-
-
-/**
- * Callback interface for streaming response tokens.
- * Platform layers implement this to receive tokens as they arrive.
- */
-public protocol StreamCallback : AnyObject {
-    
-    func onToken(token: String) 
-    
-    func onComplete() 
-    
-    func onError(message: String) 
-    
-}
-
-// Magic number for the Rust proxy to call using the same mechanism as every other method,
-// to free the callback once it's dropped by Rust.
-private let IDX_CALLBACK_FREE: Int32 = 0
-// Callback return codes
-private let UNIFFI_CALLBACK_SUCCESS: Int32 = 0
-private let UNIFFI_CALLBACK_ERROR: Int32 = 1
-private let UNIFFI_CALLBACK_UNEXPECTED_ERROR: Int32 = 2
-
-// Put the implementation in a struct so we don't pollute the top-level namespace
-fileprivate struct UniffiCallbackInterfaceStreamCallback {
-
-    // Create the VTable using a series of closures.
-    // Swift automatically converts these into C callback functions.
-    static var vtable: UniffiVTableCallbackInterfaceStreamCallback = UniffiVTableCallbackInterfaceStreamCallback(
-        onToken: { (
-            uniffiHandle: UInt64,
-            token: RustBuffer,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceStreamCallback.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.onToken(
-                     token: try FfiConverterString.lift(token)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        },
-        onComplete: { (
-            uniffiHandle: UInt64,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceStreamCallback.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.onComplete(
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        },
-        onError: { (
-            uniffiHandle: UInt64,
-            message: RustBuffer,
-            uniffiOutReturn: UnsafeMutableRawPointer,
-            uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
-        ) in
-            let makeCall = {
-                () throws -> () in
-                guard let uniffiObj = try? FfiConverterCallbackInterfaceStreamCallback.handleMap.get(handle: uniffiHandle) else {
-                    throw UniffiInternalError.unexpectedStaleHandle
-                }
-                return uniffiObj.onError(
-                     message: try FfiConverterString.lift(message)
-                )
-            }
-
-            
-            let writeReturn = { () }
-            uniffiTraitInterfaceCall(
-                callStatus: uniffiCallStatus,
-                makeCall: makeCall,
-                writeReturn: writeReturn
-            )
-        },
-        uniffiFree: { (uniffiHandle: UInt64) -> () in
-            let result = try? FfiConverterCallbackInterfaceStreamCallback.handleMap.remove(handle: uniffiHandle)
-            if result == nil {
-                print("Uniffi callback interface StreamCallback: handle missing in uniffiFree")
-            }
-        }
-    )
-}
-
-private func uniffiCallbackInitStreamCallback() {
-    uniffi_meeting_flow_core_fn_init_callback_vtable_streamcallback(&UniffiCallbackInterfaceStreamCallback.vtable)
-}
-
-// FfiConverter protocol for callback interfaces
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterCallbackInterfaceStreamCallback {
-    fileprivate static var handleMap = UniffiHandleMap<StreamCallback>()
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-extension FfiConverterCallbackInterfaceStreamCallback : FfiConverter {
-    typealias SwiftType = StreamCallback
-    typealias FfiType = UInt64
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lift(_ handle: UInt64) throws -> SwiftType {
-        try handleMap.get(handle: handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        let handle: UInt64 = try readInt(&buf)
-        return try lift(handle)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func lower(_ v: SwiftType) -> UInt64 {
-        return handleMap.insert(obj: v)
-    }
-
-#if swift(>=5.8)
-    @_documentation(visibility: private)
-#endif
-    public static func write(_ v: SwiftType, into buf: inout [UInt8]) {
-        writeInt(&buf, lower(v))
-    }
-}
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
@@ -8369,6 +8228,31 @@ fileprivate struct FfiConverterSequenceString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAnswerCoverageItem: FfiConverterRustBuffer {
+    typealias SwiftType = [AnswerCoverageItem]
+
+    public static func write(_ value: [AnswerCoverageItem], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAnswerCoverageItem.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AnswerCoverageItem] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AnswerCoverageItem]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAnswerCoverageItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeCacheHeaderEntry: FfiConverterRustBuffer {
     typealias SwiftType = [CacheHeaderEntry]
 
@@ -8565,52 +8449,6 @@ fileprivate struct FfiConverterSequenceTypeFollowUpIntent: FfiConverterRustBuffe
         return seq
     }
 }
-private let UNIFFI_RUST_FUTURE_POLL_READY: Int8 = 0
-private let UNIFFI_RUST_FUTURE_POLL_MAYBE_READY: Int8 = 1
-
-fileprivate let uniffiContinuationHandleMap = UniffiHandleMap<UnsafeContinuation<Int8, Never>>()
-
-fileprivate func uniffiRustCallAsync<F, T>(
-    rustFutureFunc: () -> UInt64,
-    pollFunc: (UInt64, @escaping UniffiRustFutureContinuationCallback, UInt64) -> (),
-    completeFunc: (UInt64, UnsafeMutablePointer<RustCallStatus>) -> F,
-    freeFunc: (UInt64) -> (),
-    liftFunc: (F) throws -> T,
-    errorHandler: ((RustBuffer) throws -> Swift.Error)?
-) async throws -> T {
-    // Make sure to call uniffiEnsureInitialized() since future creation doesn't have a
-    // RustCallStatus param, so doesn't use makeRustCall()
-    uniffiEnsureInitialized()
-    let rustFuture = rustFutureFunc()
-    defer {
-        freeFunc(rustFuture)
-    }
-    var pollResult: Int8;
-    repeat {
-        pollResult = await withUnsafeContinuation {
-            pollFunc(
-                rustFuture,
-                uniffiFutureContinuationCallback,
-                uniffiContinuationHandleMap.insert(obj: $0)
-            )
-        }
-    } while pollResult != UNIFFI_RUST_FUTURE_POLL_READY
-
-    return try liftFunc(makeRustCall(
-        { completeFunc(rustFuture, $0) },
-        errorHandler: errorHandler
-    ))
-}
-
-// Callback handlers for an async calls.  These are invoked by Rust when the future is ready.  They
-// lift the return value or error and resume the suspended function.
-fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: Int8) {
-    if let continuation = try? uniffiContinuationHandleMap.remove(handle: handle) {
-        continuation.resume(returning: pollResult)
-    } else {
-        print("uniffiFutureContinuationCallback invalid handle")
-    }
-}
 /**
  * Vision prompt for screenshot analysis (Swift-canonical format).
  */
@@ -8772,13 +8610,21 @@ public func classifyQuestion(text: String) -> QuestionCategory {
 })
 }
 /**
- * Compatibility fallback target when a model is unsupported by the backend.
- * Port of `GeminiAPIClient.compatibilityFallbackModel(for:)`.
+ * The model to retry on when `model` fails: always the *other* provider, so a
+ * provider outage costs one retry rather than the answer.
  */
 public func compatibilityFallbackModel(model: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_compatibility_fallback_model(
         FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+public func compatibleWhisperModel(selectedModel: String, language: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_compatible_whisper_model(
+        FfiConverterString.lower(selectedModel),
+        FfiConverterString.lower(language),$0
     )
 })
 }
@@ -8801,6 +8647,17 @@ public func cutOffSignalThreshold(policy: AdaptiveResponsePolicy) -> UInt32 {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_cut_off_signal_threshold(
         FfiConverterTypeAdaptiveResponsePolicy.lower(policy),$0
+    )
+})
+}
+public func decideTranscriptLanguage(configuredLanguage: String, resultLanguage: String, text: String, pinnedLocal: Bool, hasPinnedAlternative: Bool) -> TranscriptLanguageDecision {
+    return try!  FfiConverterTypeTranscriptLanguageDecision.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_decide_transcript_language(
+        FfiConverterString.lower(configuredLanguage),
+        FfiConverterString.lower(resultLanguage),
+        FfiConverterString.lower(text),
+        FfiConverterBool.lower(pinnedLocal),
+        FfiConverterBool.lower(hasPinnedAlternative),$0
     )
 })
 }
@@ -8881,6 +8738,24 @@ public func estimateTokenCount(text: String) -> Int32 {
 })
 }
 /**
+ * The sentences of `text` that carry a recallable fact, attributed to
+ * `speaker` and clipped to `FACT_STATEMENT_MAX_CHARS`.
+ *
+ * The bare fact list ("Vantage, $2.4 million, November 30") survives a long
+ * meeting but loses what each item *was*: a model that will not guess cannot
+ * tell whether November 30 is the renewal date or the kickoff. Keeping the
+ * sentence restores that binding for a bounded cost.
+ */
+public func extractFactStatements(text: String, speaker: String, maxStatements: UInt32) -> [String] {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_extract_fact_statements(
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(speaker),
+        FfiConverterUInt32.lower(maxStatements),$0
+    )
+})
+}
+/**
  * Extract recall-worthy items from a window of transcript text.
  *
  * `max_facts` caps the result; the newest text should be passed last, and the
@@ -8909,8 +8784,10 @@ public func finalizeResponseText(generatedText: String, turn: ConversationTurn, 
 })
 }
 /**
- * First-token (TTFT) timeout budget for a given model, in seconds.
- * Port of `GeminiAPIClient.firstTokenTimeoutSeconds(for:)`.
+ * First-token (TTFT) budget before the stream is abandoned for the fallback.
+ *
+ * Measured 2026-09-24, streamed through OpenRouter with a full profile:
+ * GPT-6 Luna median 1.2 s / max 1.7 s, DeepSeek median 0.44 s / max 0.64 s.
  */
 public func firstTokenTimeoutSeconds(model: GeminiModel) -> Double {
     return try!  FfiConverterDouble.lift(try! rustCall() {
@@ -9087,13 +8964,24 @@ public func isStaleProfileKey(key: String, currentHash: String) -> Bool {
 })
 }
 /**
- * Step a model down one tier to protect live responsiveness.
- * Port of `AdaptiveModelSelector.latencyFallback(for:)`.
+ * Step a consistently slow model down to the faster one. DeepSeek V4 Flash
+ * reaches its first token in ~0.44 s against GPT-6 Luna's ~1.2 s, at lower
+ * accuracy, so this is a responsiveness trade taken only under measured
+ * sustained slowness.
  */
 public func latencyFallback(model: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_latency_fallback(
         FfiConverterTypeGeminiModel.lower(model),$0
+    )
+})
+}
+public func liveAnswerCoaching(question: String, category: QuestionCategory, candidateSpeech: String) -> LiveAnswerCoaching {
+    return try!  FfiConverterTypeLiveAnswerCoaching.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_live_answer_coaching(
+        FfiConverterString.lower(question),
+        FfiConverterTypeQuestionCategory.lower(category),
+        FfiConverterString.lower(candidateSpeech),$0
     )
 })
 }
@@ -9106,6 +8994,13 @@ public func liveTokenBudget(model: GeminiModel, policy: AdaptiveResponsePolicy, 
         FfiConverterTypeGeminiModel.lower(model),
         FfiConverterTypeAdaptiveResponsePolicy.lower(policy),
         FfiConverterTypeQuestionCategory.lower(category),$0
+    )
+})
+}
+public func meetingAudioLanguageCode(savedValue: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_meeting_audio_language_code(
+        FfiConverterString.lower(savedValue),$0
     )
 })
 }
@@ -9316,6 +9211,10 @@ public func qualityRequiresReplacement(score: ResponseQualityScore) -> Bool {
 }
 /**
  * Model to use for the quality retry.
+ *
+ * A reply that failed the quality checks is retried on the more accurate model
+ * whichever model produced it — retrying Luna's miss on DeepSeek would trade a
+ * fixable answer for a likelier-wrong one.
  */
 public func qualityRetryModel(primaryModel: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
@@ -9383,8 +9282,8 @@ public func reframeClientCallOpeningText(text: String) -> String {
 })
 }
 /**
- * Map preview model IDs that the live endpoint may not yet accept to a
- * request-compatible equivalent. Port of `GeminiAPIClient.requestCompatibleModel(for:)`.
+ * Every current model is sent as-is. Kept as the seam that maps a model id the
+ * backend stops accepting onto a supported one.
  */
 public func requestCompatibleModel(model: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
@@ -9505,16 +9404,14 @@ public func selectCachedContentHeader(headers: [CacheHeaderEntry]) -> String? {
 })
 }
 /**
- * Select the optimal model for the current network conditions.
+ * Select the model for the current conditions.
  *
- * Pure port of `AdaptiveModelSelector.selectModel()`. The actor state is passed
- * in: `current_tier`, the user's `preferred_model`, whether the override is
- * `override_active`, and the result of the native
- * `PerformanceProfiler.shouldDowngrade(model:)` await as `should_downgrade`.
- *
- * When the override is inactive the user's preference is honored; otherwise the
- * tier table applies. Finally, if `should_downgrade` is true the chosen model is
- * stepped down one tier via `latency_fallback`.
+ * Both answer models are served remotely through the same proxy, so the
+ * network tier no longer picks a "lighter" model — a slow link slows either
+ * one equally, and the lighter Gemini tiers it used to fall back to are gone.
+ * `current_tier` and `override_active` are kept for the platform contract.
+ * Sustained slowness of the chosen model itself (`should_downgrade`, measured
+ * by the platform profiler) still steps it down via `latency_fallback`.
  */
 public func selectModel(currentTier: NetworkQualityTier, preferredModel: GeminiModel, overrideActive: Bool, shouldDowngrade: Bool) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
@@ -9527,13 +9424,13 @@ public func selectModel(currentTier: NetworkQualityTier, preferredModel: GeminiM
 })
 }
 /**
- * Whether an HTTP error should trigger a compatibility fallback.
- * Port of `GeminiAPIClient.shouldFallbackAfterHTTPError(_:model:)`.
+ * Whether an HTTP error should retry on the fallback provider.
  *
- * Returns `false` for any non-`RequestFailed` error (mirrors the Swift `guard
- * case .requestFailed` early-out), and `false` when no distinct fallback model
- * exists. `404` always falls back; a synthetic `0` (stream timeout before a
- * real status) falls back only for the listed model IDs.
+ * Non-`RequestFailed` errors never do. `404` (model withdrawn), a synthetic
+ * `0` (stream stalled before a status), and the proxy's provider-failure
+ * statuses `502`/`503`/`504` do: those are upstream-provider problems that
+ * the other provider does not share. `429` and `4xx` are about the user's
+ * plan or request and would fail the same way on either model.
  */
 public func shouldFallbackAfterHttpError(error: AppError, model: GeminiModel) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -9544,8 +9441,7 @@ public func shouldFallbackAfterHttpError(error: AppError, model: GeminiModel) ->
 })
 }
 /**
- * Whether a malformed-response error should trigger a compatibility fallback.
- * Port of `GeminiAPIClient.shouldFallbackAfterMalformed(for:)`.
+ * A malformed reply from either provider is retried on the other one.
  */
 public func shouldFallbackAfterMalformed(model: GeminiModel) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
@@ -9617,6 +9513,25 @@ public func transcriptMentionsTechnicalTerms(text: String) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_transcript_mentions_technical_terms(
         FfiConverterString.lower(text),$0
+    )
+})
+}
+public func transcriptScriptMismatch(configuredLanguage: String, text: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_transcript_script_mismatch(
+        FfiConverterString.lower(configuredLanguage),
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * An invalid preference must never silently opt a microphone into cloud STT.
+ */
+public func transcriptionUsesCloud(routingMode: String, isInterviewer: Bool) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_transcription_uses_cloud(
+        FfiConverterString.lower(routingMode),
+        FfiConverterBool.lower(isInterviewer),$0
     )
 })
 }
@@ -9726,13 +9641,19 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_classify_question() != 1050) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model() != 46446) {
+    if (uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model() != 7473) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_compatible_whisper_model() != 19068) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_context_relevance() != 18665) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_cut_off_signal_threshold() != 64904) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_decide_transcript_language() != 60054) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_detect_language() != 58950) {
@@ -9759,13 +9680,16 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_estimate_token_count() != 45208) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_extract_fact_statements() != 56546) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_extract_live_facts() != 59932) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_finalize_response_text() != 56281) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds() != 61290) {
+    if (uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds() != 39687) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_fit_response_to_policy() != 31185) {
@@ -9813,10 +9737,16 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_is_stale_profile_key() != 41532) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_latency_fallback() != 23262) {
+    if (uniffi_meeting_flow_core_checksum_func_latency_fallback() != 26278) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_live_answer_coaching() != 64860) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_live_token_budget() != 58695) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_meeting_audio_language_code() != 49708) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_network_quality_tier_from_latency() != 1773) {
@@ -9873,7 +9803,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_quality_requires_replacement() != 1667) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_quality_retry_model() != 9543) {
+    if (uniffi_meeting_flow_core_checksum_func_quality_retry_model() != 60892) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_quality_retry_temperature() != 63569) {
@@ -9894,7 +9824,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_reframe_client_call_opening_text() != 23558) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_request_compatible_model() != 27077) {
+    if (uniffi_meeting_flow_core_checksum_func_request_compatible_model() != 36396) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_requires_live_ai() != 3657) {
@@ -9927,13 +9857,13 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_select_cached_content_header() != 58606) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_select_model() != 30766) {
+    if (uniffi_meeting_flow_core_checksum_func_select_model() != 8386) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_should_fallback_after_http_error() != 49270) {
+    if (uniffi_meeting_flow_core_checksum_func_should_fallback_after_http_error() != 29683) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_should_fallback_after_malformed() != 62398) {
+    if (uniffi_meeting_flow_core_checksum_func_should_fallback_after_malformed() != 44941) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_should_override_for_tier() != 6375) {
@@ -9955,6 +9885,12 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_transcript_mentions_technical_terms() != 59366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_transcript_script_mismatch() != 20124) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_transcription_uses_cloud() != 40831) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence() != 45150) {
@@ -10030,15 +9966,6 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_deadletterqueue_retryable_entries() != 18466) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_method_geminiclient_generate_response() != 62954) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_method_geminiclient_set_api_key() != 17054) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_method_geminiclient_stream_response() != 36052) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_can_make_request() != 13513) {
@@ -10161,9 +10088,6 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_constructor_deadletterqueue_new() != 52514) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_constructor_geminiclient_new() != 33551) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_meeting_flow_core_checksum_constructor_ratelimitmanager_new() != 35715) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -10182,17 +10106,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_constructor_vadprocessor_new() != 42694) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_method_streamcallback_on_token() != 25813) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_method_streamcallback_on_complete() != 17951) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_method_streamcallback_on_error() != 40322) {
-        return InitializationResult.apiChecksumMismatch
-    }
 
-    uniffiCallbackInitStreamCallback()
     return InitializationResult.ok
 }()
 

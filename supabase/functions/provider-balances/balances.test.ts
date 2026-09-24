@@ -14,7 +14,7 @@ function stub(routes: Record<string, { status: number; body?: unknown }>): typeo
   }) as typeof fetch;
 }
 
-const KEYS = { openRouterKey: "or", deepgramKey: "dg", geminiKey: "g" };
+const KEYS = { openRouterKey: "or", deepgramKey: "dg" };
 const DG_PROJECT = { projects: [{ project_id: "p1" }] };
 
 function by(accounts: Awaited<ReturnType<typeof readProviderBalances>>, provider: string) {
@@ -91,19 +91,12 @@ Deno.test("a rejected key is surfaced as blocking, not as a read failure", async
   assertEquals(by(accounts, "Deepgram").state, "empty");
 });
 
-Deno.test("Gemini is reported as publishing no balance, and says what to watch instead", async () => {
-  const accounts = await readProviderBalances(KEYS, { fetchImpl: stub({}) });
-  const google = by(accounts, "Google");
-  assertEquals(google.state, "unavailable");
-  assertEquals(google.remaining, null);
-});
-
 Deno.test("a provider with no key configured is an error, not silently absent", async () => {
   const accounts = await readProviderBalances(
-    { openRouterKey: "", deepgramKey: "", geminiKey: "" },
+    { openRouterKey: "", deepgramKey: "" },
     { fetchImpl: stub({}) },
   );
-  assertEquals(accounts.length, 3);
+  assertEquals(accounts.length, 2);
   for (const account of accounts) assertEquals(account.state, "error");
 });
 

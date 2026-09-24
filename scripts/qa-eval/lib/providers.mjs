@@ -102,7 +102,12 @@ async function openrouter({ model, system, user, policy, options, timeoutMs }) {
       preferred_max_latency: { p90: 2.0 },
       data_collection: "deny",
       allow_fallbacks: true,
+      // Mirrors OPENROUTER_MAX_PRICE in supabase/functions/ai-proxy/openrouter-cost.ts.
+      max_price: { prompt: 0.15, completion: 0.7 },
     },
+    // Ask OpenRouter for the billed USD so a run reports what it really cost —
+    // the endpoint a request lands on can differ several-fold in price.
+    usage: { include: true },
     ...(options.body ?? {}),
   };
   // Reasoning models burn the whole output budget on thinking unless told not to.
@@ -127,6 +132,7 @@ async function openrouter({ model, system, user, policy, options, timeoutMs }) {
     tokensIn: json?.usage?.prompt_tokens ?? 0,
     tokensOut: json?.usage?.completion_tokens ?? 0,
     servedBy: json?.provider ?? null,
+    costUSD: typeof json?.usage?.cost === "number" ? json.usage.cost : null,
     raw: json,
   };
 }

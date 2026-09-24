@@ -40,8 +40,8 @@ public sealed class ResumeParsingService
         var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-        request.Headers.Add("x-request-type", "gemini_generate");
-        request.Headers.Add("x-model", "gemini-2.5-flash");
+        request.Headers.Add("x-request-type", "openrouter_generate");
+        request.Headers.Add("x-model", AppConfig.PrimaryGeminiModel);
         request.Content = new StringContent(
             JsonSerializer.Serialize(new { prompt, temperature = 0.1 }),
             Encoding.UTF8,

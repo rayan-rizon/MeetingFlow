@@ -13,7 +13,7 @@ public sealed class SubscriptionCreditParityTests
             {
               "id":"starter","name":"Starter","price_usd_cents":999,"price_bdt_cents":49900,
               "credit_limit":1600,"credit_limit_bdt":650,"usage_limit_minutes":94,"max_rpm":20,
-              "allowed_models":["gemini-2.5-flash-lite"],"max_languages":3,
+              "allowed_models":["openai/gpt-6-luna","deepseek/deepseek-v4-flash-0731"],"max_languages":3,
               "max_history_sessions":10,"sort_order":1
             }
             """);
@@ -45,10 +45,8 @@ public sealed class SubscriptionCreditParityTests
     }
 
     [Theory]
+    [InlineData("openai/gpt-6-luna", 0.5)]
     [InlineData("deepseek/deepseek-v4-flash-0731", 0.5)]
-    [InlineData("gemini-2.5-flash-lite", 0.5)]
-    [InlineData("gemini-2.5-flash", 1.5)]
-    [InlineData("gemini-2.5-pro", 6.0)]
     public void ModelCreditCosts_MatchMac(string model, double expected)
         => Assert.Equal(expected, SubscriptionService.CreditCostForModel(model));
 

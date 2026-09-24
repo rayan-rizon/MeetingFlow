@@ -251,37 +251,6 @@ typedef void (*UniffiForeignFutureCompleteVoid)(uint64_t, UniffiForeignFutureStr
     );
 
 #endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_STREAM_CALLBACK_METHOD0
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_STREAM_CALLBACK_METHOD0
-typedef void (*UniffiCallbackInterfaceStreamCallbackMethod0)(uint64_t, RustBuffer, void* _Nonnull, 
-        RustCallStatus *_Nonnull uniffiCallStatus
-    );
-
-#endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_STREAM_CALLBACK_METHOD1
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_STREAM_CALLBACK_METHOD1
-typedef void (*UniffiCallbackInterfaceStreamCallbackMethod1)(uint64_t, void* _Nonnull, 
-        RustCallStatus *_Nonnull uniffiCallStatus
-    );
-
-#endif
-#ifndef UNIFFI_FFIDEF_CALLBACK_INTERFACE_STREAM_CALLBACK_METHOD2
-#define UNIFFI_FFIDEF_CALLBACK_INTERFACE_STREAM_CALLBACK_METHOD2
-typedef void (*UniffiCallbackInterfaceStreamCallbackMethod2)(uint64_t, RustBuffer, void* _Nonnull, 
-        RustCallStatus *_Nonnull uniffiCallStatus
-    );
-
-#endif
-#ifndef UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_STREAM_CALLBACK
-#define UNIFFI_FFIDEF_V_TABLE_CALLBACK_INTERFACE_STREAM_CALLBACK
-typedef struct UniffiVTableCallbackInterfaceStreamCallback {
-    UniffiCallbackInterfaceStreamCallbackMethod0 _Nonnull onToken;
-    UniffiCallbackInterfaceStreamCallbackMethod1 _Nonnull onComplete;
-    UniffiCallbackInterfaceStreamCallbackMethod2 _Nonnull onError;
-    UniffiCallbackInterfaceFree _Nonnull uniffiFree;
-} UniffiVTableCallbackInterfaceStreamCallback;
-
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_CLONE_CIRCUITBREAKER
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_CLONE_CIRCUITBREAKER
 void*_Nonnull uniffi_meeting_flow_core_fn_clone_circuitbreaker(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
@@ -432,36 +401,6 @@ int8_t uniffi_meeting_flow_core_fn_method_deadletterqueue_record_retry_success(v
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_METHOD_DEADLETTERQUEUE_RETRYABLE_ENTRIES
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_METHOD_DEADLETTERQUEUE_RETRYABLE_ENTRIES
 RustBuffer uniffi_meeting_flow_core_fn_method_deadletterqueue_retryable_entries(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_CLONE_GEMINICLIENT
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_CLONE_GEMINICLIENT
-void*_Nonnull uniffi_meeting_flow_core_fn_clone_geminiclient(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FREE_GEMINICLIENT
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FREE_GEMINICLIENT
-void uniffi_meeting_flow_core_fn_free_geminiclient(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_CONSTRUCTOR_GEMINICLIENT_NEW
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_CONSTRUCTOR_GEMINICLIENT_NEW
-void*_Nonnull uniffi_meeting_flow_core_fn_constructor_geminiclient_new(RustBuffer api_key, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_METHOD_GEMINICLIENT_GENERATE_RESPONSE
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_METHOD_GEMINICLIENT_GENERATE_RESPONSE
-uint64_t uniffi_meeting_flow_core_fn_method_geminiclient_generate_response(void*_Nonnull ptr, RustBuffer prompt, RustBuffer model, double temperature
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_METHOD_GEMINICLIENT_SET_API_KEY
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_METHOD_GEMINICLIENT_SET_API_KEY
-void uniffi_meeting_flow_core_fn_method_geminiclient_set_api_key(void*_Nonnull ptr, RustBuffer _key, RustCallStatus *_Nonnull out_status
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_METHOD_GEMINICLIENT_STREAM_RESPONSE
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_METHOD_GEMINICLIENT_STREAM_RESPONSE
-uint64_t uniffi_meeting_flow_core_fn_method_geminiclient_stream_response(void*_Nonnull ptr, RustBuffer prompt, RustBuffer model, double temperature, uint64_t callback
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_CLONE_RATELIMITMANAGER
@@ -743,11 +682,6 @@ RustBuffer uniffi_meeting_flow_core_fn_method_vadprocessor_process(void*_Nonnull
 void uniffi_meeting_flow_core_fn_method_vadprocessor_reset(void*_Nonnull ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_INIT_CALLBACK_VTABLE_STREAMCALLBACK
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_INIT_CALLBACK_VTABLE_STREAMCALLBACK
-void uniffi_meeting_flow_core_fn_init_callback_vtable_streamcallback(UniffiVTableCallbackInterfaceStreamCallback* _Nonnull vtable
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_BUILD_CODE_ANALYSIS_PROMPT
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_BUILD_CODE_ANALYSIS_PROMPT
 RustBuffer uniffi_meeting_flow_core_fn_func_build_code_analysis_prompt(RustCallStatus *_Nonnull out_status
@@ -820,6 +754,11 @@ RustBuffer uniffi_meeting_flow_core_fn_func_classify_question(RustBuffer text, R
 RustBuffer uniffi_meeting_flow_core_fn_func_compatibility_fallback_model(RustBuffer model, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_COMPATIBLE_WHISPER_MODEL
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_COMPATIBLE_WHISPER_MODEL
+RustBuffer uniffi_meeting_flow_core_fn_func_compatible_whisper_model(RustBuffer selected_model, RustBuffer language, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_CONTEXT_RELEVANCE
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_CONTEXT_RELEVANCE
 double uniffi_meeting_flow_core_fn_func_context_relevance(RustBuffer question, RustBuffer context, RustCallStatus *_Nonnull out_status
@@ -828,6 +767,11 @@ double uniffi_meeting_flow_core_fn_func_context_relevance(RustBuffer question, R
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_CUT_OFF_SIGNAL_THRESHOLD
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_CUT_OFF_SIGNAL_THRESHOLD
 uint32_t uniffi_meeting_flow_core_fn_func_cut_off_signal_threshold(RustBuffer policy, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_DECIDE_TRANSCRIPT_LANGUAGE
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_DECIDE_TRANSCRIPT_LANGUAGE
+RustBuffer uniffi_meeting_flow_core_fn_func_decide_transcript_language(RustBuffer configured_language, RustBuffer result_language, RustBuffer text, int8_t pinned_local, int8_t has_pinned_alternative, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_DETECT_LANGUAGE
@@ -868,6 +812,11 @@ RustBuffer uniffi_meeting_flow_core_fn_func_envelope_normalized_text(RustBuffer 
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_ESTIMATE_TOKEN_COUNT
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_ESTIMATE_TOKEN_COUNT
 int32_t uniffi_meeting_flow_core_fn_func_estimate_token_count(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_EXTRACT_FACT_STATEMENTS
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_EXTRACT_FACT_STATEMENTS
+RustBuffer uniffi_meeting_flow_core_fn_func_extract_fact_statements(RustBuffer text, RustBuffer speaker, uint32_t max_statements, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_EXTRACT_LIVE_FACTS
@@ -965,9 +914,19 @@ int8_t uniffi_meeting_flow_core_fn_func_is_stale_profile_key(RustBuffer key, Rus
 RustBuffer uniffi_meeting_flow_core_fn_func_latency_fallback(RustBuffer model, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_LIVE_ANSWER_COACHING
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_LIVE_ANSWER_COACHING
+RustBuffer uniffi_meeting_flow_core_fn_func_live_answer_coaching(RustBuffer question, RustBuffer category, RustBuffer candidate_speech, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_LIVE_TOKEN_BUDGET
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_LIVE_TOKEN_BUDGET
 uint32_t uniffi_meeting_flow_core_fn_func_live_token_budget(RustBuffer model, RustBuffer policy, RustBuffer category, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_MEETING_AUDIO_LANGUAGE_CODE
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_MEETING_AUDIO_LANGUAGE_CODE
+RustBuffer uniffi_meeting_flow_core_fn_func_meeting_audio_language_code(RustBuffer saved_value, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_NETWORK_QUALITY_TIER_FROM_LATENCY
@@ -1162,7 +1121,7 @@ int8_t uniffi_meeting_flow_core_fn_func_should_fallback_after_http_error(RustBuf
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_SHOULD_FALLBACK_AFTER_MALFORMED
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_SHOULD_FALLBACK_AFTER_MALFORMED
-int8_t uniffi_meeting_flow_core_fn_func_should_fallback_after_malformed(RustBuffer model, RustCallStatus *_Nonnull out_status
+int8_t uniffi_meeting_flow_core_fn_func_should_fallback_after_malformed(RustBuffer _model, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_SHOULD_OVERRIDE_FOR_TIER
@@ -1198,6 +1157,16 @@ double uniffi_meeting_flow_core_fn_func_suggested_temperature(RustBuffer categor
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_TRANSCRIPT_MENTIONS_TECHNICAL_TERMS
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_TRANSCRIPT_MENTIONS_TECHNICAL_TERMS
 int8_t uniffi_meeting_flow_core_fn_func_transcript_mentions_technical_terms(RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_TRANSCRIPT_SCRIPT_MISMATCH
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_TRANSCRIPT_SCRIPT_MISMATCH
+int8_t uniffi_meeting_flow_core_fn_func_transcript_script_mismatch(RustBuffer configured_language, RustBuffer text, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_TRANSCRIPTION_USES_CLOUD
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_TRANSCRIPTION_USES_CLOUD
+int8_t uniffi_meeting_flow_core_fn_func_transcription_uses_cloud(RustBuffer routing_mode, int8_t is_interviewer, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_FN_FUNC_TRUNCATE_TO_LAST_COMPLETE_SENTENCE
@@ -1584,6 +1553,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model(voi
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_COMPATIBLE_WHISPER_MODEL
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_COMPATIBLE_WHISPER_MODEL
+uint16_t uniffi_meeting_flow_core_checksum_func_compatible_whisper_model(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_CONTEXT_RELEVANCE
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_CONTEXT_RELEVANCE
 uint16_t uniffi_meeting_flow_core_checksum_func_context_relevance(void
@@ -1593,6 +1568,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_context_relevance(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_CUT_OFF_SIGNAL_THRESHOLD
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_CUT_OFF_SIGNAL_THRESHOLD
 uint16_t uniffi_meeting_flow_core_checksum_func_cut_off_signal_threshold(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_DECIDE_TRANSCRIPT_LANGUAGE
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_DECIDE_TRANSCRIPT_LANGUAGE
+uint16_t uniffi_meeting_flow_core_checksum_func_decide_transcript_language(void
     
 );
 #endif
@@ -1641,6 +1622,12 @@ uint16_t uniffi_meeting_flow_core_checksum_func_envelope_normalized_text(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_ESTIMATE_TOKEN_COUNT
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_ESTIMATE_TOKEN_COUNT
 uint16_t uniffi_meeting_flow_core_checksum_func_estimate_token_count(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_EXTRACT_FACT_STATEMENTS
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_EXTRACT_FACT_STATEMENTS
+uint16_t uniffi_meeting_flow_core_checksum_func_extract_fact_statements(void
     
 );
 #endif
@@ -1758,9 +1745,21 @@ uint16_t uniffi_meeting_flow_core_checksum_func_latency_fallback(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_LIVE_ANSWER_COACHING
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_LIVE_ANSWER_COACHING
+uint16_t uniffi_meeting_flow_core_checksum_func_live_answer_coaching(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_LIVE_TOKEN_BUDGET
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_LIVE_TOKEN_BUDGET
 uint16_t uniffi_meeting_flow_core_checksum_func_live_token_budget(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_MEETING_AUDIO_LANGUAGE_CODE
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_MEETING_AUDIO_LANGUAGE_CODE
+uint16_t uniffi_meeting_flow_core_checksum_func_meeting_audio_language_code(void
     
 );
 #endif
@@ -2040,6 +2039,18 @@ uint16_t uniffi_meeting_flow_core_checksum_func_transcript_mentions_technical_te
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_TRANSCRIPT_SCRIPT_MISMATCH
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_TRANSCRIPT_SCRIPT_MISMATCH
+uint16_t uniffi_meeting_flow_core_checksum_func_transcript_script_mismatch(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_TRANSCRIPTION_USES_CLOUD
+#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_TRANSCRIPTION_USES_CLOUD
+uint16_t uniffi_meeting_flow_core_checksum_func_transcription_uses_cloud(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_TRUNCATE_TO_LAST_COMPLETE_SENTENCE
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_FUNC_TRUNCATE_TO_LAST_COMPLETE_SENTENCE
 uint16_t uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence(void
@@ -2187,24 +2198,6 @@ uint16_t uniffi_meeting_flow_core_checksum_method_deadletterqueue_record_retry_s
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_DEADLETTERQUEUE_RETRYABLE_ENTRIES
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_DEADLETTERQUEUE_RETRYABLE_ENTRIES
 uint16_t uniffi_meeting_flow_core_checksum_method_deadletterqueue_retryable_entries(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_GEMINICLIENT_GENERATE_RESPONSE
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_GEMINICLIENT_GENERATE_RESPONSE
-uint16_t uniffi_meeting_flow_core_checksum_method_geminiclient_generate_response(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_GEMINICLIENT_SET_API_KEY
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_GEMINICLIENT_SET_API_KEY
-uint16_t uniffi_meeting_flow_core_checksum_method_geminiclient_set_api_key(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_GEMINICLIENT_STREAM_RESPONSE
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_GEMINICLIENT_STREAM_RESPONSE
-uint16_t uniffi_meeting_flow_core_checksum_method_geminiclient_stream_response(void
     
 );
 #endif
@@ -2448,12 +2441,6 @@ uint16_t uniffi_meeting_flow_core_checksum_constructor_deadletterqueue_new(void
     
 );
 #endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_CONSTRUCTOR_GEMINICLIENT_NEW
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_CONSTRUCTOR_GEMINICLIENT_NEW
-uint16_t uniffi_meeting_flow_core_checksum_constructor_geminiclient_new(void
-    
-);
-#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_CONSTRUCTOR_RATELIMITMANAGER_NEW
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_CONSTRUCTOR_RATELIMITMANAGER_NEW
 uint16_t uniffi_meeting_flow_core_checksum_constructor_ratelimitmanager_new(void
@@ -2487,24 +2474,6 @@ uint16_t uniffi_meeting_flow_core_checksum_constructor_turnassembly_new(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_CONSTRUCTOR_VADPROCESSOR_NEW
 #define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_CONSTRUCTOR_VADPROCESSOR_NEW
 uint16_t uniffi_meeting_flow_core_checksum_constructor_vadprocessor_new(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_STREAMCALLBACK_ON_TOKEN
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_STREAMCALLBACK_ON_TOKEN
-uint16_t uniffi_meeting_flow_core_checksum_method_streamcallback_on_token(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_STREAMCALLBACK_ON_COMPLETE
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_STREAMCALLBACK_ON_COMPLETE
-uint16_t uniffi_meeting_flow_core_checksum_method_streamcallback_on_complete(void
-    
-);
-#endif
-#ifndef UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_STREAMCALLBACK_ON_ERROR
-#define UNIFFI_FFIDEF_UNIFFI_MEETING_FLOW_CORE_CHECKSUM_METHOD_STREAMCALLBACK_ON_ERROR
-uint16_t uniffi_meeting_flow_core_checksum_method_streamcallback_on_error(void
     
 );
 #endif

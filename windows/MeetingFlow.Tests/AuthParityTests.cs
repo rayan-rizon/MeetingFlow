@@ -119,34 +119,25 @@ public sealed class AuthParityTests
 public sealed class GeminiModelParityTests
 {
     [Theory]
-    [InlineData("gemini-2.5-flash")]
-    [InlineData("gemini-2.5-pro")]
-    [InlineData("gemini-2.0-flash")]
-    [InlineData("gemini-2.5-flash-lite")]
-    [InlineData("gemini-3.0-flash")]
-    [InlineData("gemini-3.0-pro")]
+    [InlineData("openai/gpt-6-luna")]
+    [InlineData("deepseek/deepseek-v4-flash-0731")]
     public void ModelId_RoundTripsThroughTheCoreEnum(string modelId)
         => Assert.Equal(modelId, CoreMappings.ParseGeminiModel(modelId).ToModelId());
 
-    [Fact]
-    public void ProModels_DoNotCollapseOntoFlash()
-    {
-        Assert.NotEqual(
-            CoreMappings.ParseGeminiModel("gemini-2.5-flash"),
-            CoreMappings.ParseGeminiModel("gemini-2.5-pro"));
-        Assert.NotEqual(
-            CoreMappings.ParseGeminiModel("gemini-3.0-flash"),
-            CoreMappings.ParseGeminiModel("gemini-3.0-pro"));
-    }
+    [Theory]
+    [InlineData("gemini-2.5-flash")]
+    [InlineData("gemini-2.5-flash-lite")]
+    [InlineData("gemini-2.0-flash")]
+    [InlineData("gemini-2.5-pro")]
+    [InlineData("gemini-3.0-flash")]
+    [InlineData("gemini-3.0-pro")]
+    [InlineData("")]
+    public void RetiredModelIds_ResolveToThePrimary(string modelId)
+        => Assert.Equal("openai/gpt-6-luna", CoreMappings.ParseGeminiModel(modelId).ToModelId());
 
     [Theory]
+    [InlineData("openai/gpt-6-luna", 0.5)]
     [InlineData("deepseek/deepseek-v4-flash-0731", 0.5)]
-    [InlineData("gemini-2.5-flash-lite", 0.5)]
-    [InlineData("gemini-2.0-flash", 1.5)]
-    [InlineData("gemini-2.5-flash", 1.5)]
-    [InlineData("gemini-3.0-flash", 1.5)]
-    [InlineData("gemini-2.5-pro", 6.0)]
-    [InlineData("gemini-3.0-pro", 6.0)]
     public void CreditCost_MatchesMacModelTiers(string model, double expected)
         => Assert.Equal(expected, SubscriptionService.CreditCostForModel(model));
 }

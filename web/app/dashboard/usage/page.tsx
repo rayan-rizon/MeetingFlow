@@ -61,7 +61,10 @@ const CAPABILITY: Record<string, { label: string; tone: SignalTone }> = {
   deepgram_flux: { label: "Live transcription", tone: "info" },
   openai_stt: { label: "Transcription", tone: "info" },
   openrouter_stt: { label: "Transcription", tone: "info" },
+  // gemini_* / openai_vision are retired routes kept for historical rows.
+  openrouter_vision: { label: "Screen understanding", tone: "warn" },
   openai_vision: { label: "Screen understanding", tone: "warn" },
+  gemini_vision: { label: "Screen understanding", tone: "warn" },
 };
 
 const OTHER = { label: "Other", tone: "idle" as SignalTone };

@@ -238,8 +238,10 @@ public sealed class DeepgramFluxParityTests
 
         Assert.InRange(live, 96u, (uint)policy.MaxOutputTokens);
         Assert.Equal(Math.Max(96u, (uint)(live * 0.7)), retry);
+        // A reply that failed the quality checks is retried on the more accurate
+        // model, never stepped down to the fallback.
         Assert.Equal(
-            AppConfig.FallbackGeminiModel,
+            AppConfig.PrimaryGeminiModel,
             uniffi.meeting_flow_core.MeetingFlowCoreMethods.QualityRetryModel(model).ToModelId());
     }
 

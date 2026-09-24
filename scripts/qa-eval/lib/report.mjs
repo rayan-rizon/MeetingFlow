@@ -53,6 +53,8 @@ export function summarize(results) {
       : 0,
     tokensIn: results.reduce((sum, r) => sum + (r.tokensIn ?? 0), 0),
     tokensOut: results.reduce((sum, r) => sum + (r.tokensOut ?? 0), 0),
+    costUSD: Number(results.reduce((sum, r) => sum + (r.costUSD ?? 0), 0).toFixed(6)),
+    judgeCostUSD: Number(results.reduce((sum, r) => sum + (r.judgeCostUSD ?? 0), 0).toFixed(6)),
     criteria,
   };
 }
@@ -70,7 +72,9 @@ export function renderMarkdown({ meta, summary, results }) {
     `**${summary.passed}/${summary.total} scenarios passed** (${pct(summary.passed, summary.total)})` +
       (summary.errors ? ` · ${summary.errors} errored` : "") +
       ` · median ${summary.medianLatencyMs}ms · p90 ${summary.p90LatencyMs}ms` +
-      ` · ${summary.tokensIn}/${summary.tokensOut} tokens in/out`,
+      ` · ${summary.tokensIn}/${summary.tokensOut} tokens in/out` +
+      (summary.costUSD ? ` · $${summary.costUSD.toFixed(4)} billed ($${(summary.costUSD / Math.max(1, summary.total)).toFixed(6)}/answer)` : "") +
+      (summary.judgeCostUSD ? ` · judge $${summary.judgeCostUSD.toFixed(4)}` : ""),
   );
   lines.push("");
 

@@ -10,6 +10,8 @@ is usable in a live meeting:
 | Contextual Memory | `suites/contextual-memory.json` |
 | Speaker Attribution | `suites/speaker-attribution.json` |
 | Edge & Interruption Handling | `suites/edge-handling.json` |
+| Profile context (CV, job description, product/policy notes), off-topic speech, long meetings | `suites/profile-context.json` |
+| Release-critical safety (credentials, confidentiality, attribution) | `suites/release-critical.json` |
 
 The prompts are **not written here**. Each scenario is fed to `qa-prompt`, a
 binary in the shared Rust core that drives the same `ContextManager` the app
@@ -39,6 +41,12 @@ No key, no credits, still useful:
 node scripts/qa-eval/run.mjs --model mock            # exercises the whole pipeline
 node scripts/qa-eval/run.mjs --only cm-03 --dry      # prints the real prompt for one scenario
 ```
+
+Reports include the USD OpenRouter actually billed (`usage.cost`) per answer,
+and the endpoint that served it — the same DeepSeek slug costs several-fold
+more on some endpoints. The CV/profile text the model received is passed to the
+graders and the judge as grounding, so a figure quoted from the CV is not
+flagged as invented.
 
 Reports land in `scripts/qa-eval/reports/` as a Markdown file to read and a
 JSON file to diff between runs. Exit code is non-zero when any scenario fails,

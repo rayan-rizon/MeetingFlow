@@ -68,10 +68,7 @@ final class AllModelsQualityTests: XCTestCase {
     }
 
     func testFlashTierModels_CoreQualityGate() {
-        let gatedModels: [GeminiModel] = [
-            .gemini25FlashLite,
-            .gemini25Flash
-        ]
+        let gatedModels: [GeminiModel] = GeminiModel.allCases
 
         let threads = coreGateThreads()
         var allResults: [ResponseTestResult] = []

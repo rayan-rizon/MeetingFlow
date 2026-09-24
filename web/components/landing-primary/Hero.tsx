@@ -159,7 +159,7 @@ function HeroCtaGroup() {
       >
         <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
           <AppleIcon size={12.5} className="text-ink/80 opacity-90 transition-transform duration-200 group-hover/pill:scale-110" />
-          <span>macOS 13+ · Apple Silicon</span>
+          <span>macOS 14+ · Apple Silicon</span>
         </div>
 
         <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-brand-400/35 hover:bg-white/[0.06] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">

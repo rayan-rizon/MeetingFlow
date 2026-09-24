@@ -1,6 +1,13 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
+import { OPENROUTER_MAX_PRICE, reportedCostUSD } from "./openrouter-cost.ts";
+import {
+  ANSWER_MODELS,
+  PRIMARY_ANSWER_MODEL,
+  resolveAnswerRoute,
+  VISION_MODEL,
+} from "./answer-models.ts";
 import { annotateResponseWithBudget } from "./response-budget.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
@@ -17,7 +24,6 @@ import {
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const geminiApiKey = Deno.env.get("GEMINI_API_KEY")!;
 const openaiApiKey = Deno.env.get("OPENAI_API_KEY") || "";
 const openRouterApiKey = Deno.env.get("OPENROUTER_API_KEY") || "";
 
@@ -51,19 +57,18 @@ const STREAM_DEADLINE_MS = 120_000;
 const TRANSCRIPTION_DEADLINE_MS = 90_000;
 const DECISION_DEADLINE_MS = 5_000;
 
+// Checked *after* `resolveAnswerRoute`, which maps the retired `gemini_*` and
+// `openai_vision` types older app builds still send onto these.
 const ALLOWED_REQUEST_TYPES = new Set([
   "openai_stt",
   "openrouter_stt",
-  "openai_vision",
-  "gemini_vision",
-  "gemini_generate",
   "openrouter_generate",
-  "gemini_stream",
   "openrouter_stream",
+  "openrouter_vision",
   "openrouter_decision",
 ]);
 const STT_REQUEST_TYPES = new Set(["openai_stt", "openrouter_stt"]);
-const VISION_REQUEST_TYPES = new Set(["openai_vision", "gemini_vision"]);
+const VISION_REQUEST_TYPES = new Set(["openrouter_vision"]);
 const ALLOWED_VISION_IMAGE_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -79,18 +84,15 @@ const OPENROUTER_STT_LANGUAGE_CODES = new Set([
   "ja", "ko", "nl", "no", "pl", "pt", "ru", "sv", "tr", "zh",
 ]);
 
-// Multimodal access is a paid feature, and it is tiered because the two paths
-// have very different costs. `basic` reaches Gemini vision; `advanced` also
-// reaches the sharper (and dearer) OpenAI model.
-//
-// Gating only `openai_vision` — as this function previously did — left
-// `gemini_vision` completely open, so a free account could reach screen
-// analysis through the code-analysis path. Both paths are gated here.
+// Multimodal access is a paid feature. There is one vision route and one model
+// (GPT-6 Luna) since the Gemini path was retired, so `basic` and `advanced`
+// reach the same thing; the tiers stay because they are plan data, and `none`
+// (Free) is still refused.
 type VisionTier = "none" | "basic" | "advanced";
 const VISION_TIER_ALLOWS: Record<VisionTier, Set<string>> = {
   none: new Set(),
-  basic: new Set(["gemini_vision"]),
-  advanced: new Set(["gemini_vision", "openai_vision"]),
+  basic: new Set(["openrouter_vision"]),
+  advanced: new Set(["openrouter_vision"]),
 };
 
 // Background work — speculative pre-answers, follow-up prefetch, alternatives —
@@ -160,13 +162,9 @@ function healthIdentity(requestType: string, model: string): { component: string
   // constraint on `service_health` plus every historical row, so it stays as-is.
   if (requestType === "openrouter_stt") return { component: "nova-stt", provider: "OpenRouter" };
   if (requestType === "openrouter_decision") return { component: "ai-proxy", provider: "OpenRouter" };
-  if (VISION_REQUEST_TYPES.has(requestType)) {
-    return { component: "vision", provider: requestType === "openai_vision" ? "OpenAI" : "Google" };
-  }
-  if (model.startsWith("deepseek/")) return { component: "ai-proxy", provider: "OpenRouter" };
-  return { component: "ai-proxy", provider: model.startsWith("gemini-") ? "Google" : "OpenAI" };
+  if (VISION_REQUEST_TYPES.has(requestType)) return { component: "vision", provider: "OpenRouter" };
+  return { component: "ai-proxy", provider: "OpenRouter" };
 }
-const OPENAI_VISION_MODEL = "gpt-5.6-luna";
 const STT_MODELS_BY_REQUEST_TYPE = new Map<string, Set<string>>([
   ["openai_stt", new Set(["gpt-4o-mini-transcribe"])],
   ["openrouter_stt", new Set(["microsoft/mai-transcribe-2"])],
@@ -175,12 +173,13 @@ const STT_MODELS_BY_REQUEST_TYPE = new Map<string, Set<string>>([
 interface TokenCounts {
   tokensIn: number;
   tokensOut: number;
+  /** USD the provider billed, when it reports one (OpenRouter `usage.cost`). */
+  costUSD?: number;
 }
 
-interface GeminiRequestOptions {
+interface AnswerRequestOptions {
   prompt: string;
   systemInstruction: string | null;
-  cachedContent?: string | null;
   inlineData?: { mimeType: string; data: string } | null;
   temperature: number;
   topP: number;
@@ -188,18 +187,8 @@ interface GeminiRequestOptions {
   maxOutputTokens: number | null;
 }
 
-// Explicit safety settings applied to every Gemini request.
-// Defined here so they're always enforced regardless of which proxy function
-// handles the request. Never rely on API defaults — Google can change them.
-const SAFETY_SETTINGS = [
-  { category: "HARM_CATEGORY_HARASSMENT",        threshold: "BLOCK_MEDIUM_AND_ABOVE" },
-  { category: "HARM_CATEGORY_HATE_SPEECH",        threshold: "BLOCK_MEDIUM_AND_ABOVE" },
-  { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT",  threshold: "BLOCK_MEDIUM_AND_ABOVE" },
-  { category: "HARM_CATEGORY_DANGEROUS_CONTENT",  threshold: "BLOCK_MEDIUM_AND_ABOVE" },
-];
-
-// OpenRouter has many possible model/provider combinations, so the Gemini
-// safety settings cannot be forwarded as a universal provider contract. Keep
+// OpenRouter has many possible model/provider combinations, so no provider's
+// own safety settings can be relied on as a universal contract. Keep
 // a server-owned instruction in addition to the independent input/output
 // moderation gate below; client-supplied system text must not be the only
 // safety control.
@@ -213,10 +202,6 @@ function jsonResponse(body: Record<string, unknown>, status: number): Response {
   });
 }
 
-function isAllowedModel(model: string, allowedModels: string[]): boolean {
-  const normalized = model.trim().toLowerCase();
-  return allowedModels.some((allowed) => allowed.trim().toLowerCase() === normalized);
-}
 
 const LEGACY_PROFILE_ID = "00000000-0000-0000-0000-000000000000";
 // RFC 9562 reserves versions 1 through 8.  In particular, v7 identifiers are
@@ -398,7 +383,7 @@ async function moderateOpenRouterText(
   return null;
 }
 
-async function moderateOpenRouterInput(options: GeminiRequestOptions): Promise<Response | null> {
+async function moderateOpenRouterInput(options: AnswerRequestOptions): Promise<Response | null> {
   const text = [options.systemInstruction, options.prompt]
     .filter((value): value is string => typeof value === "string" && value.length > 0)
     .join("\n\n");
@@ -456,7 +441,7 @@ async function checkPlanAndUsage(userId: string): Promise<PlanState> {
     return {
       allowed: true,
       planId: "free", maxRpm: 3,
-      allowedModels: ["gemini-2.5-flash-lite"],
+      allowedModels: [...ANSWER_MODELS],
       creditsUsed: 0, creditsLimit: 10,
       visionTier: "none", isVerified: false, degraded: true,
       error: error.message,
@@ -469,7 +454,7 @@ async function checkPlanAndUsage(userId: string): Promise<PlanState> {
     return {
       allowed: true,
       planId: "free", maxRpm: 8,
-      allowedModels: ["gemini-2.5-flash-lite"],
+      allowedModels: [...ANSWER_MODELS],
       creditsUsed: 0, creditsLimit: 100,
       visionTier: "none", isVerified: false, degraded: false,
     };
@@ -480,7 +465,7 @@ async function checkPlanAndUsage(userId: string): Promise<PlanState> {
     allowed: row.allowed,
     planId: row.plan_id,
     maxRpm: row.max_rpm,
-    allowedModels: row.allowed_models || ["gemini-2.5-flash-lite"],
+    allowedModels: row.allowed_models || [...ANSWER_MODELS],
     creditsUsed: row.credits_used,
     creditsLimit: row.credit_limit,
     visionTier: (row.vision_tier ?? "none") as VisionTier,
@@ -561,16 +546,22 @@ function roundCreditsUp(value: number): number {
 // id merely contains "pro" at Gemini 2.5 Pro's $1.25/$10.00 — a silent, large
 // mispricing waiting on the next allowlist entry.
 const TOKEN_PRICES: Record<string, { input: number; output: number; fee: number }> = {
-  // OpenRouter list price. Was carried at $0.08/$0.252, which overstated the
-  // default answer model's cost by ~1.3× and made the stated 20% buffer untrue.
-  "deepseek/deepseek-v4-flash-0731": { input: 0.065, output: 0.18, fee: OPENROUTER_FEE_FACTOR },
+  // Reservation rate = the routing ceiling sent as `provider.max_price`, so a
+  // hold can never be smaller than what any permitted endpoint charges. Answers
+  // settle to OpenRouter's reported `usage.cost`; see openrouter-cost.ts.
+  "deepseek/deepseek-v4-flash-0731": {
+    input: OPENROUTER_MAX_PRICE.prompt,
+    output: OPENROUTER_MAX_PRICE.completion,
+    fee: OPENROUTER_FEE_FACTOR,
+  },
   "typesafe/jev-1.13":      { input: 0.042, output: 0, fee: OPENROUTER_FEE_FACTOR },
-  "gpt-5.6-luna":          { input: 0.20, output: 1.20, fee: 1 },
-  "gemini-2.5-flash-lite": { input: 0.10, output: 0.40, fee: 1 },
-  "gemini-2.5-flash":      { input: 0.30, output: 2.50, fee: 1 },
-  "gemini-2.5-pro":        { input: 1.25, output: 10.0, fee: 1 },
-  "gemini-3-flash":        { input: 0.30, output: 2.50, fee: 1 },
-  "gemini-3-pro":          { input: 1.25, output: 10.0, fee: 1 },
+  // List $0.10/$0.50. Reserved at the routing ceiling like DeepSeek, settled to
+  // OpenRouter's reported `usage.cost`.
+  "openai/gpt-6-luna": {
+    input: OPENROUTER_MAX_PRICE.prompt,
+    output: OPENROUTER_MAX_PRICE.completion,
+    fee: OPENROUTER_FEE_FACTOR,
+  },
 };
 
 // An unlisted model must never be cheap by accident. This is the dearest rate
@@ -585,6 +576,18 @@ function tokenPricesPerMillion(model: string): { input: number; output: number; 
     return UNKNOWN_MODEL_PRICE;
   }
   return price;
+}
+
+/**
+ * Credits for a finished request: the provider's billed USD when it reported
+ * one, otherwise the table rate for the measured tokens.
+ */
+function measuredCredits(model: string, counts: TokenCounts): number {
+  if (typeof counts.costUSD === "number" && counts.costUSD > 0) {
+    const fee = tokenPricesPerMillion(model).fee;
+    return roundCreditsUp((counts.costUSD * fee * COST_BUFFER) / USD_PER_CREDIT);
+  }
+  return creditsForTokens(model, counts.tokensIn, counts.tokensOut);
 }
 
 function creditsForTokens(model: string, tokensIn: number, tokensOut: number): number {
@@ -813,91 +816,6 @@ async function settleReservedCredits(
   return row?.settled ?? measured;
 }
 
-// Intercepts the Gemini SSE stream, tees it so the response can be forwarded
-// to the client unchanged while we scan for the final usageMetadata chunk.
-// The last SSE data chunk from Gemini always contains usageMetadata with
-// promptTokenCount and candidatesTokenCount — we extract these for accurate logging.
-async function extractTokensFromSSEStream(
-  responseBody: ReadableStream<Uint8Array>,
-): Promise<{ stream: ReadableStream<Uint8Array>; tokenCounts: Promise<TokenCounts> }> {
-  const [clientStream, scanStream] = responseBody.tee();
-
-  const tokenCounts = (async (): Promise<TokenCounts> => {
-    let tokensIn = 0;
-    let tokensOut = 0;
-    const reader = scanStream.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-
-        // Parse SSE lines from buffer looking for usageMetadata
-        const lines = buffer.split("\n");
-        buffer = lines.pop() ?? ""; // keep incomplete last line
-
-        for (const line of lines) {
-          if (!line.startsWith("data: ")) continue;
-          const jsonStr = line.slice(6).trim();
-          if (jsonStr === "[DONE]") continue;
-          // Gemini puts usage metadata only on a terminal chunk. Avoid parsing
-          // the normal token deltas just to discover that they cannot affect
-          // accounting.
-          if (!jsonStr.includes('"usageMetadata"')) continue;
-          try {
-            const parsed = JSON.parse(jsonStr);
-            const usage = parsed?.usageMetadata;
-            if (usage) {
-              // Keep updating — the final chunk has the authoritative totals
-              tokensIn = usage.promptTokenCount ?? tokensIn;
-              tokensOut = usage.candidatesTokenCount ?? tokensOut;
-            }
-          } catch {
-            // Malformed JSON chunk — skip
-          }
-        }
-      }
-      return { tokensIn, tokensOut };
-    } finally {
-      reader.releaseLock();
-    }
-  })();
-
-  return { stream: clientStream, tokenCounts };
-}
-
-function buildGeminiRequestBody(options: GeminiRequestOptions): Record<string, unknown> {
-  const parts: Record<string, unknown>[] = [{ text: options.prompt }];
-  if (options.inlineData) {
-    parts.push({ inlineData: options.inlineData });
-  }
-
-  const generationConfig: Record<string, unknown> = {
-    temperature: options.temperature,
-    topP: options.topP,
-    topK: options.topK,
-  };
-
-  if (typeof options.maxOutputTokens === "number") {
-    generationConfig.maxOutputTokens = options.maxOutputTokens;
-  }
-
-  const body: Record<string, unknown> = {
-    contents: [{ role: "user", parts }],
-    generationConfig,
-    safetySettings: SAFETY_SETTINGS,
-  };
-
-  if (options.systemInstruction) {
-    body.system_instruction = { parts: [{ text: options.systemInstruction }] };
-  }
-
-  return body;
-}
-
 function tokenCountsFromUsage(data: any): TokenCounts {
   const usage = data?.usageMetadata;
   return {
@@ -906,70 +824,33 @@ function tokenCountsFromUsage(data: any): TokenCounts {
   };
 }
 
-async function fetchGeminiJSON(model: string, body: Record<string, unknown>): Promise<{
-  response: Response;
-  tokenCounts: TokenCounts;
-}> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiApiKey}`;
-  const geminiResponse = await fetchWithDeadline(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }, GENERATION_DEADLINE_MS);
-  const data = await geminiResponse.json();
-
+/**
+ * Provider routing per model. GPT-6 Luna is pinned to OpenAI first (Azure as
+ * backup): its prompt cache lives per provider, and latency sorting flipped
+ * between the two, turning ~$0.0001 cached turns into ~$0.00047 uncached ones
+ * (measured 2026-09-24). DeepSeek has ~30 interchangeable endpoints, so it is
+ * latency-sorted under the price ceiling.
+ */
+function openRouterProviderPreferences(model: string): Record<string, unknown> {
+  const shared = {
+    data_collection: "deny",
+    allow_fallbacks: true,
+    // Latency sorting alone will pick a 5x-priced endpoint if it is fastest.
+    max_price: OPENROUTER_MAX_PRICE,
+  };
+  if (model === PRIMARY_ANSWER_MODEL) {
+    return { ...shared, order: ["openai", "azure"] };
+  }
   return {
-    response: new Response(JSON.stringify(data), {
-      status: geminiResponse.status,
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-    }),
-    tokenCounts: tokenCountsFromUsage(data),
+    ...shared,
+    sort: "latency",
+    // Prefer endpoints whose recent p90 TTFT stays inside the live-coaching budget.
+    // This is a preference, not a hard filter, so fallbacks still preserve availability.
+    preferred_max_latency: { p90: 2.0 },
   };
 }
 
-async function proxyGeminiStream(
-  model: string,
-  options: GeminiRequestOptions,
-): Promise<{ response: Response; tokenCounts: Promise<TokenCounts> }> {
-  const method = "streamGenerateContent";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:${method}?alt=sse&key=${geminiApiKey}`;
-  const body = buildGeminiRequestBody(options);
-
-  const geminiResponse = await fetchWithDeadline(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  }, STREAM_DEADLINE_MS);
-
-  if (!geminiResponse.body) {
-    throw new Error("Gemini returned empty response body");
-  }
-
-  // Tee the stream: one copy goes to the client, the other is scanned for token counts.
-  const { stream, tokenCounts } = await extractTokensFromSSEStream(geminiResponse.body);
-
-  const response = new Response(stream, {
-    status: geminiResponse.status,
-    headers: {
-      ...corsHeaders,
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
-      "Connection": "keep-alive",
-    },
-  });
-
-  return { response, tokenCounts };
-}
-
-async function proxyGeminiGenerate(
-  model: string,
-  options: GeminiRequestOptions,
-): Promise<{ response: Response; tokenCounts: TokenCounts }> {
-  const body = buildGeminiRequestBody(options);
-  return fetchGeminiJSON(model, body);
-}
-
-function openRouterRequestBody(model: string, options: GeminiRequestOptions, stream: boolean): Record<string, unknown> {
+function openRouterRequestBody(model: string, options: AnswerRequestOptions, stream: boolean): Record<string, unknown> {
   const messages: Record<string, string>[] = [];
   if (options.systemInstruction) messages.push({ role: "system", content: options.systemInstruction });
   messages.push({ role: "system", content: OPENROUTER_SAFETY_INSTRUCTION });
@@ -983,21 +864,15 @@ function openRouterRequestBody(model: string, options: GeminiRequestOptions, str
     reasoning: { enabled: false, exclude: true },
     temperature: options.temperature,
     top_p: options.topP,
-    provider: {
-      sort: "latency",
-      // Prefer endpoints whose recent p90 TTFT stays inside the live-coaching budget.
-      // This is a preference, not a hard filter, so fallbacks still preserve availability.
-      preferred_max_latency: { p90: 2.0 },
-      data_collection: "deny",
-      allow_fallbacks: true,
-    },
+    provider: openRouterProviderPreferences(model),
+    // Ask for the billed USD on every request so settlement is exact.
+    usage: { include: true },
   };
-  if (stream) body.usage = { include: true };
   if (typeof options.maxOutputTokens === "number") body.max_tokens = options.maxOutputTokens;
   return body;
 }
 
-async function fetchOpenRouter(model: string, options: GeminiRequestOptions): Promise<{
+async function fetchOpenRouter(model: string, options: AnswerRequestOptions, signal?: AbortSignal): Promise<{
   response: Response;
   tokenCounts: TokenCounts;
 }> {
@@ -1008,6 +883,7 @@ async function fetchOpenRouter(model: string, options: GeminiRequestOptions): Pr
     method: "POST",
     headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(openRouterRequestBody(model, options, false)),
+    signal,
   }, GENERATION_DEADLINE_MS);
   const data = await upstream.json();
   if (upstream.ok) {
@@ -1022,11 +898,11 @@ async function fetchOpenRouter(model: string, options: GeminiRequestOptions): Pr
       status: upstream.status,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     }),
-    tokenCounts: tokenCountsFromUsage(compatible),
+    tokenCounts: { ...tokenCountsFromUsage(compatible), costUSD: reportedCostUSD(data?.usage) },
   };
 }
 
-async function proxyOpenRouterStream(model: string, options: GeminiRequestOptions): Promise<{
+async function proxyOpenRouterStream(model: string, options: AnswerRequestOptions, signal?: AbortSignal): Promise<{
   response: Response;
   tokenCounts: Promise<TokenCounts>;
 }> {
@@ -1037,6 +913,7 @@ async function proxyOpenRouterStream(model: string, options: GeminiRequestOption
     method: "POST",
     headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify(openRouterRequestBody(model, options, true)),
+    signal,
   }, STREAM_DEADLINE_MS);
   if (!upstream.ok) {
     return {
@@ -1046,9 +923,8 @@ async function proxyOpenRouterStream(model: string, options: GeminiRequestOption
   }
   if (!upstream.body) throw new Error("OpenRouter returned empty response body");
 
-  // Screen bounded, sentence-sized output segments before releasing them. This
-  // retains independent output moderation without holding every DeepSeek token
-  // until the whole answer has completed.
+  // Screen bounded output segments before releasing them, with the checks
+  // pipelined so each segment waits one moderation round trip, not a queue.
   const adapted = createModeratedOpenRouterSSEStream(upstream.body, {
     moderate: async (text) => {
       const safetyError = await moderateOpenRouterText(text, 502);
@@ -1071,81 +947,55 @@ async function proxyOpenRouterStream(model: string, options: GeminiRequestOption
   };
 }
 
-// Vision (multimodal) proxy — handles image + text input for screen capture analysis
-async function proxyGeminiVision(
+// Vision (multimodal) — screen capture and code analysis. One non-streaming
+// OpenRouter call on the vision model, with the same server safety instruction
+// and output moderation as a text answer (the retired direct-OpenAI path had
+// no output moderation at all).
+async function proxyOpenRouterVision(
   model: string,
-  options: GeminiRequestOptions,
+  options: AnswerRequestOptions,
 ): Promise<{ response: Response; tokenCounts: TokenCounts }> {
-  const body = buildGeminiRequestBody(options);
-  return fetchGeminiJSON(model, body);
-}
-
-function openAIResponseText(data: any): string {
-  if (typeof data?.output_text === "string") return data.output_text;
-  const parts = Array.isArray(data?.output)
-    ? data.output.flatMap((item: any) => Array.isArray(item?.content) ? item.content : [])
-    : [];
-  return parts
-    .filter((part: any) => part?.type === "output_text" && typeof part?.text === "string")
-    .map((part: any) => part.text)
-    .join("");
-}
-
-async function proxyOpenAIVision(
-  model: string,
-  options: GeminiRequestOptions,
-): Promise<{ response: Response; tokenCounts: TokenCounts }> {
-  if (!openaiApiKey) {
-    return { response: jsonResponse({ error: "OpenAI vision not configured" }, 503), tokenCounts: { tokensIn: 0, tokensOut: 0 } };
+  if (!openRouterApiKey) {
+    return { response: jsonResponse({ error: "OpenRouter not configured" }, 503), tokenCounts: { tokensIn: 0, tokensOut: 0 } };
   }
-
   const inlineData = options.inlineData;
   if (!inlineData) {
     return { response: jsonResponse({ error: "Image input is required" }, 400), tokenCounts: { tokensIn: 0, tokensOut: 0 } };
   }
 
-  const payload: Record<string, unknown> = {
-    model,
-    store: false,
-    input: [{
+  const body = openRouterRequestBody(model, options, false);
+  body.messages = [
+    ...(options.systemInstruction ? [{ role: "system", content: options.systemInstruction }] : []),
+    { role: "system", content: OPENROUTER_SAFETY_INSTRUCTION },
+    {
       role: "user",
       content: [
-        { type: "input_text", text: options.prompt },
-        {
-          type: "input_image",
-          image_url: `data:${inlineData.mimeType};base64,${inlineData.data}`,
-          detail: "high",
-        },
+        { type: "text", text: options.prompt },
+        { type: "image_url", image_url: { url: `data:${inlineData.mimeType};base64,${inlineData.data}` } },
       ],
-    }],
-    reasoning: { effort: "none" },
-    max_output_tokens: options.maxOutputTokens ?? 1024,
-  };
-  if (options.systemInstruction) payload.instructions = options.systemInstruction;
+    },
+  ];
+  if (typeof options.maxOutputTokens !== "number") body.max_tokens = 1024;
 
-  const upstream = await fetchWithDeadline("https://api.openai.com/v1/responses", {
+  const upstream = await fetchWithDeadline("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
-    headers: { Authorization: `Bearer ${openaiApiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   }, GENERATION_DEADLINE_MS);
   const data = await upstream.json();
-  const text = openAIResponseText(data);
-  const compatible: Record<string, unknown> = {
-    candidates: text ? [{ content: { parts: [{ text }] } }] : [],
-    usageMetadata: {
-      promptTokenCount: data?.usage?.input_tokens ?? 0,
-      candidatesTokenCount: data?.usage?.output_tokens ?? 0,
-      totalTokenCount: data?.usage?.total_tokens ?? 0,
-    },
-  };
-  if (data?.error) compatible.error = data.error;
-
+  if (upstream.ok) {
+    const safetyError = await moderateOpenRouterText(openRouterResponseText(data), 502);
+    if (safetyError) {
+      return { response: safetyError, tokenCounts: { tokensIn: 0, tokensOut: 0 } };
+    }
+  }
+  const compatible = toGeminiCompatibleOpenRouterPayload(data);
   return {
     response: new Response(JSON.stringify(compatible), {
       status: upstream.status,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     }),
-    tokenCounts: tokenCountsFromUsage(compatible),
+    tokenCounts: { ...tokenCountsFromUsage(compatible), costUSD: reportedCostUSD(data?.usage) },
   };
 }
 
@@ -1290,8 +1140,14 @@ Deno.serve(async (req: Request) => {
   if (authResult instanceof Response) return authResult;
   const { user } = authResult;
 
-  const requestType = req.headers.get("x-request-type") || "gemini_stream";
-  const requestedModel = req.headers.get("x-model") || "gemini-2.5-flash";
+  // Older app builds send retired Gemini / GPT-5.6 routes; they are served by
+  // the current models on the equivalent route (see answer-models.ts).
+  const route = resolveAnswerRoute(
+    req.headers.get("x-request-type") || "openrouter_stream",
+    req.headers.get("x-model") || PRIMARY_ANSWER_MODEL,
+  );
+  const requestType = route.requestType;
+  const requestedModel = route.model;
   const requestedCapability = req.headers.get("x-capability")?.trim().toLowerCase() || null;
   let trustedAudioDurationSeconds: number | null = null;
 
@@ -1304,9 +1160,6 @@ Deno.serve(async (req: Request) => {
   if (STT_REQUEST_TYPES.has(requestType) &&
       !STT_MODELS_BY_REQUEST_TYPE.get(requestType)?.has(requestedModel)) {
     return jsonResponse({ error: "Unsupported transcription model" }, 403);
-  }
-  if (requestType === "openai_vision" && requestedModel !== OPENAI_VISION_MODEL) {
-    return jsonResponse({ error: "Unsupported vision model" }, 403);
   }
   if (requestType === "openrouter_decision" && requestedModel !== JEV_DECISION_MODEL) {
     return jsonResponse({ error: "Unsupported decision model" }, 403);
@@ -1335,9 +1188,7 @@ Deno.serve(async (req: Request) => {
     }, 403);
   }
 
-  // Multimodal is a paid feature and is tiered by cost. Both vision request
-  // types are checked; gating only the OpenAI one left the Gemini path open to
-  // every free account.
+  // Multimodal is a paid feature: Free has no vision tier.
   if (VISION_REQUEST_TYPES.has(requestType) &&
       !VISION_TIER_ALLOWS[plan.visionTier].has(requestType)) {
     return jsonResponse({
@@ -1350,9 +1201,10 @@ Deno.serve(async (req: Request) => {
     }, 403);
   }
 
-  if (!STT_REQUEST_TYPES.has(requestType) && requestType !== "openai_vision" &&
-      requestType !== "openrouter_decision" &&
-      !isAllowedModel(requestedModel, plan.allowedModels)) {
+  // Answer models are a server contract (answer-models.ts), identical for
+  // every plan; `resolveAnswerRoute` has already mapped anything else onto them.
+  if (!STT_REQUEST_TYPES.has(requestType) && requestType !== "openrouter_decision" &&
+      !ANSWER_MODELS.has(requestedModel)) {
     return jsonResponse({
       error: "Model not allowed for current plan",
       model: requestedModel,
@@ -1570,12 +1422,10 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
-      const result = requestType === "openai_vision"
-        ? await proxyOpenAIVision(requestedModel, visionOptions)
-        : await proxyGeminiVision(requestedModel, visionOptions);
+      const result = await proxyOpenRouterVision(VISION_MODEL, visionOptions);
       response = result.response;
       finalTokenCounts = result.tokenCounts;
-    } else if (requestType === "gemini_generate" || requestType === "openrouter_generate") {
+    } else if (requestType === "openrouter_generate") {
       const body = await req.json();
       const payloadError = validateGenerationPayload(body);
       if (payloadError) return payloadError;
@@ -1586,30 +1436,35 @@ Deno.serve(async (req: Request) => {
       const options = {
         prompt: body.prompt,
         systemInstruction,
-        // Cached-content names are client-controlled references.  Do not allow
-        // one to replace the server-owned system instruction.
-        cachedContent: null,
         temperature: body.temperature ?? 0.7,
         topP,
         topK,
         maxOutputTokens,
       };
-      if (requestType === "openrouter_generate") {
-        const safetyError = await moderateOpenRouterInput(options);
-        if (safetyError) return safetyError;
-      }
+      // Input moderation runs alongside the credit hold and the generation,
+      // not in front of them; nothing is returned until it has passed.
+      const inputSafety = moderateOpenRouterInput(options)
+        .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
-      const result = requestType === "openrouter_generate"
-        ? await fetchOpenRouter(requestedModel, options)
-        : await proxyGeminiGenerate(requestedModel, options);
+      const generation = new AbortController();
+      const pending = fetchOpenRouter(requestedModel, options, generation.signal);
+      pending.catch(() => undefined);
+      const safetyError = await inputSafety;
+      if (safetyError) {
+        generation.abort();
+        await refundReservedCredits(supabase, user.id, reservedCreditsCost);
+        reservation = null;
+        return safetyError;
+      }
+      const result = await pending;
       response = result.response;
       finalTokenCounts = result.tokenCounts;
     } else {
-      // The closed request-type validation above means this branch contains
-      // only gemini_stream or openrouter_stream.
+      // The closed request-type validation above means this branch is
+      // openrouter_stream.
       const body = await req.json();
       const payloadError = validateGenerationPayload(body);
       if (payloadError) return payloadError;
@@ -1620,23 +1475,33 @@ Deno.serve(async (req: Request) => {
       const options = {
         prompt: body.prompt,
         systemInstruction,
-        cachedContent: null,
         temperature: body.temperature ?? 0.7,
         topP,
         topK,
         maxOutputTokens,
       };
-      if (requestType === "openrouter_stream") {
-        const safetyError = await moderateOpenRouterInput(options);
-        if (safetyError) return safetyError;
-      }
+      // A live answer's first word is what the user waits on. Input
+      // moderation used to be a full round trip in front of the model; it now
+      // runs while the model starts, and the stream is not handed to the
+      // client until it has passed, so no output is ever released unchecked.
+      const inputSafety = moderateOpenRouterInput(options)
+        .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
-      const result = requestType === "openrouter_stream"
-        ? await proxyOpenRouterStream(requestedModel, options)
-        : await proxyGeminiStream(requestedModel, options);
+      const generation = new AbortController();
+      const pending = proxyOpenRouterStream(requestedModel, options, generation.signal);
+      pending.catch(() => undefined);
+      const safetyError = await inputSafety;
+      if (safetyError) {
+        generation.abort();
+        pending.then((result) => result.response.body?.cancel()).catch(() => undefined);
+        await refundReservedCredits(supabase, user.id, reservedCreditsCost);
+        reservation = null;
+        return safetyError;
+      }
+      const result = await pending;
       response = result.response;
       tokenCountsPromise = result.tokenCounts;
     }
@@ -1740,7 +1605,7 @@ Deno.serve(async (req: Request) => {
         // Settle to what the provider actually reported, in either direction.
         // Capping at the reservation used to make every under-estimate free,
         // and the estimate under-counts most on non-Latin scripts.
-        const measured = creditsForTokens(requestedModel, counts.tokensIn, counts.tokensOut);
+        const measured = measuredCredits(requestedModel, counts);
         actualCreditsCost = await settleReservedCredits(
           supabase, user.id, reservedCreditsCost, measured,
         );

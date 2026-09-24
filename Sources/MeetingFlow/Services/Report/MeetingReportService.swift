@@ -68,7 +68,7 @@ public final class MeetingReportService: ObservableObject {
     // MARK: - AI Insights (Paid — 1 Credit)
 
     /// Generate AI-powered insights from the session transcript.
-    /// Uses `gemini-2.5-flash-lite` for minimal cost.
+    /// Uses the primary answer model (GPT-6 Luna).
     private func generateAIInsights(
         for report: MeetingReport,
         turns: [ConversationTurn],
@@ -136,7 +136,7 @@ public final class MeetingReportService: ObservableObject {
             do {
                 let text = try await GeminiAPIClient.shared.generateResponse(
                     prompt: prompt,
-                    model: .gemini25FlashLite,
+                    model: AppConfig.primaryGeminiModel,
                     temperature: 0.4,
                     maxOutputTokens: 512,
                     capability: "meeting_insights"

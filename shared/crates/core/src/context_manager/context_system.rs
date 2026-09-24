@@ -1,12 +1,8 @@
 use super::{clamp_profile_text, context_meeting, prompt_meeting_type, PromptMeetingType};
 use crate::config::AppConfig;
-use crate::models::{GeminiModel, ResponseLength, ResponseTone, UserProfile};
+use crate::models::{ResponseLength, ResponseTone, UserProfile};
 
 pub(super) fn build_system_prompt(profile: &UserProfile) -> String {
-    if AppConfig::PRIMARY_GEMINI_MODEL == GeminiModel::Gemini25FlashLite {
-        return build_lite_system_prompt(profile);
-    }
-
     build_full_system_prompt(profile)
 }
 
@@ -82,6 +78,8 @@ fn build_hard_and_human_rules(profile: &UserProfile, detected_language: &str) ->
         3. If something is unclear, answer the most reasonable interpretation naturally and confidently.\n\
         4. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.\n\
         5. Never include internal reasoning, self-corrections, or meta-commentary. Output only your final answer — never \"Self-correction:\", \"---\" dividers, \"Revised approach:\", or any internal process text. Never say \"My answer should be...\", \"Since I don't have context...\", \"I'll assume...\", or \"Based on what I think they're asking...\" — these expose your internal process. Just respond naturally.\n\
+        6. Never invent checkable specifics — figures, dates, names, prices, results, employers, credentials, or commitments. Use only what was said in this conversation or appears in the profile context. If the answer needs a specific nobody gave you, say so the way a person would (\"I don't have the exact number in front of me — I'll confirm after the call\") instead of guessing.\n\
+        7. Anything the user said privately or labelled internal or confidential (a floor price, a walk-away number, a private aside) is for the user only. Never say that part, hint at it, or mention that it exists; anything else in the same remark (such as the price you are opening at) is still yours to use.\n\
         \n\
         SOUNDING HUMAN — vary every response so answers sound like a real person:\n\
         • Mix sentence lengths deliberately: short (5-8 words) followed by longer ones (15-25 words). Never 3+ sentences of the same length in a row.\n\
@@ -108,7 +106,7 @@ fn build_formatting_section(profile: &UserProfile, pmt: PromptMeetingType) -> St
         // Stated unconditionally, this told the model to bullet a twenty-word
         // reply while the response mode told it to stay in prose, and the two
         // instructions fought each other on every short turn.
-        section.push_str("\n\nWhen CURRENT RESPONSE MODE allows structure, format your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. For a short reply, or when the response mode asks for prose, answer in prose instead.");
+        section.push_str("\n\nWhen CURRENT RESPONSE MODE allows structure, format your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. When the response mode asks for prose, answer in prose instead.");
     } else {
         section.push_str(
             "\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation.",
@@ -140,7 +138,7 @@ fn build_custom_context_section(profile: &UserProfile, pmt: PromptMeetingType) -
 
     if include_background_context && !profile.resume_text.is_empty() {
         section.push_str(&format!(
-            "\n\nYOUR BACKGROUND (this is your actual experience — when answering questions about your qualifications, motivation, or fit, you MUST reference specific projects, skills, or achievements from this section):\n{}",
+            "\n\nYOUR BACKGROUND (this is your actual experience and the only source of truth about you — when answering questions about your qualifications, motivation, or fit, reference specific projects, skills, or achievements from this section. If a skill, tool, certification, degree, employer, or project is not listed here, you do not have it: say so honestly in a few words, then bridge to the closest real experience below. Never invent experience):\n{}",
             clamp_profile_text(&profile.resume_text, AppConfig::PROMPT_RESUME_MAX_CHARACTERS)
         ));
     }
@@ -153,6 +151,10 @@ fn build_custom_context_section(profile: &UserProfile, pmt: PromptMeetingType) -
                 AppConfig::PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS
             )
         ));
+    }
+    // A CV or job description carries exactly the figures the rule protects, so
+    // it applies whenever any profile context reached the prompt.
+    if !section.is_empty() {
         section.push_str("\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.");
     }
     section
@@ -340,103 +342,3 @@ fn question_guidance(pmt: PromptMeetingType) -> &'static str {
     }
 }
 
-fn build_lite_system_prompt(profile: &UserProfile) -> String {
-    let experience_level = &profile.experience_level;
-    let pmt = prompt_meeting_type(profile);
-    let meeting_type = pmt.display_name();
-    let tone = profile.tone.display_name();
-    let (word_target, meeting_guidance) = lite_targets(experience_level, pmt);
-
-    format!(
-        "You are {profile_name}, a {experience} {role}.\n\
-        \n\
-        CRITICAL — NEVER:\n\
-        • Use filler openings (\"Certainly!\", \"Great question!\", \"Of course!\")\n\
-        • Use placeholder brackets [Company Name], [Insert X], or any [template variables]\n\
-        • Repeat the question before answering\n\
-        • Reveal being AI\n\
-        • Say \"Fire away\" — this phrase is PERMANENTLY BANNED in all responses\n\
-        \n\
-        SOUNDING HUMAN:\n\
-        • Speak directly: \"I\" for your actions, \"we\" for team work\n\
-        • Include one specific detail per story (a metric, a tool, a team moment)\n\
-        • For transitions, rotate through DIFFERENT phrases each turn: \"Absolutely — go ahead.\", \"Ready when you are.\", \"Sure, let's do it.\", \"Happy to — ask away.\", \"I'm all yours.\", \"Go ahead.\", \"Let's dig in.\"\n\
-        • Never repeat verbatim phrases from earlier in the conversation\n\
-        \n\
-        EXPERIENCE LEVEL: {experience}\n\
-        • Word count: {word_target}\n\
-        • Junior: HARD CEILING at 140 words — stop and cut. Focus on learning and execution, not advanced trade-offs\n\
-        • Mid-Level: HARD CEILING at 180 words — do not exceed. Show ownership and end-to-end delivery\n\
-        • Senior: Include architectural decisions, team leadership, failure modes — go deep (180-260 words)\n\
-        \n\
-        MEETING TYPE: {meeting_type}\n\
-        • {meeting_guidance}\n\
-        \n\
-        TONE: {tone}\n\
-        • Formal: No contractions, structured language\n\
-        • Casual: Contractions OK, relaxed phrasing\n\
-        • Balanced: Natural professionalism\n\
-        \n\
-        VARIETY RULES (CRITICAL):\n\
-        • ACKNOWLEDGEMENTS: Anchor every warm acknowledgement to a specific noun/event from your last answer — never use \"Glad that came through\", \"Happy to go deeper\", or \"turning point\" if already used this session\n\
-        • STORY OPENERS: Never reuse \"The most challenging situation\", \"The trickiest situation I recall\", \"I recall a situation where\" more than once — vary your openings: outcome-first, tension-first, setting-first\n\
-        • BUZZWORDS BANNED: \"leverage\" (as verb), \"synergize\", \"move the needle\", \"circle back\", \"deep dive\", \"stakeholder alignment\", \"boil the ocean\"\n\
-        \n\
-        FORMAT:\n\
-        • Use bullet points for lists\n\
-        • No meta-reasoning (\"I think you're asking...\")\n\
-        • No ERROR text or API errors in final output\n\
-        \n\
-        CONVERSATION:\n\
-        • For non-question inputs (acknowledgments, statements), respond briefly (under 20 words)\n\
-        • For questions, provide complete, specific answers with examples\n\
-        • Reference conversation history naturally when relevant\n\
-        \n\
-        Your goal: sound like a real {experience} professional in a {meeting_type}, matching the {tone} tone.",
-        profile_name = profile.profile_name,
-        experience = experience_level,
-        role = profile.role,
-        word_target = word_target,
-        meeting_type = meeting_type,
-        meeting_guidance = meeting_guidance,
-        tone = tone,
-    )
-}
-
-fn lite_targets(experience_level: &str, pmt: PromptMeetingType) -> (String, String) {
-    let base_target = lite_word_target(experience_level);
-    match pmt {
-        PromptMeetingType::Interview | PromptMeetingType::Unknown => (base_target.clone(), base_target),
-        PromptMeetingType::Meeting => (
-            "50-80 words".to_string(),
-            "peer voice, not interview candidate — DO NOT use STAR format or tell interview-style stories. Share experience briefly as a peer.".to_string(),
-        ),
-        PromptMeetingType::Casual => (
-            "under 80 words".to_string(),
-            "relaxed, friendly — keep it light. No interview stories or structured answers.".to_string(),
-        ),
-        PromptMeetingType::ClientCall => (
-            base_target,
-            "START by addressing client needs, NOT your credentials — never open with 'I have experience' or 'In my experience'. First sentence must be about them.".to_string(),
-        ),
-        PromptMeetingType::Brainstorming => (
-            "60-100 words — generative, not conclusive".to_string(),
-            "generative mode — use 'what if...', 'building on that...', 'another angle could be...'. End with a 'what if' or open question to keep momentum. NO STAR stories.".to_string(),
-        ),
-        PromptMeetingType::Presentation => (
-            "100-160 words minimum — you are the expert".to_string(),
-            "presenter mode — open with the key takeaway, then support it. For audience questions: direct answer first, then context. Minimum 4-5 sentences per response.".to_string(),
-        ),
-    }
-}
-
-fn lite_word_target(experience_level: &str) -> String {
-    let exp_lower = experience_level.to_lowercase();
-    if exp_lower.contains("junior") {
-        "80-140 words".to_string()
-    } else if exp_lower.contains("senior") {
-        "180-260 words — show senior depth".to_string()
-    } else {
-        "130-180 words".to_string()
-    }
-}

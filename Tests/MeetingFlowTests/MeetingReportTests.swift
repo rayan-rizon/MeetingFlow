@@ -94,7 +94,7 @@ final class MeetingReportTests: XCTestCase {
         let response = AIResponse(
             text: "The launch is planned for next Tuesday.",
             questionText: question.text,
-            model: .gemini25Flash,
+            model: .gpt6Luna,
             confidence: 0.9
         )
 

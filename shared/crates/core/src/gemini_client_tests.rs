@@ -1,210 +1,86 @@
 use super::*;
 
-const ALL_MODELS: [GeminiModel; 6] = [
-    GeminiModel::Gemini25Flash,
-    GeminiModel::Gemini25Pro,
-    GeminiModel::Gemini2Flash,
-    GeminiModel::Gemini25FlashLite,
-    GeminiModel::Gemini3Flash,
-    GeminiModel::Gemini3Pro,
-];
+const ALL_MODELS: [GeminiModel; 2] = [GeminiModel::Gpt6Luna, GeminiModel::DeepSeekV4Flash];
 
-#[test]
-fn test_set_api_key_rotates_the_live_client_credential() {
-    let client = GeminiClient::new("old-key".to_string());
-    assert_eq!(client.current_api_key(), "old-key");
-
-    client.set_api_key("new-key".to_string());
-    assert_eq!(client.current_api_key(), "new-key");
-}
-
-#[test]
-fn test_request_body_uses_enforced_safety_thresholds() {
-    let body = build_request_body("prompt", "system", 0.4);
-    let settings = body["safetySettings"].as_array().unwrap();
-    assert_eq!(settings.len(), 4);
-    assert!(settings
-        .iter()
-        .all(|setting| { setting["threshold"] == "BLOCK_MEDIUM_AND_ABOVE" }));
+fn http(code: i32) -> AppError {
+    AppError::RequestFailed {
+        status_code: code,
+        body: String::new(),
+    }
 }
 
 // ── Fallback decision tables ──────────────────────────────
 
 #[test]
-fn test_compatibility_fallback_model() {
-    use GeminiModel::*;
-    assert_eq!(compatibility_fallback_model(Gemini3Pro), Gemini25Pro);
-    assert_eq!(compatibility_fallback_model(Gemini25Pro), Gemini25Flash);
-    assert_eq!(compatibility_fallback_model(Gemini3Flash), Gemini25Flash);
-    // default branch → AppConfig::FALLBACK_GEMINI_MODEL (Gemini25FlashLite).
+fn test_each_model_falls_back_to_the_other_provider() {
     assert_eq!(
-        compatibility_fallback_model(Gemini25Flash),
-        AppConfig::FALLBACK_GEMINI_MODEL
+        compatibility_fallback_model(GeminiModel::Gpt6Luna),
+        GeminiModel::DeepSeekV4Flash
     );
     assert_eq!(
-        compatibility_fallback_model(Gemini2Flash),
-        AppConfig::FALLBACK_GEMINI_MODEL
+        compatibility_fallback_model(GeminiModel::DeepSeekV4Flash),
+        GeminiModel::Gpt6Luna
     );
+    assert_eq!(AppConfig::PRIMARY_GEMINI_MODEL, GeminiModel::Gpt6Luna);
     assert_eq!(
-        compatibility_fallback_model(Gemini25FlashLite),
+        compatibility_fallback_model(AppConfig::PRIMARY_GEMINI_MODEL),
         AppConfig::FALLBACK_GEMINI_MODEL
     );
 }
 
 #[test]
-fn test_request_compatible_model() {
-    use GeminiModel::*;
-    assert_eq!(request_compatible_model(Gemini3Flash), Gemini25Flash);
-    assert_eq!(request_compatible_model(Gemini3Pro), Gemini25Flash);
-    // Flash-tier models pass through unchanged.
-    for m in [Gemini25Flash, Gemini2Flash, Gemini25FlashLite] {
+fn test_request_compatible_model_is_identity() {
+    for m in ALL_MODELS {
         assert_eq!(request_compatible_model(m), m);
     }
-    assert_eq!(request_compatible_model(Gemini25Pro), Gemini25Flash);
 }
 
 #[test]
-fn test_should_fallback_after_malformed() {
-    use GeminiModel::*;
-    assert!(should_fallback_after_malformed(Gemini25Pro));
-    assert!(should_fallback_after_malformed(Gemini3Pro));
-    for m in [Gemini25Flash, Gemini2Flash, Gemini25FlashLite, Gemini3Flash] {
-        assert!(!should_fallback_after_malformed(m));
+fn test_malformed_replies_always_retry_on_the_other_provider() {
+    for m in ALL_MODELS {
+        assert!(should_fallback_after_malformed(m));
     }
 }
 
 #[test]
 fn test_should_fallback_after_http_error_non_request_failed() {
-    // Any non-RequestFailed error → false (Swift guard-case early out).
     for m in ALL_MODELS {
-        assert!(!should_fallback_after_http_error(
-            AppError::ApiResponseMalformed,
-            m
-        ));
-        assert!(!should_fallback_after_http_error(
-            AppError::NetworkUnavailable,
-            m
-        ));
+        assert!(!should_fallback_after_http_error(AppError::ApiResponseMalformed, m));
+        assert!(!should_fallback_after_http_error(AppError::NetworkUnavailable, m));
     }
 }
 
 #[test]
-fn test_should_fallback_after_http_error_no_distinct_fallback() {
-    // FALLBACK_GEMINI_MODEL == Gemini25FlashLite (matches AppConfig.swift), so
-    // only Gemini25FlashLite has compatibility fallback == itself → it never
-    // falls back regardless of status.
-    let err = |code| AppError::RequestFailed {
-        status_code: code,
-        body: String::new(),
-    };
-    assert!(!should_fallback_after_http_error(
-        err(404),
-        GeminiModel::Gemini25FlashLite
-    ));
-    assert!(!should_fallback_after_http_error(
-        err(0),
-        GeminiModel::Gemini25FlashLite
-    ));
-}
-
-#[test]
-fn test_should_fallback_after_http_error_404() {
-    let err = AppError::RequestFailed {
-        status_code: 404,
-        body: String::new(),
-    };
-    // 404 falls back whenever a distinct fallback exists. With FALLBACK =
-    // Gemini25FlashLite, every model EXCEPT FlashLite has a distinct target.
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini25Pro
-    ));
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini3Pro
-    ));
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini3Flash
-    ));
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini25Flash
-    ));
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini2Flash
-    ));
-    // FlashLite's fallback == itself → no distinct target → false.
-    assert!(!should_fallback_after_http_error(
-        err,
-        GeminiModel::Gemini25FlashLite
-    ));
-}
-
-#[test]
-fn test_should_fallback_after_http_error_status_zero() {
-    let err = AppError::RequestFailed {
-        status_code: 0,
-        body: String::new(),
-    };
-    // Listed models (25flash/2flash/25pro/3flash/3pro), all with distinct
-    // fallbacks now, fall back on synthetic status 0.
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini25Flash
-    ));
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini2Flash
-    ));
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini25Pro
-    ));
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini3Flash
-    ));
-    assert!(should_fallback_after_http_error(
-        err.clone(),
-        GeminiModel::Gemini3Pro
-    ));
-    // FlashLite: not in the status==0 list AND fallback == self → false.
-    assert!(!should_fallback_after_http_error(
-        err,
-        GeminiModel::Gemini25FlashLite
-    ));
-}
-
-#[test]
-fn test_should_fallback_after_http_error_other_status() {
-    // A non-404, non-0 status with a distinct fallback still returns false.
-    let err = AppError::RequestFailed {
-        status_code: 500,
-        body: String::new(),
-    };
-    assert!(!should_fallback_after_http_error(
-        err,
-        GeminiModel::Gemini25Pro
-    ));
+fn test_provider_failures_fall_back_but_plan_errors_do_not() {
+    for m in ALL_MODELS {
+        for code in [0, 404, 502, 503, 504] {
+            assert!(should_fallback_after_http_error(http(code), m), "{code} {m:?}");
+        }
+        // The user's plan, credits, rate limit or request — the other model
+        // would refuse it identically.
+        for code in [400, 401, 402, 403, 413, 429, 500] {
+            assert!(!should_fallback_after_http_error(http(code), m), "{code} {m:?}");
+        }
+    }
 }
 
 #[test]
 fn test_first_token_timeout_seconds() {
-    use GeminiModel::*;
     // SSE_FIRST_TOKEN_TIMEOUT_SECONDS = 6.0.
-    // Flash family → min(6.0, 3.5) = 3.5.
-    for m in [Gemini25FlashLite, Gemini25Flash, Gemini2Flash, Gemini3Flash] {
-        assert_eq!(first_token_timeout_seconds(m), 3.5);
-    }
-    // Pro family → min(max(6.0, 5.5), 7.0) = 6.0.
-    for m in [Gemini25Pro, Gemini3Pro] {
-        assert_eq!(first_token_timeout_seconds(m), 6.0);
-    }
+    assert_eq!(first_token_timeout_seconds(GeminiModel::Gpt6Luna), 4.0);
+    assert_eq!(first_token_timeout_seconds(GeminiModel::DeepSeekV4Flash), 3.5);
 }
 
-// ── SSE / usage parsers ──────────────────────────────────
+#[test]
+fn test_model_metadata_names_the_openrouter_slugs() {
+    assert_eq!(GeminiModel::Gpt6Luna.api_name(), "openai/gpt-6-luna");
+    assert_eq!(
+        GeminiModel::DeepSeekV4Flash.api_name(),
+        "deepseek/deepseek-v4-flash-0731"
+    );
+}
+
+// ── SSE parsing ───────────────────────────────────────────
 
 #[test]
 fn test_parse_sse_chunk_multi_part_concatenation() {

@@ -636,19 +636,14 @@ public struct AudioModelSettingsView: View {
     }
 
     private var allModelOptions: [GeminiModel] {
-        [
-            .deepSeekV4Flash,
-            .gemini25FlashLite,
-            .gemini25Flash,
-            .gemini3Flash,
-        ]
+        [.gpt6Luna, .deepSeekV4Flash]
     }
 
     private var adaptiveRoutingDescription: String {
         if activeGeminiModel == .deepSeekV4Flash {
             return "Provider routing stays automatic."
         }
-        return "May switch to a faster model when needed."
+        return "May switch to DeepSeek V4 Flash if GPT-6 Luna stays slow."
     }
 
     private func isModelSelectable(_ model: GeminiModel) -> Bool {
@@ -665,19 +660,15 @@ public struct AudioModelSettingsView: View {
 
     private func speedHint(for model: GeminiModel) -> String {
         switch model {
-        case .deepSeekV4Flash, .gemini25FlashLite: return "Fastest"
-        case .gemini2Flash, .gemini25Flash, .gemini3Flash: return "Fast"
-        case .gemini25Pro, .gemini3Pro: return "Slower"
+        case .deepSeekV4Flash: return "Fastest"
+        case .gpt6Luna: return "Fast"
         }
     }
 
     private func qualityHint(for model: GeminiModel) -> String {
         switch model {
-        case .deepSeekV4Flash: return "Very Strong"
-        case .gemini25FlashLite: return "Good"
-        case .gemini2Flash, .gemini25Flash: return "Strong"
-        case .gemini3Flash: return "Very Strong"
-        case .gemini25Pro, .gemini3Pro: return "Best"
+        case .gpt6Luna: return "Best"
+        case .deepSeekV4Flash: return "Strong"
         }
     }
 

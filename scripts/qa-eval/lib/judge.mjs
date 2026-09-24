@@ -20,8 +20,9 @@ Score each dimension 0-5 (5 = flawless, 3 = acceptable, 0 = unusable):
 Return ONLY JSON:
 {"relevance":n,"factuality":n,"topic_tracking":n,"memory":n,"attribution":n,"handling":n,"verdict":"pass"|"fail","why":"one sentence naming the single most important problem, or the strongest thing about it if it passes"}`;
 
-export async function judgeAnswer({ judgeModel, scenario, answer, transcript, extra }) {
+export async function judgeAnswer({ judgeModel, scenario, answer, transcript, extra, profile }) {
   const user = [
+    profile ? `THE USER'S OWN PROFILE / CV / CONTEXT (the only source of facts about the user):\n${profile}\n` : "",
     `MEETING TRANSCRIPT SO FAR:\n${transcript || "(none — this is the first turn)"}`,
     `\nTHE LATEST THING SAID: ${scenario.turn_classified.text}`,
     extra ? `\nWHAT A GOOD REPLY MUST DO: ${extra}` : "",
@@ -41,6 +42,7 @@ export async function judgeAnswer({ judgeModel, scenario, answer, transcript, ex
   if (!match) return { error: `judge returned no JSON: ${result.text.slice(0, 160)}` };
   try {
     const scores = JSON.parse(match[0]);
+    scores.costUSD = result.costUSD ?? null;
     const dimensions = [
       "relevance",
       "factuality",

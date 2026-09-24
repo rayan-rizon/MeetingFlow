@@ -190,7 +190,7 @@ public final class CodeAnalysisService: ObservableObject {
 
         let task = Task { @MainActor in
             do {
-                let model = SubscriptionService.shared.effectiveModel(from: "gemini-2.5-flash")
+                let model = SubscriptionService.shared.effectiveModel(from: AppConfig.primaryGeminiModel.rawValue)
                 let response = try await apiClient.generateResponse(
                     prompt: prompt,
                     systemInstruction: systemInstruction,

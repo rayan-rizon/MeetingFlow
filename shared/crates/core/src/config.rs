@@ -48,11 +48,11 @@ impl AppConfig {
     /// Interval for triggering partial transcriptions (seconds).
     pub const STREAMING_INTERVAL: f64 = 0.3;
 
-    // ── AI / Gemini ───────────────────────────────────────────
-    /// Primary model for response generation.
-    pub const PRIMARY_GEMINI_MODEL: GeminiModel = GeminiModel::Gemini25Flash;
-    /// Fallback model when primary fails or is slow. (AppConfig.swift = .gemini25FlashLite)
-    pub const FALLBACK_GEMINI_MODEL: GeminiModel = GeminiModel::Gemini25FlashLite;
+    // ── AI answer models ──────────────────────────────────────
+    /// Primary model for response generation. (AppConfig.swift / AppConfig.cs)
+    pub const PRIMARY_GEMINI_MODEL: GeminiModel = GeminiModel::Gpt6Luna;
+    /// Fallback when the primary fails or stalls — another provider on purpose.
+    pub const FALLBACK_GEMINI_MODEL: GeminiModel = GeminiModel::DeepSeekV4Flash;
     /// Max output tokens per response.
     pub const MAX_OUTPUT_TOKENS: i32 = 1024;
     /// Default generation temperature.
@@ -77,15 +77,21 @@ impl AppConfig {
     /// kept even though the surrounding sentences are not. Bounded: the whole
     /// facts line costs a few hundred characters no matter how long the meeting.
     pub const HISTORY_SUMMARY_MAX_FACTS: usize = 24;
+    /// Fact-bearing sentences kept verbatim in the summary (≤180 chars each), so
+    /// a figure keeps what it referred to after its turn scrolls out.
+    pub const HISTORY_SUMMARY_MAX_STATEMENTS: usize = 8;
     /// Most recent turns kept verbatim in the history section before compression.
     pub const VERBATIM_HISTORY_TURNS: usize = 3;
     /// Max sentences retained per compressed (older) candidate turn.
     pub const COMPRESSED_HISTORY_MAX_SENTENCES: usize = 2;
     /// Prompt profile-section budgets (must match AppConfig.swift exactly).
     pub const PROMPT_COMPANY_NAME_MAX_CHARACTERS: usize = 80;
-    pub const PROMPT_JOB_DESCRIPTION_MAX_CHARACTERS: usize = 1_200;
-    pub const PROMPT_RESUME_MAX_CHARACTERS: usize = 1_600;
-    pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 900;
+    /// Sized for a real two-page CV. At 1,600 the education and certification
+    /// sections of a typical CV were cut off and the model told interviewers the
+    /// user held no certifications they actually had (qa-eval `pc-01`/`pc-02`).
+    pub const PROMPT_JOB_DESCRIPTION_MAX_CHARACTERS: usize = 2_500;
+    pub const PROMPT_RESUME_MAX_CHARACTERS: usize = 6_000;
+    pub const PROMPT_EXTRA_CONTEXT_MAX_CHARACTERS: usize = 2_000;
 
     // ── Rate Limiting ─────────────────────────────────────────
     /// Per-minute burst caps indexed by plan sort_order [free, starter, pro, premium].
@@ -140,17 +146,6 @@ impl AppConfig {
     pub const CLOUD_MIN_AUDIO_DURATION_SECONDS: f64 = 1.0;
     /// Minimum RMS energy for cloud STT.
     pub const CLOUD_MIN_RMS_THRESHOLD: f32 = 0.005;
-}
-
-/// Build the Gemini API endpoint URL.
-pub fn gemini_endpoint(model: &GeminiModel, streaming: bool) -> String {
-    let base = "https://generativelanguage.googleapis.com/v1beta/models";
-    let method = if streaming {
-        "streamGenerateContent"
-    } else {
-        "generateContent"
-    };
-    format!("{}/{}:{}?alt=sse", base, model.api_name(), method)
 }
 
 /// Build the OpenAI transcription API endpoint URL.

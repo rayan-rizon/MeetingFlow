@@ -275,8 +275,8 @@ export default async function AdminOverviewPage({
       </PageHead>
 
       {/* ── Service strip. Every component+provider, one line, always visible.
-           A component can report more than one provider — `ai-proxy` covers
-           both Google and OpenRouter — and those must stay separable here, or
+           A component can report more than one provider — `ai-proxy` did for
+           Google and OpenRouter until 2026-09-24 — and those must stay separable here, or
            one provider's outage hides behind the other's healthy dot. ────── */}
       <Deck className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2.5">
         <span className="flex items-center gap-1.5">

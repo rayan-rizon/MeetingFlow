@@ -37,13 +37,14 @@ internal sealed partial class WindowsResponseManager
         string SystemPrompt);
     private readonly record struct StreamModel(string Id)
     {
-        internal bool UsesLongTimeout =>
-            Id is "gemini-2.5-pro" or "gemini-3.0-pro";
+        // No reasoning-tier model remains; both answer models use the short
+        // timeouts (macOS ResponseManager.streamIdleTimeout parity).
+        internal bool UsesLongTimeout => false;
 
+        // macOS streamTimingProfile parity: DeepSeek 4, GPT-6 Luna 6.
         internal int MinimumCharactersBeforeIdleTimeout => Id switch
         {
-            "deepseek/deepseek-v4-flash-0731" or "gemini-2.5-flash-lite" => 4,
-            "gemini-2.5-pro" or "gemini-3.0-pro" => 10,
+            AppConfig.FallbackGeminiModel => 4,
             _ => 6,
         };
     }

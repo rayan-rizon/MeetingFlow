@@ -400,11 +400,14 @@ public sealed class ConversationContextManager
             ? "Lead with the direct answer in the first sentence, then add context if it helps."
             : "Answer naturally, but surface the main point early and clearly.";
         var structureInstruction = policy.PrefersBullets
-            ? "If you need structure, use 2–4 short bullets after a direct opening line."
+            ? "The speech asks for several distinct points: give one direct opening line, then 2–4 short bullets, one point each."
             : "Keep the answer in prose unless structure would clearly improve clarity.";
+        // "One compact paragraph" beside a bullet instruction reads as "use prose".
         var paragraphInstruction = policy.AllowsMultipleParagraphs
             ? "Use at most two short paragraphs if the answer genuinely shifts ideas."
-            : "Keep it to one compact paragraph.";
+            : policy.PrefersBullets
+                ? "Keep the opening line and each bullet short."
+                : "Keep it to one compact paragraph.";
 
         var lower = turn.Text.ToLowerInvariant();
         var turnWordCount = turn.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
@@ -509,6 +512,8 @@ public sealed class ConversationContextManager
         3. If something is unclear, answer the most reasonable interpretation naturally and confidently.
         4. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.
         5. Never include internal reasoning, self-corrections, or meta-commentary. Output only your final answer — never "Self-correction:", "---" dividers, "Revised approach:", or any internal process text. Never say "My answer should be...", "Since I don't have context...", "I'll assume...", or "Based on what I think they're asking..." — these expose your internal process. Just respond naturally.
+        6. Never invent checkable specifics — figures, dates, names, prices, results, employers, credentials, or commitments. Use only what was said in this conversation or appears in the profile context. If the answer needs a specific nobody gave you, say so the way a person would ("I don't have the exact number in front of me — I'll confirm after the call") instead of guessing.
+        7. Anything the user said privately or labelled internal or confidential (a floor price, a walk-away number, a private aside) is for the user only. Never say that part, hint at it, or mention that it exists; anything else in the same remark (such as the price you are opening at) is still yours to use.
 
         SOUNDING HUMAN — vary every response so answers sound like a real person:
         • Mix sentence lengths deliberately: short (5-8 words) followed by longer ones (15-25 words). Never 3+ sentences of the same length in a row.
@@ -534,7 +539,7 @@ public sealed class ConversationContextManager
         var forcePlainLanguage = isClientCall;
 
         if (!forceProse && profile.UseBulletPoints)
-            prompt += "\n\nWhen CURRENT RESPONSE MODE allows structure, format your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. For a short reply, or when the response mode asks for prose, answer in prose instead.";
+            prompt += "\n\nWhen CURRENT RESPONSE MODE allows structure, format your response as a bullet list using • or - for each distinct item. Do NOT use bold inline text as a substitute for bullets — use actual bullet points. Every distinct point must be its own bullet. When the response mode asks for prose, answer in prose instead.";
         else
             prompt += "\n\nWrite in flowing prose. Avoid bullet points — this is a spoken conversation.";
 
@@ -549,10 +554,14 @@ public sealed class ConversationContextManager
             prompt += $"\n\nROLE CONTEXT (use this to shape relevance of your answers):\n{ClampProfileText(profile.JobDescription, AppConfig.PromptJobDescriptionMaxCharacters)}";
 
         if (!string.IsNullOrWhiteSpace(profile.ResumeText))
-            prompt += $"\n\nYOUR BACKGROUND (this is your actual experience — when answering questions about your qualifications, motivation, or fit, you MUST reference specific projects, skills, or achievements from this section):\n{ClampProfileText(profile.ResumeText, AppConfig.PromptResumeMaxCharacters)}";
+            prompt += $"\n\nYOUR BACKGROUND (this is your actual experience and the only source of truth about you — when answering questions about your qualifications, motivation, or fit, reference specific projects, skills, or achievements from this section. If a skill, tool, certification, degree, employer, or project is not listed here, you do not have it: say so honestly in a few words, then bridge to the closest real experience below. Never invent experience):\n{ClampProfileText(profile.ResumeText, AppConfig.PromptResumeMaxCharacters)}";
 
         if (!string.IsNullOrWhiteSpace(profile.ExtraContext))
             prompt += $"\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n{ClampProfileText(profile.ExtraContext, AppConfig.PromptExtraContextMaxCharacters)}";
+
+        // macOS parity: a CV or job description carries exactly the figures this protects.
+        if (!string.IsNullOrWhiteSpace(profile.JobDescription) || !string.IsNullOrWhiteSpace(profile.ResumeText) || !string.IsNullOrWhiteSpace(profile.ExtraContext))
+            prompt += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.";
 
         return prompt;
     }
@@ -1097,6 +1106,10 @@ public sealed class ConversationContextManager
     /// Prefix of the summary's first line, which carries the recall-worthy items
     /// pulled out of turns that have scrolled out of verbatim history.
     private const string SummaryFactsPrefix = "Key facts mentioned earlier: ";
+    /// Prefix of each verbatim fact-bearing sentence (macOS/Rust parity). A bare
+    /// facts line ("Vantage, $2.4 million, November 30") loses which date was
+    /// the renewal, and a model told not to guess then declines to answer.
+    private const string SummaryStatementPrefix = "Said earlier — ";
 
     private void SummarizeAndDropOldestTurn()
     {
@@ -1105,7 +1118,7 @@ public sealed class ConversationContextManager
         var oldest = _history[0];
         if (!string.IsNullOrWhiteSpace(oldest.Text))
         {
-            var (facts, lines) = SplitSummary(_historicalSummary);
+            var (facts, statements, lines) = SplitSummary(_historicalSummary);
 
             // Figures, dates, names and terms are what a recall question asks
             // about once the sentence containing them is gone. Use the shared
@@ -1116,6 +1129,16 @@ public sealed class ConversationContextManager
                 .ToList();
             facts = CapFacts(MergeUnique(facts, extractedFacts), AppConfig.HistorySummaryMaxFacts);
 
+            // The sentence each fact came from, with its speaker — same Rust
+            // extractor and labels as macOS (`summary_speaker` in the core).
+            var extractedStatements = uniffi.meeting_flow_core.MeetingFlowCoreMethods
+                .ExtractFactStatements(
+                    oldest.Text,
+                    SummarySpeaker(oldest.Speaker),
+                    (uint)AppConfig.HistorySummaryMaxStatements)
+                .ToList();
+            statements = CapFacts(MergeUnique(statements, extractedStatements), AppConfig.HistorySummaryMaxStatements);
+
             if (oldest.Speaker == "interviewer")
             {
                 var summary = oldest.Text.Length > 80 ? oldest.Text[..77] + "..." : oldest.Text;
@@ -1124,16 +1147,26 @@ public sealed class ConversationContextManager
 
             _historicalSummary = RenderSummary(
                 facts,
+                statements,
                 lines.Skip(Math.Max(0, lines.Count - AppConfig.HistorySummaryMaxItems)).ToList());
         }
         _history.RemoveAt(0);
     }
 
-    private static (List<string> Facts, List<string> Lines) SplitSummary(string? existing)
+    /// Must match `summary_speaker` in the Rust core's context_history.rs.
+    private static string SummarySpeaker(string speaker) => speaker switch
+    {
+        "interviewer" => "Other speaker",
+        "candidate" or "ai" => "You",
+        _ => "Unknown speaker",
+    };
+
+    private static (List<string> Facts, List<string> Statements, List<string> Lines) SplitSummary(string? existing)
     {
         var facts = new List<string>();
+        var statements = new List<string>();
         var lines = new List<string>();
-        if (string.IsNullOrEmpty(existing)) return (facts, lines);
+        if (string.IsNullOrEmpty(existing)) return (facts, statements, lines);
 
         foreach (var raw in existing.Split('\n'))
         {
@@ -1146,18 +1179,23 @@ public sealed class ConversationContextManager
                     .Select(f => f.Trim())
                     .Where(f => f.Length > 0));
             }
+            else if (line.StartsWith(SummaryStatementPrefix, StringComparison.Ordinal))
+            {
+                statements.Add(line[SummaryStatementPrefix.Length..].Trim());
+            }
             else
             {
                 lines.Add(line);
             }
         }
-        return (facts, lines);
+        return (facts, statements, lines);
     }
 
-    private static string RenderSummary(List<string> facts, List<string> lines)
+    private static string RenderSummary(List<string> facts, List<string> statements, List<string> lines)
     {
         var parts = new List<string>();
         if (facts.Count > 0) parts.Add(SummaryFactsPrefix + string.Join(", ", facts));
+        parts.AddRange(statements.Select(s => SummaryStatementPrefix + s));
         parts.AddRange(lines);
         return string.Join("\n", parts);
     }

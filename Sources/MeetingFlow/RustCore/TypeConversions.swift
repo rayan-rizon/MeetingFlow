@@ -165,15 +165,8 @@ extension UtteranceIntent {
 extension GeminiModel {
     func toRust() -> MeetingFlowCore.GeminiModel {
         switch self {
-        // OpenRouter transport stays native. If this value reaches a legacy
-        // Gemini-only shared decision, use the configured compatibility tier.
-        case .deepSeekV4Flash:    return .gemini25Flash
-        case .gemini25Flash:     return .gemini25Flash
-        case .gemini25Pro:       return .gemini25Pro
-        case .gemini2Flash:      return .gemini2Flash
-        case .gemini25FlashLite: return .gemini25FlashLite
-        case .gemini3Flash:      return .gemini3Flash
-        case .gemini3Pro:        return .gemini3Pro
+        case .gpt6Luna:        return .gpt6Luna
+        case .deepSeekV4Flash: return .deepSeekV4Flash
         }
     }
 }
@@ -181,70 +174,8 @@ extension GeminiModel {
 extension MeetingFlowCore.GeminiModel {
     func toSwift() -> GeminiModel {
         switch self {
-        case .gemini25Flash:     return .gemini25Flash
-        case .gemini25Pro:       return .gemini25Pro
-        case .gemini2Flash:      return .gemini2Flash
-        case .gemini25FlashLite: return .gemini25FlashLite
-        case .gemini3Flash:      return .gemini3Flash
-        case .gemini3Pro:        return .gemini3Pro
-        }
-    }
-}
-
-// MARK: - AppError: Swift → Rust
-//
-// Only `.requestFailed(statusCode:body:)` is behaviorally consumed by the Rust
-// `shouldFallbackAfterHttpError` decision (it inspects the status code). The
-// remaining cases are mapped to their closest Rust variant so the conversion is
-// total; their exact mapping is immaterial to the decision functions, which
-// early-out on any non-`RequestFailed` error.
-
-extension AppError {
-    func toRust() -> MeetingFlowCore.AppError {
-        switch self {
-        case .rateLimitExceeded(let retryAfter, let message):
-            return .RateLimitExceeded(retryAfterSecs: retryAfter, message: message)
-        case .invalidAPIKey:
-            return .InvalidApiKey
-        case .modelOverloaded:
-            return .ModelOverloaded
-        case .contextWindowExceeded:
-            return .ContextWindowExceeded
-        case .safetyFiltered(let reason):
-            return .SafetyFiltered(reason: reason)
-        case .apiResponseMalformed:
-            return .ApiResponseMalformed
-        case .emailVerificationRequired(let message):
-            // Deliberately NOT `.RequestFailed`: the Rust fallback decision
-            // inspects status codes to decide whether retrying another model
-            // could help, and neither of these is fixed by a different model.
-            return .General(message: message ?? "emailVerificationRequired")
-        case .planUpgradeRequired(let message):
-            return .General(message: message ?? "planUpgradeRequired")
-        case .networkUnavailable:
-            return .NetworkUnavailable
-        case .timeout(let after):
-            return .Timeout(afterSecs: after)
-        case .requestFailed(let statusCode, let body):
-            return .RequestFailed(statusCode: Int32(statusCode), body: body)
-        case .audioInputUnavailable:
-            return .AudioInputUnavailable
-        case .audioPermissionDenied:
-            return .AudioPermissionDenied
-        case .transcriptionFailed(let reason):
-            return .TranscriptionFailed(reason: reason)
-        case .modelNotFound(let name):
-            return .ModelNotFound(name: name)
-        case .keychainAccessFailed(let status):
-            return .General(message: "keychainAccessFailed(\(status))")
-        case .databaseError(let underlying):
-            return .DatabaseError(message: underlying.localizedDescription)
-        case .cacheCorrupted:
-            return .CacheCorrupted
-        case .hotkeyRegistrationFailed:
-            return .General(message: "hotkeyRegistrationFailed")
-        case .overlayCreationFailed:
-            return .General(message: "overlayCreationFailed")
+        case .gpt6Luna:        return .gpt6Luna
+        case .deepSeekV4Flash: return .deepSeekV4Flash
         }
     }
 }

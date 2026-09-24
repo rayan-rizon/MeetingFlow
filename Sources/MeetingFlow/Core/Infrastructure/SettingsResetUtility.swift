@@ -4,25 +4,26 @@ import SwiftUI
 /// Utility to reset all application settings to their default values.
 /// This is typically called when the user signs out.
 public enum SettingsResetUtility {
-    private static let movingDeepSeekModelAlias = "deepseek/deepseek-v4-flash"
-    private static let legacyGeminiProModelAliases: Set<String> = [
-        "gemini-2.5-pro",
-        "gemini-3.0-pro",
-        "gemini-3.1-pro-preview",
-    ]
+    /// Set once every stored model preference has been moved to GPT-6 Luna.
+    /// Later explicit choices (e.g. DeepSeek for its faster first word) stick.
+    static let lunaMigrationKey = "answerModelMigratedToGpt6Luna"
 
     /// Keeps existing installations on the current provider model after a model slug changes.
     @MainActor
     public static func migrateLegacySettings() {
         let defaults = UserDefaults.standard
-        if defaults.string(forKey: "selectedModel") == movingDeepSeekModelAlias {
-            defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
-            AppLogger.app.info("Migrated the release model preference to the current DeepSeek slug")
-        }
-        if let selectedModel = defaults.string(forKey: "selectedModel"),
-           legacyGeminiProModelAliases.contains(selectedModel) {
-            defaults.set(GeminiModel.gemini25Flash.rawValue, forKey: "selectedModel")
-            AppLogger.app.info("Migrated a retired Gemini Pro preference to Gemini 2.5 Flash")
+        // GPT-6 Luna replaced DeepSeek as the default and every Gemini model was
+        // removed (2026-09-24). Move whatever was stored — a DeepSeek default or
+        // a now-nonexistent Gemini id — to Luna exactly once.
+        if !defaults.bool(forKey: lunaMigrationKey) {
+            if defaults.string(forKey: "selectedModel") != nil {
+                defaults.set(GeminiModel.gpt6Luna.rawValue, forKey: "selectedModel")
+                AppLogger.app.info("Migrated the stored answer model to GPT-6 Luna")
+            }
+            defaults.set(true, forKey: lunaMigrationKey)
+        } else if let selected = defaults.string(forKey: "selectedModel"),
+                  GeminiModel(rawValue: selected) == nil {
+            defaults.set(GeminiModel.gpt6Luna.rawValue, forKey: "selectedModel")
         }
         if defaults.string(forKey: "transcriptionEngine") == "gpt4o_mini_transcribe" {
             defaults.set(TranscriptionEngine.nova3.rawValue, forKey: "transcriptionEngine")
@@ -50,7 +51,7 @@ public enum SettingsResetUtility {
         defaults.set("whisper", forKey: "transcriptionEngine")
         defaults.removeObject(forKey: "selectedWhisper")
         defaults.set(true, forKey: "enableSystemAudio")
-        defaults.set(GeminiModel.deepSeekV4Flash.rawValue, forKey: "selectedModel")
+        defaults.set(AppConfig.primaryGeminiModel.rawValue, forKey: "selectedModel")
         defaults.set(false, forKey: "adaptiveModelSelection")
         
         // --- Onboarding & Profile Settings ---

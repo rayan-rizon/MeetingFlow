@@ -14,7 +14,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Threading.Tasks;
 namespace uniffi.meeting_flow_core;
 
 
@@ -683,38 +682,6 @@ static class _UniFFILib {
     public delegate void UniffiForeignFutureCompleteVoid(
         ulong @callbackData,_UniFFILib.UniffiForeignFutureStructVoid @result
     );
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    public delegate void UniffiCallbackInterfaceStreamCallbackMethod0(
-        ulong @uniffiHandle,RustBuffer @token,IntPtr @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err
-    );
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    public delegate void UniffiCallbackInterfaceStreamCallbackMethod1(
-        ulong @uniffiHandle,IntPtr @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err
-    );
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    public delegate void UniffiCallbackInterfaceStreamCallbackMethod2(
-        ulong @uniffiHandle,RustBuffer @message,IntPtr @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err
-    );
-    [StructLayout(LayoutKind.Sequential)]
-    public struct UniffiVTableCallbackInterfaceStreamCallback
-    {
-        public IntPtr @onToken;
-        public IntPtr @onComplete;
-        public IntPtr @onError;
-        public IntPtr @uniffiFree;
-    }
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -1131,7 +1098,6 @@ static class _UniFFILib {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
 
-        UniffiCallbackInterfaceStreamCallback.Register();
         }
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1252,30 +1218,6 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_method_deadletterqueue_retryable_entries(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern IntPtr uniffi_meeting_flow_core_fn_clone_geminiclient(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern void uniffi_meeting_flow_core_fn_free_geminiclient(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern IntPtr uniffi_meeting_flow_core_fn_constructor_geminiclient_new(RustBuffer @apiKey,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern IntPtr uniffi_meeting_flow_core_fn_method_geminiclient_generate_response(IntPtr @ptr,RustBuffer @prompt,RustBuffer @model,double @temperature
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern void uniffi_meeting_flow_core_fn_method_geminiclient_set_api_key(IntPtr @ptr,RustBuffer @key,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern IntPtr uniffi_meeting_flow_core_fn_method_geminiclient_stream_response(IntPtr @ptr,RustBuffer @prompt,RustBuffer @model,double @temperature,ulong @callback
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -1499,10 +1441,6 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern void uniffi_meeting_flow_core_fn_init_callback_vtable_streamcallback(IntPtr /*_UniFFILib.UniffiVTableCallbackInterfaceStreamCallback*/ @vtable
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_build_code_analysis_prompt(ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1604,6 +1542,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern int uniffi_meeting_flow_core_fn_func_estimate_token_count(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_extract_fact_statements(RustBuffer @text,RustBuffer @speaker,uint @maxStatements,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2231,6 +2173,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_extract_fact_statements(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_extract_live_facts(
     );
 
@@ -2611,18 +2557,6 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_method_geminiclient_generate_response(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_method_geminiclient_set_api_key(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_method_geminiclient_stream_response(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_ratelimitmanager_can_make_request(
     );
 
@@ -2783,10 +2717,6 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_constructor_geminiclient_new(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_constructor_ratelimitmanager_new(
     );
 
@@ -2808,18 +2738,6 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_constructor_vadprocessor_new(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_method_streamcallback_on_token(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_method_streamcallback_on_complete(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_method_streamcallback_on_error(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2916,8 +2834,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model();
-            if (checksum != 46446) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model` checksum `46446`, library returned `{checksum}`");
+            if (checksum != 7473) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model` checksum `7473`, library returned `{checksum}`");
             }
         }
         {
@@ -2993,6 +2911,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_extract_fact_statements();
+            if (checksum != 56546) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_extract_fact_statements` checksum `56546`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_extract_live_facts();
             if (checksum != 59932) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_extract_live_facts` checksum `59932`, library returned `{checksum}`");
@@ -3006,8 +2930,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds();
-            if (checksum != 61290) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds` checksum `61290`, library returned `{checksum}`");
+            if (checksum != 39687) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds` checksum `39687`, library returned `{checksum}`");
             }
         }
         {
@@ -3102,8 +3026,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_latency_fallback();
-            if (checksum != 23262) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_latency_fallback` checksum `23262`, library returned `{checksum}`");
+            if (checksum != 26278) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_latency_fallback` checksum `26278`, library returned `{checksum}`");
             }
         }
         {
@@ -3234,8 +3158,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_quality_retry_model();
-            if (checksum != 9543) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_retry_model` checksum `9543`, library returned `{checksum}`");
+            if (checksum != 60892) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_retry_model` checksum `60892`, library returned `{checksum}`");
             }
         }
         {
@@ -3276,8 +3200,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_request_compatible_model();
-            if (checksum != 27077) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_request_compatible_model` checksum `27077`, library returned `{checksum}`");
+            if (checksum != 36396) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_request_compatible_model` checksum `36396`, library returned `{checksum}`");
             }
         }
         {
@@ -3342,20 +3266,20 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_select_model();
-            if (checksum != 30766) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_select_model` checksum `30766`, library returned `{checksum}`");
+            if (checksum != 8386) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_select_model` checksum `8386`, library returned `{checksum}`");
             }
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_should_fallback_after_http_error();
-            if (checksum != 49270) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_should_fallback_after_http_error` checksum `49270`, library returned `{checksum}`");
+            if (checksum != 29683) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_should_fallback_after_http_error` checksum `29683`, library returned `{checksum}`");
             }
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_should_fallback_after_malformed();
-            if (checksum != 62398) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_should_fallback_after_malformed` checksum `62398`, library returned `{checksum}`");
+            if (checksum != 44941) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_should_fallback_after_malformed` checksum `44941`, library returned `{checksum}`");
             }
         }
         {
@@ -3560,24 +3484,6 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_deadletterqueue_retryable_entries();
             if (checksum != 18466) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_deadletterqueue_retryable_entries` checksum `18466`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_geminiclient_generate_response();
-            if (checksum != 62954) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_geminiclient_generate_response` checksum `62954`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_geminiclient_set_api_key();
-            if (checksum != 44751) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_geminiclient_set_api_key` checksum `44751`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_geminiclient_stream_response();
-            if (checksum != 36052) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_geminiclient_stream_response` checksum `36052`, library returned `{checksum}`");
             }
         }
         {
@@ -3821,12 +3727,6 @@ static class _UniFFILib {
             }
         }
         {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_geminiclient_new();
-            if (checksum != 33551) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_geminiclient_new` checksum `33551`, library returned `{checksum}`");
-            }
-        }
-        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_ratelimitmanager_new();
             if (checksum != 35715) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_ratelimitmanager_new` checksum `35715`, library returned `{checksum}`");
@@ -3860,24 +3760,6 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_vadprocessor_new();
             if (checksum != 42694) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_vadprocessor_new` checksum `42694`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_streamcallback_on_token();
-            if (checksum != 25813) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_streamcallback_on_token` checksum `25813`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_streamcallback_on_complete();
-            if (checksum != 17951) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_streamcallback_on_complete` checksum `17951`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_streamcallback_on_error();
-            if (checksum != 40322) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_streamcallback_on_error` checksum `40322`, library returned `{checksum}`");
             }
         }
     }
@@ -4885,218 +4767,6 @@ class FfiConverterTypeDeadLetterQueue: FfiConverter<DeadLetterQueue, IntPtr> {
     }
 
     public override void Write(DeadLetterQueue value, BigEndianStream stream) {
-        stream.WriteLong(Lower(value).ToInt64());
-    }
-}
-
-
-
-/// <summary>
-/// URLSession-equivalent Gemini API client using reqwest with SSE streaming.
-/// </summary>
-internal interface IGeminiClient {
-    /// <summary>
-    /// Generate a complete response (non-streaming).
-    /// Used for alternative answer generation.
-    /// </summary>
-    /// <exception cref="AppException"></exception>
-    Task<string> GenerateResponse(string @prompt, GeminiModel @model, double @temperature);
-    /// <summary>
-    /// Update the API key (e.g., after user changes it in Settings).
-    /// </summary>
-    void SetApiKey(string @key);
-    /// <summary>
-    /// Stream response tokens via SSE.
-    /// Calls the callback's `on_token` for each token, `on_complete` when done,
-    /// or `on_error` if something fails.
-    /// </summary>
-    Task StreamResponse(string @prompt, GeminiModel @model, double @temperature, StreamCallback @callback);
-}
-/// <summary>
-/// URLSession-equivalent Gemini API client using reqwest with SSE streaming.
-/// </summary>
-internal class GeminiClient : IGeminiClient, IDisposable {
-    protected IntPtr pointer;
-    private int _wasDestroyed = 0;
-    private long _callCounter = 1;
-
-    public GeminiClient(IntPtr pointer) {
-        this.pointer = pointer;
-    }
-
-    ~GeminiClient() {
-        Destroy();
-    }
-    /// <summary>
-    /// Create a new Gemini client with the given API key.
-    /// </summary>
-    public GeminiClient(string @apiKey) :
-        this(
-    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_meeting_flow_core_fn_constructor_geminiclient_new(FfiConverterString.INSTANCE.Lower(@apiKey), ref _status)
-)) {}
-
-    protected void FreeRustArcPtr() {
-        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
-            _UniFFILib.uniffi_meeting_flow_core_fn_free_geminiclient(this.pointer, ref status);
-        });
-    }
-
-    internal IntPtr CloneRustArcPtr() {
-        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
-            return _UniFFILib.uniffi_meeting_flow_core_fn_clone_geminiclient(this.pointer, ref status);
-        });
-    }
-
-    public void Destroy()
-    {
-        // Only allow a single call to this method.
-        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
-        {
-            // This decrement always matches the initial count of 1 given at creation time.
-            if (Interlocked.Decrement(ref _callCounter) == 0)
-            {
-                FreeRustArcPtr();
-            }
-        }
-    }
-
-    public void Dispose()
-    {
-        Destroy();
-        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
-    }
-
-    private void IncrementCallCounter()
-    {
-        // Check and increment the call counter, to keep the object alive.
-        // This needs a compare-and-set retry loop in case of concurrent updates.
-        long count;
-        do
-        {
-            count = Interlocked.Read(ref _callCounter);
-            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
-            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
-
-        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
-    }
-
-    private void DecrementCallCounter()
-    {
-        // This decrement always matches the increment we performed above.
-        if (Interlocked.Decrement(ref _callCounter) == 0) {
-            FreeRustArcPtr();
-        }
-    }
-
-    internal void CallWithPointer(Action<IntPtr> action)
-    {
-        IncrementCallCounter();
-        try {
-            action(CloneRustArcPtr());
-        }
-        finally {
-            DecrementCallCounter();
-        }
-    }
-
-    internal T CallWithPointer<T>(Func<IntPtr, T> func)
-    {
-        IncrementCallCounter();
-        try {
-            return func(CloneRustArcPtr());
-        }
-        finally {
-            DecrementCallCounter();
-        }
-    }
-
-
-    /// <summary>
-    /// Generate a complete response (non-streaming).
-    /// Used for alternative answer generation.
-    /// </summary>
-    /// <exception cref="AppException"></exception>
-    public async Task<string> GenerateResponse(string @prompt, GeminiModel @model, double @temperature) {
-    return await _UniFFIAsync.UniffiRustCallAsync(
-        // Get rust future
-        CallWithPointer(thisPtr => {
-            return _UniFFILib.uniffi_meeting_flow_core_fn_method_geminiclient_generate_response(thisPtr, FfiConverterString.INSTANCE.Lower(@prompt), FfiConverterTypeGeminiModel.INSTANCE.Lower(@model), FfiConverterDouble.INSTANCE.Lower(@temperature));
-        }),
-        // Poll
-        (IntPtr future, IntPtr continuation, IntPtr data) => _UniFFILib.ffi_meeting_flow_core_rust_future_poll_rust_buffer(future, continuation, data),
-        // Complete
-        (IntPtr future, ref UniffiRustCallStatus status) => {
-            return _UniFFILib.ffi_meeting_flow_core_rust_future_complete_rust_buffer(future, ref status);
-        },
-        // Free
-        (IntPtr future) => _UniFFILib.ffi_meeting_flow_core_rust_future_free_rust_buffer(future),
-        // Lift
-        (result) => FfiConverterString.INSTANCE.Lift(result),
-        // Error
-        FfiConverterTypeAppError.INSTANCE
-    );
-    }
-
-    /// <summary>
-    /// Update the API key (e.g., after user changes it in Settings).
-    /// </summary>
-    public void SetApiKey(string @key) {
-        CallWithPointer(thisPtr =>
-    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_meeting_flow_core_fn_method_geminiclient_set_api_key(thisPtr, FfiConverterString.INSTANCE.Lower(@key), ref _status)
-));
-    }
-
-
-
-    /// <summary>
-    /// Stream response tokens via SSE.
-    /// Calls the callback's `on_token` for each token, `on_complete` when done,
-    /// or `on_error` if something fails.
-    /// </summary>
-    public async Task StreamResponse(string @prompt, GeminiModel @model, double @temperature, StreamCallback @callback) {await _UniFFIAsync.UniffiRustCallAsync(
-        // Get rust future
-        CallWithPointer(thisPtr => {
-            return _UniFFILib.uniffi_meeting_flow_core_fn_method_geminiclient_stream_response(thisPtr, FfiConverterString.INSTANCE.Lower(@prompt), FfiConverterTypeGeminiModel.INSTANCE.Lower(@model), FfiConverterDouble.INSTANCE.Lower(@temperature), FfiConverterTypeStreamCallback.INSTANCE.Lower(@callback));
-        }),
-        // Poll
-        (IntPtr future, IntPtr continuation, IntPtr data) => _UniFFILib.ffi_meeting_flow_core_rust_future_poll_void(future, continuation, data),
-        // Complete
-        (IntPtr future, ref UniffiRustCallStatus status) => {_UniFFILib.ffi_meeting_flow_core_rust_future_complete_void(future, ref status);
-        },
-        // Free
-        (IntPtr future) => _UniFFILib.ffi_meeting_flow_core_rust_future_free_void(future),
-        // Error
-        NullCallStatusErrorHandler.INSTANCE
-
-    );
-    }
-
-
-
-}
-class FfiConverterTypeGeminiClient: FfiConverter<GeminiClient, IntPtr> {
-    public static FfiConverterTypeGeminiClient INSTANCE = new FfiConverterTypeGeminiClient();
-
-
-    public override IntPtr Lower(GeminiClient value) {
-        return value.CloneRustArcPtr();
-    }
-
-    public override GeminiClient Lift(IntPtr value) {
-        return new GeminiClient(value);
-    }
-
-    public override GeminiClient Read(BigEndianStream stream) {
-        return Lift(new IntPtr(stream.ReadLong()));
-    }
-
-    public override int AllocationSize(GeminiClient value) {
-        return 8;
-    }
-
-    public override void Write(GeminiClient value, BigEndianStream stream) {
         stream.WriteLong(Lower(value).ToInt64());
     }
 }
@@ -8619,16 +8289,23 @@ class FfiConverterTypeFollowUpRecoveryMode: FfiConverterRustBuffer<FollowUpRecov
 
 
 /// <summary>
-/// Gemini model variants for response generation.
+/// The models that generate answers. Both are served through OpenRouter by the
+/// `ai-proxy` Edge Function. The type keeps its historical `GeminiModel` name
+/// because every platform binding is generated from it; there are no Gemini
+/// models any more (removed 2026-09-24 after the qa-eval comparison: GPT-6
+/// Luna 168/168, DeepSeek V4 Flash 153/168).
 /// </summary>
 internal enum GeminiModel: int {
 
-    Gemini25Flash,
-    Gemini25Pro,
-    Gemini2Flash,
-    Gemini25FlashLite,
-    Gemini3Flash,
-    Gemini3Pro
+    /// <summary>
+    /// Primary: every text job and screen vision.
+    /// </summary>
+    Gpt6Luna,
+    /// <summary>
+    /// Fallback only — a different upstream provider, so one outage cannot
+    /// take both lanes down.
+    /// </summary>
+    DeepSeekV4Flash
 }
 
 class FfiConverterTypeGeminiModel: FfiConverterRustBuffer<GeminiModel> {
@@ -9375,152 +9052,6 @@ class FfiConverterTypeVadEvent : FfiConverterRustBuffer<VadEvent>{
 }
 
 
-
-
-
-/// <summary>
-/// Callback interface for streaming response tokens.
-/// Platform layers implement this to receive tokens as they arrive.
-/// </summary>
-internal interface StreamCallback {
-    void OnToken(string @token);
-    void OnComplete();
-    void OnError(string @message);
-}
-
-class UniffiCallbackInterfaceStreamCallback {
-    static void OnToken(ulong @uniffiHandle,RustBuffer @token,IntPtr @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
-        var handle = @uniffiHandle;
-        if (FfiConverterTypeStreamCallback.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            uniffiObject.OnToken(
-                FfiConverterString.INSTANCE.Lift(@token));
-        } else {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-    }
-    static void OnComplete(ulong @uniffiHandle,IntPtr @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
-        var handle = @uniffiHandle;
-        if (FfiConverterTypeStreamCallback.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            uniffiObject.OnComplete();
-        } else {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-    }
-    static void OnError(ulong @uniffiHandle,RustBuffer @message,IntPtr @uniffiOutReturn,ref UniffiRustCallStatus _uniffi_out_err) {
-        var handle = @uniffiHandle;
-        if (FfiConverterTypeStreamCallback.INSTANCE.handleMap.TryGet(handle, out var uniffiObject)) {
-            uniffiObject.OnError(
-                FfiConverterString.INSTANCE.Lift(@message));
-        } else {
-            throw new InternalException($"No callback in handlemap '{handle}'");
-        }
-    }
-
-    static void UniffiFree(ulong @handle) {
-        FfiConverterTypeStreamCallback.INSTANCE.handleMap.Remove(@handle);
-    }
-    static _UniFFILib.UniffiCallbackInterfaceStreamCallbackMethod0 _m0 = new _UniFFILib.UniffiCallbackInterfaceStreamCallbackMethod0(OnToken);
-    static _UniFFILib.UniffiCallbackInterfaceStreamCallbackMethod1 _m1 = new _UniFFILib.UniffiCallbackInterfaceStreamCallbackMethod1(OnComplete);
-    static _UniFFILib.UniffiCallbackInterfaceStreamCallbackMethod2 _m2 = new _UniFFILib.UniffiCallbackInterfaceStreamCallbackMethod2(OnError);
-    static _UniFFILib.UniffiCallbackInterfaceFree _callback_interface_free = new _UniFFILib.UniffiCallbackInterfaceFree(UniffiFree);
-
-    public static void Register() {
-        _UniFFILib.UniffiVTableCallbackInterfaceStreamCallback _vtable = new _UniFFILib.UniffiVTableCallbackInterfaceStreamCallback {
-            @onToken = Marshal.GetFunctionPointerForDelegate(_m0),
-            @onComplete = Marshal.GetFunctionPointerForDelegate(_m1),
-            @onError = Marshal.GetFunctionPointerForDelegate(_m2),
-            @uniffiFree = Marshal.GetFunctionPointerForDelegate(_callback_interface_free)
-        };
-
-        // Pin vtable to ensure GC does not move the vtable across the heap
-        _UniFFILib.uniffi_meeting_flow_core_fn_init_callback_vtable_streamcallback(GCHandle.Alloc(_vtable, GCHandleType.Pinned).AddrOfPinnedObject());
-    }
-}
-
-class ConcurrentHandleMap<T> where T: notnull {
-    Dictionary<ulong, T> map = new Dictionary<ulong, T>();
-
-    Object lock_ = new Object();
-    ulong currentHandle = 0;
-
-    public ulong Insert(T obj) {
-        lock (lock_) {
-            currentHandle += 1;
-            map[currentHandle] = obj;
-            return currentHandle;
-        }
-    }
-
-    public bool TryGet(ulong handle, out T result) {
-        lock (lock_) {
-            #pragma warning disable 8601 // Possible null reference assignment
-            return map.TryGetValue(handle, out result);
-            #pragma warning restore 8601
-        }
-    }
-
-    public T Get(ulong handle) {
-        if (TryGet(handle, out var result)) {
-            return result;
-        } else {
-            throw new InternalException("ConcurrentHandleMap: Invalid handle");
-        }
-    }
-
-    public bool Remove(ulong handle) {
-        return Remove(handle, out T result);
-    }
-
-    public bool Remove(ulong handle, out T result) {
-        lock (lock_) {
-            // Possible null reference assignment
-            #pragma warning disable 8601
-            if (map.TryGetValue(handle, out result)) {
-            #pragma warning restore 8601
-                map.Remove(handle);
-                return true;
-            } else {
-                return false;
-            }
-        }
-    }
-}
-static class UniffiCallbackResponseStatus {
-    public static sbyte SUCCESS = 0;
-    public static sbyte ERROR = 1;
-    public static sbyte UNEXPECTED_ERROR = 2;
-}
-
-// The ffiConverter which transforms the Callbacks in to Handles to pass to Rust.
-class FfiConverterTypeStreamCallback: FfiConverter<StreamCallback, ulong> {
-    public static FfiConverterTypeStreamCallback INSTANCE = new FfiConverterTypeStreamCallback();
-
-    public ConcurrentHandleMap<StreamCallback> handleMap = new ConcurrentHandleMap<StreamCallback>();
-
-    public override ulong Lower(StreamCallback value) {
-        return handleMap.Insert(value);
-    }
-
-    public override StreamCallback Lift(ulong value) {
-        if (handleMap.TryGet(value, out var uniffiCallback)) {
-            return uniffiCallback;
-        } else {
-            throw new InternalException($"No callback in handlemap '{value}'");
-        }
-    }
-
-    public override StreamCallback Read(BigEndianStream stream) {
-        return Lift(stream.ReadULong());
-    }
-
-    public override int AllocationSize(StreamCallback value) {
-        return 8;
-    }
-
-    public override void Write(StreamCallback value, BigEndianStream stream) {
-        stream.WriteULong(Lower(value));
-    }
-}
 
 
 
@@ -10324,113 +9855,6 @@ class FfiConverterSequenceTypeFollowUpIntent: FfiConverterRustBuffer<List<Follow
         value.ForEach(item => writerFn(item, stream));
     }
 }
-
-
-
-
-
-[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-delegate void UniFfiFutureCallback(IntPtr continuationHandle, byte pollResult);
-
-internal static class _UniFFIAsync {
-    internal const byte UNIFFI_RUST_FUTURE_POLL_READY = 0;
-    // internal const byte UNIFFI_RUST_FUTURE_POLL_MAYBE_READY = 1;
-
-    internal static ConcurrentHandleMap<TaskCompletionSource<byte>> _async_handle_map = new ConcurrentHandleMap<TaskCompletionSource<byte>>();
-    public static ConcurrentHandleMap<CancellationTokenSource> _foreign_futures_map = new ConcurrentHandleMap<CancellationTokenSource>();
-
-    // FFI type for Rust future continuations
-    internal class UniffiRustFutureContinuationCallback
-    {
-        public static UniFfiFutureCallback callback = Callback;
-
-        public static void Callback(IntPtr continuationHandle, byte pollResult)
-        {
-            if (_async_handle_map.Remove((ulong)continuationHandle.ToInt64(), out TaskCompletionSource<byte> task))
-            {
-                task.SetResult(pollResult);
-            }
-            else
-            {
-                throw new InternalException($"Unable to find continuation handle: {continuationHandle}");
-            }
-        }
-    }
-
-    public class UniffiForeignFutureFreeCallback
-    {
-        public static _UniFFILib.UniffiForeignFutureFree callback = Callback;
-
-        public static void Callback(ulong handle)
-        {
-            if (_foreign_futures_map.Remove(handle, out CancellationTokenSource task))
-            {
-                task.Cancel();
-            }
-            else
-            {
-                throw new InternalException($"Unable to find cancellation token: {handle}");
-            }
-        }
-    }
-
-    public delegate F CompleteFuncDelegate<F>(IntPtr ptr, ref UniffiRustCallStatus status);
-
-    public delegate void CompleteActionDelegate(IntPtr ptr, ref UniffiRustCallStatus status);
-
-    private static async Task PollFuture(IntPtr rustFuture, Action<IntPtr, IntPtr, IntPtr> pollFunc)
-    {
-        byte pollResult;
-        do
-        {
-            var tcs = new TaskCompletionSource<byte>(TaskCreationOptions.RunContinuationsAsynchronously);
-            IntPtr callback = Marshal.GetFunctionPointerForDelegate(UniffiRustFutureContinuationCallback.callback);
-            ulong mapEntry = _async_handle_map.Insert(tcs);
-            pollFunc(rustFuture, callback, (IntPtr)mapEntry);
-            pollResult = await tcs.Task;
-        }
-        while(pollResult != UNIFFI_RUST_FUTURE_POLL_READY);
-    }
-
-    public static async Task<T> UniffiRustCallAsync<T, F, E>(
-        IntPtr rustFuture,
-        Action<IntPtr, IntPtr, IntPtr> pollFunc,
-        CompleteFuncDelegate<F> completeFunc,
-        Action<IntPtr> freeFunc,
-        Func<F, T> liftFunc,
-        CallStatusErrorHandler<E> errorHandler
-    ) where E : UniffiException
-    {
-        try {
-            await PollFuture(rustFuture, pollFunc);
-            var result = _UniffiHelpers.RustCallWithError(errorHandler, (ref UniffiRustCallStatus status) => completeFunc(rustFuture, ref status));
-            return liftFunc(result);
-        }
-        finally
-        {
-            freeFunc(rustFuture);
-        }
-    }
-
-    public static async Task UniffiRustCallAsync<E>(
-        IntPtr rustFuture,
-        Action<IntPtr, IntPtr, IntPtr> pollFunc,
-        CompleteActionDelegate completeFunc,
-        Action<IntPtr> freeFunc,
-        CallStatusErrorHandler<E> errorHandler
-    ) where E : UniffiException
-    {
-         try {
-            await PollFuture(rustFuture, pollFunc);
-            _UniffiHelpers.RustCallWithError(errorHandler, (ref UniffiRustCallStatus status) => completeFunc(rustFuture, ref status));
-
-        }
-        finally
-        {
-            freeFunc(rustFuture);
-        }
-    }
-}
 #pragma warning restore 8625
 internal static class MeetingFlowCoreMethods {
     /// <summary>
@@ -10599,8 +10023,8 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
-    /// Compatibility fallback target when a model is unsupported by the backend.
-    /// Port of `GeminiAPIClient.compatibilityFallbackModel(for:)`.
+    /// The model to retry on when `model` fails: always the *other* provider, so a
+    /// provider outage costs one retry rather than the answer.
     /// </summary>
     public static GeminiModel CompatibilityFallbackModel(GeminiModel @model) {
         return FfiConverterTypeGeminiModel.INSTANCE.Lift(
@@ -10730,6 +10154,23 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// The sentences of `text` that carry a recallable fact, attributed to
+    /// `speaker` and clipped to `FACT_STATEMENT_MAX_CHARS`.
+    ///
+    /// The bare fact list ("Vantage, $2.4 million, November 30") survives a long
+    /// meeting but loses what each item *was*: a model that will not guess cannot
+    /// tell whether November 30 is the renewal date or the kickoff. Keeping the
+    /// sentence restores that binding for a bounded cost.
+    /// </summary>
+    public static List<string> ExtractFactStatements(string @text, string @speaker, uint @maxStatements) {
+        return FfiConverterSequenceString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_extract_fact_statements(FfiConverterString.INSTANCE.Lower(@text), FfiConverterString.INSTANCE.Lower(@speaker), FfiConverterUInt32.INSTANCE.Lower(@maxStatements), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// Extract recall-worthy items from a window of transcript text.
     ///
     /// `max_facts` caps the result; the newest text should be passed last, and the
@@ -10756,8 +10197,10 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
-    /// First-token (TTFT) timeout budget for a given model, in seconds.
-    /// Port of `GeminiAPIClient.firstTokenTimeoutSeconds(for:)`.
+    /// First-token (TTFT) budget before the stream is abandoned for the fallback.
+    ///
+    /// Measured 2026-09-24, streamed through OpenRouter with a full profile:
+    /// GPT-6 Luna median 1.2 s / max 1.7 s, DeepSeek median 0.44 s / max 0.64 s.
     /// </summary>
     public static double FirstTokenTimeoutSeconds(GeminiModel @model) {
         return FfiConverterDouble.INSTANCE.Lift(
@@ -10942,8 +10385,10 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
-    /// Step a model down one tier to protect live responsiveness.
-    /// Port of `AdaptiveModelSelector.latencyFallback(for:)`.
+    /// Step a consistently slow model down to the faster one. DeepSeek V4 Flash
+    /// reaches its first token in ~0.44 s against GPT-6 Luna's ~1.2 s, at lower
+    /// accuracy, so this is a responsiveness trade taken only under measured
+    /// sustained slowness.
     /// </summary>
     public static GeminiModel LatencyFallback(GeminiModel @model) {
         return FfiConverterTypeGeminiModel.INSTANCE.Lift(
@@ -11191,6 +10636,10 @@ internal static class MeetingFlowCoreMethods {
 
     /// <summary>
     /// Model to use for the quality retry.
+    ///
+    /// A reply that failed the quality checks is retried on the more accurate model
+    /// whichever model produced it — retrying Luna's miss on DeepSeek would trade a
+    /// fixable answer for a likelier-wrong one.
     /// </summary>
     public static GeminiModel QualityRetryModel(GeminiModel @primaryModel) {
         return FfiConverterTypeGeminiModel.INSTANCE.Lift(
@@ -11258,8 +10707,8 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
-    /// Map preview model IDs that the live endpoint may not yet accept to a
-    /// request-compatible equivalent. Port of `GeminiAPIClient.requestCompatibleModel(for:)`.
+    /// Every current model is sent as-is. Kept as the seam that maps a model id the
+    /// backend stops accepting onto a supported one.
     /// </summary>
     public static GeminiModel RequestCompatibleModel(GeminiModel @model) {
         return FfiConverterTypeGeminiModel.INSTANCE.Lift(
@@ -11386,16 +10835,14 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
-    /// Select the optimal model for the current network conditions.
+    /// Select the model for the current conditions.
     ///
-    /// Pure port of `AdaptiveModelSelector.selectModel()`. The actor state is passed
-    /// in: `current_tier`, the user's `preferred_model`, whether the override is
-    /// `override_active`, and the result of the native
-    /// `PerformanceProfiler.shouldDowngrade(model:)` await as `should_downgrade`.
-    ///
-    /// When the override is inactive the user's preference is honored; otherwise the
-    /// tier table applies. Finally, if `should_downgrade` is true the chosen model is
-    /// stepped down one tier via `latency_fallback`.
+    /// Both answer models are served remotely through the same proxy, so the
+    /// network tier no longer picks a "lighter" model — a slow link slows either
+    /// one equally, and the lighter Gemini tiers it used to fall back to are gone.
+    /// `current_tier` and `override_active` are kept for the platform contract.
+    /// Sustained slowness of the chosen model itself (`should_downgrade`, measured
+    /// by the platform profiler) still steps it down via `latency_fallback`.
     /// </summary>
     public static GeminiModel SelectModel(NetworkQualityTier @currentTier, GeminiModel @preferredModel, bool @overrideActive, bool @shouldDowngrade) {
         return FfiConverterTypeGeminiModel.INSTANCE.Lift(
@@ -11406,13 +10853,13 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
-    /// Whether an HTTP error should trigger a compatibility fallback.
-    /// Port of `GeminiAPIClient.shouldFallbackAfterHTTPError(_:model:)`.
+    /// Whether an HTTP error should retry on the fallback provider.
     ///
-    /// Returns `false` for any non-`RequestFailed` error (mirrors the Swift `guard
-    /// case .requestFailed` early-out), and `false` when no distinct fallback model
-    /// exists. `404` always falls back; a synthetic `0` (stream timeout before a
-    /// real status) falls back only for the listed model IDs.
+    /// Non-`RequestFailed` errors never do. `404` (model withdrawn), a synthetic
+    /// `0` (stream stalled before a status), and the proxy's provider-failure
+    /// statuses `502`/`503`/`504` do: those are upstream-provider problems that
+    /// the other provider does not share. `429` and `4xx` are about the user's
+    /// plan or request and would fail the same way on either model.
     /// </summary>
     public static bool ShouldFallbackAfterHttpError(AppException @error, GeminiModel @model) {
         return FfiConverterBoolean.INSTANCE.Lift(
@@ -11423,8 +10870,7 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
-    /// Whether a malformed-response error should trigger a compatibility fallback.
-    /// Port of `GeminiAPIClient.shouldFallbackAfterMalformed(for:)`.
+    /// A malformed reply from either provider is retried on the other one.
     /// </summary>
     public static bool ShouldFallbackAfterMalformed(GeminiModel @model) {
         return FfiConverterBoolean.INSTANCE.Lift(
