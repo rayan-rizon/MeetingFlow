@@ -9,6 +9,7 @@ public struct AppearanceSettingsView: View {
     
     // Interaction Modes
     @AppStorage("isStealthMode")            private var isStealthMode: Bool = true
+    @AppStorage("isClickThrough")           private var isClickThrough: Bool = false
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
 
@@ -147,8 +148,14 @@ public struct AppearanceSettingsView: View {
                         )
                         StealthProtectionIndicator(isEnabled: isStealthMode)
                     }
-                    
-                    ToggleRow(title: "Teleprompter Mode", 
+
+                    ToggleRow(
+                        title: "Click-Through",
+                        description: "Lets clicks pass through the overlay to the app underneath. Toggle live with ⌥⌘P.",
+                        isOn: $isClickThrough
+                    )
+
+                    ToggleRow(title: "Teleprompter Mode",
                               description: "Auto-scrolls AI responses at natural reading pace.", 
                               isOn: $isTeleprompterMode)
                     

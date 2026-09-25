@@ -40,6 +40,7 @@ public enum SettingsResetUtility {
         defaults.set(0.95, forKey: "overlayOpacity")
         defaults.set(13.0, forKey: "transcriptFontSize")
         defaults.set(true, forKey: "isStealthMode")
+        defaults.set(false, forKey: "isClickThrough")
         defaults.set(false, forKey: "isTeleprompterMode")
         defaults.set(true, forKey: "isMetronomeEnabled")
         defaults.set(820.0, forKey: "overlayWidth")

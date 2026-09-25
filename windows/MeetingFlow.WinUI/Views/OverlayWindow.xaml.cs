@@ -261,6 +261,10 @@ public sealed partial class OverlayWindow : Window
         if (AppPreferences.Shared.StealthMode)
             WindowStealthManager.Apply(this, true);
 
+        // ── Click-through ──
+        if (AppPreferences.Shared.ClickThrough)
+            WindowHelper.SetClickThrough(this, true);
+
         // ── Theme ──
         ThemeManager.Initialize(this);
         ApplyAdaptiveThemeResources();

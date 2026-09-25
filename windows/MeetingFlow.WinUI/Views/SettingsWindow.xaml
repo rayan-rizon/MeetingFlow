@@ -918,6 +918,20 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Click-Through" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Lets clicks pass through the overlay to the app underneath. Toggle live with Ctrl+Alt+P." FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ClickThrough, Mode=TwoWay}"
+                                    AutomationProperties.Name="Click-through"
+                                              OnContent="" OffContent="" MinWidth="0"/>
+                            </Grid>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Teleprompter Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
                                     <TextBlock Text="Auto-scrolls AI responses at natural reading pace." FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>

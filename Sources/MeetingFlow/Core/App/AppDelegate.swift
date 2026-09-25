@@ -42,6 +42,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Register default fallback preferences (persisted user settings override these)
         UserDefaults.standard.register(defaults: [
             "isStealthMode": true,
+            "isClickThrough": false,
             "enableSystemAudio": true
         ])
         SettingsResetUtility.migrateLegacySettings()

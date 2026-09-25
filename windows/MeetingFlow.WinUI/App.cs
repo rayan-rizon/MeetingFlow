@@ -346,6 +346,14 @@ public sealed partial class App : Application
                         WindowStealthManager.Apply(_overlayWindow, AppPreferences.Shared.StealthMode);
                 });
             }
+            else if (e.PropertyName == nameof(AppPreferences.ClickThrough))
+            {
+                _dispatcherQueue?.TryEnqueue(() =>
+                {
+                    if (_overlayWindow is not null)
+                        WindowHelper.SetClickThrough(_overlayWindow, AppPreferences.Shared.ClickThrough);
+                });
+            }
         };
 
         // Initialize memory pressure monitoring
@@ -488,6 +496,9 @@ public sealed partial class App : Application
         _hotkeys.OnCaptureScreen += () =>
             _dispatcherQueue?.TryEnqueue(() =>
                 EventBus.Shared.PublishScreenCaptureRequested());
+        _hotkeys.OnToggleClickThrough += () =>
+            _dispatcherQueue?.TryEnqueue(() =>
+                AppPreferences.Shared.ClickThrough = !AppPreferences.Shared.ClickThrough);
     }
 
     private void MoveOverlay(int direction)

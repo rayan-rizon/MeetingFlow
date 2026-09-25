@@ -90,6 +90,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var hotKeyRefUp: EventHotKeyRef?
     private var hotKeyRefDown: EventHotKeyRef?
     private var hotKeyRefCapture: EventHotKeyRef?
+    private var hotKeyRefClickThrough: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
     private var cancellables = Set<AnyCancellable>()
     /// Minimizing collapses the whole overlay to the pill. This remembers that
@@ -169,7 +170,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         guard let panel else { return }
         interactionEnabled = true
         reconcilePanelFrame()
-        panel.ignoresMouseEvents = false
+        applyMouseTransparency()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
         panel.orderFrontRegardless()
@@ -217,6 +218,30 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             panel.orderOut(nil)
             logWindowState("interaction-disabled")
         }
+    }
+
+    /// Whether the user has turned on click-through, letting the pointer reach
+    /// whatever sits under the overlay instead of the overlay itself.
+    private var isClickThroughEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "isClickThrough")
+    }
+
+    /// Sets `ignoresMouseEvents` from the current state. Click-through makes the
+    /// pointer pass through, but only while the overlay is meant to be
+    /// interactive at all — when interaction is disabled the window already
+    /// ignores the mouse and stays that way.
+    private func applyMouseTransparency() {
+        guard let panel else { return }
+        panel.ignoresMouseEvents = interactionEnabled ? isClickThroughEnabled : true
+    }
+
+    /// Flips click-through and re-applies it live. Bound to a global hotkey so
+    /// it can be turned back off even while the overlay is ignoring the pointer.
+    public func toggleClickThrough() {
+        let next = !isClickThroughEnabled
+        UserDefaults.standard.set(next, forKey: "isClickThrough")
+        applyMouseTransparency()
+        logWindowState(next ? "click-through-on" : "click-through-off")
     }
 
     var runtimeSnapshot: OverlayWindowRuntimeSnapshot? {
@@ -492,7 +517,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
         applyPanelCornerMask(animated: shouldAnimate)
         reconcilePanelFrame(animated: shouldAnimate)
-        panel?.ignoresMouseEvents = false
+        applyMouseTransparency()
         panel?.orderFrontRegardless()
         logWindowState(visible ? "transcript-shown" : "transcript-hidden")
     }
@@ -754,6 +779,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         guard let panel else { return }
         panel.alphaValue = 1
         panel.sharingType = UserDefaults.standard.bool(forKey: "isStealthMode") ? .none : .readOnly
+        applyMouseTransparency()
     }
 
     private func subscribeToBannerVisibility() {
@@ -999,6 +1025,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 case 1: UnifiedWindowController.shared.toggleTranscript()
                 case 3...6: UnifiedWindowController.shared.moveOverlay(direction: hotKeyID.id)
                 case 7: EventBus.shared.publish(.screenCaptureRequested)
+                case 8: UnifiedWindowController.shared.toggleClickThrough()
                 default: break
                 }
             }
@@ -1012,11 +1039,15 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         let upID = EventHotKeyID(signature: 0x4D4F5635, id: 5)
         let downID = EventHotKeyID(signature: 0x4D4F5636, id: 6)
         let captureID = EventHotKeyID(signature: 0x4D465343, id: 7)
+        // ⌥⌘P toggles click-through. Registered globally (Carbon) so it still
+        // fires while the overlay is ignoring the pointer and cannot be clicked.
+        let clickThroughID = EventHotKeyID(signature: 0x4D464350, id: 8)
         RegisterEventHotKey(UInt32(123), moveModifiers, leftID, GetApplicationEventTarget(), 0, &hotKeyRefLeft)
         RegisterEventHotKey(UInt32(124), moveModifiers, rightID, GetApplicationEventTarget(), 0, &hotKeyRefRight)
         RegisterEventHotKey(UInt32(126), moveModifiers, upID, GetApplicationEventTarget(), 0, &hotKeyRefUp)
         RegisterEventHotKey(UInt32(125), moveModifiers, downID, GetApplicationEventTarget(), 0, &hotKeyRefDown)
         RegisterEventHotKey(UInt32(1), moveModifiers, captureID, GetApplicationEventTarget(), 0, &hotKeyRefCapture)
+        RegisterEventHotKey(UInt32(35), moveModifiers, clickThroughID, GetApplicationEventTarget(), 0, &hotKeyRefClickThrough)
 
         registerToggleHotkey()
     }

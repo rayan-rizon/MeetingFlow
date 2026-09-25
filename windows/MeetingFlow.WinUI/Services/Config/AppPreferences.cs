@@ -105,6 +105,12 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.StealthMode = value);
     }
 
+    public bool ClickThrough
+    {
+        get => _data.ClickThrough;
+        set => Update(d => d.ClickThrough = value);
+    }
+
     public bool AutoSuggest
     {
         get => _data.AutoSuggest;
@@ -408,6 +414,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public double OverlayOpacity { get; set; } = 0.95;
         public double TranscriptFontSize { get; set; } = 13.0;
         public bool StealthMode { get; set; } = true;
+        public bool ClickThrough { get; set; }
         public bool AutoSuggest { get; set; } = true;
         public bool EnableSystemAudio { get; set; }
         public bool TeleprompterMode { get; set; }

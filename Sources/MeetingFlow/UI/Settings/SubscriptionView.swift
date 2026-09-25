@@ -682,6 +682,7 @@ struct SubscriptionView: View {
                 }
                 .controlSize(.large)
                 .meetingFlowGlassButtonStyle(prominent: canUpgrade)
+                .buttonBorderShape(.capsule)
                 .disabled(upgradingPlanId != nil)
                 .accessibilityLabel(auth.isAuthenticated
                                     ? (canUpgrade ? "Upgrade to \(plan.name)" : (plan.sort_order < (subscriptionService.currentPlan?.sort_order ?? 0) ? "Downgrade to \(plan.name)" : "Change to \(plan.name)"))

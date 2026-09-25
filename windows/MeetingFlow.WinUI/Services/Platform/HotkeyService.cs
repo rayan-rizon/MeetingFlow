@@ -21,6 +21,7 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyMoveDown      = 8;
     public const int HotkeyNewSession    = 9;
     public const int HotkeyCaptureScreen = 10;
+    public const int HotkeyClickThrough  = 11;
 
     private IntPtr _hwnd;
     private readonly Dictionary<int, Action> _handlers = new();
@@ -51,6 +52,10 @@ public sealed class HotkeyService : IDisposable
 
         // Ctrl+Alt+S → Capture Screen
         Register(HotkeyCaptureScreen, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.S, () => OnCaptureScreen?.Invoke());
+
+        // Ctrl+Alt+P → Toggle click-through (macOS ⌥⌘P parity). Global, so it
+        // still fires while the overlay is passing the pointer through.
+        Register(HotkeyClickThrough, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.P, () => OnToggleClickThrough?.Invoke());
     }
 
     // ── Events ───────────────────────────────────────────────
@@ -62,6 +67,7 @@ public sealed class HotkeyService : IDisposable
     public event Action<int>? OnMoveOverlay;
     public event Action? OnNewSession;
     public event Action? OnCaptureScreen;
+    public event Action? OnToggleClickThrough;
 
     private void ToggleOverlay() => OnToggleOverlay?.Invoke();
     private void StopCapture()   => OnStopCapture?.Invoke();
@@ -85,6 +91,7 @@ public sealed class HotkeyService : IDisposable
         Space = 0x20,
         S     = 0x53,
         N     = 0x4E,
+        P     = 0x50,
         Left  = 0x25,
         Up    = 0x26,
         Right = 0x27,

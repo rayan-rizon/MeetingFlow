@@ -252,6 +252,7 @@ public static class WindowHelper
     private const int WS_EX_TOOLWINDOW = 0x00000080;
     private const int WS_EX_NOACTIVATE = 0x08000000;
     private const int WS_EX_LAYERED = 0x00080000;
+    private const int WS_EX_TRANSPARENT = 0x00000020;
     private const uint WS_OVERLAPPED = 0x00000000;
     private const uint WS_POPUP = 0x80000000;
     private const uint WS_VISIBLE = 0x10000000;
@@ -292,6 +293,24 @@ public static class WindowHelper
         var hwnd = WindowNative.GetWindowHandle(window);
         int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
         SetWindowLong(hwnd, GWL_EXSTYLE, exStyle | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE);
+    }
+
+    /// <summary>
+    /// Click-through: when enabled the pointer passes through the overlay to the
+    /// window underneath. WS_EX_TRANSPARENT needs WS_EX_LAYERED to take effect,
+    /// so we add both and only strip TRANSPARENT again when turning it off — the
+    /// layered flag is left in place because the overlay renders composited.
+    /// macOS parity: NSWindow.ignoresMouseEvents.
+    /// </summary>
+    public static void SetClickThrough(Window window, bool enabled)
+    {
+        var hwnd = WindowNative.GetWindowHandle(window);
+        if (hwnd == IntPtr.Zero) return;
+        int exStyle = GetWindowLong(hwnd, GWL_EXSTYLE);
+        int updated = enabled
+            ? exStyle | WS_EX_LAYERED | WS_EX_TRANSPARENT
+            : exStyle & ~WS_EX_TRANSPARENT;
+        SetWindowLong(hwnd, GWL_EXSTYLE, updated);
     }
 
     /// <summary>

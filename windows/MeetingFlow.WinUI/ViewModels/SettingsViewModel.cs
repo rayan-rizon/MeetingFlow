@@ -883,6 +883,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public bool ClickThrough
+    {
+        get => AppPreferences.Shared.ClickThrough;
+        set
+        {
+            AppPreferences.Shared.ClickThrough = value;
+            OnPropertyChanged();
+        }
+    }
+
     public bool EnableProcessDisguise
     {
         get => AppPreferences.Shared.EnableProcessDisguise;
