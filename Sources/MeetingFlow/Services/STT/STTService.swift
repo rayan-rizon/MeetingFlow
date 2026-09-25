@@ -258,6 +258,11 @@ public final class STTService: ObservableObject {
     /// 110 seconds (Supabase caps an Edge Function worker at 150), so each lane
     /// is recycled on its own clock — see ``recycleAgedFluxLanes(now:)``.
     private var fluxLaneOpenedAt: [AudioSource: Date] = [:]
+    private static let streamingReconnectDelays: [TimeInterval] = [1.5, 4, 10]
+    private var streamingReconnectAttempts = 0
+    private var streamingReconnectTask: Task<Void, Never>?
+    /// Latency trace only: sources whose current turn already logged its first live words.
+    private var liveWordsLoggedSources: Set<AudioSource> = []
 
     private var isReconcilingCandidateLiveTranscript = false
 
@@ -526,6 +531,9 @@ public final class STTService: ObservableObject {
     public func stopListening() {
         preloadTask?.cancel()
         preloadTask = nil
+        streamingReconnectTask?.cancel()
+        streamingReconnectTask = nil
+        streamingReconnectAttempts = 0
         guard isListening else { return }
         NetworkMonitorService.shared.setMeetingActive(false)
         
@@ -838,6 +846,8 @@ public final class STTService: ObservableObject {
             systemPipeline.flushSpeech()
             let readySource = readiness == .relay ? "relay" : "provider"
             AppLogger.stt.info("⚡ Deepgram \(self.activeStreamingKind == .nova3 ? "Nova-3" : "Flux", privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
+            streamingReconnectAttempts = 0
+            if warningMessage == Self.streamingUnavailableWarning { warningMessage = nil }
 
         case .disconnected(let reason):
             // A dead socket must never keep swallowing audio with the batch
@@ -854,6 +864,7 @@ public final class STTService: ObservableObject {
                 await self?.prepareAppleSpeechLanes(announce: false)
                 await MainActor.run { self?.refreshLocalDraftLaneAvailability() }
             }
+            scheduleStreamingReconnect()
 
         case .turnStarted:
             // Fresh turn, fresh loudness measurement — otherwise the peak from a
@@ -868,6 +879,10 @@ public final class STTService: ObservableObject {
             turn.finalState = .streaming
 
         case .draft(let text), .eagerEnd(let text):
+            if !text.isEmpty, !liveWordsLoggedSources.contains(source) {
+                liveWordsLoggedSources.insert(source)
+                AppLogger.stt.info("⏱ first live words (\(source == .microphone ? "mic" : "system", privacy: .public))")
+            }
             // Flux revises freely inside a turn, so this is the same kind of
             // hypothesis the local draft lane produces — show it, do not commit it.
             applyStreamingPartial(fullPartial: text, processedText: text, source: source)
@@ -878,6 +893,7 @@ public final class STTService: ObservableObject {
             turn.finalState = .streaming
 
         case .turnEnded(let text, let confidence):
+            liveWordsLoggedSources.remove(source)
             AppLogger.stt.info("⏱ provider end-of-turn (\(source == .microphone ? "mic" : "system", privacy: .public))")
             let streamingEngine: TranscriptionEngine = activeStreamingKind == .nova3
                 ? .nova3
@@ -1059,6 +1075,33 @@ public final class STTService: ObservableObject {
                     self.disconnectFluxLanes()
                 }
             }
+        }
+    }
+
+    /// A dropped or refused live socket used to leave the whole meeting on the
+    /// slow batch path, silently. Retry a few times first (network blips,
+    /// a worker restart); only a lasting failure is worth telling the user.
+    private func scheduleStreamingReconnect() {
+        guard streamingReconnectAttempts < Self.streamingReconnectDelays.count else {
+            warningMessage = Self.streamingUnavailableWarning
+            return
+        }
+        let delay = Self.streamingReconnectDelays[streamingReconnectAttempts]
+        streamingReconnectAttempts += 1
+        let attempt = streamingReconnectAttempts
+        streamingReconnectTask?.cancel()
+        streamingReconnectTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled else { return }
+            while self.isFluxShutdownInProgress {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled else { return }
+            }
+            guard self.isListening, !self.isPaused, self.requiredFluxSources.isEmpty,
+                  self.currentTranscriptionEngine() == .deepgramFlux
+                    || self.currentTranscriptionEngine() == .nova3 else { return }
+            AppLogger.stt.info("⚡ Reconnecting live transcription (attempt \(attempt, privacy: .public))")
+            await self.connectStreamingLanes(kind: self.activeStreamingKind)
         }
     }
 

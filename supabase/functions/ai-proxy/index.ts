@@ -1386,11 +1386,16 @@ Deno.serve(async (req: Request) => {
     }
     mark("warmup");
     console.log(`timing openrouter_warmup ${timingMarks.join(",")}`);
+    // Credit packs extend the plan allowance; the client warns about running
+    // out only when both are nearly spent.
+    const { data: pack } = await supabase.from("credit_pack_balances")
+      .select("available_credits").eq("user_id", user.id).maybeSingle();
     return jsonResponse({
       ready: true,
       plan_id: plan.planId,
       credits_used: plan.creditsUsed,
       credits_limit: plan.creditsLimit,
+      pack_credits: Number(pack?.available_credits ?? 0),
       model_ready: modelMs !== null,
       model_ms: modelMs,
     }, 200);

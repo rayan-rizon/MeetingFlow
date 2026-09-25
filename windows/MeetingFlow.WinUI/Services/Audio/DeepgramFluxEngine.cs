@@ -76,7 +76,9 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             Scheme = Uri.UriSchemeWss,
             Port = -1,
             Query = $"lane={Uri.EscapeDataString(lane.ToWireValue())}" +
-                    $"&language={Uri.EscapeDataString(DeepgramFluxProtocol.NormalizeLanguage(languageHint))}"
+                    $"&language={Uri.EscapeDataString(DeepgramFluxProtocol.NormalizeLanguage(languageHint))}" +
+                    // Same region as the database (auth + lease run before accept).
+                    $"&forceFunctionRegion={SupabaseService.DatabaseRegion}"
         };
         return builder.Uri;
     }

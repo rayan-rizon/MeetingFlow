@@ -796,7 +796,9 @@ struct OverlayView: View {
                         }
                         .padding(.horizontal, 22)
                         .padding(.bottom, 10)
+                        .measuresScrollContentHeight()
                     }
+                    .reportsScrollOverflow(.response)
                     .onChange(of: streamingText) {
                         // Preserve the beginning of a normal response. Forced bottom
                         // scrolling made short answers overflow on purpose and clipped

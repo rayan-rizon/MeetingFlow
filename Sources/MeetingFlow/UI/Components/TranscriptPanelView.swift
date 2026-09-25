@@ -460,14 +460,9 @@ struct TranscriptPanelView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
-                    .background(GeometryReader { geometry in
-                        Color.clear.preference(key: LiveTranscriptHeightKey.self, value: geometry.size.height)
-                    })
+                    .measuresScrollContentHeight()
                 }
-                .onPreferenceChange(LiveTranscriptHeightKey.self) { height in
-                    guard !isSearching && !showingOnlyPinned else { return }
-                    NotificationCenter.default.post(name: .liveTranscriptHeightChanged, object: height)
-                }
+                .reportsScrollOverflow(.transcript, isEnabled: !isSearching && !showingOnlyPinned)
                 .coordinateSpace(.named(Self.scrollSpace))
                 // Reading surface. Rows carry no card of their own any more, so
                 // this is what separates the words from the desktop behind the
@@ -1039,15 +1034,4 @@ extension Date {
         let hours = minutes / 60
         return "\(hours)h ago"
     }
-}
-
-private struct LiveTranscriptHeightKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-extension Notification.Name {
-    static let liveTranscriptHeightChanged = Notification.Name("liveTranscriptHeightChanged")
 }

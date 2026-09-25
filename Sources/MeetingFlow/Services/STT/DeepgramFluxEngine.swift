@@ -227,6 +227,13 @@ public actor DeepgramFluxEngine {
         if kind == .nova3 {
             components?.queryItems?.append(URLQueryItem(name: "engine", value: "nova3"))
         }
+        // Same region as the database: the relay authenticates and opens a
+        // usage lease before accepting the socket, and from the nearest region
+        // (Mumbai) those two calls crossed to Singapore on every connect and
+        // every idle-lane resume.
+        components?.queryItems?.append(
+            URLQueryItem(name: "forceFunctionRegion", value: SupabaseService.databaseRegion)
+        )
         return components?.url
     }
 

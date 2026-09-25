@@ -31,8 +31,13 @@ struct ControlBarView: View {
                 expandedBar
             }
         }
-        .animation(.spring(response: 0.38, dampingFraction: 0.82), value: isMinimized)
+        .animation(Self.minimizeAnimation, value: isMinimized)
     }
+
+    /// Matches the native panel's frame animation (duration and ease), so the
+    /// bar's content and the window edge move as one surface. A spring here
+    /// ran longer than the window and visibly lagged or clipped against it.
+    static let minimizeAnimation = Animation.easeInOut(duration: OverlayWindowLayout.frameAnimationDuration)
 
     // MARK: - Minimized Pill
 
@@ -421,7 +426,7 @@ struct ControlBarView: View {
     // MARK: - Minimize Toggle
 
     private func toggleMinimize() {
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) {
+        withAnimation(Self.minimizeAnimation) {
             isMinimized.toggle()
         }
         NotificationCenter.default.post(

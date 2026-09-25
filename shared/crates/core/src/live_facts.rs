@@ -79,13 +79,14 @@ static PROPER_NOUN: Lazy<Regex> = Lazy::new(|| {
 /// Capitalised words that are almost never the name someone needs to recall.
 /// Sentence-initial words land here constantly, so the list is deliberately
 /// broad — a missed name costs less than a strip full of "That" and "We".
-const NAME_STOPWORDS: [&str; 63] = [
+const NAME_STOPWORDS: [&str; 78] = [
     "the", "this", "that", "these", "those", "there", "then", "they", "them", "their", "we",
     "our", "you", "your", "i", "it", "its", "he", "she", "his", "her", "and", "but", "or", "so",
     "if", "when", "where", "what", "which", "who", "how", "why", "yes", "no", "ok", "okay",
     "well", "right", "sure", "thanks", "thank", "hi", "hey", "hello", "let", "lets", "just",
     "actually", "basically", "really", "maybe", "sorry", "please", "also", "now", "here", "one",
-    "two", "three", "first", "second", "next",
+    "two", "three", "first", "second", "next", "my", "me", "tell", "question", "alright",
+    "great", "good", "nice", "cool", "awesome", "perfect", "can", "could", "would", "do",
 ];
 
 /// Acronyms that are ambient in speech rather than something to recall.
@@ -149,9 +150,11 @@ pub fn extract_live_facts(text: String, max_facts: u32) -> Vec<LiveFact> {
         if NAME_STOPWORDS.contains(&first_word.as_str()) {
             continue;
         }
-        // A capitalised word that opens the text is far more likely to be
-        // sentence case than a name.
-        if m.start() == 0 && !value.contains(' ') {
+        // A capitalised word that opens a sentence is far more likely to be
+        // sentence case than a name. Checking only the start of the whole text
+        // let every later sentence's first word through — the strip showed
+        // "Alright", "Tell", "Question" and "My" as recalled names.
+        if !value.contains(' ') && opens_sentence(&text, m.start()) {
             continue;
         }
         let key = value.to_lowercase();
@@ -164,6 +167,13 @@ pub fn extract_live_facts(text: String, max_facts: u32) -> Vec<LiveFact> {
 
     found.sort_by_key(|(position, _)| *position);
     found.into_iter().map(|(_, fact)| fact).take(max).collect()
+}
+
+/// True when `start` is the first word of a sentence: the start of the text,
+/// or preceded (ignoring whitespace and quotes) by terminal punctuation.
+fn opens_sentence(text: &str, start: usize) -> bool {
+    let before = text[..start].trim_end_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'' || c == '“');
+    before.is_empty() || before.ends_with(['.', '!', '?', ':', '…'])
 }
 
 fn overlaps(claimed: &[(usize, usize)], start: usize, end: usize) -> bool {
@@ -241,6 +251,22 @@ mod tests {
 
     fn texts(facts: &[LiveFact]) -> Vec<String> {
         facts.iter().map(|f| f.text.clone()).collect()
+    }
+
+    #[test]
+    fn sentence_openers_are_not_names() {
+        let facts = extract_live_facts(
+            "Alright. Next one. Tell me about the hardest incident. Question two. My biggest \
+             weakness? We met Priya Sharma at Stripe."
+                .to_string(),
+            8,
+        );
+        let names = texts(&facts);
+        for word in ["Alright", "Tell", "Question", "My"] {
+            assert!(!names.contains(&word.to_string()), "{word} is not a name: {names:?}");
+        }
+        assert!(names.contains(&"Priya Sharma".to_string()), "{names:?}");
+        assert!(names.contains(&"Stripe".to_string()), "{names:?}");
     }
 
     #[test]

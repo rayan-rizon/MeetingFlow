@@ -70,13 +70,22 @@ Deno.serve(async (request) => {
     .trim();
   if (!token) return json({ error: "Missing bearer token" }, 401);
 
+  // Stage timings: a slow first connect delays the whole live transcript,
+  // so each stage is logged to attribute it.
+  const timingStart = performance.now();
+  const timingMarks: string[] = [];
+  const mark = (stage: string) =>
+    timingMarks.push(`${stage};dur=${Math.round(performance.now() - timingStart)}`);
+
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: userData, error: userError } = await supabase.auth.getUser(
     token,
   );
+  mark("auth");
   if (userError || !userData.user) {
+    console.warn(`REFUSED flux-relay auth ${userError?.message ?? "no user"}`);
     return json({ error: "Invalid session" }, 401);
   }
 
@@ -98,6 +107,37 @@ Deno.serve(async (request) => {
   const startedAt = Date.now();
   let finalizationPromise: Promise<void> | null = null;
   let healthRecorded = false;
+
+  // Open the provider socket while the lease is admitted. The Deepgram
+  // handshake (~0.8-1s) used to start only after auth + lease, on every
+  // connect and every idle-lane resume, and the transcript waited for all
+  // three in series. No audio is forwarded until the lease is granted; a
+  // refused lease closes this socket before any audio is sent, so it is
+  // never metered.
+  let earlySocket: WebSocket | null = null;
+  let earlyOpened = false;
+  const earlyMessages: MessageEvent[] = [];
+  try {
+    earlySocket = new WebSocket(deepgramURL(engine, model, language), [
+      "token",
+      deepgramApiKey,
+    ]);
+    earlySocket.onopen = () => {
+      earlyOpened = true;
+    };
+    earlySocket.onmessage = (event) => {
+      earlyMessages.push(event);
+    };
+  } catch (error) {
+    console.error("Flux provider pre-connect failed:", error);
+    earlySocket = null;
+  }
+  const discardEarlySocket = () => {
+    if (earlySocket && earlySocket.readyState < WebSocket.CLOSING) {
+      earlySocket.close(1000, "Admission refused");
+    }
+  };
+
   const { data: leaseRows, error: leaseError } = await supabase.rpc(
     "start_deepgram_stream_usage_lease",
     {
@@ -107,16 +147,27 @@ Deno.serve(async (request) => {
       p_lane: lane,
     },
   );
+  mark("lease");
   if (leaseError) {
+    discardEarlySocket();
     const failure = classifyLeaseAdmissionFailure(
       leaseError.code,
       leaseError.message,
       engine,
     );
+    console.warn(
+      `REFUSED flux-relay lease user=${userData.user.id} lane=${lane} ` +
+        `status=${failure.status} ${leaseError.code}: ${leaseError.message}`,
+    );
     return json({ error: failure.error }, failure.status);
   }
   const lease = leaseRows?.[0];
   if (!lease?.allowed || !lease?.lease_id) {
+    console.warn(
+      `REFUSED flux-relay credits user=${userData.user.id} lane=${lane} ` +
+        `used=${lease?.credits_used} limit=${lease?.credit_limit} reserve=${lease?.reserved_credits}`,
+    );
+    discardEarlySocket();
     return json({ error: "Usage limit exceeded" }, 429);
   }
 
@@ -148,6 +199,7 @@ Deno.serve(async (request) => {
     response = upgraded.response;
   } catch (error) {
     console.error("Flux client upgrade failed:", error);
+    discardEarlySocket();
     await finalize();
     return json({ error: "WebSocket upgrade failed" }, 400);
   }
@@ -185,6 +237,17 @@ Deno.serve(async (request) => {
     client.send(JSON.stringify({ type: "Connected", source: "relay" }));
   };
 
+  // Latency trace: speech energy arriving from the client vs. the first
+  // transcript words going back, per socket.
+  let firstLoudFrameAt: number | null = null;
+  let transcriptLogged = false;
+  const frameIsLoud = (frame: ArrayBuffer): boolean => {
+    const pcm = new Int16Array(frame, 0, Math.floor(frame.byteLength / 2));
+    let peak = 0;
+    for (let i = 0; i < pcm.length; i += 8) peak = Math.max(peak, Math.abs(pcm[i]));
+    return peak > 1_500;
+  };
+
   const handleClientFrame = async (event: MessageEvent) => {
     const frame = event.data instanceof ArrayBuffer
       ? event.data
@@ -197,6 +260,9 @@ Deno.serve(async (request) => {
       return;
     }
 
+    if (firstLoudFrameAt === null && frameIsLoud(frame)) {
+      firstLoudFrameAt = performance.now();
+    }
     if (!upstream || upstream.readyState === WebSocket.CONNECTING) {
       if (!pendingAudio.enqueue(frame)) {
         closeRelay(1009, "Provider startup buffer exceeded");
@@ -239,7 +305,7 @@ Deno.serve(async (request) => {
 
   const startProvider = async () => {
     try {
-      upstream = new WebSocket(deepgramURL(engine, model, language), [
+      upstream = earlySocket ?? new WebSocket(deepgramURL(engine, model, language), [
         "token",
         deepgramApiKey,
       ]);
@@ -250,12 +316,15 @@ Deno.serve(async (request) => {
       return;
     }
 
-    upstream.onopen = () => {
+    const onUpstreamOpen = () => {
+      mark("upstream_open");
+      console.log(`timing flux-relay ${engine} ${lane} ${timingMarks.join(",")}`);
       for (const frame of pendingAudio.drain()) {
         if (upstream?.readyState !== WebSocket.OPEN) break;
         upstream.send(frame);
       }
     };
+    upstream.onopen = onUpstreamOpen;
     upstream.onmessage = (event) => {
       if (client.readyState !== WebSocket.OPEN) return;
       if (
@@ -273,6 +342,15 @@ Deno.serve(async (request) => {
       } catch {
         // Frame validity is enforced by the desktop parser; telemetry only needs
         // the provider's explicit Connected event.
+      }
+      if (!transcriptLogged && firstLoudFrameAt !== null &&
+          /"transcript":"[^"]/.test(event.data)) {
+        transcriptLogged = true;
+        console.log(
+          `timing flux-relay ${engine} ${lane} first_transcript;dur=${
+            Math.round(performance.now() - firstLoudFrameAt)
+          } since first speech frame`,
+        );
       }
       client.send(event.data);
     };
@@ -299,6 +377,7 @@ Deno.serve(async (request) => {
       await recordHealth("error", code ?? fallback);
     };
 
+
     upstream.onerror = () => {
       void recordUpstreamFailure("UPSTREAM_SOCKET_ERROR");
       closeRelay(1011, "Transcription provider unavailable");
@@ -313,6 +392,23 @@ Deno.serve(async (request) => {
       }
       void finalize();
     };
+
+    // The pre-connected socket may already be open, or have delivered its
+    // first provider frames, before these handlers were attached.
+    if (upstream === earlySocket) {
+      if (earlyOpened && upstream.readyState === WebSocket.OPEN) onUpstreamOpen();
+      const socket = upstream;
+      const replay = () => {
+        for (const event of earlyMessages.splice(0)) socket.onmessage?.(event);
+      };
+      if (client.readyState === WebSocket.OPEN) replay();
+      else client.addEventListener("open", replay, { once: true });
+      if (upstream.readyState >= WebSocket.CLOSING) {
+        void recordUpstreamFailure("UPSTREAM_CLOSED_BEFORE_READY");
+        closeRelay(1011, "Transcription provider unavailable");
+        return;
+      }
+    }
   };
   void startProvider();
 

@@ -675,6 +675,9 @@ public actor GeminiAPIClient {
     public struct MeetingWarmup: Sendable {
         public let modelReady: Bool
         public let modelMilliseconds: Int?
+        public let creditsUsed: Double?
+        public let creditsLimit: Double?
+        public let packCredits: Double
     }
 
     /// Run every server admission check and prime the model's prompt cache
@@ -708,7 +711,10 @@ public actor GeminiAPIClient {
         let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         return MeetingWarmup(
             modelReady: json["model_ready"] as? Bool ?? false,
-            modelMilliseconds: json["model_ms"] as? Int
+            modelMilliseconds: json["model_ms"] as? Int,
+            creditsUsed: (json["credits_used"] as? NSNumber)?.doubleValue,
+            creditsLimit: (json["credits_limit"] as? NSNumber)?.doubleValue,
+            packCredits: (json["pack_credits"] as? NSNumber)?.doubleValue ?? 0
         )
     }
 

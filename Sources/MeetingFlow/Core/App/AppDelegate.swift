@@ -502,9 +502,25 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 questionCategory: analysis.category,
                 utteranceIntent: analysis.intent
             )))
+        case "/engine":
+            // `?mode=cloud_quality&engine=deepgram_flux` — the sandboxed
+            // preferences cannot be written from outside the app.
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            for key in ["mode", "engine"] {
+                guard let value = items.first(where: { $0.name == key })?.value else { continue }
+                let defaultsKey = key == "mode" ? "transcriptionRoutingMode" : "transcriptionEngine"
+                if value == "default" {
+                    UserDefaults.standard.removeObject(forKey: defaultsKey)
+                } else {
+                    UserDefaults.standard.set(value, forKey: defaultsKey)
+                }
+            }
+            AppLogger.app.info("Debug engine: mode=\(UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? "default", privacy: .public) engine=\(UserDefaults.standard.string(forKey: "transcriptionEngine") ?? "default", privacy: .public)")
         case "/minimize", "/expand":
             let minimized = path == "/minimize"
-            UserDefaults.standard.set(minimized, forKey: "isControlBarMinimized")
+            withAnimation(ControlBarView.minimizeAnimation) {
+                UserDefaults.standard.set(minimized, forKey: "isControlBarMinimized")
+            }
             NotificationCenter.default.post(name: .controlBarMinimized, object: minimized)
         default:
             AppLogger.app.info("Ignored debug URL \(path, privacy: .public)")

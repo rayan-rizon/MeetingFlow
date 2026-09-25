@@ -34,6 +34,13 @@ static BEHAVIORAL_PATTERNS: Lazy<RegexSet> = Lazy::new(|| {
         r"(?i)how did you handle",
         r"(?i)talk about a time",
         r"(?i)tell me about your experience with",
+        // Superlative experience prompts are the most common behavioral form
+        // in real interviews and were classified Unknown, which also gave
+        // them the short answer band.
+        r"(?i)(tell me about|describe|walk me through|what (is|was)) (the|a|an|your) (hardest|toughest|biggest|worst|best|most (difficult|challenging|complex|interesting|impactful|stressful)|proudest|favou?rite)",
+        r"(?i)\b(a|the) time (when )?you\b",
+        r"(?i)(tell me about|describe) (a|an) (project|situation|mistake|failure|conflict|decision|incident|challenge|disagreement)",
+        r"(?i)(decision|mistake) (that )?you (regret|made)",
     ])
     .expect("behavioral patterns should compile")
 });
@@ -100,6 +107,10 @@ static CASE_STUDY_PATTERNS: Lazy<RegexSet> = Lazy::new(|| {
 static COMPETENCY_PATTERNS: Lazy<RegexSet> = Lazy::new(|| {
     RegexSet::new([
         r"(?i)what (are|is) your (greatest|biggest|main) (strength|weakness|challenge)",
+        r"(?i)\byour (\w+ )?(strengths?|weakness(es)?)\b",
+        r"(?i)what (drew|attracted|brings|brought|led) you (to|here)",
+        r"(?i)why (did |do )?you (apply|applied|chose|picked|want to (work|join))",
+        r"(?i)why (this|our) (company|role|team|position)",
         r"(?i)how do you (handle|deal with|manage) (stress|pressure|conflict|failure)",
         r"(?i)what motivates you",
         r"(?i)where do you see yourself",
@@ -418,6 +429,26 @@ mod tests {
         for text in texts {
             assert_eq!(classify_question(text), expected, "{text}");
         }
+    }
+
+    #[test]
+    fn common_interview_phrasings_get_a_category() {
+        for (text, expected) in [
+            ("Tell me about the hardest production incident you have handled.", QuestionCategory::Behavioral),
+            ("Alright. Next one. What is the most complex bug you have fixed?", QuestionCategory::Behavioral),
+            ("What is a technical decision you regret, and what did you learn?", QuestionCategory::Behavioral),
+            ("Describe a project you are proud of.", QuestionCategory::Behavioral),
+            ("What are your strengths?", QuestionCategory::Competency),
+            ("that common interview question, what are your strengths? Question", QuestionCategory::Competency),
+            ("One, what's your biggest weakness?", QuestionCategory::Competency),
+            ("Can you tell me what drew you to this company?", QuestionCategory::Competency),
+            ("So first, can you tell me why you applied for this role?", QuestionCategory::Competency),
+        ] {
+            assert_eq!(classify_question(text), expected, "{text}");
+        }
+        // Unchanged: design and technical questions keep their categories.
+        assert_eq!(classify_question("How would you design a rate limiter?"), QuestionCategory::SystemDesign);
+        assert_eq!(classify_question("What is the difference between TCP and UDP?"), QuestionCategory::Technical);
     }
 
     #[test]

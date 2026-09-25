@@ -67,8 +67,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var isBannerVisible = false
     private var isCodePanelVisible = false
     private var interactionEnabled = true
-    private var measuredTranscriptHeight: CGFloat = 0
-    private var growthBaseline: (content: CGFloat, panel: CGFloat)?
+    /// Latest overflow reported by each scrolling column.
+    private var columnOverflow: [OverlayColumn: CGFloat] = [:]
+    private let overflowChanged = PassthroughSubject<Void, Never>()
     private var automaticHeight: CGFloat = 0
     private var hadTranscriptContent = false
 
@@ -300,7 +301,6 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
         UserDefaults.standard.set(fitted.width, forKey: "overlayWidth")
         UserDefaults.standard.set(fitted.height, forKey: "overlayHeight")
-        growthBaseline = (measuredTranscriptHeight, fitted.height)
         automaticHeight = fitted.height
         collapsedBarFrame = OverlayWindowLayout.collapsedFrame(
             from: fitted,
@@ -363,6 +363,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         panel.maxSize = NSSize(width: 10_000, height: 10_000)
         NSAnimationContext.runAnimationGroup { context in
             context.duration = OverlayWindowLayout.frameAnimationDuration
+            // Same curve as the SwiftUI side (`.easeInOut`), so the content
+            // and the window edge move together.
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
             context.allowsImplicitAnimation = true
             panel.animator().setFrame(frame, display: true)
         } completionHandler: { [weak self] in
@@ -405,7 +408,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         withTransaction(transaction) {
             presentation.setTranscriptVisible(visible)
         }
-        applyPanelCornerMask()
+        applyPanelCornerMask(animated: shouldAnimate)
         reconcilePanelFrame(animated: shouldAnimate)
         panel?.ignoresMouseEvents = false
         panel?.orderFrontRegardless()
@@ -482,9 +485,10 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                         contentHeight: UserDefaults.standard.double(forKey: "codePanelHeight")
                     )
             }
-        } else if hasResponseContent {
-            base = OverlayWindowLayout.defaultHeight
-        } else if hasTranscriptContent {
+        } else if hasResponseContent || hasTranscriptContent {
+            // Start compact; `subscribeToContentSizeChanges` grows the panel as
+            // the transcript and the answer need room. A fixed 580pt floor the
+            // moment an answer existed left most of the window empty.
             base = OverlayWindowLayout.transcriptOnlyHeight
         } else {
             base = OverlayWindowLayout.idleHeight
@@ -578,15 +582,27 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// SwiftUI clips its pixels, but the hosting view remains a rectangular
     /// Core Animation surface during native live-resize. Mask the AppKit surface
     /// too so the desktop never appears as a square backdrop around the overlay.
-    private func applyPanelCornerMask(to view: NSView? = nil) {
+    /// `animated` morphs the radius over the same duration and curve as the
+    /// frame animation, so a bar → pill change does not snap its corners.
+    private func applyPanelCornerMask(to view: NSView? = nil, animated: Bool = false) {
         guard let contentView = view ?? panel?.contentView else { return }
         contentView.wantsLayer = true
-        contentView.layer?.cornerRadius = OverlayWindowLayout.cornerRadius(
+        guard let layer = contentView.layer else { return }
+        let radius = OverlayWindowLayout.cornerRadius(
             transcriptVisible: presentation.isTranscriptVisible,
             isMinimized: UserDefaults.standard.bool(forKey: "isControlBarMinimized")
         )
-        contentView.layer?.cornerCurve = .continuous
-        contentView.layer?.masksToBounds = true
+        if animated, layer.cornerRadius != radius {
+            let morph = CABasicAnimation(keyPath: "cornerRadius")
+            morph.fromValue = layer.presentation()?.cornerRadius ?? layer.cornerRadius
+            morph.toValue = radius
+            morph.duration = OverlayWindowLayout.frameAnimationDuration
+            morph.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(morph, forKey: "cornerRadius")
+        }
+        layer.cornerRadius = radius
+        layer.cornerCurve = .continuous
+        layer.masksToBounds = true
     }
 
     // MARK: - Subscriptions
@@ -685,8 +701,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .receive(on: RunLoop.main)
             .sink { [weak self] minimized in
                 guard let self else { return }
+                let animate = self.interactionEnabled && !self.prefersReducedMotion
                 self.refreshCollapsedBarFrame()
-                self.applyPanelCornerMask()
+                self.applyPanelCornerMask(animated: animate)
                 if minimized {
                     // Leaving the transcript open under a tiny pill drew a wide,
                     // mostly empty panel. Minimize collapses everything.
@@ -700,7 +717,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                     self.setTranscriptVisible(true)
                     return
                 }
-                self.reconcilePanelFrame()
+                self.reconcilePanelFrame(animated: animate)
             }
             .store(in: &cancellables)
     }
@@ -715,7 +732,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .sink { [weak self] _ in
                 guard let self, self.isBarMinimized else { return }
                 self.refreshCollapsedBarFrame()
-                self.reconcilePanelFrame()
+                self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
             }
             .store(in: &cancellables)
     }
@@ -742,7 +759,6 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 if !visible {
                     // A tall capture must not leave the conversation window
                     // stretched after Screen insight is dismissed.
-                    self.growthBaseline = nil
                     self.automaticHeight = 0
                 }
                 self.reconcilePanelFrame()
@@ -780,41 +796,26 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     }
 
     /// Grow the panel out of its idle height the moment real content arrives,
-    /// and shrink it back when a session is cleared. Without this the
-    /// content-aware height in `currentExpandedHeight` would only ever be
-    /// sampled on an unrelated event.
+    /// and shrink it back when a session is cleared. Each scrolling column
+    /// reports how far its content overflows; the panel grows by the larger
+    /// overflow (never shrinking mid-meeting, which would make rows jump),
+    /// up to `OverlayWindowLayout.maximumHeight(within:)`, after which both
+    /// columns scroll.
     private func subscribeToContentSizeChanges() {
-        NotificationCenter.default.publisher(for: .liveTranscriptHeightChanged)
-            .compactMap { $0.object as? CGFloat }
-            .debounce(for: .milliseconds(180), scheduler: RunLoop.main)
-            .sink { [weak self] height in
-                guard let self else { return }
-                self.measuredTranscriptHeight = height
-                guard STTService.shared.isListening,
-                      self.presentation.isTranscriptVisible,
-                      let panel = self.panel, !panel.inLiveResize else { return }
-                if self.growthBaseline == nil {
-                    self.growthBaseline = (height, panel.frame.height)
-                }
-                guard let baseline = self.growthBaseline else { return }
-                let target = OverlayWindowLayout.growingHeight(
-                    baselinePanel: baseline.panel,
-                    baselineContent: baseline.content,
-                    content: height
-                )
-                let boundedTarget = OverlayWindowLayout.boundedAutomaticHeight(
-                    target,
-                    hasResponse: self.hasResponseContent,
-                    hasScreenInsight: self.isCodePanelVisible
-                )
-                self.automaticHeight = max(self.automaticHeight, boundedTarget)
-                if self.preferredExpandedHeight > panel.frame.height + 2 {
-                    // Partial text can change several times a second. Animating
-                    // the native window for each change briefly clips and
-                    // remounts its SwiftUI host during the first spoken turn.
-                    self.reconcilePanelFrame()
-                }
+        NotificationCenter.default.publisher(for: .overlayColumnOverflowChanged)
+            .compactMap { $0.object as? OverlayColumnOverflow }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] report in
+                self?.columnOverflow[report.column] = report.overflow
+                self?.overflowChanged.send()
             }
+            .store(in: &cancellables)
+
+        // Streaming text changes several times a second; resizing the native
+        // window for each change would jitter.
+        overflowChanged
+            .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
+            .sink { [weak self] in self?.growForOverflow() }
             .store(in: &cancellables)
 
         let transcriptActivity = Publishers.Merge(
@@ -836,18 +837,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 let isFirstContent = hasContent && !self.hadTranscriptContent
                 self.hadTranscriptContent = hasContent
                 if !hasContent {
-                    self.growthBaseline = nil
                     self.automaticHeight = 0
+                    self.columnOverflow = [:]
                 }
                 let shouldReveal = OverlayWindowInteraction.shouldRevealTranscriptForTranscriptActivity(
                     isMeetingActive: STTService.shared.isListening,
                     hasTranscriptContent: hasContent
                 )
-                if shouldReveal {
-                    if self.growthBaseline == nil {
-                        self.automaticHeight = max(self.automaticHeight, self.currentExpandedHeight)
-                    }
-                }
                 if !self.presentation.isTranscriptVisible, shouldReveal {
                     self.setTranscriptVisible(true)
                 } else {
@@ -860,6 +856,23 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 }
             }
             .store(in: &cancellables)
+    }
+
+    private func growForOverflow() {
+        guard STTService.shared.isListening,
+              presentation.isTranscriptVisible,
+              let panel, !panel.inLiveResize else { return }
+        let overflow = columnOverflow.values.max() ?? 0
+        guard overflow > 4 else { return }
+        let target = OverlayWindowLayout.boundedAutomaticHeight(
+            panel.frame.height + overflow + 8,
+            hasResponse: hasResponseContent,
+            hasScreenInsight: isCodePanelVisible
+        )
+        let capped = min(target, OverlayWindowLayout.maximumHeight(within: activeVisibleFrame(for: panel)))
+        guard capped > panel.frame.height + 2 else { return }
+        automaticHeight = max(automaticHeight, capped)
+        reconcilePanelFrame(animated: !prefersReducedMotion)
     }
 
     // MARK: - Hotkeys

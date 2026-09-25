@@ -604,6 +604,7 @@ public final class ResponseManager: ObservableObject {
             }
         }
 
+        AppLogger.ai.info("Turn routed \(String(describing: decision.route), privacy: .public) intent=\(String(describing: analysis.intent), privacy: .public) words=\(turn.text.split(separator: " ").count, privacy: .public)")
         guard decision.route == .answer || decision.route == .brief else {
             // Do not clear the useful answer already on screen for narration,
             // acknowledgements, silence, or an unfinished fragment.

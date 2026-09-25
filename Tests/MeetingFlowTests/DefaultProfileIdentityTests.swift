@@ -22,3 +22,16 @@ final class DefaultProfileIdentityTests: XCTestCase {
         }
     }
 }
+
+final class LowCreditWarningTests: XCTestCase {
+    func testWarnsOnlyWhenLiveTranscriptionCannotReserveCredit() {
+        XCTAssertNil(MeetingWarmupService.lowCreditWarning(used: 20, limit: 200))
+        XCTAssertNil(MeetingWarmupService.lowCreditWarning(used: 0, limit: 0))
+        XCTAssertNil(MeetingWarmupService.lowCreditWarning(used: 199, limit: 200, packCredits: 50))
+        let warning = MeetingWarmupService.lowCreditWarning(used: 190.86, limit: 200)
+        XCTAssertEqual(
+            warning,
+            "Only 9.1 credits left — not enough to keep live transcription running. Upgrade to continue."
+        )
+    }
+}
