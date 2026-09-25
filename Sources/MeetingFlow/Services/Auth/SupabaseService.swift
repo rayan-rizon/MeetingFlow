@@ -24,8 +24,18 @@ public final class SupabaseService: ObservableObject {
     nonisolated private static let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJhcGV3YnZ0eXlzY2Rqcm1wcXhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MDc0ODcsImV4cCI6MjA4ODM4MzQ4N30.Xgzchz_WJf7Wen6HSvtIutkgjx3uCMmNc_IRsNphsyY"
     nonisolated private static let redirectURL = "meetingflow://auth/callback"
 
+    /// Region of the project database (Singapore).
+    nonisolated static let databaseRegion = "ap-southeast-1"
     /// Canonical proxy endpoint for AI requests (Gemini, OpenAI STT).
-    nonisolated static let proxyURL = URL(string: "\(projectURL)/functions/v1/ai-proxy")!
+    ///
+    /// Pinned to the database's region. Edge Functions otherwise run nearest
+    /// the user (Mumbai for South Asia), and every admission check — auth,
+    /// plan, rate budget, credit hold — then crossed to Singapore and back:
+    /// measured ~250–400ms each, ~1s before the model could start. One extra
+    /// hop from the user to Singapore costs far less than four DB round trips.
+    nonisolated static let proxyURL = URL(
+        string: "\(projectURL)/functions/v1/ai-proxy?forceFunctionRegion=\(databaseRegion)"
+    )!
     /// Authenticated streaming relay. The Deepgram credential stays server-side
     /// so a modified desktop client cannot open unmetered provider sockets.
     nonisolated static let fluxRelayURL = URL(string: "\(projectURL)/functions/v1/flux-relay")!

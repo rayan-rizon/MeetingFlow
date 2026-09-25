@@ -149,6 +149,8 @@ public final class ResponseManager: ObservableObject {
     private var clearStreamingTask: Task<Void, Never>?
     private var speculativePartialText: String?
     private var speculativeResponse: String?
+    /// Latency trace only: when the last interviewer turn reached this manager.
+    private var lastTurnCommittedAt: Date?
     private var alternativesRequestID: Int = 0
     public private(set) var inputTokensThisSession  = 0
     public private(set) var outputTokensThisSession = 0
@@ -209,6 +211,10 @@ public final class ResponseManager: ObservableObject {
             guard let self else { return }
 
             let updateHistory: @MainActor () -> Void = {
+                if turn.speaker == .interviewer {
+                    self.lastTurnCommittedAt = Date()
+                    AppLogger.ai.info("⏱ turn committed (\(turn.text.count, privacy: .public) chars)")
+                }
                 self.context.addTurn(turn)
                 Task {
                     await PrefetchManager.shared.invalidateCurrentSuggestions()
@@ -942,7 +948,14 @@ public final class ResponseManager: ObservableObject {
             model: request.model,
             isGenerating: { [weak self] in self?.isGenerating == true },
             currentStreamingText: { [weak self] in self?.streamingText ?? "" },
-            setStreamingText: { [weak self] text in self?.streamingText = text }
+            setStreamingText: { [weak self] text in
+                guard let self else { return }
+                if self.streamingText.isEmpty, !text.isEmpty, let committed = self.lastTurnCommittedAt {
+                    let ms = Int(Date().timeIntervalSince(committed) * 1000)
+                    AppLogger.ai.info("⏱ first words visible \(ms, privacy: .public)ms after turn commit")
+                }
+                self.streamingText = text
+            }
         ).consume(stream)
 
         return StreamTextState(

@@ -8,8 +8,17 @@ export interface TokenCounts {
 }
 
 interface OpenRouterStreamOptions {
-  /** Returns an error when the segment may not be shown to the client. */
-  moderate: (text: string) => Promise<Error | null>;
+  /**
+   * Returns an error when the segment may not be shown to the client. When
+   * omitted, text is passed through the moment it arrives (no safety hold).
+   */
+  moderate?: (text: string) => Promise<Error | null>;
+  /** Called once with the full answer after the stream finishes cleanly. */
+  onComplete?: (text: string) => void;
+  /** Called once, when the provider's first answer text arrives. */
+  onFirstText?: () => void;
+  /** Called once, when the first moderated segment is released to the client. */
+  onFirstRelease?: () => void;
 }
 
 interface OpenRouterStreamResult {
@@ -82,8 +91,8 @@ export function isSafetyBoundary(text: string, isFirstSegment: boolean): boolean
 /**
  * Converts OpenRouter SSE to the Gemini-shaped contract expected by the desktop.
  *
- * Output is released in segments, and nothing is released before it passes
- * moderation. Moderation is pipelined: each segment's check starts the moment
+ * Without `moderate`, text passes through as it arrives. With it, output is
+ * released in segments, and nothing is released before it passes moderation. Moderation is pipelined: each segment's check starts the moment
  * the segment closes, while the provider keeps streaming, and segments are
  * released strictly in order as their verdicts arrive. A segment therefore
  * waits one moderation round trip from when it was written, not the sum of
@@ -121,6 +130,8 @@ export function createModeratedOpenRouterSSEStream(
         let pendingText = "";
         let pendingEvents: string[] = [];
         let segmentsQueued = 0;
+        let released = false;
+        let sawText = false;
         let failure: Error | null = null;
         let releaseChain: Promise<void> = Promise.resolve();
         abandon = () => fail(new Error("OpenRouter stream was closed by the client"));
@@ -131,12 +142,31 @@ export function createModeratedOpenRouterSSEStream(
           void reader.cancel(error).catch(() => undefined);
         };
 
+        const moderate = options.moderate;
         const queueSegment = () => {
           if (pendingEvents.length === 0) return;
+          if (!moderate) {
+            // Pass-through: nothing to wait for, release in arrival order.
+            answerSoFar += pendingText;
+            const events = pendingEvents.join("");
+            const hasText = pendingText.trim().length > 0;
+            pendingText = "";
+            pendingEvents = [];
+            try {
+              if (hasText && !released) {
+                released = true;
+                options.onFirstRelease?.();
+              }
+              controller.enqueue(encoder.encode(events));
+            } catch {
+              fail(new Error("OpenRouter stream was closed by the client"));
+            }
+            return;
+          }
           answerSoFar += pendingText;
           const events = pendingEvents.join("");
           const verdict = pendingText.trim()
-            ? options.moderate(answerSoFar).catch((error) =>
+            ? moderate(answerSoFar).catch((error) =>
               error instanceof Error ? error : new Error("OpenRouter output moderation failed")
             )
             : Promise.resolve(null);
@@ -151,6 +181,10 @@ export function createModeratedOpenRouterSSEStream(
               return;
             }
             try {
+              if (!released) {
+                released = true;
+                options.onFirstRelease?.();
+              }
               controller.enqueue(encoder.encode(events));
             } catch {
               fail(new Error("OpenRouter stream was closed by the client"));
@@ -183,8 +217,16 @@ export function createModeratedOpenRouterSSEStream(
             costUSD = reportedCostUSD(parsed.usage) ?? costUSD;
           }
           pendingEvents.push(`data: ${JSON.stringify(geminiCompatiblePayload(parsed))}\n\n`);
+          if (text && !sawText) {
+            sawText = true;
+            options.onFirstText?.();
+          }
           pendingText += text;
-          if (text && isSafetyBoundary(pendingText, segmentsQueued === 0)) queueSegment();
+          if (!moderate) {
+            if (text) queueSegment();
+          } else if (text && isSafetyBoundary(pendingText, segmentsQueued === 0)) {
+            queueSegment();
+          }
         };
 
         try {
@@ -207,6 +249,7 @@ export function createModeratedOpenRouterSSEStream(
           await releaseChain;
           if (failure) throw failure;
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+          options.onComplete?.(answerSoFar);
           resolveCounts(costUSD === undefined ? { tokensIn, tokensOut } : { tokensIn, tokensOut, costUSD });
           controller.close();
         } catch (error) {

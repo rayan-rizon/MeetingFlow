@@ -22,6 +22,7 @@ struct OverlayView: View {
     @ObservedObject private var contextManager    = ConversationContextManager.shared
     @ObservedObject private var subscriptionService = SubscriptionService.shared
     @ObservedObject private var captureVM        = ScreenCaptureViewModel.shared
+    @ObservedObject private var meetingWarmup    = MeetingWarmupService.shared
     @ObservedObject private var reportService    = MeetingReportService.shared
     @ObservedObject private var whisperState     = WhisperState.shared
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
@@ -608,6 +609,40 @@ struct OverlayView: View {
         }
     }
 
+    /// Meeting-start readiness: the server's account checks and model warm-up
+    /// (see `MeetingWarmupService`). A problem shows here at start, not as a
+    /// failed first answer.
+    @ViewBuilder
+    private var warmupStatus: some View {
+        switch meetingWarmup.state {
+        case .idle:
+            EmptyView()
+        case .checking:
+            HStack(spacing: 4) {
+                ProgressView().controlSize(.mini)
+                Text("Preparing AI…")
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+            .transition(.opacity)
+        case .ready:
+            Label("AI ready", systemImage: "checkmark.circle.fill")
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(.statusSuccess)
+                .transition(.opacity)
+        case .failed(let message):
+            Button(action: { meetingWarmup.retry() }) {
+                Label(message, systemImage: "exclamationmark.triangle.fill")
+                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.orange)
+            .help("AI is not ready: \(message). Click to check again.")
+            .transition(.opacity)
+        }
+    }
+
     @ViewBuilder
     private var statusText: some View {
         HStack(spacing: 6) {
@@ -618,6 +653,13 @@ struct OverlayView: View {
                 Text("Generating response")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary)
+            } else if sttService.isListening && sttService.isPaused {
+                Image(systemName: "pause.circle.fill")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.orange)
+                Text("Paused — not listening, no credits used")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.primary)
             } else if sttService.isListening {
                 if sttService.isSystemAudioServiceRunning {
                     Image(systemName: "ear.fill")
@@ -626,6 +668,7 @@ struct OverlayView: View {
                     Text("Listening to meeting")
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.primary)
+                    warmupStatus
                 } else if systemAudioStatus.needsAttention {
                     // "speaker capture off" read like a deliberate setting even when
                     // the start had actually failed. Say what went wrong and make it
@@ -1146,7 +1189,7 @@ struct OverlayView: View {
                     .fill(sttService.isListening ? Color.brandOrange.opacity(0.12) : Color.primary.opacity(0.03))
                     .frame(width: 54, height: 54)
                 
-                BreathingMicIcon(isListening: sttService.isListening)
+                BreathingMicIcon(isListening: sttService.isListening && !sttService.isPaused)
             }
             
             // The overlay sits on a user-adjustable translucent backdrop that can
@@ -1156,11 +1199,13 @@ struct OverlayView: View {
             // busy desktop. These now sit on `.primary`/`.secondary` at full
             // strength and rely on weight and size for hierarchy instead.
             VStack(spacing: 4) {
-                Text(sttService.isListening ? "Listening for your question…" : "Ready to start")
+                Text(sttService.isPaused ? "Paused" : (sttService.isListening ? "Listening for your question…" : "Ready to start"))
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
 
-                Text(sttService.isListening ? "Speak naturally to generate real-time AI answers" : "Click 'Start Meeting' above to begin transcription")
+                Text(sttService.isPaused
+                     ? "Not listening and not using credits. Click Resume to continue."
+                     : (sttService.isListening ? "Speak naturally to generate real-time AI answers" : "Click 'Start Meeting' above to begin transcription"))
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

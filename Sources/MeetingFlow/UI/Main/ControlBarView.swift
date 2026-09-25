@@ -85,30 +85,34 @@ struct ControlBarView: View {
             // put on hover — it previously flipped direction, so the icon
             // advertised the opposite of what clicking would do.
             Button(action: toggleMinimize) {
-                Image(systemName: "chevron.left")
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.primary.opacity(isHoveringMinimize ? 1.0 : 0.6))
+                    .foregroundStyle(.primary.opacity(isHoveringMinimize ? 1.0 : 0.7))
                     .frame(width: 24, height: 24)
-                    .contentShape(Rectangle())
+                    .background(
+                        Circle().fill(Color.primary.opacity(isHoveringMinimize ? 0.12 : 0.06))
+                    )
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .onHover { isHoveringMinimize = $0 }
-            .help("Expand control bar")
-            .accessibilityLabel("Expand control bar")
+            .help("Expand Meeting Flow")
+            .accessibilityLabel("Expand Meeting Flow")
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, 5)
+        .padding(.trailing, 6)
         .padding(.vertical, 4)
-        // Leading-aligned, exactly like `expandedBar`. The panel cannot shrink
-        // below transcript width while the transcript is open, so without this
-        // the pill centred itself in a 900pt strip and "minimize" visibly did
-        // nothing. Flush left it sits over the transcript's own leading edge and
-        // reads as a deliberate collapse.
+        // Minimizing hides the transcript too, so the native panel is always
+        // exactly the pill (`OverlayWindowLayout.minimizedWidth(isLive:)`).
         .frame(
             maxWidth: .infinity,
             minHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: true),
             maxHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: true),
-            alignment: .leading
+            alignment: .center
         )
+        // Double-clicking anywhere on the pill also brings the overlay back.
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2, perform: toggleMinimize)
         .transition(.opacity.combined(with: .scale(scale: 0.92)))
     }
 
@@ -325,11 +329,39 @@ struct ControlBarView: View {
             .animation(.spring(response: 0.32, dampingFraction: 0.7), value: liveAssist.hasUnseenAnswer)
             .animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)
 
+            // Pause keeps the meeting open but stops hearing it: no transcript,
+            // no answers, and no credits until it is resumed.
+            if sttService.isListening {
+                let pauseHelp = sttService.isPaused
+                    ? "Resume listening to the meeting"
+                    : "Pause listening — no transcript, answers or credits until you resume"
+                // Fills the space before the trailing controls, so the bar has
+                // no dead gap in the middle while a meeting is running.
+                ControlActionButton(
+                    title: sttService.isPaused ? "Resume" : "Pause",
+                    icon: sttService.isPaused ? "play.fill" : "pause.fill",
+                    fillsWidth: true
+                ) {
+                    if sttService.isPaused {
+                        sttService.resumeListening()
+                    } else {
+                        sttService.pauseListening()
+                    }
+                }
+                .help(pauseHelp)
+                .accessibilityHint(pauseHelp)
+                // Wins the free space over the spacer that follows, which
+                // otherwise splits it and leaves the gap half-filled.
+                .layoutPriority(1)
+                .transition(.opacity.combined(with: .scale(scale: 0.95)))
+            }
+
             // Collapses to its 12pt minimum when the bar is sized to its content
             // (the pill state), and only opens up once the panel is stretched to
             // transcript width — where a leading/trailing toolbar split is the
             // expected shape rather than a hole.
-            Spacer(minLength: 12)
+            // While a meeting runs, the Pause button takes this room instead.
+            Spacer(minLength: sttService.isListening ? 0 : 12)
 
             // 0.2 was invisible on the glass, so the leading/trailing split
             // this is meant to describe never read — the bar just looked like it
@@ -368,7 +400,7 @@ struct ControlBarView: View {
         Button(action: toggleMinimize) {
             // Collapses to the right; the minimized pill's chevron points left to
             // expand. Opposite actions must not share an icon.
-            Image(systemName: "chevron.right")
+            Image(systemName: "arrow.down.right.and.arrow.up.left")
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(isHoveringMinimize ? .primary : .secondary)
                 .frame(width: 28, height: 28)
@@ -381,7 +413,7 @@ struct ControlBarView: View {
         }
         .buttonStyle(.plain)
         .onHover { isHoveringMinimize = $0 }
-        .help("Minimize control bar")
+        .help("Minimize to a small pill")
         .accessibilityLabel("Minimize control bar")
         .accessibilityHint("Collapses the bar to a compact icon")
     }
@@ -632,6 +664,8 @@ struct MeetingElapsedLabel: View {
 struct ControlActionButton: View {
     let title: String
     let icon: String
+    /// Stretch to the room the bar has instead of hugging the label.
+    var fillsWidth: Bool = false
     let action: () -> Void
     
     @State private var isHovered = false
@@ -649,13 +683,14 @@ struct ControlActionButton: View {
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
+            .frame(maxWidth: fillsWidth ? .infinity : nil)
             .contentShape(Rectangle())
             .contentTransition(.opacity)
         }
         .buttonStyle(.plain)
         .meetingFlowCapsuleGlass()
         .accessibilityLabel(title)
-        .fixedSize(horizontal: true, vertical: false)
+        .fixedSize(horizontal: !fillsWidth, vertical: false)
         .scaleEffect(isHovered ? 1.01 : 1.0)
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .animation(.easeInOut(duration: 0.18), value: title)

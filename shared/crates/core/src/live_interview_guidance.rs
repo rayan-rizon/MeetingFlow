@@ -32,7 +32,8 @@ pub struct FollowUpRecoverySuggestion {
 
 #[uniffi::export]
 pub fn build_question_checklist(question: String) -> Vec<QuestionChecklistItem> {
-    let trimmed = question.trim().trim_end_matches(['?', '.', '!']).trim();
+    let focus = question_focus(&question);
+    let trimmed = focus.trim().trim_end_matches(['?', '.', '!']).trim();
     let raw_clauses = split_compound_question(trimmed);
     let mut clauses: Vec<String> = raw_clauses
         .iter()
@@ -47,18 +48,76 @@ pub fn build_question_checklist(question: String) -> Vec<QuestionChecklistItem> 
 
     clauses
         .drain(..)
+        .take(MAX_CHECKLIST_ITEMS)
         .enumerate()
         .map(|(index, text)| QuestionChecklistItem {
             id: format!("part-{}", index + 1),
-            text,
+            text: shortened(&text),
             is_covered: false,
         })
         .collect()
 }
 
+/// A checklist sits above the answer, so it has to stay glanceable.
+const MAX_CHECKLIST_ITEMS: usize = 4;
+const MAX_CHECKLIST_ITEM_WORDS: usize = 14;
+
+fn shortened(text: &str) -> String {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    if words.len() <= MAX_CHECKLIST_ITEM_WORDS {
+        return text.to_string();
+    }
+    format!("{}…", words[..MAX_CHECKLIST_ITEM_WORDS].join(" ").trim_end_matches([',', ';']))
+}
+
+/// The part of a turn that is actually being asked.
+///
+/// A turn is often context followed by the question ("Let me give you some
+/// background … So with all of that context, here is my question. How would you
+/// approach …?"). Splitting the whole turn on commas produced a checklist of the
+/// background — six long items that pushed the answer out of view. Only the
+/// last run of question sentences is used; a turn with no question sentence
+/// gets no checklist.
+fn question_focus(text: &str) -> String {
+    let sentences = split_sentences(text);
+    let is_question = |sentence: &str| {
+        crate::question_classifier::classify_intent(sentence, crate::models::QuestionCategory::Unknown)
+            == crate::models::UtteranceIntent::Question
+    };
+    let Some(last) = sentences.iter().rposition(|s| is_question(s)) else {
+        return String::new();
+    };
+    let mut first = last;
+    while first > 0 && is_question(&sentences[first - 1]) {
+        first -= 1;
+    }
+    sentences[first..=last].join(" ")
+}
+
+fn split_sentences(text: &str) -> Vec<String> {
+    let mut sentences = Vec::new();
+    let mut current = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        current.push(c);
+        if matches!(c, '.' | '?' | '!') && chars.peek().map_or(true, |n| n.is_whitespace()) {
+            let sentence = current.trim().to_string();
+            if !sentence.is_empty() {
+                sentences.push(sentence);
+            }
+            current.clear();
+        }
+    }
+    let tail = current.trim();
+    if !tail.is_empty() {
+        sentences.push(tail.to_string());
+    }
+    sentences
+}
+
 fn split_compound_question(question: &str) -> Vec<String> {
     let punctuation_parts: Vec<String> = question
-        .split([',', ';'])
+        .split([',', ';', '?'])
         .map(str::trim)
         .filter(|part| !part.is_empty())
         .map(str::to_string)
@@ -99,7 +158,22 @@ fn split_compound_question(question: &str) -> Vec<String> {
 }
 
 fn clean_clause(raw: &str) -> String {
-    let mut clause = raw.trim().to_string();
+    // Spoken questions open with fillers ("Okay. So, next topic …"), and a
+    // comma split turned "Okay. So" into a checklist item of its own. Drop the
+    // opener, then drop what is left if it is too short to be a part of the
+    // question ("Very quickly") — a lone WH-word still counts.
+    let stripped = crate::question_classifier::DISCOURSE_OPENER.replace(raw.trim(), "");
+    let stripped = stripped.trim();
+    let words = stripped.split_whitespace().count();
+    let starts_with_wh = stripped
+        .split_whitespace()
+        .next()
+        .map(|w| matches!(w.to_lowercase().trim_matches(|c: char| !c.is_alphanumeric()), "what" | "why" | "how" | "when" | "where" | "who" | "which"))
+        .unwrap_or(false);
+    if words == 0 || (words <= 2 && !starts_with_wh) {
+        return String::new();
+    }
+    let mut clause = stripped.to_string();
     let lowered = clause.to_lowercase();
     for prefix in [
         "how would you ",

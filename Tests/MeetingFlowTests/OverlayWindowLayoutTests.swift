@@ -314,7 +314,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
             XCTAssertLessThanOrEqual(frame.maxY, compactDisplay.maxY - OverlayWindowLayout.screenMargin)
         }
         XCTAssertEqual(expanded.width, compactDisplay.width - OverlayWindowLayout.screenMargin * 2)
-        XCTAssertEqual(expanded.height, compactDisplay.height - OverlayWindowLayout.screenMargin * 2)
+        XCTAssertEqual(expanded.height, OverlayWindowLayout.maximumHeight(within: compactDisplay))
     }
 
     func testSavedWidthRejectsClippingValues() {
@@ -437,5 +437,32 @@ final class OverlayWindowLayoutTests: XCTestCase {
             from: barFrame(), within: visible, width: 1_080, height: 580
         )
         XCTAssertEqual(expanded.width, 1_080)
+    }
+
+    func testLivePillIsWideEnoughForTimerStopAndExpand() {
+        // logo 28 + dot 6 + "1:23:45" ~58 + stop 18 + expand 24 + 4×8 spacing + 11 padding
+        XCTAssertGreaterThanOrEqual(OverlayWindowLayout.minimizedWidth(isLive: true), 177)
+        XCTAssertEqual(OverlayWindowLayout.minimizedWidth(isLive: false), OverlayWindowLayout.minimizedWidth)
+        XCTAssertEqual(
+            OverlayWindowLayout.constrainedCollapsedSize(
+                NSSize(width: 700, height: 700),
+                isMinimized: true,
+                hasBanner: false,
+                isLive: true,
+                within: visible
+            ).width,
+            OverlayWindowLayout.minimizedLiveWidth
+        )
+    }
+
+    func testMaximumHeightIsAShareOfTheScreen() {
+        let laptop = NSRect(x: 0, y: 0, width: 1_512, height: 945)
+        XCTAssertEqual(OverlayWindowLayout.maximumHeight(within: laptop), 850)
+        let monitor = NSRect(x: 0, y: 0, width: 2_560, height: 1_415)
+        XCTAssertEqual(OverlayWindowLayout.maximumHeight(within: monitor), OverlayWindowLayout.maxHeight)
+        let expanded = OverlayWindowLayout.expandedFrame(
+            from: NSRect(x: 200, y: 900, width: 1_040, height: 44), within: laptop, height: 2_000
+        )
+        XCTAssertEqual(expanded.height, 850)
     }
 }

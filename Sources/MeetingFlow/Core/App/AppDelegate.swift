@@ -34,6 +34,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         configureSentry()
+        // Starts watching for meeting start so the AI path is warmed up then.
+        _ = MeetingWarmupService.shared
 
         AppLogger.app.info("Meeting Flow starting up…")
 
@@ -460,10 +462,55 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         case "settings":
             let tab = url.path.replacingOccurrences(of: "/", with: "")
             showSettings(tabIdentifier: tab.isEmpty ? nil : tab)
+        #if DEBUG
+        case "debug":
+            handleDebugURL(path: url.path, url: url)
+        #endif
         default:
             break
         }
     }
+
+    #if DEBUG
+    /// Development-only meeting controls (`meetingflow://debug/start` and
+    /// `/stop`, `/pause`, `/resume`, `/show`), so a live session can be driven from a
+    /// script for end-to-end checks. Compiled out of release builds.
+    private func handleDebugURL(path: String, url: URL) {
+        let stt = STTService.shared
+        switch path {
+        case "/start" where !stt.isListening && SupabaseService.shared.isAuthenticated:
+            Task { @MainActor in _ = await self.startAudioPipeline() }
+        case "/stop" where stt.isListening:
+            finishMeeting()
+        case "/pause":
+            stt.pauseListening()
+        case "/resume":
+            stt.resumeListening()
+        case "/show":
+            NotificationCenter.default.post(name: .showTranscript, object: nil)
+        case "/ask":
+            // Injects an interviewer question as if STT had just committed it,
+            // for measuring commit → first words without audio capture.
+            let question = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "q" })?.value ?? ""
+            guard !question.isEmpty else { return }
+            let analysis = QuestionClassifier.shared.analyze(question)
+            EventBus.shared.publish(.transcriptionFinal(ConversationTurn(
+                speaker: .interviewer,
+                text: question,
+                confidence: 0.95,
+                questionCategory: analysis.category,
+                utteranceIntent: analysis.intent
+            )))
+        case "/minimize", "/expand":
+            let minimized = path == "/minimize"
+            UserDefaults.standard.set(minimized, forKey: "isControlBarMinimized")
+            NotificationCenter.default.post(name: .controlBarMinimized, object: minimized)
+        default:
+            AppLogger.app.info("Ignored debug URL \(path, privacy: .public)")
+        }
+    }
+    #endif
 
     private func handleSubscriptionURL(path: String) {
         if path.hasPrefix("/success") {

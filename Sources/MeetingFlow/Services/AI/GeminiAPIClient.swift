@@ -669,6 +669,49 @@ public actor GeminiAPIClient {
         case background
     }
 
+    // MARK: - Meeting warm-up
+
+    /// Result of the meeting-start warm-up.
+    public struct MeetingWarmup: Sendable {
+        public let modelReady: Bool
+        public let modelMilliseconds: Int?
+    }
+
+    /// Run every server admission check and prime the model's prompt cache
+    /// with this meeting's system instruction, before anyone asks a question.
+    ///
+    /// Throws the same `AppError` an answer would, so an account problem (no
+    /// credits, unverified email, profile limit) surfaces when the meeting
+    /// starts instead of as a failed first answer. Not billed to the user.
+    public func warmUp(systemInstruction: String) async throws -> MeetingWarmup {
+        var request = try await buildProxyRequest(
+            prompt: "",
+            systemInstruction: systemInstruction,
+            model: AppConfig.primaryGeminiModel,
+            temperature: 0,
+            maxOutputTokens: 1,
+            requestType: "openrouter_warmup",
+            priority: .background
+        )
+        request.timeoutInterval = 12
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw AppError.apiResponseMalformed
+        }
+        guard (200...299).contains(http.statusCode) else {
+            throw Self.proxyError(
+                status: http.statusCode,
+                body: data,
+                retryAfterHeader: http.value(forHTTPHeaderField: "Retry-After")
+            )
+        }
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        return MeetingWarmup(
+            modelReady: json["model_ready"] as? Bool ?? false,
+            modelMilliseconds: json["model_ms"] as? Int
+        )
+    }
+
     // MARK: - Proxy Request Building
 
     /// Build an authenticated request to the Supabase ai-proxy Edge Function.

@@ -1,5 +1,6 @@
 import Foundation
 import Combine
+import CryptoKit
 
 /// Manages user profiles, saving/loading them to UserDefaults.
 @MainActor
@@ -34,9 +35,34 @@ public final class ProfileManager: ObservableObject {
     )
     
     private init() {
-        let loadedProfiles = Self.loadProfiles(scopeID: currentScopeID) ?? [UserProfile(profileName: "Default Profile")]
+        let stored = Self.loadProfiles(scopeID: currentScopeID)
+        let loadedProfiles = stored ?? [Self.defaultProfile(scopeID: currentScopeID)]
         self.profiles = loadedProfiles
         self.activeProfile = Self.loadActiveProfile(scopeID: currentScopeID, profiles: loadedProfiles) ?? loadedProfiles.first!
+        if stored == nil { persistProfiles() }
+    }
+
+    /// The profile a scope starts with when it has none saved.
+    ///
+    /// Its identifier is derived from the scope rather than random. The server
+    /// counts saved profiles by the identifier each request carries, and a
+    /// default profile that nobody had edited was never written to disk — so
+    /// every launch minted a new random ID, and on a one-profile plan the
+    /// second launch was refused ("Saved profile limit reached") with credits
+    /// to spare. Deriving it means a re-created default is the same profile.
+    nonisolated static func defaultProfile(scopeID: String) -> UserProfile {
+        UserProfile(id: defaultProfileID(scopeID: scopeID), profileName: "Default Profile")
+    }
+
+    /// A name-based (version 5 layout) UUID for the scope's default profile.
+    nonisolated static func defaultProfileID(scopeID: String) -> UUID {
+        var bytes = Array(SHA256.hash(data: Data("meetingflow.default-profile:\(scopeID)".utf8)).prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x50
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+            bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
     }
     
     // MARK: - Actions
@@ -137,9 +163,11 @@ public final class ProfileManager: ObservableObject {
         }
 
         currentScopeID = scopeID
-        let loadedProfiles = Self.loadProfiles(scopeID: scopeID) ?? [UserProfile(profileName: "Default Profile")]
+        let stored = Self.loadProfiles(scopeID: scopeID)
+        let loadedProfiles = stored ?? [Self.defaultProfile(scopeID: scopeID)]
         profiles = loadedProfiles
         activeProfile = Self.loadActiveProfile(scopeID: scopeID, profiles: loadedProfiles) ?? loadedProfiles.first!
+        if stored == nil { persistProfiles() }
         ConversationContextManager.shared.invalidateSystemPromptCache()
         invalidateResponseCache(for: activeProfile)
     }
@@ -155,7 +183,7 @@ public final class ProfileManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: activeProfileIDKey)
 
         currentScopeID = LocalDataScope.signedOutScope
-        profiles = [UserProfile(profileName: "Default Profile")]
+        profiles = [Self.defaultProfile(scopeID: currentScopeID)]
         activeProfile = profiles.first!
         persistProfiles()
     }

@@ -14,7 +14,7 @@
 //! QuestionClassifier.swift, or classification will diverge between platforms.
 
 use once_cell::sync::Lazy;
-use regex::RegexSet;
+use regex::{Regex, RegexSet};
 
 use crate::models::{QuestionCategory, UtteranceIntent};
 
@@ -284,20 +284,66 @@ fn pattern_intent(normalized: &str) -> Option<UtteranceIntent> {
 // MARK: - Helpers (mirror Swift private helpers)
 // ─────────────────────────────────────────────
 
-/// Mirrors Swift `looksLikeFullQuestion`: a literal '?' or a question-lead word.
+/// Openers that carry no meaning of their own. Interviewers almost never start
+/// a question cold: "Okay, so what's your biggest weakness", "Awesome. Tell me
+/// about a time you failed", "and why are you leaving". Testing only the first
+/// word read all of those as acknowledgements or statements, and a turn read
+/// that way is dropped on the device without an answer.
+pub(crate) static DISCOURSE_OPENER: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(?i)^(?:(?:so|and|but|okay|ok|right|alright|all right|well|now|um+|uh+|er+|hmm+|great|awesome|cool|perfect|nice|good|yeah|yes|yep|sure|fine|thanks|thank you|then|also|actually|anyway|lovely|excellent|got it|makes sense|sounds good)\b[\s,.!:;—–-]*)+",
+    )
+    .expect("discourse opener pattern should compile")
+});
+
+/// Answer-seeking requests that are phrased as statements.
+static INDIRECT_REQUEST: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(?i)^(?:i'?d like (?:you )?to (?:hear|know|understand|describe|explain|tell|walk|talk|go)|i want (?:you )?to (?:hear|know|understand|describe|explain|tell|walk)|i'?d love to (?:hear|know|understand)|i'?m curious (?:about|how|what|why|whether|if|to)|i was wondering (?:how|what|why|whether|if)|i'?m interested in (?:hearing|knowing|how|what|why))\b",
+    )
+    .expect("indirect request pattern should compile")
+});
+
+/// A clause that opens with a WH-word but is declarative: "so what we do here
+/// is payments", "how we work is async". Only applied to clauses reached by
+/// stripping an opener, where no question mark confirms the reading.
+static DECLARATIVE_WH: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)^(?:what|how|where|when|why|who)\s+(?:i|we|they|he|she|it|this|that|our|my)\b")
+        .expect("declarative wh pattern should compile")
+});
+
+/// Question leads for a clause found behind an opener. An auxiliary only counts
+/// with a subject after it: "so can you walk me through it" is a question,
+/// "sure, will do" and "yeah, do that" are not.
+static CLAUSE_QUESTION_LEAD: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(
+        r"(?i)^(?:(?:what|why|how|when|where|who|which)\b|(?:please\s+)?(?:explain|describe|define|compare|summarize|outline|list|name|tell me|tell us|walk me through|walk us through|give me|give us|talk me through|talk about)\b|(?:can|could|would|will|do|does|did|should|have|has)\s+(?:you|we|i|they|he|she|your|anyone|someone|anybody)\b|(?:are|is|am|were|was)\s+(?:you|we|i|they|he|she|it|there|your|the|this|that|anyone|someone|anybody)\b)",
+    )
+    .expect("clause question lead pattern should compile")
+});
+
+/// Mirrors Swift `looksLikeFullQuestion`: a literal '?' or a question-lead word,
+/// tested on every clause once any filler opener has been removed.
 fn looks_like_full_question(text: &str) -> bool {
     if text.contains('?') || QUESTION_LEAD_PATTERNS.is_match(text) {
         return true;
     }
-    // "Wait, which region ships first" — the question lead word sits behind an
-    // interruption prefix, so test the clause after the first break too.
-    text.split(['—', ',', '-'])
-        .nth(1)
-        .map(|rest| QUESTION_LEAD_PATTERNS.is_match(rest.trim()))
-        .unwrap_or(false)
+    text.split(['.', '!', ';', ':', '—', '–', ',', '-'])
+        .map(str::trim)
+        .filter(|clause| !clause.is_empty())
+        .any(|clause| {
+            let core = DISCOURSE_OPENER.replace(clause, "");
+            let core = core.trim();
+            if core.is_empty() {
+                return false;
+            }
+            if INDIRECT_REQUEST.is_match(core) {
+                return true;
+            }
+            CLAUSE_QUESTION_LEAD.is_match(core) && !DECLARATIVE_WH.is_match(core)
+        })
 }
 
-/// Mirrors Swift `normalize`: lowercase, trim, collapse internal whitespace runs.
 fn normalize(text: &str) -> String {
     text.to_lowercase()
         .split_whitespace()
@@ -510,5 +556,48 @@ mod tests {
             classify_intent("nice", QuestionCategory::SmallTalk),
             UtteranceIntent::Acknowledgement
         );
+    }
+}
+
+#[cfg(test)]
+mod spoken_opener_tests {
+    use super::*;
+
+    fn intent(text: &str) -> UtteranceIntent {
+        classify_intent(text, classify_question(text))
+    }
+
+    #[test]
+    fn questions_behind_filler_openers_are_questions() {
+        for text in [
+            "Okay so what's your biggest weakness",
+            "Right, so explain the difference between a process and a thread.",
+            "Awesome. Tell me about a time you failed.",
+            "and why are you leaving your current job",
+            "So what's the status of the Q3 roadmap",
+            "So tell me a little bit about yourself",
+            "Great, thanks. So can you walk me through your resume",
+            "Um, uh, how would you design a rate limiter",
+            "Now, I'd like you to describe your ideal team.",
+            "So I'm curious how you handled that outage.",
+            "Okay. I'd love to hear about your last project.",
+            "Perfect. And do you have any questions for us",
+        ] {
+            assert_eq!(intent(text), UtteranceIntent::Question, "{text}");
+        }
+    }
+
+    #[test]
+    fn openers_alone_and_declaratives_are_not_questions() {
+        for text in [
+            "Okay, great, thanks",
+            "Sure, will do",
+            "Yeah, do that",
+            "So what we do here is payments infrastructure.",
+            "Okay, how we work is mostly async.",
+            "Right, that makes sense",
+        ] {
+            assert_ne!(intent(text), UtteranceIntent::Question, "{text}");
+        }
     }
 }

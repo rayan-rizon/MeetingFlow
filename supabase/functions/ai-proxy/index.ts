@@ -54,6 +54,8 @@ const MAX_MODERATION_CHUNK_CHARACTERS = 12_000;
 const MODERATION_DEADLINE_MS = 15_000;
 const GENERATION_DEADLINE_MS = 90_000;
 const STREAM_DEADLINE_MS = 120_000;
+const WARMUP_DEADLINE_MS = 8_000;
+const MAX_WARMUP_INSTRUCTION_CHARACTERS = 60_000;
 const TRANSCRIPTION_DEADLINE_MS = 90_000;
 const DECISION_DEADLINE_MS = 5_000;
 
@@ -66,6 +68,7 @@ const ALLOWED_REQUEST_TYPES = new Set([
   "openrouter_stream",
   "openrouter_vision",
   "openrouter_decision",
+  "openrouter_warmup",
 ]);
 const STT_REQUEST_TYPES = new Set(["openai_stt", "openrouter_stt"]);
 const VISION_REQUEST_TYPES = new Set(["openrouter_vision"]);
@@ -335,13 +338,21 @@ function moderationChunks(text: string): string[] {
   return chunks;
 }
 
+/**
+ * OpenAI moderation, used as a screen on top of the model's own safety rules.
+ *
+ * It blocks only on a positive `flagged` verdict. When moderation itself is
+ * unavailable (rate limited, down, slow) the request proceeds: the endpoint
+ * returned HTTP 429 under ordinary live-meeting load (2026-09-25), and failing
+ * closed turned every answer into "AI model is busy" for a secondary check.
+ */
 async function moderateOpenRouterText(
   text: string,
   blockedStatus: number,
 ): Promise<Response | null> {
   if (!text.trim()) return null;
   if (!openaiApiKey) {
-    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+    return null;
   }
 
   let moderationResponse: Response;
@@ -358,24 +369,26 @@ async function moderateOpenRouterText(
       }),
     }, MODERATION_DEADLINE_MS);
   } catch (error) {
-    console.error("OpenRouter safety moderation request failed:", error instanceof Error ? error.name : "unknown");
-    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+    console.warn("MODERATION_UNAVAILABLE request failed:", error instanceof Error ? error.name : "unknown");
+    return null;
   }
 
   if (!moderationResponse.ok) {
-    console.error("OpenRouter safety moderation returned HTTP", moderationResponse.status);
-    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+    console.warn("MODERATION_UNAVAILABLE HTTP", moderationResponse.status);
+    return null;
   }
 
   let data: any;
   try {
     data = await moderationResponse.json();
   } catch {
-    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+    console.warn("MODERATION_UNAVAILABLE unreadable response");
+    return null;
   }
 
   if (!Array.isArray(data?.results)) {
-    return jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503);
+    console.warn("MODERATION_UNAVAILABLE malformed response");
+    return null;
   }
   if (data.results.some((result: any) => result?.flagged === true)) {
     return jsonResponse({ error: "Content blocked by safety policy" }, blockedStatus);
@@ -383,17 +396,51 @@ async function moderateOpenRouterText(
   return null;
 }
 
+/**
+ * Screens the per-request prompt. The system instruction (profile, CV) is
+ * large and identical for a whole meeting, so it is screened once by the
+ * meeting warm-up rather than re-sent to moderation on every answer.
+ */
 async function moderateOpenRouterInput(options: AnswerRequestOptions): Promise<Response | null> {
-  const text = [options.systemInstruction, options.prompt]
-    .filter((value): value is string => typeof value === "string" && value.length > 0)
-    .join("\n\n");
-  return moderateOpenRouterText(text, 400);
+  return moderateOpenRouterText(options.prompt ?? "", 400);
+}
+
+/**
+ * Screens a finished answer without holding it back. Answers are not gated on
+ * output moderation — the model's own safety rules and the server safety
+ * instruction apply, and gating cost ~0.4-0.9s of first-word latency — but a
+ * flagged answer is still logged for abuse review.
+ */
+function auditText(text: string, context: string): void {
+  if (!text.trim()) return;
+  const audit = moderateOpenRouterText(text, 502).then((flagged) => {
+    if (flagged) console.warn(`FLAGGED_CONTENT ${context}`);
+  }).catch(() => undefined);
+  try {
+    (globalThis as any).EdgeRuntime?.waitUntil?.(audit);
+  } catch {
+    // Not running in the edge runtime (tests); the promise still settles.
+  }
 }
 
 function tokenCountsTimeout(ms: number): Promise<TokenCounts> {
   return new Promise((_resolve, reject) => {
     setTimeout(() => reject(new OutboundRequestTimeoutError(ms)), ms);
   });
+}
+
+/** The `sub` claim of a bearer token, decoded WITHOUT verification. */
+function unverifiedTokenSubject(authorization: string | null): string | null {
+  const token = authorization?.replace("Bearer ", "") ?? "";
+  const payload = token.split(".")[1];
+  if (!payload) return null;
+  try {
+    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "="));
+    const sub = JSON.parse(json)?.sub;
+    return typeof sub === "string" && UUID_PATTERN.test(sub) ? sub : null;
+  } catch {
+    return null;
+  }
 }
 
 async function authenticateUser(req: Request): Promise<{ user: any; token: string } | Response> {
@@ -886,12 +933,7 @@ async function fetchOpenRouter(model: string, options: AnswerRequestOptions, sig
     signal,
   }, GENERATION_DEADLINE_MS);
   const data = await upstream.json();
-  if (upstream.ok) {
-    const safetyError = await moderateOpenRouterText(openRouterResponseText(data), 502);
-    if (safetyError) {
-      return { response: safetyError, tokenCounts: { tokensIn: 0, tokensOut: 0 } };
-    }
-  }
+  if (upstream.ok) auditText(openRouterResponseText(data), `generate ${model}`);
   const compatible = toGeminiCompatibleOpenRouterPayload(data);
   return {
     response: new Response(JSON.stringify(compatible), {
@@ -902,7 +944,12 @@ async function fetchOpenRouter(model: string, options: AnswerRequestOptions, sig
   };
 }
 
-async function proxyOpenRouterStream(model: string, options: AnswerRequestOptions, signal?: AbortSignal): Promise<{
+async function proxyOpenRouterStream(
+  model: string,
+  options: AnswerRequestOptions,
+  signal?: AbortSignal,
+  hooks: { onFirstText?: () => void; onFirstRelease?: () => void } = {},
+): Promise<{
   response: Response;
   tokenCounts: Promise<TokenCounts>;
 }> {
@@ -923,14 +970,10 @@ async function proxyOpenRouterStream(model: string, options: AnswerRequestOption
   }
   if (!upstream.body) throw new Error("OpenRouter returned empty response body");
 
-  // Screen bounded output segments before releasing them, with the checks
-  // pipelined so each segment waits one moderation round trip, not a queue.
+  // Text streams straight through; the finished answer is audited.
   const adapted = createModeratedOpenRouterSSEStream(upstream.body, {
-    moderate: async (text) => {
-      const safetyError = await moderateOpenRouterText(text, 502);
-      if (!safetyError) return null;
-      return new Error("OpenRouter output blocked by safety policy");
-    },
+    ...hooks,
+    onComplete: (text) => auditText(text, `stream ${model}`),
   });
 
   return {
@@ -1135,8 +1178,24 @@ Deno.serve(async (req: Request) => {
     return new Response("Method not allowed", { status: 405, headers: corsHeaders });
   }
 
+  // Stage timings for latency work: logged for live answers and returned as
+  // Server-Timing so the client can attribute its first-token wait.
+  const timingStart = performance.now();
+  const timingMarks: string[] = [];
+  const mark = (stage: string) => timingMarks.push(`${stage};dur=${Math.round(performance.now() - timingStart)}`);
+
+  // The plan check is read-only, so it starts alongside authentication using
+  // the token's (not yet verified) subject. Its result is used only when
+  // authentication confirms that same user; otherwise it is discarded and the
+  // check runs again for the verified identity.
+  const claimedUserId = unverifiedTokenSubject(req.headers.get("Authorization"));
+  const earlyPlan = claimedUserId
+    ? checkPlanAndUsage(claimedUserId).catch(() => null)
+    : null;
+
   // 1. AUTHENTICATE
   const authResult = await authenticateUser(req);
+  mark("auth");
   if (authResult instanceof Response) return authResult;
   const { user } = authResult;
 
@@ -1166,7 +1225,9 @@ Deno.serve(async (req: Request) => {
   }
 
   // 2. CHECK PLAN & USAGE
-  const plan = await checkPlanAndUsage(user.id);
+  const earlyPlanState = earlyPlan && claimedUserId === user.id ? await earlyPlan : null;
+  const plan = earlyPlanState ?? await checkPlanAndUsage(user.id);
+  mark("plan");
   if (!plan.allowed) {
     console.warn(
       `REFUSED check_usage_limit_v2 user=${user.id} type=${requestType} ` +
@@ -1232,6 +1293,7 @@ Deno.serve(async (req: Request) => {
   // it against the answer bucket would reject a live session after answer
   // traffic has consumed that unrelated bucket.
   let requestBudget: BudgetVerdict | null = null;
+  let profileClaim: Promise<Response | null> | null = null;
   if (!STT_REQUEST_TYPES.has(requestType)) {
     // Interactive answers may drain the bucket to empty; background work is
     // shed while a reserve remains, which keeps a runaway prefetch loop from
@@ -1240,6 +1302,7 @@ Deno.serve(async (req: Request) => {
       ? BACKGROUND_PRIORITY
       : "interactive";
     requestBudget = await consumeRequestBudget(supabase, user.id, priority);
+    mark("budget");
     if (!requestBudget.allowed) {
       console.warn(
         `REFUSED consume_request_budget user=${user.id} type=${requestType} ` +
@@ -1269,12 +1332,68 @@ Deno.serve(async (req: Request) => {
 
     // Claim only after the request has been admitted.  Otherwise a denied
     // request could consume a saved-profile slot without doing any work.
-    const profileError = await claimSavedProfileSlot(
+    const claim = claimSavedProfileSlot(
       supabase,
       user.id,
       req.headers.get("x-profile-id"),
-    );
-    if (profileError) return profileError;
+    ).catch(() => jsonResponse({ error: "Profile entitlement check unavailable" }, 503));
+    if (requestType === "openrouter_stream") {
+      // A live answer does not wait on this write: the model starts alongside
+      // it, and the stream is not handed back until it has passed.
+      profileClaim = claim;
+    } else {
+      const profileError = await claim;
+      if (profileError) return profileError;
+      mark("profile");
+    }
+  }
+
+  // Meeting-start warm-up. Runs every admission check above, so an account
+  // problem (credits, verification, profile slot) is reported when the meeting
+  // starts instead of on the first question, then primes the provider's
+  // prompt cache with this meeting's system instruction via a one-token reply.
+  // Every live answer starts with the same instruction, so the first one reads
+  // it from cache. The warm-up itself is not billed to the user.
+  if (requestType === "openrouter_warmup") {
+    const body = await req.json().catch(() => ({}));
+    const systemInstruction = typeof body?.system_instruction === "string"
+      ? body.system_instruction.slice(0, MAX_WARMUP_INSTRUCTION_CHARACTERS)
+      : "";
+    let modelMs: number | null = null;
+    // The profile/CV instruction is no longer re-screened on every answer;
+    // it is audited once here, per meeting.
+    auditText(systemInstruction, `profile user=${user.id}`);
+    if (openRouterApiKey && systemInstruction) {
+      const modelStart = performance.now();
+      try {
+        const warm = await fetchWithDeadline("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify(openRouterRequestBody(PRIMARY_ANSWER_MODEL, {
+            prompt: "Reply with OK.",
+            systemInstruction,
+            temperature: 0,
+            topP: 1,
+            topK: 1,
+            maxOutputTokens: 1,
+          }, false)),
+        }, WARMUP_DEADLINE_MS);
+        await warm.body?.cancel().catch(() => undefined);
+        if (warm.ok) modelMs = Math.round(performance.now() - modelStart);
+      } catch {
+        // A cold cache only costs the first answer some latency.
+      }
+    }
+    mark("warmup");
+    console.log(`timing openrouter_warmup ${timingMarks.join(",")}`);
+    return jsonResponse({
+      ready: true,
+      plan_id: plan.planId,
+      credits_used: plan.creditsUsed,
+      credits_limit: plan.creditsLimit,
+      model_ready: modelMs !== null,
+      model_ms: modelMs,
+    }, 200);
   }
   const health = healthIdentity(requestType, requestedModel);
   const recordHealth = (status: "ok" | "error", errorCode?: string, model?: string) => {
@@ -1487,22 +1606,50 @@ Deno.serve(async (req: Request) => {
       const inputSafety = moderateOpenRouterInput(options)
         .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
-      if (reserveResult instanceof Response) return reserveResult;
-      reservation = reserveResult;
+      // The plan and rate checks have passed, so the model starts now and the
+      // credit hold, profile claim and input moderation run alongside it. The
+      // stream is returned only when all three have passed; any failure
+      // cancels the generation. (The credit hold used to be a full database
+      // round trip in front of the model.)
       const generation = new AbortController();
-      const pending = proxyOpenRouterStream(requestedModel, options, generation.signal);
+      const pending = proxyOpenRouterStream(requestedModel, options, generation.signal, {
+        onFirstText: () => mark("first_text"),
+        onFirstRelease: () => {
+          mark("first_release");
+          console.log(`timing ${requestType} ${requestedModel} ${timingMarks.join(",")}`);
+        },
+      });
       pending.catch(() => undefined);
-      const safetyError = await inputSafety;
-      if (safetyError) {
+      const cancelGeneration = () => {
         generation.abort();
         pending.then((result) => result.response.body?.cancel()).catch(() => undefined);
+      };
+      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      mark("reserve");
+      if (reserveResult instanceof Response) {
+        cancelGeneration();
+        return reserveResult;
+      }
+      reservation = reserveResult;
+      const profileError = profileClaim ? await profileClaim : null;
+      mark("profile");
+      if (profileError) {
+        cancelGeneration();
+        await refundReservedCredits(supabase, user.id, reservedCreditsCost);
+        reservation = null;
+        return profileError;
+      }
+      const safetyError = await inputSafety;
+      if (safetyError) {
+        cancelGeneration();
         await refundReservedCredits(supabase, user.id, reservedCreditsCost);
         reservation = null;
         return safetyError;
       }
       const result = await pending;
+      mark("upstream");
       response = result.response;
+      if (response.ok) response.headers.set("Server-Timing", timingMarks.join(", "));
       tokenCountsPromise = result.tokenCounts;
     }
 

@@ -43,6 +43,9 @@ public final class STTService: ObservableObject {
     @Published public private(set) var isListening       = false
     /// When the current listening session began, or nil when idle.
     @Published public private(set) var listeningStartedAt: Date?
+    /// The meeting is still open but nothing is being heard, transcribed or
+    /// answered. See ``pauseListening()``.
+    @Published public private(set) var isPaused = false
     @Published public var errorMessage: String?          = nil
     @Published public var warningMessage: String?       = nil
     @Published public internal(set) var partialTranscript = ""
@@ -225,7 +228,6 @@ public final class STTService: ObservableObject {
     private var connectedFluxSources = Set<AudioSource>()
     private var requiredFluxSources = Set<AudioSource>()
     private var isFluxShutdownInProgress = false
-    private var fluxLeaseRenewalTask: Task<Void, Never>?
 
     // MARK: Idle lane suspension
     //
@@ -252,6 +254,10 @@ public final class STTService: ObservableObject {
     /// visible rather than merely claimed.
     private(set) var fluxSuspendedSeconds: TimeInterval = 0
     private var fluxSuspendStartedAt: [AudioSource: Date] = [:]
+    /// When each lane's current relay socket opened. The relay ends a socket at
+    /// 110 seconds (Supabase caps an Edge Function worker at 150), so each lane
+    /// is recycled on its own clock — see ``recycleAgedFluxLanes(now:)``.
+    private var fluxLaneOpenedAt: [AudioSource: Date] = [:]
 
     private var isReconcilingCandidateLiveTranscript = false
 
@@ -534,6 +540,7 @@ public final class STTService: ObservableObject {
         disconnectFluxLanes()
 
         isListening      = false
+        isPaused         = false
         listeningStartedAt = nil
         isSpeechDetected = false
         micLevel = 0.0
@@ -564,6 +571,62 @@ public final class STTService: ObservableObject {
         Task {
             await SubscriptionService.shared.refresh()
         }
+    }
+
+    // MARK: - Pause
+
+    /// Stop hearing the meeting without ending it.
+    ///
+    /// Everything that costs money is closed, not idled: both streaming lanes
+    /// disconnect (the relay bills connected seconds, and finalizes the lease
+    /// from server time as soon as the socket closes), incoming audio is dropped
+    /// before it can reach any engine or the batch path, and no turn can be
+    /// committed, so nothing is sent for an answer. Speech that was already in
+    /// progress is committed first, exactly as Stop does, so pausing never
+    /// loses what was said just before.
+    public func pauseListening() {
+        guard isListening, !isPaused else { return }
+        isPaused = true
+
+        commitPendingTurn(source: .systemAudio, allowAttributionDeferral: false)
+        commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
+        endLocalDraftSession(source: .microphone)
+        endLocalDraftSession(source: .systemAudio)
+
+        preloadTask?.cancel()
+        preloadTask = nil
+        disconnectFluxLanes()
+
+        micPipeline.reset()
+        systemPipeline.reset()
+        micTurn.reset()
+        systemTurn.reset()
+        cancelTurnCommitTimers()
+        partialTranscript = ""
+        speakerPartialTranscript = ""
+        isSpeechDetected = false
+        isSpeakerSpeechActive = false
+        micLevel = 0.0
+        systemAudioLevel = 0.0
+        stopSilenceTimer()
+        AppLogger.stt.info("⏸ STTService: paused — lanes closed, audio dropped")
+    }
+
+    /// Start hearing the meeting again after ``pauseListening()``.
+    public func resumeListening() {
+        guard isListening, isPaused else { return }
+        isPaused = false
+        startSilenceTimer()
+        preloadTask?.cancel()
+        preloadTask = Task { [weak self] in
+            // A resume right after pausing can land while the lanes are still
+            // finalizing; reconnecting mid-teardown would race the relay.
+            while let self, self.isFluxShutdownInProgress, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            await self?.preloadCurrentEngine()
+        }
+        AppLogger.stt.info("▶️ STTService: resumed")
     }
 
     // MARK: - Engine Pre-loading
@@ -672,7 +735,10 @@ public final class STTService: ObservableObject {
         resumingFluxSources.removeAll()
         fluxSuspendStartedAt.removeAll()
         let connectedAt = Date()
-        for source in sources { fluxLaneLastSpeechAt[source] = connectedAt }
+        for source in sources {
+            fluxLaneLastSpeechAt[source] = connectedAt
+            fluxLaneOpenedAt[source] = connectedAt
+        }
 
         do {
             let accessToken = try await SupabaseService.shared.getAccessToken()
@@ -754,7 +820,6 @@ public final class STTService: ObservableObject {
             guard connectedFluxSources.isSuperset(of: requiredFluxSources), !isFluxConnected else { return }
             handleStreamingFallbackNotice()
             isFluxConnected = true
-            scheduleFluxLeaseRenewal()
             startFluxIdleAudit()
             Task { await SubscriptionService.shared.refresh() }
             if activeStreamingKind == .nova3 {
@@ -813,6 +878,7 @@ public final class STTService: ObservableObject {
             turn.finalState = .streaming
 
         case .turnEnded(let text, let confidence):
+            AppLogger.stt.info("⏱ provider end-of-turn (\(source == .microphone ? "mic" : "system", privacy: .public))")
             let streamingEngine: TranscriptionEngine = activeStreamingKind == .nova3
                 ? .nova3
                 : .deepgramFlux
@@ -912,8 +978,45 @@ public final class STTService: ObservableObject {
 
             suspendedFluxSources.insert(source)
             fluxSuspendStartedAt[source] = now
+            fluxLaneOpenedAt.removeValue(forKey: source)
             let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
             Task { await engine.suspend() }
+        }
+        recycleAgedFluxLanes(now: now)
+    }
+
+    /// Reopen a lane's socket before the relay's 110-second limit ends it.
+    ///
+    /// This replaced a meeting-wide renewal that disconnected every lane on a
+    /// fixed 90-second timer and reconnected them from scratch. That timer did
+    /// not care whether anyone was talking: a question that straddled it lost
+    /// everything said before the cut (the engine's partial turn was cleared
+    /// with the socket), and the reconnect hard-coded Flux, so a Nova-3 meeting
+    /// silently switched engines. It also reopened lanes that idle suspension
+    /// had closed, paying for sockets nobody was speaking into.
+    ///
+    /// A lane is now recycled on its own clock, only while it is open, and only
+    /// in a gap in speech unless the deadline is close. Recycling reuses the
+    /// suspend/resume path, which keeps the engine kind and the partial turn,
+    /// and the relay buffers audio while its upstream reconnects.
+    private func recycleAgedFluxLanes(now: Date) {
+        for source in requiredFluxSources
+        where !suspendedFluxSources.contains(source) && !resumingFluxSources.contains(source) {
+            guard let openedAt = fluxLaneOpenedAt[source] else { continue }
+            let age = now.timeIntervalSince(openedAt)
+            guard age >= AppConfig.fluxLaneRecycleSeconds else { continue }
+            let lastSpeech = fluxLaneLastSpeechAt[source] ?? .distantPast
+            let midSpeech = turnAssembly(for: source).isTurnOpen || now.timeIntervalSince(lastSpeech) < 1.0
+            guard !midSpeech || age >= AppConfig.fluxLaneRecycleDeadlineSeconds else { continue }
+
+            AppLogger.stt.info("♻️ Recycling \(source.rawValue, privacy: .public) lane at \(Int(age), privacy: .public)s (midSpeech=\(midSpeech, privacy: .public))")
+            suspendedFluxSources.insert(source)
+            fluxLaneOpenedAt.removeValue(forKey: source)
+            let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
+            Task { [weak self] in
+                await engine.suspend()
+                await MainActor.run { self?.resumeFluxLane(source) }
+            }
         }
     }
 
@@ -941,6 +1044,7 @@ public final class STTService: ObservableObject {
                 await MainActor.run {
                     self.suspendedFluxSources.remove(source)
                     self.resumingFluxSources.remove(source)
+                    self.fluxLaneOpenedAt[source] = Date()
                 }
             } catch {
                 // A lane that cannot reopen must not stay silently closed —
@@ -958,29 +1062,8 @@ public final class STTService: ObservableObject {
         }
     }
 
-    private func scheduleFluxLeaseRenewal() {
-        fluxLeaseRenewalTask?.cancel()
-        fluxLeaseRenewalTask = Task { [weak self] in
-            // Supabase Free caps Edge Function workers at 150 seconds. Renew
-            // before the relay's 110-second shutdown; Nova remains available
-            // during the brief handoff.
-            try? await Task.sleep(for: .seconds(90))
-            guard !Task.isCancelled, let self, self.isListening,
-                  self.currentTranscriptionEngine() == .deepgramFlux ||
-                  self.currentTranscriptionEngine() == .nova3 else { return }
-            self.disconnectFluxLanes(cancelRenewal: false, reconnectAfter: true)
-        }
-    }
-
-    private func disconnectFluxLanes(
-        cancelRenewal: Bool = true,
-        reconnectAfter: Bool = false
-    ) {
+    private func disconnectFluxLanes(reconnectAfter: Bool = false) {
         guard isFluxConnected || !requiredFluxSources.isEmpty || !connectedFluxSources.isEmpty else { return }
-        if cancelRenewal {
-            fluxLeaseRenewalTask?.cancel()
-            fluxLeaseRenewalTask = nil
-        }
         isFluxShutdownInProgress = true
         isFluxConnected = false
         connectedFluxSources.removeAll()
@@ -992,6 +1075,7 @@ public final class STTService: ObservableObject {
         fluxSuspendStartedAt.removeAll()
         suspendedFluxSources.removeAll()
         resumingFluxSources.removeAll()
+        fluxLaneOpenedAt.removeAll()
         let sources = requiredFluxSources
         requiredFluxSources.removeAll()
         Task {
@@ -1010,9 +1094,12 @@ public final class STTService: ObservableObject {
             }
             if reconnectAfter,
                self.isListening,
+               !self.isPaused,
                (self.currentTranscriptionEngine() == .deepgramFlux ||
                 self.currentTranscriptionEngine() == .nova3) {
-                await self.connectFluxLanes()
+                // Reconnect with the engine the meeting was using. This used to
+                // call `connectFluxLanes()`, which is Flux-only.
+                await self.connectStreamingLanes(kind: self.activeStreamingKind)
             }
         }
     }
@@ -1167,6 +1254,8 @@ public final class STTService: ObservableObject {
         decision: VADDecision,
         source: AudioSource
     ) {
+        // Paused: no engine, no batch upload, no VAD-driven lane reopen.
+        guard !isPaused else { return }
         recordPipelineLag(for: chunk, source: source)
 
         if source == .systemAudio {

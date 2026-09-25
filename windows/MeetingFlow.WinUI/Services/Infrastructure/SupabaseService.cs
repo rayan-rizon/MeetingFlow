@@ -30,7 +30,14 @@ public sealed class SupabaseService : INotifyPropertyChanged
     private const string RedirectURL = "meetingflow://auth/callback";
 
     /// <summary>Canonical proxy endpoint for AI requests (Gemini, OpenAI STT).</summary>
-    public const string ProxyUrl = ProjectURL + "/functions/v1/ai-proxy";
+    /// <summary>Region of the project database (Singapore).</summary>
+    public const string DatabaseRegion = "ap-southeast-1";
+    /// <summary>
+    /// Pinned to the database's region: run nearest the user, every admission
+    /// check crossed regions (~250-400ms each, ~1s before the model started).
+    /// Mirrors SupabaseService.proxyURL on macOS.
+    /// </summary>
+    public const string ProxyUrl = ProjectURL + "/functions/v1/ai-proxy?forceFunctionRegion=" + DatabaseRegion;
     /// <summary>Authenticated, metered WebSocket relay for Deepgram Flux.</summary>
     public const string FluxRelayUrl = ProjectURL + "/functions/v1/flux-relay";
     /// <summary>Canonical REST API base URL for direct Supabase table/RPC queries.</summary>

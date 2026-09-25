@@ -58,7 +58,9 @@ struct LiveInterviewGuidanceView: View {
                     .foregroundStyle(.secondary.opacity(0.85))
 
                     VStack(alignment: .leading, spacing: 5) {
-                        ForEach(guidance.checklistItems, id: \.id) { item in
+                        // The checklist sits above the answer; it must never be
+                        // what the candidate reads instead of the answer.
+                        ForEach(guidance.checklistItems.prefix(4), id: \.id) { item in
                             HStack(alignment: .firstTextBaseline, spacing: 7) {
                                 Image(systemName: item.isCovered ? "checkmark.circle.fill" : "circle")
                                     .font(.system(size: 10, weight: .semibold))
@@ -67,7 +69,8 @@ struct LiveInterviewGuidanceView: View {
                                     .font(.system(size: 10.5, weight: item.isCovered ? .regular : .medium))
                                     .foregroundStyle(item.isCovered ? .secondary : .primary)
                                     .strikethrough(item.isCovered, color: .secondary.opacity(0.5))
-                                    .fixedSize(horizontal: false, vertical: true)
+                                    .lineLimit(2)
+                                    .truncationMode(.tail)
                             }
                             .accessibilityElement(children: .combine)
                             .accessibilityLabel("\(item.text), \(item.isCovered ? "covered" : "not covered")")

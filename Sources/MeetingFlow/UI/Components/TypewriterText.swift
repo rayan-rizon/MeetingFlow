@@ -53,7 +53,7 @@ struct StreamingTextView: View {
 
     private var streamingMarkdownText: Text {
         let sanitized = Self.sanitizeStreamingMarkdown(text)
-        if let attributed = try? AttributedString(markdown: sanitized) {
+        if let attributed = FormattedResponseText.attributedAnswer(sanitized) {
             return Text(attributed)
         }
         return Text(text)

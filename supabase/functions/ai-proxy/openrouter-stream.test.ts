@@ -155,7 +155,37 @@ function testFirstSegmentReleasesAtAClause() {
   assert.equal(isSafetyBoundary("It cut costs by a third.", false), true);
 }
 
+async function testUnmoderatedStreamPassesTheFirstWordsThroughAndAuditsTheWhole() {
+  let releaseTail!: () => void;
+  const tail = new Promise<void>((resolve) => { releaseTail = resolve; });
+  const upstream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      // No clause boundary yet: a moderated stream would still be holding this.
+      controller.enqueue(encoder.encode(providerEvent("I")));
+      await tail;
+      controller.enqueue(encoder.encode(providerEvent(" would start small.")));
+      controller.enqueue(encoder.encode("data: [DONE]\n\n"));
+      controller.close();
+    },
+  });
+  let released = 0;
+  let audited: string | null = null;
+  const adapted = createModeratedOpenRouterSSEStream(upstream, {
+    onFirstRelease: () => { released += 1; },
+    onComplete: (text) => { audited = text; },
+  });
+  const reader = adapted.stream.getReader();
+  const first = await reader.read();
+  assert.match(decoder.decode(first.value), /"text":"I"/);
+  assert.equal(released, 1);
+  releaseTail();
+  while (!(await reader.read()).done) { /* drain */ }
+  assert.equal(audited, "I would start small.");
+  assert.equal(released, 1);
+}
+
 async function main() {
+  await testUnmoderatedStreamPassesTheFirstWordsThroughAndAuditsTheWhole();
   testFirstSegmentReleasesAtAClause();
   await testModerationIsPipelinedAndCumulative();
   await testFlaggedSegmentStopsTheStream();
