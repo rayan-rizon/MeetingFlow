@@ -12,7 +12,9 @@ struct StreamingResponseView: View {
     @ObservedObject var responseManager: ResponseManager
     let fontSize: CGFloat
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static let thinkingPhrases = ["Reading the question…", "Drafting your answer…", "Picking the key points…"]
 
     private var streamingText: String { responseManager.streamingText }
     private var displayedResponse: AIResponse? { responseManager.displayedResponse }
@@ -26,48 +28,68 @@ struct StreamingResponseView: View {
         return displayedResponse?.questionText
     }
 
+    /// Which slot is showing: thinking, answer text, or nothing. Animating on
+    /// this (not on the text) animates only the hand-overs between them.
+    private var contentPhase: Int {
+        if responseManager.isGenerating && streamingText.isEmpty { return 0 }
+        return (!streamingText.isEmpty || displayedResponse != nil) ? 1 : 2
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // ── Answer content ─────────────────────────────────────────────
             // Note: Question is NOT shown here - it's already visible in the transcript panel
             // This avoids visual duplication and keeps the AI panel focused on the answer
-            Group {
+            ZStack(alignment: .topLeading) {
                 if responseManager.isGenerating && streamingText.isEmpty {
-                    // Thinking state — animated sparkle label + pulsing dots
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 5) {
+                    // Thinking state: a narrated status line over placeholder
+                    // lines in the answer's own font size, so the hand-over to
+                    // real words is a cross-blur in place rather than a jump.
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 6) {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.statusInfo)
-                            ThinkingLabel()
+                                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                            ThinkingStatusLine(phrases: Self.thinkingPhrases)
                         }
-                        ThinkingIndicatorView()
-                            .padding(.top, 2)
+                        AnswerSkeleton(fontSize: fontSize)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-                } else if !streamingText.isEmpty {
-                    // Render each provider chunk immediately. Artificial client-side
-                    // word reveal made completed answers lag behind a live meeting.
-                    StreamingTextView(
-                        text: streamingText,
-                        isStreaming: responseManager.isGenerating,
-                        fontSize: fontSize
-                    )
+                    // Leaves quickly so it never sits under the first words.
+                    .transition(.asymmetric(
+                        insertion: .crossBlur,
+                        removal: .opacity.animation(.easeOut(duration: OverlayMotion.quick))
+                    ))
+                } else if !streamingText.isEmpty || displayedResponse != nil {
+                    // Streamed and finished text share one slot: completing an
+                    // answer must not fade it out and back in.
+                    Group {
+                        if !streamingText.isEmpty {
+                            // Render each provider chunk immediately. New words only
+                            // resolve in place, they are never held back.
+                            StreamingTextView(
+                                text: streamingText,
+                                isStreaming: responseManager.isGenerating,
+                                fontSize: fontSize
+                            )
+                            .transition(.identity)
+                        } else if let response = displayedResponse {
+                            FormattedResponseText(text: response.text, fontSize: fontSize)
+                                .transition(.identity)
+                        }
+                    }
                     .lineSpacing(5)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
-                    .transition(.opacity)
-                } else if let response = displayedResponse {
-                    FormattedResponseText(text: response.text, fontSize: fontSize)
-                        .lineSpacing(5)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 12)
-                        .transition(.opacity)
+                    .transition(.crossBlur)
                 }
             }
-            .animation(.easeInOut(duration: 0.25), value: streamingText.isEmpty)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .animation(.easeInOut(duration: OverlayMotion.slow), value: contentPhase)
+            // The card follows its content line by line instead of snapping.
+            .smoothHeight()
         }
         .padding(.top, 12)
         .background(
@@ -102,68 +124,6 @@ struct StreamingResponseView: View {
         .shadow(color: Color.statusInfo.opacity(0.08), radius: 10, x: 0, y: 4)
         .padding(.bottom, 12)
         .opacity(isVisible ? 1 : 0)
-        .animation(.easeOut(duration: 0.2), value: responseManager.isGenerating)
-        .animation(.easeOut(duration: 0.2), value: activeQuestionText != nil)
-    }
-}
-
-private struct ThinkingIndicatorView: View {
-    @State private var animateDots = false
-
-    private let indicatorColor: Color = .statusInfo
-
-    var body: some View {
-        HStack(spacing: 7) {
-            ForEach(0..<3, id: \.self) { index in
-                Circle()
-                    .fill(indicatorColor)
-                    .frame(width: 8, height: 8)
-                    .scaleEffect(animateDots ? 1.0 : 0.65)
-                    .opacity(animateDots ? 1.0 : 0.35)
-                    .animation(
-                        .easeInOut(duration: 0.55)
-                            .repeatForever(autoreverses: true)
-                            .delay(Double(index) * 0.15),
-                        value: animateDots
-                    )
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .onAppear {
-            animateDots = true
-        }
-    }
-}
-
-// MARK: - ThinkingLabel
-
-/// Animated label that cycles through thinking phrases for a premium AI feel.
-private struct ThinkingLabel: View {
-    private let phrases = ["Thinking...", "Generating...", "Composing..."]
-    @State private var currentIndex = 0
-    @State private var visible = true
-    @State private var timer: Timer?
-
-    var body: some View {
-        Text(phrases[currentIndex])
-            .font(.system(size: 11, weight: .medium, design: .rounded))
-            .foregroundStyle(.secondary)
-            .opacity(visible ? 1 : 0)
-            .animation(.easeInOut(duration: 0.3), value: visible)
-            .onAppear {
-                timer = Timer.scheduledTimer(withTimeInterval: 1.8, repeats: true) { _ in
-                    Task { @MainActor in
-                        withAnimation { visible = false }
-                        try? await Task.sleep(for: .milliseconds(320))
-                        currentIndex = (currentIndex + 1) % phrases.count
-                        withAnimation { visible = true }
-                    }
-                }
-                RunLoop.main.add(timer!, forMode: .common)
-            }
-            .onDisappear {
-                timer?.invalidate()
-                timer = nil
-            }
+        .animation(OverlayMotion.surface(), value: isVisible)
     }
 }

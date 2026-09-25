@@ -392,7 +392,10 @@ struct OverlayView: View {
     private var headerActions: some View {
         Group {
             if #available(macOS 26.0, *) {
-                GlassEffectContainer(spacing: 8) {
+                // Spacing 0: the buttons sit ~8pt apart, and at 8 the container
+                // melted neighbouring circles together whenever one reacted to
+                // the pointer — the toolbar's hover flicker.
+                GlassEffectContainer(spacing: 0) {
                     headerActionsBody
                 }
             } else {
@@ -643,16 +646,35 @@ struct OverlayView: View {
         }
     }
 
-    @ViewBuilder
+    /// Identifies which status line is showing, so a change swaps the line
+    /// (old one up and away, new one rising in) instead of cutting.
+    private var statusKey: String {
+        if responseManager.isGenerating { return "generating" }
+        if sttService.isListening && sttService.isPaused { return "paused" }
+        if sttService.isListening {
+            if sttService.isSystemAudioServiceRunning { return "listening" }
+            return systemAudioStatus.needsAttention ? "attention" : "mic-only"
+        }
+        return responseManager.isOnline ? "ready" : "offline"
+    }
+
     private var statusText: some View {
+        ZStack(alignment: .leading) {
+            statusTextContent
+                .id(statusKey)
+                .transition(.textSwap)
+        }
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: statusKey)
+    }
+
+    @ViewBuilder
+    private var statusTextContent: some View {
         HStack(spacing: 6) {
             if responseManager.isGenerating {
-                Image(systemName: "brain.fill")
+                Image(systemName: "sparkles")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.statusInfo)
-                Text("Generating response")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.primary)
+                ShimmerText(text: "Writing your answer")
             } else if sttService.isListening && sttService.isPaused {
                 Image(systemName: "pause.circle.fill")
                     .font(.system(size: 10, weight: .semibold))
@@ -788,6 +810,7 @@ struct OverlayView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 activeResponseSection
                                     .id("active-response")
+                                    .animation(OverlayMotion.surface(OverlayMotion.slow), value: hasActiveResponse)
 
                                 // Focused controls for reshaping the active answer.
                                 InteractionBubblesView(
@@ -822,13 +845,13 @@ struct OverlayView: View {
                         }
                     }
                     .onChange(of: responseManager.responseHistory.count) {
-                        withAnimation(.easeOut(duration: 0.2)) {
+                        withAnimation(OverlayMotion.surface()) {
                             proxy.scrollTo("active-response", anchor: .top)
                         }
                     }
                     .onChange(of: responseManager.isGenerating) {
                         if responseManager.isGenerating {
-                            withAnimation(.easeOut(duration: 0.2)) {
+                            withAnimation(OverlayMotion.surface()) {
                                 proxy.scrollTo("active-response", anchor: .top)
                             }
                         }
@@ -902,8 +925,12 @@ struct OverlayView: View {
                     isLatest: false,
                     fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
                 )
+                .transition(.revealRise)
             }
         }
+        // A finished answer settles into the history as a card rather than
+        // appearing there with a cut when the next question starts.
+        .animation(OverlayMotion.surface(OverlayMotion.medium), value: earlier.map(\.id))
     }
 
     private struct CompactResponseCard: View {
@@ -984,6 +1011,7 @@ struct OverlayView: View {
 
                 activeResponseBlock
             }
+            .transition(.revealRise)
         }
     }
 
@@ -1590,6 +1618,21 @@ struct TranscriptActionButton: View {
     @State private var isHovered = false
     @Environment(\.colorScheme) var colorScheme
 
+    // Hover must blend between concrete colours. Most buttons pass the
+    // hierarchical `.secondary` style, and animating from a concrete white to
+    // it passed through near-transparent — the icon blinked out under the
+    // pointer. Neutral buttons now brighten to a concrete white/black instead.
+    private var isNeutral: Bool { color == .secondary }
+    private var accent: Color {
+        isNeutral ? (colorScheme == .dark ? .white : .black) : color
+    }
+    private var restingIcon: Color {
+        colorScheme == .dark ? Color.white.opacity(0.7) : Color.black.opacity(0.6)
+    }
+    private var hoverIcon: Color {
+        isNeutral ? (colorScheme == .dark ? Color.white.opacity(0.98) : Color.black.opacity(0.88)) : color
+    }
+
     var body: some View {
         Button(action: action) {
             ZStack {
@@ -1604,7 +1647,7 @@ struct TranscriptActionButton: View {
 
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: isActive ? .bold : .medium))
-                    .foregroundStyle(isActive ? color : (isHovered ? color : (colorScheme == .dark ? Color.white.opacity(0.7) : Color.black.opacity(0.6))))
+                    .foregroundStyle(isActive ? color : (isHovered ? hoverIcon : restingIcon))
 
                 if let badge {
                     Image(systemName: badge)
@@ -1619,7 +1662,9 @@ struct TranscriptActionButton: View {
             }
         }
         .buttonStyle(TranscriptActionButtonStyle(color: color, isHovered: isHovered, isActive: isActive))
-        .meetingFlowCircleGlass()
+        // Plain glass: interactive glass runs its own pointer response, which
+        // fought the hover glow below and made the icons flicker.
+        .meetingFlowCircleGlass(isInteractive: false)
         // Liquid hover treatment: illuminate the glass surface and edge while
         // keeping the button's geometry and hit region fixed. The highlight is
         // explicitly non-interactive so pointer tracking cannot oscillate.
@@ -1629,8 +1674,8 @@ struct TranscriptActionButton: View {
                     .fill(
                         RadialGradient(
                             colors: [
-                                color.opacity(isHovered ? 0.24 : 0.0),
-                                color.opacity(isHovered ? 0.05 : 0.0),
+                                accent.opacity(isHovered ? (isNeutral ? 0.14 : 0.24) : 0.0),
+                                accent.opacity(isHovered ? 0.04 : 0.0),
                                 .clear
                             ],
                             center: .topLeading,
@@ -1640,23 +1685,23 @@ struct TranscriptActionButton: View {
                     )
                 Circle()
                     .stroke(
-                        color.opacity(isHovered ? 0.48 : 0.12),
-                        lineWidth: isHovered ? 1.0 : 0.5
+                        accent.opacity(isHovered ? (isNeutral ? 0.32 : 0.48) : 0.10),
+                        lineWidth: 0.75
                     )
             }
             .allowsHitTesting(false)
         }
-        .shadow(
-            color: color.opacity(isHovered ? 0.26 : 0.0),
-            radius: isHovered ? 7 : 0
-        )
         .contentShape(Circle())
         .help(tooltip)
         .accessibilityLabel(tooltip)
         .onHover { hovering in
-            // Animate only paint properties (opacity/stroke/shadow), never
-            // size or layout. This keeps hover stable over Liquid Glass.
-            withAnimation(.easeOut(duration: 0.16)) {
+            // Paint only (glow, stroke, icon colour) — never size, layout or a
+            // shadow, which forced the glass to re-render every frame. Quick
+            // in, softer out, so a pointer passing along the row reads as a
+            // light sweep rather than a strobe.
+            withAnimation(hovering
+                          ? OverlayMotion.surface(OverlayMotion.quick)
+                          : .easeOut(duration: OverlayMotion.fast)) {
                 isHovered = hovering
             }
         }

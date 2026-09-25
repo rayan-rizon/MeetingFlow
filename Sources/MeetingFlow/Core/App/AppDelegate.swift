@@ -488,6 +488,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             stt.resumeListening()
         case "/show":
             NotificationCenter.default.post(name: .showTranscript, object: nil)
+        case "/toggle":
+            // Same as the Show/Hide Transcript button.
+            NotificationCenter.default.post(name: .toggleTranscript, object: nil)
         case "/ask":
             // Injects an interviewer question as if STT had just committed it,
             // for measuring commit → first words without audio capture.
@@ -502,6 +505,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 questionCategory: analysis.category,
                 utteranceIntent: analysis.intent
             )))
+        case "/pin":
+            // Toggles the pin on the newest transcript line, as its pin button does.
+            let context = ConversationContextManager.shared
+            if let newest = context.history.last {
+                context.togglePin(newest.id)
+            }
         case "/route":
             // Routing only — no answer is generated. Logs "ROUTE <route> <text>".
             let text = URLComponents(url: url, resolvingAgainstBaseURL: false)?

@@ -183,15 +183,13 @@ struct InteractionBubblesLoadingView: View {
     var body: some View {
         if responseManager.isGeneratingIntent {
             HStack(spacing: 6) {
-                ProgressView()
-                    .controlSize(.mini)
-                    .scaleEffect(0.7)
-                Text("Refining answer…")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "wand.and.stars")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.statusInfo)
+                ShimmerText(text: "Refining answer…", font: .system(size: 10, weight: .medium))
             }
             .padding(.top, 6)
-            .transition(.opacity)
+            .transition(.textSwap)
         }
     }
 }

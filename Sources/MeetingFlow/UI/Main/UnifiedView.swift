@@ -113,6 +113,19 @@ struct UnifiedView: View {
             }
         }
         .meetingFlowOverlayGlass(cornerRadius: panelCornerRadius)
+        // During a resize the window already covers the old and new frames;
+        // the surface animates between them here (see
+        // `UnifiedWindowController.applyPanelFrame`). Always applied, so view
+        // identity — and every child's state — survives the resize.
+        // Top-aligned: while the transcript is being revealed the content is
+        // taller than the surface, and a centred frame pushed the bar upward.
+        .frame(
+            width: presentation.surfaceRect?.width,
+            height: presentation.surfaceRect?.height,
+            alignment: .topLeading
+        )
+        .offset(x: presentation.surfaceRect?.minX ?? 0, y: presentation.surfaceRect?.minY ?? 0)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: isBannerVisible) { _, isVisible in
             NotificationCenter.default.post(
                 name: .overlayBannerVisibilityChanged,

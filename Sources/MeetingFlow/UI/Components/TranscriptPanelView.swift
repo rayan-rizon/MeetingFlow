@@ -151,6 +151,7 @@ struct TranscriptPanelView: View {
         CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
     }
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var showingOnlyPinned = false
     /// Holds live bubbles on screen across the gaps STT engines leave between
@@ -199,11 +200,14 @@ struct TranscriptPanelView: View {
             return TranscriptTimelineItem.chronological(committed)
         }
 
+        // A live row whose sentence has just been committed is dropped in the
+        // same render its committed row appears, so the line is never on
+        // screen twice and nothing below it moves.
         var live: [TranscriptTimelineItem] = []
-        if presence.speaker.isVisible {
+        if presence.speaker.isVisible, !isCommitted(.speaker) {
             live.append(.liveInterviewer(startedAt: presence.speaker.startedAt))
         }
-        if presence.candidate.isVisible {
+        if presence.candidate.isVisible, !isCommitted(.candidate) {
             live.append(.liveCandidate(startedAt: presence.candidate.startedAt))
         }
 
@@ -211,6 +215,25 @@ struct TranscriptPanelView: View {
         // the current AI answer, instead of at the bottom of a tall column the
         // eye has to travel down to. Search and pinned views stay chronological.
         return Array(TranscriptTimelineItem.ordered(committed: committed, live: live).reversed())
+    }
+
+    private func lane(for speaker: SpeakerLabel) -> LiveTranscriptPresence.SpeakerLane {
+        speaker == .interviewer ? .speaker : .candidate
+    }
+
+    /// Whether the newest committed turn for `lane` is the line that lane's
+    /// live row is still showing.
+    private func isCommitted(_ lane: LiveTranscriptPresence.SpeakerLane) -> Bool {
+        let speaker: SpeakerLabel = lane == .speaker ? .interviewer : .candidate
+        guard let latest = contextManager.history.last(where: { $0.speaker == speaker }) else { return false }
+        return presence.isShowing(lane, committedText: latest.text, committedAt: latest.timestamp)
+    }
+
+    /// Whether `turn` replaces a line currently shown as a live row — it then
+    /// takes over in place rather than animating in.
+    private func isLiveHandoff(_ turn: ConversationTurn) -> Bool {
+        guard contextManager.history.last(where: { $0.speaker == turn.speaker })?.id == turn.id else { return false }
+        return presence.isShowing(lane(for: turn.speaker), committedText: turn.text, committedAt: turn.timestamp)
     }
 
     // MARK: - Presence inputs
@@ -362,6 +385,10 @@ struct TranscriptPanelView: View {
                         onTogglePin: { contextManager.togglePin(turn.id) }
                     )
                     .id(item.id)
+                    // A turn that was already on screen as its live row takes
+                    // over in place; one that arrives without a live row (a
+                    // batch final, an injected turn) rises in.
+                    .transition(isLiveHandoff(turn) ? .identity : .arrive)
 
                 case .liveInterviewer:
                     LiveTranscriptRow(
@@ -376,7 +403,7 @@ struct TranscriptPanelView: View {
                         isCloudProcessing: sttService.isSystemCloudTranscribing || sttService.isSystemTranscribing
                     )
                     .id(item.id)
-                    .transition(.identity)
+                    .transition(.arrive)
 
                 case .liveCandidate:
                     LiveTranscriptRow(
@@ -389,9 +416,50 @@ struct TranscriptPanelView: View {
                         isMicrophoneOnly: !sttService.isSystemAudioServiceRunning
                     )
                     .id(item.id)
-                    .transition(.identity)
+                    .transition(.arrive)
                 }
             }
+    }
+
+    /// The pinned-lines filter. It floats over the transcript's corner instead
+    /// of taking a row above it: as a row, the first pin pushed every line down
+    /// (and could resize the window) right under the user's cursor.
+    private var pinnedChip: some View {
+        Button(action: {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                showingOnlyPinned.toggle()
+            }
+        }) {
+            HStack(spacing: 4) {
+                Image(systemName: showingOnlyPinned ? "pin.fill" : "pin")
+                    .font(.system(size: 8, weight: .semibold))
+                Text("\(contextManager.pinnedTurnIDs.count) pinned")
+                    .font(.system(size: 9, weight: .semibold, design: .rounded))
+                    .contentTransition(.numericText())
+                if showingOnlyPinned {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 7, weight: .bold))
+                }
+            }
+            .foregroundStyle(Color.brandOrange)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4)
+            .background(
+                Capsule().fill(Color.brandOrange.opacity(showingOnlyPinned ? 0.18 : 0.08))
+            )
+            .overlay(
+                Capsule().strokeBorder(
+                    Color.brandOrange.opacity(showingOnlyPinned ? 0.5 : 0.2),
+                    lineWidth: showingOnlyPinned ? 1 : 0.5
+                )
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .background(Capsule().fill(.regularMaterial))
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+        .help(showingOnlyPinned ? "Show the whole transcript" : "Show pinned lines only")
+        .animation(.easeInOut(duration: 0.2), value: showingOnlyPinned)
     }
 
     var body: some View {
@@ -406,53 +474,6 @@ struct TranscriptPanelView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
 
-            // ── Pinned Turns Badge ─────────────────────────────────
-            if !contextManager.pinnedTurnIDs.isEmpty && !isSearching {
-                HStack(spacing: 0) {
-                    // A chip, not a full-width row: the whole strip used to be
-                    // clickable, so a click anywhere near the top of the
-                    // transcript silently filtered it down to pinned lines.
-                    Button(action: {
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            showingOnlyPinned.toggle()
-                        }
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: showingOnlyPinned ? "pin.fill" : "pin")
-                                .font(.system(size: 8, weight: .semibold))
-                            Text("\(contextManager.pinnedTurnIDs.count) pinned")
-                                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                                .contentTransition(.numericText())
-                            if showingOnlyPinned {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 7, weight: .bold))
-                            }
-                        }
-                        .foregroundStyle(Color.brandOrange)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(
-                            Capsule().fill(Color.brandOrange.opacity(showingOnlyPinned ? 0.18 : 0.08))
-                        )
-                        .overlay(
-                            Capsule().strokeBorder(
-                                Color.brandOrange.opacity(showingOnlyPinned ? 0.5 : 0.2),
-                                lineWidth: showingOnlyPinned ? 1 : 0.5
-                            )
-                        )
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .help(showingOnlyPinned ? "Show the whole transcript" : "Show pinned lines only")
-                    .animation(.easeInOut(duration: 0.2), value: showingOnlyPinned)
-
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 6)
-                .transition(.opacity)
-            }
-
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: true) {
                     LazyVStack(alignment: .leading, spacing: 2) {
@@ -461,6 +482,13 @@ struct TranscriptPanelView: View {
                         filterEmptyState
 
                         timelineRows
+                            // New lines push the older ones down with a glide
+                            // instead of a jump. Live words inside a row are
+                            // not part of this: they update in place.
+                            .animation(
+                                reduceMotion ? nil : OverlayMotion.surface(),
+                                value: timelineItems.map(\.id)
+                            )
 
                         // Scroll anchor
                         Color.clear.frame(height: 1).id(Self.bottomAnchorID)
@@ -481,6 +509,14 @@ struct TranscriptPanelView: View {
                               ? Color.black.opacity(0.42)
                               : Color.white.opacity(0.62))
                 )
+                .overlay(alignment: .bottomTrailing) {
+                    if !contextManager.pinnedTurnIDs.isEmpty && !isSearching {
+                        pinnedChip
+                            .padding(8)
+                            .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    }
+                }
+                .animation(OverlayMotion.surface(), value: contextManager.pinnedTurnIDs.isEmpty)
                 .padding(.horizontal, 8)
                 .padding(.bottom, 8)
                 // No "jump to latest" affordance. In a live meeting the newest
@@ -942,6 +978,7 @@ private struct LiveTranscriptRow: View {
                                     .fill(identity.color.opacity(colorScheme == .dark ? 0.16 : 0.11))
                             )
                     }
+                    .transition(.crossBlur)
                 } else {
                     HStack {
                         liveText
@@ -953,6 +990,7 @@ private struct LiveTranscriptRow: View {
                             )
                         Spacer(minLength: 40)
                     }
+                    .transition(.crossBlur)
                 }
             } else {
                 HStack(spacing: 6) {
@@ -962,9 +1000,10 @@ private struct LiveTranscriptRow: View {
                             .scaleEffect(0.5)
                             .frame(width: 12, height: 12)
                     }
-                    Text(statusText)
-                        .font(.system(size: fontSize - 1, weight: .regular, design: .rounded))
-                        .foregroundStyle(.secondary)
+                    ShimmerText(
+                        text: statusText,
+                        font: .system(size: fontSize - 1, weight: .regular, design: .rounded)
+                    )
                 }
                 // Matches a single line of transcript text, so the row does not
                 // resize when the first words land.
@@ -973,8 +1012,12 @@ private struct LiveTranscriptRow: View {
                     maxWidth: .infinity,
                     alignment: identity.isTrailing ? .trailing : .leading
                 )
+                .transition(.crossBlur)
             }
         }
+        // Only the placeholder → first words hand-over animates; later partials
+        // update in place (see `LiveStreamingText`).
+        .animation(.easeInOut(duration: OverlayMotion.fast), value: hasText)
     }
 
     private var liveText: some View {
@@ -985,6 +1028,9 @@ private struct LiveTranscriptRow: View {
             caretColor: identity.color
         )
         .foregroundStyle(.primary)
+        // The bubble grows a line at a time as the question gets longer;
+        // tween it so the rows below glide down instead of jumping.
+        .smoothHeight()
     }
 }
 
@@ -1005,8 +1051,18 @@ private struct LiveStreamingText: View {
 
     private static let blinkPeriod: TimeInterval = 1.0
 
+    /// New words resolve in place as the speaker says them; a revised tail
+    /// re-resolves from the first changed word. Nothing is delayed.
+    @State private var arrivals = TextArrivalTracker()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: Self.blinkPeriod / 2)) { context in
+        let segments = arrivals.update(text)
+        let schedule = RevealTimelineSchedule(
+            denseUntil: arrivals.revealingUntil,
+            idlePeriod: Self.blinkPeriod / 2
+        )
+        TimelineView(schedule) { context in
             let isCaretVisible = Int(
                 context.date.timeIntervalSinceReferenceDate / (Self.blinkPeriod / 2)
             ).isMultiple(of: 2)
@@ -1014,12 +1070,16 @@ private struct LiveStreamingText: View {
             // The caret is concatenated into the same Text so it flows with word
             // wrapping and sits right after the last recognised word, rather than
             // floating at the end of the whole block.
-            (
-                Text(text)
-                    .font(.system(size: fontSize, weight: .regular, design: .rounded))
+            RevealText.render(
+                (
+                    RevealText.build(AttributedString(text), segments: segments)
+                        .font(.system(size: fontSize, weight: .regular, design: .rounded))
                     + Text("\u{258C}")
-                    .font(.system(size: fontSize * 0.9, weight: .light, design: .rounded))
-                    .foregroundColor(caretColor.opacity(isCaretVisible ? 0.8 : 0.0))
+                        .font(.system(size: fontSize * 0.9, weight: .light, design: .rounded))
+                        .foregroundColor(caretColor.opacity(isCaretVisible ? 0.8 : 0.0))
+                ),
+                now: context.date,
+                reduceMotion: reduceMotion
             )
             .multilineTextAlignment(alignment)
             .lineSpacing(3)

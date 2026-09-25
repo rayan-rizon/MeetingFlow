@@ -39,8 +39,17 @@ final class OverlayPresentationState: ObservableObject {
     static let shared = OverlayPresentationState()
 
     @Published private(set) var isTranscriptVisible = false
+    /// While the panel resizes, the window covers both the old and the new
+    /// frame and this is the visible surface inside it (top-left origin).
+    /// nil means the surface fills the window.
+    @Published private(set) var surfaceRect: CGRect?
 
     private init() {}
+
+    func setSurfaceRect(_ rect: CGRect?) {
+        guard surfaceRect != rect else { return }
+        surfaceRect = rect
+    }
 
     func setTranscriptVisible(_ visible: Bool) {
         guard isTranscriptVisible != visible else { return }
@@ -64,6 +73,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var collapsedBarFrame: NSRect?
     private var isApplyingFrame = false
     private var frameAnimationGeneration = 0
+    /// The frame an in-flight resize is heading to; nil when settled.
+    private var surfaceTarget: NSRect?
     private var isBannerVisible = false
     private var isCodePanelVisible = false
     private var interactionEnabled = true
@@ -211,7 +222,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     var runtimeSnapshot: OverlayWindowRuntimeSnapshot? {
         guard let panel else { return nil }
         return OverlayWindowRuntimeSnapshot(
-            frame: panel.frame,
+            frame: visiblePanelFrame ?? panel.frame,
             isVisible: panel.isVisible,
             ignoresMouseEvents: panel.ignoresMouseEvents,
             isResizable: panel.styleMask.contains(.resizable),
@@ -338,9 +349,26 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         applyPanelFrame(desired, animated: animated)
     }
 
+    /// Where the visible surface is, or is heading, in screen coordinates.
+    /// While a resize animates, the native panel is larger than what the user
+    /// sees, so anything sizing the overlay must read this, not `panel.frame`.
+    private var visiblePanelFrame: NSRect? {
+        surfaceTarget ?? panel?.frame
+    }
+
+    /// Resizes the overlay.
+    ///
+    /// The native window is never animated. `NSWindow` frame animation keeps
+    /// the content pinned to the window's bottom edge and redraws it late, so
+    /// mid-animation the control bar was cut off and the panel showed a thin
+    /// slice of the transcript (and, on Show, a shrunken ghost of the bar).
+    /// Instead the panel jumps at once to a rectangle covering both the old and
+    /// new frames, the SwiftUI surface animates between them inside it, and
+    /// the panel settles on the final frame when the surface arrives.
     private func applyPanelFrame(_ frame: NSRect, animated: Bool = false) {
         guard let panel else { return }
-        guard panel.frame != frame else { return }
+        let current = visiblePanelFrame ?? panel.frame
+        guard current != frame || panel.frame != frame else { return }
 
         frameAnimationGeneration += 1
         let generation = frameAnimationGeneration
@@ -351,30 +379,84 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             // Non-animated geometry changes remain atomic for settings,
             // banners, and screen changes. Invalidate any older animation first
             // so its completion cannot restore stale size constraints.
+            surfaceTarget = nil
+            setSurfaceRect(nil, animated: false)
             panel.setFrame(frame, display: true, animate: false)
             applyPanelCornerMask()
             isApplyingFrame = false
             return
         }
 
-        // Exact collapsed constraints make AppKit refuse intermediate frames.
-        // Loosen them for the native transition, then restore the proper mode.
+        // Exact collapsed constraints make AppKit refuse the covering frame.
         panel.minSize = NSSize(width: 1, height: 1)
         panel.maxSize = NSSize(width: 10_000, height: 10_000)
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = OverlayWindowLayout.frameAnimationDuration
-            // Same curve as the SwiftUI side (`.easeInOut`), so the content
-            // and the window edge move together.
-            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            context.allowsImplicitAnimation = true
-            panel.animator().setFrame(frame, display: true)
-        } completionHandler: { [weak self] in
-            Task { @MainActor [weak self] in
+
+        let cover = panel.frame.union(current).union(frame)
+        let startSurface = {
+            // Retargets smoothly if an earlier resize is still running.
+            self.setSurfaceRect(self.localRect(frame, in: cover), animated: true)
+        }
+        let wasSettled = surfaceTarget == nil
+        surfaceTarget = frame
+        if panel.frame != cover {
+            // Pin the surface where it is, then grow the window around it in
+            // one screen update. Resizing and letting SwiftUI catch up later
+            // showed one frame of stale content with the bar pushed up.
+            setSurfaceRect(localRect(current, in: cover), animated: false)
+            resizeSynchronously(panel, to: cover)
+            // Start moving on the next update, from the committed start.
+            DispatchQueue.main.async { [weak self] in
                 guard let self, self.frameAnimationGeneration == generation else { return }
-                self.applyPanelSizeConstraints(for: frame)
-                self.applyPanelCornerMask()
-                self.isApplyingFrame = false
+                startSurface()
             }
+        } else {
+            if wasSettled {
+                setSurfaceRect(localRect(current, in: cover), animated: false)
+            }
+            startSurface()
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + OverlayWindowLayout.frameAnimationDuration + 0.02) { [weak self] in
+            guard let self, let panel = self.panel, self.frameAnimationGeneration == generation else { return }
+            // The surface now fills exactly `frame`: shrink the window to it
+            // and let the surface fill the window again — same pixels.
+            self.surfaceTarget = nil
+            self.setSurfaceRect(nil, animated: false)
+            self.resizeSynchronously(panel, to: frame)
+            self.applyPanelSizeConstraints(for: frame)
+            self.applyPanelCornerMask()
+            self.isApplyingFrame = false
+        }
+    }
+
+    /// Resizes the window and redraws its SwiftUI content in the same Core
+    /// Animation transaction, so the new size never appears with old pixels.
+    private func resizeSynchronously(_ panel: NSPanel, to frame: NSRect) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        panel.setFrame(frame, display: false, animate: false)
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.displayIfNeeded()
+        CATransaction.commit()
+    }
+
+    /// `rect` (screen coordinates) relative to the top-left of `container`.
+    private func localRect(_ rect: NSRect, in container: NSRect) -> CGRect {
+        CGRect(
+            x: rect.minX - container.minX,
+            y: container.maxY - rect.maxY,
+            width: rect.width,
+            height: rect.height
+        )
+    }
+
+    private func setSurfaceRect(_ rect: CGRect?, animated: Bool) {
+        var transaction = Transaction(
+            animation: animated ? OverlayMotion.surface(OverlayWindowLayout.frameAnimationDuration) : nil
+        )
+        transaction.disablesAnimations = !animated
+        withTransaction(transaction) {
+            presentation.setSurfaceRect(rect)
         }
     }
 
@@ -401,7 +483,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         // showing and hiding reads as one continuous surface change.
         var transaction = Transaction(
             animation: shouldAnimate
-                ? .easeInOut(duration: OverlayWindowLayout.frameAnimationDuration)
+                ? OverlayMotion.surface(OverlayWindowLayout.frameAnimationDuration)
                 : nil
         )
         transaction.disablesAnimations = !shouldAnimate
@@ -597,7 +679,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             morph.fromValue = layer.presentation()?.cornerRadius ?? layer.cornerRadius
             morph.toValue = radius
             morph.duration = OverlayWindowLayout.frameAnimationDuration
-            morph.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            morph.timingFunction = OverlayMotion.surfaceTimingFunction
             layer.add(morph, forKey: "cornerRadius")
         }
         layer.cornerRadius = radius
@@ -855,7 +937,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                     self.setTranscriptVisible(true)
                 } else {
                     let needsGrowth = shouldReveal
-                        && (self.panel?.frame.height ?? 0) < self.preferredExpandedHeight
+                        && (self.visiblePanelFrame?.height ?? 0) < self.preferredExpandedHeight
                     // The first partial arrives while SwiftUI is inserting the
                     // transcript. Keep that layout change atomic; reserve the
                     // native frame animation for an explicit Show/Hide action.
@@ -878,7 +960,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
               !isCodePanelVisible,
               let panel, !panel.inLiveResize else { return }
         let visibleFrame = activeVisibleFrame(for: panel)
-        let height = panel.frame.height
+        let height = (visiblePanelFrame ?? panel.frame).height
         let compactCap = OverlayWindowLayout.compactMaximumHeight(within: visibleFrame)
         let fullCap = OverlayWindowLayout.maximumHeight(within: visibleFrame)
 

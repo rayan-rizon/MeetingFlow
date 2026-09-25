@@ -39,24 +39,21 @@ struct StreamingTextView: View {
             // the *whole* block's last baseline, so every arriving chunk that
             // rewrapped the paragraph sent it skating around the panel.
             StreamingTextWithCaret(
-                text: streamingMarkdownText
-                    .font(.system(size: fontSize, weight: .medium, design: .default))
-                    .foregroundColor(.primary.opacity(0.95)),
+                attributed: streamingAttributed,
                 fontSize: fontSize
             )
-            .transition(.opacity)
+            // The finished answer replaces the streamed one in place. A fade
+            // here dimmed the whole answer for a moment as it completed.
+            .transition(.identity)
         } else {
             FormattedResponseText(text: text, fontSize: fontSize, weight: .medium)
-                .transition(.opacity)
+                .transition(.identity)
         }
     }
 
-    private var streamingMarkdownText: Text {
+    private var streamingAttributed: AttributedString {
         let sanitized = Self.sanitizeStreamingMarkdown(text)
-        if let attributed = FormattedResponseText.attributedAnswer(sanitized) {
-            return Text(attributed)
-        }
-        return Text(text)
+        return FormattedResponseText.attributedAnswer(sanitized) ?? AttributedString(text)
     }
 
     /// Closes incomplete Markdown delimiters so partial chunks remain readable.
@@ -91,22 +88,38 @@ struct StreamingTextView: View {
 /// crossfaded in and the caret drifted continuously instead of blinking in place.
 /// A timeline just re-renders; nothing is animated.
 private struct StreamingTextWithCaret: View {
-    let text: Text
+    let attributed: AttributedString
     let fontSize: CGFloat
 
     private static let blinkPeriod: TimeInterval = 1.0
 
+    /// Newly streamed words resolve in (see `TextArrivalTracker`); they are laid
+    /// out and readable the frame they arrive.
+    @State private var arrivals = TextArrivalTracker()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: Self.blinkPeriod / 2)) { context in
+        let segments = arrivals.update(String(attributed.characters))
+        let schedule = RevealTimelineSchedule(
+            denseUntil: arrivals.revealingUntil,
+            idlePeriod: Self.blinkPeriod / 2
+        )
+        TimelineView(schedule) { context in
             let isCaretVisible = Int(
                 context.date.timeIntervalSinceReferenceDate / (Self.blinkPeriod / 2)
             ).isMultiple(of: 2)
 
-            (
-                text
+            RevealText.render(
+                (
+                    RevealText.build(attributed, segments: segments)
+                        .font(.system(size: fontSize, weight: .medium, design: .default))
+                        .foregroundColor(.primary.opacity(0.95))
                     + Text("\u{258C}")
-                    .font(.system(size: fontSize - 1, weight: .light))
-                    .foregroundColor(Color.statusInfo.opacity(isCaretVisible ? 0.85 : 0))
+                        .font(.system(size: fontSize - 1, weight: .light))
+                        .foregroundColor(Color.statusInfo.opacity(isCaretVisible ? 0.85 : 0))
+                ),
+                now: context.date,
+                reduceMotion: reduceMotion
             )
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)

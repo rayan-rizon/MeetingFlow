@@ -117,6 +117,23 @@ final class LiveTranscriptPresence: ObservableObject {
         }
     }
 
+    /// Whether a committed turn is the finalised form of the line `lane` is
+    /// showing right now. The transcript uses this to swap the live row for its
+    /// committed row in the same frame: waiting for `commit` (which runs after
+    /// the render) showed the sentence twice for a frame and then collapsed it.
+    /// The time check stops an earlier identical line ("Yes.") from hiding a
+    /// new live one.
+    func isShowing(_ lane: SpeakerLane, committedText: String, committedAt: Date) -> Bool {
+        let current = self[lane]
+        guard current.isVisible,
+              committedAt >= current.startedAt.addingTimeInterval(-3) else { return false }
+        let committed = committedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !committed.isEmpty else { return false }
+        return [current.text, current.rawText]
+            .filter { !$0.isEmpty }
+            .contains { representsSameTurn(committed: committed, live: $0) }
+    }
+
     /// A cloud final often corrects or completes the last few live words. Exact
     /// matching left the retained live row beside its history row until the
     /// linger timer expired, which is the visible duplicate in the overlay.
