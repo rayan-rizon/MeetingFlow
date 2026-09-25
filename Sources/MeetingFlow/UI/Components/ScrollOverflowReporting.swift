@@ -6,15 +6,16 @@ enum OverlayColumn: String {
     case response
 }
 
-/// How far a column's content runs past its visible area (0 when it fits).
+/// Content height minus visible height for a column: positive when it
+/// overflows, negative when the column has spare room.
 struct OverlayColumnOverflow {
     let column: OverlayColumn
-    let overflow: CGFloat
+    let delta: CGFloat
 }
 
 extension Notification.Name {
-    /// Posted with an `OverlayColumnOverflow`. The window controller grows the
-    /// panel by the larger overflow, so the window follows the transcript and
+    /// Posted with an `OverlayColumnOverflow`. The window controller sizes the
+    /// panel to what the columns need, so the window follows the transcript and
     /// the answer instead of jumping to a fixed height.
     static let overlayColumnOverflowChanged = Notification.Name("overlayColumnOverflowChanged")
 }
@@ -54,7 +55,7 @@ private struct ScrollOverflowReporter: ViewModifier {
         guard isEnabled, viewportHeight > 0 else { return }
         NotificationCenter.default.post(
             name: .overlayColumnOverflowChanged,
-            object: OverlayColumnOverflow(column: column, overflow: max(0, contentHeight - viewportHeight))
+            object: OverlayColumnOverflow(column: column, delta: contentHeight - viewportHeight)
         )
     }
 }

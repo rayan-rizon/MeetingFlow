@@ -161,6 +161,7 @@ struct TranscriptPanelView: View {
     // MARK: - Scroll state
 
     private static let bottomAnchorID = "transcript-bottom"
+    private static let topAnchorID = "transcript-top"
     private static let scrollSpace = "transcript-scroll"
 
     /// Keeps the newest words in sight. In a live meeting the transcript always
@@ -206,7 +207,10 @@ struct TranscriptPanelView: View {
             live.append(.liveCandidate(startedAt: presence.candidate.startedAt))
         }
 
-        return TranscriptTimelineItem.ordered(committed: committed, live: live)
+        // Newest first while live: the latest line sits at the top, level with
+        // the current AI answer, instead of at the bottom of a tall column the
+        // eye has to travel down to. Search and pinned views stay chronological.
+        return Array(TranscriptTimelineItem.ordered(committed: committed, live: live).reversed())
     }
 
     // MARK: - Presence inputs
@@ -275,12 +279,13 @@ struct TranscriptPanelView: View {
     private func scrollToLatest(_ proxy: ScrollViewProxy, animated: Bool) {
         guard autoScrollEnabled else { return }
 
+        // The live timeline is newest-first, so "latest" is the top.
         if animated {
             withAnimation(.easeOut(duration: 0.22)) {
-                proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+                proxy.scrollTo(Self.topAnchorID, anchor: .top)
             }
         } else {
-            proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom)
+            proxy.scrollTo(Self.topAnchorID, anchor: .top)
         }
     }
 
@@ -451,6 +456,8 @@ struct TranscriptPanelView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: true) {
                     LazyVStack(alignment: .leading, spacing: 2) {
+                        Color.clear.frame(height: 1).id(Self.topAnchorID)
+
                         filterEmptyState
 
                         timelineRows

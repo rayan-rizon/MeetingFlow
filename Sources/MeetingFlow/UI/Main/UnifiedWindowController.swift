@@ -806,9 +806,16 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .compactMap { $0.object as? OverlayColumnOverflow }
             .receive(on: RunLoop.main)
             .sink { [weak self] report in
-                self?.columnOverflow[report.column] = report.overflow
+                self?.columnOverflow[report.column] = report.delta
                 self?.overflowChanged.send()
             }
+            .store(in: &cancellables)
+
+        // A finished answer may be shorter than the window it streamed into;
+        // re-evaluate once generation ends so the window can settle back.
+        ResponseManager.shared.$isGenerating
+            .removeDuplicates()
+            .sink { [weak self] _ in self?.overflowChanged.send() }
             .store(in: &cancellables)
 
         // Streaming text changes several times a second; resizing the native
@@ -858,21 +865,35 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .store(in: &cancellables)
     }
 
+    /// Size the panel to what the columns need.
+    ///
+    /// The transcript and ordinary answers stay within half the screen — the
+    /// meeting underneath must stay visible — and only a long current answer
+    /// may take the panel to the full cap. Growth is immediate; shrinking
+    /// waits until an answer has finished streaming so rows never jump
+    /// mid-read.
     private func growForOverflow() {
         guard STTService.shared.isListening,
               presentation.isTranscriptVisible,
+              !isCodePanelVisible,
               let panel, !panel.inLiveResize else { return }
-        let overflow = columnOverflow.values.max() ?? 0
-        guard overflow > 4 else { return }
-        let target = OverlayWindowLayout.boundedAutomaticHeight(
-            panel.frame.height + overflow + 8,
-            hasResponse: hasResponseContent,
-            hasScreenInsight: isCodePanelVisible
-        )
-        let capped = min(target, OverlayWindowLayout.maximumHeight(within: activeVisibleFrame(for: panel)))
-        guard capped > panel.frame.height + 2 else { return }
-        automaticHeight = max(automaticHeight, capped)
-        reconcilePanelFrame(animated: !prefersReducedMotion)
+        let visibleFrame = activeVisibleFrame(for: panel)
+        let height = panel.frame.height
+        let compactCap = OverlayWindowLayout.compactMaximumHeight(within: visibleFrame)
+        let fullCap = OverlayWindowLayout.maximumHeight(within: visibleFrame)
+
+        let transcriptNeed = columnOverflow[.transcript].map { min(compactCap, height + $0) } ?? 0
+        let responseNeed = columnOverflow[.response].map { min(fullCap, height + $0 + 8) } ?? 0
+        let floor = min(currentExpandedHeight, compactCap)
+        let desired = max(transcriptNeed, responseNeed, floor).rounded()
+
+        if desired > height + 2 {
+            automaticHeight = desired
+            reconcilePanelFrame(animated: !prefersReducedMotion)
+        } else if desired < height - 24, !ResponseManager.shared.isGenerating {
+            automaticHeight = desired
+            reconcilePanelFrame(animated: !prefersReducedMotion)
+        }
     }
 
     // MARK: - Hotkeys
@@ -1051,6 +1072,13 @@ enum OverlayWindowLayout {
 
     static func availableHeight(within visibleFrame: NSRect) -> CGFloat {
         max(1, visibleFrame.height - screenMargin * 2)
+    }
+
+    /// Height the panel may grow to for the transcript and ordinary answers:
+    /// half the screen, so the call underneath stays in view. Only a long
+    /// current answer uses `maximumHeight(within:)`.
+    static func compactMaximumHeight(within visibleFrame: NSRect) -> CGFloat {
+        min(maximumHeight(within: visibleFrame), max(minHeight, (visibleFrame.height * 0.5).rounded(.down)))
     }
 
     static func maximumHeight(within visibleFrame: NSRect) -> CGFloat {

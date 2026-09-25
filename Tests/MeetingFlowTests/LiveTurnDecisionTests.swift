@@ -50,7 +50,7 @@ final class LiveTurnDecisionTests: XCTestCase {
         XCTAssertEqual(result?.model, "local")
     }
 
-    func testAcknowledgementAndShortStatementStaySilent() {
+    func testAcknowledgementStaysSilentAndShortStatementsGoToJev() {
         XCTAssertEqual(
             LiveTurnRoutingPolicy.localDecision(
                 text: "Sounds good",
@@ -59,13 +59,15 @@ final class LiveTurnDecisionTests: XCTestCase {
             )?.route,
             .ignore
         )
-        XCTAssertEqual(
+        // Short statements can expect a reply ("Not convinced."), so length no
+        // longer settles them locally — Jev decides, and narration comes back
+        // "ignore" from it (measured on held-out meeting speech).
+        XCTAssertNil(
             LiveTurnRoutingPolicy.localDecision(
                 text: "The release went well today.",
                 phase: .final,
                 analysis: TurnIntentAnalysis(category: .unknown, intent: .statement)
-            )?.route,
-            .ignore
+            )
         )
     }
 
@@ -110,6 +112,20 @@ final class LiveTurnDecisionTests: XCTestCase {
             originalAnalysis: TurnIntentAnalysis(category: .unknown, intent: .unknown)
         )
         XCTAssertEqual(accepted.route, .wait)
+    }
+
+    func testFinishedTurnTrustsJevsTopChoiceToReply() {
+        let statement = TurnIntentAnalysis(category: .unknown, intent: .statement)
+        let lukewarm = LiveTurnDecision(route: .answer, confidence: 0.35, category: .unknown,
+                                        categoryConfidence: nil, model: LiveTurnDecision.jevModel)
+        XCTAssertEqual(LiveTurnRoutingPolicy.accepted(lukewarm, phase: .final, originalAnalysis: statement).route, .answer)
+        // A near-guess still falls back, and "ignore" keeps the strict bar.
+        let guess = LiveTurnDecision(route: .answer, confidence: 0.2, category: .unknown,
+                                     categoryConfidence: nil, model: LiveTurnDecision.jevModel)
+        XCTAssertEqual(LiveTurnRoutingPolicy.accepted(guess, phase: .final, originalAnalysis: statement).route, .ignore)
+        // Short statements are Jev's call, not a local ignore.
+        XCTAssertNil(LiveTurnRoutingPolicy.localDecision(text: "Convince me.", phase: .final, analysis: statement))
+        XCTAssertEqual(LiveTurnRoutingPolicy.localDecision(text: "Interesting.", phase: .final, analysis: statement)?.route, .ignore)
     }
 
     func testJevCanPromoteIndirectRequestToAnswerAndCategory() {

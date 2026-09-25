@@ -45,9 +45,9 @@ export function buildJevDecisionRequest(body: LiveTurnDecisionPayload): Record<s
         instructions: "Choose what a real-time meeting copilot should do for this speaker turn.",
         criteria: {
           wait: "The transcript is an incomplete mid-speech fragment or the speaker is likely still forming the request. Do not answer yet.",
-          ignore: "This is narration, an ordinary statement, filler, acknowledgement, or other speech that needs no suggested reply.",
+          ignore: "Background or context the speaker is giving, thinking aloud, filler, or an acknowledgement — speech after which the listener is not expected to respond.",
           brief: "This is a completed check-in, scheduling item, instruction, greeting, or small conversational turn needing only a short reply.",
-          answer: "This is a complete question or request that needs a substantive suggested answer.",
+          answer: "The listener is now expected to respond substantively, even without a question mark: a question or request; pushback, criticism or disagreement with what the listener said (including remarks on the listener's previous answer); a stated concern about the listener or their proposal; a request for more detail, specifics or an example; a new topic opened for the listener (\"let's talk about...\"); a hypothetical scenario set up for them; or a hand-over such as \"that's all my questions\".",
         },
       },
       category: {

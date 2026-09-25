@@ -232,7 +232,7 @@ struct ControlBarView: View {
                             } else {
                                 Image(systemName: sttService.isListening ? "stop.circle.fill" : "play.circle.fill")
                                     .font(.system(size: 15, weight: .bold))
-
+                                    .symbolEffect(.bounce, value: isHoveringStart && !reduceMotion)
                             }
                             Text(isStartingMeeting ? "Starting…" : (sttService.isListening ? "Stop Meeting" : "Start Meeting"))
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
@@ -242,18 +242,35 @@ struct ControlBarView: View {
                         .background(
                             ZStack {
                                 Capsule().fill(sttService.isListening ? Color.destructiveAction : Color.brandOrange)
+                                // Top highlight brightens on hover.
+                                Capsule().fill(
+                                    LinearGradient(
+                                        colors: [Color.white.opacity(isHoveringStart ? 0.16 : 0.10), .clear],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                MeetingButtonSheen(isActive: isHoveringStart && !reduceMotion)
                                 Capsule()
-                                    .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+                                    .stroke(Color.white.opacity(isHoveringStart ? 0.30 : 0.15), lineWidth: 0.5)
                             }
+                            .clipShape(Capsule())
                         )
                         .foregroundColor(.white)
-                        .shadow(color: (sttService.isListening ? Color.destructiveAction : Color.brandOrange).opacity(0.20),
-                                radius: isHoveringStart ? 5 : 2,
+                        .shadow(color: (sttService.isListening ? Color.destructiveAction : Color.brandOrange)
+                                    .opacity(isHoveringStart ? 0.32 : 0.20),
+                                radius: isHoveringStart ? 6 : 2,
                                 y: isHoveringStart ? 3 : 2)
-
+                        .background(
+                            // Idle invitation: a slow breathing ring, only
+                            // before a meeting starts.
+                            StartMeetingHalo(isActive: !sttService.isListening && !isStartingMeeting
+                                                && !isHoveringStart && !reduceMotion)
+                        )
+                        .scaleEffect(isHoveringStart && !isStartingMeeting ? 1.02 : 1.0)
                         .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHoveringStart)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressScaleButtonStyle())
                     .disabled(isStartingMeeting)
                     .fixedSize(horizontal: true, vertical: false)
                     .onHover { h in
@@ -619,6 +636,66 @@ private struct ControlBarWindowDragLane: NSViewRepresentable {
 
         override func mouseDown(with event: NSEvent) {
             window?.performDrag(with: event)
+        }
+    }
+}
+
+// MARK: - Start Meeting Button Effects
+
+/// Scales a button down briefly while pressed.
+private struct PressScaleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
+            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
+    }
+}
+
+/// A soft ring that breathes around the idle Start Meeting button.
+private struct StartMeetingHalo: View {
+    let isActive: Bool
+    @State private var expanded = false
+
+    var body: some View {
+        Capsule()
+            .stroke(Color.brandOrange.opacity(expanded ? 0 : 0.55), lineWidth: 2)
+            .scaleEffect(x: expanded ? 1.14 : 1.0, y: expanded ? 1.45 : 1.0)
+            .opacity(isActive ? 1 : 0)
+            .allowsHitTesting(false)
+            .onAppear { restart() }
+            .onChange(of: isActive) { _, _ in restart() }
+    }
+
+    private func restart() {
+        expanded = false
+        guard isActive else { return }
+        withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) {
+            expanded = true
+        }
+    }
+}
+
+/// A light sweep across the button while it is hovered.
+private struct MeetingButtonSheen: View {
+    let isActive: Bool
+    @State private var phase: CGFloat = -1
+
+    var body: some View {
+        GeometryReader { geometry in
+            LinearGradient(
+                colors: [.clear, Color.white.opacity(0.16), .clear],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+            .frame(width: geometry.size.width * 0.45)
+            .offset(x: phase * geometry.size.width)
+            .opacity(isActive ? 1 : 0)
+        }
+        .allowsHitTesting(false)
+        .onChange(of: isActive) { _, active in
+            guard active else { return }
+            phase = -0.5
+            withAnimation(.easeInOut(duration: 0.9)) { phase = 1.1 }
         }
     }
 }

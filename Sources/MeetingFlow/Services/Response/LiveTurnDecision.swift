@@ -30,6 +30,9 @@ struct LiveTurnDecision: Sendable, Equatable {
 /// declarative-looking indirect requests.
 enum LiveTurnRoutingPolicy {
     static let minimumConfidence = 0.72
+    /// Jev's top choice among four routes; below this it is close to a guess.
+    static let minimumFinalReplyConfidence = 0.3
+    static let minimumFinalBriefConfidence = 0.6
 
     /// Returns `nil` only when the semantic decision model should be consulted.
     static func localDecision(
@@ -60,10 +63,13 @@ enum LiveTurnRoutingPolicy {
             if phase == .partial {
                 return local(.ignore, category: analysis.category)
             }
-            // Longer statements can contain indirect requests ("I was hoping
-            // you could explain..."). Let Jev distinguish those from narration.
+            // Whether a statement expects a reply is a question of meaning,
+            // not length: "Convince me.", "Not convinced.", "Over to you." and
+            // "Your design ignores latency." are all short. Only a lone word is
+            // settled locally; everything else is Jev's call. (Acknowledgements
+            // and filler never reach this branch.)
             let wordCount = trimmed.split(whereSeparator: { $0.isWhitespace }).count
-            return wordCount < 8 ? local(.ignore, category: analysis.category) : nil
+            return wordCount < 2 ? local(.ignore, category: analysis.category) : nil
 
         case .unknown:
             return nil
@@ -75,7 +81,18 @@ enum LiveTurnRoutingPolicy {
         phase: LiveTurnDecisionPhase,
         originalAnalysis: TurnIntentAnalysis
     ) -> LiveTurnDecision {
-        guard decision.confidence >= minimumConfidence else {
+        // A finished turn trusts Jev's top choice when it says to reply: a
+        // missed reply leaves the candidate with nothing at the moment they
+        // are expected to speak, while an unneeded one is merely ignored.
+        // Measured on unseen interview speech, pushback such as "I think a
+        // queue here is overkill" came back as answer at 0.35-0.71 and was
+        // discarded. Speculative (partial) decisions keep the strict bar.
+        // A brief reply to what may be narration is low value, so only a
+        // substantive answer gets the lower bar.
+        let repliesOnFinal = phase == .final
+            && ((decision.route == .answer && decision.confidence >= minimumFinalReplyConfidence)
+                || (decision.route == .brief && decision.confidence >= minimumFinalBriefConfidence))
+        guard decision.confidence >= minimumConfidence || repliesOnFinal else {
             return fallback(phase: phase, analysis: originalAnalysis)
         }
         if phase == .partial, decision.route == .brief {

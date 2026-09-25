@@ -1489,6 +1489,7 @@ Deno.serve(async (req: Request) => {
       if (payloadError) return jsonResponse({ error: payloadError }, 400);
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      mark("reserve");
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
       if (!openRouterApiKey) {
@@ -1503,6 +1504,8 @@ Deno.serve(async (req: Request) => {
           body: JSON.stringify(buildJevDecisionRequest(body)),
         }, DECISION_DEADLINE_MS);
         const rawText = await upstream.text();
+        mark("jev");
+        console.log(`timing openrouter_decision ${timingMarks.join(",")}`);
         let raw: unknown = null;
         try { raw = JSON.parse(rawText); } catch { /* classified below as malformed */ }
         if (!upstream.ok) {

@@ -502,6 +502,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 questionCategory: analysis.category,
                 utteranceIntent: analysis.intent
             )))
+        case "/route":
+            // Routing only — no answer is generated. Logs "ROUTE <route> <text>".
+            let text = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "q" })?.value ?? ""
+            guard !text.isEmpty else { return }
+            Task { @MainActor in
+                let turn = ConversationTurn(speaker: .interviewer, text: text, confidence: 0.95)
+                guard let (decision, _) = await ResponseManager.shared.decideRoute(for: turn) else { return }
+                AppLogger.app.info("ROUTE \(decision.route.rawValue, privacy: .public) by=\(decision.model, privacy: .public) conf=\(String(format: "%.2f", decision.confidence), privacy: .public) :: \(text, privacy: .public)")
+            }
         case "/engine":
             // `?mode=cloud_quality&engine=deepgram_flux` — the sandboxed
             // preferences cannot be written from outside the app.

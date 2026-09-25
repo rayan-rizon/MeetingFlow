@@ -315,6 +315,41 @@ static INDIRECT_REQUEST: Lazy<Regex> = Lazy::new(|| {
     .expect("indirect request pattern should compile")
 });
 
+/// Statements that still expect the candidate to respond. Interviewers push
+/// back, ask for depth, set up scenarios, open topics and hand over at the end
+/// without a question mark; all of these were routed "ignore" as ordinary
+/// statements, so the candidate got no help at exactly the hardest moments.
+static RESPONSE_PROMPT: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(concat!(
+        r"(?i)^(?:",
+        // Topic prompts.
+        r"let'?s (?:talk|chat) about|let'?s (?:dig|dive|go) (?:into|deeper)|i'?d like to (?:talk|chat|discuss|dig|dive|focus)",
+        // Requests for more depth.
+        r"|tell me more|say more|go deeper|elaborate|expand on|give me (?:an|a|some) (?:example|specifics?)",
+        r"|i'?m looking for (?:more )?(?:specifics|details?|detail|an example|something more|numbers)",
+        r"|(?:that'?s|that is|it'?s|this is) (?:a bit |a little |too |pretty |very |quite )*(?:high.?level|vague|generic|abstract|hand.?wavy)",
+        // Pushback and challenges.
+        r"|i'?m not (?:sure|convinced) (?:that|this|it|your|you|about|how|if|whether)|i disagree|i don'?t (?:agree|buy|see how|see why)",
+        r"|i don'?t think (?:that|this|it|your|you|the|we)|that (?:doesn'?t|won'?t|wouldn'?t|can'?t) (?:work|scale|hold)",
+        r"|i'?d push back|my concern (?:is|would be)|i worry (?:that|about)|that seems (?:risky|expensive|slow|fragile|like overkill)",
+        // Scenario set-ups.
+        r"|imagine|suppose|let'?s say|picture this|assume that",
+        // Hand-overs: the other side is done and it is the listener's turn.
+        r"|(?:that'?s|those are|that was) (?:all|it for) (?:the |my |our )?questions|that'?s everything (?:from|on) my side",
+        r"|(?:it'?s )?your turn|over to you|the floor is yours|any questions (?:for|about)|feel free to ask|ask me anything|happy to answer",
+        r")\b",
+    ))
+    .expect("response prompt pattern should compile")
+});
+
+/// A relative clause hanging off a statement: "we moved offices, which was an
+/// adventure", "my manager, who is great". Only applied to clauses after the
+/// first and only when nothing in the turn is marked as a question.
+static RELATIVE_CLAUSE: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)^(?:which|who|whom|whose|where|when) (?:was|is|are|were|has|had|have|we|i|they|he|she|it|you|made|makes|meant|means)\b")
+        .expect("relative clause pattern should compile")
+});
+
 /// A clause that opens with a WH-word but is declarative: "so what we do here
 /// is payments", "how we work is async". Only applied to clauses reached by
 /// stripping an opener, where no question mark confirms the reading.
@@ -342,14 +377,18 @@ fn looks_like_full_question(text: &str) -> bool {
     text.split(['.', '!', ';', ':', '—', '–', ',', '-'])
         .map(str::trim)
         .filter(|clause| !clause.is_empty())
-        .any(|clause| {
+        .enumerate()
+        .any(|(index, clause)| {
             let core = DISCOURSE_OPENER.replace(clause, "");
             let core = core.trim();
             if core.is_empty() {
                 return false;
             }
-            if INDIRECT_REQUEST.is_match(core) {
+            if INDIRECT_REQUEST.is_match(core) || RESPONSE_PROMPT.is_match(core) {
                 return true;
+            }
+            if index > 0 && RELATIVE_CLAUSE.is_match(core) {
+                return false;
             }
             CLAUSE_QUESTION_LEAD.is_match(core) && !DECLARATIVE_WH.is_match(core)
         })
@@ -360,6 +399,45 @@ fn normalize(text: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod response_prompt_tests {
+    use super::*;
+
+    #[test]
+    fn statements_that_expect_a_reply_are_answerable() {
+        for text in [
+            "Let's talk about your experience with distributed systems.",
+            "I'm not sure that approach would scale to millions of users.",
+            "That answer is a bit too high level. I'm looking for specifics.",
+            "I disagree, I think microservices add too much overhead for a team our size.",
+            "Imagine our checkout service starts timing out during a big sale.",
+            "Great, that's all the questions I have from my side.",
+            "Okay, tell me more about that migration.",
+            "Hmm, that won't scale past one region.",
+            "Your turn, any questions for me.",
+            "Okay, over to you.",
+            "Feel free to ask me anything about the role.",
+        ] {
+            assert_eq!(classify_intent(text, QuestionCategory::Unknown), UtteranceIntent::Question, "{text}");
+        }
+    }
+
+    #[test]
+    fn narration_and_acknowledgements_stay_quiet() {
+        for (text, expected) in [
+            ("Let me give you some background on the team. We're twelve engineers across two time zones.", UtteranceIntent::Statement),
+            ("Interesting, go on.", UtteranceIntent::Statement),
+            ("Okay.", UtteranceIntent::Acknowledgement),
+            ("Hmm, I see.", UtteranceIntent::Statement),
+            ("We moved offices last year, which was a whole adventure.", UtteranceIntent::Statement),
+            ("I report to Priya, who is our head of platform.", UtteranceIntent::Statement),
+            ("We mostly use Go and Kafka here.", UtteranceIntent::Statement),
+        ] {
+            assert_eq!(classify_intent(text, QuestionCategory::Unknown), expected, "{text}");
+        }
+    }
 }
 
 #[cfg(test)]

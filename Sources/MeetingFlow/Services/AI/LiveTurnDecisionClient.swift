@@ -36,8 +36,8 @@ actor LiveTurnDecisionClient {
             self.session = session
         } else {
             let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 4
-            configuration.timeoutIntervalForResource = 5
+            configuration.timeoutIntervalForRequest = 6.5
+            configuration.timeoutIntervalForResource = 7
             configuration.waitsForConnectivity = false
             self.session = URLSession(configuration: configuration)
         }
@@ -51,7 +51,10 @@ actor LiveTurnDecisionClient {
         let token = try await SupabaseService.shared.getAccessToken()
         var request = URLRequest(url: SupabaseService.proxyURL)
         request.httpMethod = "POST"
-        request.timeoutInterval = phase == .partial ? 2.5 : 4
+        // A finished turn waits for the verdict rather than going silent: the
+        // server's own Jev deadline is 5s, and a cold function start measured
+        // 2.6s before it; 4s dropped real replies on the first turn.
+        request.timeoutInterval = phase == .partial ? 2.5 : 6.5
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")

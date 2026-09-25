@@ -558,20 +558,10 @@ public final class ResponseManager: ObservableObject {
         await deliver(response: response, streaming: false)
     }
 
-    public func generateResponse(for turn: ConversationTurn) async {
-        // Only respond to usable interviewer turns.
-        guard turn.speaker == .interviewer,
-              turn.transcriptSource != .microphoneOnly,
-              turn.isUsable else {
-            return
-        }
-
-        // Final speech supersedes any still-running partial classification, but
-        // an already-generated speculative answer remains eligible for reuse.
-        speculationEligibilityTask?.cancel()
-        speculationEligibilityTask = nil
-        lastPartialDecisionWordCount = 0
-
+    /// Decide whether a committed interviewer turn gets an answer, a brief
+    /// reply, or nothing. Shared by live generation and the debug route probe,
+    /// so a probe measures exactly what a meeting does. `nil` = cancelled.
+    func decideRoute(for turn: ConversationTurn) async -> (LiveTurnDecision, TurnIntentAnalysis)? {
         let classified = QuestionClassifier.shared.analyze(turn.text)
         let analysis = TurnIntentAnalysis(
             category: turn.questionCategory == .unknown ? classified.category : turn.questionCategory,
@@ -591,20 +581,42 @@ public final class ResponseManager: ObservableObject {
                     phase: .final,
                     analysis: analysis
                 )
+                #if DEBUG
+                AppLogger.ai.info("Jev raw \(remote.route.rawValue, privacy: .public) conf=\(remote.confidence, privacy: .public)")
+                #endif
                 decision = LiveTurnRoutingPolicy.accepted(
                     remote,
                     phase: .final,
                     originalAnalysis: analysis
                 )
             } catch is CancellationError {
-                return
+                return nil
             } catch {
                 decision = LiveTurnRoutingPolicy.fallback(phase: .final, analysis: analysis)
-                AppLogger.ai.debug("Jev live-turn decision unavailable; using safe local fallback")
+                AppLogger.ai.warning("Jev live-turn decision unavailable (\(error.localizedDescription, privacy: .public)); using safe local fallback")
             }
         }
 
-        AppLogger.ai.info("Turn routed \(String(describing: decision.route), privacy: .public) intent=\(String(describing: analysis.intent), privacy: .public) words=\(turn.text.split(separator: " ").count, privacy: .public)")
+        return (decision, analysis)
+    }
+
+    public func generateResponse(for turn: ConversationTurn) async {
+        // Only respond to usable interviewer turns.
+        guard turn.speaker == .interviewer,
+              turn.transcriptSource != .microphoneOnly,
+              turn.isUsable else {
+            return
+        }
+
+        // Final speech supersedes any still-running partial classification, but
+        // an already-generated speculative answer remains eligible for reuse.
+        speculationEligibilityTask?.cancel()
+        speculationEligibilityTask = nil
+        lastPartialDecisionWordCount = 0
+
+        guard let (decision, analysis) = await decideRoute(for: turn) else { return }
+
+        AppLogger.ai.info("Turn routed \(String(describing: decision.route), privacy: .public) by=\(decision.model, privacy: .public) conf=\(decision.confidence, privacy: .public) intent=\(String(describing: analysis.intent), privacy: .public) words=\(turn.text.split(separator: " ").count, privacy: .public)")
         guard decision.route == .answer || decision.route == .brief else {
             // Do not clear the useful answer already on screen for narration,
             // acknowledgements, silence, or an unfinished fragment.
@@ -1848,6 +1860,9 @@ public final class ResponseManager: ObservableObject {
             return
         }
         let response = normalizedResponseForDelivery(response)
+        #if DEBUG
+        AppLogger.ai.info("DEBUG answer for [\(response.questionText ?? "", privacy: .public)] => \(response.text, privacy: .public)")
+        #endif
 
         // Keep the final preview normalized for the handoff from the live stream.
         let deliveredPreviewText = ResponseStreamingPreviewPolicy.normalizedStreamingPreviewText(

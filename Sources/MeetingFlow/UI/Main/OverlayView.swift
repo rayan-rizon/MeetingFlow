@@ -774,29 +774,40 @@ struct OverlayView: View {
             .padding(.horizontal, 22)
             .padding(.top, 14)
 
-            LiveInterviewGuidanceView()
-                .padding(.horizontal, 22)
-
             Group {
                 ScrollViewReader { proxy in
                     ScrollView(.vertical, showsIndicators: true) {
+                        // The answer the candidate is about to say always sits
+                        // first, directly under the header: the same place every
+                        // time, and nearest the webcam, so reading it looks like
+                        // eye contact. Past answers and the checklist used to sit
+                        // above it and pushed it below the fold as a meeting went on.
                         VStack(alignment: .leading, spacing: 0) {
-                            responseHistoryList
-                            activeResponseSection
-                                .id("active-response")
+                            // Only the current answer and its controls size the
+                            // window; earlier answers below them just scroll.
+                            VStack(alignment: .leading, spacing: 0) {
+                                activeResponseSection
+                                    .id("active-response")
 
-                            // Focused controls for reshaping the active answer.
-                            InteractionBubblesView(
-                                responseManager: responseManager,
-                                subscriptionService: SubscriptionService.shared
-                            )
-                            InteractionBubblesLoadingView(responseManager: responseManager)
+                                // Focused controls for reshaping the active answer.
+                                InteractionBubblesView(
+                                    responseManager: responseManager,
+                                    subscriptionService: SubscriptionService.shared
+                                )
+                                InteractionBubblesLoadingView(responseManager: responseManager)
+
+                                LiveInterviewGuidanceView()
+                                    .padding(.top, 8)
+                            }
+                            .padding(.bottom, 10)
+                            .measuresScrollContentHeight()
+
+                            responseHistoryList
 
                             Color.clear.frame(height: 1).id("response-bottom")
                         }
                         .padding(.horizontal, 22)
                         .padding(.bottom, 10)
-                        .measuresScrollContentHeight()
                     }
                     .reportsScrollOverflow(.response)
                     .onChange(of: streamingText) {
@@ -874,12 +885,24 @@ struct OverlayView: View {
         // Keep history compact and secondary. When the active request fails,
         // the last successful answer stays here instead of being misrepresented
         // as the failed request's current answer.
-        return ForEach(visibleHistory.suffix(2).map { $0 }, id: \.id) { pastResponse in
-            CompactResponseCard(
-                response: pastResponse,
-                isLatest: false,
-                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
-            )
+        let earlier = Array(visibleHistory.suffix(2).reversed())
+        return VStack(alignment: .leading, spacing: 6) {
+            if !earlier.isEmpty {
+                Text("EARLIER ANSWERS")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(.secondary.opacity(0.7))
+                    .tracking(1.0)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 14)
+            }
+            // Newest first, below the current answer.
+            ForEach(earlier, id: \.id) { pastResponse in
+                CompactResponseCard(
+                    response: pastResponse,
+                    isLatest: false,
+                    fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
+                )
+            }
         }
     }
 

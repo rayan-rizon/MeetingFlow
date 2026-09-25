@@ -221,11 +221,12 @@ struct OnboardingView: View {
 
     private var primaryLabel: String {
         switch step {
-        case .permissions: return (micGranted && screenGranted) ? "Continue →" : "Continue anyway →"
-        case .auth:        return "Continue →"
-        case .personalize: return "Continue →"
-        case .hotkey:      return "Continue →"
-        case .preview:     return "Finish Setup →"
+        // The button draws its own arrow icon; no arrow in the text.
+        case .permissions: return (micGranted && screenGranted) ? "Continue" : "Continue anyway"
+        case .auth:        return "Continue"
+        case .personalize: return "Continue"
+        case .hotkey:      return "Continue"
+        case .preview:     return "Finish Setup"
         case .done:        return "Start Using"
         }
     }
