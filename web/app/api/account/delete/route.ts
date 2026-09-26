@@ -22,6 +22,17 @@ export async function POST() {
   const { error } = await supabase.rpc("delete_own_account");
 
   if (error) {
+    if (error.code === "P0004") {
+      // Deleting the account cannot cancel a live Stripe subscription, which
+      // would then keep charging a card for an account that no longer exists.
+      return NextResponse.json(
+        {
+          error:
+            "Cancel your subscription in Billing first. Once it is set to end, you can delete your account.",
+        },
+        { status: 409 },
+      );
+    }
     // 42883 = undefined_function: the migration has not been applied yet.
     if (error.code === "42883") {
       return NextResponse.json(

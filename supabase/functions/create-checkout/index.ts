@@ -4,6 +4,7 @@ import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
 } from "../_shared/outbound-fetch.ts";
+import { meetingFlowPortalConfiguration } from "../_shared/stripe-portal.ts";
 import {
   checkoutIntentFingerprint,
   resolveCheckoutRequestId,
@@ -120,6 +121,13 @@ async function ensureCreditPackPrice(
 }
 
 // ─── Authenticate user via Supabase JWT ─────────────────────
+async function portalConfigurationParam(
+  supabase: any,
+): Promise<Record<string, string>> {
+  const id = await meetingFlowPortalConfiguration(supabase, stripeGet, stripePost);
+  return id ? { configuration: id } : {};
+}
+
 async function authenticateUser(
   req: Request,
 ): Promise<{ userId: string; email: string } | Response> {
@@ -174,6 +182,13 @@ async function authenticateUser(
 // is the safe direction: the worst case is a Bangladeshi user paying the
 // international rate until geo is available, not the reverse.
 const LOCAL_CURRENCY: Record<string, string> = { BD: "BDT" };
+
+const LIVE_SUBSCRIPTION_STATUSES = new Set([
+  "active",
+  "trialing",
+  "past_due",
+  "unpaid",
+]);
 
 function normalizeCountry(value: string | null | undefined): string | null {
   if (!value) return null;
@@ -678,17 +693,20 @@ Deno.serve(async (req: Request) => {
     }
 
     if (stripeCustomerId) {
-      // If they already have an active subscription, redirect to Customer Portal to upgrade/downgrade
-      // rather than creating a duplicate subscription
+      // If they already have a live subscription, redirect to Customer Portal to upgrade/downgrade
+      // rather than creating a duplicate subscription. `past_due` and `unpaid`
+      // count: that customer needs to fix a card, and a fresh checkout would
+      // bill them twice once the old invoice's retry succeeds.
       if (
         !isPack && existingSub.stripe_subscription_id &&
-        existingSub.status === "active"
+        LIVE_SUBSCRIPTION_STATUSES.has(existingSub.status)
       ) {
         const portalSession = await stripePost(
           "/billing_portal/sessions",
           {
             customer: stripeCustomerId!,
             return_url: cancel_url, // return to the app's cancel/settings url
+            ...(await portalConfigurationParam(supabase)),
           },
           await stripeIdempotencyKey(
             "portal",

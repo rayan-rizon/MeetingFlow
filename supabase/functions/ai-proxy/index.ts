@@ -806,6 +806,7 @@ async function reserveUsageCredits(
     );
     return jsonResponse({
       error: "Usage limit exceeded",
+      code: CREDITS_EXHAUSTED,
       credits_used: row?.credits_used ?? 0,
       credits_limit: row?.credit_limit ?? 0,
       plan_id: row?.plan_id ?? "free",
@@ -819,6 +820,13 @@ async function reserveUsageCredits(
     planId: row.plan_id,
   };
 }
+
+/**
+ * Stable machine-readable marker for "the allowance and any credit packs are
+ * spent". Clients key the out-of-credits paywall (top up / upgrade / wait for
+ * the reset) on this rather than on the prose `error`, which is for people.
+ */
+const CREDITS_EXHAUSTED = "credits_exhausted";
 
 async function refundReservedCredits(supabase: any, userId: string, creditsCost: number): Promise<void> {
   const { error } = await supabase.rpc("refund_usage_credits_v2", {
@@ -1235,6 +1243,7 @@ Deno.serve(async (req: Request) => {
     );
     return jsonResponse({
       error: "Usage limit exceeded",
+      code: CREDITS_EXHAUSTED,
       credits_used: plan.creditsUsed,
       credits_limit: plan.creditsLimit,
       plan_id: plan.planId,

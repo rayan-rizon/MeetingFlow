@@ -523,9 +523,8 @@ public final class ResponseManager: ObservableObject {
         responseId: UUID
     ) async throws {
         guard SubscriptionService.shared.canStartBillableRequest else {
-            throw AppError.rateLimitExceeded(
-                retryAfter: 60,
-                message: "Monthly AI usage exhausted for the current plan."
+            throw AppError.planUpgradeRequired(
+                message: SubscriptionService.shared.outOfCreditsMessage
             )
         }
 
@@ -675,9 +674,8 @@ public final class ResponseManager: ObservableObject {
         // 4. Live Gemini streaming
         try Task.checkCancellation()
         guard SubscriptionService.shared.canStartBillableRequest else {
-            throw AppError.rateLimitExceeded(
-                retryAfter: 60,
-                message: "Monthly AI usage exhausted for the current plan."
+            throw AppError.planUpgradeRequired(
+                message: SubscriptionService.shared.outOfCreditsMessage
             )
         }
         await streamFromGemini(for: turn, responseId: responseId, start: start, profile: profile, policy: policy)

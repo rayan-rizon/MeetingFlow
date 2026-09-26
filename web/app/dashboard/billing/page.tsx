@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { CalendarClock, TriangleAlert } from "lucide-react";
+import { BatteryLow, CalendarClock, TriangleAlert } from "lucide-react";
 import {
   Chip,
   Deck,
@@ -64,7 +64,8 @@ export default async function BillingPage({
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard/billing");
 
-  const { plan, plans, subscription, usage, currency, packCredits } = snapshot;
+  const { plan, plans, subscription, usage, currency, packCredits, credit } =
+    snapshot;
   const requestedPlanId = (await searchParams).plan;
   const validRequestedPlanId = plans.some(
     (candidate) =>
@@ -91,11 +92,15 @@ export default async function BillingPage({
   const packBalance = packCredits;
   const isPaid = (plan?.price_usd_cents ?? 0) > 0;
   const cancelling = Boolean(subscription?.cancel_at_period_end);
-  const pastDue = subscription?.status === "past_due";
+  const pastDue =
+    subscription?.status === "past_due" || subscription?.status === "unpaid";
+  const inPaymentGrace = credit?.in_payment_grace ?? false;
+  // The server's limit already accounts for currency and payment grace.
   const effectiveCreditLimit =
-    currency === "BDT"
+    credit?.credit_limit ??
+    (currency === "BDT"
       ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
-      : (plan?.credit_limit ?? 0);
+      : (plan?.credit_limit ?? 0));
   const creditsRemaining =
     effectiveCreditLimit < 0
       ? Number.POSITIVE_INFINITY
@@ -105,6 +110,13 @@ export default async function BillingPage({
     effectiveCreditLimit > 0
       ? ((usage?.total_credits ?? 0) / effectiveCreditLimit) * 100
       : 0;
+  const outOfCredits =
+    credit?.is_exhausted ??
+    (effectiveCreditLimit >= 0 && creditsRemaining <= 0);
+  const runningLow = !outOfCredits && usedShare >= 80 && packBalance <= 0;
+  // When the allowance refills: the server's window end, which is monthly
+  // even on annual billing and is the calendar month on Free.
+  const resetsAt = credit?.resets_at ?? subscription?.current_period_end;
 
   return (
     <div className="mf-stagger space-y-4">
@@ -132,7 +144,56 @@ export default async function BillingPage({
               Payment failed
             </p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-danger/85">
-              Update your card in the Stripe portal to keep your plan active.
+              {inPaymentGrace && credit?.grace_ends_at
+                ? `Your ${plan?.name ?? "plan"} stays active until ${formatDate(credit.grace_ends_at)} while we retry the card. Update it in the Stripe portal to avoid moving to Free.`
+                : "Your plan has moved to Free. Update your card in the Stripe portal to restore it."}
+            </p>
+          </div>
+        </Deck>
+      ) : null}
+
+      {outOfCredits ? (
+        <Deck className="flex items-start gap-3 border-danger/25 bg-danger-dim px-4 py-3">
+          <BatteryLow
+            aria-hidden="true"
+            className="mt-0.5 size-3.5 shrink-0 text-danger"
+          />
+          <div>
+            <p className="text-[12px] font-semibold text-danger">
+              You&apos;re out of credits
+            </p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-danger/85">
+              Add a{" "}
+              <a href="#credit-packs" className="underline underline-offset-2">
+                credit pack
+              </a>{" "}
+              to keep going right away, or{" "}
+              <a href="#plans" className="underline underline-offset-2">
+                upgrade your plan
+              </a>
+              .{resetsAt ? ` Your monthly credits refill on ${formatDate(resetsAt)}.` : ""}{" "}
+              A meeting already in progress can finish on a small overdraft,
+              repaid from your next pack.
+            </p>
+          </div>
+        </Deck>
+      ) : runningLow ? (
+        <Deck className="flex items-start gap-3 border-warn/25 bg-warn-dim px-4 py-3">
+          <BatteryLow
+            aria-hidden="true"
+            className="mt-0.5 size-3.5 shrink-0 text-warn"
+          />
+          <div>
+            <p className="text-[12px] font-semibold text-warn">
+              {pct(usedShare)} of this month&apos;s credits used
+            </p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-warn/85">
+              A{" "}
+              <a href="#credit-packs" className="underline underline-offset-2">
+                credit pack
+              </a>{" "}
+              never expires and is only used once your allowance runs out.
+              {resetsAt ? ` Allowance refills ${formatDate(resetsAt)}.` : ""}
             </p>
           </div>
         </Deck>
@@ -190,21 +251,20 @@ export default async function BillingPage({
               : "Flexible"
           }
           unit={Number.isFinite(creditsRemaining) ? "credits" : undefined}
+          tone={outOfCredits ? "danger" : undefined}
           sub={`monthly balance + ${num(packBalance, 1)} pack credits`}
           tip="Local transcription uses no cloud transcription credits."
         />
         <RailCell
-          label={cancelling ? "Access ends" : "Renews"}
-          value={
-            subscription?.current_period_end
-              ? formatDate(subscription.current_period_end)
-              : "—"
-          }
+          label="Credits refill"
+          value={resetsAt ? formatDate(resetsAt) : "—"}
           tone={cancelling ? "warn" : undefined}
           sub={
-            subscription?.current_period_start
-              ? `period began ${formatDate(subscription.current_period_start)}`
-              : "no billing period yet"
+            cancelling && subscription?.current_period_end
+              ? `plan ends ${formatDate(subscription.current_period_end)}`
+              : isPaid && subscription?.current_period_end
+                ? `next charge ${formatDate(subscription.current_period_end)}`
+                : "monthly allowance"
           }
         />
       </Rail>

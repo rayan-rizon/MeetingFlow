@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.ComponentModel;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -747,6 +748,20 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return 0;
     }
 
+    /// <summary>
+    /// What the server will enforce right now: plan after any payment grace,
+    /// the current monthly window, and every balance. macOS parity:
+    /// <c>SupabaseService.fetchCreditStatus()</c>.
+    /// </summary>
+    public async Task<CreditStatusRow?> FetchCreditStatusAsync()
+    {
+        var json = await PostJsonAsync("/rest/v1/rpc/get_my_credit_status", new { }, authenticated: true);
+        if (json.ValueKind != JsonValueKind.Array) return null;
+        foreach (var item in json.EnumerateArray())
+            return CreditStatusRow.FromJson(item);
+        return null;
+    }
+
     public async Task<UserSubscriptionRow?> FetchSubscriptionAsync()
     {
         var json = await GetJsonArrayAsync("/rest/v1/user_subscriptions?select=plan_id,status,current_period_end,current_period_start,cancel_at_period_end&limit=1", authenticated: true);
@@ -770,7 +785,10 @@ public sealed class SupabaseService : INotifyPropertyChanged
             periodStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).ToString("o");
         }
         var userId = CurrentUser?.Id ?? "";
-        var json = await GetJsonArrayAsync($"/rest/v1/usage_summaries?user_id=eq.{userId}&period_start=gte.{periodStart}&order=period_start.desc&limit=1", authenticated: true);
+        // Server timestamps carry "+00:00"; an unescaped '+' reaches PostgREST
+        // as a space and the filter fails to parse.
+        var encodedStart = Uri.EscapeDataString(periodStart);
+        var json = await GetJsonArrayAsync($"/rest/v1/usage_summaries?user_id=eq.{userId}&period_start=gte.{encodedStart}&order=period_start.desc&limit=1", authenticated: true);
         foreach (var item in json.EnumerateArray())
         {
             return UsageSummaryRow.FromJson(item);
@@ -1070,6 +1088,48 @@ public record UserSubscriptionRow(string PlanId, string Status, string? CurrentP
             json.TryGetProperty("current_period_start", out var ps) ? ps.GetString() : null,
             json.TryGetProperty("cancel_at_period_end", out var cap) && cap.GetBoolean()
         );
+    }
+}
+
+/// <summary>Row returned by <c>get_my_credit_status()</c>. Null numbers mean "unmetered".</summary>
+public record CreditStatusRow(
+    string PlanId,
+    string? SubscriptionStatus,
+    bool InPaymentGrace,
+    DateTimeOffset? GraceEndsAt,
+    string PeriodStart,
+    DateTimeOffset? ResetsAt,
+    int CreditLimit,
+    double CreditsUsed,
+    double PackCredits,
+    double OverdraftCredits,
+    double OverdraftLimit,
+    bool IsExhausted)
+{
+    public double MeetingOverdraftRemaining => Math.Max(0, OverdraftLimit - OverdraftCredits);
+
+    public static CreditStatusRow FromJson(JsonElement json)
+    {
+        static string? Str(JsonElement j, string name) =>
+            j.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        static double Num(JsonElement j, string name) =>
+            j.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : 0;
+        static DateTimeOffset? Date(JsonElement j, string name) =>
+            DateTimeOffset.TryParse(Str(j, name), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var d) ? d : null;
+
+        return new CreditStatusRow(
+            Str(json, "plan_id") ?? "free",
+            Str(json, "subscription_status"),
+            json.TryGetProperty("in_payment_grace", out var g) && g.ValueKind == JsonValueKind.True,
+            Date(json, "grace_ends_at"),
+            Str(json, "period_start") ?? "",
+            Date(json, "resets_at"),
+            (int)Num(json, "credit_limit"),
+            Num(json, "credits_used"),
+            Num(json, "pack_credits"),
+            Num(json, "overdraft_credits"),
+            Num(json, "overdraft_limit"),
+            json.TryGetProperty("is_exhausted", out var e) && e.ValueKind == JsonValueKind.True);
     }
 }
 

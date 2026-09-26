@@ -1004,9 +1004,11 @@ public actor GeminiAPIClient {
         let upgradeRequired: Bool?
         let retryAfter: Double?
         let scope: String?
+        let code: String?
 
         enum CodingKeys: String, CodingKey {
             case error
+            case code
             case verificationRequired = "verification_required"
             case upgradeRequired = "upgrade_required"
             case retryAfter = "retry_after"
@@ -1068,9 +1070,14 @@ public actor GeminiAPIClient {
             // pacing. Prefer the server's own Retry-After over a flat 60s so the
             // client stands down for as long as the limiter actually needs.
             let retryAfter = payload?.retryAfter ?? retryAfterHeader.flatMap(Double.init) ?? 60
+            if payload?.code == "credits_exhausted" {
+                // The server's prose ("Usage limit exceeded") names the state
+                // but not the way out, which is the only thing the user needs.
+                return .planUpgradeRequired(message: SubscriptionService.outOfCreditsMessage(resetsAt: nil))
+            }
             if payload?.upgradeRequired == true {
                 return .planUpgradeRequired(
-                    message: message ?? "Monthly AI credits exhausted. Upgrade your plan to continue."
+                    message: message ?? SubscriptionService.outOfCreditsMessage(resetsAt: nil)
                 )
             }
             return .rateLimitExceeded(retryAfter: retryAfter, message: message)

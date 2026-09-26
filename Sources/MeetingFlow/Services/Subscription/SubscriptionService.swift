@@ -17,6 +17,9 @@ public final class SubscriptionService: ObservableObject {
     @Published public var subscription: UserSubscriptionResponse?
     @Published public var usageSummary: UsageSummaryRow?
     @Published public var packCreditsAvailable: Double = 0
+    /// The server's own view of plan, window, and balances. When present it
+    /// overrides everything this service would otherwise infer from raw rows.
+    @Published public var creditStatus: CreditStatusRow?
     @Published public var creditPacks: [CreditPackRow] = []
     @Published public var allPlans: [PlanRow] = []
     @Published public var isLoading = false
@@ -84,10 +87,13 @@ public final class SubscriptionService: ObservableObject {
     }
 
     /// Credits used this billing period (from server summary).
-    public var creditsUsed: Double { usageSummary?.total_credits ?? 0 }
+    public var creditsUsed: Double {
+        creditStatus?.credits_used ?? usageSummary?.total_credits ?? 0
+    }
 
     /// Credit limit for the current plan (-1 = unlimited).
     public var creditLimit: Int {
+        if let creditStatus { return creditStatus.credit_limit }
         guard let currentPlan else { return 200 }
         return isBangladeshi
             ? (currentPlan.credit_limit_bdt ?? currentPlan.credit_limit)
@@ -176,9 +182,51 @@ public final class SubscriptionService: ObservableObject {
             }
         }
         if creditLimit < 0 { return true }  // unlimited plan
-        return (usageSummary.total_credits + pendingLocalCredits) < Double(creditLimit)
+        return (creditsUsed + pendingLocalCredits) < Double(creditLimit)
             || packCreditsAvailable > 0
+            || canUseMeetingOverdraft
     }
+
+    /// A meeting that is already running is not cut off the moment credits hit
+    /// zero: the server lets it finish on a small overdraft, which the next
+    /// credit pack repays. A new meeting cannot start on it.
+    public var canUseMeetingOverdraft: Bool {
+        guard STTService.shared.isListening, let creditStatus else { return false }
+        return creditStatus.meetingOverdraftRemaining > 0
+    }
+
+    /// Allowance and packs are spent. During a live meeting this is the moment
+    /// the overlay should offer a top-up; outside one, nothing billable starts.
+    public var isOutOfCredits: Bool {
+        guard creditLimit >= 0 else { return false }
+        if let creditStatus { return creditStatus.is_exhausted }
+        return creditsUsed + pendingLocalCredits >= Double(creditLimit) && packCreditsAvailable <= 0
+    }
+
+    /// The one sentence every surface shows when credits run out: what happened
+    /// and the three ways forward, in the order most people want them.
+    nonisolated public static func outOfCreditsMessage(resetsAt: Date?) -> String {
+        var message = "You're out of credits. Add a credit pack in Settings › Subscription to keep going instantly, or upgrade your plan"
+        if let resetsAt {
+            let formatter = DateFormatter()
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+            message += " — your monthly credits refill on \(formatter.string(from: resetsAt))."
+        } else {
+            message += "."
+        }
+        return message
+    }
+
+    public var outOfCreditsMessage: String {
+        Self.outOfCreditsMessage(resetsAt: creditsResetDate)
+    }
+
+    /// When the monthly allowance refills, from the server's window.
+    public var creditsResetDate: Date? { creditStatus?.resetsAtDate }
+
+    /// Paid access is being held open while Stripe retries a failed renewal.
+    public var isInPaymentGrace: Bool { creditStatus?.in_payment_grace ?? false }
 
     /// Usage threshold alerts.
     public var isNearLimit: Bool { usagePercent >= 0.80 }
@@ -413,9 +461,9 @@ public final class SubscriptionService: ObservableObject {
     ]
 
     private let fallbackCreditPacks: [CreditPackRow] = [
-        CreditPackRow(id: "boost", name: "Boost", credits: 400, credits_bdt: 120, price_usd_cents: 499, price_bdt_cents: 19900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 10),
-        CreditPackRow(id: "plus", name: "Plus", credits: 1000, credits_bdt: 300, price_usd_cents: 999, price_bdt_cents: 39900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 20),
-        CreditPackRow(id: "power", name: "Power", credits: 2400, credits_bdt: 650, price_usd_cents: 1999, price_bdt_cents: 69900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 30),
+        CreditPackRow(id: "boost", name: "Boost", credits: 1100, credits_bdt: 350, price_usd_cents: 499, price_bdt_cents: 19900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 10),
+        CreditPackRow(id: "plus", name: "Plus", credits: 2400, credits_bdt: 750, price_usd_cents: 999, price_bdt_cents: 39900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 20),
+        CreditPackRow(id: "power", name: "Power", credits: 5200, credits_bdt: 1400, price_usd_cents: 1999, price_bdt_cents: 69900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 30),
     ]
 
     // MARK: - Offline Grace Period
@@ -446,6 +494,7 @@ public final class SubscriptionService: ObservableObject {
         subscription = nil
         usageSummary = nil
         packCreditsAvailable = 0
+        creditStatus = nil
         creditPacks = []
         allPlans = []
         isLoading = false
@@ -517,16 +566,25 @@ public final class SubscriptionService: ObservableObject {
             let subArray: [UserSubscriptionResponse] = try await fetchSubscriptionArray()
             subscription = subArray.first
 
-            // Set current plan (default to free if not found)
-            currentPlan = allPlans.first(where: { $0.id == planId }) ?? allPlans.first(where: { $0.id == "free" })
+            // The server decides the effective plan (a lapsed card keeps paid
+            // access through the payment grace period; a cancelled one does
+            // not) and the allowance window (monthly, even on annual billing).
+            // `try?` keeps a desktop build working against a database that
+            // predates `get_my_credit_status`.
+            creditStatus = try? await SupabaseService.shared.fetchCreditStatus()
+            let effectivePlanId = creditStatus?.plan_id ?? planId
+            currentPlan = allPlans.first(where: { $0.id == effectivePlanId }) ?? allPlans.first(where: { $0.id == "free" })
 
-            // Fetch usage — use subscription billing period if available, else calendar month
-            let usageArray = try await SupabaseService.shared.fetchUsageSummary(subscriptionPeriodStart: subscription?.current_period_start)
+            let usageArray = try await SupabaseService.shared.fetchUsageSummary(
+                subscriptionPeriodStart: creditStatus?.period_start ?? subscription?.current_period_start
+            )
             usageSummary = usageArray.first
-            // Backward-compatible during a staged rollout where the desktop
-            // binary can arrive before the credit-pack migration.
-            let packBalances = (try? await SupabaseService.shared.fetchCreditPackBalance()) ?? []
-            packCreditsAvailable = packBalances.first?.available_credits ?? 0
+            if let creditStatus {
+                packCreditsAvailable = creditStatus.pack_credits
+            } else {
+                let packBalances = (try? await SupabaseService.shared.fetchCreditPackBalance()) ?? []
+                packCreditsAvailable = packBalances.first?.available_credits ?? 0
+            }
 
             // Reset usage warning threshold when billing period changes
             if let newPeriod = usageSummary?.period_start, newPeriod != lastKnownPeriodStart {

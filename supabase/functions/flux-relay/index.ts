@@ -168,7 +168,11 @@ Deno.serve(async (request) => {
         `used=${lease?.credits_used} limit=${lease?.credit_limit} reserve=${lease?.reserved_credits}`,
     );
     discardEarlySocket();
-    return json({ error: "Usage limit exceeded" }, 429);
+    return json({
+      error: "Usage limit exceeded",
+      code: "credits_exhausted",
+      upgrade_required: true,
+    }, 429);
   }
 
   const leaseId: string = lease.lease_id;

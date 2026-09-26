@@ -96,7 +96,7 @@ public final class ScreenCaptureService: ObservableObject {
         }
 
         guard SubscriptionService.shared.canStartBillableRequest else {
-            errorMessage = "Monthly AI credits exhausted. Upgrade to continue."
+            errorMessage = SubscriptionService.shared.outOfCreditsMessage
             AppLogger.ai.warning("Screen capture blocked — credit limit reached.")
             return nil
         }

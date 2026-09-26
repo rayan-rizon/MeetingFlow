@@ -40,9 +40,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
     private static readonly List<CreditPackRow> FallbackCreditPacks =
     [
-        new("boost", "Boost", 400, 120, 499, 19900, null, null, 10),
-        new("plus", "Plus", 1000, 300, 999, 39900, null, null, 20),
-        new("power", "Power", 2400, 650, 1999, 69900, null, null, 30),
+        new("boost", "Boost", 1100, 350, 499, 19900, null, null, 10),
+        new("plus", "Plus", 2400, 750, 999, 39900, null, null, 20),
+        new("power", "Power", 5200, 1400, 1999, 69900, null, null, 30),
     ];
 
     // ── Dispatcher ────────────────────────────────────────
@@ -166,6 +166,21 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         private set { _usageSummary = value; OnPropertyChanged(); }
     }
 
+    private CreditStatusRow? _creditStatus;
+
+    /// <summary>
+    /// The server's own view of plan, window, and balances. When present it
+    /// overrides everything this service would otherwise infer from raw rows.
+    /// </summary>
+    public CreditStatusRow? CreditStatus
+    {
+        get => _creditStatus;
+        private set { _creditStatus = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>Set by the meeting session; a running meeting may finish on the server's overdraft.</summary>
+    public bool IsLiveMeetingActive { get; set; }
+
     public List<PlanRow> AllPlans
     {
         get => _allPlans;
@@ -201,7 +216,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     public double PendingLocalCredits => _pendingLocalMinutes;
 
     // ── Computed ──────────────────────────────────────────
-    public string PlanId => Subscription?.PlanId ?? "free";
+    public string PlanId => CreditStatus?.PlanId ?? Subscription?.PlanId ?? "free";
     public bool IsFreePlan => PlanId == "free";
     public bool IsPro => PlanId == "pro" || PlanId == "unlimited";
 
@@ -218,13 +233,14 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     public double MinutesUsed => UsageSummary?.TotalMinutes ?? 0;
     public int MinutesLimit => CurrentPlan?.UsageLimitMinutes ?? 20;
-    public double CreditsUsed => UsageSummary?.TotalCredits > 0
-        ? UsageSummary.TotalCredits
-        : MinutesUsed;
+    public double CreditsUsed => CreditStatus?.CreditsUsed
+        ?? (UsageSummary?.TotalCredits > 0 ? UsageSummary.TotalCredits : MinutesUsed);
     public int CreditLimit
     {
         get
         {
+            if (CreditStatus is { } status)
+                return status.CreditLimit;
             if (CurrentPlan is { } plan)
                 return IsBangladeshi ? plan.CreditLimitBdt ?? plan.CreditLimit : plan.CreditLimit;
             return 200;
@@ -280,9 +296,36 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 return true;
             }
 
-            return (CreditsUsed + PendingLocalCredits) < CreditLimit || PackCreditsAvailable > 0;
+            return (CreditsUsed + PendingLocalCredits) < CreditLimit
+                || PackCreditsAvailable > 0
+                || CanUseMeetingOverdraft;
         }
     }
+
+    /// <summary>
+    /// A meeting that is already running is not cut off the moment credits hit
+    /// zero: the server lets it finish on a small overdraft that the next
+    /// credit pack repays. A new meeting cannot start on it.
+    /// </summary>
+    public bool CanUseMeetingOverdraft =>
+        IsLiveMeetingActive && CreditStatus is { MeetingOverdraftRemaining: > 0 };
+
+    public bool IsOutOfCredits => CreditLimit >= 0 && (CreditStatus?.IsExhausted
+        ?? (CreditsUsed + PendingLocalCredits >= CreditLimit && PackCreditsAvailable <= 0));
+
+    public DateTimeOffset? CreditsResetAt => CreditStatus?.ResetsAt;
+    public bool IsInPaymentGrace => CreditStatus?.InPaymentGrace ?? false;
+
+    /// <summary>The one sentence every surface shows when credits run out. macOS parity.</summary>
+    public static string OutOfCreditsMessageFor(DateTimeOffset? resetsAt)
+    {
+        var message = "You're out of credits. Add a credit pack in Settings › Subscription to keep going instantly, or upgrade your plan";
+        return resetsAt is { } date
+            ? $"{message} — your monthly credits refill on {date.ToLocalTime():MMM d, yyyy}."
+            : message + ".";
+    }
+
+    public string OutOfCreditsMessage => OutOfCreditsMessageFor(CreditsResetAt);
 
     // macOS uses plan-indexed cooldown arrays to prevent accidental duplicate
     // calls. Keep the same policy on Windows; the native UI only owns the
@@ -401,6 +444,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         CurrentPlan = null;
         Subscription = null;
         UsageSummary = null;
+        CreditStatus = null;
         AllPlans = BuildFallbackPlans();
         CreditPacks = new List<CreditPackRow>();
         PackCreditsAvailable = 0;
@@ -461,15 +505,36 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             // last known value in place rather than guessing from the locale.
             ServerCurrency = await FetchBillingCurrencyAsync() ?? ServerCurrency;
             Subscription = await SupabaseService.Shared.FetchSubscriptionAsync();
-            CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
-            UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync(Subscription?.CurrentPeriodStart);
+            // The server decides the effective plan (payment grace included)
+            // and the allowance window (monthly, even on annual billing).
+            // Tolerated failure keeps this build working against a database
+            // that predates `get_my_credit_status`.
             try
             {
-                PackCreditsAvailable = await SupabaseService.Shared.FetchCreditPackBalanceAsync();
+                CreditStatus = await SupabaseService.Shared.FetchCreditStatusAsync();
             }
             catch (Exception ex)
             {
-                AppLogger.Net.Warning($"Credit-pack balance fetch failed; keeping last known balance: {ex.Message}");
+                AppLogger.Net.Warning($"Credit status fetch failed; deriving from raw rows: {ex.Message}");
+                CreditStatus = null;
+            }
+            CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
+            UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync(
+                CreditStatus?.PeriodStart is { Length: > 0 } windowStart ? windowStart : Subscription?.CurrentPeriodStart);
+            if (CreditStatus is { } status)
+            {
+                PackCreditsAvailable = status.PackCredits;
+            }
+            else
+            {
+                try
+                {
+                    PackCreditsAvailable = await SupabaseService.Shared.FetchCreditPackBalanceAsync();
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Net.Warning($"Credit-pack balance fetch failed; keeping last known balance: {ex.Message}");
+                }
             }
 
             // Reset usage warning threshold when billing period changes

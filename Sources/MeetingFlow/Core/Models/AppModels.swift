@@ -517,7 +517,9 @@ public enum AppError: Error, LocalizedError, Sendable {
     public var userFacingMessage: String {
         switch self {
         case .rateLimitExceeded(_, let msg):
-            return msg ?? "Monthly AI credits exhausted. Upgrade your plan to continue."
+            // A rate limit is pacing, never a spent allowance — that arrives as
+            // `planUpgradeRequired` — so this must not read as an upsell.
+            return msg ?? "Too many requests at once. Live answers resume in a moment."
         case .modelOverloaded:
             return "AI model is busy. Try again in a few seconds."
         case .networkUnavailable:

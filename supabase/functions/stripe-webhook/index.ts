@@ -2,6 +2,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import {
+  invoiceSubscriptionId,
+  subscriptionPeriod,
+} from "../_shared/stripe-subscription.ts";
+import {
   stripeEventCursor,
   type StripeEventCursor,
 } from "./subscription-event-ordering.ts";
@@ -140,10 +144,22 @@ async function upsertSubscription(
 }
 
 // ─── Plan Lookup by Stripe Price ID ─────────────────────────
+//
+// This Stripe account is shared with another product, and a webhook endpoint
+// receives every event of its subscribed types for the whole account. A price
+// that is not one of ours is therefore normal traffic, not an error: returning
+// `null` lets the caller acknowledge it. Throwing used to 500 every foreign
+// event, so Stripe retried each for three days and counted the endpoint as
+// failing — and a foreign subscription could have been attributed to one of
+// our users through the email fallback.
+const STRIPE_PRICE_ID = /^price_[A-Za-z0-9]+$/;
+
 async function getPlanIdByPriceId(
   supabase: ReturnType<typeof createClient>,
   priceId: string,
-): Promise<string> {
+): Promise<string | null> {
+  // The id is interpolated into a PostgREST filter; accept only Stripe's shape.
+  if (!STRIPE_PRICE_ID.test(priceId)) return null;
   const { data, error } = await supabase
     .from("subscription_plans")
     .select("id")
@@ -151,12 +167,17 @@ async function getPlanIdByPriceId(
       `stripe_price_id_usd.eq.${priceId},stripe_price_id_bdt.eq.${priceId},stripe_price_id_usd_annual.eq.${priceId},stripe_price_id_bdt_annual.eq.${priceId}`,
     )
     .limit(1)
-    .single();
+    .maybeSingle();
 
-  if (error || !data) {
-    throw new Error(`No plan found for Stripe price ID: ${priceId}`);
-  }
-  return data.id;
+  if (error) throw new Error(`Plan lookup failed: ${error.message}`);
+  return data?.id ?? null;
+}
+
+/** Only sessions our own create-checkout opened carry this marker. */
+// deno-lint-ignore no-explicit-any
+function isOurCheckoutSession(session: any): boolean {
+  return typeof session?.metadata?.checkout_request_id === "string" &&
+    session.metadata.checkout_request_id.length > 0;
 }
 
 // ─── User Lookup: multi-strategy ────────────────────────────
@@ -164,16 +185,14 @@ async function getPlanIdByPriceId(
 // 1. stripe_subscription_id (most specific, existing renewals/updates)
 // 2. stripe_customer_id (new subscription for returning customer)
 // 3. Stripe customer metadata.supabase_user_id (new customer, just-created)
-// 4. Email match against auth.users (ultimate fallback)
 async function findUserId(
   supabase: ReturnType<typeof createClient>,
   opts: {
     stripeSubscriptionId?: string;
     stripeCustomerId?: string;
-    customerEmail?: string;
   },
 ): Promise<string | null> {
-  const { stripeSubscriptionId, stripeCustomerId, customerEmail } = opts;
+  const { stripeSubscriptionId, stripeCustomerId } = opts;
 
   // 1. By stripe_subscription_id
   if (stripeSubscriptionId) {
@@ -211,27 +230,15 @@ async function findUserId(
         console.log("Found user via Stripe customer metadata");
         return customer.metadata.supabase_user_id;
       }
-      // Also try getting email from Stripe customer for strategy 4
-      if (!customerEmail && customer.email) {
-        opts.customerEmail = customer.email;
-      }
     } catch (err) {
       console.warn("Could not fetch Stripe customer:", err);
     }
   }
 
-  // 4. Email match through the privileged RPC (ultimate fallback). PostgREST
-  // never exposes the auth schema, so querying `auth.users` first only adds a
-  // predictable failed request to webhook reconciliation.
-  const email = opts.customerEmail;
-  if (email) {
-    const { data: authData } = await supabase.rpc("get_user_id_by_email", { p_email: email });
-    if (authData) {
-      console.log("Found user via RPC email lookup");
-      return authData;
-    }
-  }
-
+  // No email fallback: ownership comes only from identifiers our checkout
+  // wrote. An email match would let a subscription bought under someone
+  // else's email — or in the other product on this account — land on a
+  // Meeting Flow user.
   return null;
 }
 
@@ -304,12 +311,22 @@ async function handleCheckoutCompleted(
   session: any,
   event: StripeEventCursor,
 ): Promise<void> {
+  if (!isOurCheckoutSession(session)) {
+    console.log(`Ignoring checkout session not opened by Meeting Flow: ${event.id}`);
+    return;
+  }
   if (session.metadata?.purchase_type === "credit_pack") {
     const userId = session.client_reference_id;
     const packId = session.metadata?.pack_id;
     const currency = String(session.currency || session.metadata?.currency || "").toUpperCase();
     if (!userId || !packId || !["USD", "BDT"].includes(currency)) {
       throw new Error("credit pack checkout is missing trusted metadata");
+    }
+    if (session.payment_status === "unpaid") {
+      // Delayed payment methods (bank debits) complete the session before the
+      // money arrives; `checkout.session.async_payment_succeeded` grants it.
+      console.log(`Credit pack awaiting async payment: ${session.id}`);
+      return;
     }
     if (session.payment_status !== "paid" && session.payment_status !== "no_payment_required") {
       throw new Error(`credit pack checkout is not paid: ${session.payment_status}`);
@@ -360,18 +377,17 @@ async function handleCheckoutCompleted(
   }
 
   const planId = await getPlanIdByPriceId(supabase, priceId);
+  if (!planId) {
+    // Our own checkout produced a price we do not know: a real misconfiguration.
+    throw new Error(`No plan found for Stripe price ID: ${priceId}`);
+  }
 
   await upsertSubscription(supabase, userId, event, {
     plan_id: planId,
     status: stripeSub.status,
     stripe_customer_id: customerId,
     stripe_subscription_id: subscriptionId,
-    current_period_start: stripeSub.current_period_start
-      ? new Date(stripeSub.current_period_start * 1000).toISOString()
-      : null,
-    current_period_end: stripeSub.current_period_end
-      ? new Date(stripeSub.current_period_end * 1000).toISOString()
-      : null,
+    ...subscriptionPeriod(stripeSub),
     cancel_at_period_end: stripeSub.cancel_at_period_end ?? false,
   });
 
@@ -425,6 +441,10 @@ async function handleSubscriptionCreatedOrUpdated(
   }
 
   const planId = await getPlanIdByPriceId(supabase, priceId);
+  if (!planId) {
+    console.log(`Ignoring subscription on a price outside Meeting Flow: ${event.id}`);
+    return;
+  }
 
   const userId = await findUserId(supabase, {
     stripeSubscriptionId: subscriptionId,
@@ -447,12 +467,7 @@ async function handleSubscriptionCreatedOrUpdated(
     status: subscription.status,
     stripe_customer_id: customerId,
     stripe_subscription_id: subscriptionId,
-    current_period_start: subscription.current_period_start
-      ? new Date(subscription.current_period_start * 1000).toISOString()
-      : null,
-    current_period_end: subscription.current_period_end
-      ? new Date(subscription.current_period_end * 1000).toISOString()
-      : null,
+    ...subscriptionPeriod(subscription),
     cancel_at_period_end: subscription.cancel_at_period_end ?? false,
   });
 }
@@ -464,6 +479,14 @@ async function handleSubscriptionDeleted(
 ): Promise<void> {
   const subscriptionId = subscription.id;
   const customerId = subscription.customer;
+
+  // Same account-sharing rule as creation: a foreign cancellation must never
+  // downgrade one of our users who happens to share a customer or an email.
+  const priceId = subscription.items?.data?.[0]?.price?.id;
+  if (!priceId || !(await getPlanIdByPriceId(supabase, priceId))) {
+    console.log(`Ignoring deleted subscription outside Meeting Flow: ${event.id}`);
+    return;
+  }
 
   const userId = await findUserId(supabase, {
     stripeSubscriptionId: subscriptionId,
@@ -480,12 +503,7 @@ async function handleSubscriptionDeleted(
     status: "canceled",
     stripe_customer_id: customerId,
     stripe_subscription_id: subscriptionId,
-    current_period_start: subscription.current_period_start
-      ? new Date(subscription.current_period_start * 1000).toISOString()
-      : null,
-    current_period_end: subscription.current_period_end
-      ? new Date(subscription.current_period_end * 1000).toISOString()
-      : null,
+    ...subscriptionPeriod(subscription),
     cancel_at_period_end: false,
   });
 }
@@ -495,9 +513,7 @@ async function handlePaymentFailed(
   invoice: any,
   event: StripeEventCursor,
 ): Promise<void> {
-  const subscriptionId = typeof invoice.subscription === "string"
-    ? invoice.subscription
-    : invoice.subscription?.id;
+  const subscriptionId = invoiceSubscriptionId(invoice);
   if (!subscriptionId) return; // One-time payment, not a subscription
 
   // The invoice snapshot can be older than the subscription. Fetch Stripe's
@@ -511,10 +527,7 @@ async function handleInvoicePaid(
   invoice: any,
   event: StripeEventCursor,
 ): Promise<void> {
-  const subscriptionId =
-    typeof invoice.subscription === "string"
-      ? invoice.subscription
-      : invoice.subscription?.id;
+  const subscriptionId = invoiceSubscriptionId(invoice);
 
   if (!subscriptionId) return;
 
@@ -572,6 +585,7 @@ Deno.serve(async (req: Request) => {
     const cursor = stripeEventCursor(event);
     switch (eventType) {
       case "checkout.session.completed":
+      case "checkout.session.async_payment_succeeded":
         await handleCheckoutCompleted(supabase, event.data.object, cursor);
         break;
 

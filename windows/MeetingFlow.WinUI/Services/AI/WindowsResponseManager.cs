@@ -2045,6 +2045,15 @@ Recent Conversation:
 
         if ((int)response.StatusCode == 429)
         {
+            // A spent allowance is not pacing: backing off and retrying cannot
+            // fix it, and "rate limited" hides the way out. The proxy marks it.
+            var body = await response.Content.ReadAsStringAsync(requestOptions.CancellationToken);
+            if (IsCreditsExhausted(body))
+            {
+                response.Dispose();
+                _ = SubscriptionService.Shared.RefreshAsync();
+                throw new InvalidOperationException(SubscriptionService.Shared.OutOfCreditsMessage);
+            }
             _rateLimiter.RecordError();
             throw new HttpRequestException(
                 $"Rate limited by AI proxy. Retry after {ParseRetryAfterSeconds(response):F0}s.",
@@ -2061,11 +2070,31 @@ Recent Conversation:
         return response;
     }
 
+    internal static bool IsCreditsExhausted(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            if (root.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String)
+                return code.GetString() == "credits_exhausted";
+            // Older proxies: a 429 with `upgrade_required` and no retry scope.
+            return root.TryGetProperty("upgrade_required", out var upgrade)
+                && upgrade.ValueKind == JsonValueKind.True
+                && !root.TryGetProperty("scope", out _);
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
     private async Task<HttpRequestMessage> BuildProxyRequestAsync(ProxyRequestOptions requestOptions)
     {
         if (!SubscriptionService.Shared.CanStartBillableRequest)
         {
-            throw new InvalidOperationException("Monthly AI usage exhausted for the current plan.");
+            throw new InvalidOperationException(SubscriptionService.Shared.OutOfCreditsMessage);
         }
 
         var model = SubscriptionService.Shared.ClampModelSelection(requestOptions.Model);

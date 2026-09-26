@@ -104,6 +104,7 @@ public sealed class MeetingSessionService : IDisposable
                 _networkMonitor.CheckConnectivity();
                 _responseManager.BeginSession();
                 await _speechPipeline.StartAsync(enableSystemAudio || AppPreferences.Shared.EnableSystemAudio);
+                SubscriptionService.Shared.IsLiveMeetingActive = true;
                 MicrophoneMuteMonitor.Shared.Start(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
                 EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Started));
             }
@@ -129,6 +130,7 @@ public sealed class MeetingSessionService : IDisposable
             if (!IsRunning) return;
 
             await _speechPipeline.StopAsync().ConfigureAwait(false);
+            SubscriptionService.Shared.IsLiveMeetingActive = false;
             await EventBus.DispatchUIAsync(() =>
             {
                 MicrophoneMuteMonitor.Shared.Stop();

@@ -38,6 +38,24 @@ export type UsageSummary = {
   total_credits: number | null;
 };
 
+/** Row from `get_my_credit_status()` — what the server will actually enforce. */
+export type CreditStatus = {
+  plan_id: string;
+  subscription_status: string | null;
+  in_payment_grace: boolean;
+  grace_ends_at: string | null;
+  period_start: string;
+  resets_at: string;
+  credit_limit: number;
+  credits_used: number;
+  allowance_remaining: number | null;
+  pack_credits: number;
+  overdraft_credits: number;
+  overdraft_limit: number;
+  total_available: number | null;
+  is_exhausted: boolean;
+};
+
 export type SessionRow = {
   id: string;
   meeting_type: string | null;
@@ -58,6 +76,8 @@ export type AccountSnapshot = {
   isAdmin: boolean;
   currency: "USD" | "BDT";
   packCredits: number;
+  /** Null only against a database that predates `get_my_credit_status`. */
+  credit: CreditStatus | null;
 };
 
 /**
@@ -80,6 +100,7 @@ export const getAccountSnapshot = cache(
       roleResult,
       profileResult,
       packResult,
+      creditResult,
     ] = await Promise.all([
       supabase
         .from("user_subscriptions")
@@ -117,6 +138,11 @@ export const getAccountSnapshot = cache(
         .select("available_credits")
         .eq("user_id", user.id)
         .maybeSingle(),
+      // The server's effective plan (payment grace included), its monthly
+      // window (monthly even on annual billing), and every balance. Reading
+      // "the newest usage row" and "the subscription's plan" instead showed
+      // last month's usage after a reset and paid limits on a lapsed plan.
+      supabase.rpc("get_my_credit_status").maybeSingle<CreditStatus>(),
     ]);
 
     const subscriptionData = requireSupabaseData(
@@ -145,17 +171,43 @@ export const getAccountSnapshot = cache(
 
     const plans = (plansData ?? []) as Plan[];
     const subscription = (subscriptionData ?? null) as Subscription | null;
-    const planId = subscription?.plan_id ?? "free";
+    if (creditResult.error) {
+      console.error("get_my_credit_status failed:", creditResult.error.message);
+    }
+    const credit = creditResult.error ? null : (creditResult.data ?? null);
+    const planId = credit?.plan_id ?? subscription?.plan_id ?? "free";
+
+    let usage = (usageData ?? null) as UsageSummary | null;
+    if (credit) {
+      const windowUsage = requireSupabaseData(
+        await supabase
+          .from("usage_summaries")
+          .select("period_start,total_minutes,total_requests,total_credits")
+          .eq("user_id", user.id)
+          .eq("period_start", credit.period_start)
+          .maybeSingle(),
+        "load current-window usage",
+      ) as UsageSummary | null;
+      usage = {
+        period_start: credit.period_start,
+        total_minutes: windowUsage?.total_minutes ?? 0,
+        total_requests: windowUsage?.total_requests ?? 0,
+        total_credits: credit.credits_used,
+      };
+    }
 
     return {
       user,
       plans,
       plan: plans.find((p) => p.id === planId) ?? null,
       subscription,
-      usage: (usageData ?? null) as UsageSummary | null,
+      usage,
       isAdmin: roleResult.data?.role === "admin",
       currency,
-      packCredits: Number(packData?.available_credits ?? 0),
+      packCredits: Number(
+        credit?.pack_credits ?? packData?.available_credits ?? 0,
+      ),
+      credit,
     };
   },
 );

@@ -4,6 +4,7 @@ import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
 } from "../_shared/outbound-fetch.ts";
+import { subscriptionPeriod } from "../_shared/stripe-subscription.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -69,6 +70,24 @@ Deno.serve(async (req: Request) => {
 
   const userId = user.id;
   const email = user.email || "";
+
+  // Every call reaches Stripe, whose rate limit is shared by the whole
+  // account; one looping client must not be able to starve checkout.
+  const { data: waitSeconds, error: throttleError } = await supabase.rpc(
+    "throttle_user_action",
+    { p_user_id: userId, p_action: "sync-subscription", p_min_interval_seconds: 3 },
+  );
+  if (throttleError) {
+    console.error("throttle_user_action failed:", throttleError.message);
+  } else if (typeof waitSeconds === "number" && waitSeconds > 0) {
+    return new Response(
+      JSON.stringify({ error: "Please wait a moment and try again.", retry_after_seconds: waitSeconds }),
+      {
+        status: 429,
+        headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": String(waitSeconds) },
+      },
+    );
+  }
   console.log("sync-subscription called");
 
   try {
@@ -162,6 +181,7 @@ Deno.serve(async (req: Request) => {
 
     // Use the same monotonic ledger as Stripe webhooks. A manual sync must
     // never resurrect a subscription after a newer cancellation/downgrade.
+    const period = subscriptionPeriod(stripeSub);
     const eventCreated = Number(stripeSub.latest_invoice?.created ?? stripeSub.created ?? 0);
     if (!Number.isFinite(eventCreated) || eventCreated <= 0) {
       throw new Error(`Stripe subscription ${stripeSub.id} has no trustworthy event cursor`);
@@ -176,12 +196,8 @@ Deno.serve(async (req: Request) => {
       p_status: stripeSub.status,
       p_stripe_customer_id: stripeCustomerId,
       p_stripe_subscription_id: stripeSub.id,
-      p_current_period_start: stripeSub.current_period_start
-        ? new Date(stripeSub.current_period_start * 1000).toISOString()
-        : null,
-      p_current_period_end: stripeSub.current_period_end
-        ? new Date(stripeSub.current_period_end * 1000).toISOString()
-        : null,
+      p_current_period_start: period.current_period_start,
+      p_current_period_end: period.current_period_end,
       p_cancel_at_period_end: stripeSub.cancel_at_period_end ?? false,
     });
 
@@ -198,9 +214,7 @@ Deno.serve(async (req: Request) => {
         plan_name: plan.name,
         status: stripeSub.status,
         stripe_subscription_id: stripeSub.id,
-        current_period_end: stripeSub.current_period_end
-          ? new Date(stripeSub.current_period_end * 1000).toISOString()
-          : null,
+        current_period_end: period.current_period_end,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );

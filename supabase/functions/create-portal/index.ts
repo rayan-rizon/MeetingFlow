@@ -4,6 +4,7 @@ import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
 } from "../_shared/outbound-fetch.ts";
+import { meetingFlowPortalConfiguration } from "../_shared/stripe-portal.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -22,6 +23,7 @@ const corsHeaders = {
 async function stripePost(
   path: string,
   params: Record<string, string>,
+  idempotencyKey?: string,
 ): Promise<any> {
   const body = new URLSearchParams(params);
   const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
@@ -30,6 +32,7 @@ async function stripePost(
       Authorization: `Bearer ${stripeSecretKey}`,
       "Content-Type": "application/x-www-form-urlencoded",
       "Stripe-Version": stripeApiVersion,
+      ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
     },
     body: body.toString(),
   }, STRIPE_API_DEADLINE_MS);
@@ -40,6 +43,29 @@ async function stripePost(
     );
   }
   return data;
+}
+
+async function stripeGet(path: string): Promise<any> {
+  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey}`,
+      "Stripe-Version": stripeApiVersion,
+    },
+  }, STRIPE_API_DEADLINE_MS);
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      `Stripe API error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
+    );
+  }
+  return data;
+}
+
+async function portalConfigurationParam(
+  supabase: any,
+): Promise<Record<string, string>> {
+  const id = await meetingFlowPortalConfiguration(supabase, stripeGet, stripePost);
+  return id ? { configuration: id } : {};
 }
 
 // ─── Authenticate user via Supabase JWT ─────────────────────
@@ -128,6 +154,24 @@ Deno.serve(async (req: Request) => {
 
     // 3. Look up existing Stripe customer ID
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    // Every call reaches Stripe, whose rate limit is shared by the whole
+    // account; one looping client must not be able to starve checkout.
+    const { data: waitSeconds, error: throttleError } = await supabase.rpc(
+      "throttle_user_action",
+      { p_user_id: userId, p_action: "create-portal", p_min_interval_seconds: 3 },
+    );
+    if (throttleError) {
+      console.error("throttle_user_action failed:", throttleError.message);
+    } else if (typeof waitSeconds === "number" && waitSeconds > 0) {
+      return new Response(
+        JSON.stringify({ error: "Please wait a moment and try again.", retry_after_seconds: waitSeconds }),
+        {
+          status: 429,
+          headers: { ...corsHeaders, "Content-Type": "application/json", "Retry-After": String(waitSeconds) },
+        },
+      );
+    }
     const { data: existingSub, error } = await supabase
       .from("user_subscriptions")
       .select("stripe_customer_id")
@@ -153,6 +197,7 @@ Deno.serve(async (req: Request) => {
       {
         customer: existingSub.stripe_customer_id,
         return_url: return_url,
+        ...(await portalConfigurationParam(supabase)),
       },
     );
 

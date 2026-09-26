@@ -95,6 +95,24 @@ final class ProxyErrorMappingTests: XCTestCase {
         }
     }
 
+    func testSpentCreditsOfferTheWayOutInsteadOfTheServerProse() {
+        let error = map(429, #"{"error":"Usage limit exceeded","code":"credits_exhausted","upgrade_required":true}"#)
+        guard case .planUpgradeRequired(let message) = error else {
+            return XCTFail("expected planUpgradeRequired, got \(error)")
+        }
+        let text = message ?? ""
+        XCTAssertFalse(text.contains("Usage limit exceeded"))
+        XCTAssertTrue(text.contains("credit pack"))
+        XCTAssertTrue(text.contains("upgrade"))
+    }
+
+    func testOutOfCreditsMessageNamesTheRefillDate() {
+        let resetsAt = ISO8601DateFormatter().date(from: "2026-10-16T12:00:00Z")!
+        let message = SubscriptionService.outOfCreditsMessage(resetsAt: resetsAt)
+        XCTAssertTrue(message.contains("refill on"))
+        XCTAssertTrue(message.contains("2026"))
+    }
+
     func testRetryAfterHeaderIsHonouredWhenTheBodyOmitsIt() {
         guard case .rateLimitExceeded(let retryAfter, _) = map(429, #"{"error":"slow down"}"#, retryAfterHeader: "7") else {
             return XCTFail("expected rateLimitExceeded")

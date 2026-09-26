@@ -599,6 +599,18 @@ public final class SupabaseService: ObservableObject {
         )
     }
 
+    /// What the server will actually enforce right now: plan (after any
+    /// payment grace), the current monthly window, and every balance. Clients
+    /// derive nothing about entitlement on their own from this point on.
+    public func fetchCreditStatus() async throws -> CreditStatusRow? {
+        let rows: [CreditStatusRow] = try await post(
+            path: "/rest/v1/rpc/get_my_credit_status",
+            body: [String: Any](),
+            authenticated: true
+        )
+        return rows.first
+    }
+
     public func fetchCreditPacks() async throws -> [CreditPackRow] {
         return try await get(
             path: "/rest/v1/credit_packs?is_active=eq.true&select=id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents,stripe_price_id_usd,stripe_price_id_bdt,sort_order&order=sort_order",
@@ -1025,6 +1037,38 @@ public struct PlanRow: Codable {
         case 149900: return 1499900  // Premium: ৳14,999/yr
         default:     return Int(Double(price_bdt_cents * 12) * 0.84)
         }
+    }
+}
+
+/// Row returned by `get_my_credit_status()`. Nullable numbers mean "unmetered".
+public struct CreditStatusRow: Codable, Equatable {
+    public let plan_id: String
+    public let subscription_status: String?
+    public let in_payment_grace: Bool
+    public let grace_ends_at: String?
+    public let period_start: String
+    public let resets_at: String
+    public let credit_limit: Int
+    public let credits_used: Double
+    public let allowance_remaining: Double?
+    public let pack_credits: Double
+    public let overdraft_credits: Double
+    public let overdraft_limit: Double
+    public let total_available: Double?
+    public let is_exhausted: Bool
+
+    /// A live meeting may keep going on this much before it has to stop.
+    public var meetingOverdraftRemaining: Double {
+        max(0, overdraft_limit - overdraft_credits)
+    }
+
+    public var resetsAtDate: Date? { Self.parse(resets_at) }
+    public var graceEndsAtDate: Date? { grace_ends_at.flatMap(Self.parse) }
+
+    static func parse(_ value: String) -> Date? {
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: value) ?? ISO8601DateFormatter().date(from: value)
     }
 }
 
