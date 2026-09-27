@@ -61,3 +61,35 @@ export function invoiceSubscriptionId(invoice: any): string | null {
   }
   return null;
 }
+
+// deno-lint-ignore no-explicit-any
+type StripeGet = (path: string) => Promise<any>;
+
+/**
+ * The subscription a payment intent paid an invoice of, or null for one-off
+ * payments (credit packs, the other product's charges). Charges lost their
+ * `invoice` field in `2025-03-31.basil`; the link now lives on the invoice
+ * payments list, which is read first, with the legacy field as a fallback.
+ */
+export async function subscriptionIdForPaymentIntent(
+  stripeGet: StripeGet,
+  paymentIntentId: string,
+  // deno-lint-ignore no-explicit-any
+  legacyInvoice?: any,
+): Promise<string | null> {
+  let invoice = legacyInvoice && typeof legacyInvoice === "object" ? legacyInvoice : null;
+  let invoiceId = typeof legacyInvoice === "string" ? legacyInvoice : null;
+
+  if (!invoice && !invoiceId) {
+    const payments = await stripeGet(
+      `/invoice_payments?payment[type]=payment_intent&payment[payment_intent]=${
+        encodeURIComponent(paymentIntentId)
+      }&limit=1`,
+    );
+    const linked = payments?.data?.[0]?.invoice;
+    if (typeof linked === "string") invoiceId = linked;
+    else if (linked && typeof linked === "object") invoice = linked;
+  }
+  if (!invoice && invoiceId) invoice = await stripeGet(`/invoices/${invoiceId}`);
+  return invoice ? invoiceSubscriptionId(invoice) : null;
+}

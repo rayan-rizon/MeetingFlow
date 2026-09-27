@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import {
   invoiceSubscriptionId,
+  subscriptionIdForPaymentIntent,
   subscriptionPeriod,
 } from "../_shared/stripe-subscription.ts";
 import {
@@ -30,6 +31,24 @@ async function stripeGet(path: string): Promise<any> {
   if (!res.ok) {
     throw new Error(
       `Stripe GET ${path} error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
+    );
+  }
+  return data;
+}
+
+async function stripeDelete(path: string, idempotencyKey: string): Promise<any> {
+  const res = await fetchWithDeadline(`https://api.stripe.com/v1${path}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${stripeSecretKey}`,
+      "Stripe-Version": stripeApiVersion,
+      "Idempotency-Key": idempotencyKey,
+    },
+  }, STRIPE_API_DEADLINE_MS);
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      `Stripe DELETE ${path} error (${res.status}): ${data.error?.message || JSON.stringify(data)}`,
     );
   }
   return data;
@@ -592,6 +611,38 @@ async function handlePackReversal(
   }
 }
 
+/**
+ * A disputed subscription payment ends the subscription at once: the customer
+ * has asked their bank for the money back, so the period it paid for is not
+ * owed, and letting it renew would only invite a second dispute. Stripe then
+ * sends `customer.subscription.deleted`, which moves the account to Free.
+ * Only Meeting Flow subscriptions are touched; the other product on this
+ * account keeps its own dispute handling.
+ */
+async function cancelDisputedSubscription(
+  supabase: ReturnType<typeof createClient>,
+  paymentIntentId: unknown,
+  disputeId: string,
+): Promise<void> {
+  if (typeof paymentIntentId !== "string" || !paymentIntentId) return;
+  const subscriptionId = await subscriptionIdForPaymentIntent(stripeGet, paymentIntentId);
+  if (!subscriptionId) return;
+
+  const subscription = await stripeGet(`/subscriptions/${subscriptionId}`);
+  const priceId = subscription.items?.data?.[0]?.price?.id;
+  if (!priceId || !(await getPlanIdByPriceId(supabase, priceId))) {
+    console.log(`Ignoring dispute on a subscription outside Meeting Flow: ${disputeId}`);
+    return;
+  }
+  if (["canceled", "incomplete_expired"].includes(subscription.status)) return;
+
+  await stripeDelete(
+    `/subscriptions/${subscriptionId}?invoice_now=false&prorate=false`,
+    `dispute-cancel-${disputeId}`,
+  );
+  console.log(`Canceled subscription after dispute ${disputeId}`);
+}
+
 // ─── Main Handler ───────────────────────────────────────────
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
@@ -681,9 +732,12 @@ Deno.serve(async (req: Request) => {
         break;
       }
 
-      case "charge.dispute.created":
-        await handlePackReversal(supabase, event.data.object.payment_intent, 1);
+      case "charge.dispute.created": {
+        const dispute = event.data.object;
+        await handlePackReversal(supabase, dispute.payment_intent, 1);
+        await cancelDisputedSubscription(supabase, dispute.payment_intent, dispute.id);
         break;
+      }
 
       default:
         // Silently acknowledge events we don't care about
