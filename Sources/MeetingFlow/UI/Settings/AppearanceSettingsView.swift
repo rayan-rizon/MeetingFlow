@@ -28,34 +28,43 @@ public struct AppearanceSettingsView: View {
         VStack(alignment: .leading, spacing: 32) {
             
             // --- SECTION 0: SHORTCUTS ---
-            ModernSettingsSection("Shortcut", icon: "command") {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .top) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Show / Hide Overlay")
-                                .font(.system(size: 13, weight: .medium))
-                            Text("If another app uses this shortcut, choose a different one.")
+            ModernSettingsSection("Shortcuts", icon: "command") {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(alignment: .top) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Show / Hide Overlay")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("If another app uses this shortcut, choose a different one.")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer(minLength: 16)
+                            // The last `Picker` in settings: it had no explicit
+                            // `.pickerStyle`, so it was missed by the first sweep and
+                            // stayed a 20pt AppKit popup among 28pt pills.
+                            PillPicker(
+                                options: ToggleHotkeyBinding.allCases.map(\.rawValue),
+                                selection: $toggleHotkeyRaw,
+                                title: { raw in
+                                    ToggleHotkeyBinding(rawValue: raw)?.displayName ?? raw
+                                },
+                                width: 150,
+                                accessibilityName: "Show or hide overlay shortcut"
+                            )
+                        }
+
+                        if let note = ToggleHotkeyBinding(rawValue: toggleHotkeyRaw)?.note {
+                            Text(note)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        Spacer(minLength: 16)
-                        // The last `Picker` in settings: it had no explicit
-                        // `.pickerStyle`, so it was missed by the first sweep and
-                        // stayed a 20pt AppKit popup among 28pt pills.
-                        PillPicker(
-                            options: ToggleHotkeyBinding.allCases.map(\.rawValue),
-                            selection: $toggleHotkeyRaw,
-                            title: { raw in
-                                ToggleHotkeyBinding(rawValue: raw)?.displayName ?? raw
-                            },
-                            width: 150,
-                            accessibilityName: "Show or hide overlay shortcut"
-                        )
                     }
 
-                    if let note = ToggleHotkeyBinding(rawValue: toggleHotkeyRaw)?.note {
-                        Text(note)
+                    VStack(alignment: .leading, spacing: 6) {
+                        hotkeyRow(label: "Move transcript panel", keys: ["⌥", "⌘", "Arrows"])
+                        Text("You can also click and drag the transcript panel itself.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
@@ -166,18 +175,6 @@ public struct AppearanceSettingsView: View {
                 }
             }
             
-            // --- SECTION 3: OVERLAY MOVEMENT ---
-            ModernSettingsSection("Overlay Movement", icon: "keyboard") {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        hotkeyRow(label: "Move transcript panel", keys: ["⌥", "⌘", "Arrows"])
-                        Text("You can also click and drag the transcript panel itself.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-
         }
     }
 

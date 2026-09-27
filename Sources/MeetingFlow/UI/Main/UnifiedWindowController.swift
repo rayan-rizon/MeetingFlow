@@ -770,14 +770,14 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 
     private func subscribeToSettings() {
         NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
-            .debounce(for: .milliseconds(100), scheduler: RunLoop.main)
+            .receive(on: RunLoop.main)
             .sink { [weak self] _ in self?.updateFromUserDefaults() }
             .store(in: &cancellables)
     }
 
     private func updateFromUserDefaults() {
         guard let panel else { return }
-        panel.alphaValue = 1
+        panel.alphaValue = UserDefaults.standard.overlayOpacity
         panel.sharingType = UserDefaults.standard.bool(forKey: "isStealthMode") ? .none : .readOnly
         applyMouseTransparency()
     }
@@ -1381,6 +1381,9 @@ enum ReportWindowLayout {
 extension UserDefaults {
     @objc dynamic var overlayWidth: Double { double(forKey: "overlayWidth") }
     @objc dynamic var overlayHeight: Double { double(forKey: "overlayHeight") }
-    @objc dynamic var overlayOpacity: Double { double(forKey: "overlayOpacity") }
+    @objc dynamic var overlayOpacity: Double {
+        let storedOpacity = object(forKey: "overlayOpacity") as? Double ?? 0.95
+        return min(max(storedOpacity, 0.5), 1.0)
+    }
     @objc dynamic var isStealthMode: Bool { bool(forKey: "isStealthMode") }
 }

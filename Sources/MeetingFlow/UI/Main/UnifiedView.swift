@@ -10,7 +10,6 @@ struct UnifiedView: View {
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @ObservedObject private var responseManager = ResponseManager.shared
-    @AppStorage("overlayOpacity") private var overlayOpacity: Double = 0.95
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
 
     /// Screen Recording is granted outside the app and cannot be fixed from the
@@ -160,7 +159,6 @@ struct UnifiedView: View {
                 backgroundShape.fill(transcriptFloorGradient)
             }
         }
-        .opacity(overlayOpacity)
     }
 
     @ViewBuilder
@@ -173,7 +171,6 @@ struct UnifiedView: View {
                     .stroke(bevelEdgeGradient, lineWidth: colorScheme == .dark ? 2.5 : 3.0)
             }
         }
-        .opacity(overlayOpacity)
     }
 
     private var transcriptFloorGradient: LinearGradient {
