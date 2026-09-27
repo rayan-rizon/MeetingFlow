@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Check, ChevronDown, Sparkles } from "lucide-react";
 import {
   ALL_PLAN_COPY,
@@ -38,10 +38,84 @@ type ResolvedPlan = PlanCopy & {
   maxProfiles: number;
 };
 
+const SMOOTH_OUT_EASE = [0.22, 1, 0.36, 1] as const;
+const REEL_DIGITS = [
+  0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+] as const;
+
+function RollingPrice({
+  value,
+  billing,
+  free,
+  reduceMotion,
+}: {
+  value: string;
+  billing: Billing;
+  free: boolean;
+  reduceMotion: boolean | null;
+}) {
+  if (free || reduceMotion) {
+    return (
+      <span className="tabular inline-block text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight">
+        {value}
+      </span>
+    );
+  }
+
+  let digitOrder = 0;
+
+  return (
+    <span className="tabular inline-flex items-baseline text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight">
+      <span className="sr-only">{value}</span>
+      <span aria-hidden="true" className="inline-flex items-center">
+        {value.split("").map((char, index) => {
+          const digit = Number.parseInt(char, 10);
+          if (Number.isNaN(digit)) {
+            return (
+              <span key={`sep-${index}`} className="inline-block leading-[1.15]">
+                {char}
+              </span>
+            );
+          }
+
+          const staggerIndex = digitOrder++;
+          const targetIndex = billing === "annual" ? 10 + digit : digit;
+
+          return (
+            <span
+              key={`digit-${staggerIndex}`}
+              className="relative inline-flex h-[1.15em] overflow-hidden leading-[1.15] [mask-image:linear-gradient(to_bottom,transparent_0%,#000_14%,#000_86%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,#000_14%,#000_86%,transparent_100%)]"
+            >
+              <span className="invisible select-none">8</span>
+              <span
+                className="absolute inset-x-0 top-0 flex flex-col items-center will-change-transform transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+                style={{
+                  transform: `translate3d(0, -${targetIndex * 5}%, 0)`,
+                  transitionDelay: `${staggerIndex * 65}ms`,
+                }}
+              >
+                {REEL_DIGITS.map((num, reelIdx) => (
+                  <span
+                    key={reelIdx}
+                    className="flex h-[1.15em] items-center justify-center select-none"
+                  >
+                    {num}
+                  </span>
+                ))}
+              </span>
+            </span>
+          );
+        })}
+      </span>
+    </span>
+  );
+}
+
 export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
   const [billing, setBilling] = useState<Billing>("monthly");
   const currency = useRegionCurrency();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const reduceMotion = useReducedMotion();
 
   // DB is the source of truth for numbers; the copy file supplies the words.
   const plans: ResolvedPlan[] = ALL_PLAN_COPY.map((copy) => {
@@ -73,6 +147,8 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
     };
   });
 
+  const slideDir = billing === "annual" ? 1 : -1;
+
   return (
     <>
       {/* ── Controls ────────────────────────────────────────────────────── */}
@@ -80,7 +156,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
         <div
           role="radiogroup"
           aria-label="Billing interval"
-          className="relative inline-flex items-center rounded-full border border-white/[0.08] bg-surface-sunken p-1 shadow-[0_2px_12px_rgba(0,0,0,0.6)]"
+          className="relative inline-flex items-center gap-1 rounded-full border border-white/[0.12] bg-surface-overlay p-1.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05),0_4px_20px_rgba(0,0,0,0.7)]"
         >
           {(["monthly", "annual"] as const).map((option) => {
             const isSelected = billing === option;
@@ -92,9 +168,9 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 aria-checked={isSelected}
                 onClick={() => setBilling(option)}
                 className={cn(
-                  "relative z-10 flex items-center justify-center gap-2 rounded-full px-5 py-2 text-[13px] font-semibold capitalize transition-colors duration-200 cursor-pointer select-none",
+                  "relative z-10 flex items-center justify-center gap-2 rounded-full px-5 py-2 text-[13px] font-semibold capitalize transition-colors duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer select-none",
                   isSelected
-                    ? "text-brand-fg font-bold"
+                    ? "text-brand-fg"
                     : "text-ink-secondary hover:text-ink",
                 )}
               >
@@ -102,22 +178,24 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                   <motion.div
                     layoutId="activeBillingPill"
                     className="absolute inset-0 rounded-full bg-brand-400 shadow-btn-3d"
-                    transition={{
-                      type: "spring",
-                      stiffness: 500,
-                      damping: 35,
-                      mass: 0.8,
-                    }}
+                    transition={
+                      reduceMotion
+                        ? { duration: 0 }
+                        : {
+                            duration: 0.42,
+                            ease: SMOOTH_OUT_EASE,
+                          }
+                    }
                   />
                 )}
                 <span className="relative z-10">{option}</span>
                 {option === "annual" ? (
                   <span
                     className={cn(
-                      "relative z-10 inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-tight transition-all duration-200",
+                      "relative z-10 inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-tight transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
                       isSelected
-                        ? "bg-black text-brand-400 shadow-[0_1px_4px_rgba(0,0,0,0.3)] ring-1 ring-black/20"
-                        : "bg-brand-400/15 text-brand-300 ring-1 ring-brand-400/35 shadow-[0_0_12px_rgba(255,85,0,0.18)]",
+                        ? "bg-surface-raised text-brand-300 shadow-[0_1px_4px_rgba(0,0,0,0.3)] ring-1 ring-black/30"
+                        : "bg-brand-400/18 text-brand-300 ring-1 ring-brand-400/35 shadow-[0_0_12px_rgba(255,85,0,0.18)]",
                     )}
                   >
                     Save ~17%
@@ -159,6 +237,12 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 .slice(0, 2)
                 .map((feature) => feature.label)
             : [];
+          const formattedPrice = formatMoney(shown, currency);
+          const billingSubtext = free
+            ? "Free forever · No card required"
+            : billing === "annual"
+              ? `${formatMoney(annualTotalCents(base), currency)} billed yearly`
+              : "Billed monthly";
 
           return (
             <article
@@ -166,14 +250,14 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
               className={cn(
                 "relative flex flex-col justify-between rounded-2xl p-5 md:p-5.5 transition-all duration-300 backdrop-blur-md",
                 plan.featured
-                  ? "border border-brand-400/35 bg-gradient-to-b from-brand-400/[0.06] via-[#100f0c]/90 to-[#0c0d12]/90 shadow-[0_4px_24px_rgba(255,85,0,0.12)]"
-                  : "border border-white/[0.08] bg-[#0c0d12]/80 hover:border-white/[0.14] hover:bg-[#111218]/90 shadow-card",
+                  ? "border border-brand-400/35 bg-gradient-to-b from-brand-400/[0.06] via-[#0f0c0a] to-surface-raised shadow-[0_4px_24px_rgba(255,85,0,0.12)]"
+                  : "border border-white/[0.085] bg-surface-raised hover:border-white/[0.14] hover:bg-surface-overlay shadow-card",
               )}
             >
               <div>
                 {plan.badge ? (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap pointer-events-none">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-[#0d0d12] px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_2px_8px_rgba(0,0,0,0.8)] whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-surface-overlay px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_2px_8px_rgba(0,0,0,0.8)] whitespace-nowrap">
                       <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_6px_#ff5500] animate-pulse" />
                       <span>{plan.badge}</span>
                     </span>
@@ -202,20 +286,53 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 {/* Price Display */}
                 <div className="mt-3.5 border-t border-white/[0.06] pt-3.5">
                   <div className="flex items-baseline gap-1.5">
-                    <span className="tabular text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight">
-                      {formatMoney(shown, currency)}
-                    </span>
+                    <RollingPrice
+                      value={formattedPrice}
+                      billing={billing}
+                      free={free}
+                      reduceMotion={reduceMotion}
+                    />
                     {!free ? (
                       <span className="text-[12.5px] font-medium text-ink-tertiary">/ mo</span>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 text-[11px] text-ink-tertiary">
-                    {free
-                      ? "Free forever · No card required"
-                      : billing === "annual"
-                        ? `${formatMoney(annualTotalCents(base), currency)} billed yearly`
-                        : "Billed monthly"}
-                  </p>
+                  <div className="mt-0.5 min-h-[17px] overflow-hidden">
+                    <AnimatePresence mode="popLayout" initial={false}>
+                      <motion.p
+                        key={`${billing}-${currency}-sub`}
+                        initial={
+                          reduceMotion || free
+                            ? false
+                            : {
+                                opacity: 0,
+                                y: slideDir * 4,
+                                filter: "blur(1.5px)",
+                              }
+                        }
+                        animate={{
+                          opacity: 1,
+                          y: 0,
+                          filter: "blur(0px)",
+                        }}
+                        exit={
+                          reduceMotion || free
+                            ? undefined
+                            : {
+                                opacity: 0,
+                                y: slideDir * -4,
+                                filter: "blur(1.5px)",
+                              }
+                        }
+                        transition={{
+                          duration: 0.38,
+                          ease: SMOOTH_OUT_EASE,
+                        }}
+                        className="text-[11px] text-ink-tertiary will-change-[transform,opacity,filter]"
+                      >
+                        {billingSubtext}
+                      </motion.p>
+                    </AnimatePresence>
+                  </div>
                 </div>
 
                 {/* Unified Allowance Banner */}

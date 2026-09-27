@@ -145,16 +145,16 @@ function OrbitingPlatformsVisual() {
       <div className="pointer-events-none absolute size-[156px] animate-orbit">
         {platforms.map(({ name, Logo, angle }) => {
           const rad = (angle * Math.PI) / 180;
-          const x = Math.cos(rad) * radius;
-          const y = Math.sin(rad) * radius;
+          const x = Number((radius + Math.cos(rad) * radius).toFixed(2));
+          const y = Number((radius + Math.sin(rad) * radius).toFixed(2));
 
           return (
             <div
               key={name}
               className="absolute flex size-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-white/[0.06] bg-[#08080a] shadow-md transition-transform"
               style={{
-                left: `calc(50% + ${x}px)`,
-                top: `calc(50% + ${y}px)`,
+                left: `${x}px`,
+                top: `${y}px`,
               }}
             >
               {/* Counter-rotate icon so it stays upright */}

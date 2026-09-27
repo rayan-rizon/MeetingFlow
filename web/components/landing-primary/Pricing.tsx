@@ -57,14 +57,14 @@ export function Pricing() {
                 className={cn(
                   "relative flex flex-col justify-between rounded-2xl p-5 md:p-5.5 transition-all duration-300 backdrop-blur-md h-full",
                   plan.featured
-                    ? "border border-white/[0.12] bg-gradient-to-b from-white/[0.03] via-[#08080a] to-[#040406] shadow-[0_6px_24px_-2px_rgba(0,0,0,0.35)]"
-                    : "border border-white/[0.05] bg-[#08080a] hover:border-white/[0.08] hover:bg-[#0c0c0e] shadow-card",
+                    ? "border border-white/[0.12] bg-gradient-to-b from-white/[0.03] via-surface-raised to-[#050505] shadow-[0_6px_24px_-2px_rgba(0,0,0,0.35)]"
+                    : "border border-white/[0.05] bg-surface-raised hover:border-white/[0.08] hover:bg-surface-overlay shadow-card",
                 )}
               >
                 <div>
                   {plan.badge ? (
                     <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap pointer-events-none">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-[#08080a] px-3 py-0.5 font-badge text-[11px] font-bold uppercase tracking-wider text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-surface-raised px-3 py-0.5 font-badge text-[11px] font-bold uppercase tracking-wider text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
                         <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse" />
                         <span>{plan.badge}</span>
                       </span>
