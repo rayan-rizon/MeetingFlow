@@ -702,7 +702,15 @@ public sealed partial class App : Application
                 {
                     AppLogger.Net.Warning($"Post-checkout subscription sync failed: {ex.Message}");
                 }
-                ShowSettingsWindow(tabIndex: 6);
+                ShowSettingsWindow(tabIndex: SettingsViewModel.SubscriptionTabIndex);
+                // A credit pack is granted by the webhook, not the sync, and can
+                // land a few seconds after the browser returns.
+                foreach (var delay in new[] { 3, 6 })
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(delay));
+                    try { await SubscriptionService.Shared.RefreshAsync(); }
+                    catch (Exception ex) { AppLogger.Net.Warning($"Post-checkout refresh failed: {ex.Message}"); }
+                }
             });
             return;
         }

@@ -22,6 +22,8 @@ struct SubscriptionView: View {
     @State private var isAnnualBilling = false
     @State private var showSuccessBanner = false
     @State private var successPlanName: String = ""
+    /// Set when the banner announces a credit pack rather than a plan change.
+    @State private var successPackCredits: Int?
     @State private var checkoutError: String? = nil
     @State private var showCheckoutError = false
     @State private var isSyncing = false
@@ -90,8 +92,13 @@ struct SubscriptionView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .subscriptionUpgraded)) { notification in
-            let planName = notification.userInfo?["planName"] as? String ?? ""
-            successPlanName = planName
+            if notification.userInfo?["purchase"] as? String == "pack" {
+                successPackCredits = notification.userInfo?["credits"] as? Int ?? 0
+                successPlanName = ""
+            } else {
+                successPackCredits = nil
+                successPlanName = notification.userInfo?["planName"] as? String ?? ""
+            }
             withAnimation(.spring(response: 0.4)) {
                 showSuccessBanner = true
             }
@@ -199,6 +206,13 @@ struct SubscriptionView: View {
 
     // MARK: - Success Banner
 
+    private var successTitle: String {
+        if let credits = successPackCredits {
+            return credits > 0 ? "\(credits.formatted()) credits added" : "Credit pack purchased"
+        }
+        return successPlanName.isEmpty ? "Subscription Activated" : "Upgraded to \(successPlanName)!"
+    }
+
     private var successBanner: some View {
         HStack(spacing: 10) {
             ZStack {
@@ -210,10 +224,12 @@ struct SubscriptionView: View {
                     .font(.system(size: 14))
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(successPlanName.isEmpty ? "Subscription Activated" : "Upgraded to \(successPlanName)!")
+                Text(successTitle)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundColor(.primary)
-                Text("Your new plan features and credits are now active.")
+                Text(successPackCredits == nil
+                     ? "Your new plan features and credits are now active."
+                     : "Pack credits never expire and are used after your monthly allowance.")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }

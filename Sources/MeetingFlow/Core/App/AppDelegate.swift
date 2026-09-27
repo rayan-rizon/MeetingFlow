@@ -459,7 +459,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         
         switch url.host {
         case "subscription":
-            handleSubscriptionURL(path: url.path)
+            handleSubscriptionURL(url)
         case "settings":
             let tab = url.path.replacingOccurrences(of: "/", with: "")
             showSettings(tabIdentifier: tab.isEmpty ? nil : tab)
@@ -551,10 +551,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     #endif
 
-    private func handleSubscriptionURL(path: String) {
+    private func handleSubscriptionURL(_ url: URL) {
+        let path = url.path
         if path.hasPrefix("/success") {
-            AppLogger.app.info("Subscription successful — syncing with Stripe...")
-            Task { await completeSubscriptionUpgrade() }
+            let isPack = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.contains { $0.name == "purchase" && $0.value == "pack" } == true
+            if isPack {
+                AppLogger.app.info("Credit pack purchased — refreshing credits...")
+                Task { await completeCreditPackPurchase() }
+            } else {
+                AppLogger.app.info("Subscription successful — syncing with Stripe...")
+                Task { await completeSubscriptionUpgrade() }
+            }
             return
         }
 
@@ -581,6 +589,24 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             name: .subscriptionUpgraded,
             object: nil,
             userInfo: ["planName": planName, "previousPlan": previousPlan]
+        )
+        showSettings(tabIdentifier: SettingsView.SettingsTab.subscription.rawValue)
+    }
+
+    /// A pack changes the balance, not the plan: poll until the webhook's grant
+    /// shows, then announce credits rather than an upgrade.
+    private func completeCreditPackPurchase() async {
+        let service = SubscriptionService.shared
+        let before = service.packCreditsAvailable
+        for delay in [1, 2, 3, 4, 5] {
+            try? await Task.sleep(for: .seconds(delay))
+            await service.refresh()
+            if service.packCreditsAvailable > before { break }
+        }
+        NotificationCenter.default.post(
+            name: .subscriptionUpgraded,
+            object: nil,
+            userInfo: ["purchase": "pack", "credits": Int(max(0, service.packCreditsAvailable - before).rounded())]
         )
         showSettings(tabIdentifier: SettingsView.SettingsTab.subscription.rawValue)
     }

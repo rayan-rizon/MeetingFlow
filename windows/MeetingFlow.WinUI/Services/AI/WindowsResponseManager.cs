@@ -2031,6 +2031,26 @@ Recent Conversation:
                 response.StatusCode);
         }
 
+        if (response.StatusCode == HttpStatusCode.Forbidden || (int)response.StatusCode == 426)
+        {
+            // Refusals the user can act on — confirm the email, upgrade for a
+            // paid feature, a Free account the server will not fund, an app
+            // too old to identify its device. The proxy's message says which;
+            // a bare "403 Forbidden" would not. macOS parity.
+            var body = await response.Content.ReadAsStringAsync(requestOptions.CancellationToken);
+            var status = (int)response.StatusCode;
+            response.Dispose();
+            var refusal = ParseProxyRefusal(body);
+            if (refusal.IsFreeTierRefusal || refusal.VerificationRequired)
+            {
+                _ = SubscriptionService.Shared.RefreshAsync();
+            }
+            throw new InvalidOperationException(refusal.Message
+                ?? (status == 426
+                    ? "Update Meeting Flow to keep using AI features."
+                    : "This feature isn't available on your plan."));
+        }
+
         if ((int)response.StatusCode >= 500)
         {
             _rateLimiter.RecordError();
@@ -2038,6 +2058,29 @@ Recent Conversation:
 
         response.EnsureSuccessStatusCode();
         return response;
+    }
+
+    internal readonly record struct ProxyRefusal(string? Message, bool VerificationRequired, bool IsFreeTierRefusal);
+
+    internal static ProxyRefusal ParseProxyRefusal(string body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return default;
+            string? message = root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.String
+                ? error.GetString()
+                : null;
+            var verification = root.TryGetProperty("verification_required", out var v) && v.ValueKind == JsonValueKind.True;
+            var freeTier = root.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.String
+                && code.GetString() == "free_tier_refused";
+            return new ProxyRefusal(string.IsNullOrWhiteSpace(message) ? null : message, verification, freeTier);
+        }
+        catch (JsonException)
+        {
+            return default;
+        }
     }
 
     internal static bool IsCreditsExhausted(string body)

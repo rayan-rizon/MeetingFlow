@@ -779,7 +779,8 @@ public final class SubscriptionService: ObservableObject {
             body: [
                 "pack_id": packId,
                 "request_id": requestID.uuidString.lowercased(),
-                "success_url": "meetingflow://subscription/success",
+                // The query tells the return handler a pack was bought, not a plan.
+                "success_url": "meetingflow://subscription/success?purchase=pack",
                 "cancel_url": "meetingflow://subscription/cancel",
             ]
         )
