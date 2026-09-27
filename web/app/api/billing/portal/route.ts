@@ -34,7 +34,7 @@ export async function POST() {
         Authorization: `Bearer ${session.access_token}`
       },
       body: JSON.stringify({
-        return_url: absoluteUrl("/dashboard/billing")
+        return_url: absoluteUrl("/dashboard/billing?sync=portal")
       })
       },
     );

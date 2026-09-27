@@ -57,6 +57,7 @@ actor LiveTurnDecisionClient {
         request.timeoutInterval = phase == .partial ? 2.5 : 6.5
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setDeviceIdentity()
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
         request.setValue("openrouter_decision", forHTTPHeaderField: "x-request-type")
         request.setValue(LiveTurnDecision.jevModel, forHTTPHeaderField: "x-model")

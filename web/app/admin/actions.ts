@@ -398,3 +398,37 @@ export async function togglePromoCode(
     message: nextActive ? "Code re-enabled." : "Code disabled.",
   };
 }
+
+/* ── Free-tier abuse guard ───────────────────────────────────────────────── */
+
+/**
+ * Lifts this month's Free-tier refusal for one account — a household sharing
+ * a computer, a legitimate domain on the disposable list. The account is
+ * admitted until the month rolls over.
+ */
+export async function clearFreeRefusal(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+
+  const userId = str(formData, "user_id");
+  if (!UUID_PATTERN.test(userId)) {
+    return { status: "error", message: "Invalid user id." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_clear_free_refusal", {
+    p_user: userId,
+  });
+  if (error) return actionFailure("clear free refusal", error);
+
+  revalidatePath("/admin/billing");
+  return {
+    status: "success",
+    message: Number(data) > 0
+      ? "Refusal lifted for this month."
+      : "Nothing to lift — the account is not refused this month.",
+  };
+}

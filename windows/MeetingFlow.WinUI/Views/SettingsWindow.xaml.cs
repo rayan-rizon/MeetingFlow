@@ -29,6 +29,14 @@ public sealed partial class SettingsWindow : Window
         this.InitializeComponent();
 
         Title = "Settings — Meeting Flow";
+
+        // Picks up plan changes made on the website or another device.
+        Activated += async (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+            try { await SubscriptionService.Shared.RefreshIfStaleAsync(TimeSpan.FromSeconds(60)); }
+            catch (Exception ex) { AppLogger.Net.Warning($"Activation refresh failed: {ex.Message}"); }
+        };
         ExtendsContentIntoTitleBar = true;
         WindowHelper.ApplyDarkWindowChrome(this);
         ThemeManager.Initialize(this);

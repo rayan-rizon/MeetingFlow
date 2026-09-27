@@ -39,6 +39,7 @@ public sealed class ResumeParsingService
 
         var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add(DeviceIdentity.HeaderName, DeviceIdentity.Identifier);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", "openrouter_generate");
         request.Headers.Add("x-model", AppConfig.PrimaryGeminiModel);

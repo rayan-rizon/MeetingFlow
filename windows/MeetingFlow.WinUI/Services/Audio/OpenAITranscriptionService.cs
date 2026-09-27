@@ -61,6 +61,7 @@ public sealed class OpenAITranscriptionService
         };
 
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", SupabaseService.Shared.GetAccessToken());
+        request.Headers.Add(DeviceIdentity.HeaderName, DeviceIdentity.Identifier);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", "openrouter_stt");
         request.Headers.Add("x-model", Model);

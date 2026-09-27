@@ -198,6 +198,7 @@ public actor DeepgramFluxEngine {
 
         var request = URLRequest(url: url)
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setDeviceIdentity()
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
 
         let task = session.webSocketTask(with: request)
@@ -369,6 +370,7 @@ public actor DeepgramFluxEngine {
                 }
                 var request = URLRequest(url: url)
                 request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+                request.setDeviceIdentity()
                 request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
 
                 let task = session.webSocketTask(with: request)

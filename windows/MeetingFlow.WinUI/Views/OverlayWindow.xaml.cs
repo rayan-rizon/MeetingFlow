@@ -155,6 +155,14 @@ public sealed partial class OverlayWindow : Window
 
         Title = "Meeting Flow";
 
+        // Picks up plan changes made on the website or another device.
+        Activated += async (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated) return;
+            try { await SubscriptionService.Shared.RefreshIfStaleAsync(TimeSpan.FromSeconds(60)); }
+            catch (Exception ex) { AppLogger.Net.Warning($"Activation refresh failed: {ex.Message}"); }
+        };
+
         // ── Extend content into title bar so window is fully custom ──
         ExtendsContentIntoTitleBar = true;
 

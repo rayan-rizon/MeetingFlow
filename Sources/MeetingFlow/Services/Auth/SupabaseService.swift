@@ -611,6 +611,18 @@ public final class SupabaseService: ObservableObject {
         return rows.first
     }
 
+    /// Why this device may not spend Free credits on this account (one Free
+    /// account per device per month, no disposable or aliased mailboxes), or
+    /// nil when it may — always nil on a paid plan.
+    public func fetchFreeAdmissionRefusal() async throws -> String? {
+        let verdict: String? = try await post(
+            path: "/rest/v1/rpc/check_my_free_admission",
+            body: ["p_device_id": DeviceIdentity.identifier],
+            authenticated: true
+        )
+        return verdict
+    }
+
     public func fetchCreditPacks() async throws -> [CreditPackRow] {
         return try await get(
             path: "/rest/v1/credit_packs?is_active=eq.true&select=id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents,stripe_price_id_usd,stripe_price_id_bdt,sort_order&order=sort_order",

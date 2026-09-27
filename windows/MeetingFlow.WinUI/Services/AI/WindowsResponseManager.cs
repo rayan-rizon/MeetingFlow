@@ -264,36 +264,6 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private readonly RateLimitManager _rateLimiter = RateLimitManager.Shared;
     private readonly object _requestLock = new();
 
-    /// Stable device fingerprint for concurrent session detection.
-    private static readonly string DeviceFingerprint = GetDeviceFingerprint();
-    private static string GetDeviceFingerprint()
-    {
-        try
-        {
-            // WinUI / WinRT approach: use SystemIdentification instead of Win32 Registry
-            var systemId = Windows.System.Profile.SystemIdentification.GetSystemIdForPublisher();
-            if (systemId?.Id is { Length: > 0 } buffer)
-            {
-                var reader = Windows.Storage.Streams.DataReader.FromBuffer(buffer);
-                var bytes = new byte[buffer.Length];
-                reader.ReadBytes(bytes);
-                return BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
-            }
-        }
-        catch { /* fallback */ }
-
-        try
-        {
-            // Secondary fallback: registry (available in packaged desktop apps)
-            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
-            var id = key?.GetValue("MachineGuid")?.ToString();
-            if (!string.IsNullOrEmpty(id)) return id;
-        }
-        catch { /* fallback */ }
-
-        return Guid.NewGuid().ToString();
-    }
-
     private CancellationTokenSource? _activeGenerationCts;
     private CancellationTokenSource? _followUpRefreshCts;
     private CancellationTokenSource? _speculativeCts;
@@ -2104,7 +2074,7 @@ Recent Conversation:
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", requestOptions.RequestType);
         request.Headers.Add("x-model", model);
-        request.Headers.Add("x-device-id", DeviceFingerprint);
+        request.Headers.Add(DeviceIdentity.HeaderName, DeviceIdentity.Identifier);
         // The proxy treats a missing header as "interactive", so only the
         // background case needs sending — same contract as macOS.
         if (requestOptions.IsBackground)

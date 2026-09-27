@@ -107,6 +107,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
 
         var socket = new ClientWebSocket();
         socket.Options.SetRequestHeader("Authorization", $"Bearer {accessToken}");
+        socket.Options.SetRequestHeader(DeviceIdentity.HeaderName, DeviceIdentity.Identifier);
         socket.Options.SetRequestHeader("apikey", SupabaseService.GetAnonKeyValue());
         socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
 

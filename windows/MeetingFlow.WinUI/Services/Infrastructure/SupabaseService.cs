@@ -762,6 +762,20 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return null;
     }
 
+    /// <summary>
+    /// Why this device may not spend Free credits on this account (one Free
+    /// account per device per month, no disposable or aliased mailboxes), or
+    /// null when it may. Always null on a paid plan.
+    /// </summary>
+    public async Task<string?> FetchFreeAdmissionRefusalAsync()
+    {
+        var json = await PostJsonAsync(
+            "/rest/v1/rpc/check_my_free_admission",
+            new { p_device_id = DeviceIdentity.Identifier },
+            authenticated: true);
+        return json.ValueKind == JsonValueKind.String ? json.GetString() : null;
+    }
+
     public async Task<UserSubscriptionRow?> FetchSubscriptionAsync()
     {
         var json = await GetJsonArrayAsync("/rest/v1/user_subscriptions?select=plan_id,status,current_period_end,current_period_start,cancel_at_period_end&limit=1", authenticated: true);

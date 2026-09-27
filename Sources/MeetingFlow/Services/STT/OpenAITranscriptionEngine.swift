@@ -257,6 +257,7 @@ public actor OpenAITranscriptionEngine {
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setDeviceIdentity()
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
         request.setValue(Self.proxyRequestType, forHTTPHeaderField: "x-request-type")
         request.setValue(model, forHTTPHeaderField: "x-model")

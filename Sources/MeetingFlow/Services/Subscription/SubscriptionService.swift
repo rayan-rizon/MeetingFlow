@@ -20,6 +20,9 @@ public final class SubscriptionService: ObservableObject {
     /// The server's own view of plan, window, and balances. When present it
     /// overrides everything this service would otherwise infer from raw rows.
     @Published public var creditStatus: CreditStatusRow?
+    /// Why the server will not admit this Free account's requests from this
+    /// device (see `fetchFreeAdmissionRefusal`); nil when it will.
+    @Published public private(set) var freeTierRefusal: String?
     @Published public var creditPacks: [CreditPackRow] = []
     @Published public var allPlans: [PlanRow] = []
     @Published public var isLoading = false
@@ -172,6 +175,7 @@ public final class SubscriptionService: ObservableObject {
 
     public var canStartBillableRequest: Bool {
         guard currentPlan != nil, let usageSummary else { return false }
+        if freeTierRefusal != nil { return false }
         // Block billable requests when offline beyond the grace period.
         // Cached data older than 24h cannot be trusted for credit enforcement.
         if isUsingCachedData {
@@ -219,7 +223,22 @@ public final class SubscriptionService: ObservableObject {
     }
 
     public var outOfCreditsMessage: String {
-        Self.outOfCreditsMessage(resetsAt: creditsResetDate)
+        if let freeTierRefusal { return Self.freeTierRefusalMessage(freeTierRefusal) }
+        return Self.outOfCreditsMessage(resetsAt: creditsResetDate)
+    }
+
+    /// Mirrors the AI endpoints' refusal text for each Free-tier admission code.
+    nonisolated public static func freeTierRefusalMessage(_ reason: String) -> String {
+        switch reason {
+        case "free_device_limit":
+            return "Another account already used this Mac's Free credits this month. Upgrade to keep going, or sign in to that account."
+        case "disposable_email":
+            return "Free credits need a permanent email address. Sign up with your regular email, or upgrade."
+        case "duplicate_email":
+            return "This email is an alias of an account that already has Free credits. Sign in to that account, or upgrade."
+        default:
+            return "Free credits are unavailable for this account. Upgrade to keep going."
+        }
     }
 
     /// When the monthly allowance refills, from the server's window.
@@ -508,8 +527,20 @@ public final class SubscriptionService: ObservableObject {
 
     // MARK: - Data Loading
 
+    private var lastRefreshStartedAt: Date?
+
+    /// Refresh when the last one is older than `maxAge` seconds — for triggers
+    /// that fire often (app activation) but should still see changes made on
+    /// the website or another device. Signed-out sessions are skipped.
+    public func refreshIfStale(maxAge: TimeInterval) async {
+        guard SupabaseService.shared.isAuthenticated else { return }
+        if let lastRefreshStartedAt, Date().timeIntervalSince(lastRefreshStartedAt) < maxAge { return }
+        await refresh()
+    }
+
     /// Refresh all subscription and usage data from Supabase.
     public func refresh() async {
+        lastRefreshStartedAt = Date()
         if let activeRefreshTask {
             await activeRefreshTask.value
             return
@@ -573,6 +604,10 @@ public final class SubscriptionService: ObservableObject {
             // predates `get_my_credit_status`.
             creditStatus = try? await SupabaseService.shared.fetchCreditStatus()
             let effectivePlanId = creditStatus?.plan_id ?? planId
+            // Free accounts only: paid plans are always admitted.
+            freeTierRefusal = effectivePlanId == "free"
+                ? (try? await SupabaseService.shared.fetchFreeAdmissionRefusal()) ?? nil
+                : nil
             currentPlan = allPlans.first(where: { $0.id == effectivePlanId }) ?? allPlans.first(where: { $0.id == "free" })
 
             let usageArray = try await SupabaseService.shared.fetchUsageSummary(

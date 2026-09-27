@@ -463,6 +463,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         case "settings":
             let tab = url.path.replacingOccurrences(of: "/", with: "")
             showSettings(tabIdentifier: tab.isEmpty ? nil : tab)
+            // The billing portal returns here: a plan change, cancellation or
+            // card update made there must show without waiting for a poll.
+            Task { @MainActor in await SubscriptionService.shared.refreshIfStale(maxAge: 0) }
         #if DEBUG
         case "debug":
             handleDebugURL(path: url.path, url: url)
@@ -897,6 +900,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             .sink { [weak self] _ in
                 self?.restoreUnifiedPanelIfAppropriate()
                 self?.retrySystemAudioIfPermissionGranted()
+                // Picks up changes made on the website or another device.
+                Task { @MainActor in await SubscriptionService.shared.refreshIfStale(maxAge: 60) }
             }
             .store(in: &cancellables)
     }

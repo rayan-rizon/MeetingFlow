@@ -178,6 +178,18 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         private set { _creditStatus = value; OnPropertyChanged(); }
     }
 
+    private string? _freeTierRefusal;
+
+    /// <summary>
+    /// Why the server will not admit this Free account's requests from this
+    /// device; null when it will. macOS parity.
+    /// </summary>
+    public string? FreeTierRefusal
+    {
+        get => _freeTierRefusal;
+        private set { _freeTierRefusal = value; OnPropertyChanged(); OnPropertyChanged(nameof(OutOfCreditsMessage)); }
+    }
+
     /// <summary>Set by the meeting session; a running meeting may finish on the server's overdraft.</summary>
     public bool IsLiveMeetingActive { get; set; }
 
@@ -291,6 +303,11 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 return false;
             }
 
+            if (FreeTierRefusal is not null)
+            {
+                return false;
+            }
+
             if (CreditLimit < 0)
             {
                 return true;
@@ -325,7 +342,18 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             : message + ".";
     }
 
-    public string OutOfCreditsMessage => OutOfCreditsMessageFor(CreditsResetAt);
+    public string OutOfCreditsMessage => FreeTierRefusal is { } reason
+        ? FreeTierRefusalMessage(reason)
+        : OutOfCreditsMessageFor(CreditsResetAt);
+
+    /// <summary>Mirrors the AI endpoints' text for each Free-tier admission code.</summary>
+    public static string FreeTierRefusalMessage(string reason) => reason switch
+    {
+        "free_device_limit" => "Another account already used this PC's Free credits this month. Upgrade to keep going, or sign in to that account.",
+        "disposable_email" => "Free credits need a permanent email address. Sign up with your regular email, or upgrade.",
+        "duplicate_email" => "This email is an alias of an account that already has Free credits. Sign in to that account, or upgrade.",
+        _ => "Free credits are unavailable for this account. Upgrade to keep going.",
+    };
 
     // macOS uses plan-indexed cooldown arrays to prevent accidental duplicate
     // calls. Keep the same policy on Windows; the native UI only owns the
@@ -461,8 +489,23 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
 
     // ── Data Loading ──────────────────────────────────────
+    private DateTimeOffset? _lastRefreshStartedAt;
+
+    /// <summary>
+    /// Refresh when the last one is older than <paramref name="maxAge"/> — for
+    /// triggers that fire often (window activation) but should still see
+    /// changes made on the website or another device. macOS parity.
+    /// </summary>
+    public async Task RefreshIfStaleAsync(TimeSpan maxAge)
+    {
+        if (!SupabaseService.Shared.IsAuthenticated) return;
+        if (_lastRefreshStartedAt is { } last && DateTimeOffset.UtcNow - last < maxAge) return;
+        await RefreshAsync();
+    }
+
     public async Task RefreshAsync()
     {
+        _lastRefreshStartedAt = DateTimeOffset.UtcNow;
         IsLoading = true;
 
         try
@@ -519,6 +562,18 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 CreditStatus = null;
             }
             CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
+            // Free accounts only: paid plans are always admitted.
+            try
+            {
+                FreeTierRefusal = PlanId == "free"
+                    ? await SupabaseService.Shared.FetchFreeAdmissionRefusalAsync()
+                    : null;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Net.Warning($"Free admission check failed; the server still enforces it: {ex.Message}");
+                FreeTierRefusal = null;
+            }
             UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync(
                 CreditStatus?.PeriodStart is { Length: > 0 } windowStart ? windowStart : Subscription?.CurrentPeriodStart);
             if (CreditStatus is { } status)

@@ -3,6 +3,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
+import { DEVICE_ID_HEADER, freeTierRefusal } from "../_shared/free-tier.ts";
 
 // Authenticated, metered WebSocket relay for Deepgram streaming STT. Flux and
 // Nova-3 use different provider protocols, but both stay behind this relay so
@@ -137,6 +138,18 @@ Deno.serve(async (request) => {
       earlySocket.close(1000, "Admission refused");
     }
   };
+
+  // Before the lease: refusing after it would bill the lease's minimum.
+  const freeRefusal = await freeTierRefusal(
+    supabase,
+    userData.user.id,
+    request.headers.get(DEVICE_ID_HEADER),
+  );
+  mark("free-tier");
+  if (freeRefusal) {
+    discardEarlySocket();
+    return json(freeRefusal.body, freeRefusal.status);
+  }
 
   const { data: leaseRows, error: leaseError } = await supabase.rpc(
     "start_deepgram_stream_usage_lease",

@@ -37,6 +37,9 @@ struct SubscriptionView: View {
             // Payment failure banner
             if subscriptionService.hasPaymentFailure {
                 paymentFailureBanner
+            } else if auth.isAuthenticated,
+                      subscriptionService.freeTierRefusal != nil || subscriptionService.isOutOfCredits {
+                accessLimitBanner
             }
 
             pageHeader
@@ -1048,7 +1051,9 @@ struct SubscriptionView: View {
                 Text("Payment Failed")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.statusDanger)
-                Text("Please update your billing info to avoid service interruption.")
+                Text(subscriptionService.isInPaymentGrace
+                     ? "Your plan stays on with reduced credits for a few days while we retry. Update your card to restore full access."
+                     : "Your paid plan is paused until the payment goes through. Update your card to restore it.")
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(.secondary)
             }
@@ -1073,6 +1078,37 @@ struct SubscriptionView: View {
                 .overlay(
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .stroke(Color.statusDanger.opacity(0.35), lineWidth: 1)
+                )
+        )
+    }
+
+    /// Out of credits, or Free credits refused on this device: the reason and
+    /// the way forward, above the plans that resolve it.
+    private var accessLimitBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "bolt.slash.fill")
+                .font(.system(size: 14))
+                .foregroundColor(.brandOrange)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(subscriptionService.freeTierRefusal != nil ? "Free credits unavailable" : "Out of credits")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(.brandOrange)
+                Text(subscriptionService.outOfCreditsMessage)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer()
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.brandOrange.opacity(0.10))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Color.brandOrange.opacity(0.35), lineWidth: 1)
                 )
         )
     }

@@ -25,7 +25,7 @@ import {
   CreditPackSelector,
   type CreditPack,
 } from "@/components/app/credit-pack-selector";
-import { formatDate, getAccountSnapshot } from "@/lib/account";
+import { formatDate, getAccountSnapshot, syncSubscriptionWithStripe } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { formatMoney } from "@/lib/plans";
@@ -59,8 +59,14 @@ function Figure({ label, value }: { label: string; value: string }) {
 export default async function BillingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ plan?: string }>;
+  searchParams: Promise<{ plan?: string; sync?: string }>;
 }) {
+  // Back from Stripe checkout or the billing portal: reconcile before reading,
+  // so the page never shows the plan the visitor just changed.
+  const { sync } = await searchParams;
+  if (sync === "checkout" || sync === "portal") {
+    await syncSubscriptionWithStripe();
+  }
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard/billing");
 

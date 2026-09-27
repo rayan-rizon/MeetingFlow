@@ -150,6 +150,7 @@ public sealed class CodeAnalysisService
         var token = await SupabaseService.Shared.GetAccessTokenAsync(forceRefresh: false);
         using var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add(DeviceIdentity.HeaderName, DeviceIdentity.Identifier);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", requestType);
         request.Headers.Add("x-model", model);

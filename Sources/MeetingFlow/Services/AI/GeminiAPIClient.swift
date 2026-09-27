@@ -67,19 +67,6 @@ public actor GeminiAPIClient {
     private var proxyBudgetRemaining: Double?
     private var proxyShedBackground = false
 
-    /// Stable device fingerprint for concurrent session detection.
-    /// Uses the hardware UUID on macOS (persists across app reinstalls).
-    private static let deviceFingerprint: String = {
-        #if os(macOS)
-        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
-        defer { IOObjectRelease(service) }
-        if let uuid = IORegistryEntryCreateCFProperty(service, "IOPlatformUUID" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String {
-            return uuid
-        }
-        #endif
-        return UUID().uuidString // fallback
-    }()
-
     /// Sync the burst-protection rate limiter to the user's subscription plan.
     /// Called after subscription data loads. Uses plan sort_order to pick the correct
     /// burst limit from AppConfig.burstLimitsPerMinute.
@@ -108,6 +95,7 @@ public actor GeminiAPIClient {
 
         if let token = try? await SupabaseService.shared.getAccessToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setDeviceIdentity()
         } else {
             // Not signed in yet: the TLS/HTTP-2 handshake is still worth doing,
             // even though the gateway will stop the request at the edge.
@@ -584,6 +572,7 @@ public actor GeminiAPIClient {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setDeviceIdentity()
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
         // One vision route and one model for every tier that has vision; the
         // plan's vision tier is still enforced server-side.
@@ -742,6 +731,7 @@ public actor GeminiAPIClient {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setDeviceIdentity()
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
         request.setValue(requestType, forHTTPHeaderField: "x-request-type")
         request.setValue(requestModel.rawValue, forHTTPHeaderField: "x-model")

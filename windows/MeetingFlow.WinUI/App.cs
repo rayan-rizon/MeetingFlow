@@ -710,7 +710,14 @@ public sealed partial class App : Application
         if (uri.Host.Equals("settings", StringComparison.OrdinalIgnoreCase))
         {
             var tabParam = HttpUtility.ParseQueryString(uri.Query).Get("tab");
-            _dispatcherQueue?.TryEnqueue(() => EventBus.Shared.PublishSettingsOpenRequested(tabParam));
+            _dispatcherQueue?.TryEnqueue(async () =>
+            {
+                EventBus.Shared.PublishSettingsOpenRequested(tabParam);
+                // The billing portal returns here: a plan change, cancellation
+                // or card update made there must show without waiting for a poll.
+                try { await SubscriptionService.Shared.RefreshIfStaleAsync(TimeSpan.Zero); }
+                catch (Exception ex) { AppLogger.Net.Warning($"Post-portal refresh failed: {ex.Message}"); }
+            });
             return;
         }
 

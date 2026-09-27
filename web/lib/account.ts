@@ -351,3 +351,30 @@ export function subscriptionTone(
  * here is what stops the figure drifting between the pricing page and the
  * usage gauge, as it previously did.
  */
+
+/**
+ * Asks the server to reconcile this account with Stripe now, for the moment a
+ * visitor lands back from checkout or the billing portal. The webhook usually
+ * wins that race, but when it is a few seconds late the page would otherwise
+ * render the old plan. Best effort: a failure just renders what is stored.
+ */
+export async function syncSubscriptionWithStripe(): Promise<void> {
+  const supabase = await createClient();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.access_token) return;
+  const { appConfig } = await import("@/lib/config");
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    await fetch(`${appConfig.supabaseUrl}/functions/v1/sync-subscription`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${session.access_token}` },
+      signal: controller.signal,
+      cache: "no-store",
+    }).finally(() => clearTimeout(timer));
+  } catch {
+    // Rendering the stored state is the fallback.
+  }
+}

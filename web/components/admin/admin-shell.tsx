@@ -17,6 +17,7 @@ import {
   Users,
   X,
   type LucideIcon,
+  ShieldAlert,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { cn } from "@/lib/utils";
@@ -87,6 +88,12 @@ const NAV: { label: string; items: NavItem[] }[] = [
         href: "/admin/promo-codes",
         icon: BadgePercent,
         hint: "Discounts and redemptions",
+      },
+      {
+        name: "Billing & abuse",
+        href: "/admin/billing",
+        icon: ShieldAlert,
+        hint: "Failed payments, disputes, free-tier refusals",
       },
     ],
   },

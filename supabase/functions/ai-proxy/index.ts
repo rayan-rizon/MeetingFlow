@@ -9,6 +9,7 @@ import {
   VISION_MODEL,
 } from "./answer-models.ts";
 import { annotateResponseWithBudget } from "./response-budget.ts";
+import { DEVICE_ID_HEADER, freeTierRefusal } from "../_shared/free-tier.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
   buildJevDecisionRequest,
@@ -29,7 +30,7 @@ const openRouterApiKey = Deno.env.get("OPENROUTER_API_KEY") || "";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-language, x-request-priority, x-profile-id, x-capability",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-request-type, x-model, x-streaming, x-audio-duration, x-language, x-request-priority, x-profile-id, x-capability, x-device-id",
   // The desktop reads these to pause speculation before it is ever rejected.
   "Access-Control-Expose-Headers": "x-budget-remaining, x-shed-background, retry-after",
 };
@@ -1256,6 +1257,16 @@ Deno.serve(async (req: Request) => {
       error: "Confirm your email address to start using AI features.",
       verification_required: true,
     }, 403);
+  }
+
+  if (plan.planId === "free" && !plan.degraded) {
+    const refusal = await freeTierRefusal(
+      createClient(supabaseUrl, supabaseServiceKey),
+      user.id,
+      req.headers.get(DEVICE_ID_HEADER),
+    );
+    mark("free-tier");
+    if (refusal) return jsonResponse(refusal.body, refusal.status);
   }
 
   // Multimodal is a paid feature: Free has no vision tier.

@@ -61,7 +61,7 @@ export async function POST(request: Request) {
         billing_interval: body.billingInterval ?? "monthly",
         promo_code: body.promoCode?.trim() || undefined,
         request_id: requestId,
-        success_url: absoluteUrl("/dashboard/billing"),
+        success_url: absoluteUrl("/dashboard/billing?sync=checkout"),
         cancel_url: absoluteUrl("/dashboard/billing")
       })
       },
