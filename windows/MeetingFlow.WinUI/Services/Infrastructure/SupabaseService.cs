@@ -1003,8 +1003,6 @@ public record PlanRow(
 
     /// <summary>Annual price in USD cents (15% discount vs monthly × 12).</summary>
     public int AnnualPriceUsdCents => (int)(PriceUsdCents * 12 * 0.85);
-    /// <summary>Annual price in BDT cents (15% discount vs monthly × 12).</summary>
-    public int AnnualPriceBdtCents => (int)(PriceBdtCents * 12 * 0.85);
 
     public static PlanRow FromJson(JsonElement json)
     {
@@ -1032,11 +1030,11 @@ public record PlanRow(
             ? creditValue.GetInt32()
             : id switch
             {
-                "free" => 200,
-                "starter" => 1600,
-                "pro" => 4200,
-                "unlimited" => 9000,
-                _ => usageMinutes < 0 ? -1 : usageMinutes * 5,
+                "free" => 120,
+                "starter" => 1000,
+                "pro" => 2500,
+                "unlimited" => 5500,
+                _ => usageMinutes < 0 ? -1 : (int)(usageMinutes * AppConfig.EstimatedMixedCreditsPerMinute),
             };
 
         return new PlanRow(
@@ -1075,9 +1073,8 @@ public record CreditPackRow(
 {
     public string CreditsDisplay => $"{Credits} credits";
     public string PriceUsdText => $"${PriceUsdCents / 100.0:F2}";
-    public string PriceBdtText => $"৳{PriceBdtCents / 100.0:0}";
     public string EstimatedTimeText =>
-        $"≈ {Math.Max(1, (int)(Credits / AppConfig.EstimatedMixedCreditsPerMinute))}m estimated time";
+        $"≈ {MeetingTimeText.FromCredits(Credits)} estimated meeting time";
 
     public static CreditPackRow FromJson(JsonElement json) => new(
         json.GetProperty("id").GetString() ?? "",

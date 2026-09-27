@@ -1629,8 +1629,6 @@
                                                 <TextBlock Text="Cloud usage balance" FontSize="10" Foreground="{StaticResource TextMuted}"/>
                                                 <TextBlock Text="{x:Bind PriceUsdText}"
                                                            FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="{x:Bind PriceBdtText}"
-                                                           FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                                 <Button Content="{Binding ViewModel.CreditPackButtonText, ElementName=SettingsWindowRoot}"
                                                         Command="{Binding ViewModel.BuyCreditPackCommand, ElementName=SettingsWindowRoot}"
                                                         CommandParameter="{x:Bind Id}"
@@ -1642,10 +1640,6 @@
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
-                            <TextBlock Text="Local BDT credit-pack payments are not connected yet."
-                                       Visibility="{x:Bind ViewModel.IsBangladeshiCreditPackNoticeVisible, Mode=OneWay}"
-                                       FontSize="11" Foreground="{StaticResource TextMuted}"
-                                       TextWrapping="Wrap"/>
                         </StackPanel>
                     </controls:ModernSettingsSection>
 

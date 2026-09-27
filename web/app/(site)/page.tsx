@@ -88,7 +88,7 @@ function structuredData() {
     },
     softwareHelp: absoluteUrl("/help"),
     isAccessibleForFree: true,
-    slogan: `Real-time AI for every meeting, from ${formatMoney(lowest, "USD")} a month`,
+    slogan: `Real-time AI for every meeting, from ${formatMoney(lowest)} a month`,
   };
 
   const howToJsonLd = {

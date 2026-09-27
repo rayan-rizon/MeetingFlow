@@ -105,11 +105,9 @@ export default async function UsagePage() {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard/usage");
 
-  const { user, plan, usage, currency, packCredits } = snapshot;
+  const { user, plan, usage, packCredits } = snapshot;
   const creditLimit =
-    currency === "BDT"
-      ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
-      : (plan?.credit_limit ?? 0);
+    plan?.credit_limit ?? 0;
 
   const since = new Date();
   since.setDate(since.getDate() - (WINDOW_DAYS - 1));

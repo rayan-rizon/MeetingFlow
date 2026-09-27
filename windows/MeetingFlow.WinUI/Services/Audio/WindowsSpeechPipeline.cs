@@ -118,7 +118,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private static bool UsesFlux =>
         string.Equals(AppPreferences.Shared.TranscriptionRoutingMode, "cloud_quality", StringComparison.OrdinalIgnoreCase) &&
-        string.Equals(AppPreferences.Shared.TranscriptionEngine, "deepgram_flux", StringComparison.OrdinalIgnoreCase);
+        AppPreferences.Shared.TranscriptionEngine.ToLowerInvariant() is "deepgram_flux" or "soniox";
 
     private static bool UsesCloudTranscriptionFor(SpeakerLabel speaker) =>
         CoreMethods.TranscriptionUsesCloud(AppPreferences.Shared.TranscriptionRoutingMode, speaker == SpeakerLabel.Interviewer);

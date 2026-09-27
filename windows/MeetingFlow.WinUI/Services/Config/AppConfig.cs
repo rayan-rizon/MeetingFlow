@@ -8,7 +8,12 @@ namespace MeetingFlow.WinUI.Services;
 public static class AppConfig
 {
     public const double TeleprompterScrollSpeed = 18.0;
-    public const double EstimatedMixedCreditsPerMinute = 17.0;
+    /// <summary>
+    /// Credits per assisted meeting minute on the default Smart Saver setup
+    /// (one live interviewer lane, microphone on-device, plus AI work). Must match
+    /// plan_minutes_estimate() in SQL and AppConfig.swift. Two Flux lanes cost ~17.
+    /// </summary>
+    public const double EstimatedMixedCreditsPerMinute = 4.5;
     public const double CreditCostSttPerMinute = 2.11;
 
     // Credits charged per AI response, keyed by model tier. Mirrors
@@ -32,6 +37,11 @@ public static class AppConfig
     public const double CreditCostFluxPerLaneMinute = 7.8;
     /// <summary>The multilingual Flux model is 1.2x the English rate.</summary>
     public const double CreditCostFluxMultilingualPerLaneMinute = 9.36;
+    /// <summary>
+    /// One live Soniox stt-rt-v5 lane: $0.12 per audio HOUR through the 1.20
+    /// buffer at $0.001 per credit. Must match start_deepgram_stream_usage_lease.
+    /// </summary>
+    public const double CreditCostSonioxPerLaneMinute = 0.12 / 60 * 1.20 / 0.001;
 
     // Idle lane suspension.
     //

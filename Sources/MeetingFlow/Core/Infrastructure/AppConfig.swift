@@ -218,12 +218,20 @@ public enum AppConfig {
     /// The multilingual model is 1.2× this.
     public static let creditCostFluxPerLaneMinute: Double = 7.8
     public static let creditCostFluxMultilingualPerLaneMinute: Double = 9.36
-    /// Conservative product estimate for one assisted meeting minute: two Flux
-    /// lanes plus amortized response generation, vision, reports, and retries.
+    /// Buffered credits per 60 seconds of ONE live Soniox stt-rt-v5 lane:
+    /// $0.12 per audio *hour* (one rate for every language) through the 1.20
+    /// cost buffer at $0.001 per credit. Must match
+    /// `start_deepgram_stream_usage_lease`.
+    public static let creditCostSonioxPerLaneMinute: Double = 0.12 / 60 * 1.20 / 0.001
+    /// Product estimate for one assisted meeting minute on the default setup:
+    /// Smart Saver, so one Soniox lane (2.4/min, suspended when idle) with the
+    /// microphone on-device, plus ~1.7 credits of answers, vision and reports,
+    /// rounded up for retries. Must match `plan_minutes_estimate()` in SQL and
+    /// `EstimatedMixedCreditsPerMinute` on Windows.
     ///
-    /// Idle-lane suspension (below) means a real meeting now lands under this,
-    /// so it stays the pessimistic figure quoted in plan allowances.
-    public static let estimatedMixedCreditsPerMinute: Double = 17.0
+    /// Cloud Quality on two Flux lanes costs ~17 a minute; the Terms state that
+    /// estimates assume the default.
+    public static let estimatedMixedCreditsPerMinute: Double = 4.5
 
     // MARK: - Idle Lane Suspension
     //

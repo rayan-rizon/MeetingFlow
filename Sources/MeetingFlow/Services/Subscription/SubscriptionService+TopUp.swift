@@ -44,11 +44,10 @@ extension SubscriptionService {
     /// Whether the live overlay should offer credit packs: a meeting is running
     /// and it is out of credits, or within roughly the last tenth of the month's
     /// allowance. Free-tier refusals are a different problem (a pack would not
-    /// help a disposable address), and local-currency packs are not sold yet.
+    /// help a disposable address).
     public var showsMeetingTopUp: Bool {
         guard STTService.shared.isListening,
               freeTierRefusal == nil,
-              !isBangladeshi,
               !creditPacks.isEmpty,
               let remaining = creditsRemainingIncludingPacks else { return false }
         if isOutOfCredits { return true }

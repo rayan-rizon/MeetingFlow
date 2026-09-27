@@ -11,13 +11,17 @@ final class UsageCostModelTests: XCTestCase {
         XCTAssertEqual(GeminiModel.deepSeekV4Flash.outputCostPerMillionTokens, 0.35, accuracy: 0.000_001)
     }
 
-    func testMixedUseEstimateIsConservativeForTwoFluxLanes() {
-        let bufferedEnglishFluxCreditsPerMinute = 2 * 0.0065 * 1.20 / 0.001
+    func testMixedUseEstimateCoversTheDefaultSmartSaverMinute() {
+        // One Soniox lane (the microphone is on-device) plus the ~1.7 credits
+        // of AI work measured per assisted minute.
+        let smartSaverMinute = AppConfig.creditCostSonioxPerLaneMinute + 1.7
         XCTAssertGreaterThan(
             AppConfig.estimatedMixedCreditsPerMinute,
-            bufferedEnglishFluxCreditsPerMinute,
-            "Mixed usage must leave room for AI answers, vision, reports, and retries."
+            smartSaverMinute,
+            "The quoted estimate must leave room for retries and screen analysis."
         )
+        XCTAssertEqual(AppConfig.estimatedMixedCreditsPerMinute, 4.5,
+                       "Must match plan_minutes_estimate() in SQL and the Windows constant.")
     }
 
     func testBatchSTTPendingEstimateUsesBufferedProviderCost() {
@@ -44,6 +48,23 @@ final class UsageCostModelTests: XCTestCase {
         // bills. A drift here shows the user a number they are not charged.
         XCTAssertEqual(AppConfig.creditCostFluxPerLaneMinute, 0.0065 * 1.20 / 0.001, accuracy: 0.001)
         XCTAssertEqual(AppConfig.creditCostFluxMultilingualPerLaneMinute, 0.0078 * 1.20 / 0.001, accuracy: 0.001)
+    }
+
+    func testSonioxLaneRateMatchesTheServerLeaseTable() {
+        // $0.12 per audio HOUR, the only live rate quoted hourly. Must track
+        // the 2.4 in `start_deepgram_stream_usage_lease`.
+        XCTAssertEqual(AppConfig.creditCostSonioxPerLaneMinute, 2.4, accuracy: 0.001)
+        XCTAssertEqual(
+            TranscriptionEngine.soniox.creditsPerLaneMinute,
+            AppConfig.creditCostSonioxPerLaneMinute,
+            accuracy: 0.001
+        )
+        XCTAssertLessThan(
+            TranscriptionEngine.soniox.creditsPerLaneMinute,
+            TranscriptionEngine.nova3.creditsPerLaneMinute,
+            "Soniox is offered as the low-cost live engine"
+        )
+        XCTAssertFalse(TranscriptionEngine.soniox.runsOnDevice)
     }
 
     func testLocalEnginesAreFreeAndCloudEnginesAreNot() {

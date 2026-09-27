@@ -639,13 +639,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         ? ["whisper"]
         : AppPreferences.Shared.TranscriptionRoutingMode == "local_privacy"
             ? ["whisper"]
-            : ["nova_3", "deepgram_flux"];
+            : ["soniox", "nova_3", "deepgram_flux"];
 
     public List<string> AvailableSTTEngineDisplayOptions => IsSmartSaverRouting
         ? ["Local Whisper Model"]
         : AppPreferences.Shared.TranscriptionRoutingMode == "local_privacy"
             ? ["Local Whisper Model"]
-            : ["Deepgram Nova-3", "Deepgram Flux (Live)"];
+            : ["Soniox (Live)", "Deepgram Nova-3", "Deepgram Flux (Live)"];
 
     public void SetTranscriptionRoutingMode(string? value)
     {
@@ -656,7 +656,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         if (value == "smart_saver")
             AppPreferences.Shared.TranscriptionEngine = "nova_3";
         else if (value == "cloud_quality" &&
-                 AppPreferences.Shared.TranscriptionEngine is not ("nova_3" or "deepgram_flux"))
+                 AppPreferences.Shared.TranscriptionEngine is not ("nova_3" or "deepgram_flux" or "soniox"))
             AppPreferences.Shared.TranscriptionEngine = "nova_3";
         else if (value == "local_privacy")
             AppPreferences.Shared.TranscriptionEngine = "whisper";
@@ -681,12 +681,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public List<string> STTEngineOptions { get; } =
     [
-        "whisper", "nova_3", "deepgram_flux"
+        "whisper", "nova_3", "deepgram_flux", "soniox"
     ];
 
     public List<string> STTEngineDisplayOptions { get; } =
     [
-        "Local Whisper Model", "Deepgram Nova-3", "Deepgram Flux (Live)"
+        "Local Whisper Model", "Deepgram Nova-3", "Deepgram Flux (Live)", "Soniox (Live)"
     ];
 
     /// <summary>
@@ -729,6 +729,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         "nova_3" => "Fast cloud transcription through OpenRouter using Deepgram Nova-3.",
         "deepgram_flux" => "Streaming transcription with built-in end-of-turn detection for the fastest question-to-answer handoff.",
+        "soniox" => "Live streaming transcription at about a third of Flux's credit cost, in 60+ languages.",
         _ => "Local high-accuracy AI transcription. Runs entirely on your device."
     };
 
@@ -737,6 +738,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedSTTEngineAccuracy => SelectedSTTEngine switch
     {
         "nova_3" or "deepgram_flux" => "98%",
+        "soniox" => "97%",
         _ => "94%"
     };
 
@@ -744,6 +746,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         "nova_3" => "300 ms",
         "deepgram_flux" => "260 ms",
+        "soniox" => "750 ms",
         _ => "120 ms (local)"
     };
 
@@ -1144,12 +1147,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string CreditPackPriceText(CreditPackRow pack) =>
         $"{Sub.FormatPrice(pack.PriceUsdCents, pack.PriceBdtCents)} one time";
 
-    public string CreditPackButtonText => Sub.IsBangladeshi ? "Coming soon" : "Buy credits";
+    public string CreditPackButtonText => "Buy credits";
 
-    public bool CreditPackPurchaseAvailable =>
-        Sub.IsBangladeshi ? false : SupabaseService.Shared.IsAuthenticated;
-
-    public bool IsBangladeshiCreditPackNoticeVisible => Sub.IsBangladeshi;
+    public bool CreditPackPurchaseAvailable => SupabaseService.Shared.IsAuthenticated;
 
     private void RebuildPlanCards()
     {
@@ -1233,7 +1233,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ProfileLimitDescription));
         OnPropertyChanged(nameof(CreditPackPurchaseAvailable));
         OnPropertyChanged(nameof(CreditPackButtonText));
-        OnPropertyChanged(nameof(IsBangladeshiCreditPackNoticeVisible));
         RebuildPlanCards();
         OnPropertyChanged(nameof(CreditPacks));
         OnPropertyChanged(nameof(PackCreditsAvailableText));

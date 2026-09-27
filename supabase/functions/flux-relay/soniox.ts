@@ -1,0 +1,231 @@
+// Soniox real-time STT, translated into the Flux `TurnInfo` frames the desktop
+// clients already parse. Keeping the provider difference inside the relay means
+// both clients reuse their Flux turn handling (drafts, end-of-turn commit,
+// idle suspension, lane recycle) unchanged.
+//
+// Soniox protocol, as measured against stt-rt-v5 on 2026-09-27:
+// - The first client message is a JSON config carrying the API key.
+// - Each response carries only the tokens finalized since the previous
+//   response, plus the full current non-final tail.
+// - With endpoint detection on, a final `<end>` token marks the end of an
+//   utterance. That is the turn boundary; there is no separate event.
+// - Refusals (bad key, exhausted balance) arrive as `error_code` then close.
+// - During silence it still answers about once a second, with no tokens.
+
+export const SONIOX_URL = "wss://stt-rt.soniox.com/transcribe-websocket";
+export const SONIOX_MODEL = "stt-rt-v5";
+export const SONIOX_LEASE_MODEL = `soniox/${SONIOX_MODEL}`;
+
+// Benchmarked at 500 and 1000: turn-end latency was indistinguishable (median
+// ~0.7-0.8s after speech) and 1000 tolerates more hesitation mid-question.
+const MAX_ENDPOINT_DELAY_MS = 1000;
+
+// Clients kill a socket that receives nothing for 30s (the desktop receive
+// watchdog). Deepgram talks during silence; a Soniox lane that is only hearing
+// silence produces no transcript frames at all, so a quiet microphone lane was
+// torn down mid-meeting — taking the other lane's question with it. Forward a
+// keepalive, driven by Soniox's own responses so a dead provider still starves
+// the watchdog.
+export const KEEPALIVE_AFTER_MS = 5_000;
+const KEEPALIVE_FRAME = JSON.stringify({ type: "KeepAlive" });
+
+// Soniox's endpoint is semantic and ignores `max_endpoint_delay_ms` for a
+// mid-sentence hesitation: "What would you do if— [1.2s] the migration
+// failed…" arrived as two utterances at every delay from 500 to 3000ms, and the
+// app answered the fragment. An `<end>` whose text does not finish a sentence
+// is therefore held, mirroring Flux: `EagerEndOfTurn` now (shown, never
+// committed), then `TurnResumed` if speech continues, or `EndOfTurn` once the
+// hold lapses. Punctuated endings commit immediately, so a normal question
+// pays nothing. Measured live on 2026-09-27: 1.5s lapsed 0.4s before the
+// speaker resumed, because the eager end lands ~0.3s into the pause.
+export const UNFINISHED_HOLD_MS = 2_500;
+const SENTENCE_END = /[.?!。？！؟]["'”’)\]]*$/;
+
+export function endsSentence(text: string): boolean {
+  const trimmed = text.trim();
+  return SENTENCE_END.test(trimmed) && !/(\.\.\.|…)$/.test(trimmed);
+}
+
+export function sonioxConfig(apiKey: string, language: string): string {
+  const config: Record<string, unknown> = {
+    api_key: apiKey,
+    model: SONIOX_MODEL,
+    audio_format: "pcm_s16le",
+    sample_rate: 16_000,
+    num_channels: 1,
+    enable_endpoint_detection: true,
+    max_endpoint_delay_ms: MAX_ENDPOINT_DELAY_MS,
+  };
+  const base = language.toLowerCase().split("-")[0];
+  if (base && base !== "auto" && base !== "multi") {
+    config.language_hints = [base];
+  }
+  return JSON.stringify(config);
+}
+
+interface SonioxToken {
+  text?: unknown;
+  is_final?: unknown;
+  confidence?: unknown;
+}
+
+export type SonioxTranslation =
+  | { kind: "frames"; frames: string[] }
+  | { kind: "error"; code: string; providerCode: string; message: string };
+
+// Soniox error types, folded into the incident codes the admin panel already
+// ranks (admin_provider_incidents): an exhausted balance must page as
+// PROVIDER_OUT_OF_CREDIT exactly like an empty Deepgram account, not as a
+// "low" generic failure nobody looks at.
+const INCIDENT_CODES: Record<string, string> = {
+  organization_balance_exhausted: "PROVIDER_OUT_OF_CREDIT",
+  organization_monthly_budget_exhausted: "PROVIDER_OUT_OF_CREDIT",
+  project_monthly_budget_exhausted: "PROVIDER_OUT_OF_CREDIT",
+  unauthenticated: "PROVIDER_AUTH_FAILED",
+  permission_denied: "PROVIDER_AUTH_FAILED",
+  limit_exceeded: "PROVIDER_RATE_LIMITED",
+  max_concurrent_streams_reached: "PROVIDER_RATE_LIMITED",
+  service_unavailable: "PROVIDER_UNAVAILABLE",
+  internal_error: "PROVIDER_UNAVAILABLE",
+  request_timeout: "PROVIDER_UNAVAILABLE",
+  model_not_available: "PROVIDER_UNAVAILABLE",
+};
+
+export function sonioxIncidentCode(errorType: string, status?: number): string {
+  const mapped = INCIDENT_CODES[errorType];
+  if (mapped) return mapped;
+  if (status === 402) return "PROVIDER_OUT_OF_CREDIT";
+  if (status === 401 || status === 403) return "PROVIDER_AUTH_FAILED";
+  if (status === 429) return "PROVIDER_RATE_LIMITED";
+  if (status !== undefined && status >= 500) return "PROVIDER_UNAVAILABLE";
+  return `SONIOX_${errorType.toUpperCase()}`;
+}
+
+export class SonioxTurnTranslator {
+  private finalText = "";
+  private confidences: number[] = [];
+  private lastDraft = "";
+  private turnOpen = false;
+  private turnIndex = 0;
+  private lastEmittedAt: number;
+  private heldSince: number | null = null;
+
+  constructor(private readonly now: () => number = Date.now) {
+    this.lastEmittedAt = now();
+  }
+
+  translate(raw: string): SonioxTranslation {
+    const result = this.translateFrames(raw);
+    if (result.kind !== "frames") return result;
+    const now = this.now();
+    if (result.frames.length > 0) {
+      this.lastEmittedAt = now;
+    } else if (now - this.lastEmittedAt >= KEEPALIVE_AFTER_MS) {
+      this.lastEmittedAt = now;
+      result.frames.push(KEEPALIVE_FRAME);
+    }
+    return result;
+  }
+
+  private translateFrames(raw: string): SonioxTranslation {
+    let response: Record<string, unknown>;
+    try {
+      response = JSON.parse(raw);
+    } catch {
+      return { kind: "frames", frames: [] };
+    }
+    if (response.error_code !== undefined && response.error_code !== null) {
+      const providerCode = String(response.error_type ?? response.error_code);
+      const status = Number(response.error_code);
+      return {
+        kind: "error",
+        code: sonioxIncidentCode(providerCode, Number.isFinite(status) ? status : undefined),
+        providerCode,
+        message: String(response.error_message ?? "Soniox error"),
+      };
+    }
+
+    const frames: string[] = [];
+    const tokens = Array.isArray(response.tokens)
+      ? response.tokens as SonioxToken[]
+      : [];
+    let tail = "";
+    for (const token of tokens) {
+      const text = typeof token.text === "string" ? token.text : "";
+      if (text === "<end>") {
+        // Anything non-final before `<end>` is already final by now.
+        tail = "";
+        const finished = this.finalText.trim();
+        if (!finished || endsSentence(finished)) {
+          this.endTurn(frames);
+        } else if (this.heldSince === null) {
+          this.heldSince = this.now();
+          frames.push(this.frame("EagerEndOfTurn", finished));
+        }
+        continue;
+      }
+      // `<fin>` answers a manual finalize request; it carries no speech.
+      if (!text || text === "<fin>") continue;
+      if (this.heldSince !== null && text.trim()) {
+        this.heldSince = null;
+        frames.push(this.frame("TurnResumed", ""));
+      }
+      if (token.is_final === true) {
+        this.finalText += text;
+        if (typeof token.confidence === "number") {
+          this.confidences.push(token.confidence);
+        }
+      } else {
+        tail += text;
+      }
+    }
+
+    const draft = (this.finalText + tail).trim();
+    if (draft && draft !== this.lastDraft) {
+      if (!this.turnOpen) {
+        this.turnOpen = true;
+        frames.push(this.frame("StartOfTurn", ""));
+      }
+      this.lastDraft = draft;
+      frames.push(this.frame("Update", draft));
+    }
+    // Soniox answers about once a second even in silence, so the hold lapses
+    // within a second of its deadline without a timer of its own.
+    if (
+      this.heldSince !== null &&
+      this.now() - this.heldSince >= UNFINISHED_HOLD_MS
+    ) {
+      this.endTurn(frames);
+    }
+    return { kind: "frames", frames };
+  }
+
+  private endTurn(frames: string[]): void {
+    const text = this.finalText.trim();
+    if (text) {
+      if (!this.turnOpen) frames.push(this.frame("StartOfTurn", ""));
+      const confidence = this.confidences.length
+        ? this.confidences.reduce((sum, value) => sum + value, 0) /
+          this.confidences.length
+        : undefined;
+      frames.push(this.frame("EndOfTurn", text, confidence));
+      this.turnIndex += 1;
+    }
+    this.finalText = "";
+    this.confidences = [];
+    this.lastDraft = "";
+    this.turnOpen = false;
+    this.heldSince = null;
+  }
+
+  private frame(event: string, transcript: string, confidence?: number): string {
+    const frame: Record<string, unknown> = {
+      type: "TurnInfo",
+      event,
+      turn_index: this.turnIndex,
+      transcript,
+    };
+    if (confidence !== undefined) frame.confidence = confidence;
+    return JSON.stringify(frame);
+  }
+}

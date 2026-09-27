@@ -179,6 +179,9 @@ async function getPlanIdByPriceId(
 ): Promise<string | null> {
   // The id is interpolated into a PostgREST filter; accept only Stripe's shape.
   if (!STRIPE_PRICE_ID.test(priceId)) return null;
+  // BDT price ids stay in this lookup although BDT pricing was retired
+  // (2026-09-27): an existing BDT subscription is grandfathered, and its
+  // renewals must keep resolving to its plan.
   const { data, error } = await supabase
     .from("subscription_plans")
     .select("id")
@@ -338,7 +341,8 @@ async function handleCheckoutCompleted(
     const userId = session.client_reference_id;
     const packId = session.metadata?.pack_id;
     const currency = String(session.currency || session.metadata?.currency || "").toUpperCase();
-    if (!userId || !packId || !["USD", "BDT"].includes(currency)) {
+    // Packs are sold in USD only since BDT pricing was retired (2026-09-27).
+    if (!userId || !packId || currency !== "USD") {
       throw new Error("credit pack checkout is missing trusted metadata");
     }
     if (session.payment_status === "unpaid") {
@@ -354,11 +358,11 @@ async function handleCheckoutCompleted(
 
     const { data: pack, error: packError } = await supabase
       .from("credit_packs")
-      .select("id,price_usd_cents,price_bdt_cents,is_active")
+      .select("id,price_usd_cents,is_active")
       .eq("id", packId)
       .single();
     if (packError || !pack?.is_active) throw new Error("credit pack is unavailable");
-    const expectedAmount = currency === "BDT" ? pack.price_bdt_cents : pack.price_usd_cents;
+    const expectedAmount = pack.price_usd_cents;
     if (session.amount_total !== expectedAmount) {
       throw new Error(`credit pack amount mismatch for ${packId}`);
     }

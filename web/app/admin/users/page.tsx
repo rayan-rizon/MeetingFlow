@@ -168,10 +168,7 @@ export default async function AdminUsersPage({
               ? `${revenueByCurrency
                   .filter((row) => Number(row.recurring_mrr_cents) > 0)
                   .map((row) =>
-                    formatMoney(
-                      Number(row.recurring_mrr_cents),
-                      row.currency as "USD" | "BDT",
-                    ),
+                    formatMoney(Number(row.recurring_mrr_cents)),
                   )
                   .join(" + ")} MRR`
               : "No recurring revenue"

@@ -118,7 +118,7 @@ function verdict(
   if (currency !== "USD") {
     return {
       tone: "brand",
-      headline: `${formatMoney(planCents, currency)} a month`,
+      headline: `${formatMoney(planCents)} a month`,
       detail: `${cost(cost30d)} of USD provider cost over 30 days. Margin is not inferred without an accounting exchange rate.`,
     };
   }
@@ -172,7 +172,7 @@ export default async function AdminUserDetailPage({
       getUserUsageBreakdown(id, 30),
       supabase
         .from("subscription_plans")
-        .select("id,name,price_usd_cents,price_bdt_cents")
+        .select("id,name,price_usd_cents")
         .order("sort_order"),
     ]);
   const planRows = requireSupabaseData(
@@ -195,12 +195,9 @@ export default async function AdminUserDetailPage({
     (plan) => plan.id === subscription.plan_id,
   );
   const planName = currentPlan?.name ?? "Free";
-  const currency =
-    (user.currency ?? "USD").toUpperCase() === "BDT" ? "BDT" : "USD";
-  const planCents =
-    currency === "BDT"
-      ? (currentPlan?.price_bdt_cents ?? 0)
-      : (currentPlan?.price_usd_cents ?? 0);
+  // Global USD pricing since 2026-09-27.
+  const currency = "USD" as const;
+  const planCents = currentPlan?.price_usd_cents ?? 0;
 
   const call = verdict(
     planCents,
@@ -385,7 +382,7 @@ export default async function AdminUserDetailPage({
                 ? "ok"
                 : "idle"
           }
-          sub={`${formatMoney(planCents, currency)}/mo plan · ${cost(economics.cost_30d)} USD cost`}
+          sub={`${formatMoney(planCents)}/mo plan · ${cost(economics.cost_30d)} USD cost`}
           tip={
             monthlyMargin === null
               ? "Revenue and provider cost use different currencies. Margin requires an accounting exchange rate, so no conversion is guessed here."
@@ -427,7 +424,7 @@ export default async function AdminUserDetailPage({
           value={num(economics.pack_credits, 0)}
           sub={
             economics.pack_spend_cents > 0
-              ? `${formatMoney(economics.pack_spend_cents, currency)} spent on packs`
+              ? `${formatMoney(economics.pack_spend_cents)} spent on packs`
               : "no packs purchased"
           }
           tip="Non-expiring credits bought outside the subscription. These are spent before plan credits."

@@ -96,7 +96,7 @@ Deno.test("a provider with no key configured is an error, not silently absent", 
     { openRouterKey: "", deepgramKey: "" },
     { fetchImpl: stub({}) },
   );
-  assertEquals(accounts.length, 2);
+  assertEquals(accounts.length, 3);
   for (const account of accounts) assertEquals(account.state, "error");
 });
 
@@ -109,4 +109,39 @@ Deno.test("one slow provider does not hide the others", async () => {
   });
   assertEquals(by(accounts, "OpenRouter").state, "ok");
   assertEquals(by(accounts, "Deepgram").state, "error");
+});
+
+Deno.test("Soniox reports month-to-date spend, never a made-up balance", async () => {
+  const accounts = await readProviderBalances({ ...KEYS, sonioxKey: "sx" }, {
+    fetchImpl: stub({
+      "openrouter.ai": { status: 200, body: { data: { total_credits: 50, total_usage: 1 } } },
+      "/projects": { status: 500 },
+      "api.soniox.com/v1/usage/summary": { status: 200, body: { total: { total_cost_usd: "1.2345" } } },
+    }),
+  });
+  const sx = by(accounts, "Soniox");
+  assertEquals(sx.state, "unavailable");
+  assertEquals(sx.remaining, null);
+  assertEquals(sx.detail.startsWith("$1.23 spent this month."), true);
+});
+
+Deno.test("a Soniox refusal for credit turns the card empty", async () => {
+  const accounts = await readProviderBalances({ ...KEYS, sonioxKey: "sx" }, {
+    sonioxOutOfCreditAt: "2026-09-27T11:00:00Z",
+    fetchImpl: stub({
+      "openrouter.ai": { status: 200, body: { data: { total_credits: 50, total_usage: 1 } } },
+      "/projects": { status: 500 },
+      "api.soniox.com/v1/usage/summary": { status: 200, body: { total: { total_cost_usd: "3" } } },
+    }),
+  });
+  const sx = by(accounts, "Soniox");
+  assertEquals(sx.state, "empty");
+  assertEquals(sx.detail.includes("exhausted balance"), true);
+});
+
+Deno.test("a rejected Soniox key is blocking", async () => {
+  const accounts = await readProviderBalances({ ...KEYS, sonioxKey: "sx" }, {
+    fetchImpl: stub({ "api.soniox.com": { status: 401 } }),
+  });
+  assertEquals(by(accounts, "Soniox").state, "empty");
 });

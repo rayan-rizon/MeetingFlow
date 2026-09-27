@@ -213,7 +213,7 @@ public struct AudioModelSettingsView: View {
                         HStack(spacing: 10) {
                             Label("Candidate: Local Whisper", systemImage: "mic.fill")
                             Spacer()
-                            Label("Interviewer: Nova-3", systemImage: "cloud.fill")
+                            Label("Interviewer: Soniox", systemImage: "cloud.fill")
                         }
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -578,7 +578,7 @@ public struct AudioModelSettingsView: View {
     private var availableTranscriptionEngines: [TranscriptionEngine] {
         switch activeRoutingMode {
         case .smartSaver: return []
-        case .cloudQuality: return [.nova3, .deepgramFlux]
+        case .cloudQuality: return [.soniox, .nova3, .deepgramFlux]
         case .localPrivacy: return [.whisper, .appleDictation]
         }
     }

@@ -4,19 +4,35 @@ import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
 import { DEVICE_ID_HEADER, freeTierRefusal } from "../_shared/free-tier.ts";
+import {
+  SONIOX_LEASE_MODEL,
+  SONIOX_URL,
+  sonioxConfig,
+  SonioxTurnTranslator,
+} from "./soniox.ts";
 
-// Authenticated, metered WebSocket relay for Deepgram streaming STT. Flux and
-// Nova-3 use different provider protocols, but both stay behind this relay so
-// the permanent provider key and usage lease never reach the desktop client.
+// Authenticated, metered WebSocket relay for streaming STT: Deepgram Flux,
+// Deepgram Nova-3, and Soniox. All stay behind this relay so the permanent
+// provider key and usage lease never reach the desktop client. Soniox frames
+// are translated into Flux `TurnInfo` frames (see soniox.ts), so clients
+// handle a Soniox lane with their Flux parser.
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const deepgramApiKey = Deno.env.get("DEEPGRAM_API_KEY") || "";
+const sonioxApiKey = Deno.env.get("SONIOX_API_KEY") || "";
+
+type Engine = "flux" | "nova3" | "soniox";
+
+function parseEngine(value: string | null): Engine {
+  return value === "nova3" || value === "soniox" ? value : "flux";
+}
 // This project is currently on Supabase Free (150s worker wall-clock limit).
 // End the socket well before that ceiling so lease finalization can run.
 const MAX_SESSION_MS = 110 * 1000;
 const MAX_AUDIO_FRAME_BYTES = 16_384;
 const MAX_BUFFERED_BYTES = 512 * 1024;
+const FINALIZE_RETRY_DELAYS_MS = [0, 1_000, 3_000];
 
 function json(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
@@ -60,11 +76,34 @@ function deepgramURL(
   return url.toString();
 }
 
+function openProviderSocket(
+  engine: Engine,
+  model: string,
+  language: string,
+): WebSocket {
+  if (engine === "soniox") {
+    // Soniox authenticates in the first message, sent on open.
+    const socket = new WebSocket(SONIOX_URL);
+    socket.addEventListener("open", () => {
+      socket.send(sonioxConfig(sonioxApiKey, language));
+    }, { once: true });
+    return socket;
+  }
+  return new WebSocket(deepgramURL(engine, model, language), [
+    "token",
+    deepgramApiKey,
+  ]);
+}
+
 Deno.serve(async (request) => {
   if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
     return json({ error: "WebSocket upgrade required" }, 426);
   }
-  if (!deepgramApiKey) return json({ error: "Flux is not configured" }, 503);
+  const input = new URL(request.url);
+  const engine = parseEngine(input.searchParams.get("engine"));
+  if (engine === "soniox" ? !sonioxApiKey : !deepgramApiKey) {
+    return json({ error: `${engine} is not configured` }, 503);
+  }
 
   const token = (request.headers.get("authorization") || "")
     .replace(/^Bearer\s+/i, "")
@@ -90,16 +129,14 @@ Deno.serve(async (request) => {
     return json({ error: "Invalid session" }, 401);
   }
 
-  const input = new URL(request.url);
-  const engine = input.searchParams.get("engine") === "nova3"
-    ? "nova3"
-    : "flux";
   const lane = input.searchParams.get("lane") === "system-audio"
     ? "system-audio"
     : "microphone";
   const language = (input.searchParams.get("language") || "en").toLowerCase()
     .slice(0, 8);
-  const model = engine === "nova3"
+  const model = engine === "soniox"
+    ? SONIOX_LEASE_MODEL
+    : engine === "nova3"
     ? "nova-3"
     : language === "en" || language.startsWith("en-")
     ? "flux-general-en"
@@ -119,10 +156,7 @@ Deno.serve(async (request) => {
   let earlyOpened = false;
   const earlyMessages: MessageEvent[] = [];
   try {
-    earlySocket = new WebSocket(deepgramURL(engine, model, language), [
-      "token",
-      deepgramApiKey,
-    ]);
+    earlySocket = openProviderSocket(engine, model, language);
     earlySocket.onopen = () => {
       earlyOpened = true;
     };
@@ -194,15 +228,25 @@ Deno.serve(async (request) => {
   const finalize = (): Promise<void> => {
     if (finalizationPromise) return finalizationPromise;
     finalizationPromise = (async () => {
-      const { error } = await supabase.rpc(
-        "finalize_deepgram_stream_usage_lease",
-        {
-          p_user_id: userData.user.id,
-          p_lease_id: leaseId,
-        },
-      );
-      if (error) {
-        console.error("Flux lease finalization failed:", error.message);
+      // A single failed finalize (a statement timeout while the database was
+      // slow, seen 2026-09-27) left the lease active until it expired; the next
+      // connection then billed the whole 120s reservation instead of the
+      // seconds actually streamed. Finalize is idempotent — it returns early
+      // once the lease is no longer active — so retrying is safe.
+      for (const delayMs of FINALIZE_RETRY_DELAYS_MS) {
+        if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+        const { error } = await supabase.rpc(
+          "finalize_deepgram_stream_usage_lease",
+          {
+            p_user_id: userData.user.id,
+            p_lease_id: leaseId,
+          },
+        );
+        if (!error) return;
+        console.error(
+          `Stream lease finalization failed (${engine}, attempt after ${delayMs}ms):`,
+          error.message,
+        );
       }
     })();
     return finalizationPromise;
@@ -222,6 +266,9 @@ Deno.serve(async (request) => {
   }
 
   const pendingAudio = new BoundedAudioFrameBuffer(MAX_BUFFERED_BYTES);
+  const sonioxTranslator = engine === "soniox"
+    ? new SonioxTurnTranslator()
+    : null;
   const closeRelay = (code: number, reason: string) => {
     if (client.readyState < WebSocket.CLOSING) client.close(code, reason);
     if (upstream && upstream.readyState < WebSocket.CLOSING) {
@@ -234,7 +281,7 @@ Deno.serve(async (request) => {
     if (status === "ok") healthRecorded = true;
     const { error } = await supabase.from("provider_health_events").insert({
       component: "flux-relay",
-      provider: "Deepgram",
+      provider: engine === "soniox" ? "Soniox" : "Deepgram",
       model,
       status,
       latency_ms: Date.now() - startedAt,
@@ -322,10 +369,7 @@ Deno.serve(async (request) => {
 
   const startProvider = async () => {
     try {
-      upstream = earlySocket ?? new WebSocket(deepgramURL(engine, model, language), [
-        "token",
-        deepgramApiKey,
-      ]);
+      upstream = earlySocket ?? openProviderSocket(engine, model, language);
     } catch (error) {
       console.error("Flux provider startup failed:", error);
       closeRelay(1011, "Transcription provider could not be initialized");
@@ -342,6 +386,29 @@ Deno.serve(async (request) => {
       }
     };
     upstream.onopen = onUpstreamOpen;
+    // Turn-boundary telemetry for Soniox. Only the event and the final
+    // character are logged — never transcript text.
+    const logSonioxTurnEvent = (frame: string) => {
+      if (!frame.includes('"event":"EagerEndOfTurn"') &&
+          !frame.includes('"event":"TurnResumed"') &&
+          !frame.includes('"event":"EndOfTurn"')) return;
+      const { event, transcript } = JSON.parse(frame);
+      const last = typeof transcript === "string" ? transcript.trim().slice(-1) : "";
+      const ending = /[\p{L}\p{N}]/u.test(last) ? "word" : last || "none";
+      console.log(`soniox ${lane} ${event} ending=${ending}`);
+    };
+    const forward = (data: string) => {
+      if (!transcriptLogged && firstLoudFrameAt !== null &&
+          /"transcript":"[^"]/.test(data)) {
+        transcriptLogged = true;
+        console.log(
+          `timing flux-relay ${engine} ${lane} first_transcript;dur=${
+            Math.round(performance.now() - firstLoudFrameAt)
+          } since first speech frame`,
+        );
+      }
+      client.send(data);
+    };
     upstream.onmessage = (event) => {
       if (client.readyState !== WebSocket.OPEN) return;
       if (
@@ -349,6 +416,28 @@ Deno.serve(async (request) => {
         client.bufferedAmount > MAX_BUFFERED_BYTES
       ) {
         closeRelay(1011, "Invalid provider frame");
+        return;
+      }
+      if (sonioxTranslator) {
+        const translated = sonioxTranslator.translate(event.data);
+        if (translated.kind === "error") {
+          console.error(
+            `PROVIDER INCIDENT ${translated.code} — Soniox / ${model} (${translated.providerCode}): ${translated.message}`,
+          );
+          void recordUpstreamFailure(translated.code);
+          closeRelay(1011, "Transcription provider unavailable");
+          return;
+        }
+        if (!healthRecorded) {
+          // Soniox has no Connected frame; its first valid response is the
+          // proof the key, balance and model were accepted.
+          void recordHealth("ok");
+          client.send(JSON.stringify({ type: "Connected", source: "provider" }));
+        }
+        for (const frame of translated.frames) {
+          logSonioxTurnEvent(frame);
+          forward(frame);
+        }
         return;
       }
       try {
@@ -360,16 +449,7 @@ Deno.serve(async (request) => {
         // Frame validity is enforced by the desktop parser; telemetry only needs
         // the provider's explicit Connected event.
       }
-      if (!transcriptLogged && firstLoudFrameAt !== null &&
-          /"transcript":"[^"]/.test(event.data)) {
-        transcriptLogged = true;
-        console.log(
-          `timing flux-relay ${engine} ${lane} first_transcript;dur=${
-            Math.round(performance.now() - firstLoudFrameAt)
-          } since first speech frame`,
-        );
-      }
-      client.send(event.data);
+      forward(event.data);
     };
     // A socket that never reached `Connected` tells us nothing about WHY. Ask
     // Deepgram's management API, so an exhausted balance or a dead key is
@@ -379,9 +459,13 @@ Deno.serve(async (request) => {
     // `onerror` is normally followed by `onclose`; record the failure once so
     // one dead socket counts as one incident rather than two.
     let failureRecorded = false;
-    const recordUpstreamFailure = async (fallback: string) => {
+    async function recordUpstreamFailure(fallback: string) {
       if (failureRecorded || healthRecorded) return;
       failureRecorded = true;
+      if (engine === "soniox") {
+        await recordHealth("error", fallback);
+        return;
+      }
       const code = await classifyDeepgramOutage(deepgramApiKey).catch(() =>
         null
       );
@@ -392,7 +476,7 @@ Deno.serve(async (request) => {
         console.error(`PROVIDER INCIDENT ${code} — Deepgram / ${model}`);
       }
       await recordHealth("error", code ?? fallback);
-    };
+    }
 
 
     upstream.onerror = () => {

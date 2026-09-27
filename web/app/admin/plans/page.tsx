@@ -42,13 +42,13 @@ export default async function AdminPlansPage() {
     supabase
       .from("subscription_plans")
       .select(
-        "id,name,price_usd_cents,price_bdt_cents,credit_limit,credit_limit_bdt,usage_limit_minutes,max_rpm,burst_capacity,burst_refill_per_min,hourly_capacity,vision_tier,sort_order,is_active",
+        "id,name,price_usd_cents,credit_limit,usage_limit_minutes,max_rpm,burst_capacity,burst_refill_per_min,hourly_capacity,vision_tier,sort_order,is_active",
       )
       .order("sort_order"),
     supabase
       .from("credit_packs")
       .select(
-        "id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents,is_active,sort_order",
+        "id,name,credits,price_usd_cents,is_active,sort_order",
       )
       .order("sort_order"),
     getPlanBreakdown(),
@@ -163,10 +163,8 @@ export default async function AdminPlansPage() {
           minWidth={840}
           columns={[
             { key: "plan", label: "Plan" },
-            { key: "usd", label: "USD", align: "right" },
-            { key: "bdt", label: "BDT", align: "right" },
-            { key: "credits_usd", label: "USD credits", align: "right" },
-            { key: "credits_bdt", label: "BDT credits", align: "right" },
+            { key: "usd", label: "Price", align: "right" },
+            { key: "credits_usd", label: "Credits", align: "right" },
             { key: "ceiling", label: "Cost ceiling", align: "right" },
             { key: "subs", label: "Subs", align: "right" },
             { key: "mrr", label: "USD list MRR", align: "right" },
@@ -199,18 +197,8 @@ export default async function AdminPlansPage() {
                     ? "Free"
                     : money(plan.price_usd_cents)}
                 </Cell>
-                <Cell align="right" className={cn(NUM, "text-ink-secondary")}>
-                  {plan.price_bdt_cents
-                    ? `৳${(plan.price_bdt_cents / 100).toLocaleString()}`
-                    : "—"}
-                </Cell>
                 <Cell align="right" className={NUM}>
                   {plan.credit_limit ? num(plan.credit_limit) : "—"}
-                </Cell>
-                <Cell align="right" className={NUM}>
-                  {plan.credit_limit_bdt
-                    ? num(plan.credit_limit_bdt)
-                    : "—"}
                 </Cell>
                 <Cell align="right">
                   {ratio === null ? (

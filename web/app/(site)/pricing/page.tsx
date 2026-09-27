@@ -29,7 +29,7 @@ export default async function PricingPage() {
   const { data } = await supabase
     .from("subscription_plans")
     .select(
-      "id,name,price_usd_cents,price_bdt_cents,credit_limit,credit_limit_bdt,usage_limit_minutes,vision_tier,max_profiles,sort_order",
+      "id,name,price_usd_cents,credit_limit,usage_limit_minutes,vision_tier,max_profiles,sort_order",
     )
     .eq("is_active", true)
     .order("sort_order");

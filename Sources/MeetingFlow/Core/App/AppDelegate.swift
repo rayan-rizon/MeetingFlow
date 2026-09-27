@@ -605,12 +605,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         Task.detached(priority: .utility) {
             let engineRaw = UserDefaults.standard.string(forKey: "transcriptionEngine")
                 ?? TranscriptionEngine.whisper.rawValue
-            // Only warm Whisper when Whisper is the engine. This used to warm for
+            let modeRaw = UserDefaults.standard.string(forKey: "transcriptionRoutingMode")
+                ?? TranscriptionRoutingMode.smartSaver.rawValue
+            // Only warm Whisper when something will use it. This used to warm for
             // everything except Apple Dictation, so a Nova-3 user paid for a
             // multi-hundred-megabyte model load at every launch — and if the model
             // was not on disk yet, `loadModel` downloads it, which is why a cloud
             // user saw a model-download banner for an engine they never selected.
-            guard engineRaw == TranscriptionEngine.whisper.rawValue else {
+            // Smart Saver (the default) always transcribes the microphone with
+            // Whisper, whatever the engine preference says; skipping it there
+            // left a ~28s cold load for the first meeting.
+            let whisperInUse = engineRaw == TranscriptionEngine.whisper.rawValue
+                || modeRaw == TranscriptionRoutingMode.smartSaver.rawValue
+            guard whisperInUse else {
                 AppLogger.app.info("Skipping Whisper warm-up — engine is \(engineRaw, privacy: .public)")
                 return
             }

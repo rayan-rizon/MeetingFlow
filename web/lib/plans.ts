@@ -8,27 +8,15 @@
  * row id is `unlimited`, not `premium`.
  */
 
-export type Currency = "USD" | "BDT";
-
 /**
- * Credits consumed by one minute of a fully assisted meeting.
- *
- * A credit is a buffered $0.001 of provider cost, and an assisted minute here
- * means the pessimistic case: two live audio lanes plus answer generation,
- * screen analysis and report passes on top. Idle lanes now disconnect
- * automatically, so a real meeting usually costs less than this — which is the
- * direction an estimate shown next to a price should err in.
- *
- * This lives here, in the one module both the marketing site and the dashboard
- * import, because the figure was previously duplicated as a bare `17` in three
- * files and as a stale `fallbackMinutes` field in a fourth.
+ * Every price is global USD. Bangladesh (BDT) pricing and local payment were
+ * retired on 2026-09-27.
  */
+export type Currency = "USD";
+
 /** One formatter for every price on the site — landing teaser, /pricing, billing. */
-export function formatMoney(cents: number, currency: Currency): string {
-  if (cents === 0) return currency === "BDT" ? "৳0" : "$0";
-  if (currency === "BDT") {
-    return `৳${Math.round(cents / 100).toLocaleString()}`;
-  }
+export function formatMoney(cents: number): string {
+  if (cents === 0) return "$0";
   const dollars = cents / 100;
   return `$${dollars % 1 === 0 ? dollars.toFixed(0) : dollars.toFixed(2)}`;
 }
@@ -52,9 +40,7 @@ export type PlanCopy = {
   maxProfiles: number;
   /** Fallbacks, overwritten by the DB row when present. */
   fallbackUsdCents: number;
-  fallbackBdtCents: number;
   fallbackCredits: number;
-  fallbackBdtCredits: number;
 };
 
 export const FREE_PLAN: PlanCopy = {
@@ -78,9 +64,7 @@ export const FREE_PLAN: PlanCopy = {
   visionTier: "none",
   maxProfiles: 1,
   fallbackUsdCents: 0,
-  fallbackBdtCents: 0,
-  fallbackCredits: 200,
-  fallbackBdtCredits: 200,
+  fallbackCredits: 120,
 };
 
 export const PAID_PLANS: PlanCopy[] = [
@@ -107,9 +91,7 @@ export const PAID_PLANS: PlanCopy[] = [
     visionTier: "basic",
     maxProfiles: 3,
     fallbackUsdCents: 999,
-    fallbackBdtCents: 49900,
-    fallbackBdtCredits: 650,
-    fallbackCredits: 1600,
+    fallbackCredits: 1000,
   },
   {
     id: "pro",
@@ -133,9 +115,7 @@ export const PAID_PLANS: PlanCopy[] = [
     visionTier: "advanced",
     maxProfiles: 10,
     fallbackUsdCents: 1499,
-    fallbackBdtCents: 79900,
-    fallbackCredits: 4200,
-    fallbackBdtCredits: 1600,
+    fallbackCredits: 2500,
   },
   {
     id: "unlimited",
@@ -159,9 +139,7 @@ export const PAID_PLANS: PlanCopy[] = [
     visionTier: "advanced",
     maxProfiles: -1,
     fallbackUsdCents: 1999,
-    fallbackBdtCents: 149900,
-    fallbackCredits: 9000,
-    fallbackBdtCredits: 4200,
+    fallbackCredits: 5500,
   },
 ];
 
@@ -177,9 +155,6 @@ export function annualTotalCents(monthlyCents: number): number {
     999: 9999,
     1499: 14999,
     1999: 19999,
-    49900: 499900,
-    79900: 799900,
-    149900: 1499900,
   };
 
   return configuredTotals[monthlyCents] ?? Math.floor(monthlyCents * 12 * 0.84);

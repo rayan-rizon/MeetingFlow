@@ -36,13 +36,6 @@ public final class SubscriptionService: ObservableObject {
     /// Removed only after the server returns a usable checkout URL.
     private var checkoutRequestIDs: [String: UUID] = [:]
 
-    /// Billing currency as the server has it, or `nil` before the first fetch.
-    ///
-    /// The server derives this from the geo-IP of the request and stores it on
-    /// the profile row, where the user cannot write it. It is the same value
-    /// checkout prices against, which is the point: the panel must not advertise
-    /// a taka price that Stripe is then going to charge in dollars.
-    @Published public var serverCurrency: String?
 
     /// Optimistic local estimate of credits consumed but not yet confirmed by the server.
     public var pendingLocalCredits: Double = 0
@@ -98,9 +91,7 @@ public final class SubscriptionService: ObservableObject {
     public var creditLimit: Int {
         if let creditStatus { return creditStatus.credit_limit }
         guard let currentPlan else { return 200 }
-        return isBangladeshi
-            ? (currentPlan.credit_limit_bdt ?? currentPlan.credit_limit)
-            : currentPlan.credit_limit
+        return currentPlan.credit_limit
     }
 
     /// Percentage of credit budget consumed (0.0–1.0).
@@ -405,31 +396,13 @@ public final class SubscriptionService: ObservableObject {
         sessionRequestCount += requests
     }
 
-    /// Whether user is in Bangladesh (for BDT pricing).
-    /// Whether to show taka prices.
-    ///
-    /// This used to be answered from `TimeZone.current` and `Locale.current` —
-    /// three machine settings, all of them a right-click away in System
-    /// Settings. Since the BDT Stripe prices are live, switching your Mac's
-    /// region to Bangladesh was enough to buy Starter for ৳499 instead of
-    /// $9.99. The server decides now, from where the request actually came
-    /// from, and the app only renders the answer.
-    ///
-    /// Before the first successful refresh this is `false`: showing the
-    /// international price and correcting it a moment later is recoverable,
-    /// whereas showing the local price and charging the international one is
-    /// not.
-    public var isBangladeshi: Bool {
-        serverCurrency?.uppercased() == "BDT"
-    }
-
     // MARK: - Fallback Data
 
     private let fallbackPlans: [PlanRow] = [
         PlanRow(
             id: "free", name: "Free",
             price_usd_cents: 0, price_bdt_cents: 0,
-            credit_limit: 200, credit_limit_bdt: 200, usage_limit_minutes: 11,
+            credit_limit: 120, credit_limit_bdt: nil, usage_limit_minutes: 26,
             max_rpm: 10, allowed_models: AppConfig.planAnswerModels,
             max_languages: 1, max_history_sessions: 3,
             max_profiles: 1, ai_insights_enabled: false,
@@ -440,49 +413,49 @@ public final class SubscriptionService: ObservableObject {
         ),
         PlanRow(
             id: "starter", name: "Starter",
-            price_usd_cents: 999, price_bdt_cents: 49900,
-            credit_limit: 1600, credit_limit_bdt: 650, usage_limit_minutes: 94,
+            price_usd_cents: 999, price_bdt_cents: 0,
+            credit_limit: 1000, credit_limit_bdt: nil, usage_limit_minutes: 222,
             max_rpm: 20, allowed_models: AppConfig.planAnswerModels,
             max_languages: 3, max_history_sessions: 10,
             max_profiles: 3, ai_insights_enabled: false,
             features: nil, vision_tier: "basic",
             stripe_price_id_usd: "price_1T82jO87jcnM05LFzQQPoEb7",
-            stripe_price_id_bdt: "price_1T82jP87jcnM05LFEonQI4ot",
-            stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFP2HFYecK", stripe_price_id_bdt_annual: "price_1TD2H487jcnM05LF81IwsGsK",
+            stripe_price_id_bdt: nil,
+            stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFP2HFYecK", stripe_price_id_bdt_annual: nil,
             sort_order: 1
         ),
         PlanRow(
             id: "pro", name: "Pro",
-            price_usd_cents: 1499, price_bdt_cents: 79900,
-            credit_limit: 4200, credit_limit_bdt: 1600, usage_limit_minutes: 247,
+            price_usd_cents: 1499, price_bdt_cents: 0,
+            credit_limit: 2500, credit_limit_bdt: nil, usage_limit_minutes: 555,
             max_rpm: 40, allowed_models: AppConfig.planAnswerModels,
             max_languages: 10, max_history_sessions: 50,
             max_profiles: 10, ai_insights_enabled: true,
             features: nil, vision_tier: "advanced",
             stripe_price_id_usd: "price_1T82jP87jcnM05LFYLuCGIv9",
-            stripe_price_id_bdt: "price_1T82jQ87jcnM05LFkUNH8Hr2",
-            stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFmPQiXmQA", stripe_price_id_bdt_annual: "price_1TD2H587jcnM05LFM2NTV3Bj",
+            stripe_price_id_bdt: nil,
+            stripe_price_id_usd_annual: "price_1TD2H487jcnM05LFmPQiXmQA", stripe_price_id_bdt_annual: nil,
             sort_order: 2
         ),
         PlanRow(
             id: "unlimited", name: "Premium",
-            price_usd_cents: 1999, price_bdt_cents: 149900,
-            credit_limit: 9000, credit_limit_bdt: 4200, usage_limit_minutes: 529,
+            price_usd_cents: 1999, price_bdt_cents: 0,
+            credit_limit: 5500, credit_limit_bdt: nil, usage_limit_minutes: 1222,
             max_rpm: 60, allowed_models: AppConfig.planAnswerModels,
             max_languages: -1, max_history_sessions: -1,
             max_profiles: -1, ai_insights_enabled: true,
             features: nil, vision_tier: "advanced",
             stripe_price_id_usd: "price_1T82jR87jcnM05LFvwh96Cj8",
-            stripe_price_id_bdt: "price_1T82jR87jcnM05LFnGoARCTf",
-            stripe_price_id_usd_annual: "price_1TD2H587jcnM05LFZjtT6SvH", stripe_price_id_bdt_annual: "price_1TD2H687jcnM05LFa0Qvt8gN",
+            stripe_price_id_bdt: nil,
+            stripe_price_id_usd_annual: "price_1TD2H587jcnM05LFZjtT6SvH", stripe_price_id_bdt_annual: nil,
             sort_order: 3
         )
     ]
 
     private let fallbackCreditPacks: [CreditPackRow] = [
-        CreditPackRow(id: "boost", name: "Boost", credits: 1100, credits_bdt: 350, price_usd_cents: 499, price_bdt_cents: 19900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 10),
-        CreditPackRow(id: "plus", name: "Plus", credits: 2400, credits_bdt: 750, price_usd_cents: 999, price_bdt_cents: 39900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 20),
-        CreditPackRow(id: "power", name: "Power", credits: 5200, credits_bdt: 1400, price_usd_cents: 1999, price_bdt_cents: 69900, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 30),
+        CreditPackRow(id: "boost", name: "Boost", credits: 660, credits_bdt: 660, price_usd_cents: 499, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 10),
+        CreditPackRow(id: "plus", name: "Plus", credits: 1440, credits_bdt: 1440, price_usd_cents: 999, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 20),
+        CreditPackRow(id: "power", name: "Power", credits: 3120, credits_bdt: 3120, price_usd_cents: 1999, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 30),
     ]
 
     // MARK: - Offline Grace Period
@@ -494,9 +467,6 @@ public final class SubscriptionService: ObservableObject {
     private static let cachedSubscriptionKey = "subscription_cached_sub"
     private static let cachedUsageKey = "subscription_cached_usage"
     private static let cachedRefreshDateKey = "subscription_cached_date"
-    /// Survives a cold start so the panel does not flash the USD price at a
-    /// Bangladeshi user on every launch while the region fetch is in flight.
-    private static let cachedCurrencyKey = "subscription_cached_currency"
     /// Trust cached subscription data for 24 hours without warning.
     private static let gracePeriodSeconds: TimeInterval = 24 * 3600
     /// Degrade to free tier after 72 hours offline.
@@ -578,16 +548,6 @@ public final class SubscriptionService: ObservableObject {
         guard SupabaseService.shared.isAuthenticated else { 
             isLoading = false
             return 
-        }
-
-        // Billing region, before anything is priced. A failure here leaves the
-        // last known value in place (or nil, which reads as USD) rather than
-        // guessing from the machine's locale.
-        if let region = try? await fetchBillingRegion() {
-            serverCurrency = region.currency?.uppercased()
-            UserDefaults.standard.set(serverCurrency, forKey: Self.cachedCurrencyKey)
-        } else if serverCurrency == nil {
-            serverCurrency = UserDefaults.standard.string(forKey: Self.cachedCurrencyKey)
         }
 
         do {
@@ -715,35 +675,6 @@ public final class SubscriptionService: ObservableObject {
         return true
     }
 
-    /// The billing region the server has recorded for this account.
-    ///
-    /// Read-only from the app's point of view: `profiles.currency` and
-    /// `profiles.country_code` are trigger-locked against the `authenticated`
-    /// role, so this row can be read but not written by the client that reads it.
-    private struct BillingRegionRow: Decodable {
-        let currency: String?
-        let country_code: String?
-    }
-
-    private func fetchBillingRegion() async throws -> BillingRegionRow? {
-        guard let userId = SupabaseService.shared.currentUser?.id else { return nil }
-        let token = try await SupabaseService.shared.getAccessToken()
-        let url = URL(
-            string: "\(SupabaseService.restURL)/profiles?select=currency,country_code&id=eq.\(userId)&limit=1"
-        )!
-        var request = URLRequest(url: url)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            AppLogger.network.warning("Billing region fetch failed with HTTP \(http.statusCode)")
-            return nil
-        }
-        return try JSONDecoder().decode([BillingRegionRow].self, from: data).first
-    }
-
     private func fetchSubscriptionArray() async throws -> [UserSubscriptionResponse] {
         func doFetch(token: String) async throws -> (Data, URLResponse) {
             let url = URL(string: "\(SupabaseService.restURL)/user_subscriptions?select=plan_id,status,current_period_end,current_period_start,cancel_at_period_end&limit=1")!
@@ -839,15 +770,7 @@ public final class SubscriptionService: ObservableObject {
     }
 
     /// Create a one-time Stripe Checkout for a non-expiring USD credit pack.
-    /// BDT packs are visible for pricing clarity but remain unavailable until
-    /// the local payment provider is connected.
     public func createCreditPackCheckout(packId: String) async throws -> URL {
-        guard !isBangladeshi else {
-            throw SupabaseError.apiError(
-                statusCode: 400,
-                message: "Local credit-pack payments are coming soon."
-            )
-        }
         let intentKey = "pack:\(packId)"
         let requestID = checkoutRequestIDs[intentKey] ?? UUID()
         checkoutRequestIDs[intentKey] = requestID
@@ -894,7 +817,7 @@ public final class SubscriptionService: ObservableObject {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "p_code": code.uppercased().trimmingCharacters(in: .whitespaces),
             "p_user_id": userId,
-            "p_currency": serverCurrency?.uppercased() == "BDT" ? "BDT" : "USD"
+            "p_currency": "USD"
         ])
 
         let (data, _) = try await URLSession.shared.data(for: request)
@@ -904,54 +827,10 @@ public final class SubscriptionService: ObservableObject {
 
     // MARK: - Price Formatting
 
-    public func formatPrice(usdCents: Int, bdtCents: Int) -> String {
-        if isBangladeshi {
-            var actualBdtCents = bdtCents
-
-            // Fallback: if Supabase bdtCents is 0 but it's a paid plan, use local fallback prices
-            if bdtCents == 0 && usdCents > 0 {
-                if let fallback = fallbackPlans.first(where: { $0.price_usd_cents == usdCents }),
-                   fallback.price_bdt_cents > 0 {
-                    actualBdtCents = fallback.price_bdt_cents
-                } else if usdCents == 999 {
-                    actualBdtCents = 49900
-                } else if usdCents == 1499 {
-                    actualBdtCents = 79900
-                } else if usdCents == 1999 {
-                    actualBdtCents = 149900
-                } else {
-                    // Exchange-rate fallback (~120 BDT per USD)
-                    actualBdtCents = Int(Double(usdCents) * 1.20)
-                }
-            }
-
-            let amount = Int(Double(actualBdtCents) / 100.0)
-            return "৳\(Self.groupedDigits(amount))"
-        } else {
-            let amount = Double(usdCents) / 100.0
-            return String(format: "$%.2f", amount)
-        }
-    }
-
-    /// Format a taka amount with a thousands separator, in Latin digits.
-    ///
-    /// Prices used to be converted to Bengali-Indic numerals inside an otherwise
-    /// entirely English panel ("credits/mo", "Upgrade", "/month"). Two problems:
-    /// mixed scripts in one price table are hard to scan, and ৪/৭ are close
-    /// enough to Latin 8/9 that ৳৪৯৯ reads as ৳899 — a price 80% higher than the
-    /// real one. Grouping was also missing, so ৳4,999 rendered as ৳৪৯৯৯.
-    ///
-    /// If Bengali numerals are wanted later, the whole panel should localise
-    /// together rather than the digits alone.
-    nonisolated static func groupedDigits(_ number: Int) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = ","
-        formatter.usesGroupingSeparator = true
-        // Pin the numbering system — a device set to a Bengali locale would
-        // otherwise reintroduce the very digits this replaces.
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        return formatter.string(from: NSNumber(value: number)) ?? String(number)
+    /// Every price is global USD; Bangladesh (BDT) pricing was retired on
+    /// 2026-09-27.
+    public func formatPrice(usdCents: Int) -> String {
+        String(format: "$%.2f", Double(usdCents) / 100.0)
     }
 
     // MARK: - Annual Pricing (exact cents matching Stripe prices)
@@ -966,28 +845,14 @@ public final class SubscriptionService: ObservableObject {
         }
     }
 
-    /// Map monthly BDT cents → exact annual total BDT cents (matching Stripe).
-    private func annualTotalBdtCents(fromMonthly bdtCents: Int) -> Int {
-        switch bdtCents {
-        case 49900:  return 499900   // Starter: ৳4,999/yr
-        case 79900:  return 799900   // Pro:     ৳7,999/yr
-        case 149900: return 1499900  // Premium: ৳14,999/yr
-        default:     return Int(Double(bdtCents * 12) * 0.84)
-        }
-    }
-
     /// Format the annual total price for display.
-    public func formatAnnualPrice(usdCents: Int, bdtCents: Int) -> String {
-        let annualUsd = annualTotalUsdCents(fromMonthly: usdCents)
-        let annualBdt = annualTotalBdtCents(fromMonthly: bdtCents)
-        return formatPrice(usdCents: annualUsd, bdtCents: annualBdt)
+    public func formatAnnualPrice(usdCents: Int) -> String {
+        formatPrice(usdCents: annualTotalUsdCents(fromMonthly: usdCents))
     }
 
     /// Format the effective monthly price when billed annually (annual / 12).
-    public func formatAnnualMonthlyPrice(usdCents: Int, bdtCents: Int) -> String {
-        let monthlyUsd = annualTotalUsdCents(fromMonthly: usdCents) / 12
-        let monthlyBdt = annualTotalBdtCents(fromMonthly: bdtCents) / 12
-        return formatPrice(usdCents: monthlyUsd, bdtCents: monthlyBdt)
+    public func formatAnnualMonthlyPrice(usdCents: Int) -> String {
+        formatPrice(usdCents: annualTotalUsdCents(fromMonthly: usdCents) / 12)
     }
 
     public func effectiveModel(from rawValue: String?) -> GeminiModel {

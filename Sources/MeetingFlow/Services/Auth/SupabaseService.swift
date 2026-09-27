@@ -992,14 +992,17 @@ public struct PlanRow: Codable {
         if let cl = try c.decodeIfPresent(Int.self, forKey: .credit_limit) {
             credit_limit = cl
         } else {
-            // Fallback mapping: 1 credit ≈ 5 min average
-            // Free=20min→1 credit, Starter=120→600, Pro=600→3000, Premium=1200→7000
+            // Only a database that predates `credit_limit` lands here. Use the
+            // current allowances; derive anything else from the minute estimate.
             switch id {
             case "free":      credit_limit = 200
-            case "starter":   credit_limit = 1200
-            case "pro":       credit_limit = 3200
-            case "unlimited": credit_limit = 5500
-            default:          credit_limit = usage_limit_minutes < 0 ? -1 : (usage_limit_minutes * 5)
+            case "starter":   credit_limit = 1600
+            case "pro":       credit_limit = 4200
+            case "unlimited": credit_limit = 9000
+            default:
+                credit_limit = usage_limit_minutes < 0
+                    ? -1
+                    : Int(Double(usage_limit_minutes) * AppConfig.estimatedMixedCreditsPerMinute)
             }
         }
     }
@@ -1038,16 +1041,6 @@ public struct PlanRow: Codable {
         case 1499: return 14999  // Pro:     $149.99/yr
         case 1999: return 19999  // Premium: $199.99/yr
         default:   return Int(Double(price_usd_cents * 12) * 0.84)
-        }
-    }
-
-    /// Annual price in BDT cents (exact Stripe price matching).
-    public var annualPriceBdtCents: Int {
-        switch price_bdt_cents {
-        case 49900:  return 499900   // Starter: ৳4,999/yr
-        case 79900:  return 799900   // Pro:     ৳7,999/yr
-        case 149900: return 1499900  // Premium: ৳14,999/yr
-        default:     return Int(Double(price_bdt_cents * 12) * 0.84)
         }
     }
 }

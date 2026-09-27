@@ -22,7 +22,7 @@ final class STTHardeningTests: XCTestCase {
     }
 
     @MainActor
-    func testSmartSaverRoutesCandidateLocallyAndInterviewerToNova3() {
+    func testSmartSaverRoutesCandidateLocallyAndInterviewerToSoniox() {
         let defaults = UserDefaults.standard
         let previousMode = defaults.object(forKey: "transcriptionRoutingMode")
         let previousEngine = defaults.object(forKey: "transcriptionEngine")
@@ -37,7 +37,7 @@ final class STTHardeningTests: XCTestCase {
         defaults.set(TranscriptionEngine.deepgramFlux.rawValue, forKey: "transcriptionEngine")
 
         XCTAssertEqual(STTService.shared.currentTranscriptionEngine(for: .microphone), .whisper)
-        XCTAssertEqual(STTService.shared.currentTranscriptionEngine(for: .systemAudio), .nova3)
+        XCTAssertEqual(STTService.shared.currentTranscriptionEngine(for: .systemAudio), .soniox)
     }
 
     func testSelectedWhisperNeverEscalatesMeetingAudioToCloudRescue() {

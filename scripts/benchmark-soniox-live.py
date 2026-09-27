@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Live-latency benchmark for Soniox real-time STT (optionally vs Deepgram Flux).
+
+Streams each 16 kHz mono WAV at real time in 80 ms frames (the same pacing the
+app uses) and reports, per fixture:
+
+- connect_ms: socket open (Soniox has no Connected event).
+- first_words_ms: first speech frame sent -> first non-empty token/transcript.
+- turn_end_ms: last speech frame sent -> end of turn (Soniox `<end>` token,
+  Flux `EndOfTurn`). This is what gates the AI answer.
+- early_turn_ends: turn ends fired before the speech actually finished; a
+  fixture with a mid-sentence pause shows whether a question gets split.
+- wer against the reference text.
+
+Keys come from SONIOX_API_KEY / DEEPGRAM_API_KEY, or ~/.soniox_key and
+~/.deepgram_key. They are never printed. Fixtures default to the scratch clips
+made with `say`; pass a directory as argv[1] to override.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import ssl
+import statistics
+import sys
+import time
+import wave
+from dataclasses import dataclass
+from pathlib import Path
+
+import certifi
+import websockets
+
+SONIOX_URL = "wss://stt-rt.soniox.com/transcribe-websocket"
+SONIOX_MODEL = os.environ.get("SONIOX_MODEL", "stt-rt-v5")
+FLUX_URL = (
+    "wss://api.deepgram.com/v2/listen?model={model}"
+    "&encoding=linear16&sample_rate=16000&eot_threshold=0.7"
+    "&eager_eot_threshold=0.5&eot_timeout_ms=1800"
+)
+FRAME_SECONDS = 0.08
+FRAME_BYTES = int(16_000 * FRAME_SECONDS) * 2
+LOUD_PEAK = 1_500
+TAIL_SILENCE_SECONDS = 4.0
+
+
+@dataclass(frozen=True)
+class Fixture:
+    name: str
+    pcm: bytes
+    reference: str
+    language: str
+
+
+def key(env: str, file: str) -> str:
+    value = os.environ.get(env, "").strip()
+    if value:
+        return value
+    path = Path(file).expanduser()
+    return path.read_text().strip() if path.exists() else ""
+
+
+def words(text: str) -> list[str]:
+    return re.findall(r"[\w']+", text.casefold(), flags=re.UNICODE)
+
+
+def word_error_rate(reference: str, actual: str) -> float:
+    source, target = words(reference), words(actual)
+    row = list(range(len(target) + 1))
+    for i, expected in enumerate(source, start=1):
+        diagonal, row[0] = row[0], i
+        for j, observed in enumerate(target, start=1):
+            above = row[j]
+            row[j] = diagonal if expected == observed else 1 + min(diagonal, row[j - 1], above)
+            diagonal = above
+    return row[-1] / max(1, len(source))
+
+
+def read_pcm(path: Path) -> bytes:
+    with wave.open(str(path), "rb") as audio:
+        if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) != (1, 2, 16_000):
+            raise ValueError(f"{path} must be mono 16-bit PCM at 16 kHz")
+        return audio.readframes(audio.getnframes())
+
+
+def silence(seconds: float) -> bytes:
+    return bytes(int(16_000 * seconds) * 2)
+
+
+def is_loud(frame: bytes) -> bool:
+    peak = 0
+    for i in range(0, len(frame) - 1, 16):
+        peak = max(peak, abs(int.from_bytes(frame[i : i + 2], "little", signed=True)))
+    return peak > LOUD_PEAK
+
+
+def fixtures(root: Path) -> list[Fixture]:
+    lead = silence(0.5)
+    return [
+        Fixture("short-question", lead + read_pcm(root / "q_short.wav"),
+                "So tell me about a time you had to handle a difficult stakeholder on a project.", "en"),
+        Fixture("long-question", lead + read_pcm(root / "q_long.wav"),
+                "Great, thanks for that. Next topic. Your resume says you led the database migration "
+                "last year. Walk me through how you planned the cutover, and what you would do "
+                "differently if you had to run it again.", "en"),
+        # 1.2 s hesitation mid-question: a turn end here splits the question.
+        Fixture("mid-sentence-pause",
+                lead + read_pcm(root / "pause_a.wav") + silence(1.2) + read_pcm(root / "pause_b.wav"),
+                "What would you do if the migration failed halfway through the weekend, and nobody "
+                "on the team was answering their phone?", "en"),
+        Fixture("spanish-question", lead + read_pcm(root / "q_es.wav"),
+                "Cuéntame sobre un proyecto difícil en el que trabajaste y cómo resolviste los "
+                "problemas del equipo.", "es"),
+    ]
+
+
+class Clock:
+    """Speech onset/offset as seen by the sender, to time provider events against."""
+
+    def __init__(self) -> None:
+        self.started = time.perf_counter()
+        self.connected: float | None = None
+        self.first_speech: float | None = None
+        self.last_speech: float | None = None
+        self.speech_done = False
+        self.first_words: float | None = None
+        self.turn_ends: list[float] = []
+
+    def ms(self, a: float | None, b: float | None) -> int | None:
+        return None if a is None or b is None else round((b - a) * 1000)
+
+
+async def pace(socket, pcm: bytes, clock: Clock, stop: asyncio.Event) -> None:
+    for offset in range(0, len(pcm), FRAME_BYTES):
+        frame = pcm[offset : offset + FRAME_BYTES]
+        await socket.send(frame)
+        if is_loud(frame):
+            now = time.perf_counter()
+            clock.first_speech = clock.first_speech or now
+            clock.last_speech = now
+        await asyncio.sleep(FRAME_SECONDS)
+    clock.speech_done = True
+    deadline = time.perf_counter() + TAIL_SILENCE_SECONDS
+    while time.perf_counter() < deadline and not stop.is_set():
+        await socket.send(bytes(FRAME_BYTES))
+        await asyncio.sleep(FRAME_SECONDS)
+
+
+def report(provider: str, fixture: Fixture, clock: Clock, text: str) -> dict[str, object]:
+    ends_after = [t for t in clock.turn_ends if clock.last_speech and t >= clock.last_speech]
+    early = [t for t in clock.turn_ends if clock.last_speech and t < clock.last_speech]
+    return {
+        "provider": provider,
+        "fixture": fixture.name,
+        "connect_ms": clock.ms(clock.started, clock.connected),
+        "first_words_ms": clock.ms(clock.first_speech, clock.first_words),
+        "turn_end_ms": clock.ms(clock.last_speech, ends_after[0] if ends_after else None),
+        "early_turn_ends": len(early),
+        "wer": round(word_error_rate(fixture.reference, text), 3),
+        "text": text,
+    }
+
+
+async def soniox(fixture: Fixture, api_key: str, endpoint_delay_ms: int) -> dict[str, object]:
+    clock = Clock()
+    final_text: list[str] = []
+    stop = asyncio.Event()
+    async with websockets.connect(
+        SONIOX_URL, ssl=ssl.create_default_context(cafile=certifi.where()),
+        open_timeout=10, close_timeout=3, max_size=2**22,
+    ) as socket:
+        clock.connected = time.perf_counter()
+        await socket.send(json.dumps({
+            "api_key": api_key,
+            "model": SONIOX_MODEL,
+            "audio_format": "pcm_s16le",
+            "sample_rate": 16_000,
+            "num_channels": 1,
+            "language_hints": [fixture.language],
+            "enable_endpoint_detection": True,
+            "max_endpoint_delay_ms": endpoint_delay_ms,
+        }))
+
+        async def receive() -> None:
+            async for raw in socket:
+                event = json.loads(raw)
+                if event.get("error_code"):
+                    raise RuntimeError(f"Soniox {event['error_code']}: {event.get('error_message')}")
+                now = time.perf_counter()
+                for token in event.get("tokens", []):
+                    text = token.get("text", "")
+                    if text == "<end>":
+                        clock.turn_ends.append(now)
+                        if clock.speech_done:
+                            stop.set()
+                        continue
+                    if text.strip() and clock.first_words is None and clock.first_speech:
+                        clock.first_words = now
+                    if token.get("is_final"):
+                        final_text.append(text)
+                if event.get("finished"):
+                    return
+
+        receiver = asyncio.create_task(receive())
+        try:
+            await pace(socket, fixture.pcm, clock, stop)
+        except websockets.ConnectionClosed:
+            # Soniox reports refusals (auth, balance) as a JSON error then closes.
+            await receiver
+            raise
+        await socket.send("")
+        try:
+            await asyncio.wait_for(receiver, timeout=5)
+        except asyncio.TimeoutError:
+            receiver.cancel()
+    return report(f"soniox-{SONIOX_MODEL}-ep{endpoint_delay_ms}", fixture, clock, "".join(final_text).strip())
+
+
+async def flux(fixture: Fixture, api_key: str) -> dict[str, object]:
+    clock = Clock()
+    turns: list[str] = []
+    stop = asyncio.Event()
+    model = "flux-general-en" if fixture.language == "en" else "flux-general-multi"
+    async with websockets.connect(
+        FLUX_URL.format(model=model),
+        additional_headers={"Authorization": f"Token {api_key}"},
+        ssl=ssl.create_default_context(cafile=certifi.where()),
+        open_timeout=10, close_timeout=3, max_size=2**20,
+    ) as socket:
+        async def receive() -> None:
+            async for raw in socket:
+                event = json.loads(raw)
+                now = time.perf_counter()
+                if event.get("type") == "Connected":
+                    clock.connected = now
+                if event.get("type") != "TurnInfo":
+                    continue
+                text = str(event.get("transcript", "")).strip()
+                if text and clock.first_words is None and clock.first_speech:
+                    clock.first_words = now
+                if event.get("event") == "EndOfTurn":
+                    clock.turn_ends.append(now)
+                    turns.append(text)
+                    if clock.speech_done:
+                        stop.set()
+
+        receiver = asyncio.create_task(receive())
+        await pace(socket, fixture.pcm, clock, stop)
+        receiver.cancel()
+        try:
+            await receiver
+        except asyncio.CancelledError:
+            pass
+    return report(f"flux-{model}", fixture, clock, " ".join(turns).strip())
+
+
+def summarize(rows: list[dict[str, object]]) -> None:
+    print("\nprovider                          first_words  turn_end  early_ends  mean_wer")
+    for provider in dict.fromkeys(r["provider"] for r in rows):
+        mine = [r for r in rows if r["provider"] == provider]
+        med = lambda k: statistics.median([r[k] for r in mine if r[k] is not None] or [float("nan")])
+        print(f"{provider:34s}{med('first_words_ms'):>10.0f}ms{med('turn_end_ms'):>8.0f}ms"
+              f"{sum(r['early_turn_ends'] for r in mine):>11d}"
+              f"{statistics.mean(r['wer'] for r in mine):>10.3f}")
+
+
+async def main() -> int:
+    root = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(os.environ.get("STT_FIXTURES", "."))
+    soniox_key = key("SONIOX_API_KEY", "~/.soniox_key")
+    deepgram_key = key("DEEPGRAM_API_KEY", "~/.deepgram_key")
+    if not soniox_key:
+        print("Missing SONIOX_API_KEY (or ~/.soniox_key)", file=sys.stderr)
+        return 2
+    delays = [int(d) for d in os.environ.get("SONIOX_ENDPOINT_DELAYS", "500,1000").split(",")]
+    runs = int(os.environ.get("RUNS", "2"))
+    rows: list[dict[str, object]] = []
+    for _ in range(runs):
+        for fixture in fixtures(root):
+            for delay in delays:
+                rows.append(await soniox(fixture, soniox_key, delay))
+                print(json.dumps(rows[-1], ensure_ascii=False))
+            if deepgram_key:
+                rows.append(await flux(fixture, deepgram_key))
+                print(json.dumps(rows[-1], ensure_ascii=False))
+    summarize(rows)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(asyncio.run(main()))
+    except RuntimeError as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(1)

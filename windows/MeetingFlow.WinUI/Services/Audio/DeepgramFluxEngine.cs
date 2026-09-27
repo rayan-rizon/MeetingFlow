@@ -69,7 +69,11 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     internal static int RecommendedFrameSampleCount =>
         (int)(AppConfig.AudioSampleRate * SilenceFrameDuration.TotalSeconds);
 
-    internal static Uri RelayUri(FluxAudioLane lane, string languageHint)
+    /// <summary>
+    /// Soniox rides the same relay and socket: the relay translates its tokens
+    /// into Flux TurnInfo frames, so only the <c>engine</c> parameter differs.
+    /// </summary>
+    internal static Uri RelayUri(FluxAudioLane lane, string languageHint, string engine = "deepgram_flux")
     {
         var builder = new UriBuilder(SupabaseService.FluxRelayUrl)
         {
@@ -77,6 +81,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             Port = -1,
             Query = $"lane={Uri.EscapeDataString(lane.ToWireValue())}" +
                     $"&language={Uri.EscapeDataString(DeepgramFluxProtocol.NormalizeLanguage(languageHint))}" +
+                    (string.Equals(engine, "soniox", StringComparison.OrdinalIgnoreCase) ? "&engine=soniox" : "") +
                     // Same region as the database (auth + lease run before accept).
                     $"&forceFunctionRegion={SupabaseService.DatabaseRegion}"
         };
@@ -135,7 +140,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
 
         try
         {
-            await socket.ConnectAsync(RelayUri(_lane, languageHint), lifetime.Token)
+            await socket.ConnectAsync(RelayUri(_lane, languageHint, AppPreferences.Shared.TranscriptionEngine), lifetime.Token)
                 .ConfigureAwait(false);
             _sendTask = SendLoopAsync(socket, queue.Reader, lifetime.Token);
             _receiveTask = ReceiveLoopAsync(socket, lifetime.Token);

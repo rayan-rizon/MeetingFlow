@@ -100,9 +100,13 @@ export default function TermsPage() {
           resets, you buy a pack, or you move to a higher plan.
         </li>
         <li>
-          Minute estimates shown on the pricing page and in the app are
-          estimates, based on a two-lane meeting with typical AI use. Your actual
-          usage will differ.
+          Any estimate of meeting time shown next to a credit amount assumes the
+          default Smart Saver setting — your microphone transcribed on your
+          device, the other person&apos;s audio transcribed live in the cloud —
+          and typical AI use, which comes to about 4.5 credits a minute.
+          Transcribing both audio lanes in the cloud, or choosing a
+          higher-priced live engine, can use up to about four times as many
+          credits a minute. These are estimates; your actual usage will differ.
         </li>
         <li>
           Published limits may change. We will notify you before reducing the

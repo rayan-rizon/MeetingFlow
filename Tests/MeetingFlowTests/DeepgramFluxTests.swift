@@ -124,6 +124,7 @@ final class DeepgramFluxTests: XCTestCase {
     func testOnlyFluxDetectsEndOfTurn() {
         XCTAssertTrue(TranscriptionEngine.deepgramFlux.detectsEndOfTurn)
         XCTAssertTrue(TranscriptionEngine.nova3.detectsEndOfTurn)
+        XCTAssertTrue(TranscriptionEngine.soniox.detectsEndOfTurn)
         for engine in [TranscriptionEngine.whisper, .appleDictation] {
             XCTAssertFalse(engine.detectsEndOfTurn, "\(engine.rawValue) has no turn detection")
         }
@@ -296,6 +297,50 @@ final class DeepgramFluxTests: XCTestCase {
     func testNovaProviderMetadataIsAReadinessSignal() {
         XCTAssertEqual(
             DeepgramFluxEngine.parseNova(Data(#"{"type":"Metadata","request_id":"nova"}"#.utf8)),
+            .connected(.provider)
+        )
+    }
+
+    // MARK: - Soniox streaming contract
+
+    func testSonioxConnectsOnlyToTheAuthenticatedRelay() throws {
+        let url = try XCTUnwrap(
+            DeepgramFluxEngine.relayURL(kind: .soniox, lane: "system-audio", languageHint: "es")
+        )
+        XCTAssertEqual(url.scheme, "wss")
+        XCTAssertEqual(url.host, "rapewbvtyyscdjrmpqxc.supabase.co")
+        XCTAssertEqual(url.path, "/functions/v1/flux-relay")
+        XCTAssertTrue(url.query?.contains("engine=soniox") == true)
+        XCTAssertTrue(url.query?.contains("lane=system-audio") == true)
+        XCTAssertFalse(url.absoluteString.contains("soniox.com"))
+        XCTAssertFalse(url.query?.contains("key") == true)
+    }
+
+    func testSonioxLanesHaveTheirOwnSockets() {
+        let mic = DeepgramFluxEngine.engine(for: .soniox, source: .microphone)
+        let system = DeepgramFluxEngine.engine(for: .soniox, source: .systemAudio)
+        XCTAssertTrue(mic === DeepgramFluxEngine.sonioxMicrophone)
+        XCTAssertTrue(system === DeepgramFluxEngine.sonioxSystemAudio)
+        XCTAssertFalse(mic === DeepgramFluxEngine.microphone, "switching engines must not reuse a Flux socket")
+    }
+
+    /// The relay translates Soniox tokens into these exact frames
+    /// (supabase/functions/flux-relay/soniox.ts); the Flux parser must accept them.
+    func testRelayTranslatedSonioxFramesParseAsFluxTurns() {
+        XCTAssertEqual(
+            DeepgramFluxEngine.parse(Data(#"{"type":"TurnInfo","event":"StartOfTurn","turn_index":0,"transcript":""}"#.utf8)),
+            .turnStarted
+        )
+        XCTAssertEqual(
+            DeepgramFluxEngine.parse(Data(#"{"type":"TurnInfo","event":"Update","turn_index":0,"transcript":"What would you"}"#.utf8)),
+            .draft("What would you")
+        )
+        XCTAssertEqual(
+            DeepgramFluxEngine.parse(Data(#"{"type":"TurnInfo","event":"EndOfTurn","turn_index":0,"transcript":"What would you do?","confidence":0.91}"#.utf8)),
+            .turnEnded(text: "What would you do?", confidence: 0.91)
+        )
+        XCTAssertEqual(
+            DeepgramFluxEngine.parse(Data(#"{"type":"Connected","source":"provider"}"#.utf8)),
             .connected(.provider)
         )
     }

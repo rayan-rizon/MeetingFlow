@@ -30,10 +30,10 @@ public sealed class SubscriptionCreditParityTests
     }
 
     [Theory]
-    [InlineData("free", 200)]
-    [InlineData("starter", 1600)]
-    [InlineData("pro", 4200)]
-    [InlineData("unlimited", 9000)]
+    [InlineData("free", 120)]
+    [InlineData("starter", 1000)]
+    [InlineData("pro", 2500)]
+    [InlineData("unlimited", 5500)]
     public void MissingCreditLimit_UsesMacBackwardCompatibleMapping(string id, int expected)
     {
         using var json = JsonDocument.Parse($$"""
@@ -57,7 +57,16 @@ public sealed class SubscriptionCreditParityTests
         Assert.True(AppConfig.ScreenCaptureCooldowns.SequenceEqual(new[] { 0d, 2d, 1d, 0.75d }));
         Assert.True(AppConfig.IntentBubbleCooldowns.SequenceEqual(new[] { 1.5d, 1d, 0.75d, 0.5d }));
         Assert.True(AppConfig.HourlyCaps.SequenceEqual(new[] { 120, 300, 700, 1200 }));
-        Assert.Equal(17d, AppConfig.EstimatedMixedCreditsPerMinute);
+        Assert.Equal(4.5d, AppConfig.EstimatedMixedCreditsPerMinute);
         Assert.Equal(2.11d, AppConfig.CreditCostSttPerMinute);
     }
+
+    [Theory]
+    [InlineData(200, "44m")]
+    [InlineData(1600, "5.9h")]
+    [InlineData(4200, "15.6h")]
+    [InlineData(9000, "33.3h")]
+    [InlineData(1, "1m")]
+    public void MeetingTimeText_MatchesPlanMinuteEstimates(int credits, string expected)
+        => Assert.Equal(expected, MeetingTimeText.FromCredits(credits));
 }

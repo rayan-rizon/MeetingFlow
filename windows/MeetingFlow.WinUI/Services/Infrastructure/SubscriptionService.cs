@@ -40,9 +40,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
     private static readonly List<CreditPackRow> FallbackCreditPacks =
     [
-        new("boost", "Boost", 1100, 350, 499, 19900, null, null, 10),
-        new("plus", "Plus", 2400, 750, 999, 39900, null, null, 20),
-        new("power", "Power", 5200, 1400, 1999, 69900, null, null, 30),
+        new("boost", "Boost", 660, 660, 499, 0, null, null, 10),
+        new("plus", "Plus", 1440, 1440, 999, 0, null, null, 20),
+        new("power", "Power", 3120, 3120, 1999, 0, null, null, 30),
     ];
 
     // ── Dispatcher ────────────────────────────────────────
@@ -75,59 +75,59 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         new PlanRow(
             Id: "free", Name: "Free",
             PriceUsdCents: 0, PriceBdtCents: 0,
-            UsageLimitMinutes: 11, MaxRpm: 10,
+            UsageLimitMinutes: 26, MaxRpm: 10,
             AllowedModels: [.. AppConfig.PlanAnswerModels],
             MaxLanguages: 1, MaxHistorySessions: 3, SortOrder: 0,
             StripePriceIdUsd: null, StripePriceIdBdt: null,
             StripePriceIdUsdAnnual: null, StripePriceIdBdtAnnual: null,
             Features: null)
         {
-            CreditLimit = 200, CreditLimitBdt = 200,
+            CreditLimit = 120, CreditLimitBdt = 120,
             VisionTier = "none", MaxProfiles = 1, AiInsightsEnabled = false
         },
         new PlanRow(
             Id: "starter", Name: "Starter",
-            PriceUsdCents: 999, PriceBdtCents: 49_900,
-            UsageLimitMinutes: 94, MaxRpm: 20,
+            PriceUsdCents: 999, PriceBdtCents: 0,
+            UsageLimitMinutes: 222, MaxRpm: 20,
             AllowedModels: [.. AppConfig.PlanAnswerModels],
             MaxLanguages: 3, MaxHistorySessions: 10, SortOrder: 1,
             StripePriceIdUsd: "price_1T82jO87jcnM05LFzQQPoEb7",
-            StripePriceIdBdt: "price_1T82jP87jcnM05LFEonQI4ot",
+            StripePriceIdBdt: null,
             StripePriceIdUsdAnnual: "price_1TD2H487jcnM05LFP2HFYecK",
-            StripePriceIdBdtAnnual: "price_1TD2H487jcnM05LF81IwsGsK",
+            StripePriceIdBdtAnnual: null,
             Features: null)
         {
-            CreditLimit = 1_600, CreditLimitBdt = 650,
+            CreditLimit = 1_000, CreditLimitBdt = 1_000,
             VisionTier = "basic", MaxProfiles = 3, AiInsightsEnabled = false
         },
         new PlanRow(
             Id: "pro", Name: "Pro",
-            PriceUsdCents: 1_499, PriceBdtCents: 79_900,
-            UsageLimitMinutes: 247, MaxRpm: 40,
+            PriceUsdCents: 1_499, PriceBdtCents: 0,
+            UsageLimitMinutes: 555, MaxRpm: 40,
             AllowedModels: [.. AppConfig.PlanAnswerModels],
             MaxLanguages: 10, MaxHistorySessions: 50, SortOrder: 2,
             StripePriceIdUsd: "price_1T82jP87jcnM05LFYLuCGIv9",
-            StripePriceIdBdt: "price_1T82jQ87jcnM05LFkUNH8Hr2",
+            StripePriceIdBdt: null,
             StripePriceIdUsdAnnual: "price_1TD2H487jcnM05LFmPQiXmQA",
-            StripePriceIdBdtAnnual: "price_1TD2H587jcnM05LFM2NTV3Bj",
+            StripePriceIdBdtAnnual: null,
             Features: null)
         {
-            CreditLimit = 4_200, CreditLimitBdt = 1_600,
+            CreditLimit = 2_500, CreditLimitBdt = 2_500,
             VisionTier = "advanced", MaxProfiles = 10, AiInsightsEnabled = true
         },
         new PlanRow(
             Id: "unlimited", Name: "Premium",
-            PriceUsdCents: 1_999, PriceBdtCents: 149_900,
-            UsageLimitMinutes: 529, MaxRpm: 60,
+            PriceUsdCents: 1_999, PriceBdtCents: 0,
+            UsageLimitMinutes: 1222, MaxRpm: 60,
             AllowedModels: [.. AppConfig.PlanAnswerModels],
             MaxLanguages: -1, MaxHistorySessions: -1, SortOrder: 3,
             StripePriceIdUsd: "price_1T82jR87jcnM05LFvwh96Cj8",
-            StripePriceIdBdt: "price_1T82jR87jcnM05LFnGoARCTf",
+            StripePriceIdBdt: null,
             StripePriceIdUsdAnnual: "price_1TD2H587jcnM05LFZjtT6SvH",
-            StripePriceIdBdtAnnual: "price_1TD2H687jcnM05LFa0Qvt8gN",
+            StripePriceIdBdtAnnual: null,
             Features: null)
         {
-            CreditLimit = 9_000, CreditLimitBdt = 4_200,
+            CreditLimit = 5_500, CreditLimitBdt = 5_500,
             VisionTier = "advanced", MaxProfiles = -1, AiInsightsEnabled = true
         },
     ];
@@ -254,7 +254,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             if (CreditStatus is { } status)
                 return status.CreditLimit;
             if (CurrentPlan is { } plan)
-                return IsBangladeshi ? plan.CreditLimitBdt ?? plan.CreditLimit : plan.CreditLimit;
+                return plan.CreditLimit;
             return 200;
         }
     }
@@ -429,32 +429,11 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Billing currency as the server has it ("USD" or "BDT"), or null before
-    /// the first successful refresh.
+    /// Always false: Bangladesh (BDT) pricing and local payment were retired on
+    /// 2026-09-27, and every price is global USD. Kept so existing UI gates
+    /// resolve to the USD path without touching each call site.
     /// </summary>
-    /// <remarks>
-    /// Read-only here. The server derives it from the geo-IP of the request and
-    /// stores it on a profile column the client cannot write, which is the same
-    /// value checkout prices against.
-    /// </remarks>
-    public string? ServerCurrency { get; private set; }
-
-    /// <summary>
-    /// Whether to show taka prices.
-    /// </summary>
-    /// <remarks>
-    /// This was previously read from <c>TimeZoneInfo.Local</c> and
-    /// <c>RegionInfo.CurrentRegion</c> — machine settings the user controls.
-    /// Since the BDT Stripe prices are live, changing the Windows region to
-    /// Bangladesh was enough to buy Starter for ৳499 instead of $9.99. The
-    /// answer comes from the server now.
-    ///
-    /// Defaults to false before the first refresh: showing the international
-    /// price and correcting it is recoverable; showing the local price and
-    /// charging the international one is not.
-    /// </remarks>
-    public bool IsBangladeshi =>
-        string.Equals(ServerCurrency, "BDT", StringComparison.OrdinalIgnoreCase);
+    public bool IsBangladeshi => false;
 
     // ── Offline Grace Period ────────────────────────────────
     public bool IsUsingCachedData { get; private set; }
@@ -544,9 +523,6 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 return;
             }
 
-            // Billing region before anything is priced. A failure leaves the
-            // last known value in place rather than guessing from the locale.
-            ServerCurrency = await FetchBillingCurrencyAsync() ?? ServerCurrency;
             Subscription = await SupabaseService.Shared.FetchSubscriptionAsync();
             // The server decides the effective plan (payment grace included)
             // and the allowance window (monthly, even on annual billing).
@@ -729,9 +705,6 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     /// <summary>Creates a one-time checkout for a non-expiring credit pack.</summary>
     public async Task<string> CreateCreditPackCheckoutUrlAsync(string packId)
     {
-        if (IsBangladeshi)
-            throw new SupabaseException("Local credit-pack payments are coming soon.");
-
         var intentKey = $"pack:{packId}";
         if (!_checkoutRequestIds.TryGetValue(intentKey, out var requestId))
         {
@@ -760,49 +733,6 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         return result.GetProperty("url").GetString() ?? throw new SupabaseException("No portal URL");
     }
 
-    // ── Billing Region ────────────────────────────────────
-    private sealed class BillingRegionRow
-    {
-        [JsonPropertyName("currency")] public string? Currency { get; set; }
-        [JsonPropertyName("country_code")] public string? CountryCode { get; set; }
-    }
-
-    /// <summary>
-    /// Read the account's server-recorded billing currency. Returns null when
-    /// the row is unreachable, so the caller can keep the last known value.
-    /// </summary>
-    private static async Task<string?> FetchBillingCurrencyAsync()
-    {
-        try
-        {
-            var userId = SupabaseService.Shared.CurrentUser?.Id;
-            if (string.IsNullOrEmpty(userId)) return null;
-
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-            var request = new HttpRequestMessage(
-                HttpMethod.Get,
-                $"{SupabaseService.RestUrl}/profiles?select=currency,country_code&id=eq.{userId}&limit=1");
-            request.Headers.Authorization =
-                new AuthenticationHeaderValue("Bearer", SupabaseService.Shared.GetAccessToken());
-            request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-
-            var response = await client.SendAsync(request);
-            if (!response.IsSuccessStatusCode)
-            {
-                AppLogger.Net.Warning($"Billing region fetch failed: HTTP {(int)response.StatusCode}");
-                return null;
-            }
-
-            var rows = JsonSerializer.Deserialize<List<BillingRegionRow>>(
-                await response.Content.ReadAsStringAsync());
-            return rows?.Count > 0 ? rows[0].Currency?.ToUpperInvariant() : null;
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Net.Warning($"Billing region fetch failed: {ex.Message}");
-            return null;
-        }
-    }
 
     // ── Promo Code Validation ─────────────────────────────
     public async Task<(bool IsValid, int? DiscountPercent, string? ErrorMessage)> ValidatePromoCodeAsync(string code)
@@ -815,7 +745,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         var token = SupabaseService.Shared.GetAccessToken();
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-        var currency = IsBangladeshi ? "BDT" : "USD";  // server-derived; see ServerCurrency
+        const string currency = "USD";
         request.Content = new StringContent(
             JsonSerializer.Serialize(new { p_code = code.Trim().ToUpperInvariant(), p_user_id = userId, p_currency = currency }),
             Encoding.UTF8, "application/json");
@@ -828,62 +758,22 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
 
     // ── Price Formatting ──────────────────────────────────
-    // Known BDT fallback prices keyed by USD cents (matches macOS fallbackPlans).
-    private static readonly Dictionary<int, int> BdtFallbackPrices = new()
-    {
-        [999] = 49900,    // Starter  → ৳499
-        [1499] = 79900,   // Pro      → ৳799
-        [1999] = 149900,  // Premium  → ৳1499
-    };
+    // Global USD only (BDT retired 2026-09-27). The BDT parameters are kept so
+    // existing call sites compile; they are ignored.
 
-    public string FormatPrice(int usdCents, int bdtCents) => FormatPrice(usdCents, bdtCents, IsBangladeshi);
+    public string FormatPrice(int usdCents) => $"${usdCents / 100.0:F2}";
 
-    /// <summary>
-    /// Locale-aware price formatting. <paramref name="bangladeshi"/> is normally driven by
-    /// <see cref="IsBangladeshi"/>; exposed as a parameter so the BDT branch is unit-testable
-    /// without depending on the host machine's region.
-    /// </summary>
-    public string FormatPrice(int usdCents, int bdtCents, bool bangladeshi)
-    {
-        if (bangladeshi)
-        {
-            var actualBdtCents = bdtCents;
+    public string FormatPrice(int usdCents, int bdtCents) => FormatPrice(usdCents);
 
-            // Fallback logic: if Supabase bdtCents is 0 but it's a paid plan, use local fallback
-            if (bdtCents == 0 && usdCents > 0)
-            {
-                if (BdtFallbackPrices.TryGetValue(usdCents, out var fallback))
-                {
-                    actualBdtCents = fallback;
-                }
-                else
-                {
-                    // Exchange-rate fallback (~120 BDT per USD)
-                    actualBdtCents = (int)(usdCents * 1.20);
-                }
-            }
-
-            var amount = (int)(actualBdtCents / 100.0);
-            return $"৳{ToBanglaDigits(amount)}";
-        }
-        else
-        {
-            var amount = usdCents / 100.0;
-            return $"${amount:F2}";
-        }
-    }
+    public string FormatPrice(int usdCents, int bdtCents, bool bangladeshi) => FormatPrice(usdCents);
 
     /// <summary>Format annual price (per-year total, exact cents matching Stripe — macOS parity).</summary>
-    public string FormatAnnualPrice(int usdCents, int bdtCents)
-    {
-        return FormatPrice(AnnualTotalUsdCents(usdCents), AnnualTotalBdtCents(bdtCents));
-    }
+    public string FormatAnnualPrice(int usdCents, int bdtCents = 0)
+        => FormatPrice(AnnualTotalUsdCents(usdCents));
 
     /// <summary>Format effective monthly price when billed annually (annual / 12).</summary>
-    public string FormatAnnualMonthlyPrice(int usdCents, int bdtCents)
-    {
-        return FormatPrice(AnnualTotalUsdCents(usdCents) / 12, AnnualTotalBdtCents(bdtCents) / 12);
-    }
+    public string FormatAnnualMonthlyPrice(int usdCents, int bdtCents = 0)
+        => FormatPrice(AnnualTotalUsdCents(usdCents) / 12);
 
     /// <summary>Map monthly USD cents → exact annual total USD cents (matches macOS / Stripe).</summary>
     private static int AnnualTotalUsdCents(int usdCents) => usdCents switch
@@ -893,26 +783,6 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         1999 => 19999,  // Premium: $199.99/yr
         _ => (int)(usdCents * 12 * 0.84) // Fallback ~16% off
     };
-
-    /// <summary>Map monthly BDT cents → exact annual total BDT cents (matches macOS / Stripe).</summary>
-    private static int AnnualTotalBdtCents(int bdtCents) => bdtCents switch
-    {
-        49900 => 499900,    // Starter: ৳4,999/yr
-        79900 => 799900,    // Pro:     ৳7,999/yr
-        149900 => 1499900,  // Premium: ৳14,999/yr
-        _ => (int)(bdtCents * 12 * 0.84)
-    };
-
-    /// <summary>Render an integer using Bengali (Bangla) digits — matches macOS toBanglaDigits.</summary>
-    private static string ToBanglaDigits(int number)
-    {
-        const string bangla = "০১২৩৪৫৬৭৮৯";
-        var s = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var sb = new StringBuilder(s.Length);
-        foreach (var ch in s)
-            sb.Append(ch is >= '0' and <= '9' ? bangla[ch - '0'] : ch);
-        return sb.ToString();
-    }
 
     public string ClampModelSelection(string? preferredModel)
     {

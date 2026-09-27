@@ -2,28 +2,23 @@
 
 import { useRef, useState } from "react";
 import { AlertCircle, Coins, Loader2 } from "lucide-react";
-import { formatMoney, type Currency } from "@/lib/plans";
+import { formatMoney } from "@/lib/plans";
 
 export type CreditPack = {
   id: string;
   name: string;
   credits: number;
-  credits_bdt: number;
   price_usd_cents: number;
-  price_bdt_cents: number;
 };
 
 export function CreditPackSelector({
   packs,
-  currency,
 }: {
   packs: CreditPack[];
-  currency: Currency;
 }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const checkoutRequestIds = useRef<Record<string, string>>({});
-  const localCheckoutPending = currency === "BDT";
 
   async function buy(packId: string) {
     setPending(packId);
@@ -61,8 +56,8 @@ export function CreditPackSelector({
 
       <div className="grid gap-4 md:grid-cols-3">
         {packs.map((pack) => {
-          const credits = currency === "BDT" ? pack.credits_bdt : pack.credits;
-          const price = currency === "BDT" ? pack.price_bdt_cents : pack.price_usd_cents;
+          const credits = pack.credits;
+          const price = pack.price_usd_cents;
           return (
             <article key={pack.id} className="rounded-2xl border border-hairline-subtle bg-white/[0.02] p-5">
               <div className="flex items-center justify-between gap-3">
@@ -71,15 +66,15 @@ export function CreditPackSelector({
               </div>
               <p className="mt-3 tabular text-3xl font-bold text-ink">{credits.toLocaleString()}</p>
               <p className="text-xs text-ink-tertiary">non-expiring cloud credits</p>
-              <p className="mt-4 text-lg font-semibold text-ink">{formatMoney(price, currency)}</p>
+              <p className="mt-4 text-lg font-semibold text-ink">{formatMoney(price)}</p>
               <button
                 type="button"
                 onClick={() => buy(pack.id)}
-                disabled={pending !== null || localCheckoutPending}
+                disabled={pending !== null}
                 className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg transition-all active:scale-[0.96] hover:bg-brand-300 disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
               >
                 {pending === pack.id ? <Loader2 className="size-4 animate-spin" /> : null}
-                {localCheckoutPending ? "Local payments coming soon" : "Buy credits"}
+                Buy credits
               </button>
             </article>
           );

@@ -89,7 +89,7 @@ export default async function BillingPage({
   const supabase = await createClient();
   const packsResult = await supabase
     .from("credit_packs")
-    .select("id,name,credits,credits_bdt,price_usd_cents,price_bdt_cents")
+    .select("id,name,credits,price_usd_cents")
     .eq("is_active", true)
     .order("sort_order");
 
@@ -104,9 +104,7 @@ export default async function BillingPage({
   // The server's limit already accounts for currency and payment grace.
   const effectiveCreditLimit =
     credit?.credit_limit ??
-    (currency === "BDT"
-      ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
-      : (plan?.credit_limit ?? 0));
+    (plan?.credit_limit ?? 0);
   const creditsRemaining =
     effectiveCreditLimit < 0
       ? Number.POSITIVE_INFINITY
@@ -228,7 +226,7 @@ export default async function BillingPage({
           value={plan?.name ?? "Free"}
           sub={
             plan
-              ? `${formatMoney(currency === "BDT" ? plan.price_bdt_cents : plan.price_usd_cents, currency)}${plan.price_usd_cents > 0 ? " / month" : ""}`
+              ? `${formatMoney(plan.price_usd_cents)}${plan.price_usd_cents > 0 ? " / month" : ""}`
               : "No charge"
           }
         />
@@ -355,7 +353,7 @@ export default async function BillingPage({
           title="Credit packs"
           description="For a heavy week without moving to a larger monthly plan."
         />
-        <CreditPackSelector packs={packs} currency={currency} />
+        <CreditPackSelector packs={packs} />
       </section>
 
       <section id="plans" className="space-y-3 scroll-mt-24">
@@ -367,7 +365,6 @@ export default async function BillingPage({
         <PlanSelector
           plans={plans as SelectablePlan[]}
           currentPlanId={subscription?.plan_id ?? "free"}
-          currency={currency}
           hasPaidPlan={isPaid}
           requestedPlanId={validRequestedPlanId}
           cancelling={cancelling}

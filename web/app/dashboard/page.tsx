@@ -40,7 +40,7 @@ export default async function DashboardOverviewPage() {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard");
 
-  const { user, plan, subscription, usage, currency, packCredits } = snapshot;
+  const { user, plan, subscription, usage, packCredits } = snapshot;
   const supabase = await createClient();
 
   const [sessionResult, lifetimeRequestResult, downloadCta] = await Promise.all(
@@ -77,9 +77,7 @@ export default async function DashboardOverviewPage() {
   const creditsUsed = usage?.total_credits ?? 0;
   const requests = usage?.total_requests ?? 0;
   const creditLimit =
-    currency === "BDT"
-      ? (plan?.credit_limit_bdt ?? plan?.credit_limit ?? 0)
-      : (plan?.credit_limit ?? 0);
+    plan?.credit_limit ?? 0;
 
   const creditsLeft =
     creditLimit < 0
@@ -386,10 +384,7 @@ export default async function DashboardOverviewPage() {
               <span className="tabular text-sm text-ink-secondary">
                 {plan && plan.price_usd_cents > 0
                   ? `${formatMoney(
-                      currency === "BDT"
-                        ? plan.price_bdt_cents
-                        : plan.price_usd_cents,
-                      currency,
+                      plan.price_usd_cents,
                     )}/mo`
                   : "$0"}
               </span>

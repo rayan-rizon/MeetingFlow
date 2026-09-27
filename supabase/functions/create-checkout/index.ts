@@ -161,27 +161,10 @@ async function authenticateUser(
 
 // ─── Billing region ─────────────────────────────────────────
 //
-// Which price list a checkout runs against is decided here and nowhere else.
-// The request body used to carry `currency`, and this function believed it —
-// so any caller could ask for BDT and buy Starter for ৳499 instead of $9.99.
-// Both Stripe price ids are live, so that was a real, working discount for
-// anyone willing to edit a request.
-//
-// Nothing the caller sends is trusted now. In order of preference:
-//
-//   1. A country forwarded by our own web server, proven by a shared secret.
-//      Vercel overwrites `x-vercel-ip-country` on every inbound request, so
-//      the value the web server measured is one the browser could not forge.
-//   2. `cf-ipcountry`, but only when GEO_TRUST_CF_HEADER says this function is
-//      genuinely behind Cloudflare — Cloudflare replaces that header, anything
-//      else forwards whatever the client typed.
-//   3. The country already stored on the profile, which itself was written by
-//      trusted code and is trigger-locked against the user.
-//
-// If none of those answer, the currency is USD. Defaulting to the higher price
-// is the safe direction: the worst case is a Bangladeshi user paying the
-// international rate until geo is available, not the reverse.
-const LOCAL_CURRENCY: Record<string, string> = { BD: "BDT" };
+// Every checkout is global and priced in USD. Bangladesh (BDT) pricing and the
+// geo-IP plumbing that selected it were removed on 2026-09-27; the only BDT
+// subscription left is grandfathered on its existing Stripe price, which the
+// webhook still maps to its plan.
 
 const LIVE_SUBSCRIPTION_STATUSES = new Set([
   "active",
@@ -190,83 +173,19 @@ const LIVE_SUBSCRIPTION_STATUSES = new Set([
   "unpaid",
 ]);
 
-function normalizeCountry(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const country = value.trim().toUpperCase();
-  if (!/^[A-Z]{2}$/.test(country) || country === "XX") return null;
-  return country;
-}
-
-function trustedRequestCountry(req: Request): string | null {
-  const forwardSecret = Deno.env.get("GEO_FORWARD_SECRET");
-  const presented = req.headers.get("x-mf-geo-token");
-  if (forwardSecret && presented && timingSafeEqual(forwardSecret, presented)) {
-    const forwarded = normalizeCountry(req.headers.get("x-mf-geo-country"));
-    if (forwarded) return forwarded;
-  }
-
-  if (Deno.env.get("GEO_TRUST_CF_HEADER") === "true") {
-    const cf = normalizeCountry(req.headers.get("cf-ipcountry"));
-    if (cf) return cf;
-  }
-
-  return null;
-}
-
-/** Constant-time compare so the shared secret cannot be probed byte by byte. */
-function timingSafeEqual(a: string, b: string): boolean {
-  const left = new TextEncoder().encode(a);
-  const right = new TextEncoder().encode(b);
-  if (left.length !== right.length) return false;
-  let diff = 0;
-  for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
-  return diff === 0;
-}
-
 async function resolveBillingRegion(
-  req: Request,
   supabase: any,
   userId: string,
-): Promise<{ country: string | null; currency: "USD" | "BDT" }> {
-  const measured = trustedRequestCountry(req);
-  if (measured === "BD") {
-    const currency = (LOCAL_CURRENCY[measured] ?? "USD") as "USD" | "BDT";
-    // Write it back so the entitlement functions that read
-    // `profiles.currency` (credit limits, model access) agree with what the
-    // user is about to be charged in.
-    const { error } = await supabase
-      .from("profiles")
-      .update({
-        country_code: measured,
-        currency,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", userId);
-    if (error) {
-      console.error("Could not persist billing region:", error.message);
-    }
-    return { country: measured, currency };
-  }
-
+): Promise<{ country: string | null; currency: "USD" }> {
   const { data: profile } = await supabase
     .from("profiles")
-    .select("country_code,currency")
+    .select("country_code")
     .eq("id", userId)
     .maybeSingle();
-
-  const stored = normalizeCountry(profile?.country_code);
-  const currency = String(profile?.currency || "USD").toUpperCase() === "BDT"
-    ? "BDT"
-    : "USD";
-
-  // A Bangladeshi account stays on its local price list when a VPN or travel
-  // makes the current request look international. The webhook separately
-  // verifies the billing-country evidence before granting a BDT purchase.
-  if (currency === "BDT") return { country: stored, currency };
-
-  // A non-Bangladesh geo signal never grants a local price and is deliberately
-  // not persisted: it would erase a previously verified Bangladesh region.
-  return { country: stored, currency };
+  const country = typeof profile?.country_code === "string"
+    ? profile.country_code.trim().toUpperCase() || null
+    : null;
+  return { country, currency: "USD" };
 }
 
 function configuredCheckoutOrigins(): Set<string> {
@@ -367,9 +286,8 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
     let promoReservationId: string | null = null;
     const isAnnual = billing_interval === "annual";
-    const region = await resolveBillingRegion(req, supabase, userId);
+    const region = await resolveBillingRegion(supabase, userId);
     const normalizedCurrency = region.currency;
-    const isBDT = normalizedCurrency === "BDT";
     const isPack = typeof pack_id === "string" && pack_id.length > 0;
     const normalizedPromoCode = typeof promo_code === "string"
       ? promo_code.trim().toUpperCase()
@@ -402,13 +320,11 @@ Deno.serve(async (req: Request) => {
     // Determine which column to read
     let priceColumn: string;
     if (isPack) {
-      priceColumn = isBDT ? "stripe_price_id_bdt" : "stripe_price_id_usd";
+      priceColumn = "stripe_price_id_usd";
     } else if (isAnnual) {
-      priceColumn = isBDT
-        ? "stripe_price_id_bdt_annual"
-        : "stripe_price_id_usd_annual";
+      priceColumn = "stripe_price_id_usd_annual";
     } else {
-      priceColumn = isBDT ? "stripe_price_id_bdt" : "stripe_price_id_usd";
+      priceColumn = "stripe_price_id_usd";
     }
 
     const productTable = isPack ? "credit_packs" : "subscription_plans";
@@ -436,14 +352,10 @@ Deno.serve(async (req: Request) => {
     }
 
     let stripePriceId = product[priceColumn];
-    if (!stripePriceId && (isBDT || !isPack)) {
+    if (!stripePriceId && !isPack) {
       return new Response(
         JSON.stringify({
-          error: isBDT
-            ? "Bangladesh checkout is prepared but will open after the local payment provider is connected."
-            : `No Stripe price configured for ${
-              isPack ? "credit pack" : "plan"
-            } '${productId}'`,
+          error: `No Stripe price configured for plan '${productId}'`,
         }),
         {
           status: 400,
@@ -594,7 +506,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // No Stripe API call occurs before durable per-user admission above.
-    if (isPack && !isBDT) {
+    if (isPack) {
       stripePriceId = await ensureCreditPackPrice(
         supabase,
         product,
@@ -836,15 +748,6 @@ Deno.serve(async (req: Request) => {
       "metadata[region_currency]": normalizedCurrency,
       "metadata[checkout_request_id]": requestId,
     };
-
-    // A VPN moves an IP; it does not move a payment method. Geo alone can
-    // therefore only ever be a hint, so the local price is additionally gated
-    // on paying with a Bangladeshi instrument. Collecting the billing address
-    // is what makes the card's country available to the webhook, which is
-    // where the grant is actually withheld if it does not match.
-    if (isBDT) {
-      sessionParams["billing_address_collection"] = "required";
-    }
 
     if (isPack) {
       sessionParams["metadata[purchase_type]"] = "credit_pack";

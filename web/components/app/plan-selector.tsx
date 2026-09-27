@@ -17,9 +17,7 @@ export type SelectablePlan = {
   id: string;
   name: string;
   price_usd_cents: number;
-  price_bdt_cents: number;
   credit_limit: number;
-  credit_limit_bdt?: number | null;
   usage_limit_minutes: number;
 };
 
@@ -28,14 +26,12 @@ type Billing = "monthly" | "annual";
 export function PlanSelector({
   plans,
   currentPlanId,
-  currency = "USD",
   hasPaidPlan,
   requestedPlanId,
   cancelling = false,
 }: {
   plans: SelectablePlan[];
   currentPlanId: string;
-  currency?: "USD" | "BDT";
   hasPaidPlan: boolean;
   requestedPlanId?: string;
   /** The subscription is already set to end; the link offers renewal instead. */
@@ -248,12 +244,10 @@ export function PlanSelector({
           const isCurrent = plan.id === currentPlanId;
           const isRequested = plan.id === requestedPlanId;
           const priceCents =
-            currency === "BDT" ? plan.price_bdt_cents : plan.price_usd_cents;
+            plan.price_usd_cents;
           const shown =
             billing === "annual" ? annualMonthlyCents(priceCents) : priceCents;
-          const effectiveCredits = currency === "BDT"
-            ? (plan.credit_limit_bdt ?? plan.credit_limit)
-            : plan.credit_limit;
+          const effectiveCredits = plan.credit_limit;
 
           return (
             <article
@@ -294,13 +288,13 @@ export function PlanSelector({
 
               <p className="mt-5 flex items-baseline gap-1.5">
                 <span className="tabular text-4xl font-bold text-ink">
-                  {formatMoney(shown, currency)}
+                  {formatMoney(shown)}
                 </span>
                 <span className="text-[13px] text-ink-tertiary">/ month</span>
               </p>
               {billing === "annual" ? (
                 <p className="mt-1 text-xs text-ink-faint">
-                  Billed yearly · {formatMoney(annualTotalCents(priceCents), currency)} up front
+                  Billed yearly · {formatMoney(annualTotalCents(priceCents))} up front
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-ink-faint">Billed monthly</p>
@@ -354,7 +348,7 @@ export function PlanSelector({
               <button
                 type="button"
                 onClick={() => checkout(plan.id)}
-                disabled={pending !== null || isCurrent || currency === "BDT"}
+                disabled={pending !== null || isCurrent}
                 className={cn(
                   "mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all active:scale-[0.96] disabled:cursor-not-allowed disabled:active:scale-100",
                   isCurrent
@@ -367,9 +361,7 @@ export function PlanSelector({
                 {pending === plan.id ? (
                   <Loader2 className="size-4 animate-spin" />
                 ) : null}
-                {currency === "BDT" && !isCurrent
-                  ? "Local payments coming soon"
-                  : isCurrent
+                {isCurrent
                   ? "Your current plan"
                   : (copy?.cta ?? `Choose ${plan.name}`)}
               </button>
@@ -381,9 +373,7 @@ export function PlanSelector({
       <p className="text-xs text-ink-faint">
         Credits cover live transcription, AI answers, vision, retries, and
         reports. Time is an estimate based on typical overall usage, not an STT-only limit.
-        {currency === "BDT"
-          ? " Local checkout will open when the Bangladesh payment provider is connected."
-          : " Payments and invoices are handled by Stripe; we never see your card details."}
+        {" Payments and invoices are handled by Stripe; we never see your card details."}
       </p>
     </div>
   );

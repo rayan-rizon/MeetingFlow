@@ -21,9 +21,7 @@ export type EditablePlan = {
   id: string;
   name: string;
   price_usd_cents: number;
-  price_bdt_cents: number;
   credit_limit: number;
-  credit_limit_bdt: number | null;
   usage_limit_minutes: number;
   max_rpm: number | null;
   burst_capacity: number | null;
@@ -104,22 +102,6 @@ function PlanForm({
         </Field>
 
         <Field
-          label="Price BDT"
-          htmlFor={`${plan.id}-bdt`}
-          hint="In cents. 79900 = ৳799"
-        >
-          <input
-            id={`${plan.id}-bdt`}
-            name="price_bdt_cents"
-            type="number"
-            min={0}
-            defaultValue={plan.price_bdt_cents}
-            disabled={readOnly}
-            className={cn(FIELD, NUM)}
-          />
-        </Field>
-
-        <Field
           label="Sort order"
           htmlFor={`${plan.id}-sort`}
           hint="Order left to right"
@@ -145,22 +127,6 @@ function PlanForm({
             type="number"
             min={-1}
             defaultValue={plan.credit_limit}
-            disabled={readOnly}
-            className={cn(FIELD, NUM)}
-          />
-        </Field>
-
-        <Field
-          label="Bangladesh credits (BDT)"
-          htmlFor={`${plan.id}-credits-bdt`}
-          hint="Credits granted to ৳ accounts"
-        >
-          <input
-            id={`${plan.id}-credits-bdt`}
-            name="credit_limit_bdt"
-            type="number"
-            min={-1}
-            defaultValue={plan.credit_limit_bdt ?? plan.credit_limit}
             disabled={readOnly}
             className={cn(FIELD, NUM)}
           />

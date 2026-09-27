@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { absoluteUrl, appConfig } from "@/lib/config";
 import { fetchWithDeadline, isFetchDeadlineError } from "@/lib/fetch-with-deadline";
-import { geoForwardHeaders, requestRegion } from "@/lib/region";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -26,13 +25,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Choose one plan or credit pack." }, { status: 400 });
   }
 
-  // Currency is deliberately NOT read from the request body. It used to be, and
-  // the body is whatever the browser sends: posting `currency: "BDT"` bought
-  // Starter for ৳499 instead of $9.99, and both Stripe prices are live. It is
-  // resolved here from the platform's geo-IP header instead, and the country
-  // that produced it is forwarded to the edge function so that function can
-  // reach the same conclusion without trusting its own caller either.
-  const { country } = await requestRegion();
+  // Every checkout is global USD; the edge function prices it. Nothing about
+  // currency is read from the body (BDT pricing was retired 2026-09-27).
 
   const {
     data: { session },
@@ -52,8 +46,7 @@ export async function POST(request: Request) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-        ...geoForwardHeaders(country)
+        Authorization: `Bearer ${session.access_token}`
       },
       body: JSON.stringify({
         plan_id: body.planId,

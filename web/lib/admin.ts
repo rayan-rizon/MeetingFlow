@@ -53,7 +53,7 @@ export type SystemHealthRow = {
   component: string;
   provider: string;
   /** `idle` means no event-driven traffic in the last 24h, not a failed check. */
-  status: "ok" | "degraded" | "idle" | "stale";
+  status: "ok" | "degraded" | "down" | "idle" | "stale";
   success_rate: number;
   p95_latency_ms: number | null;
   last_checked_at: string | null;
@@ -746,9 +746,7 @@ export type EditableCreditPack = {
   id: string;
   name: string;
   credits: number;
-  credits_bdt: number;
   price_usd_cents: number;
-  price_bdt_cents: number;
   is_active: boolean | null;
   sort_order: number | null;
 };

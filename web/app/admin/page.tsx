@@ -65,7 +65,7 @@ import {
   parseWindow,
   requireAdmin,
 } from "@/lib/admin";
-import { formatMoney, type Currency } from "@/lib/plans";
+import { formatMoney } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
@@ -150,14 +150,13 @@ export default async function AdminOverviewPage({
   );
   const recurringMrr = recurringRevenue
     .map((row) =>
-      formatMoney(Number(row.recurring_mrr_cents), row.currency as Currency),
+      formatMoney(Number(row.recurring_mrr_cents)),
     )
     .join(" + ");
   const recurringArr = recurringRevenue
     .map((row) =>
       formatMoney(
         Number(row.recurring_mrr_cents) * 12,
-        row.currency as Currency,
       ),
     )
     .join(" + ");
@@ -999,7 +998,6 @@ export default async function AdminOverviewPage({
                         {row.paying} paying ·{" "}
                         {formatMoney(
                           Number(row.mrr_cents),
-                          row.currency as Currency,
                         )}
                       </span>
                     ) : null
@@ -1025,7 +1023,7 @@ export default async function AdminOverviewPage({
                   .map((row) => (
                     <p key={row.currency} className="flex items-baseline gap-2">
                       <span className={cn(NUM, "text-[22px] font-semibold text-ink")}>
-                        {formatMoney(Number(row.pack_cents), row.currency as Currency)}
+                        {formatMoney(Number(row.pack_cents))}
                       </span>
                       <Delta
                         value={Number(row.pack_cents)}
@@ -1060,7 +1058,6 @@ export default async function AdminOverviewPage({
                           Number(recurringRevenue[0].recurring_mrr_cents) /
                             Math.max(Number(recurringRevenue[0].subscribers), 1),
                         ),
-                        recurringRevenue[0].currency as Currency,
                       )
                     : "By currency above"}
                 </dd>
@@ -1076,7 +1073,6 @@ export default async function AdminOverviewPage({
                           Number(recurringRevenue[0].recurring_mrr_cents) /
                             Math.max(totals.users, 1),
                         ),
-                        recurringRevenue[0].currency as Currency,
                       )
                     : "By currency above"}
                 </dd>

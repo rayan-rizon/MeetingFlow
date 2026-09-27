@@ -62,11 +62,12 @@ const COMPONENT: Record<string, { label: string; blurb: string }> = {
   // health row; only the label follows the model (now MAI-Transcribe 2).
   "nova-stt": {
     label: "Batch fallback STT",
-    blurb: "Batch transcription when Flux is unavailable",
+    blurb: "Batch transcription when a live lane is unavailable",
   },
+  // One component, one row per provider behind it (Deepgram, Soniox).
   "flux-relay": {
-    label: "Flux live STT",
-    blurb: "Server-side relay for metered streaming transcription",
+    label: "Live STT relay",
+    blurb: "Metered streaming transcription — Deepgram Flux/Nova-3 and Soniox",
   },
   vision: { label: "Screenshot vision", blurb: "Screen understanding calls" },
   "stripe-webhook": {
@@ -84,6 +85,8 @@ const LANE_TONE: Record<string, SignalTone> = {
 function statusTone(status: string): SignalTone {
   if (status === "ok") return "ok";
   if (status === "idle" || status === "stale") return "idle";
+  // Out of credit or a rejected key: stays down until a request succeeds.
+  if (status === "down") return "danger";
   return "warn";
 }
 
@@ -131,7 +134,10 @@ export default async function AdminHealthPage({
 
   // Provider health is event-driven, not polled. No calls/webhooks in the
   // window are useful activity context, but never an outage on their own.
-  const degraded = health.filter((row) => row.status === "degraded");
+  const degraded = health.filter(
+    (row) => row.status === "degraded" || row.status === "down",
+  );
+  const down = health.filter((row) => row.status === "down");
   const idle = health.filter(
     (row) => row.status === "idle" || row.status === "stale",
   );
@@ -205,7 +211,7 @@ export default async function AdminHealthPage({
           label="Audio processed"
           value={num(audio, 1)}
           unit="min"
-          sub="Nova + Flux transcription lanes"
+          sub="Live + batch transcription lanes"
           tip="Audio seconds actually transcribed. Model latency is excluded — only real audio duration counts here."
         />
         <RailCell
@@ -228,9 +234,11 @@ export default async function AdminHealthPage({
         <RailCell
           label="Lanes reporting"
           value={`${active}/${health.length}`}
-          tone={degraded.length ? "warn" : "ok"}
+          tone={down.length ? "danger" : degraded.length ? "warn" : "ok"}
           sub={
-            degraded.length
+            down.length
+              ? `${down.length} down — provider account failing`
+              : degraded.length
               ? `${degraded.length} degraded`
               : idle.length
                 ? `${idle.length} idle — no traffic`
@@ -239,7 +247,7 @@ export default async function AdminHealthPage({
           tip="One lane per component and provider — `ai-proxy` answers now run on OpenRouter only; history from the retired Google lane stays listed separately, because averaging lanes hides an outage behind the healthy one. A lane is degraded below 95% success over 24 hours. Idle means no event-driven traffic arrived in that window; it is not a failed health check."
         />
         <RailCell
-          label="Flux leases"
+          label="Live STT leases"
           value={num(flux.reduce((sum, row) => sum + Number(row.leases), 0))}
           tone={stranded > 0 ? "danger" : undefined}
           sub={
@@ -548,9 +556,11 @@ export default async function AdminHealthPage({
                           "size-3.5 shrink-0",
                           row.status === "ok"
                             ? "text-ok"
-                            : row.status === "degraded"
-                              ? "text-warn"
-                              : "text-ink-faint",
+                            : row.status === "down"
+                              ? "text-danger"
+                              : row.status === "degraded"
+                                ? "text-warn"
+                                : "text-ink-faint",
                         )}
                       />
                       <span className="min-w-0">
@@ -681,12 +691,12 @@ export default async function AdminHealthPage({
           )}
         </Deck>
 
-        {/* ── Flux leases ───────────────────────────────────────────────── */}
+        {/* ── Live STT leases ───────────────────────────────────────────────── */}
         <Deck className="col-span-12 overflow-hidden lg:col-span-7">
           <DeckHeader
             label={`Streaming leases · ${days}d`}
             tone={stranded > 0 ? "danger" : "info"}
-            title="Flux reservation accuracy"
+            title="Live transcription reservation accuracy"
             note="Drift is reserved credit that was never spent."
           />
           {flux.length === 0 ? (

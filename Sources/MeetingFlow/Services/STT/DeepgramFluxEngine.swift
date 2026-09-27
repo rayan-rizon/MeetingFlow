@@ -17,11 +17,15 @@ public actor DeepgramFluxEngine {
     public enum StreamKind: Sendable, Equatable {
         case flux
         case nova3
+        /// Soniox stt-rt-v5. The relay translates its tokens into Flux
+        /// `TurnInfo` frames, so the lane is parsed exactly like Flux.
+        case soniox
 
-        fileprivate var logName: String {
+        var logName: String {
             switch self {
             case .flux: return "Flux"
             case .nova3: return "Nova-3"
+            case .soniox: return "Soniox"
             }
         }
     }
@@ -69,6 +73,8 @@ public actor DeepgramFluxEngine {
     public static let systemAudio = DeepgramFluxEngine(lane: "system-audio")
     public static let novaMicrophone = DeepgramFluxEngine(lane: "microphone", kind: .nova3)
     public static let novaSystemAudio = DeepgramFluxEngine(lane: "system-audio", kind: .nova3)
+    public static let sonioxMicrophone = DeepgramFluxEngine(lane: "microphone", kind: .soniox)
+    public static let sonioxSystemAudio = DeepgramFluxEngine(lane: "system-audio", kind: .soniox)
 
     private let lane: String
     private let kind: StreamKind
@@ -209,7 +215,7 @@ public actor DeepgramFluxEngine {
         task.resume()
         startSilencePump()
 
-        AppLogger.stt.info("🔌 Deepgram \(self.kind.logName, privacy: .public) connected (\(self.lane, privacy: .public), \(languageHint, privacy: .public))")
+        AppLogger.stt.info("🔌 \(self.kind.logName, privacy: .public) connected (\(self.lane, privacy: .public), \(languageHint, privacy: .public))")
     }
 
     /// Only non-secret routing metadata belongs in the client URL. The model,
@@ -225,8 +231,10 @@ public actor DeepgramFluxEngine {
             URLQueryItem(name: "lane", value: lane == "system-audio" ? lane : "microphone"),
             URLQueryItem(name: "language", value: TranscriptLanguagePolicy.normalize(languageHint)),
         ]
-        if kind == .nova3 {
-            components?.queryItems?.append(URLQueryItem(name: "engine", value: "nova3"))
+        switch kind {
+        case .flux: break
+        case .nova3: components?.queryItems?.append(URLQueryItem(name: "engine", value: "nova3"))
+        case .soniox: components?.queryItems?.append(URLQueryItem(name: "engine", value: "soniox"))
         }
         // Same region as the database: the relay authenticates and opens a
         // usage lease before accepting the socket, and from the nearest region
@@ -251,7 +259,11 @@ public actor DeepgramFluxEngine {
     }
 
     nonisolated static func engine(for kind: StreamKind, source: AudioSource) -> DeepgramFluxEngine {
-        kind == .nova3 ? novaEngine(for: source) : (source == .microphone ? .microphone : .systemAudio)
+        switch kind {
+        case .nova3: return novaEngine(for: source)
+        case .soniox: return source == .microphone ? .sonioxMicrophone : .sonioxSystemAudio
+        case .flux: return source == .microphone ? .microphone : .systemAudio
+        }
     }
 
     /// Flux ships an English model and a multilingual one; everything else the

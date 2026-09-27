@@ -60,13 +60,14 @@ public sealed class PlanCardModel
     public Visibility ShowCurrentLabel => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
 
     // ── Canonical fallback plans (parity with macOS SubscriptionService.fallbackPlans) ──
-    // Tuple: id, name, prices, USD/BDT credit limits, models label, extra feature lines.
+    // Tuple: id, name, prices, credit limits (the BDT slots mirror USD: BDT
+    // pricing was retired 2026-09-27), models label, extra feature lines.
     private static readonly (string Id, string Name, int UsdCents, int BdtCents, int CreditLimitUsd, int CreditLimitBdt, string Models, string[] Extra)[] DefaultPlans =
     [
-        ("free",      "Free",      0,    0,      200, 200,  "Flash Lite",                 new[] { "Basic models (Flash Lite)" }),
-        ("starter",   "Starter",   999,  49900,  1600, 650,  "Flash + Flash Lite",         new[] { "Credits refresh each billing cycle" }),
-        ("pro",       "Pro",       1499, 79900,  4200, 1600, "All models (Flash, Pro)",    new[] { "Screen capture support", "Priority support" }),
-        ("unlimited", "Premium",   1999, 149900, 9000, 4200, "All models incl. Gemini Pro", new[] { "Screen capture + code panel", "Early access to new features" }),
+        ("free",      "Free",      0,    0, 120,  120,  "Flash Lite",                 new[] { "Basic models (Flash Lite)" }),
+        ("starter",   "Starter",   999,  0, 1000, 1000, "Flash + Flash Lite",         new[] { "Credits refresh each billing cycle" }),
+        ("pro",       "Pro",       1499, 0, 2500, 2500, "All models (Flash, Pro)",    new[] { "Screen capture support", "Priority support" }),
+        ("unlimited", "Premium",   1999, 0, 5500, 5500, "All models incl. Gemini Pro", new[] { "Screen capture + code panel", "Early access to new features" }),
     ];
 
     /// <summary>Build the ordered plan-card list from live plans, falling back to defaults.</summary>
@@ -143,7 +144,7 @@ public sealed class PlanCardModel
         SubscriptionService sub,
         bool isAnnualBilling)
     {
-        int regionalCredits = sub.IsBangladeshi ? d.CreditLimitBdt : d.CreditLimitUsd;
+        int regionalCredits = d.CreditLimitUsd;
         var features = new List<string>(d.Extra);
 
         return new PlanCardModel
@@ -168,7 +169,7 @@ public sealed class PlanCardModel
     }
 
     private static string FreePriceText(SubscriptionService sub) =>
-        sub.IsBangladeshi ? "৳০ / month" : "$0 / month";
+        "$0 / month";
 
     private static string PriceTextFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling)
     {
@@ -196,9 +197,8 @@ public sealed class PlanCardModel
     private static string FormatCreditsText(int credits, bool perMonth)
     {
         if (credits < 0) return "Unlimited credits";
-        int estimatedMinutes = (int)(credits / AppConfig.EstimatedMixedCreditsPerMinute);
         string period = perMonth ? "/mo" : string.Empty;
-        return $"{credits} cr{period} (≈ {estimatedMinutes}m)";
+        return $"{credits} cr{period} (≈ {MeetingTimeText.FromCredits(credits)})";
     }
 
     /// <summary>macOS planDescription parity: "{credits} credits/mo (≈ {time}) • {models}".</summary>
@@ -271,10 +271,9 @@ internal static class PlanRowExtensions
     public static int CreditLimitOrDefault(this PlanRow plan)
         => plan.CreditLimit != 0
             ? plan.CreditLimit
-            : (plan.UsageLimitMinutes < 0 ? -1 : plan.UsageLimitMinutes * 5);
+            : (plan.UsageLimitMinutes < 0 ? -1 : (int)(plan.UsageLimitMinutes * AppConfig.EstimatedMixedCreditsPerMinute));
 
+    /// <summary>Global USD allowance; <paramref name="isBangladeshi"/> is ignored since BDT was retired.</summary>
     public static int CreditLimitFor(this PlanRow plan, bool isBangladeshi)
-        => isBangladeshi && plan.CreditLimitBdt is { } bdt
-            ? bdt
-            : plan.CreditLimitOrDefault();
+        => plan.CreditLimitOrDefault();
 }

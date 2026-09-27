@@ -145,6 +145,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     case appleDictation = "apple_dictation"
     case nova3 = "nova_3"
     case deepgramFlux = "deepgram_flux"
+    case soniox = "soniox"
 
     public var displayName: String {
         switch self {
@@ -152,6 +153,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .appleDictation: return "Apple System Dictation"
         case .nova3: return "Deepgram Nova-3"
         case .deepgramFlux: return "Deepgram Flux (Live)"
+        case .soniox: return "Soniox (Live)"
         }
     }
 
@@ -165,6 +167,8 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
             return "Live cloud transcription with revisable interim words. Uses credits and sends audio for processing."
         case .deepgramFlux:
             return "Live cloud transcription with the lowest delay. Uses credits and sends audio for processing."
+        case .soniox:
+            return "Live cloud transcription at about a third of Flux's credit cost, in 60+ languages. Sends audio for processing."
         }
     }
 
@@ -174,7 +178,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
     /// Deepgram engines report the boundary directly, so the app can commit as
     /// soon as the provider finalizes the utterance.
     public var detectsEndOfTurn: Bool {
-        self == .deepgramFlux || self == .nova3
+        self == .deepgramFlux || self == .nova3 || self == .soniox
     }
 
     // MARK: - Cost and quality disclosure
@@ -203,6 +207,8 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
             return WhisperModelResolver.currentLanguageCode() == "en"
                 ? AppConfig.creditCostFluxPerLaneMinute
                 : AppConfig.creditCostFluxMultilingualPerLaneMinute
+        case .soniox:
+            return AppConfig.creditCostSonioxPerLaneMinute
         }
     }
 
@@ -235,6 +241,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         switch self {
         case .deepgramFlux:   return "Fastest — live"
         case .nova3:          return "Fast — live interim words"
+        case .soniox:         return "Fast — live"
         case .whisper:        return "Slower — depends on your Mac"
         case .appleDictation: return "Fast — live"
         }
@@ -261,6 +268,9 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .appleDictation: return 50
         case .nova3: return 300
         case .deepgramFlux: return 260
+        // Measured 2026-09-27: first words ~0.9s after speech onset, turn end
+        // ~0.7-0.8s after speech stops, versus ~0.45s for Flux.
+        case .soniox: return 750
         }
     }
 
@@ -272,6 +282,9 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         // Deepgram documents Flux as matching Nova-3's word error rate; it trades
         // features (diarization, smart formatting) for turn detection, not accuracy.
         case .deepgramFlux: return 0.98
+        // 0% WER across the English and Spanish benchmark clips; kept a notch
+        // under Deepgram until it has real-meeting mileage.
+        case .soniox: return 0.97
         }
     }
 }
@@ -293,7 +306,7 @@ public enum TranscriptionRoutingMode: String, CaseIterable, Sendable {
     public var description: String {
         switch self {
         case .smartSaver:
-            return "Your microphone uses local Whisper; interviewer audio uses Nova-3 cloud accuracy."
+            return "Your microphone uses local Whisper; interviewer audio uses live Soniox cloud transcription."
         case .cloudQuality:
             return "Both audio lanes use the selected cloud engine and consume cloud credits."
         case .localPrivacy:

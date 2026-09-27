@@ -43,9 +43,7 @@ function PackForm({
   const [state, action] = useActionState(updateCreditPack, IDLE);
 
   const usd = pack.price_usd_cents / 100;
-  const bdt = pack.price_bdt_cents / 100;
   const usdPerCredit = usd > 0 ? pack.credits / usd : 0;
-  const bdtPerTaka = bdt > 0 ? pack.credits_bdt / bdt : 0;
   const usdMargin = usd > 0 ? 1 - (pack.credits * PROVIDER_USD_PER_CREDIT) / usd : 0;
 
   // How much dearer per credit this pack is than the best subscription rate.
@@ -108,22 +106,6 @@ function PackForm({
           />
         </Field>
 
-        <Field
-          label="Price BDT"
-          htmlFor={`${pack.id}-bdt`}
-          hint="In poisha · local-currency price"
-        >
-          <input
-            id={`${pack.id}-bdt`}
-            name="price_bdt_cents"
-            type="number"
-            min={1}
-            defaultValue={pack.price_bdt_cents}
-            disabled={readOnly}
-            className={cn(FIELD, NUM)}
-          />
-        </Field>
-
         <Field label="Sort order" htmlFor={`${pack.id}-sort`} hint="Low to high">
           <input
             id={`${pack.id}-sort`}
@@ -136,7 +118,7 @@ function PackForm({
         </Field>
 
         <Field
-          label="Credits granted (USD)"
+          label="Credits granted"
           htmlFor={`${pack.id}-credits`}
           hint={`${usdPerCredit.toFixed(0)} credits per dollar`}
         >
@@ -146,22 +128,6 @@ function PackForm({
             type="number"
             min={1}
             defaultValue={pack.credits}
-            disabled={readOnly}
-            className={cn(FIELD, NUM)}
-          />
-        </Field>
-
-        <Field
-          label="Credits granted (BDT)"
-          htmlFor={`${pack.id}-credits-bdt`}
-          hint={`${bdtPerTaka.toFixed(1)} credits per ৳1`}
-        >
-          <input
-            id={`${pack.id}-credits-bdt`}
-            name="credits_bdt"
-            type="number"
-            min={1}
-            defaultValue={pack.credits_bdt}
             disabled={readOnly}
             className={cn(FIELD, NUM)}
           />

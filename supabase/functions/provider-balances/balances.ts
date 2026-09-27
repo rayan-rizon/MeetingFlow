@@ -132,9 +132,64 @@ async function deepgram(key: string, fetchImpl: typeof fetch): Promise<ProviderA
   }
 }
 
+/**
+ * Soniox has no balance endpoint (its REST API exposes usage, not funds), so
+ * the card reports month-to-date spend from `/v1/usage/summary` and takes its
+ * state from the relay's own evidence: a stream Soniox refused for an exhausted
+ * balance or budget is recorded as PROVIDER_OUT_OF_CREDIT, and that is the
+ * earliest reliable "empty" signal available.
+ */
+async function soniox(
+  key: string,
+  fetchImpl: typeof fetch,
+  lastOutOfCreditAt: string | null,
+  now: Date,
+): Promise<ProviderAccount> {
+  const base: ProviderAccount = {
+    provider: "Soniox",
+    covers: "Live streaming transcription (Soniox; Smart Saver interviewer lane)",
+    state: "error",
+    remaining: null,
+    currency: "USD",
+    detail: "Could not read usage.",
+  };
+  if (!key) return { ...base, detail: "No API key is configured for this provider." };
+
+  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  const outOfCredit = lastOutOfCreditAt
+    ? `Soniox refused a stream for an exhausted balance at ${lastOutOfCreditAt}. Top up or enable autopay in the Soniox console.`
+    : null;
+
+  try {
+    const url = `https://api.soniox.com/v1/usage/summary?start_time=${monthStart.toISOString()}` +
+      `&end_time=${tomorrow.toISOString()}`;
+    const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${key}` } });
+    if (res.status === 401 || res.status === 403) {
+      return { ...base, state: "empty", detail: "Soniox rejected our API key. Replace it." };
+    }
+    if (!res.ok) {
+      return outOfCredit
+        ? { ...base, state: "empty", detail: outOfCredit }
+        : { ...base, detail: `Soniox returned HTTP ${res.status}.` };
+    }
+    const spent = Number((await res.json())?.total?.total_cost_usd);
+    const spend = Number.isFinite(spent) ? `$${spent.toFixed(2)} spent this month. ` : "";
+    if (outOfCredit) return { ...base, state: "empty", detail: spend + outOfCredit };
+    return {
+      ...base,
+      state: "unavailable",
+      detail: `${spend}Soniox does not publish a balance — keep autopay on in the console. ` +
+        "A refusal for credit shows here and in incidents immediately.",
+    };
+  } catch {
+    return outOfCredit ? { ...base, state: "empty", detail: outOfCredit } : base;
+  }
+}
+
 export function readProviderBalances(
-  keys: { openRouterKey: string; deepgramKey: string },
-  deps: Deps = {},
+  keys: { openRouterKey: string; deepgramKey: string; sonioxKey?: string },
+  deps: Deps & { sonioxOutOfCreditAt?: string | null; now?: Date } = {},
 ): Promise<ProviderAccount[]> {
   const fetchImpl = deps.fetchImpl ?? fetch;
   // One slow provider must not hide the other. Google (Gemini) was removed
@@ -142,5 +197,6 @@ export function readProviderBalances(
   return Promise.all([
     openRouter(keys.openRouterKey, fetchImpl),
     deepgram(keys.deepgramKey, fetchImpl),
+    soniox(keys.sonioxKey ?? "", fetchImpl, deps.sonioxOutOfCreditAt ?? null, deps.now ?? new Date()),
   ]);
 }

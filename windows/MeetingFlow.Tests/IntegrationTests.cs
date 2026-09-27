@@ -412,46 +412,27 @@ public sealed class SettingsViewModelSelectionTests
 }
 
 /// <summary>
-/// Regression tests for Bangladeshi (BDT) price formatting parity with macOS.
-/// macOS shows ৳ with Bangla digits for BD users; the WinUI port previously always
-/// showed USD (wrong fallback keys + hardcoded USD in the plan cards).
+/// Every price is global USD since BDT pricing was retired (2026-09-27): the
+/// legacy BDT arguments must not change what is shown.
 /// </summary>
-public sealed class BdtPricingTests
+public sealed class GlobalUsdPricingTests
 {
     private static readonly SubscriptionService Sub = SubscriptionService.Shared;
-
-    [Theory]
-    [InlineData(999, 49900, "৳৪৯৯")]    // Starter → ৳499
-    [InlineData(1499, 79900, "৳৭৯৯")]   // Pro     → ৳799
-    [InlineData(1999, 149900, "৳১৪৯৯")] // Premium → ৳1499
-    public void FormatPrice_Bangladeshi_UsesTakaAndBanglaDigits(int usd, int bdt, string expected)
-    {
-        Assert.Equal(expected, Sub.FormatPrice(usd, bdt, bangladeshi: true));
-    }
-
-    [Theory]
-    [InlineData(999, "৳৪৯৯")]   // Starter fallback when bdtCents missing
-    [InlineData(1499, "৳৭৯৯")]  // Pro fallback
-    [InlineData(1999, "৳১৪৯৯")] // Premium fallback
-    public void FormatPrice_Bangladeshi_FallsBackWhenBdtMissing(int usd, string expected)
-    {
-        // bdtCents = 0 simulates a Supabase row without BDT pricing.
-        Assert.Equal(expected, Sub.FormatPrice(usd, bdtCents: 0, bangladeshi: true));
-    }
 
     [Theory]
     [InlineData(999, "$9.99")]
     [InlineData(1499, "$14.99")]
     [InlineData(1999, "$19.99")]
-    public void FormatPrice_NonBangladeshi_UsesUsd(int usd, string expected)
+    public void FormatPrice_IsUsdEvenWithLegacyBdtArguments(int usd, string expected)
     {
-        Assert.Equal(expected, Sub.FormatPrice(usd, bdtCents: 49900, bangladeshi: false));
+        Assert.Equal(expected, Sub.FormatPrice(usd));
+        Assert.Equal(expected, Sub.FormatPrice(usd, bdtCents: 49900, bangladeshi: true));
     }
 
     [Fact]
-    public void FormatPrice_Free_IsZero()
+    public void BangladeshGateIsRetired()
     {
-        Assert.Equal("৳০", Sub.FormatPrice(0, 0, bangladeshi: true));
-        Assert.Equal("$0.00", Sub.FormatPrice(0, 0, bangladeshi: false));
+        Assert.False(Sub.IsBangladeshi);
+        Assert.Equal("$0.00", Sub.FormatPrice(0));
     }
 }

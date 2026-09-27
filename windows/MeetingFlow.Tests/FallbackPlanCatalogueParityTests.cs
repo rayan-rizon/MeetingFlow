@@ -34,8 +34,8 @@ public sealed class FallbackPlanCatalogueParityTests
         var free = Plan("free");
         Assert.Equal(0, free.SortOrder);
         Assert.Equal(0, free.PriceUsdCents);
-        Assert.Equal(200, free.CreditLimit);
-        Assert.Equal(11, free.UsageLimitMinutes);
+        Assert.Equal(120, free.CreditLimit);
+        Assert.Equal(26, free.UsageLimitMinutes);
         Assert.Equal(10, free.MaxRpm);
         Assert.Equal(1, free.MaxProfiles);
         Assert.Equal("none", free.VisionTier);
@@ -46,13 +46,13 @@ public sealed class FallbackPlanCatalogueParityTests
     [Fact]
     public void PaidPlans_MatchMacOsCreditsAndRpm()
     {
-        Assert.Equal((1_600, 20, 3, "basic"),
+        Assert.Equal((1_000, 20, 3, "basic"),
             (Plan("starter").CreditLimit, Plan("starter").MaxRpm,
              Plan("starter").MaxProfiles, Plan("starter").VisionTier));
-        Assert.Equal((4_200, 40, 10, "advanced"),
+        Assert.Equal((2_500, 40, 10, "advanced"),
             (Plan("pro").CreditLimit, Plan("pro").MaxRpm,
              Plan("pro").MaxProfiles, Plan("pro").VisionTier));
-        Assert.Equal((9_000, 60, -1, "advanced"),
+        Assert.Equal((5_500, 60, -1, "advanced"),
             (Plan("unlimited").CreditLimit, Plan("unlimited").MaxRpm,
              Plan("unlimited").MaxProfiles, Plan("unlimited").VisionTier));
     }
@@ -86,6 +86,5 @@ public sealed class FallbackPlanCatalogueParityTests
     {
         var pro = Plan("pro");
         Assert.Equal((int)(1_499 * 12 * 0.85), pro.AnnualPriceUsdCents);
-        Assert.Equal((int)(79_900 * 12 * 0.85), pro.AnnualPriceBdtCents);
     }
 }

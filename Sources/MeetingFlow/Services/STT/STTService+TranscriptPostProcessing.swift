@@ -60,7 +60,7 @@ extension STTService {
     func currentTranscriptionEngine() -> TranscriptionEngine {
         switch currentTranscriptionRoutingMode() {
         case .smartSaver:
-            return .nova3
+            return .soniox
         case .cloudQuality:
             let selected = selectedTranscriptionEngine()
             return selected.runsOnDevice ? .nova3 : selected
@@ -73,7 +73,7 @@ extension STTService {
     func currentTranscriptionEngine(for source: AudioSource) -> TranscriptionEngine {
         switch currentTranscriptionRoutingMode() {
         case .smartSaver:
-            return source == .microphone ? .whisper : .nova3
+            return source == .microphone ? .whisper : .soniox
         case .cloudQuality, .localPrivacy:
             return currentTranscriptionEngine()
         }

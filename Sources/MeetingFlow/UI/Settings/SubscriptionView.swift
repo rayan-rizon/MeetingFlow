@@ -334,8 +334,7 @@ struct SubscriptionView: View {
                     VStack(alignment: .trailing, spacing: 1) {
                         HStack(alignment: .firstTextBaseline, spacing: 2) {
                             Text(subscriptionService.formatPrice(
-                                usdCents: subscriptionService.currentPlan?.price_usd_cents ?? 0,
-                                bdtCents: subscriptionService.currentPlan?.price_bdt_cents ?? 0
+                                usdCents: subscriptionService.currentPlan?.price_usd_cents ?? 0
                             ))
                             .font(.system(size: 17, weight: .bold, design: .rounded))
                             .foregroundStyle(.brandOrange)
@@ -588,7 +587,7 @@ struct SubscriptionView: View {
                 }
 
                 if isAnnualBilling && plan.price_usd_cents > 0 {
-                    Text(subscriptionService.formatAnnualPrice(usdCents: plan.price_usd_cents, bdtCents: plan.price_bdt_cents) + "/yr billed annually")
+                    Text(subscriptionService.formatAnnualPrice(usdCents: plan.price_usd_cents) + "/yr billed annually")
                         .font(.system(size: 8.5))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
@@ -603,9 +602,7 @@ struct SubscriptionView: View {
 
             // Compact Features List
             VStack(alignment: .leading, spacing: 5) {
-                let regionalCreditLimit = subscriptionService.isBangladeshi
-                    ? (plan.credit_limit_bdt ?? plan.credit_limit)
-                    : plan.credit_limit
+                let regionalCreditLimit = plan.credit_limit
 
                 HStack(spacing: 4) {
                     Image(systemName: "bolt.fill")
@@ -737,16 +734,10 @@ struct SubscriptionView: View {
 
     private func displayedPrice(for plan: PlanRow) -> String {
         if isAnnualBilling && plan.price_usd_cents > 0 {
-            return subscriptionService.formatAnnualMonthlyPrice(
-                usdCents: plan.price_usd_cents,
-                bdtCents: plan.price_bdt_cents
-            )
+            return subscriptionService.formatAnnualMonthlyPrice(usdCents: plan.price_usd_cents)
         }
 
-        return subscriptionService.formatPrice(
-            usdCents: plan.price_usd_cents,
-            bdtCents: plan.price_bdt_cents
-        )
+        return subscriptionService.formatPrice(usdCents: plan.price_usd_cents)
     }
 
     // MARK: - Credit Boosts (3-Column Grid)
@@ -785,27 +776,17 @@ struct SubscriptionView: View {
             }
 
             // Footnote
-            if subscriptionService.isBangladeshi {
-                Label("Prices ready; purchases open when local payment is live.", systemImage: "info.circle")
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-            } else {
-                Label("Purchases are secured by Stripe. Credits never expire.", systemImage: "lock.shield.fill")
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-            }
+            Label("Purchases are secured by Stripe. Credits never expire.", systemImage: "lock.shield.fill")
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(.secondary)
         }
         .padding(14)
         .meetingFlowRoundedGlass(cornerRadius: 16)
     }
 
     private func creditPackMiniCard(_ pack: CreditPackRow) -> some View {
-        let regionalCredits = subscriptionService.isBangladeshi ? pack.credits_bdt : pack.credits
-        let regionalPrice = subscriptionService.formatPrice(
-            usdCents: pack.price_usd_cents,
-            bdtCents: pack.price_bdt_cents
-        )
-        let localPaymentPending = subscriptionService.isBangladeshi
+        let regionalCredits = pack.credits
+        let regionalPrice = subscriptionService.formatPrice(usdCents: pack.price_usd_cents)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -837,34 +818,24 @@ struct SubscriptionView: View {
                     .padding(.top, 1)
             }
 
-            if localPaymentPending {
-                Label("Coming soon", systemImage: "clock.fill")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(0.07), in: Capsule())
-                    .accessibilityHint("Local payments are not connected yet")
-            } else {
-                Button {
-                    buyCreditPack(pack)
-                } label: {
-                    HStack(spacing: 5) {
-                        if buyingPackId == pack.id {
-                            ProgressView().controlSize(.mini)
-                        } else {
-                            Image(systemName: "plus.circle.fill")
-                        }
-                        Text(buyingPackId == pack.id ? "Opening…" : "Buy credits")
+            Button {
+                buyCreditPack(pack)
+            } label: {
+                HStack(spacing: 5) {
+                    if buyingPackId == pack.id {
+                        ProgressView().controlSize(.mini)
+                    } else {
+                        Image(systemName: "plus.circle.fill")
                     }
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(maxWidth: .infinity)
+                    Text(buyingPackId == pack.id ? "Opening…" : "Buy credits")
                 }
-                .controlSize(.large)
-                .meetingFlowGlassButtonStyle(prominent: true)
-                .disabled(buyingPackId != nil)
-                .help("Buy non-expiring credits with Stripe")
+                .font(.system(size: 11, weight: .semibold))
+                .frame(maxWidth: .infinity)
             }
+            .controlSize(.large)
+            .meetingFlowGlassButtonStyle(prominent: true)
+            .disabled(buyingPackId != nil)
+            .help("Buy non-expiring credits with Stripe")
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)

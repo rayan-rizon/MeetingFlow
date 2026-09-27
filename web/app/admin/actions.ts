@@ -199,14 +199,12 @@ export async function updatePlan(
   if (!id) return { status: "error", message: "Missing plan id." };
 
   const creditLimit = int(formData, "credit_limit");
-  const creditLimitBdt = int(formData, "credit_limit_bdt");
   const usdCents = int(formData, "price_usd_cents");
-  const bdtCents = int(formData, "price_bdt_cents");
   const burstCapacity = int(formData, "burst_capacity");
   const burstRefill = int(formData, "burst_refill_per_min");
 
   // -1 is the sentinel for "unlimited"; anything else negative is a typo.
-  if (creditLimit < -1 || creditLimitBdt < -1 || usdCents < 0 || bdtCents < 0) {
+  if (creditLimit < -1 || usdCents < 0) {
     return { status: "error", message: "Values cannot be negative." };
   }
   // Caught here as well as in the database so the operator gets the reason
@@ -227,9 +225,10 @@ export async function updatePlan(
     p_id: id,
     p_name: str(formData, "name") || id,
     p_price_usd_cents: usdCents,
-    p_price_bdt_cents: bdtCents,
+    // BDT pricing is retired; the function ignores these and mirrors USD.
+    p_price_bdt_cents: null,
     p_credit_limit: creditLimit,
-    p_credit_limit_bdt: creditLimitBdt,
+    p_credit_limit_bdt: null,
     p_max_rpm: int(formData, "max_rpm"),
     p_burst_capacity: burstCapacity,
     p_burst_refill_per_min: burstRefill,
@@ -275,17 +274,15 @@ export async function updateCreditPack(
   if (!id) return { status: "error", message: "Missing pack id." };
 
   const credits = int(formData, "credits");
-  const creditsBdt = int(formData, "credits_bdt");
   const usdCents = int(formData, "price_usd_cents");
-  const bdtCents = int(formData, "price_bdt_cents");
 
-  if (credits <= 0 || creditsBdt <= 0) {
+  if (credits <= 0) {
     return {
       status: "error",
       message: "Credit grants must be greater than zero.",
     };
   }
-  if (usdCents <= 0 || bdtCents <= 0) {
+  if (usdCents <= 0) {
     return {
       status: "error",
       message: "Pack prices must be greater than zero.",
@@ -297,9 +294,10 @@ export async function updateCreditPack(
     p_id: id,
     p_name: str(formData, "name") || id,
     p_credits: credits,
-    p_credits_bdt: creditsBdt,
+    // BDT pricing is retired; the function ignores these and mirrors USD.
+    p_credits_bdt: null,
     p_price_usd_cents: usdCents,
-    p_price_bdt_cents: bdtCents,
+    p_price_bdt_cents: null,
     p_is_active: formData.get("is_active") === "on",
     p_sort_order: int(formData, "sort_order"),
   });

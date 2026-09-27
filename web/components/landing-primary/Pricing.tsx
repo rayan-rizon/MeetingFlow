@@ -5,20 +5,16 @@ import { ArrowRight, Check } from "lucide-react";
 import { BorderBeam } from "border-beam";
 import { SectionBadge } from "./SectionBadge";
 import { ALL_PLAN_COPY, formatMoney } from "@/lib/plans";
-import { useRegionCurrency } from "@/lib/use-region-currency";
 import { cn } from "@/lib/utils";
 
 /**
  * Landing-page pricing teaser.
  *
  * Deliberately lighter than /pricing: no billing toggle, no FAQ. Its only job
- * is to answer "roughly what does this cost?" and hand off. It shares
- * `useRegionCurrency` with /pricing (same detection, same source of truth) so
- * a Bangladesh visitor never sees $ here and ৳ on the next page — the two
- * disagreeing was the bug, not the currency logic itself.
+ * is to answer "roughly what does this cost?" and hand off. Prices are global
+ * USD, the same as /pricing.
  */
 export function Pricing() {
-  const currency = useRegionCurrency();
 
   return (
     <section
@@ -46,11 +42,8 @@ export function Pricing() {
         <div className="mf-cascade mt-10 grid max-w-[1360px] mx-auto gap-4.5 md:grid-cols-2 lg:grid-cols-4 items-stretch">
           {ALL_PLAN_COPY.map((plan) => {
             const free = plan.fallbackUsdCents === 0;
-            const cents =
-              currency === "BDT" ? plan.fallbackBdtCents : plan.fallbackUsdCents;
-            const credits = currency === "BDT"
-              ? plan.fallbackBdtCredits
-              : plan.fallbackCredits;
+            const cents = plan.fallbackUsdCents;
+            const credits = plan.fallbackCredits;
 
             const card = (
               <article
@@ -82,7 +75,7 @@ export function Pricing() {
                   <div className="mt-3.5 border-t border-white/[0.035] pt-3.5">
                     <div className="flex items-baseline gap-1.5">
                       <span className="tabular text-3xl lg:text-[2.2rem] font-extrabold text-ink tracking-tight">
-                        {formatMoney(cents, currency)}
+                        {formatMoney(cents)}
                       </span>
                       {!free ? (
                         <span className="text-[12.5px] font-medium text-ink-tertiary">/ mo</span>

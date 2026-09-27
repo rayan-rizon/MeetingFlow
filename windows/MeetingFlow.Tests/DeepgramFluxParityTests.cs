@@ -106,6 +106,29 @@ public sealed class DeepgramFluxParityTests
         Assert.DoesNotContain("key", uri.Query, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public void RelayUri_SelectsSonioxOnlyWhenChosen()
+    {
+        Uri soniox = DeepgramFluxEngine.RelayUri(FluxAudioLane.Microphone, "en", "soniox");
+        Uri flux = DeepgramFluxEngine.RelayUri(FluxAudioLane.Microphone, "en", "deepgram_flux");
+
+        Assert.Contains("engine=soniox", soniox.Query);
+        Assert.Equal("rapewbvtyyscdjrmpqxc.supabase.co", soniox.Host);
+        Assert.DoesNotContain("soniox.com", soniox.AbsoluteUri);
+        Assert.DoesNotContain("engine=", flux.Query);
+    }
+
+    [Fact]
+    public void SonioxRelayFrames_ParseAsFluxTurns()
+    {
+        // Exact frames the relay emits for a Soniox lane (flux-relay/soniox.ts).
+        var ended = DeepgramFluxProtocol.Parse(
+            """{"type":"TurnInfo","event":"EndOfTurn","turn_index":0,"transcript":"What would you do?","confidence":0.91}""");
+        Assert.NotNull(ended);
+        Assert.Equal(DeepgramFluxEventType.TurnEnded, ended.Type);
+        Assert.Equal("What would you do?", ended.Text);
+    }
+
     public static TheoryData<ModelCase> ModelCases => new()
     {
         new("en", "flux-general-en"),

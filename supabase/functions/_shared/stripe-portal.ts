@@ -32,15 +32,18 @@ type StripePost = (path: string, params: Record<string, string>, idempotencyKey?
 export type PortalPurpose = "manage" | "cancel";
 
 const CONFIGS: Record<PortalPurpose, { marker: string; version: string; cancel: boolean }> = {
-  manage: { marker: "meeting-flow-portal", version: "3", cancel: false },
-  cancel: { marker: "meeting-flow-portal-cancel", version: "1", cancel: true },
+  // Versions bumped 2026-09-27 so both configurations are rebuilt without the
+  // retired BDT prices.
+  manage: { marker: "meeting-flow-portal", version: "4", cancel: false },
+  cancel: { marker: "meeting-flow-portal-cancel", version: "2", cancel: true },
 };
 
 const PRICE_COLUMNS = [
+  // USD only: BDT pricing was retired 2026-09-27. A grandfathered BDT
+  // subscription can still manage its card and cancel; Stripe does not let a
+  // subscription switch currency, so it was never offered these anyway.
   "stripe_price_id_usd",
-  "stripe_price_id_bdt",
   "stripe_price_id_usd_annual",
-  "stripe_price_id_bdt_annual",
 ] as const;
 
 const cachedConfigurationIds: Partial<Record<PortalPurpose, string>> = {};
