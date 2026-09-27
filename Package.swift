@@ -14,6 +14,7 @@ let package = Package(
         .package(url: "https://github.com/stephencelis/SQLite.swift.git", from: "0.15.3"),
         .package(url: "https://github.com/argmaxinc/WhisperKit.git", from: "0.9.0"),
         .package(url: "https://github.com/getsentry/sentry-cocoa.git", from: "8.40.0"),
+        .package(url: "https://github.com/sparkle-project/Sparkle.git", from: "2.6.0"),
         .package(path: "./shared/bindings/swift/MeetingFlowCore")
     ],
     targets: [
@@ -23,10 +24,18 @@ let package = Package(
                 .product(name: "SQLite", package: "SQLite.swift"),
                 .product(name: "WhisperKit", package: "WhisperKit"),
                 .product(name: "Sentry", package: "sentry-cocoa"),
+                .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "MeetingFlowCore", package: "MeetingFlowCore")
             ],
             path: "Sources/MeetingFlow",
-            exclude: ["Info.plist"],
+            // The ggml model is unreferenced (WhisperKit downloads its own
+            // CoreML weights) and added ~148MB to every shipped build; the
+            // entitlements file is a signing input, not a runtime resource.
+            exclude: [
+                "Info.plist",
+                "Resources/Models",
+                "Resources/MeetingFlow.entitlements"
+            ],
             resources: [
                 .process("Resources")
             ],
@@ -41,6 +50,8 @@ let package = Package(
             linkerSettings: [
                 .unsafeFlags([
                     "-Xlinker", "-F", "-Xlinker", "shared/bindings/swift/MeetingFlowCore",
+                    // Sparkle.framework is embedded in Contents/Frameworks.
+                    "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks",
                     "-Xlinker", "-w"
                 ])
             ]

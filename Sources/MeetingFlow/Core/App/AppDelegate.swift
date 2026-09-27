@@ -34,6 +34,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         configureSentry()
+        UpdateService.shared.start()
         // Starts watching for meeting start so the AI path is warmed up then.
         _ = MeetingWarmupService.shared
 
@@ -74,7 +75,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // miss the events it needs to observe.
         _ = LiveAssistService.shared
 
-        // Always launch the main app (Control Bar) immediately
+        // Prepare the command center, then present onboarding or the control bar.
         self.launchMainApp()
 
         AppLogger.app.info("Meeting Flow launched")
@@ -116,6 +117,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenu = NSMenu()
         appMenuItem.submenu = appMenu
         appMenu.addItem(withTitle: "About Meeting Flow", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        if UpdateService.shared.isEnabled {
+            let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(UpdateService.checkForUpdates(_:)), keyEquivalent: "")
+            updateItem.target = UpdateService.shared
+            appMenu.addItem(updateItem)
+        }
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Hide Meeting Flow", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
@@ -182,9 +188,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Show the full-screen authentication gate.
     ///
-    /// No-ops while onboarding is running. Onboarding has its own `.auth` step,
-    /// so on a first launch both this gate and the onboarding window used to
-    /// open at once — two sign-in UIs stacked on top of each other.
+    /// No-ops while the onboarding window is open (a user click brings it
+    /// forward instead). Onboarding has its own `.auth` step, so on a first
+    /// launch both this gate and the onboarding window used to open at once —
+    /// two sign-in UIs stacked on top of each other.
     ///
     /// Also no-ops while a stored session is still being restored. `isAuthenticated`
     /// is a `@Published` that starts at `false`, so the auth-state sink fires with
@@ -195,11 +202,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// focus while doing it. `isLoading` is exactly "a restore is in flight"; the
     /// gate belongs only on a restore that has finished and failed.
     /// `observeSessionRestoreCompletion()` re-checks once it clears.
-    func showAuthGate() {
-        let onboardingActive = onboardingWindow != nil
-            || !UserDefaults.standard.bool(forKey: "onboardingComplete")
-        guard !onboardingActive else {
+    func showAuthGate(initiatedByUser: Bool = true) {
+        if !initiatedByUser && UserDefaults.standard.bool(forKey: "onboardingAuthSkipped") {
+            AppLogger.app.debug("Auth gate deferred — user skipped sign-in during onboarding")
+            return
+        }
+        if let onboardingWindow {
+            // Onboarding is on screen and has its own sign-in step; surface it
+            // instead of stacking a second sign-in window on top.
+            if initiatedByUser {
+                onboardingWindow.makeKeyAndOrderFront(nil)
+                NSApp.activate(ignoringOtherApps: true)
+            }
             AppLogger.app.debug("Auth gate suppressed — onboarding owns sign-in")
+            return
+        }
+        // Onboarding dismissed before finishing: don't pop the gate on our own,
+        // but an explicit Sign In click must still open it. Gating this on
+        // `onboardingComplete` alone made every Sign In button a silent no-op.
+        if !initiatedByUser && !UserDefaults.standard.bool(forKey: "onboardingComplete") {
+            AppLogger.app.debug("Auth gate deferred — onboarding not finished")
             return
         }
 
@@ -256,16 +278,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         startServicesAsync()
         ResponseManager.shared.setupOnce()
 
-        UnifiedWindowController.shared.show()
-
-        // Bring the control bar up first, then present onboarding on the next
-        // run-loop turn. `UnifiedWindowController.show()` orders a floating
-        // panel front; calling it after onboarding used to hide the setup
-        // window behind the bar on every fresh launch.
-        if !UserDefaults.standard.bool(forKey: "onboardingComplete") {
+        let onboardingComplete = UserDefaults.standard.bool(forKey: "onboardingComplete")
+        AppLogger.app.info("First-run route: onboardingComplete=\(onboardingComplete, privacy: .public)")
+        if !onboardingComplete {
+            // Keep the floating panel out of the first-run setup flow. The
+            // onboarding window close handler reveals it after setup ends.
             DispatchQueue.main.async { [weak self] in
                 self?.showOnboarding()
             }
+        } else {
+            UnifiedWindowController.shared.show()
         }
         AppLogger.app.info("Meeting Flow main app launched ✓")
     }
@@ -283,6 +305,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
                 Task { @MainActor in
                     if isAuth {
+                        UserDefaults.standard.removeObject(forKey: "onboardingAuthSkipped")
                         let userID = SupabaseService.shared.currentUser?.id
                         ProfileManager.shared.reload(for: userID)
                         SessionStore.shared.reload(for: userID)
@@ -319,7 +342,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         }
                         
                         // Force back to authentication gate
-                        self.showAuthGate()
+                        self.showAuthGate(initiatedByUser: false)
                         
                         AppLogger.app.info("AppDelegate: session cleared after sign out")
                     }
@@ -346,7 +369,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 if SupabaseService.shared.isAuthenticated {
                     self.dismissAuthGate()
                 } else {
-                    self.showAuthGate()
+                    self.showAuthGate(initiatedByUser: false)
                 }
             }
             .store(in: &cancellables)
@@ -1094,7 +1117,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
-        window.setContentSize(NSSize(width: 540, height: 620))
+        window.setContentSize(OnboardingView.windowContentSize)
         
         // Center against AppKit's active screen. Computing a top offset from
         // `NSScreen.main.visibleFrame` can produce an off-screen window when
@@ -1120,9 +1143,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                AppLogger.app.info("Onboarding window closed: completed=\(UserDefaults.standard.bool(forKey: "onboardingComplete"), privacy: .public)")
                 self.onboardingWindow = nil
+                UnifiedWindowController.shared.show()
                 if !SupabaseService.shared.isAuthenticated {
-                    self.showAuthGate()
+                    self.showAuthGate(initiatedByUser: false)
                 }
             }
         }

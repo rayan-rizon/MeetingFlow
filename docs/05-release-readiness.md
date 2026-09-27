@@ -79,7 +79,7 @@ A releasable meeting/interview helper should provide reliable capture-state visi
 - [ ] C# bindings regenerated (`sync-rust-core.ps1`) so `ExtractLiveFacts` is callable
 - [ ] Supabase leaked-password protection enabled
 - [ ] Graded model QA run against the production model (`--model deepseek-v4-flash --repeat 3`)
-- [ ] Signed Developer ID distribution artifact notarized and stapled
+- [ ] Signed Developer ID distribution artifact notarized and stapled — pipeline ready (`make release`, see [release-macos.md](release-macos.md)); blocked on the Developer ID certificate, notary profile and Sparkle key
 - [ ] Real Zoom/Meet/Teams dual-speaker acceptance matrix completed
 
 See [Testing and QA](06-testing-and-qa.md) for what each gate runs, and

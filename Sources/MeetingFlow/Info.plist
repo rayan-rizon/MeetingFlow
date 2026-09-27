@@ -21,6 +21,19 @@
     <string>AppIcon</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
+    <key>NSHumanReadableCopyright</key>
+    <string>© 2026 Meeting Flow. All rights reserved.</string>
+
+    <!-- Sparkle auto-updates. SUPublicEDKey is injected by
+         scripts/release/release-macos.sh; without it the updater stays off,
+         which keeps `make run` development bundles from self-updating. -->
+    <key>SUFeedURL</key>
+    <string>https://www.meetingflowapp.com/appcast.xml</string>
+    <key>SUEnableAutomaticChecks</key>
+    <true/>
+    <!-- Required for Sparkle to install updates from a sandboxed app. -->
+    <key>SUEnableInstallerLauncherService</key>
+    <true/>
 
     <!-- Public Sentry client DSN; auth tokens are never bundled. -->
     <key>SentryDSN</key>

@@ -30,6 +30,14 @@
     <key>com.apple.security.files.downloads.read-write</key>
     <true/>
 
+    <!-- Sparkle: lets the sandboxed app reach its installer launcher and
+         status XPC services (<bundle id>-spks / -spki). -->
+    <key>com.apple.security.temporary-exception.mach-lookup.global-name</key>
+    <array>
+        <string>com.meetingflow.app-spks</string>
+        <string>com.meetingflow.app-spki</string>
+    </array>
+
     <!-- Hardened Runtime: NO JIT, NO library validation bypass -->
     <key>com.apple.security.cs.allow-jit</key>
     <false/>

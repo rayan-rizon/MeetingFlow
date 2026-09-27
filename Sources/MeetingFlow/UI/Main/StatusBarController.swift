@@ -116,6 +116,16 @@ public final class StatusBarController {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
+        if UpdateService.shared.isEnabled {
+            let updateItem = NSMenuItem(
+                title: "Check for Updates…",
+                action: #selector(UpdateService.checkForUpdates(_:)),
+                keyEquivalent: ""
+            )
+            updateItem.target = UpdateService.shared
+            menu.addItem(updateItem)
+        }
+
         menu.addItem(.separator())
 
         // Account, then Quit — kept on their own trailing block since both

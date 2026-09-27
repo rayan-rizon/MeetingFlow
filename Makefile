@@ -25,7 +25,7 @@ ifeq ($(SIGN_ID),)
     SIGN_ID := -
 endif
 
-.PHONY: all build build-release bundle bundle-release run run-release test test-unit test-release-ai clean lint format whisper-model download-model help reset-onboarding
+.PHONY: all build build-release bundle bundle-release release run run-release test test-unit test-release-ai clean lint format whisper-model download-model help reset-onboarding
 
 ## Default target
 all: bundle
@@ -60,20 +60,21 @@ bundle: build
 		cp "$(DEBUG_DIR)/MeetingFlow" "$(APP_DEBUG)/Contents/MacOS/MeetingFlow"; \
 		cp "$(INFO_PLIST)" "$(APP_DEBUG)/Contents/Info.plist"; \
 		cp "Sources/MeetingFlow/Resources/AppIcon.icns" "$(APP_DEBUG)/Contents/Resources/AppIcon.icns" 2>/dev/null || true; \
-		if [ -d "$(DEBUG_DIR)/MeetingFlow_MeetingFlow.bundle" ]; then \
-			cp -r "$(DEBUG_DIR)/MeetingFlow_MeetingFlow.bundle" "$(APP_DEBUG)/Contents/Resources/"; \
-		fi; \
+		for b in "$(DEBUG_DIR)"/*.bundle; do ditto "$$b" "$(APP_DEBUG)/Contents/Resources/$$(basename "$$b")"; done; \
+		mkdir -p "$(APP_DEBUG)/Contents/Frameworks"; \
+		ditto "$(DEBUG_DIR)/Sparkle.framework" "$(APP_DEBUG)/Contents/Frameworks/Sparkle.framework"; \
 		chmod +x "$(APP_DEBUG)/Contents/MacOS/MeetingFlow"; \
 		echo "→ Signing with identity: $(SIGN_ID)"; \
+		codesign --force --sign "$(SIGN_ID)" "$(APP_DEBUG)/Contents/Frameworks/Sparkle.framework"; \
 		if [ "$(SIGN_ID)" = "-" ]; then \
-			codesign --force --deep --sign - \
+			codesign --force --sign - \
 				-i "$(BUNDLE_ID)" \
 				-r='designated => identifier "$(BUNDLE_ID)"' \
 				--entitlements "$(ENTITLEMENTS)" \
 				--options runtime \
 				"$(APP_DEBUG)"; \
 		else \
-			codesign --force --deep --sign "$(SIGN_ID)" \
+			codesign --force --sign "$(SIGN_ID)" \
 				-i "$(BUNDLE_ID)" \
 				--entitlements "$(ENTITLEMENTS)" \
 				--options runtime \
@@ -93,20 +94,21 @@ bundle-release: build-release
 	@cp "$(RELEASE_DIR)/MeetingFlow" "$(APP_RELEASE)/Contents/MacOS/MeetingFlow"
 	@cp "$(INFO_PLIST)" "$(APP_RELEASE)/Contents/Info.plist"
 	@cp "Sources/MeetingFlow/Resources/AppIcon.icns" "$(APP_RELEASE)/Contents/Resources/AppIcon.icns" 2>/dev/null || true
-	@if [ -d "$(RELEASE_DIR)/MeetingFlow_MeetingFlow.bundle" ]; then \
-		cp -r "$(RELEASE_DIR)/MeetingFlow_MeetingFlow.bundle" "$(APP_RELEASE)/Contents/Resources/"; \
-	fi
+	@for b in "$(RELEASE_DIR)"/*.bundle; do ditto "$$b" "$(APP_RELEASE)/Contents/Resources/$$(basename "$$b")"; done
+	@mkdir -p "$(APP_RELEASE)/Contents/Frameworks"
+	@ditto "$(RELEASE_DIR)/Sparkle.framework" "$(APP_RELEASE)/Contents/Frameworks/Sparkle.framework"
 	@chmod +x "$(APP_RELEASE)/Contents/MacOS/MeetingFlow"
 	@echo "→ Signing release bundle with identity: $(SIGN_ID)"
+	@codesign --force --sign "$(SIGN_ID)" "$(APP_RELEASE)/Contents/Frameworks/Sparkle.framework"
 	@if [ "$(SIGN_ID)" = "-" ]; then \
-		codesign --force --deep --sign - \
+		codesign --force --sign - \
 			-i "$(BUNDLE_ID)" \
 			-r='designated => identifier "$(BUNDLE_ID)"' \
 			--entitlements "$(ENTITLEMENTS)" \
 			--options runtime \
 			"$(APP_RELEASE)"; \
 	else \
-		codesign --force --deep --sign "$(SIGN_ID)" \
+		codesign --force --sign "$(SIGN_ID)" \
 			-i "$(BUNDLE_ID)" \
 			--entitlements "$(ENTITLEMENTS)" \
 			--options runtime \
@@ -114,6 +116,12 @@ bundle-release: build-release
 	fi
 	@codesign --verify --deep --strict "$(APP_RELEASE)"
 	@echo "✓ Optimized app bundle ready: $(APP_RELEASE)"
+
+## Distribution build: Developer ID signed, notarized, stapled DMG + Sparkle
+## appcast. `make bundle-release` is a local Apple Development build and is
+## rejected by Gatekeeper on other Macs. See docs/release-macos.md.
+release:
+	@VERSION="$(VERSION)" scripts/release/release-macos.sh
 
 ## Force a clean re-bundle. The stable designated requirement keeps the app's
 ## development identity consistent across ordinary ad-hoc rebuilds.
@@ -284,6 +292,7 @@ help:
 	@echo "  make run-fresh        Same + reset onboarding to see setup wizard"
 	@echo "  make bundle           Build .app bundle (incremental — preserves permissions)"
 	@echo "  make bundle-release   Build optimized, strictly signed .app bundle"
+	@echo "  make release VERSION=x.y.z  Notarized DMG for distribution"
 	@echo "  make bundle-fresh     Force clean re-bundle (resets TCC permissions)"
 	@echo "  make build            Build debug binary only (no bundle)"
 	@echo "  make build-release    Build release binary (optimized)"

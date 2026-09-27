@@ -18,6 +18,8 @@ enum OnboardingFlowPolicy {
 
 struct OnboardingView: View {
 
+    static let windowContentSize = NSSize(width: 500, height: 600)
+
     enum Step: Int, CaseIterable {
         case permissions, auth, personalize, hotkey, preview, done
     }
@@ -87,7 +89,7 @@ struct OnboardingView: View {
                 .frame(height: 60)
             }
         }
-        .frame(width: 540, height: 620)
+        .frame(width: Self.windowContentSize.width, height: Self.windowContentSize.height)
         .preferredColorScheme(.dark)
         .onAppear {
             checkPermissionsSilently()
@@ -258,7 +260,13 @@ struct OnboardingView: View {
 
     private func primaryAction() {
         switch step {
-        case .permissions, .auth, .personalize, .hotkey, .preview:
+        case .auth:
+            UserDefaults.standard.set(
+                !SupabaseService.shared.isAuthenticated,
+                forKey: "onboardingAuthSkipped"
+            )
+            advance()
+        case .permissions, .personalize, .hotkey, .preview:
             advance()
         case .done:
             // Apply locally FIRST so the profile is correct even if the network
@@ -555,20 +563,8 @@ private struct AuthStep: View {
     }
 }
 
-// MARK: Personalize Step (merged language + role)
+// MARK: Personalize Step
 
-/*
-### Personalize Your Assistant
-- **Auto-scroll Logic**: Implemented a `ScrollViewReader` in the `PersonalizeStep`.
-- **Improved UX**: When a user selects a role, the view now automatically scrolls to reveal the "Years of Experience" section.
-- **PillButton Polish**: Added padding around pill buttons to prevent clipping during hover scale animations.
-
-### How it Works (Interactive Preview)
-- **High-Fidelity UI**: Redesigned the mock preview to use high-fidelity glassmorphism styles.
-- **Dynamic Animations**: Implemented a multi-stage animation sequence (Speaker Question → Listening → Candidate Transcript → AI Architecting → AI Response).
-- **Alignment Fix**: Aligned all transcript bubbles to the left for a cleaner, unified look.
-- **Bold Text Support**: Enabled markdown parsing for the demo steps (e.g., **Start Meeting**) to ensure keywords are properly bolded.
-*/
 private struct PersonalizeStep: View {
     @Binding var outputLang: String
     @Binding var meetingAudioLang: String
@@ -577,192 +573,134 @@ private struct PersonalizeStep: View {
     @Binding var customRole: String
 
     @FocusState private var isFieldFocused: Bool
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    let outputLangs = ["English", "Spanish", "French", "German", "Japanese", "Chinese", "Hindi", "Portuguese"]
-    let meetingLangs = ["Auto-detect", "English", "Spanish", "French", "German", "Japanese", "Chinese"]
-
-    let roles = [
-        "Software Engineer", "Product Manager",
-        "Data Scientist", "Data Analyst", "Product Designer",
-        "UX Designer", "Business Analyst", "Consultant",
-        "Finance / Investment Banking", "Marketing Manager",
-        "Sales / Account Executive", "Engineering Manager",
-        "Product Leader", "Digital Marketer", "Other"
+    private let outputLangs = ["English", "Spanish", "French", "German", "Japanese", "Chinese", "Hindi", "Portuguese"]
+    private let meetingLangs = ["Auto-detect", "English", "Spanish", "French", "German", "Japanese", "Chinese"]
+    private let roles = [
+        "Software Engineer", "Product Manager", "Data Scientist", "Data Analyst",
+        "Product Designer", "UX Designer", "Business Analyst", "Consultant",
+        "Finance / Investment Banking", "Marketing Manager", "Sales / Account Executive",
+        "Engineering Manager", "Product Leader", "Digital Marketer", "Other"
     ]
-
-    let experiences = [
-        "0-1 years", "1-3 years", "3-5 years", "5-8 years",
-        "8-12 years", "12+ years"
+    private let experiences = [
+        "0-1 years", "1-3 years", "3-5 years", "5-8 years", "8-12 years", "12+ years"
     ]
 
     var body: some View {
-        VStack(spacing: 12) {
-            VStack(spacing: 6) {
+        VStack(spacing: 0) {
+            VStack(spacing: 5) {
                 Text("Personalize Your Assistant")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.system(size: 27, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
 
-                Text("Configure language and role so we can tailor your experience.")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.white.opacity(0.55))
-                    .multilineTextAlignment(.center)
+                Text("A few details help tailor your meeting guidance.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.58))
             }
+            .multilineTextAlignment(.center)
+            .padding(.bottom, 24)
 
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
-                    VStack(alignment: .center, spacing: 16) {
-                        // Language settings
-                        HStack(alignment: .top, spacing: 12) {
-                            DropdownField(
-                                title: "Output language",
-                                selection: $outputLang,
-                                options: outputLangs,
-                                icon: "bubble.left.and.exclamationmark.bubble.right.fill"
-                            )
-                            .frame(maxWidth: .infinity)
-
-                            DropdownField(
-                                title: "Meeting audio language",
-                                selection: $meetingAudioLang,
-                                options: meetingLangs,
-                                icon: "ear.and.waveform"
-                            )
-                            .frame(maxWidth: .infinity)
-                        }
-
-                        Divider().opacity(0.15)
-
-                        // Target Role
+                    VStack(alignment: .center, spacing: 22) {
                         VStack(alignment: .center, spacing: 10) {
-                            Text("What's your target role?")
-                                .font(.system(size: 16, weight: .bold, design: .rounded))
-                                .foregroundStyle(.white)
-                                .multilineTextAlignment(.center)
-
-                            FlowLayout(spacing: 7, alignment: .center) {
-                                ForEach(roles, id: \.self) { pt in
-                                    PillButton(title: pt, isSelected: role == pt) {
-                                        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
-                                            role = pt
-                                            if pt != "Other" { customRole = "" }
-                                        }
-                                    
-                                    // Auto-scroll to experience if not "Other"
-                                    if pt != "Other" {
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                            withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
-                                                proxy.scrollTo("experience-section", anchor: .top)
-                                            }
-                                        }
-                                    } else {
-                                        // Scroll to custom role field
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                            withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
-                                                proxy.scrollTo("custom-role-field", anchor: .center)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        } // closes FlowLayout
-                    } // closes Target Role VStack
-
-                    if role == "Other" {
-                        VStack(spacing: 8) {
-                            TextField("Type your custom role...", text: $customRole)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 15, weight: .regular))
-                                .foregroundColor(.white)
-                                .accentColor(.statusInfo)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 12)
-                                .focused($isFieldFocused)
-                                .submitLabel(.done)
-                                .onSubmit {
-                                    if !customRole.trimmingCharacters(in: .whitespaces).isEmpty {
-                                        // Dismiss keyboard
-                                        isFieldFocused = false
-                                        // Animate scroll to experience section
-                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                                            withAnimation(.spring(response: 0.45, dampingFraction: 0.8)) {
-                                                proxy.scrollTo("experience-section", anchor: .top)
-                                            }
-                                        }
-                                    }
-                                }
-                                .background(
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .fill(Color.white.opacity(0.06))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 16)
-                                                .stroke(
-                                                    isFieldFocused ? Color.statusInfo.opacity(0.6) : Color.white.opacity(0.2),
-                                                    lineWidth: isFieldFocused ? 2 : 1
-                                                )
-                                        )
+                            sectionHeading("Languages", detail: "Choose how you speak and read responses.")
+                            HStack(alignment: .top, spacing: 8) {
+                                DropdownField(
+                                    title: "Assistant replies",
+                                    selection: $outputLang,
+                                    options: outputLangs,
+                                    icon: "bubble.left.fill"
                                 )
-                            
-                            // Helper text - only show while actively typing/focused
-                            if !customRole.isEmpty && isFieldFocused {
-                                HStack {
-                                    Spacer()
-                                    Text("Press Enter to continue")
-                                        .font(.system(size: 12, weight: .medium))
-                                        .foregroundColor(.statusInfo.opacity(0.8))
-                                        .transition(.opacity)
-                                }
-                                .padding(.horizontal, 16)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                DropdownField(
+                                    title: "Meeting audio",
+                                    selection: $meetingAudioLang,
+                                    options: meetingLangs,
+                                    icon: "ear.and.waveform"
+                                )
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
-                        .frame(maxWidth: 280, minHeight: 44)
-                        .id("custom-role-field")
-                        .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                    }
 
-                        // Years of Experience
-                        if !role.isEmpty && (role != "Other" || !customRole.isEmpty) {
-                            VStack(alignment: .center, spacing: 10) {
-                                Text("How many years of experience do you have?")
-                                    .font(.system(size: 16, weight: .bold, design: .rounded))
-                                    .foregroundStyle(.white)
-                                    .multilineTextAlignment(.center)
-                                    .id("experience-section")
-
-                                FlowLayout(spacing: 7, alignment: .center) {
-                                    ForEach(experiences, id: \.self) { exp in
-                                        PillButton(title: exp, isSelected: experience == exp) {
-                                            withAnimation(reduceMotion ? nil : .default) {
-                                                experience = exp
+                        VStack(alignment: .center, spacing: 10) {
+                            sectionHeading("Your role", detail: "Pick the closest match; you can change it later.")
+                            FlowLayout(spacing: 7, alignment: .center) {
+                                ForEach(roles, id: \.self) { option in
+                                    PillButton(title: option, isSelected: role == option) {
+                                        role = option
+                                        if option != "Other" { customRole = "" }
+                                        DispatchQueue.main.async {
+                                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {
+                                                proxy.scrollTo(option == "Other" ? "custom-role" : "experience", anchor: .center)
                                             }
                                         }
                                     }
                                 }
                             }
-                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: role)
-                            .animation(reduceMotion ? nil : .spring(response: 0.45, dampingFraction: 0.8), value: customRole)
+
+                            if role == "Other" {
+                                TextField("Enter your role", text: $customRole)
+                                    .textFieldStyle(.plain)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(.white)
+                                    .tint(.brandOrange)
+                                    .padding(.horizontal, 14)
+                                    .frame(height: 44)
+                                    .background(fieldBackground)
+                                    .focused($isFieldFocused)
+                                    .accessibilityLabel("Custom target role")
+                                    .id("custom-role")
+                            }
                         }
-                    } // closes VStack(spacing: 28)
-                    .padding(.vertical, 2)
-                } // closes ScrollView
-                .frame(maxHeight: .infinity)
-            } // closes ScrollViewReader
-        } // closes OUTER VStack
-        .padding(.horizontal, 30)
-        .onChange(of: role) {
-            // Manage focus based on role selection
-            if role == "Other" {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    isFieldFocused = true
+
+                        VStack(alignment: .center, spacing: 10) {
+                            sectionHeading("Experience", detail: "Select your years in this role.")
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                                ForEach(experiences, id: \.self) { option in
+                                    PillButton(title: option, isSelected: experience == option) {
+                                        experience = option
+                                    }
+                                }
+                            }
+                        }
+                        .id("experience")
+                    }
+                    .padding(18)
+                    .background(
+                        RoundedRectangle(cornerRadius: 18)
+                            .fill(.white.opacity(0.045))
+                            .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.09)))
+                    )
                 }
-            } else {
-                isFieldFocused = false
             }
         }
-    } // closes body
-} // closes PersonalizeStep
+        .padding(.horizontal, 34)
+        .onChange(of: role) { _, newRole in
+            isFieldFocused = newRole == "Other"
+        }
+    }
+
+    private func sectionHeading(_ title: String, detail: String) -> some View {
+        VStack(alignment: .center, spacing: 3) {
+            Text(title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+            Text(detail)
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.52))
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var fieldBackground: some View {
+        RoundedRectangle(cornerRadius: 12)
+            .fill(.white.opacity(0.055))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.14)))
+    }
+}
 
 private struct DropdownField: View {
     let title: String
@@ -774,11 +712,11 @@ private struct DropdownField: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
     var body: some View {
-        VStack(alignment: .center, spacing: 6) {
+        VStack(alignment: .center, spacing: 2) {
             Text(title)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(.white.opacity(0.4))
-                .multilineTextAlignment(.center)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.white.opacity(0.5))
+                .frame(maxWidth: .infinity)
 
             Menu {
                 ForEach(options, id: \.self) { opt in
@@ -789,37 +727,29 @@ private struct DropdownField: View {
                     }
                 }
             } label: {
-                HStack(spacing: 14) {
+                HStack(spacing: 6) {
                     Image(systemName: icon)
-                        .font(.system(size: 18))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .frame(width: 24)
-
+                        .font(.system(size: 12))
+                        .foregroundStyle(.white.opacity(isHovering ? 0.7 : 0.45))
                     Text(selection.isEmpty ? "Select language..." : selection)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.white)
-                    
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.white.opacity(isHovering ? 1 : 0.9))
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.3))
+                        .font(.system(size: 8, weight: .bold))
+                        .foregroundStyle(.white.opacity(isHovering ? 0.6 : 0.3))
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: 16)
-                        .fill(isHovering ? .white.opacity(0.08) : .white.opacity(0.05))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 16)
-                                .stroke(.white.opacity(isHovering ? 0.2 : 0.1), lineWidth: 1.5)
-                        )
-                )
-                .scaleEffect(reduceMotion ? 1.0 : (isHovering ? 1.01 : 1.0))
+                .padding(.vertical, 4)
+                .contentShape(Rectangle())
             }
-            .menuStyle(.borderlessButton)
+            .menuStyle(.button)
+            .buttonStyle(.plain)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("\(title): \(selection)")
             .onHover { isHovering = $0 }
-            .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.7), value: isHovering)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isHovering)
         }
+        .frame(maxWidth: .infinity)
     }
 }
 

@@ -168,6 +168,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 
     public func show() {
         guard let panel else { return }
+        guard UserDefaults.standard.bool(forKey: "onboardingComplete") else { return }
         interactionEnabled = true
         reconcilePanelFrame()
         applyMouseTransparency()
@@ -1137,7 +1138,7 @@ enum OverlayWindowLayout {
     /// stop action and elapsed time are wider than its idle state). This is a
     /// native minimum, rather than a SwiftUI compact/icon fallback, so a resize
     /// never cuts a button or changes its meaning.
-    static let defaultWidth: CGFloat = 1_040
+    static let defaultWidth: CGFloat = 920
     static let barOnlyWidth: CGFloat = defaultWidth
     static let defaultHeight: CGFloat = 580
     /// A transcript without an AI answer should not claim an entire desktop-
