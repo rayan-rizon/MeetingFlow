@@ -14,9 +14,9 @@ import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
  *                                                 one tap is unavailable
  *   `{ pack_id, mode: "charge", request_id }`  → charges and grants the credits
  *
- * Anything one tap cannot finish — no saved card, a card that needs 3-D Secure,
- * a local-currency account — answers `use_checkout`, and the app falls back to
- * the normal Checkout page. The amount comes from `credit_packs`, never from
+ * Anything one tap cannot finish — no saved card, a card that needs 3-D Secure
+ * — answers `use_checkout`, and the app falls back to the normal Checkout page.
+ * Every account is priced in USD (the database forces it), so the charge is too. The amount comes from `credit_packs`, never from
  * the client; `request_id` makes a double tap a single charge; and a daily cap
  * bounds what a stolen session could spend.
  */
@@ -119,11 +119,10 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const [{ data: pack }, { data: profile }, { data: sub }] = await Promise.all([
+    const [{ data: pack }, { data: sub }] = await Promise.all([
       supabase.from("credit_packs")
         .select("id,name,credits,price_usd_cents,is_active")
         .eq("id", packId).maybeSingle(),
-      supabase.from("profiles").select("currency").eq("id", userId).maybeSingle(),
       supabase.from("user_subscriptions")
         .select("stripe_customer_id,stripe_subscription_id")
         .eq("user_id", userId).maybeSingle(),
@@ -131,8 +130,6 @@ Deno.serve(async (req: Request) => {
     if (!pack?.is_active || !(pack.price_usd_cents > 0)) {
       return json({ error: "This credit pack is unavailable." }, 404);
     }
-    // Local-currency packs are paid through a local provider, not a card here.
-    if (String(profile?.currency ?? "USD").toUpperCase() !== "USD") return useCheckout("local_currency");
     if (!sub?.stripe_customer_id) return useCheckout("no_saved_card");
 
     const customer = await stripeGet(
