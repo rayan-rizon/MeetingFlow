@@ -36,6 +36,24 @@ async function stripeGet(path: string): Promise<any> {
   return data;
 }
 
+const STRIPE_PRICE_ID = /^price_[A-Za-z0-9]+$/;
+
+// deno-lint-ignore no-explicit-any
+async function planIdForPrice(supabase: any, priceId: string): Promise<string | null> {
+  // The id is interpolated into a PostgREST filter; accept only Stripe's shape.
+  if (!STRIPE_PRICE_ID.test(priceId)) return null;
+  const { data, error } = await supabase
+    .from("subscription_plans")
+    .select("id")
+    .or(
+      `stripe_price_id_usd.eq.${priceId},stripe_price_id_bdt.eq.${priceId},stripe_price_id_usd_annual.eq.${priceId},stripe_price_id_bdt_annual.eq.${priceId}`,
+    )
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(`Plan lookup failed: ${error.message}`);
+  return data?.id ?? null;
+}
+
 // ─── Main Handler ───────────────────────────────────────────
 // This function is called by the app after a successful checkout to ensure
 // the subscription is synchronized — even if the webhook failed.
@@ -132,62 +150,53 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 4. List active subscriptions for this customer from Stripe
-    const subscriptions = await stripeGet(
-      `/subscriptions?customer=${stripeCustomerId}&status=active&limit=5&expand[]=data.latest_invoice`,
+    // 4. Every Meeting Flow subscription on this customer, ended ones
+    //    included (the list omits canceled ones unless asked). The Stripe
+    //    account also bills another product; its subscriptions are skipped.
+    const listed = await stripeGet(
+      `/subscriptions?customer=${stripeCustomerId}&status=all&limit=20&expand[]=data.latest_invoice`,
     );
-    let stripeSub = subscriptions.data?.[0] ?? null;
+    const ours: { sub: any; planId: string }[] = [];
+    for (const sub of listed.data ?? []) {
+      const priceId = sub.items?.data?.[0]?.price?.id;
+      const planId = typeof priceId === "string" ? await planIdForPrice(supabase, priceId) : null;
+      if (planId) ours.push({ sub, planId });
+    }
 
-    if (!stripeSub) {
-      // Check for trialing or past_due subscriptions
-      const allSubs = await stripeGet(
-        `/subscriptions?customer=${stripeCustomerId}&limit=10&expand[]=data.latest_invoice`,
+    const live = ours.find(({ sub }) => sub.status === "active") ??
+      ours.find(({ sub }) => ["trialing", "past_due"].includes(sub.status));
+    // No live subscription: reconcile the one the account is recorded on, so a
+    // cancellation whose webhook never arrived still ends the paid plan.
+    const recorded = live ?? ours.find(({ sub }) => sub.id === existingSub?.stripe_subscription_id);
+
+    if (!recorded) {
+      console.log("No Meeting Flow subscription found in Stripe");
+      return new Response(
+        JSON.stringify({
+          synced: false,
+          plan_id: existingSub?.plan_id ?? "free",
+          message: "No active Stripe subscription found",
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
-      stripeSub = allSubs.data?.find(
-        (s: any) => ["active", "trialing", "past_due"].includes(s.status)
-      ) ?? null;
-
-      if (!stripeSub) {
-        console.log("No active subscription found in Stripe");
-        return new Response(
-          JSON.stringify({
-            synced: false,
-            plan_id: existingSub?.plan_id ?? "free",
-            message: "No active Stripe subscription found",
-          }),
-          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-        );
-      }
     }
 
-    const priceId = stripeSub.items?.data?.[0]?.price?.id;
-    if (!priceId) {
-      throw new Error(`No price ID in subscription ${stripeSub.id}`);
-    }
-
-    // 5. Look up the plan in our DB
-    const { data: plan, error: planError } = await supabase
-      .from("subscription_plans")
-      .select("id, name")
-      .or(
-        `stripe_price_id_usd.eq.${priceId},stripe_price_id_bdt.eq.${priceId},stripe_price_id_usd_annual.eq.${priceId},stripe_price_id_bdt_annual.eq.${priceId}`,
-      )
-      .limit(1)
-      .single();
-
-    if (planError || !plan) {
-      throw new Error(`No plan found for Stripe price ID: ${priceId}`);
-    }
+    const stripeSub = recorded.sub;
+    const ended = ["canceled", "incomplete_expired"].includes(stripeSub.status);
+    const plan = { id: ended ? "free" : recorded.planId };
 
     // Use the same monotonic ledger as Stripe webhooks. A manual sync must
     // never resurrect a subscription after a newer cancellation/downgrade.
     const period = subscriptionPeriod(stripeSub);
-    const eventCreated = Number(stripeSub.latest_invoice?.created ?? stripeSub.created ?? 0);
+    const eventCreated = Number(
+      (ended ? stripeSub.ended_at ?? stripeSub.canceled_at : null) ??
+        stripeSub.latest_invoice?.created ?? stripeSub.created ?? 0,
+    );
     if (!Number.isFinite(eventCreated) || eventCreated <= 0) {
       throw new Error(`Stripe subscription ${stripeSub.id} has no trustworthy event cursor`);
     }
     const { error: applyError } = await supabase.rpc("apply_stripe_subscription_event", {
-      p_event_id: `manual-sync:${stripeSub.id}:${eventCreated}`,
+      p_event_id: `manual-sync:${stripeSub.id}:${stripeSub.status}:${eventCreated}`,
       p_event_type: "subscription.manual_sync",
       p_event_created: eventCreated,
       p_object_id: stripeSub.id,
@@ -198,20 +207,19 @@ Deno.serve(async (req: Request) => {
       p_stripe_subscription_id: stripeSub.id,
       p_current_period_start: period.current_period_start,
       p_current_period_end: period.current_period_end,
-      p_cancel_at_period_end: stripeSub.cancel_at_period_end ?? false,
+      p_cancel_at_period_end: ended ? false : stripeSub.cancel_at_period_end ?? false,
     });
 
     if (applyError) {
       throw new Error(`DB subscription event apply failed: ${applyError.message}`);
     }
 
-    console.log(`sync-subscription synced to plan=${plan.id} (${plan.name})`);
+    console.log(`sync-subscription synced to plan=${plan.id} status=${stripeSub.status}`);
 
     return new Response(
       JSON.stringify({
         synced: true,
         plan_id: plan.id,
-        plan_name: plan.name,
         status: stripeSub.status,
         stripe_subscription_id: stripeSub.id,
         current_period_end: period.current_period_end,

@@ -427,6 +427,32 @@ async function releaseCheckoutPromoReservation(
   console.log("Promo redemption reservation released");
 }
 
+const ENTITLING_STATUSES = new Set(["active", "trialing", "past_due"]);
+
+/**
+ * True when a subscription that no longer entitles anything is not the one the
+ * account runs on. A user can end up with two subscriptions — two checkout
+ * tabs paid, or a first attempt left `incomplete` before a second succeeded —
+ * and the dead one's final event (`canceled`, `incomplete_expired`) must not
+ * overwrite the row of the one they are still paying for.
+ */
+async function isSupersededSubscription(
+  supabase: ReturnType<typeof createClient>,
+  userId: string,
+  subscriptionId: string,
+  status: string,
+): Promise<boolean> {
+  if (ENTITLING_STATUSES.has(status)) return false;
+  const { data, error } = await supabase
+    .from("user_subscriptions")
+    .select("stripe_subscription_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw new Error(`Subscription lookup failed: ${error.message}`);
+  const current = data?.stripe_subscription_id;
+  return typeof current === "string" && current.length > 0 && current !== subscriptionId;
+}
+
 async function handleSubscriptionCreatedOrUpdated(
   supabase: ReturnType<typeof createClient>,
   subscription: any,
@@ -459,6 +485,11 @@ async function handleSubscriptionCreatedOrUpdated(
       "No user found for subscription update. " +
       "This is normal if checkout.session.completed handles it. Event will not be retried."
     );
+    return;
+  }
+
+  if (await isSupersededSubscription(supabase, userId, subscriptionId, subscription.status)) {
+    console.log(`Ignoring ${subscription.status} state of a superseded subscription: ${event.id}`);
     return;
   }
 
@@ -498,6 +529,11 @@ async function handleSubscriptionDeleted(
     return;
   }
 
+  if (await isSupersededSubscription(supabase, userId, subscriptionId, "canceled")) {
+    console.log(`Ignoring deletion of a superseded subscription: ${event.id}`);
+    return;
+  }
+
   await upsertSubscription(supabase, userId, event, {
     plan_id: "free",
     status: "canceled",
@@ -533,6 +569,27 @@ async function handleInvoicePaid(
 
   const subscription = await stripeGet(`/subscriptions/${subscriptionId}`);
   await handleSubscriptionCreatedOrUpdated(supabase, subscription, event);
+}
+
+/**
+ * A refund or dispute on a credit pack takes its credits back. Only charges
+ * whose payment intent fulfilled one of our packs match anything; charges of
+ * subscriptions and of the other product on this account fall through.
+ */
+async function handlePackReversal(
+  supabase: ReturnType<typeof createClient>,
+  paymentIntentId: unknown,
+  refundedShare: number,
+): Promise<void> {
+  if (typeof paymentIntentId !== "string" || !paymentIntentId) return;
+  const { data: revoked, error } = await supabase.rpc("revoke_credit_pack_purchase", {
+    p_payment_intent_id: paymentIntentId,
+    p_refunded_share: refundedShare,
+  });
+  if (error) throw new Error(`credit pack revocation failed: ${error.message}`);
+  if (typeof revoked === "number" && revoked > 0) {
+    console.log(`Revoked ${revoked} credit pack credits`);
+  }
 }
 
 // ─── Main Handler ───────────────────────────────────────────
@@ -614,6 +671,18 @@ Deno.serve(async (req: Request) => {
 
       case "invoice.paid":
         await handleInvoicePaid(supabase, event.data.object, cursor);
+        break;
+
+      case "charge.refunded": {
+        const charge = event.data.object;
+        const amount = Number(charge.amount) || 0;
+        const share = amount > 0 ? (Number(charge.amount_refunded) || 0) / amount : 0;
+        await handlePackReversal(supabase, charge.payment_intent, share);
+        break;
+      }
+
+      case "charge.dispute.created":
+        await handlePackReversal(supabase, event.data.object.payment_intent, 1);
         break;
 
       default:
