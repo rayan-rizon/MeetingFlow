@@ -934,110 +934,117 @@
                                 <RowDefinition Height="Auto"/>    <!-- Footer / metadata -->
                             </Grid.RowDefinitions>
 
-                    <!-- ═══ RECOVERABLE WARNING BANNER ═══ -->
-                    <Border Grid.Row="0"
-                            x:Name="WarningBanner"
-                            Visibility="{Binding HasWarning, Converter={StaticResource BoolToVisibilityConverter}}"
-                            CornerRadius="{StaticResource SmallCardRadius}"
-                            Padding="12,6"
-                            Margin="0,0,0,4"
-                            BorderThickness="0,1,0,0">
-                        <Border.Background>
-                            <SolidColorBrush Color="#FF5500" Opacity="0.10"/>
-                        </Border.Background>
-                        <Border.BorderBrush>
-                            <SolidColorBrush Color="#FF5500" Opacity="0.28"/>
-                        </Border.BorderBrush>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <FontIcon Grid.Column="0"
-                                      FontFamily="Segoe Fluent Icons"
-                                      Glyph="&#xE7BA;"
-                                      FontSize="11"
-                                      Foreground="{StaticResource AccentOrange}"
-                                      Margin="0,0,8,0"
-                                      VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding WarningMessage}"
-                                       Foreground="{StaticResource TextPrimary}"
-                                       FontSize="11"
-                                       TextWrapping="Wrap"
-                                       MaxLines="2"
-                                       VerticalAlignment="Center"/>
-                            <Button Grid.Column="2"
-                                    Command="{Binding DismissWarningCommand}"
-                                    AutomationProperties.Name="Dismiss warning"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    Padding="4"
-                                    VerticalAlignment="Center">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
-                                          Foreground="{StaticResource TextDimmed}"/>
-                            </Button>
-                        </Grid>
-                    </Border>
+                    <!-- Row 0 stacks the recoverable-warning and error banners and the
+                         live-meeting credit top-up, so none of them cover another. -->
+                    <StackPanel Grid.Row="0">
+                        <!-- ═══ RECOVERABLE WARNING BANNER ═══ -->
+                        <Border Grid.Row="0"
+                                x:Name="WarningBanner"
+                                Visibility="{Binding HasWarning, Converter={StaticResource BoolToVisibilityConverter}}"
+                                CornerRadius="{StaticResource SmallCardRadius}"
+                                Padding="12,6"
+                                Margin="0,0,0,4"
+                                BorderThickness="0,1,0,0">
+                            <Border.Background>
+                                <SolidColorBrush Color="#FF5500" Opacity="0.10"/>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <SolidColorBrush Color="#FF5500" Opacity="0.28"/>
+                            </Border.BorderBrush>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Grid.Column="0"
+                                          FontFamily="Segoe Fluent Icons"
+                                          Glyph="&#xE7BA;"
+                                          FontSize="11"
+                                          Foreground="{StaticResource AccentOrange}"
+                                          Margin="0,0,8,0"
+                                          VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding WarningMessage}"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           MaxLines="2"
+                                           VerticalAlignment="Center"/>
+                                <Button Grid.Column="2"
+                                        Command="{Binding DismissWarningCommand}"
+                                        AutomationProperties.Name="Dismiss warning"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Padding="4"
+                                        VerticalAlignment="Center">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
+                                              Foreground="{StaticResource TextDimmed}"/>
+                                </Button>
+                            </Grid>
+                        </Border>
 
-                    <!-- ═══ ERROR BANNER ═══ -->
-                    <Border Grid.Row="0"
-                            x:Name="ErrorBanner"
-                            Visibility="{Binding HasError, Converter={StaticResource BoolToVisibilityConverter}}"
-                            CornerRadius="{StaticResource SmallCardRadius}"
-                            Padding="12,6"
-                            Margin="0,0,0,4"
-                            BorderThickness="0,1,0,0">
-                        <Border.Background>
-                            <SolidColorBrush Color="#FF5F56" Opacity="0.10"/>
-                        </Border.Background>
-                        <Border.BorderBrush>
-                            <SolidColorBrush Color="#FF5F56" Opacity="0.25"/>
-                        </Border.BorderBrush>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <FontIcon Grid.Column="0"
-                                      FontFamily="Segoe Fluent Icons"
-                                      Glyph="&#xE783;"
-                                      FontSize="11"
-                                      Foreground="{StaticResource AccentRed}"
-                                      Margin="0,0,8,0"
-                                      VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding ErrorMessage}"
-                                       Foreground="{StaticResource TextPrimary}"
-                                       FontSize="11"
-                                       TextWrapping="Wrap"
-                                       MaxLines="2"
-                                       VerticalAlignment="Center"/>
-                            <Button Grid.Column="2"
-                                    Content="Retry"
-                                    Command="{Binding RetryLastResponseCommand}"
-                                    Visibility="{Binding CanRetryLastResponse, Converter={StaticResource BoolToVisibilityConverter}}"
-                                    AutomationProperties.Name="Retry last AI response"
-                                    Background="Transparent"
-                                    Foreground="{StaticResource AccentRed}"
-                                    BorderThickness="0"
-                                    Padding="8,4"
-                                    VerticalAlignment="Center"/>
-                            <Button Grid.Column="3"
-                                    Command="{Binding DismissErrorCommand}"
-                                    AutomationProperties.Name="Dismiss error"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    Padding="4"
-                                    VerticalAlignment="Center">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
-                                          Foreground="{StaticResource TextDimmed}"/>
-                            </Button>
-                        </Grid>
-                    </Border>
+                        <!-- ═══ ERROR BANNER ═══ -->
+                        <Border Grid.Row="0"
+                                x:Name="ErrorBanner"
+                                Visibility="{Binding HasError, Converter={StaticResource BoolToVisibilityConverter}}"
+                                CornerRadius="{StaticResource SmallCardRadius}"
+                                Padding="12,6"
+                                Margin="0,0,0,4"
+                                BorderThickness="0,1,0,0">
+                            <Border.Background>
+                                <SolidColorBrush Color="#FF5F56" Opacity="0.10"/>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <SolidColorBrush Color="#FF5F56" Opacity="0.25"/>
+                            </Border.BorderBrush>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Grid.Column="0"
+                                          FontFamily="Segoe Fluent Icons"
+                                          Glyph="&#xE783;"
+                                          FontSize="11"
+                                          Foreground="{StaticResource AccentRed}"
+                                          Margin="0,0,8,0"
+                                          VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding ErrorMessage}"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           MaxLines="2"
+                                           VerticalAlignment="Center"/>
+                                <Button Grid.Column="2"
+                                        Content="Retry"
+                                        Command="{Binding RetryLastResponseCommand}"
+                                        Visibility="{Binding CanRetryLastResponse, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        AutomationProperties.Name="Retry last AI response"
+                                        Background="Transparent"
+                                        Foreground="{StaticResource AccentRed}"
+                                        BorderThickness="0"
+                                        Padding="8,4"
+                                        VerticalAlignment="Center"/>
+                                <Button Grid.Column="3"
+                                        Command="{Binding DismissErrorCommand}"
+                                        AutomationProperties.Name="Dismiss error"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Padding="4"
+                                        VerticalAlignment="Center">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
+                                              Foreground="{StaticResource TextDimmed}"/>
+                                </Button>
+                            </Grid>
+                        </Border>
+
+                        <!-- ═══ CREDIT TOP-UP (live meeting running low) ═══ -->
+                        <controls:MeetingTopUpBar/>
+                    </StackPanel>
 
                     <!-- ═══ HEADER BAR ═══ -->
                     <Grid Grid.Row="1" Margin="14,4,14,4">

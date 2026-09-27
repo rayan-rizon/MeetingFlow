@@ -31,12 +31,15 @@ export function PlanSelector({
   currency = "USD",
   hasPaidPlan,
   requestedPlanId,
+  cancelling = false,
 }: {
   plans: SelectablePlan[];
   currentPlanId: string;
   currency?: "USD" | "BDT";
   hasPaidPlan: boolean;
   requestedPlanId?: string;
+  /** The subscription is already set to end; the link offers renewal instead. */
+  cancelling?: boolean;
 }) {
   const [billing, setBilling] = useState<Billing>("monthly");
   const [pending, setPending] = useState<string | null>(null);
@@ -99,11 +102,17 @@ export function PlanSelector({
     }
   }
 
-  async function openPortal() {
-    setPending("portal");
+  // `cancel` opens Stripe's cancellation page, which carries the one-time
+  // win-back offer; the general portal does not offer cancelling at all.
+  async function openPortal(flow?: "cancel") {
+    setPending(flow ?? "portal");
     setError(null);
     try {
-      const response = await fetch("/api/billing/portal", { method: "POST" });
+      const response = await fetch("/api/billing/portal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(flow ? { flow } : {}),
+      });
       const payload = (await response.json()) as { url?: string; error?: string };
       if (!response.ok || !payload.url) {
         throw new Error(payload.error ?? "Could not open the billing portal.");
@@ -173,7 +182,7 @@ export function PlanSelector({
         {hasPaidPlan ? (
           <button
             type="button"
-            onClick={openPortal}
+            onClick={() => openPortal()}
             disabled={pending !== null}
             className="inline-flex h-10 items-center gap-2 rounded-full border border-hairline bg-white/[0.04] px-4 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08] disabled:opacity-60"
           >
@@ -186,6 +195,20 @@ export function PlanSelector({
           </button>
         ) : null}
       </div>
+
+      {hasPaidPlan ? (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => openPortal("cancel")}
+            disabled={pending !== null}
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-secondary underline-offset-4 hover:text-ink hover:underline disabled:opacity-60"
+          >
+            {pending === "cancel" ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            {cancelling ? "Renew subscription" : "Cancel subscription"}
+          </button>
+        </div>
+      ) : null}
 
       {error ? (
         <p

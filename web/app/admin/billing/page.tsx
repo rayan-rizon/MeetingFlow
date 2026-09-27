@@ -103,10 +103,22 @@ export default async function AdminBillingPage() {
   const canEdit = session.role === "admin";
 
   const supabase = await createClient();
+  const [overviewResult, winbackResult] = await Promise.all([
+    supabase.rpc("admin_billing_abuse_overview"),
+    supabase.rpc("admin_winback_stats"),
+  ]);
   const overview = requireSupabaseData(
-    await supabase.rpc("admin_billing_abuse_overview"),
+    overviewResult,
     "load billing and abuse overview",
   ) as Overview;
+  const winback = requireSupabaseData(winbackResult, "load win-back stats") as {
+    offered_30d: number;
+    saved_30d: number;
+    recent: { user_id: string; email: string | null; offered_at: string; redeemed_at: string | null }[];
+  };
+  const saveRate = Number(winback.offered_30d) > 0
+    ? Number(winback.saved_30d) / Number(winback.offered_30d)
+    : 0;
 
   const refusalTotal = Object.values(overview.free_refusals ?? {}).reduce(
     (sum, n) => sum + Number(n),
@@ -205,6 +217,37 @@ export default async function AdminBillingPage() {
                   <Cell><UserLink id={row.user_id} email={row.email} /></Cell>
                   <Cell>{row.plan_id}</Cell>
                   <Cell align="right">{ago(row.current_period_end)}</Cell>
+                </Row>
+              ))}
+            </Grid>
+          )}
+        </Deck>
+
+        <Deck>
+          <DeckHeader
+            label="Win-back"
+            tone="ok"
+            title="Retention offer"
+            note={`30% off for 3 months, offered once per account in the cancellation flow. ${num(Number(winback.saved_30d))} of ${num(Number(winback.offered_30d))} kept their subscription in the last 30 days (${(saveRate * 100).toFixed(0)}%).`}
+          />
+          {winback.recent.length === 0 ? (
+            <Blank>No retention offers shown yet.</Blank>
+          ) : (
+            <Grid
+              minWidth={420}
+              columns={[
+                { key: "user", label: "Account" },
+                { key: "offered", label: "Offered", align: "right" },
+                { key: "result", label: "Result", align: "right" },
+              ]}
+            >
+              {winback.recent.map((row) => (
+                <Row key={row.user_id}>
+                  <Cell><UserLink id={row.user_id} email={row.email} /></Cell>
+                  <Cell align="right">{ago(row.offered_at)}</Cell>
+                  <Cell align="right">
+                    {row.redeemed_at ? <Chip tone="ok">Saved</Chip> : <Chip>Offered</Chip>}
+                  </Cell>
                 </Row>
               ))}
             </Grid>

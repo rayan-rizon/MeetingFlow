@@ -4,7 +4,11 @@ import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
 } from "../_shared/outbound-fetch.ts";
-import { meetingFlowPortalConfiguration } from "../_shared/stripe-portal.ts";
+import {
+  meetingFlowPortalConfiguration,
+  type PortalPurpose,
+} from "../_shared/stripe-portal.ts";
+import { ensureWinbackCoupon, winbackEligibility } from "../_shared/stripe-winback.ts";
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -63,9 +67,59 @@ async function stripeGet(path: string): Promise<any> {
 
 async function portalConfigurationParam(
   supabase: any,
+  purpose: PortalPurpose = "manage",
 ): Promise<Record<string, string>> {
-  const id = await meetingFlowPortalConfiguration(supabase, stripeGet, stripePost);
+  const id = await meetingFlowPortalConfiguration(supabase, stripeGet, stripePost, purpose);
   return id ? { configuration: id } : {};
+}
+
+const LIVE_STATUSES = new Set(["active", "trialing", "past_due"]);
+
+/**
+ * The cancellation deep link, carrying the one-time win-back offer when the
+ * subscription qualifies. A subscription already set to end opens the portal
+ * on the cancel configuration instead, where it can be renewed.
+ */
+async function cancellationSessionParams(
+  supabase: any,
+  userId: string,
+  subscriptionId: string,
+  returnUrl: string,
+): Promise<Record<string, string> | { error: string; status: number }> {
+  const subscription = await stripeGet(`/subscriptions/${subscriptionId}`);
+  if (!LIVE_STATUSES.has(subscription?.status)) {
+    return { error: "There is no active subscription to cancel.", status: 404 };
+  }
+  const configuration = await portalConfigurationParam(supabase, "cancel");
+  if (subscription.cancel_at_period_end) return configuration;
+
+  const params: Record<string, string> = {
+    ...configuration,
+    "flow_data[type]": "subscription_cancel",
+    "flow_data[subscription_cancel][subscription]": subscriptionId,
+    "flow_data[after_completion][type]": "redirect",
+    "flow_data[after_completion][redirect][return_url]": returnUrl,
+  };
+
+  if (winbackEligibility(subscription).eligible) {
+    try {
+      const coupon = await ensureWinbackCoupon(supabase, stripeGet, stripePost);
+      const { data: offered, error } = await supabase.rpc("claim_winback_offer", {
+        p_user_id: userId,
+        p_subscription_id: subscriptionId,
+        p_coupon_id: coupon,
+      });
+      if (error) throw new Error(error.message);
+      if (offered === true) {
+        params["flow_data[subscription_cancel][retention][type]"] = "coupon_offer";
+        params["flow_data[subscription_cancel][retention][coupon_offer][coupon]"] = coupon;
+      }
+    } catch (err) {
+      // Cancelling must never depend on the offer being available.
+      console.error("Win-back offer unavailable:", String(err));
+    }
+  }
+  return params;
 }
 
 // ─── Authenticate user via Supabase JWT ─────────────────────
@@ -144,7 +198,7 @@ Deno.serve(async (req: Request) => {
     const { userId } = authResult;
 
     // 2. Parse request body
-    const { return_url = "meetingflow://settings" } = await req.json();
+    const { return_url = "meetingflow://settings", flow } = await req.json();
     if (!isAllowedReturnUrl(return_url)) {
       return new Response(JSON.stringify({ error: "Invalid portal return URL" }), {
         status: 400,
@@ -174,7 +228,7 @@ Deno.serve(async (req: Request) => {
     }
     const { data: existingSub, error } = await supabase
       .from("user_subscriptions")
-      .select("stripe_customer_id")
+      .select("stripe_customer_id, stripe_subscription_id")
       .eq("user_id", userId)
       .limit(1)
       .single();
@@ -192,12 +246,36 @@ Deno.serve(async (req: Request) => {
     }
 
     // 4. Create Stripe Customer Portal Session
+    let sessionParams: Record<string, string>;
+    if (flow === "cancel") {
+      if (!existingSub.stripe_subscription_id) {
+        return new Response(
+          JSON.stringify({ error: "There is no active subscription to cancel." }),
+          { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+      const cancelParams = await cancellationSessionParams(
+        supabase,
+        userId,
+        existingSub.stripe_subscription_id,
+        return_url,
+      );
+      if ("error" in cancelParams) {
+        return new Response(JSON.stringify({ error: cancelParams.error }), {
+          status: Number(cancelParams.status),
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      sessionParams = cancelParams;
+    } else {
+      sessionParams = await portalConfigurationParam(supabase);
+    }
     const portalSession = await stripePost(
       "/billing_portal/sessions",
       {
         customer: existingSub.stripe_customer_id,
         return_url: return_url,
-        ...(await portalConfigurationParam(supabase)),
+        ...sessionParams,
       },
     );
 

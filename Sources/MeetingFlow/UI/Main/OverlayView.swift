@@ -192,6 +192,9 @@ struct OverlayView: View {
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
+                // ── Credit top-up (live meeting running low) ─────
+                MeetingTopUpStrip()
+
                 // The conversation and Screen insight share one constrained region.
                 // The conversation takes the flexible space above the panel, while
                 // the panel keeps its lower edge docked. Growing from the top handle

@@ -1660,6 +1660,13 @@
                                     Command="{x:Bind ViewModel.RefreshSubscriptionCommand}"
                                     HorizontalAlignment="Stretch"
                                     Padding="0,10"/>
+                            <!-- Cancelling lives only here: the billing portal does not offer it,
+                                 so every cancellation passes the one-time win-back offer. -->
+                            <HyperlinkButton Content="Cancel subscription"
+                                             Click="CancelSubscription_Click"
+                                             HorizontalAlignment="Right"
+                                             FontSize="12"
+                                             Foreground="{StaticResource TextMuted}"/>
 
                             <!-- Promo Code -->
                             <Border Background="{StaticResource Divider}" Height="1" Margin="0,4"/>

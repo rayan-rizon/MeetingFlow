@@ -1,5 +1,5 @@
 /**
- * Meeting Flow's own Stripe customer-portal configuration.
+ * Meeting Flow's own Stripe customer-portal configurations.
  *
  * This Stripe account also bills another product, so its *default* portal
  * configuration is shared. That default has plan switching turned off, which
@@ -9,10 +9,19 @@
  * Meeting Flow subscriber who switched to one would keep their plan here while
  * paying a price our webhook does not recognise.
  *
- * This configuration lists only Meeting Flow's plan prices, invoices upgrades
- * immediately (the allowance is prorated server-side to match), schedules
+ * These configurations list only Meeting Flow's plan prices, invoice upgrades
+ * immediately (the allowance is prorated server-side to match) and schedule
  * downgrades for the period end so a bigger allowance cannot be used and then
- * refunded, and cancels at the period end.
+ * refunded.
+ *
+ * There are two, because Stripe attaches a retention offer only to the
+ * cancellation *deep link*, and that link requires cancelling to be enabled in
+ * its configuration:
+ *
+ *   - `manage` — plans, card and invoices, with cancelling switched off, so
+ *     every cancellation goes through our "Cancel subscription" action;
+ *   - `cancel` — the same plus cancelling at the period end, used only for
+ *     that action (and for renewing a subscription already set to end).
  */
 
 // deno-lint-ignore no-explicit-any
@@ -20,8 +29,13 @@ type StripeGet = (path: string) => Promise<any>;
 // deno-lint-ignore no-explicit-any
 type StripePost = (path: string, params: Record<string, string>, idempotencyKey?: string) => Promise<any>;
 
-const CONFIG_MARKER = "meeting-flow-portal";
-const CONFIG_VERSION = "2";
+export type PortalPurpose = "manage" | "cancel";
+
+const CONFIGS: Record<PortalPurpose, { marker: string; version: string; cancel: boolean }> = {
+  manage: { marker: "meeting-flow-portal", version: "3", cancel: false },
+  cancel: { marker: "meeting-flow-portal-cancel", version: "1", cancel: true },
+};
+
 const PRICE_COLUMNS = [
   "stripe_price_id_usd",
   "stripe_price_id_bdt",
@@ -29,7 +43,7 @@ const PRICE_COLUMNS = [
   "stripe_price_id_bdt_annual",
 ] as const;
 
-let cachedConfigurationId: string | null = null;
+const cachedConfigurationIds: Partial<Record<PortalPurpose, string>> = {};
 
 /**
  * Returns the configuration id, or `undefined` when it cannot be ensured —
@@ -41,34 +55,22 @@ export async function meetingFlowPortalConfiguration(
   supabase: any,
   stripeGet: StripeGet,
   stripePost: StripePost,
+  purpose: PortalPurpose = "manage",
 ): Promise<string | undefined> {
   try {
-    return await ensureConfiguration(supabase, stripeGet, stripePost);
+    return await ensureConfiguration(supabase, stripeGet, stripePost, purpose);
   } catch (err) {
-    console.error("Meeting Flow portal configuration unavailable:", String(err));
+    console.error(`Meeting Flow ${purpose} portal configuration unavailable:`, String(err));
     return undefined;
   }
 }
 
+/** Active Meeting Flow plan prices, grouped by Stripe product. */
 // deno-lint-ignore no-explicit-any
-async function ensureConfiguration(
+export async function meetingFlowPlanProducts(
   supabase: any,
   stripeGet: StripeGet,
-  stripePost: StripePost,
-): Promise<string> {
-  if (cachedConfigurationId) return cachedConfigurationId;
-
-  const existing = await stripeGet("/billing_portal/configurations?active=true&limit=100");
-  // deno-lint-ignore no-explicit-any
-  const match = (existing?.data ?? []).find((config: any) =>
-    config?.metadata?.app === CONFIG_MARKER &&
-    config?.metadata?.version === CONFIG_VERSION
-  );
-  if (match?.id) {
-    cachedConfigurationId = match.id;
-    return match.id;
-  }
-
+): Promise<Map<string, string[]>> {
   const { data: plans, error } = await supabase
     .from("subscription_plans")
     .select(PRICE_COLUMNS.join(","))
@@ -91,13 +93,39 @@ async function ensureConfiguration(
     list.push(price.id);
     pricesByProduct.set(price.product, list);
   }
+  return pricesByProduct;
+}
+
+// deno-lint-ignore no-explicit-any
+async function ensureConfiguration(
+  supabase: any,
+  stripeGet: StripeGet,
+  stripePost: StripePost,
+  purpose: PortalPurpose,
+): Promise<string> {
+  const cached = cachedConfigurationIds[purpose];
+  if (cached) return cached;
+  const spec = CONFIGS[purpose];
+
+  const existing = await stripeGet("/billing_portal/configurations?active=true&limit=100");
+  // deno-lint-ignore no-explicit-any
+  const match = (existing?.data ?? []).find((config: any) =>
+    config?.metadata?.app === spec.marker &&
+    config?.metadata?.version === spec.version
+  );
+  if (match?.id) {
+    cachedConfigurationIds[purpose] = match.id;
+    return match.id;
+  }
+
+  const pricesByProduct = await meetingFlowPlanProducts(supabase, stripeGet);
   if (pricesByProduct.size === 0) {
     throw new Error("No active Meeting Flow plan prices found in Stripe");
   }
 
   const params: Record<string, string> = {
-    "metadata[app]": CONFIG_MARKER,
-    "metadata[version]": CONFIG_VERSION,
+    "metadata[app]": spec.marker,
+    "metadata[version]": spec.version,
     "business_profile[headline]": "Manage your Meeting Flow subscription",
     "features[invoice_history][enabled]": "true",
     "features[payment_method_update][enabled]": "true",
@@ -105,20 +133,24 @@ async function ensureConfiguration(
     "features[customer_update][allowed_updates][0]": "name",
     "features[customer_update][allowed_updates][1]": "address",
     "features[customer_update][allowed_updates][2]": "tax_id",
-    "features[subscription_cancel][enabled]": "true",
-    "features[subscription_cancel][mode]": "at_period_end",
-    "features[subscription_cancel][cancellation_reason][enabled]": "true",
-    "features[subscription_cancel][cancellation_reason][options][0]": "too_expensive",
-    "features[subscription_cancel][cancellation_reason][options][1]": "missing_features",
-    "features[subscription_cancel][cancellation_reason][options][2]": "switched_service",
-    "features[subscription_cancel][cancellation_reason][options][3]": "unused",
-    "features[subscription_cancel][cancellation_reason][options][4]": "other",
+    "features[subscription_cancel][enabled]": spec.cancel ? "true" : "false",
     "features[subscription_update][enabled]": "true",
     "features[subscription_update][default_allowed_updates][0]": "price",
     "features[subscription_update][proration_behavior]": "always_invoice",
     "features[subscription_update][schedule_at_period_end][conditions][0][type]": "decreasing_item_amount",
     "features[subscription_update][schedule_at_period_end][conditions][1][type]": "shortening_interval",
   };
+  if (spec.cancel) {
+    Object.assign(params, {
+      "features[subscription_cancel][mode]": "at_period_end",
+      "features[subscription_cancel][cancellation_reason][enabled]": "true",
+      "features[subscription_cancel][cancellation_reason][options][0]": "too_expensive",
+      "features[subscription_cancel][cancellation_reason][options][1]": "missing_features",
+      "features[subscription_cancel][cancellation_reason][options][2]": "switched_service",
+      "features[subscription_cancel][cancellation_reason][options][3]": "unused",
+      "features[subscription_cancel][cancellation_reason][options][4]": "other",
+    });
+  }
   let productIndex = 0;
   for (const [product, prices] of pricesByProduct) {
     params[`features[subscription_update][products][${productIndex}][product]`] = product;
@@ -131,8 +163,8 @@ async function ensureConfiguration(
   const created = await stripePost(
     "/billing_portal/configurations",
     params,
-    `${CONFIG_MARKER}-v${CONFIG_VERSION}`,
+    `${spec.marker}-v${spec.version}`,
   );
-  cachedConfigurationId = created.id;
+  cachedConfigurationIds[purpose] = created.id;
   return created.id;
 }

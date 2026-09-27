@@ -520,6 +520,73 @@ async function handleSubscriptionCreatedOrUpdated(
     ...subscriptionPeriod(subscription),
     cancel_at_period_end: subscription.cancel_at_period_end ?? false,
   });
+
+  await recordWinbackRedemption(supabase, subscription);
+}
+
+/**
+ * A subscription that now carries the win-back coupon was saved by the offer;
+ * the admin page counts it. Discounts arrive as ids, so they are expanded only
+ * when there are any.
+ */
+async function recordWinbackRedemption(
+  supabase: ReturnType<typeof createClient>,
+  subscription: any,
+): Promise<void> {
+  if (!Array.isArray(subscription?.discounts) || subscription.discounts.length === 0) return;
+  try {
+    const expanded = await stripeGet(`/subscriptions/${subscription.id}?expand[]=discounts`);
+    const couponIds = (expanded?.discounts ?? [])
+      .map((d: any) => d?.source?.coupon?.id ?? d?.source?.coupon ?? d?.coupon?.id)
+      .filter((id: unknown): id is string => typeof id === "string");
+    if (couponIds.length === 0) return;
+    const { error } = await supabase.rpc("mark_winback_redeemed", {
+      p_subscription_id: subscription.id,
+      p_coupon_ids: couponIds,
+    });
+    if (error) console.warn("Win-back redemption not recorded:", error.message);
+  } catch (err) {
+    // Reporting only; the subscription itself is already applied.
+    console.warn("Win-back redemption check failed:", String(err));
+  }
+}
+
+/**
+ * Backup grant for one-tap top-ups (`quick-top-up`), which fulfil in the
+ * request itself. Only payment intents that function created qualify —
+ * Checkout's own intents carry the same `purchase_type` and are granted from
+ * `checkout.session.completed`, keyed by the session, so they must not be
+ * granted again here.
+ */
+async function handleQuickTopUpSucceeded(
+  supabase: ReturnType<typeof createClient>,
+  intent: any,
+): Promise<void> {
+  const meta = intent?.metadata ?? {};
+  if (meta.app !== "meeting-flow" || meta.source !== "quick_top_up") return;
+  const userId = meta.supabase_user_id;
+  const packId = meta.pack_id;
+  if (!userId || !packId) throw new Error("quick top-up intent is missing its metadata");
+
+  const { data: pack, error: packError } = await supabase
+    .from("credit_packs")
+    .select("id,price_usd_cents")
+    .eq("id", packId)
+    .single();
+  if (packError || !pack) throw new Error("quick top-up pack is unavailable");
+  if (String(intent.currency).toLowerCase() !== "usd" || intent.amount_received !== pack.price_usd_cents) {
+    throw new Error(`quick top-up amount mismatch for ${packId}`);
+  }
+
+  const { error } = await supabase.rpc("fulfill_credit_pack_purchase", {
+    p_user_id: userId,
+    p_pack_id: packId,
+    p_checkout_session_id: intent.id,
+    p_payment_intent_id: intent.id,
+    p_currency: "USD",
+    p_amount_cents: intent.amount_received,
+  });
+  if (error) throw new Error(`quick top-up fulfillment failed: ${error.message}`);
 }
 
 async function handleSubscriptionDeleted(
@@ -722,6 +789,10 @@ Deno.serve(async (req: Request) => {
 
       case "invoice.paid":
         await handleInvoicePaid(supabase, event.data.object, cursor);
+        break;
+
+      case "payment_intent.succeeded":
+        await handleQuickTopUpSucceeded(supabase, event.data.object);
         break;
 
       case "charge.refunded": {

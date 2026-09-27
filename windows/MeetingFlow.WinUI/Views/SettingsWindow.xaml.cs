@@ -957,4 +957,22 @@ public sealed partial class SettingsWindow : Window
             AppLogger.Core.Error("Failed to dispose settings window", ex);
         }
     }
+
+    /// <summary>
+    /// Opens Stripe's cancellation page, which carries the one-time win-back
+    /// offer when the subscription qualifies, or renewal when it is already set
+    /// to end.
+    /// </summary>
+    private async void CancelSubscription_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var url = await BillingActions.CreateCancellationPortalUrlAsync();
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = url, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to open the cancellation page", ex);
+        }
+    }
 }

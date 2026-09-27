@@ -370,6 +370,7 @@ export default async function BillingPage({
           currency={currency}
           hasPaidPlan={isPaid}
           requestedPlanId={validRequestedPlanId}
+          cancelling={cancelling}
         />
       </section>
     </div>

@@ -1034,6 +1034,25 @@ struct SubscriptionView: View {
                 .buttonStyle(.bordered)
                 .disabled(isSyncing)
             }
+
+            // Cancelling lives only here: the billing portal does not offer it,
+            // so every cancellation passes the one-time win-back offer.
+            if !subscriptionService.isFreePlan,
+               let status = subscriptionService.subscription?.status,
+               ["active", "trialing", "past_due"].contains(status) {
+                HStack {
+                    Spacer()
+                    Button(action: openCancellation) {
+                        Text(subscriptionService.subscription?.cancel_at_period_end == true
+                             ? "Renew subscription"
+                             : "Cancel subscription")
+                            .font(.system(size: 10.5, weight: .medium))
+                            .underline()
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
         .padding(12)
         .meetingFlowRoundedGlass(cornerRadius: 14)
@@ -1197,6 +1216,20 @@ struct SubscriptionView: View {
                     promoIsValid = false
                     isCheckingPromo = false
                 }
+            }
+        }
+    }
+
+    private func openCancellation() {
+        Task {
+            do {
+                let url = try await subscriptionService.createCancellationPortal()
+                #if canImport(AppKit)
+                NSWorkspace.shared.open(url)
+                #endif
+            } catch {
+                checkoutError = error.localizedDescription
+                showCheckoutError = true
             }
         }
     }

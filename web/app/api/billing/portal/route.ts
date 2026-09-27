@@ -3,7 +3,17 @@ import { createClient } from "@/lib/supabase/server";
 import { absoluteUrl, appConfig } from "@/lib/config";
 import { fetchWithDeadline, isFetchDeadlineError } from "@/lib/fetch-with-deadline";
 
-export async function POST() {
+export async function POST(request: Request) {
+  // `{ flow: "cancel" }` opens the cancellation page (with the win-back offer
+  // when eligible); anything else opens the general billing portal.
+  let flow: "cancel" | undefined;
+  try {
+    const body = (await request.json()) as { flow?: unknown };
+    if (body?.flow === "cancel") flow = "cancel";
+  } catch {
+    // An empty body is the general portal.
+  }
+
   const supabase = await createClient();
   const {
     data: { user }
@@ -34,7 +44,8 @@ export async function POST() {
         Authorization: `Bearer ${session.access_token}`
       },
       body: JSON.stringify({
-        return_url: absoluteUrl("/dashboard/billing?sync=portal")
+        return_url: absoluteUrl("/dashboard/billing?sync=portal"),
+        ...(flow ? { flow } : {})
       })
       },
     );
