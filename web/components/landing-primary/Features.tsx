@@ -323,7 +323,7 @@ function RealTimeCoachingVisual() {
               </span>
             </div>
             <p className="text-ink-secondary leading-relaxed">
-              Interview question number two is why do you want this job? Here&rsquo;s a great quick answer. I want this job because it is a role
+              What drew you to this product role, and how do you approach owning a feature from ideation through launch?
             </p>
           </div>
         </div>
@@ -777,10 +777,10 @@ function BentoCard({
             <span className={`flex size-8 items-center justify-center rounded-xl border shadow-sm ${iconClass}`}>
               <Icon className="size-4.5" />
             </span>
-            <h3 className="mt-3 font-display text-[18px] font-bold tracking-tight text-white transition-colors group-hover:text-white">
+            <h3 className="mt-3 font-display text-[18px] font-bold tracking-[-0.02em] text-white transition-colors group-hover:text-white">
               {title}
             </h3>
-            <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary text-pretty">
+            <p className="mt-2 text-sm leading-[1.55] text-ink-secondary text-pretty">
               {description}
             </p>
           </div>
@@ -793,7 +793,7 @@ function BentoCard({
               <Icon className="size-4.5" />
             </span>
             <h3
-              className={`font-display font-bold tracking-tight text-white transition-colors group-hover:text-white ${
+              className={`font-display font-bold tracking-[-0.02em] text-white transition-colors group-hover:text-white ${
                 isWideHeader
                   ? "mt-3 text-[19px]"
                   : "mt-3.5 text-[18px] leading-snug"
@@ -801,7 +801,7 @@ function BentoCard({
             >
               {title}
             </h3>
-            <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary text-pretty">
+            <p className="mt-2 text-sm leading-[1.55] text-ink-secondary text-pretty">
               {description}
             </p>
           </div>
@@ -839,13 +839,13 @@ export function Features() {
         {/* ── Section Header ─────────────────────────────────────────────── */}
         <div className="mf-enter mx-auto max-w-3xl text-center">
           <SectionBadge className="mb-3">Features</SectionBadge>
-          <h2 className="font-display text-[clamp(2.4rem,5vw,3.8rem)] font-extrabold leading-[1.06] tracking-[-0.035em] text-[#f5f5f7]">
+          <h2 className="font-display text-[clamp(2.25rem,4.5vw,3.5rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#f5f5f7] text-balance">
             A real-time AI assistant for{" "}
             <span className="text-gradient-brand">
               every meeting
             </span>
           </h2>
-          <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-ink-secondary text-pretty">
+          <p className="mx-auto mt-4 max-w-[58ch] text-base leading-[1.6] text-ink-secondary text-pretty">
             From sales calls and team syncs to client reviews and interviews,
             Meeting Flow listens, transcribes, and drafts answers while staying
             hidden from screen share.
@@ -859,7 +859,7 @@ export function Features() {
             icon={Layers}
             iconClass="border-white/[0.08] bg-white/[0.03] text-white"
             title="Universal Platform Support"
-            description="Works seamlessly with Zoom, Google Meet, Teams, Slack, Discord, and Webex without bots."
+            description="Works with Zoom, Google Meet, Microsoft Teams, Slack, Discord, and Webex—no meeting bots or calendar invites required."
           >
             <OrbitingPlatformsVisual />
           </BentoCard>
@@ -869,7 +869,7 @@ export function Features() {
             icon={AudioLines}
             iconClass="border-blue-500/18 bg-blue-500/10 text-blue-400"
             title="Hybrid Speech-to-Text"
-            description="Fast on-device transcription with cloud refinement for self-correcting transcripts."
+            description="Switch between 100% on-device Whisper for local privacy and low-latency cloud streaming for live multi-speaker calls."
           >
             <HybridSTTVisual />
           </BentoCard>
@@ -879,7 +879,7 @@ export function Features() {
             icon={Sparkles}
             iconClass="border-amber-500/18 bg-amber-500/10 text-amber-300"
             title="Real-Time AI Responses"
-            description="Tailored answer suggestions stream in seconds using your agenda, documents, prior notes, and live context."
+            description="Context-aware answers stream in under a second, grounded in your saved profile, documents, and active screen."
             layout="cockpit"
           >
             <RealTimeCoachingVisual />
@@ -890,7 +890,7 @@ export function Features() {
             icon={EyeOff}
             iconClass="border-purple-500/18 bg-purple-500/10 text-purple-400"
             title="Invisible Overlay"
-            description="A floating response panel hidden from screen share, with keyboard shortcuts for instant control."
+            description="A floating response panel excluded from screen share and recordings, with instant global keyboard shortcuts."
             layout="stacked"
           >
             <InvisibleOverlayVisual />
@@ -901,7 +901,7 @@ export function Features() {
             icon={Sliders}
             iconClass="border-indigo-500/18 bg-indigo-500/10 text-indigo-400"
             title="Response Actions"
-            description="Steer every reply with quick actions like Elaborate, Give Example, and Next Point."
+            description="Steer every reply with one-click follow-ups like Elaborate, Give Example, and Next Point."
             layout="stacked"
           >
             <ResponseActionsVisual />
@@ -912,7 +912,7 @@ export function Features() {
             icon={BarChart3}
             iconClass="border-amber-500/18 bg-amber-500/10 text-amber-400"
             title="Session Reports & Local History"
-            description="Review reports after every session with full control over retention and deletion."
+            description="Review talk balance, speaking pace, and action items after every call with full local control over retention."
             layout="reports"
           >
             <SessionReportsVisual />
@@ -922,8 +922,8 @@ export function Features() {
             className="lg:col-span-6"
             icon={Smartphone}
             iconClass="border-purple-500/18 bg-purple-500/10 text-purple-400"
-            title="Mobile Sync (LAN)"
-            description="Mirror hints to your phone over your local network for a more discreet second screen."
+            title="LAN Companion View"
+            description="Mirror live hints to your phone or tablet over local Wi-Fi when you want a discreet second screen."
             layout="split-mobile"
           >
             <MobileSyncVisual />
@@ -934,7 +934,7 @@ export function Features() {
             icon={ShieldCheck}
             iconClass="border-cyan-500/18 bg-cyan-500/10 text-cyan-400"
             title="Privacy-First Architecture"
-            description="Audio stays local by default, provider keys never live on the client, and failed AI runs are refunded automatically."
+            description="Run transcription on-device or over an encrypted relay with zero audio storage, server-side key isolation, and automatic refunds on failed runs."
             layout="split-mobile"
           >
             <PrivacyArchitectureVisual />

@@ -69,7 +69,7 @@ function StealthPriceArt() {
           <span className="mf-draw-x block h-full w-full rounded-full bg-white/[0.14]" />
         </span>
         <span className="tabular shrink-0 font-mono text-[11px] font-bold text-ink-tertiary">
-          $150
+          $75
         </span>
       </div>
       <p className="pl-[76px] font-mono text-[10px] uppercase tracking-[0.08em] text-ink-faint">
@@ -87,10 +87,10 @@ function StealthPriceArt() {
  */
 function PriceLadderArt() {
   const rungs = [
-    { label: "Us", price: "$9.99", h: "h-[22%]", lit: true },
-    { label: "Cluely", price: "$19.99", h: "h-[44%]", lit: false },
-    { label: "LockedIn", price: "$49.99", h: "h-[72%]", lit: false },
-    { label: "Final Rnd", price: "$90", h: "h-full", lit: false },
+    { label: "Us", price: "$9.99", h: "h-[20%]", lit: true },
+    { label: "Cluely", price: "$20", h: "h-[40%]", lit: false },
+    { label: "LockedIn", price: "$30", h: "h-[62%]", lit: false },
+    { label: "Final Rnd", price: "$148", h: "h-full", lit: false },
   ];
   return (
     <div className="flex size-full flex-col">
@@ -139,21 +139,21 @@ const pillars = [
     art: EveryMeetingArt,
     stat: "Any call",
     title: "Built for every meeting",
-    body: "Use the same live AI assistant in a sales call, client review, standup, presentation, lecture, or interview. It listens to your system audio instead of relying on a meeting-specific integration.",
+    body: "Works across sales calls, client reviews, standups, and interviews by capturing system audio directly—with zero bots.",
   },
   {
     icon: EyeOff,
     art: StealthPriceArt,
     stat: "$0 extra",
-    title: "Stealth is not the upsell",
-    body: "The overlay is excluded from screen capture by the operating system on every tier, free included. Cluely puts the same invisibility behind a $149.99/month plan and ships a visible overlay below it.",
+    title: "Invisible on every plan",
+    body: "OS-level screen-share stealth is included on every tier, even Free. Competitors lock stealth behind $75/month plans.",
   },
   {
     icon: Wallet,
     art: PriceLadderArt,
     stat: "From $9.99",
-    title: "The lowest price in the category",
-    body: "Paid plans start at $9.99 a month with a free tier underneath, against $19.99 to $90 elsewhere. Allowances follow real transcription and model cost, so nobody subsidises a heavy user you never met.",
+    title: "Starts at $9.99/month",
+    body: "Start free and upgrade only when you need more monthly AI credits or saved profiles—never to unlock invisibility.",
   },
 ];
 
@@ -172,21 +172,21 @@ export function ValuePillars() {
         <div className="mf-enter flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-2xl">
             <SectionBadge className="mb-4">Why Meeting Flow</SectionBadge>
-            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink text-balance">
               Three reasons people{" "}
-            <span className="text-gradient-brand">
+              <span className="text-gradient-brand">
                 switch
               </span>
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary text-pretty">
-              Private live answers across your whole calendar, with no meeting
-              bot, no stealth paywall, and a free plan to start.
+            <p className="mt-4 max-w-[58ch] text-base leading-[1.6] text-ink-secondary text-pretty">
+              Live, private answers across your whole calendar&mdash;with no
+              meeting bot, no stealth paywall, and a free plan to start.
             </p>
           </div>
 
           <Link
             href="#compare"
-            className="group inline-flex shrink-0 items-center gap-2 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
+            className="group inline-flex shrink-0 items-center gap-2 text-sm font-semibold text-brand-300 transition-colors hover:text-brand-200"
           >
             See the full comparison
             <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -215,10 +215,10 @@ export function ValuePillars() {
                 <Art />
               </div>
 
-              <h3 className="mt-6 font-display text-[17px] font-bold text-ink transition-colors group-hover:text-white">
+              <h3 className="mt-6 font-display text-lg font-bold tracking-[-0.015em] text-ink transition-colors group-hover:text-white">
                 {title}
               </h3>
-              <p className="mt-2 text-[13.5px] leading-relaxed text-ink-secondary text-pretty">
+              <p className="mt-2 text-sm leading-[1.55] text-ink-secondary text-pretty">
                 {body}
               </p>
             </article>

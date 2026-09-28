@@ -28,7 +28,7 @@ function HeroHeader() {
         />
 
         <h1
-          className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.04] font-extrabold tracking-[-0.038em] text-balance"
+          className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.06] font-extrabold tracking-[-0.034em] text-balance"
           style={{ animationDelay: "140ms" }}
         >
           <span className="block sm:inline bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
@@ -39,13 +39,11 @@ function HeroHeader() {
       </div>
 
       <p
-        className="animate-rise mt-6 max-w-2xl text-[15px] leading-[1.7] text-ink-secondary md:text-[17px] text-pretty"
+        className="animate-rise mt-6 max-w-[52ch] text-base leading-[1.6] text-ink-secondary md:text-[17px] text-pretty"
         style={{ animationDelay: "220ms" }}
       >
-        Meeting Flow is a real-time AI meeting assistant for sales calls, client
-        meetings, team syncs, presentations and interviews. Get private,
-        context-aware answers in Zoom, Teams, Google Meet and more — without a
-        bot or anything appearing on screen share.
+        Get private, context-aware answers in Zoom, Meet, Teams, and
+        more&mdash;with zero meeting bots and nothing visible on screen share.
       </p>
     </>
   );

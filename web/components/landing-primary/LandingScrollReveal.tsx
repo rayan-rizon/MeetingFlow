@@ -91,9 +91,9 @@ export function LandingScrollReveal({ children }: LandingScrollRevealProps) {
       const rightDisplay = container.querySelector("#stealth figure:last-of-type") as HTMLElement | null;
       const centerMedallion = container.querySelector("#stealth .mf-cascade > div") as HTMLElement | null;
 
-      const compareTable = container.querySelector("#compare .overflow-hidden.rounded-2xl") as HTMLElement | null;
+      const compareTable = container.querySelector("#compare [data-compare-table]") as HTMLElement | null;
       const compareMobileCards = gsap.utils.toArray<HTMLElement>("#compare article", container);
-      const compareFooter = container.querySelector("#compare .mt-6.flex") as HTMLElement | null;
+      const compareFooter = container.querySelector("#compare [data-compare-footer]") as HTMLElement | null;
 
       const faqDetails = gsap.utils.toArray<HTMLElement>("#faq details", container);
 

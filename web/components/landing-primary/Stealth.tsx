@@ -459,15 +459,16 @@ export function Stealth() {
         <div className="mf-enter mx-auto max-w-2xl text-center">
           <SectionBadge className="mb-4">Stealth Mode</SectionBadge>
 
-          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
-            The same screen,{" "}
+          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink text-balance">
+            Visible to you.{" "}
             <span className="text-gradient-brand">
-              twice
+              Invisible to the call.
             </span>
           </h2>
-          <p className="mx-auto mt-4 max-w-lg text-[15px] leading-relaxed text-ink-secondary text-pretty">
-            The AI overlay appears on your display, but is excluded from screen shares
-            and recordings at the operating-system level.
+          <p className="mx-auto mt-4 max-w-[54ch] text-base leading-[1.6] text-ink-secondary text-pretty">
+            The AI overlay stays right in your line of sight on your monitor,
+            while the operating system excludes it from screen shares, window
+            captures, and recordings.
           </p>
         </div>
 

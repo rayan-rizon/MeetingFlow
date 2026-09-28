@@ -25,16 +25,16 @@ export function Pricing() {
         <div className="mf-enter flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <SectionBadge className="mb-4">Pricing</SectionBadge>
-            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink text-balance">
               Start free, upgrade only{" "}
               <span className="text-gradient-brand">
                 as you scale
               </span>
             </h2>
-            <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary text-pretty">
-              Every tier &mdash; free included &mdash; carries the stealth overlay and live
-              transcription. Nothing about being invisible sits behind an
-              upgrade.
+            <p className="mt-4 max-w-[58ch] text-base leading-[1.6] text-ink-secondary text-pretty">
+              Every plan includes the invisible screen-share overlay and live
+              transcription, even on the free tier. Upgrade only when you need
+              more monthly AI credits or saved profiles.
             </p>
           </div>
         </div>
@@ -64,11 +64,11 @@ export function Pricing() {
                     </div>
                   ) : null}
 
-                  <h3 className="font-display text-lg font-bold text-ink">
+                  <h3 className="font-display text-lg font-bold tracking-[-0.015em] text-ink">
                     {plan.name}
                   </h3>
 
-                  <p className="mt-1.5 min-h-[34px] text-[12.5px] leading-snug text-ink-secondary">
+                  <p className="mt-1.5 min-h-[38px] text-[13px] leading-[1.45] text-ink-secondary text-pretty">
                     {plan.tagline}
                   </p>
 
@@ -81,33 +81,33 @@ export function Pricing() {
                         <span className="text-[12.5px] font-medium text-ink-tertiary">/ mo</span>
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-[11px] text-ink-tertiary">
+                    <p className="mt-0.5 text-[11.5px] text-ink-tertiary">
                       {free ? "Free forever" : "Billed monthly"}
                     </p>
                   </div>
 
                   <div className="mt-3.5 flex items-center justify-between rounded-xl border border-white/[0.04] bg-white/[0.015] px-3 py-2">
                     <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-tertiary">
                         Credits
                       </p>
-                      <p className="tabular mt-0.5 text-[13px] font-bold text-ink">
+                      <p className="tabular mt-0.5 text-[13.5px] font-bold text-ink">
                         {credits.toLocaleString()}
                       </p>
                     </div>
                     <div className="h-5 w-px bg-white/[0.03]" />
                     <div className="text-right">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-tertiary">
                         Saved profiles
                       </p>
-                      <p className="tabular mt-0.5 text-[13px] font-bold text-ink">
+                      <p className="tabular mt-0.5 text-[13.5px] font-bold text-ink">
                         {plan.maxProfiles < 0 ? "Unlimited" : plan.maxProfiles}
                       </p>
                     </div>
                   </div>
 
                   <div className="mt-4 border-t border-white/[0.035] pt-3.5">
-                    <p className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                    <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-tertiary">
                       Included
                     </p>
                     <ul className="mt-2.5 space-y-2">
@@ -117,7 +117,7 @@ export function Pricing() {
                         .map((feature) => (
                           <li
                             key={feature.label}
-                            className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-secondary"
+                            className="flex items-start gap-2 text-[13px] leading-[1.45] text-ink-secondary"
                           >
                             <Check className="mt-0.5 size-3.5 shrink-0 text-brand-400" />
                             <span>{feature.label}</span>

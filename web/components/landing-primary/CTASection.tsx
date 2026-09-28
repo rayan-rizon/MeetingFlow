@@ -16,7 +16,7 @@ interface CTASectionProps {
 export function CTASection({
   badge = "Ready for your next call",
   title,
-  description = "Install in under 60 seconds, connect your resume, and let the real-time AI copilot assist you on your very next call. Free tier included.",
+  description = "Install in under a minute, add your meeting context or resume, and get private real-time answers on your very next call. Free plan included.",
   showCompareLink = true,
 }: CTASectionProps = {}) {
   const releases = getReleases();
@@ -56,7 +56,7 @@ export function CTASection({
             </span>
 
             {/* Headline */}
-            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-white text-balance">
+            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white text-balance">
               {title ?? (
                 <>
                   <span className="block text-white">
@@ -70,7 +70,7 @@ export function CTASection({
             </h2>
 
             {/* Description */}
-            <p className="mt-3 max-w-lg text-[13.5px] leading-relaxed text-ink-secondary sm:text-[14.5px] text-pretty">
+            <p className="mt-3.5 max-w-[54ch] text-[15px] leading-[1.6] text-ink-secondary sm:text-base text-pretty">
               {description}
             </p>
 

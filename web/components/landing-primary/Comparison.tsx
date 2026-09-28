@@ -1,69 +1,55 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowRight,
-  Bot,
-  Check,
-  EyeOff,
-  FileText,
-  Globe,
-  LayoutGrid,
-  Lock,
-  Minus,
-  ShieldCheck,
-  Smartphone,
-  Sparkles,
-  Tag,
-  X,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, Check, Minus, ShieldCheck, X } from "lucide-react";
+import { BorderBeam } from "border-beam";
 import { SectionBadge } from "./SectionBadge";
 
 /* ────────────────────────────────────────────────────────────────────────────
-   Concise Feature Matrix
+   Accurate Capability Matrix
    ──────────────────────────────────────────────────────────────────────────── */
 
-type StatusKind = "yes" | "no" | "partial" | "price";
+type CellStatus = "yes" | "no" | "partial" | "price";
 
-type FeatureRow = {
-  icon: LucideIcon;
+type CellValue = {
+  kind: CellStatus;
+  label: string;
+  detail?: string;
+};
+
+type CapabilityRow = {
   name: string;
-  subtitle?: string;
-  us: { kind: StatusKind; price?: string };
-  them: { kind: StatusKind; price?: string }[];
+  hint: string;
+  us: CellValue;
+  them: [CellValue, CellValue, CellValue, CellValue];
 };
 
 type RivalInfo = {
   name: string;
-  badge: React.ReactNode;
-  checkColor: {
-    border: string;
-    bg: string;
-    text: string;
-  };
+  tag: string;
+  icon: React.ReactNode;
 };
 
-const MEETING_FLOW_BADGE = (
-  <span className="flex size-6 shrink-0 items-center justify-center rounded-md overflow-hidden">
-    <Image
-      src="/logo.svg"
-      alt=""
-      width={24}
-      height={24}
-      priority
-      unoptimized
-      className="size-5.5 object-contain shrink-0"
-    />
-  </span>
+const MEETING_FLOW_MARK = (
+  <Image
+    src="/logo.svg"
+    alt=""
+    width={32}
+    height={32}
+    priority
+    unoptimized
+    className="size-8 shrink-0 rounded-xl object-contain shadow-[0_4px_12px_rgba(255,85,0,0.25)] outline-1 -outline-offset-1 outline-[oklch(1_0_0/0.12)]"
+  />
 );
 
 const RIVALS: RivalInfo[] = [
   {
     name: "Cluely",
-    badge: (
-      <span className="flex size-5.5 shrink-0 items-center justify-center rounded-[6px] bg-[#6d28d9] shadow-[0_1px_3px_rgba(109,40,217,0.4)]">
-        <svg viewBox="0 0 16 16" fill="currentColor" className="size-3.5 text-white" aria-hidden="true">
+    tag: "Meeting AI",
+    icon: (
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[linear-gradient(180deg,#5b6cf9_0%,#3b46e0_100%)] text-white shadow-[0_2px_8px_rgba(79,70,229,0.28)] outline-1 -outline-offset-1 outline-white/15">
+        <svg viewBox="0 0 14 14" fill="currentColor" className="size-4.5" aria-hidden="true">
           <path
             fillRule="evenodd"
             clipRule="evenodd"
@@ -72,204 +58,244 @@ const RIVALS: RivalInfo[] = [
         </svg>
       </span>
     ),
-    checkColor: {
-      border: "border-purple-500/40",
-      bg: "bg-purple-500/15",
-      text: "text-purple-400",
-    },
   },
   {
-    name: "Final Round",
-    badge: (
-      <span className="flex size-5.5 shrink-0 items-center justify-center rounded-[6px] bg-[#1c1d20] border border-white/10 shadow-[0_1px_3px_rgba(0,0,0,0.5)]">
-        <svg viewBox="0 0 70 65" fill="none" className="size-3.5" aria-hidden="true">
+    name: "Final Round AI",
+    tag: "Interview copilot",
+    icon: (
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#141519] shadow-[0_2px_8px_rgba(0,0,0,0.4)] outline-1 -outline-offset-1 outline-white/12">
+        <svg viewBox="0 0 64 56" fill="none" className="size-4.5" aria-hidden="true">
           <path
             d="M60 44H20.16C17.68 44 15.31 44.98 13.55 46.74L6.14 54.15C3.89 56.4 0 54.81 0 51.62V7.14C0 3.15 3.23 0 7.23 0H60C63.19 0 64.78 3.85 62.53 6.1L50.31 18.28C48.23 20.35 48.23 23.73 50.31 25.81L62.53 37.99C64.79 40.24 63.19 44 60 44Z"
             fill="#FF4800"
           />
           <path
             d="M19.1 12.2H23.14L30.75 32.52H26.4L24.97 28.4H17.05L15.62 32.52H11.53L19.1 12.2ZM18.2 25.12H23.82L21.02 17.1L18.21 25.12H18.2Z"
-            fill="white"
+            fill="#FFFFFF"
           />
-          <path d="M38.62 32.52H34.6V12.2H38.62V32.52Z" fill="white" />
+          <path d="M38.62 32.52H34.6V12.2H38.62V32.52Z" fill="#FFFFFF" />
         </svg>
       </span>
     ),
-    checkColor: {
-      border: "border-blue-500/40",
-      bg: "bg-blue-500/15",
-      text: "text-blue-400",
-    },
   },
   {
-    name: "LockedIn",
-    badge: (
-      <span className="flex size-5.5 shrink-0 items-center justify-center rounded-[6px] bg-[#059669] text-white shadow-[0_1px_3px_rgba(5,150,105,0.4)]">
-        <Lock className="size-3 text-white" strokeWidth={2.5} />
+    name: "LockedIn AI",
+    tag: "Interview copilot",
+    icon: (
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#0A1019] shadow-[0_2px_8px_rgba(0,0,0,0.45)] outline-1 -outline-offset-1 outline-white/12">
+        <svg viewBox="305 351 567 568" fill="none" className="size-4.5" aria-hidden="true">
+          <path
+            d="M460.654 648.892H418.754C425.657 731.556 491.61 797.516 574.281 804.418V762.519C574.281 754.707 580.644 748.315 588.484 748.315C596.324 748.315 602.687 754.707 602.687 762.519V804.418C685.35 797.544 751.339 731.584 758.213 648.892H716.314C708.473 648.892 702.11 642.501 702.11 634.689C702.11 626.877 708.473 620.486 716.314 620.486H758.213C751.339 537.815 685.35 471.862 602.687 464.96V506.859C602.687 514.671 596.324 521.063 588.484 521.063C580.644 521.063 574.281 514.671 574.281 506.859V464.96C491.61 471.806 425.657 537.766 418.754 620.486H460.654C468.466 620.486 474.857 626.877 474.857 634.689C474.857 642.501 468.466 648.892 460.654 648.892ZM588.484 592.079C611.976 592.079 631.094 611.19 631.094 634.689C631.094 658.181 611.976 677.299 588.484 677.299C564.985 677.299 545.874 658.181 545.874 634.689C545.874 611.19 564.985 592.079 588.484 592.079Z"
+            fill="#FFFFFF"
+          />
+          <path
+            d="M574.281 634.689C574.281 626.842 580.637 620.486 588.484 620.486C596.331 620.486 602.687 626.842 602.687 634.689C602.687 642.536 596.331 648.892 588.484 648.892C580.637 648.892 574.281 642.536 574.281 634.689Z"
+            fill="#06b6d4"
+          />
+          <path
+            d="M574.281 832.825C475.994 825.837 397.336 747.208 390.348 648.892H305.128C312.343 794.164 428.953 910.801 574.281 918.045V832.825Z"
+            fill="#FFFFFF"
+          />
+          <path
+            d="M602.687 436.553C700.974 443.541 779.632 522.171 786.62 620.486H871.84C864.596 475.214 747.987 358.577 602.687 351.333V436.553Z"
+            fill="#FFFFFF"
+          />
+          <path
+            d="M786.62 648.892C779.632 747.208 701.002 825.837 602.687 832.825V918.045C747.959 910.83 864.596 794.192 871.84 648.892H786.62Z"
+            fill="#FFFFFF"
+          />
+          <path
+            d="M390.348 620.486C397.336 522.171 475.965 443.541 574.281 436.553V351.333C429.038 358.548 312.343 475.158 305.128 620.486H390.348Z"
+            fill="#FFFFFF"
+          />
+        </svg>
       </span>
     ),
-    checkColor: {
-      border: "border-emerald-500/40",
-      bg: "bg-emerald-500/15",
-      text: "text-emerald-400",
-    },
   },
   {
-    name: "Meeting Bots",
-    badge: (
-      <span className="flex size-5.5 shrink-0 items-center justify-center rounded-[6px] border border-white/[0.06] bg-[#27272a] text-zinc-300 shadow-sm">
-        <Bot className="size-3.5" strokeWidth={2} />
+    name: "Otter.ai",
+    tag: "Bot notetakers",
+    icon: (
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#144fff] text-white shadow-[0_2px_8px_rgba(20,79,255,0.3)] outline-1 -outline-offset-1 outline-white/15">
+        <svg viewBox="0 0 57 22" fill="currentColor" className="w-5 h-auto" aria-hidden="true">
+          <path
+            fillRule="evenodd"
+            clipRule="evenodd"
+            d="M36.1707 0.304565C34.6356 0.304565 33.3867 1.55337 33.3867 3.08845V18.7112C33.3867 20.2463 34.6356 21.4951 36.1707 21.4951C37.7058 21.4951 38.9546 20.2463 38.9546 18.7112V3.08845C38.9546 1.55337 37.7058 0.304565 36.1707 0.304565Z"
+          />
+          <path
+            fillRule="evenodd"
+            clipRule="evenodd"
+            d="M30.3725 3.08857C30.3725 1.55349 29.1237 0.304688 27.5886 0.304688C26.0535 0.304688 24.8047 1.55349 24.8047 3.08857V18.7113C24.8047 20.2464 26.0535 21.4952 27.5886 21.4952C29.1237 21.4952 30.3725 20.2464 30.3725 18.7113V3.08857Z"
+          />
+          <path
+            fillRule="evenodd"
+            clipRule="evenodd"
+            d="M44.7468 7.35156C43.2117 7.35156 41.9629 8.60037 41.9629 10.1354V11.9747C41.9629 13.5098 43.2117 14.7586 44.7468 14.7586C46.2819 14.7586 47.5307 13.5098 47.5307 11.9747V10.1354C47.5307 8.60037 46.2819 7.35156 44.7468 7.35156Z"
+          />
+          <path
+            fillRule="evenodd"
+            clipRule="evenodd"
+            d="M53.323 4.28906C51.7879 4.28906 50.5391 5.53787 50.5391 7.07295V14.7305C50.5391 16.2655 51.7879 17.5144 53.323 17.5144C54.8581 17.5144 56.1069 16.2655 56.1069 14.7305V7.07295C56.1069 5.53787 54.8581 4.28906 53.323 4.28906Z"
+          />
+          <path d="M10.8996 0C4.88799 0 0 4.8915 0 10.8994C0 16.9073 4.89156 21.7989 10.8996 21.7989C16.9075 21.7989 21.7991 16.9073 21.7991 10.8994C21.7991 4.8915 16.9075 0 10.8996 0ZM10.9103 16.4887C7.78999 16.4887 5.24938 13.9481 5.24938 10.8279C5.24938 7.7076 7.78999 5.16702 10.9103 5.16702C14.0306 5.16702 16.5712 7.7076 16.5712 10.8279C16.5712 13.9481 14.0306 16.4887 10.9103 16.4887Z" />
+        </svg>
       </span>
     ),
-    checkColor: {
-      border: "border-zinc-500/30",
-      bg: "bg-zinc-500/15",
-      text: "text-zinc-300",
-    },
   },
 ];
 
-const FEATURES: FeatureRow[] = [
+const CAPABILITIES: CapabilityRow[] = [
   {
-    icon: Globe,
-    name: "Universal Meeting Support",
-    subtitle: "Works on any platform",
-    us: { kind: "yes" },
-    them: [{ kind: "partial" }, { kind: "no" }, { kind: "no" }, { kind: "partial" }],
-  },
-  {
-    icon: Zap,
-    name: "Real-Time Teleprompter",
-    subtitle: "AI replies, live and in-context",
-    us: { kind: "yes" },
-    them: [{ kind: "yes" }, { kind: "yes" }, { kind: "yes" }, { kind: "no" }],
-  },
-  {
-    icon: EyeOff,
-    name: "Invisible on Screen Share",
-    subtitle: "100% stealth, always",
-    us: { kind: "yes" },
-    them: [{ kind: "partial" }, { kind: "yes" }, { kind: "partial" }, { kind: "no" }],
-  },
-  {
-    icon: ShieldCheck,
-    name: "Zero Bot Attendees",
-    subtitle: "No bots joining your calls",
-    us: { kind: "yes" },
-    them: [{ kind: "yes" }, { kind: "yes" }, { kind: "yes" }, { kind: "no" }],
-  },
-  {
-    icon: Lock,
-    name: "On-Device Audio Privacy",
-    subtitle: "Your data stays on your device",
-    us: { kind: "yes" },
-    them: [{ kind: "no" }, { kind: "no" }, { kind: "no" }, { kind: "no" }],
-  },
-  {
-    icon: FileText,
-    name: "Context & Document Grounding",
-    subtitle: "Personalized to you & the role",
-    us: { kind: "yes" },
-    them: [{ kind: "yes" }, { kind: "yes" }, { kind: "partial" }, { kind: "no" }],
-  },
-  {
-    icon: Smartphone,
-    name: "Mobile Companion Mirror",
-    subtitle: "View prompts on your phone",
-    us: { kind: "yes" },
-    them: [{ kind: "partial" }, { kind: "no" }, { kind: "no" }, { kind: "no" }],
-  },
-  {
-    icon: Sparkles,
-    name: "Free Tier with Stealth",
-    subtitle: "Try core features risk-free",
-    us: { kind: "yes" },
-    them: [{ kind: "partial" }, { kind: "no" }, { kind: "partial" }, { kind: "yes" }],
-  },
-  {
-    icon: Tag,
-    name: "Starting Monthly Price",
-    us: { kind: "price", price: "$9.99/mo" },
+    name: "Works on every call",
+    hint: "Sales, client & interviews",
+    us: { kind: "yes", label: "Every call" },
     them: [
-      { kind: "price", price: "$19.99/mo" },
-      { kind: "price", price: "$90.00/mo" },
-      { kind: "price", price: "$49.99/mo" },
-      { kind: "price", price: "$10–19/mo" },
+      { kind: "yes", label: "All calls" },
+      { kind: "partial", label: "Interviews" },
+      { kind: "partial", label: "Interviews" },
+      { kind: "partial", label: "Scheduled" },
+    ],
+  },
+  {
+    name: "Real-time answers",
+    hint: "Live in-call responses",
+    us: { kind: "yes", label: "Live HUD" },
+    them: [
+      { kind: "yes", label: "Yes" },
+      { kind: "yes", label: "Yes" },
+      { kind: "yes", label: "Yes" },
+      { kind: "no", label: "Post-call" },
+    ],
+  },
+  {
+    name: "Screen-share stealth",
+    hint: "OS-level capture exclusion",
+    us: { kind: "yes", label: "Free & paid" },
+    them: [
+      { kind: "partial", label: "$75/mo tier" },
+      { kind: "partial", label: "Paid only" },
+      { kind: "partial", label: "Desktop only" },
+      { kind: "no", label: "Visible" },
+    ],
+  },
+  {
+    name: "No meeting bots",
+    hint: "Direct system audio",
+    us: { kind: "yes", label: "Bot-free" },
+    them: [
+      { kind: "yes", label: "Yes" },
+      { kind: "yes", label: "Yes" },
+      { kind: "yes", label: "Yes" },
+      { kind: "no", label: "Uses bot" },
+    ],
+  },
+  {
+    name: "On-device Whisper",
+    hint: "Optional 100% local mode",
+    us: { kind: "yes", label: "Included" },
+    them: [
+      { kind: "no", label: "Cloud only" },
+      { kind: "no", label: "Cloud only" },
+      { kind: "no", label: "Cloud only" },
+      { kind: "no", label: "Cloud only" },
+    ],
+  },
+  {
+    name: "Screen & code context",
+    hint: "Resume, notes & active window",
+    us: { kind: "yes", label: "Screen & code" },
+    them: [
+      { kind: "yes", label: "Screen" },
+      { kind: "partial", label: "Resume" },
+      { kind: "partial", label: "Resume" },
+      { kind: "no", label: "None" },
+    ],
+  },
+  {
+    name: "Starting price",
+    hint: "Published monthly plan",
+    us: {
+      kind: "price",
+      label: "$9.99 / mo",
+      detail: "Free plan included",
+    },
+    them: [
+      { kind: "price", label: "$20 / mo", detail: "Visible on free" },
+      { kind: "price", label: "$148 / mo", detail: "5-min trial" },
+      { kind: "price", label: "$30 / mo", detail: "Limited trial" },
+      { kind: "price", label: "$17 / mo", detail: "Free uses bot" },
     ],
   },
 ];
 
 /* ────────────────────────────────────────────────────────────────────────────
-   Clean Centered Cell Mark
+   Cell Value Spec Label (Cohesive Brand + Neutral/Status Hierarchy)
    ──────────────────────────────────────────────────────────────────────────── */
 
-function CellMark({
+function CellSpec({
   cell,
   isUs,
-  rivalIndex,
 }: {
-  cell: { kind: StatusKind; price?: string };
+  cell: CellValue;
   isUs?: boolean;
-  rivalIndex?: number;
 }) {
   if (cell.kind === "price") {
     return (
-      <span
-        className={`tabular font-mono text-[13.5px] font-bold ${
-          isUs ? "text-brand-300" : "text-ink-secondary"
-        }`}
-      >
-        {cell.price}
-      </span>
+      <div className="flex flex-col items-start gap-0.5">
+        <span
+          className={`tabular font-display text-base font-bold tracking-[-0.02em] ${
+            isUs ? "text-brand-300" : "text-ink"
+          }`}
+        >
+          {cell.label}
+        </span>
+        {cell.detail ? (
+          <span
+            className={`text-xs leading-snug ${
+              isUs ? "font-medium text-brand-200" : "text-ink-secondary"
+            }`}
+          >
+            {cell.detail}
+          </span>
+        ) : null}
+      </div>
     );
   }
 
   if (isUs) {
-    if (cell.kind === "yes") {
-      return (
-        <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.06] text-white shadow-sm">
-          <Check className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
-          <span className="sr-only">Included</span>
+    return (
+      <span className="inline-flex items-center gap-2.5 text-[13.5px] font-semibold leading-snug text-ink">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-400 text-brand-fg shadow-[0_0_10px_rgba(255,85,0,0.4)]">
+          <Check className="size-3" strokeWidth={2.75} aria-hidden="true" />
         </span>
-      );
-    }
-    return (
-      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.04] bg-white/[0.02] text-ink-tertiary">
-        <Minus className="size-2.5" strokeWidth={2} aria-hidden="true" />
-        <span className="sr-only">Partially included</span>
+        <span>{cell.label}</span>
       </span>
     );
   }
 
-  const rival = rivalIndex !== undefined ? RIVALS[rivalIndex] : undefined;
-
-  // Competitor marks
   if (cell.kind === "yes") {
-    const border = rival?.checkColor.border ?? "border-white/[0.05]";
-    const bg = rival?.checkColor.bg ?? "bg-white/[0.04]";
-    const text = rival?.checkColor.text ?? "text-ink-secondary";
-
     return (
-      <span className={`inline-flex size-5.5 items-center justify-center rounded-full border ${border} ${bg} ${text}`}>
-        <Check className="size-3" strokeWidth={2.2} aria-hidden="true" />
-        <span className="sr-only">Included</span>
+      <span className="inline-flex items-center gap-2 text-[13.5px] font-medium leading-snug text-ink">
+        <Check className="size-4 shrink-0 text-ok" strokeWidth={2} aria-hidden="true" />
+        <span>{cell.label}</span>
       </span>
     );
   }
 
-  if (cell.kind === "no") {
+  if (cell.kind === "partial") {
     return (
-      <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.05] bg-white/[0.02] text-ink-tertiary">
-        <X className="size-2.5" strokeWidth={2} aria-hidden="true" />
-        <span className="sr-only">Not included</span>
+      <span className="inline-flex items-center gap-2 text-[13.5px] font-normal leading-snug text-ink-secondary">
+        <Minus className="size-4 shrink-0 text-warn" strokeWidth={2} aria-hidden="true" />
+        <span>{cell.label}</span>
       </span>
     );
   }
 
   return (
-    <span className="inline-flex size-5.5 items-center justify-center rounded-full border border-white/[0.05] bg-white/[0.02] text-ink-tertiary">
-      <Minus className="size-2.5" strokeWidth={2} aria-hidden="true" />
-      <span className="sr-only">Partially included</span>
+    <span className="inline-flex items-center gap-2 text-[13.5px] font-normal leading-snug text-ink-secondary/70">
+      <X className="size-4 shrink-0 text-ink-tertiary" strokeWidth={1.75} aria-hidden="true" />
+      <span>{cell.label}</span>
     </span>
   );
 }
@@ -280,18 +306,17 @@ function CellMark({
 
 function ComparisonHeader() {
   return (
-    <div className="mf-enter max-w-2xl">
+    <div className="mf-enter mx-auto max-w-2xl text-center">
       <SectionBadge className="mb-4">Comparison</SectionBadge>
-      <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
-        Meeting Flow vs. the{" "}
+      <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink text-balance">
+        Built for every call,{" "}
         <span className="text-gradient-brand">
-          interview copilots
+          not just interviews
         </span>
       </h2>
-      <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary text-pretty">
-        Cluely, Final Round AI, and LockedIn AI focus strictly on job interviews.
-        Meeting Flow assists you across every call on your calendar, with stealth
-        included on every tier.
+      <p className="mx-auto mt-4 max-w-[52ch] text-base leading-[1.6] text-ink-secondary text-pretty">
+        Live, private answers across every meeting&mdash;with screen-share
+        stealth included on the free plan.
       </p>
     </div>
   );
@@ -299,172 +324,213 @@ function ComparisonHeader() {
 
 function ComparisonDesktopTable() {
   return (
-    <div className="mf-enter mt-10 hidden overflow-hidden rounded-2xl border border-white/[0.05] bg-[#08080a] shadow-[0_6px_24px_-2px_rgba(0,0,0,0.35),inset_0_1px_0_0_rgba(255,255,255,0.025)] md:block">
-      <table className="w-full border-collapse text-left">
-        <caption className="sr-only">
-          Feature comparison between Meeting Flow, Cluely, Final Round AI, LockedIn AI, and Meeting Bots
-        </caption>
-        <thead>
-          <tr className="border-b border-white/[0.035] bg-white/[0.02]">
-            <th
-              scope="col"
-              className="w-[32%] px-6 py-4 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-white"
-            >
-              <div className="flex items-center gap-2 whitespace-nowrap">
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-white/[0.05] bg-white/[0.02] text-white">
-                  <LayoutGrid className="size-3.5" />
-                </span>
-                <span className="whitespace-nowrap">Features &amp; Capabilities</span>
-              </div>
-            </th>
-            <th
-              scope="col"
-              className="w-[18%] border-x border-white/[0.08] bg-white/[0.02] px-2.5 py-4 text-center font-display text-[13.5px] font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.025)]"
-            >
-              <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                {MEETING_FLOW_BADGE}
-                <span className="whitespace-nowrap">Meeting Flow</span>
-              </div>
-            </th>
-            {RIVALS.map((rival) => (
+    <div
+      data-compare-table
+      className="mf-enter relative mt-14 hidden overflow-hidden rounded-3xl bg-surface-sunken px-8 py-9 shadow-[0_0_0_1px_oklch(1_0_0/0.07),0_28px_64px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_0_oklch(1_0_0/0.06)] backdrop-blur-2xl md:block lg:px-10 lg:py-10"
+    >
+      <div className="relative">
+        {/* Highlighted Meeting Flow column pillar — warm oklab gradient & brand glow */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-5 -bottom-5 left-[23%] w-[19%]"
+        >
+          <BorderBeam
+            size="md"
+            colorVariant="mono"
+            theme="dark"
+            borderRadius={20}
+            duration={14}
+            strength={0.5}
+            brightness={1.2}
+            className="size-full rounded-[20px] shadow-[0_0_0_1px_rgba(255,140,66,0.22),0_20px_48px_-8px_rgba(0,0,0,0.95)]"
+          >
+            <div className="size-full rounded-[20px] bg-surface-raised bg-[linear-gradient(180deg_in_oklab,rgba(255,85,0,0.11)_0%,rgba(255,85,0,0.03)_45%,rgba(11,11,11,0.96)_100%)] shadow-[inset_0_1px_0_0_rgba(255,180,130,0.2)] backdrop-blur-2xl" />
+          </BorderBeam>
+        </div>
+
+        <table className="relative z-10 w-full table-fixed border-collapse text-left">
+          <caption className="sr-only">
+            Feature and pricing comparison between Meeting Flow, Cluely, Final Round AI, LockedIn AI, and Otter or Fireflies
+          </caption>
+          <colgroup>
+            <col className="w-[23%]" />
+            <col className="w-[19%]" />
+            <col className="w-[14.5%]" />
+            <col className="w-[14.5%]" />
+            <col className="w-[14.5%]" />
+            <col className="w-[14.5%]" />
+          </colgroup>
+          <thead>
+            <tr className="border-b border-white/[0.08]">
               <th
-                key={rival.name}
                 scope="col"
-                className="w-[12.5%] px-2 py-4 text-center font-display text-[12.5px] font-semibold text-ink-secondary"
+                className="pb-6 ps-3 pe-5 align-bottom"
               >
-                <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
-                  {rival.badge}
-                  <span className="whitespace-nowrap">{rival.name}</span>
+                <span className="block font-display text-xs font-semibold uppercase tracking-[0.08em] text-ink-secondary">
+                  Capability
+                </span>
+              </th>
+              <th
+                scope="col"
+                className="px-5 pb-6 pt-1 align-bottom"
+              >
+                <div className="flex flex-col items-start gap-2.5">
+                  {MEETING_FLOW_MARK}
+                  <div>
+                    <span className="block font-display text-[15px] font-bold tracking-[-0.015em] text-ink">
+                      Meeting Flow
+                    </span>
+                    <span className="mt-0.5 block text-xs font-medium text-brand-300">
+                      All-call AI copilot
+                    </span>
+                  </div>
                 </div>
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-white/[0.035]">
-          {FEATURES.map((feature, i) => {
-            const Icon = feature.icon;
-            return (
-              <tr
-                key={feature.name}
-                className={`group/row transition-colors hover:bg-white/[0.02] ${
-                  i % 2 === 1 ? "bg-white/[0.008]" : ""
-                }`}
-              >
-                {/* Feature Name & Subtitle */}
+              {RIVALS.map((rival) => (
                 <th
-                  scope="row"
-                  className="px-6 py-3.5"
+                  key={rival.name}
+                  scope="col"
+                  className="px-4 pb-6 pt-1 align-bottom"
                 >
-                  <div className="flex items-center gap-3">
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.05] bg-white/[0.02] text-white transition-colors group-hover/row:border-white/[0.06] group-hover/row:bg-white/[0.04]">
-                      <Icon className="size-3.5" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="text-[13.5px] font-semibold text-white">
-                        {feature.name}
-                      </div>
-                      {feature.subtitle && (
-                        <div className="text-[11.5px] text-ink-secondary">
-                          {feature.subtitle}
-                        </div>
-                      )}
+                  <div className="flex flex-col items-start gap-2.5">
+                    {rival.icon}
+                    <div>
+                      <span className="block font-display text-[15px] font-semibold tracking-[-0.015em] text-ink">
+                        {rival.name}
+                      </span>
+                      <span className="mt-0.5 block text-xs font-normal text-ink-secondary">
+                        {rival.tag}
+                      </span>
                     </div>
                   </div>
                 </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/[0.06]">
+            {CAPABILITIES.map((row) => (
+              <tr
+                key={row.name}
+                className="group/row transition-colors duration-150 ease-out hover:bg-white/[0.02]"
+              >
+                <th
+                  scope="row"
+                  className="py-5 ps-3 pe-5 align-middle"
+                >
+                  <div className="text-[14.5px] font-semibold leading-snug text-ink">
+                    {row.name}
+                  </div>
+                  <div className="mt-0.5 text-xs font-normal text-ink-secondary">
+                    {row.hint}
+                  </div>
+                </th>
 
-                {/* Meeting Flow Highlighted Pillar */}
-                <td className="border-x border-white/[0.06] bg-white/[0.012] px-3 py-3.5 text-center">
-                  <CellMark cell={feature.us} isUs />
+                <td className="px-5 py-5 align-middle">
+                  <CellSpec cell={row.us} isUs />
                 </td>
 
-                {/* Competitors */}
-                {feature.them.map((cell, j) => (
-                  <td key={RIVALS[j].name} className="px-3 py-3.5 text-center">
-                    <CellMark cell={cell} rivalIndex={j} />
+                {row.them.map((cell, j) => (
+                  <td key={RIVALS[j].name} className="px-4 py-5 align-middle">
+                    <CellSpec cell={cell} />
                   </td>
                 ))}
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
 function ComparisonMobileCards() {
   return (
-    <div className="mf-cascade mt-6 space-y-3 md:hidden">
-      {FEATURES.map((feature) => {
-        const Icon = feature.icon;
-        return (
-          <article
-            key={feature.name}
-            className="overflow-hidden rounded-2xl border border-white/[0.05] bg-[#08080a] p-4 shadow-[0_4px_16px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.025)]"
+    <div className="mf-cascade mt-10 space-y-4 md:hidden">
+      {CAPABILITIES.map((row) => (
+        <article
+          key={row.name}
+          className="rounded-2xl bg-surface-sunken p-2.5 shadow-[0_0_0_1px_oklch(1_0_0/0.07),0_16px_36px_-6px_rgba(0,0,0,0.95),inset_0_1px_0_oklch(1_0_0/0.06)] backdrop-blur-2xl"
+        >
+          <div className="px-3 pb-3 pt-1.5">
+            <h3 className="text-[15px] font-semibold text-ink">
+              {row.name}
+            </h3>
+            <p className="mt-0.5 text-xs text-ink-secondary">
+              {row.hint}
+            </p>
+          </div>
+
+          <BorderBeam
+            size="md"
+            colorVariant="mono"
+            theme="dark"
+            borderRadius={10}
+            duration={14}
+            strength={0.45}
+            brightness={1.15}
+            className="rounded-[10px] shadow-[0_0_0_1px_rgba(255,140,66,0.22),0_8px_24px_-4px_rgba(0,0,0,0.9)]"
           >
-            <div className="flex items-center gap-3">
-              <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.05] bg-white/[0.02] text-white">
-                <Icon className="size-3.5" />
-              </span>
-              <div>
-                <h3 className="text-[13.5px] font-bold text-white">
-                  {feature.name}
-                </h3>
-                {feature.subtitle && (
-                  <p className="text-[11.5px] text-ink-secondary">{feature.subtitle}</p>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-3.5 flex items-center justify-between rounded-lg border border-white/[0.08] bg-white/[0.025] px-3.5 py-2.5 shadow-sm">
-              <div className="flex items-center gap-2">
-                {MEETING_FLOW_BADGE}
-                <span className="font-display text-[13px] font-bold text-white">
-                  Meeting Flow
-                </span>
-              </div>
-              <CellMark cell={feature.us} isUs />
-            </div>
-
-            <dl className="mt-2 divide-y divide-white/[0.035]">
-              {feature.them.map((cell, i) => (
-                <div
-                  key={RIVALS[i].name}
-                  className="flex items-center justify-between py-2 text-[12px]"
-                >
-                  <dt className="flex items-center gap-2 font-medium text-ink-secondary">
-                    {RIVALS[i].badge}
-                    <span>{RIVALS[i].name}</span>
-                  </dt>
-                  <dd>
-                    <CellMark cell={cell} rivalIndex={i} />
-                  </dd>
+            <div className="flex items-center justify-between rounded-[10px] bg-surface-raised bg-[linear-gradient(90deg_in_oklab,rgba(255,85,0,0.11)_0%,rgba(255,85,0,0.03)_50%,rgba(11,11,11,0.96)_100%)] px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,180,130,0.18)] backdrop-blur-xl">
+              <div className="flex items-center gap-2.5">
+                {MEETING_FLOW_MARK}
+                <div>
+                  <span className="block font-display text-sm font-bold text-ink">
+                    Meeting Flow
+                  </span>
+                  <span className="block text-[11px] font-medium text-brand-300">
+                    All-call AI copilot
+                  </span>
                 </div>
-              ))}
-            </dl>
-          </article>
-        );
-      })}
+              </div>
+              <CellSpec cell={row.us} isUs />
+            </div>
+          </BorderBeam>
+
+          <dl className="mt-1.5 divide-y divide-white/[0.06] px-3.5">
+            {row.them.map((cell, i) => (
+              <div
+                key={RIVALS[i].name}
+                className="flex items-center justify-between gap-3 py-2.5"
+              >
+                <dt className="flex items-center gap-2.5 text-xs font-medium text-ink">
+                  {RIVALS[i].icon}
+                  <div>
+                    <span className="block leading-tight">{RIVALS[i].name}</span>
+                    <span className="block text-[11px] font-normal text-ink-secondary">
+                      {RIVALS[i].tag}
+                    </span>
+                  </div>
+                </dt>
+                <dd>
+                  <CellSpec cell={cell} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </article>
+      ))}
     </div>
   );
 }
 
 function ComparisonFooter() {
   return (
-    <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-center gap-2 text-[11.5px] leading-relaxed text-ink-secondary">
-        <ShieldCheck className="size-3.5 shrink-0 text-brand-300" />
+    <div
+      data-compare-footer
+      className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex items-center gap-2 text-xs text-ink-secondary">
+        <ShieldCheck className="size-3.5 shrink-0 text-brand-300" strokeWidth={1.75} aria-hidden="true" />
         <p>
-          Competitor names are trademarks of their owners. Figures reflect
-          published list prices from each vendor&rsquo;s pricing page, verified May 2026.
+          Based on published individual plans as of September 2026.
         </p>
       </div>
       <Link
         href="/pricing"
-        className="group inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
+        className="group inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-brand-300 transition-[color,scale] duration-150 ease-out hover:text-brand-200 active:scale-[0.96]"
       >
-        See our plans in full
-        <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+        <span>Compare plans in detail</span>
+        <ArrowRight className="size-3.5 transition-transform duration-150 ease-out group-hover:translate-x-0.5" strokeWidth={2} aria-hidden="true" />
       </Link>
     </div>
   );
@@ -478,14 +544,14 @@ export function Comparison() {
   return (
     <section
       id="compare"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-6 py-24 md:px-10 lg:py-28"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.05] bg-[#000000] px-6 py-24 md:px-10 lg:py-28"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute left-1/2 top-0 h-[380px] w-[820px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.08),transparent_70%)]" />
+        <div className="absolute left-1/2 top-0 h-[420px] w-[860px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.07),transparent_70%)]" />
         <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
 
-      <div className="mx-auto max-w-[64rem]">
+      <div className="mx-auto max-w-content">
         <ComparisonHeader />
         <ComparisonDesktopTable />
         <ComparisonMobileCards />
@@ -494,3 +560,6 @@ export function Comparison() {
     </section>
   );
 }
+
+
+

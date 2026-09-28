@@ -183,28 +183,28 @@ const steps = [
     art: ContextIngestArt,
     number: "01",
     title: "Add Your Context",
-    body: "Upload an agenda, notes, or key documents. AI grounds every suggestion in the context that matters for this meeting.",
+    body: "Save your resume, agenda, or talking points into a reusable profile so every answer reflects your real background.",
   },
   {
     icon: AudioLines,
     art: MeetingJoinArt,
     number: "02",
-    title: "Start Any Meeting",
-    body: "Join Zoom, Meet, or Teams. Captures system audio directly with zero bots or invites.",
+    title: "Start Any Call",
+    body: "Join Zoom, Meet, Teams, or any call app. Meeting Flow captures system audio directly with zero bots or invites.",
   },
   {
     icon: Sparkles,
     art: LiveTeleprompterArt,
     number: "03",
-    title: "Real-Time Guidance",
-    body: "Sub-second speech-to-text streams tailored talking points straight to your private HUD.",
+    title: "Get Live Answers",
+    body: "Real-time transcription streams tailored answers and follow-ups straight to your private, screen-share-safe HUD.",
   },
   {
     icon: BarChart3,
     art: PostCallArt,
     number: "04",
     title: "Review & Export",
-    body: "Get instant talk-ratio analytics, key commitments, and summaries exported to PDF.",
+    body: "Check your talk balance, speaking pace, key questions, and session summary right after the call.",
   },
 ];
 
@@ -221,16 +221,16 @@ export function HowItWorks() {
         {/* ── Section Header ─────────────────────────────────────────────── */}
         <div className="mf-enter max-w-2xl">
           <SectionBadge className="mb-4">How It Works</SectionBadge>
-          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance">
+          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink text-balance">
             Four simple steps.{" "}
             <span className="text-gradient-brand">
               Zero friction on call.
             </span>
           </h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-ink-secondary text-pretty">
-            No meeting bots joining your attendee list, no calendar bot invites,
-            and no meeting links to paste. It runs locally and listens to the
-            audio on your machine.
+          <p className="mt-4 max-w-[60ch] text-base leading-[1.6] text-ink-secondary text-pretty">
+            No meeting bots in the attendee list, no calendar invites, and no
+            meeting links to paste. Meeting Flow runs on your desktop and
+            listens directly to your system audio.
           </p>
         </div>
 
@@ -247,7 +247,7 @@ export function HowItWorks() {
               >
                 {/* Connecting Rail & Step Badge */}
                 <div className="flex items-center gap-3">
-                  <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] font-mono text-[11.5px] font-bold text-white shadow-sm transition-all duration-300 group-hover:border-white/[0.08] group-hover:bg-white/[0.06]">
+                  <span className="tabular relative flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] font-mono text-[11.5px] font-bold text-white shadow-sm transition-all duration-300 group-hover:border-white/[0.08] group-hover:bg-white/[0.06]">
                     {step.number}
                   </span>
                   <div className="h-px flex-1 bg-gradient-to-r from-white/[0.08] via-white/[0.02] to-transparent" />
@@ -264,10 +264,10 @@ export function HowItWorks() {
 
                 {/* Step Copy */}
                 <div className="mt-6">
-                  <h3 className="font-display text-[17px] font-bold tracking-tight text-ink transition-colors group-hover:text-white">
+                  <h3 className="font-display text-[17px] font-bold tracking-[-0.02em] text-ink transition-colors group-hover:text-white">
                     {step.title}
                   </h3>
-                  <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary text-pretty">
+                  <p className="mt-2 text-sm leading-[1.55] text-ink-secondary text-pretty">
                     {step.body}
                   </p>
                 </div>
