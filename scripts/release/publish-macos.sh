@@ -30,7 +30,7 @@ xcrun stapler validate "$DMG" >/dev/null 2>&1 || die "$DMG is not notarized/stap
 [[ -f "$APPCAST" ]] || die "$APPCAST missing — rerun make release with DOWNLOAD_URL_PREFIX set"
 grep -q "MeetingFlow-$VERSION.dmg" "$APPCAST" || die "appcast does not list $VERSION"
 
-WRANGLER=(npx --yes wrangler@4)
+if command -v wrangler >/dev/null; then WRANGLER=(wrangler); else WRANGLER=(npx --yes wrangler@4); fi
 "${WRANGLER[@]}" whoami >/dev/null 2>&1 || die "wrangler is not logged in — run: npx wrangler login"
 
 put() {
