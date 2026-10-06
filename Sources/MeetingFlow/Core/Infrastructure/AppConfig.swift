@@ -68,8 +68,8 @@ public enum AppConfig {
     /// Each partial re-transcribes this whole window, so the value sets the
     /// worst-case cost of one live update. 15s made late-sentence updates take
     /// several times longer than early ones — the transcript visibly stalled the
-    /// longer someone spoke. 8s keeps every pass fast; `STTPipelineState` freezes
-    /// the text of an outgrown window so nothing is lost from the live row.
+    /// longer someone spoke. 8s keeps every pass fast; the draft stabilizer
+    /// joins advancing windows through verified word overlap.
     public static let maxPartialAudioSeconds: Double = 8.0
     /// Minimum accumulated audio before firing the first streaming partial (seconds).
     /// Set equal to streamingInterval so the first partial fires on the very first
@@ -482,12 +482,17 @@ public enum AppConfig {
     // MARK: - Metronome (Pacing & Tone)
     /// Target Words Per Minute (WPM) threshold. Above this, the indicator turns red.
     public static let metronomeMaxWPM: Double = 160.0
-    /// Minimum WPM to consider pacing "active".
-    public static let metronomeMinWPM: Double = 80.0
+    /// Wait for a meaningful sample before judging pace.
+    public static let metronomePaceMinimumSeconds: Double = 4.0
+    public static let metronomePaceMinimumWords: Int = 12
+    public static let metronomePaceWindow: Double = 8.0
+    /// Require continuing fast speech, rather than one burst of partial words.
+    public static let metronomePaceConfirmationSeconds: Double = 1.0
+    public static let metronomePaceFreshness: Double = 2.0
     /// Threshold for pitch standard deviation to detect monotone voice.
     /// Normalized 0.0-1.0. Lower means more monotone.
     public static let metronomeMonotoneThreshold: Float = 0.02
-    /// Window size for calculating rolling WPM and pitch variance (seconds).
+    /// Window size for calculating pitch variance (seconds).
     public static let metronomeAnalysisWindow: TimeInterval = 4.0
 
     // MARK: - Teleprompter

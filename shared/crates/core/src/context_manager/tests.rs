@@ -4,6 +4,61 @@ use crate::models::{
     UserProfile, UtteranceIntent,
 };
 
+#[test]
+fn concise_prompt_uses_the_generation_policy_for_substantive_instructions() {
+    let mut profile = UserProfile::default();
+    profile.length = ResponseLength::Concise;
+    profile.meeting_type = MeetingType::Presentation;
+    let mut turn = ConversationTurn::new(SpeakerLabel::Interviewer,
+        "Explain hybrid vector and keyword search to an engineering audience.".to_string(), 0.95);
+    turn.utterance_intent = UtteranceIntent::Instruction;
+    turn.question_category = QuestionCategory::Technical;
+    let policy = crate::adaptive_response_policy::resolve_adaptive_policy(turn.clone(), profile.clone(), "en".to_string());
+    let prompt = ContextManager::new().build_prompt_for_turn(turn, &profile, vec![], String::new());
+    assert!(prompt.contains(&format!("roughly {}-{} words", policy.min_words, policy.max_words)), "{prompt}");
+    assert!(prompt.contains(&policy.speakability_hint));
+    assert!(!prompt.contains("Confirm or respond to the instruction briefly"));
+    assert!(!prompt.contains("Signal readiness only"));
+}
+
+#[test]
+fn prompt_word_budget_matches_canonical_policy_across_settings_and_intents() {
+    for meeting in [MeetingType::Interview, MeetingType::BusinessMeeting, MeetingType::SalesCall,
+        MeetingType::Presentation, MeetingType::Casual, MeetingType::Brainstorming, MeetingType::Unknown] {
+        for length in [ResponseLength::Concise, ResponseLength::Detailed, ResponseLength::Comprehensive] {
+            for (text, intent, category) in [
+                ("Explain hybrid vector and keyword search to an engineering audience", UtteranceIntent::Instruction, QuestionCategory::Technical),
+                ("Thanks for that overview, how would you improve the onboarding process for new customers", UtteranceIntent::Question, QuestionCategory::Unknown),
+                ("Can you hear me", UtteranceIntent::CheckIn, QuestionCategory::SmallTalk),
+                ("That makes sense", UtteranceIntent::Acknowledgement, QuestionCategory::Unknown),
+            ] {
+                let mut profile = UserProfile::default();
+                profile.length = length;
+                profile.meeting_type = meeting;
+                let mut turn = ConversationTurn::new(SpeakerLabel::Interviewer, text.to_string(), 0.95);
+                turn.utterance_intent = intent;
+                turn.question_category = category;
+                let policy = crate::adaptive_response_policy::resolve_adaptive_policy(turn.clone(), profile.clone(), "en".to_string());
+                let prompt = ContextManager::new().build_prompt_for_turn(turn, &profile, vec![], String::new());
+                assert!(prompt.contains(&format!("roughly {}-{} words", policy.min_words, policy.max_words)), "{meeting:?}/{length:?}/{intent:?}");
+                assert!(prompt.contains(&policy.speakability_hint));
+            }
+        }
+    }
+}
+
+#[test]
+fn follow_up_anchors_a_complete_concise_answer_without_a_fixed_51_word_floor() {
+    let manager = ContextManager::new();
+    let prior = "I narrowed the scope to the critical customer tasks and agreed the tradeoffs with the team. That let us finish the rollout on time while preserving the core workflow.";
+    let ai = ConversationTurn::new(SpeakerLabel::Ai, prior.to_string(), 0.95);
+    let mut follow_up = ConversationTurn::new(SpeakerLabel::Interviewer, "Could you elaborate?".to_string(), 0.95);
+    follow_up.utterance_intent = UtteranceIntent::Question;
+    manager.set_history_snapshot(vec![ai, follow_up.clone()], None);
+    let prompt = manager.build_prompt_for_turn(follow_up, &UserProfile::default(), vec![], String::new());
+    assert!(prompt.contains(&format!("specifically: \"{prior}\"")), "{prompt}");
+}
+
 // ─────────────────────────────────────────────
 // Golden harness — byte-for-byte parity with the Swift
 // `ContextManagerGoldenTests` matrix.

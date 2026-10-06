@@ -137,6 +137,15 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     }
 
     private static func resolvedBand(for context: AdaptiveResponsePolicyContext) -> AdaptiveResponseBand {
+        if context.profile.meetingType == .interview || context.profile.meetingType == .unknown {
+            switch context.intent {
+            case .acknowledgement, .checkIn, .scheduling, .filler: return .micro
+            case .instruction where !isSubstantiveInstruction(context.category): return .micro
+            case .statement: return .short
+            case .question, .unknown, .instruction:
+                return context.profile.length == .comprehensive ? .expanded : .standard
+            }
+        }
         let intentBand = bandAfterIntent(for: context)
         let meetingBand = bandAfterMeetingType(intentBand, context: context)
         return adjustedBandForExperienceLevel(meetingBand, context: context)
@@ -574,8 +583,8 @@ private let sentenceWordBudgets: [AdaptiveResponseBand: [ResponseLength: Respons
         .comprehensive: ResponseBudget(minSentences: 1, maxSentences: 4, minWords: 30, maxWords: 64)
     ],
     .standard: [
-        .concise: ResponseBudget(minSentences: 1, maxSentences: 4, minWords: 40, maxWords: 95),
-        .detailed: ResponseBudget(minSentences: 1, maxSentences: 5, minWords: 50, maxWords: 115),
+        .concise: ResponseBudget(minSentences: 2, maxSentences: 4, minWords: 40, maxWords: 95),
+        .detailed: ResponseBudget(minSentences: 3, maxSentences: 5, minWords: 50, maxWords: 115),
         .comprehensive: ResponseBudget(minSentences: 2, maxSentences: 6, minWords: 80, maxWords: 155)
     ],
     .expanded: [

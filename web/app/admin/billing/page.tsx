@@ -321,7 +321,7 @@ export default async function AdminBillingPage() {
             label="Abuse guard"
             tone="brand"
             title="Refused Free accounts (this month)"
-            note="One Free account per device per month; no disposable or aliased mailboxes. Paid plans are never refused. Lift a refusal for a household sharing one computer."
+            note="Free credits are per verified account/mailbox. Client device IDs are abuse signals, not attested physical identity. Disposable and aliased mailboxes are checked. Paid plans bypass Free admission."
           />
           {overview.refused_accounts.length === 0 ? (
             <Blank icon={ShieldAlert}>No Free accounts refused this month.</Blank>

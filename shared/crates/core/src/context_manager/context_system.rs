@@ -277,11 +277,11 @@ fn length_guidance(length: ResponseLength) -> &'static str {
     match length {
         ResponseLength::Concise => {
             "RESPONSE LENGTH:\n\
-            Your selected style is concise, but length is adaptive to the moment. Short prompts and greetings should stay brief. For substantive questions, answer in 2–3 complete sentences with one concrete detail. Avoid fragments and do not stop after a hint of an answer."
+            Your selected style is concise. For every substantive interview answer, follow the CURRENT RESPONSE MODE budget: give the direct answer plus one relevant reason, example, or result. A short question still deserves a complete answer. Keep acknowledgements and check-ins brief. Do not add filler just to meet a word count."
         }
         ResponseLength::Detailed => {
             "RESPONSE LENGTH:\n\
-            Your selected style is detailed, but length is adaptive to the moment. Give a full answer with a concrete example, reason, or takeaway. For interview questions, aim for 3–5 complete sentences unless the prompt is truly brief. Do not answer in fragments."
+            Your selected style is detailed. Follow the CURRENT RESPONSE MODE budget and give a complete answer with a concrete example, reason, or takeaway. For interview answers, aim for 3–5 complete sentences regardless of how briefly the question was phrased. Keep conversational acknowledgements brief."
         }
         ResponseLength::Comprehensive => {
             "RESPONSE LENGTH:\n\

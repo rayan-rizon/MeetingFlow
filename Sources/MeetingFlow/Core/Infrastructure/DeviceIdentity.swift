@@ -3,8 +3,8 @@ import Foundation
 import IOKit
 #endif
 
-/// Identifies this Mac to the AI endpoints, which admit one Free account per
-/// device each month (`admit_free_usage`). Paid plans are unaffected.
+/// Sends a client-controlled device signal to the AI endpoints for abuse checks.
+/// Free credits belong to verified accounts; this is not platform attestation.
 ///
 /// The hardware UUID survives reinstalls and new accounts; only its hash is
 /// stored server-side. When it cannot be read, a UUID persisted in defaults

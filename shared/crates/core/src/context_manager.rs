@@ -13,7 +13,6 @@ mod context_meeting;
 mod context_system;
 mod context_user_prompt;
 
-use context_adaptive::AdaptiveResponsePolicy;
 
 // ─────────────────────────────────────────────
 // MARK: - Prompt Meeting Type
@@ -182,7 +181,8 @@ impl ContextManager {
         pinned_turns: Vec<ConversationTurn>,
         screen_context: String,
     ) -> String {
-        let policy = AdaptiveResponsePolicy::resolve(&turn, profile);
+        let policy = crate::adaptive_response_policy::resolve_adaptive_policy(
+            turn.clone(), profile.clone(), "en".to_string());
         let mut state = self.lock();
         context_user_prompt::build_user_prompt(context_user_prompt::UserPromptRequest {
             state: &mut state,

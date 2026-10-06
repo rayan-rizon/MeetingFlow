@@ -66,6 +66,34 @@ final class LiveTranscriptStreamingTests: XCTestCase {
         XCTAssertEqual(draft.text, "one two three four five six")
     }
 
+    @MainActor
+    func testLocalSpeakerDraftKeepsAdvancingWhenEveryAudioWindowMovesForward() {
+        let presence = LiveTranscriptPresence()
+        let startedAt = Date()
+        let opening = "You have a job interview coming up soon and you don't have much time to prepare for it"
+        for _ in 0..<3 {
+            presence.update(.speaker, hasActivity: true, text: opening, turnStartedAt: startedAt)
+        }
+        let firstCaption = presence.speaker.text
+        XCTAssertFalse(firstCaption.isEmpty)
+
+        // Whisper's bounded window loses opening words on every pass once
+        // speech exceeds eight seconds. These are consecutive overlapping
+        // hypotheses, not repeated windows with identical first words.
+        for hypothesis in [
+            "coming up soon and you don't have much time to prepare for it make sure you stay tuned",
+            "up soon and you don't have much time to prepare for it make sure you stay tuned because",
+            "soon and you don't have much time to prepare for it make sure you stay tuned because I'm going",
+        ] {
+            presence.update(.speaker, hasActivity: true, text: hypothesis, turnStartedAt: startedAt)
+        }
+
+        XCTAssertTrue(presence.speaker.text.hasPrefix(firstCaption))
+        XCTAssertTrue(presence.speaker.text.contains("make sure you stay"),
+                      "Newly agreed words must appear before speech ends")
+        XCTAssertEqual(presence.speaker.startedAt, startedAt)
+    }
+
     func testResetStartsAnIndependentDraft() {
         var draft = TranscriptDraftStabilizer(agreementCount: 2, guardedTrailingWords: 0)
         _ = draft.ingest("old turn")
@@ -277,6 +305,23 @@ final class LiveTranscriptStreamingTests: XCTestCase {
 
         XCTAssertEqual(pipeline.speechFrames.count, keep)
         XCTAssertLessThanOrEqual(pipeline.lastTranscribedFrameCount, pipeline.speechFrames.count)
+    }
+
+    @MainActor
+    func testPartialCadenceCountsNewAudioAfterTheBufferReachesItsLimit() {
+        let pipeline = makePipeline(speechSeconds: 30)
+        let limit = pipeline.speechFrames.count
+        pipeline.lastTranscribedFrameCount = limit
+        // Sub-cadence arrivals must accumulate even while old samples leave.
+        for _ in 0..<4 {
+            pipeline.speechFrames.append(contentsOf: [Float](repeating: 0.02, count: 1_600))
+            pipeline.trimSpeechFrames(maxSamples: limit)
+        }
+        XCTAssertTrue(pipeline.hasEnoughNewAudioForStreamingPartial(
+            minTotalSeconds: AppConfig.minPartialAudioSeconds,
+            minNewSeconds: AppConfig.streamingInterval,
+            sampleRate: AppConfig.audioSampleRate
+        ), "A full buffer must keep scheduling live captions during continuing speech")
     }
 
     // MARK: - Row ordering

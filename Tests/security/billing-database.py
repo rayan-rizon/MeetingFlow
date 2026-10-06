@@ -1,0 +1,186 @@
+"""Exercise the actual remediation migration against a disposable PostgreSQL DB.
+
+Usage: PGHOST=/private/tmp PGPORT=55439 python3 Tests/security/billing-database.py
+Only schema/unchanged entitlement and usage dependencies are fixtures. All billing
+boundaries under test are loaded verbatim from the repository migration.
+"""
+import concurrent.futures
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import uuid
+
+ROOT = Path(__file__).resolve().parents[2]
+PSQL = os.environ.get("PSQL", "/opt/homebrew/opt/postgresql@16/bin/psql")
+DB = "mf_security_" + uuid.uuid4().hex[:10]
+
+def sql(text, database=DB, fails=False):
+    result = subprocess.run([PSQL, "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-d", database],
+                            input=text, text=True, capture_output=True)
+    if fails:
+        assert result.returncode != 0, "Expected rejection: " + text
+        return result.stderr
+    if result.returncode:
+        raise RuntimeError(result.stderr)
+    return result.stdout.strip()
+
+def source(pattern):
+    return next((ROOT / "supabase/migrations").glob(pattern)).read_text()
+
+def table(text, name):
+    return re.search(r"create table if not exists public\." + name + r" \([\s\S]*?\n\);", text, re.I)[0]
+
+def function(text, name):
+    return re.search(r"create or replace function public\." + name + r"\([\s\S]*?\$\$;", text, re.I)[0]
+
+def uid(n):
+    return str(uuid.UUID(int=n))
+
+def add_user(n, email=None, verified=True):
+    return sql(f"insert into auth.users values ('{uid(n)}','{email or f'user{n}@example.org'}',now(),"
+               + ("now()" if verified else "null") + ");")
+
+def admit(n, request=None, amount=499):
+    return json.loads(sql(f"select admit_quick_top_up('{uid(n)}','{request or uuid.uuid4()}',"
+                          f"'boost',{amount},'cus_{n}','pm_{n}');"))
+
+sql(f'create database {DB};', "postgres")
+try:
+    sql("""
+      do $$ begin create role anon; exception when duplicate_object then null; end $$;
+      do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
+      do $$ begin create role service_role; exception when duplicate_object then null; end $$;
+      create schema auth; create schema extensions;
+      create extension pgcrypto with schema extensions;
+      create table auth.users(id uuid primary key, email text, created_at timestamptz, email_confirmed_at timestamptz);
+      create table test_entitlements(user_id uuid primary key, plan_id text);
+      create function billing_entitlement(uuid) returns table(plan_id text,period_start timestamptz)
+        language sql as $$ select coalesce((select plan_id from test_entitlements where user_id=$1),'free'), date_trunc('month',now()); $$;
+      create table usage_summaries(user_id uuid,period_start timestamptz,overdraft_credits double precision,updated_at timestamptz,primary key(user_id,period_start));
+      create table test_usage(user_id uuid,type text,model text,seconds integer,credits double precision,key uuid unique);
+      create table test_refunds(user_id uuid,credits double precision);
+      create function refund_usage_credits_v2(uuid,double precision) returns void language sql as $$ insert into test_refunds values($1,$2); $$;
+      create function record_reserved_usage_v2(uuid,text,text,integer,integer,integer,double precision,uuid) returns void language sql as $$ insert into test_usage values($1,$2,$3,$6,$7,$8) on conflict do nothing; $$;
+      create function is_admin() returns boolean language sql as $$ select coalesce(current_setting('test.admin',true),'')='on'; $$;
+      create table promo_codes(id uuid primary key,is_active boolean,valid_from timestamptz,valid_until timestamptz,discount_percent integer,applicable_plans text[],max_redemptions integer,current_redemptions integer default 0);
+      create table promo_redemptions(user_id uuid,promo_code_id uuid,primary key(user_id,promo_code_id));
+    """
+    + "\n".join(table(source("20260812140858*"), n) for n in ["credit_packs", "credit_pack_balances", "credit_pack_purchases"])
+    + "alter table credit_packs add credits_bdt integer not null default 120;"
+    + "alter table credit_pack_purchases add credits_revoked integer not null default 0, add revoked_at timestamptz;"
+    + table(source("20260825143432*"), "deepgram_stream_usage_leases")
+    + "alter table deepgram_stream_usage_leases drop constraint deepgram_stream_usage_leases_model_check;"
+    + function(source("20260927112936*"), "stream_lease_request_type")
+    + table(source("20260820140607*"), "promo_redemption_reservations")
+    + "create unique index promo_pending on promo_redemption_reservations(user_id,promo_code_id) where status='pending';"
+    + table(source("20260922002000*"), "checkout_intents")
+    + table(source("20260927140000*"), "free_usage_admissions")
+    + table(source("20260927140000*"), "blocked_email_domains")
+    + function(source("20260927140000*"), "normalized_email"))
+    sql(source("20260929225959*"))
+    sql("insert into credit_packs(id,name,credits,price_usd_cents,price_bdt_cents) values('boost','Boost',400,499,19900);")
+    for n in range(1, 31):
+        add_user(n)
+
+    # Concurrent calls cannot get six payable intents, including unresolved ones.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=16) as pool:
+        results = list(pool.map(lambda _: admit(1), range(20)))
+    assert sum(r["allowed"] for r in results) == 5, results
+    assert admit(1)["reason"] == "daily_limit"
+    pending = sql(f"select request_id from quick_top_up_attempts where user_id='{uid(1)}' limit 1;")
+    assert admit(1, pending)["allowed"]
+    sql(f"select admit_quick_top_up('{uid(1)}','{pending}','boost',500,'cus_1','pm_1');", fails=True)
+    sql(f"update quick_top_up_attempts set created_at=now()-interval '25 hours' where user_id='{uid(1)}';")
+    assert admit(1)["allowed"] is False  # Unknown outcomes never age out of cap.
+    assert admit(1, pending)["reason"] == "request_expired"
+    request = str(uuid.uuid4())
+    assert admit(2, request)["allowed"]
+    sql(f"select resolve_quick_top_up('{uid(2)}','{request}','pi_canceled','canceled');")
+    assert admit(2, request)["allowed"] is False
+    assert admit(2)["allowed"]
+    print("PASS concurrent/pending/replay/canceled top-up admission")
+
+    # Out-of-order and duplicate webhooks, including different checkout IDs.
+    sql("select revoke_credit_pack_purchase('pi_early',0.25);")
+    assert sql(f"select fulfill_credit_pack_purchase('{uid(3)}','boost','cs_early','pi_early','USD',499);") == "t"
+    assert sql(f"select available_credits from credit_pack_balances where user_id='{uid(3)}';") == "300"
+    assert sql(f"select fulfill_credit_pack_purchase('{uid(3)}','boost','cs_alias','pi_early','USD',499);") == "f"
+    assert sql("select revoke_credit_pack_purchase('pi_early',0.2);") == "0"
+    assert sql("select revoke_credit_pack_purchase('pi_early',1);") == "300"
+    assert sql("select revoke_credit_pack_purchase('pi_early',1);") == "0"
+    assert sql(f"select available_credits from credit_pack_balances where user_id='{uid(3)}';") == "0"
+    sql(f"insert into usage_summaries values('{uid(4)}',date_trunc('month',now()),30,now()); select revoke_credit_pack_purchase('pi_bdt',0.5);")
+    sql(f"select fulfill_credit_pack_purchase('{uid(4)}','boost','cs_bdt','pi_bdt','BDT',19900);")
+    assert sql(f"select available_credits from credit_pack_balances where user_id='{uid(4)}';") == "30"
+    assert sql(f"select overdraft_credits from usage_summaries where user_id='{uid(4)}';") == "0"
+    print("PASS early reversal / proportional BDT / overdraft / duplicate delivery")
+
+    promo = uid(100)
+    sql(f"insert into promo_codes(id,is_active,discount_percent,applicable_plans,max_redemptions) values('{promo}',true,20,array['pro'],1);")
+    reservation = sql(f"select reserve_promo_redemption('{uid(5)}','{promo}','pro');")
+    assert reservation
+    sql(f"update promo_redemption_reservations set expires_at=now()-interval '2 hours' where id='{reservation}';")
+    assert not sql(f"select reserve_promo_redemption('{uid(6)}','{promo}','pro');")
+    assert not sql(f"select reserve_promo_redemption('{uid(5)}','{promo}','pro');")
+    assert sql(f"select finalize_promo_redemption('{uid(6)}','{promo}','pro',null,'cs_legacy');") == "f"
+    sql(f"select finalize_promo_redemption('{uid(5)}','{promo}','starter','{reservation}','cs_promo');", fails=True)
+    assert sql(f"select finalize_promo_redemption('{uid(5)}','{promo}','pro','{reservation}','cs_promo');") == "t"
+    assert sql(f"select finalize_promo_redemption('{uid(5)}','{promo}','pro','{reservation}','cs_promo');") == "t"
+    assert sql(f"select finalize_promo_redemption('{uid(5)}','{promo}','pro','{reservation}','cs_other');") == "f"
+    assert sql(f"select current_redemptions from promo_codes where id='{promo}';") == "1"
+    print("PASS promo payable lifetime / wrong plan / same-session idempotency")
+
+    # Definitive pre-session failure releases capacity atomically; a payable
+    # session and an old ambiguous Stripe key may never be released/replayed.
+    another_promo = uid(101)
+    sql(f"insert into promo_codes(id,is_active,discount_percent,max_redemptions) values('{another_promo}',true,20,1);")
+    uncreated = sql(f"select reserve_promo_redemption('{uid(9)}','{another_promo}','pro');")
+    checkout_request = str(uuid.uuid4())
+    fingerprint = "a" * 64
+    sql(f"insert into checkout_intents(user_id,request_id,intent_fingerprint,promo_reservation_id) values('{uid(9)}','{checkout_request}','{fingerprint}','{uncreated}');")
+    assert sql(f"select release_uncreated_checkout_promo('{uid(9)}','{checkout_request}','{'b'*64}');") == "f"
+    sql(f"update checkout_intents set status='failed' where request_id='{checkout_request}';")
+    assert sql(f"select release_uncreated_checkout_promo('{uid(9)}','{checkout_request}','{fingerprint}');") == "t"
+    assert sql(f"select status||':'||coalesce(promo_reservation_id::text,'none') from checkout_intents where request_id='{checkout_request}';") == "failed:none"
+    bound = sql(f"select reserve_promo_redemption('{uid(9)}','{another_promo}','pro');")
+    sql(f"update checkout_intents set status='pending',promo_reservation_id='{bound}',created_at=now()-interval '25 hours',updated_at=now()-interval '2 minutes' where request_id='{checkout_request}';")
+    assert sql(f"select reason from claim_checkout_intent('{uid(9)}','{checkout_request}','{fingerprint}');") == "request_expired"
+    sql(f"update promo_redemption_reservations set checkout_session_id='cs_bound' where id='{bound}';")
+    assert sql(f"select release_uncreated_checkout_promo('{uid(9)}','{checkout_request}','{fingerprint}');") == "f"
+    print("PASS definitive uncreated-session release / payable-session hold / aged-key refusal")
+
+    # Trusted forwarded audio dominates a short connection; finalization is once.
+    for i, model in enumerate(["nova-3", "flux-general-en", "flux-general-multi", "soniox/stt-rt-v5"]):
+        lease = uid(200+i)
+        sql(f"insert into deepgram_stream_usage_leases(id,user_id,lane,model,lane_count,reserved_seconds,reserved_credits,expires_at) values('{lease}','{uid(7)}','system-audio','{model}',1,120,12,now()+interval '120 seconds');")
+        sql(f"select finalize_deepgram_stream_usage_lease('{uid(7)}','{lease}',60); select finalize_deepgram_stream_usage_lease('{uid(7)}','{lease}',60);")
+        assert sql(f"select billed_seconds||':'||billed_credits from deepgram_stream_usage_leases where id='{lease}';") == "60:6"
+        assert sql(f"select count(*) from test_usage where key='{lease}';") == "1"
+    print("PASS trusted audio duration and idempotent billing for four models")
+
+    assert not sql(f"select admit_free_usage('{uid(8)}',null);")
+    assert not sql(f"select admit_free_usage('{uid(8)}','changed-client-signal');")
+    assert sql(f"select count(*) from free_mailbox_grants where user_id='{uid(8)}';") == "1"
+    add_user(31, "unverified@example.org", False)
+    assert sql(f"select admit_free_usage('{uid(31)}','device');") == "email_required"
+    add_user(32, "new+alias@gmail.com")
+    assert not sql(f"select admit_free_usage('{uid(32)}','original');")
+    sql(f"delete from auth.users where id='{uid(32)}';")
+    add_user(33, "n.e.w@gmail.com")
+    assert sql(f"select admit_free_usage('{uid(33)}','rotated');") == "duplicate_email"
+    add_user(34, "pending+alias@gmail.com", False)
+    sql(f"update auth.users set created_at=now()-interval '1 day' where id='{uid(34)}';")
+    add_user(35, "p.e.n.d.i.n.g@gmail.com")
+    assert not sql(f"select admit_free_usage('{uid(35)}','verified-owner');")
+    sql(f"select admin_clear_free_refusal('{uid(31)}');", fails=True)
+    assert sql(f"set test.admin='on'; select admin_clear_free_refusal('{uid(31)}');") == "1"
+    assert not sql(f"select admit_free_usage('{uid(31)}','device');")
+    print("PASS verified-account policy / mailbox recreation / explicit support override")
+
+    for fn in ["admit_quick_top_up(uuid,uuid,text,integer,text,text)", "resolve_quick_top_up(uuid,uuid,text,text)", "fulfill_credit_pack_purchase(uuid,text,text,text,text,integer)", "revoke_credit_pack_purchase(text,double precision)", "finalize_deepgram_stream_usage_lease(uuid,uuid,double precision)", "finalize_deepgram_stream_usage_lease(uuid,uuid)", "admit_free_usage(uuid,text)", "release_uncreated_checkout_promo(uuid,uuid,text)"]:
+        assert sql(f"select has_function_privilege('authenticated','{fn}','EXECUTE') or has_function_privilege('anon','{fn}','EXECUTE');") == "f", fn
+    print("PASS service-only security function permissions")
+finally:
+    sql(f'drop database {DB} with (force);', "postgres")

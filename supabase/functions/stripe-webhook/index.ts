@@ -126,7 +126,7 @@ async function verifyStripeSignature(
 
 // ─── Atomic, monotonic DB update ────────────────────────────
 async function upsertSubscription(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   userId: string,
   event: StripeEventCursor,
   data: {
@@ -174,7 +174,7 @@ async function upsertSubscription(
 const STRIPE_PRICE_ID = /^price_[A-Za-z0-9]+$/;
 
 async function getPlanIdByPriceId(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   priceId: string,
 ): Promise<string | null> {
   // The id is interpolated into a PostgREST filter; accept only Stripe's shape.
@@ -208,7 +208,7 @@ function isOurCheckoutSession(session: any): boolean {
 // 2. stripe_customer_id (new subscription for returning customer)
 // 3. Stripe customer metadata.supabase_user_id (new customer, just-created)
 async function findUserId(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   opts: {
     stripeSubscriptionId?: string;
     stripeCustomerId?: string;
@@ -329,7 +329,7 @@ async function paymentCountryFor(session: any): Promise<string | null> {
 // ─── Event Handlers ─────────────────────────────────────────
 
 async function handleCheckoutCompleted(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   session: any,
   event: StripeEventCursor,
 ): Promise<void> {
@@ -405,6 +405,8 @@ async function handleCheckoutCompleted(
     throw new Error(`No plan found for Stripe price ID: ${priceId}`);
   }
 
+  await authorizeCheckoutPromo(supabase, session, userId, planId);
+
   await upsertSubscription(supabase, userId, event, {
     plan_id: planId,
     status: stripeSub.status,
@@ -414,28 +416,58 @@ async function handleCheckoutCompleted(
     cancel_at_period_end: stripeSub.cancel_at_period_end ?? false,
   });
 
+
+}
+
+/** Every entitlement path validates the reservation before granting the plan. */
+async function authorizeCheckoutPromo(
+  supabase: ReturnType<typeof createClient<any>>, session: any, userId: string, planId: string,
+): Promise<void> {
   const promoCodeId = session.metadata?.promo_code_id;
-  if (promoCodeId) {
-    const reservationId = session.metadata?.promo_reservation_id || null;
-    const { data: finalized, error: redemptionError } = await supabase.rpc(
-      "finalize_promo_redemption",
-      {
-        p_user_id: userId,
-        p_promo_code_id: promoCodeId,
-        p_plan_id: planId,
-        p_reservation_id: reservationId,
-        p_checkout_session_id: session.id,
-      },
-    );
-    if (redemptionError) {
-      throw new Error(`Promo redemption finalization failed: ${redemptionError.message}`);
-    }
-    console.log(finalized ? "Promo redemption recorded" : "Promo redemption already recorded or rejected");
+  if (!promoCodeId) return;
+  if (!isOurCheckoutSession(session) || session.client_reference_id !== userId ||
+      (session.payment_status !== "paid" && session.payment_status !== "no_payment_required")) {
+    throw new Error("Promo checkout is not a trusted paid session");
   }
+  // Redemption is bound to the purchased plan. Later portal changes may have
+  // changed the subscription's current plan without changing this Checkout.
+  let redemptionPlanId = planId;
+  if (session.metadata?.promo_reservation_id) {
+    const { data: reservation, error: lookupError } = await supabase.from("promo_redemption_reservations")
+      .select("plan_id").eq("id", session.metadata.promo_reservation_id).eq("user_id", userId).maybeSingle();
+    if (lookupError || !reservation?.plan_id) throw new Error("Promo reservation lookup failed");
+    redemptionPlanId = reservation.plan_id;
+  }
+  const { data: finalized, error } = await supabase.rpc("finalize_promo_redemption", {
+    p_user_id: userId, p_promo_code_id: promoCodeId, p_plan_id: redemptionPlanId,
+    p_reservation_id: session.metadata?.promo_reservation_id || null,
+    p_checkout_session_id: session.id,
+  });
+  if (error || finalized !== true) throw new Error(`Promo session requires reconciliation: ${error?.message ?? "reservation rejected"}`);
+}
+
+async function authorizeSubscriptionPromo(
+  supabase: ReturnType<typeof createClient<any>>, subscription: any, userId: string, planId: string,
+): Promise<void> {
+  if (!subscription.metadata?.promo_code_id || !ENTITLING_STATUSES.has(subscription.status)) return;
+  const { data: existing, error } = await supabase.from("user_subscriptions")
+    .select("stripe_subscription_id").eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(`Promo subscription lookup failed: ${error.message}`);
+  // Existing legacy subscriptions were admitted before reservation binding.
+  // Preserve their renewals; newly created subscriptions must prove redemption.
+  if (!subscription.metadata?.promo_reservation_id && existing?.stripe_subscription_id === subscription.id) return;
+  const sessions = await stripeGet(`/checkout/sessions?subscription=${encodeURIComponent(subscription.id)}&limit=1`);
+  const session = sessions.data?.[0];
+  if (!session || session.subscription !== subscription.id ||
+      session.metadata?.promo_code_id !== subscription.metadata.promo_code_id ||
+      (subscription.metadata?.promo_reservation_id && session.metadata?.promo_reservation_id !== subscription.metadata.promo_reservation_id)) {
+    throw new Error("Promo subscription has no matching checkout");
+  }
+  await authorizeCheckoutPromo(supabase, session, userId, planId);
 }
 
 async function releaseCheckoutPromoReservation(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   session: any,
 ): Promise<void> {
   const reservationId = session.metadata?.promo_reservation_id;
@@ -460,7 +492,7 @@ const ENTITLING_STATUSES = new Set(["active", "trialing", "past_due"]);
  * overwrite the row of the one they are still paying for.
  */
 async function isSupersededSubscription(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   userId: string,
   subscriptionId: string,
   status: string,
@@ -477,7 +509,7 @@ async function isSupersededSubscription(
 }
 
 async function handleSubscriptionCreatedOrUpdated(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   subscription: any,
   event: StripeEventCursor,
 ): Promise<void> {
@@ -516,6 +548,8 @@ async function handleSubscriptionCreatedOrUpdated(
     return;
   }
 
+  await authorizeSubscriptionPromo(supabase, subscription, userId, planId);
+
   await upsertSubscription(supabase, userId, event, {
     plan_id: planId,
     status: subscription.status,
@@ -534,7 +568,7 @@ async function handleSubscriptionCreatedOrUpdated(
  * when there are any.
  */
 async function recordWinbackRedemption(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   subscription: any,
 ): Promise<void> {
   if (!Array.isArray(subscription?.discounts) || subscription.discounts.length === 0) return;
@@ -563,7 +597,7 @@ async function recordWinbackRedemption(
  * granted again here.
  */
 async function handleQuickTopUpSucceeded(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   intent: any,
 ): Promise<void> {
   const meta = intent?.metadata ?? {};
@@ -582,6 +616,12 @@ async function handleQuickTopUpSucceeded(
     throw new Error(`quick top-up amount mismatch for ${packId}`);
   }
 
+  if (typeof meta.request_id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(meta.request_id)) {
+    const { error: admissionError } = await supabase.rpc("resolve_quick_top_up", {
+      p_user_id: userId, p_request_id: meta.request_id, p_payment_intent_id: intent.id, p_state: "succeeded",
+    });
+    if (admissionError) throw new Error(`Top-up admission reconciliation failed: ${admissionError.message}`);
+  }
   const { error } = await supabase.rpc("fulfill_credit_pack_purchase", {
     p_user_id: userId,
     p_pack_id: packId,
@@ -594,7 +634,7 @@ async function handleQuickTopUpSucceeded(
 }
 
 async function handleSubscriptionDeleted(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   subscription: any,
   event: StripeEventCursor,
 ): Promise<void> {
@@ -635,7 +675,7 @@ async function handleSubscriptionDeleted(
 }
 
 async function handlePaymentFailed(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   invoice: any,
   event: StripeEventCursor,
 ): Promise<void> {
@@ -649,7 +689,7 @@ async function handlePaymentFailed(
 }
 
 async function handleInvoicePaid(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   invoice: any,
   event: StripeEventCursor,
 ): Promise<void> {
@@ -667,7 +707,7 @@ async function handleInvoicePaid(
  * subscriptions and of the other product on this account fall through.
  */
 async function handlePackReversal(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   paymentIntentId: unknown,
   refundedShare: number,
 ): Promise<void> {
@@ -691,7 +731,7 @@ async function handlePackReversal(
  * account keeps its own dispute handling.
  */
 async function cancelDisputedSubscription(
-  supabase: ReturnType<typeof createClient>,
+  supabase: ReturnType<typeof createClient<any>>,
   paymentIntentId: unknown,
   disputeId: string,
 ): Promise<void> {
@@ -798,6 +838,20 @@ Deno.serve(async (req: Request) => {
       case "payment_intent.succeeded":
         await handleQuickTopUpSucceeded(supabase, event.data.object);
         break;
+
+      case "payment_intent.canceled": {
+        const intent = event.data.object;
+        const meta = intent?.metadata ?? {};
+        if (meta.app === "meeting-flow" && meta.source === "quick_top_up" &&
+            typeof meta.request_id === "string" && meta.supabase_user_id) {
+          const { error } = await supabase.rpc("resolve_quick_top_up", {
+            p_user_id: meta.supabase_user_id, p_request_id: meta.request_id,
+            p_payment_intent_id: intent.id, p_state: "canceled",
+          });
+          if (error) throw new Error(`Top-up cancellation reconciliation failed: ${error.message}`);
+        }
+        break;
+      }
 
       case "charge.refunded": {
         const charge = event.data.object;

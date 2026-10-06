@@ -22,8 +22,20 @@ struct TranscriptDraftStabilizer {
     /// is safe to show. The last word remains guarded because it is the word most
     /// likely to be incomplete or reinterpreted when more audio arrives.
     mutating func ingest(_ hypothesis: String) -> String {
-        let words = Self.words(in: hypothesis)
+        var words = Self.words(in: hypothesis)
         guard !words.isEmpty else { return text }
+
+        // A rolling audio window drops a different set of opening words on
+        // every pass. Align it to the accepted draft before comparing recent
+        // hypotheses; comparing their raw prefixes never reaches agreement
+        // once the window starts moving. Only an exact overlap of at least two
+        // words can bridge the window, and new words still need consensus.
+        if !stableWords.isEmpty, !Self.startsWith(words, prefix: stableWords) {
+            let overlap = Self.longestOverlap(from: stableWords, to: words)
+            if overlap >= 2 {
+                words = stableWords + words.dropFirst(overlap)
+            }
+        }
 
         recentHypotheses.append(words)
         if recentHypotheses.count > agreementCount {

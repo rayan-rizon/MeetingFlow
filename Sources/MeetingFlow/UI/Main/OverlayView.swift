@@ -741,7 +741,9 @@ struct OverlayView: View {
             }
             
             // Metronome indicator for voice delivery feedback
-            if isMetronomeEnabled && sttService.isListening && sttService.voiceDeliveryState != .good {
+            if isMetronomeEnabled && sttService.isListening && !sttService.isPaused &&
+                sttService.isSpeechDetected && !sttService.isCandidateLiveTranscriptSuppressed &&
+                !sttService.isCandidateAttributionPending && sttService.voiceDeliveryState != .good {
                 MetronomeDot(state: sttService.voiceDeliveryState)
                     .padding(.leading, 4)
                     .transition(.opacity.combined(with: .scale))

@@ -67,7 +67,7 @@ fn band_max(a: ResponseBand, b: ResponseBand) -> ResponseBand {
 }
 
 /// Matches Swift `AdaptiveResponseBand.displayName` — embedded in cache keys.
-fn band_display_name(band: ResponseBand) -> &'static str {
+pub(crate) fn band_display_name(band: ResponseBand) -> &'static str {
     match band {
         ResponseBand::Micro => "Micro reply",
         ResponseBand::Short => "Short reply",
@@ -286,6 +286,23 @@ fn is_reflective_follow_up_text(text: &str) -> bool {
 // ─────────────────────────────────────────────
 
 fn resolved_band(context: &PolicyContext) -> ResponseBand {
+    if matches!(meeting_group(context.profile.meeting_type), MeetingGroup::Interview | MeetingGroup::Unknown) {
+        // The selected interview style governs every substantive answer.
+        // Classifier labels, prompt word count, and seniority shape content,
+        // but cannot silently turn the same style into a one-line answer.
+        return match context.intent {
+            UtteranceIntent::Acknowledgement | UtteranceIntent::CheckIn
+            | UtteranceIntent::Scheduling | UtteranceIntent::Filler => ResponseBand::Micro,
+            UtteranceIntent::Instruction if !is_substantive_instruction(context.category) => ResponseBand::Micro,
+            UtteranceIntent::Statement => ResponseBand::Short,
+            UtteranceIntent::Question | UtteranceIntent::Unknown | UtteranceIntent::Instruction => {
+                match context.profile.length {
+                    ResponseLength::Concise | ResponseLength::Detailed => ResponseBand::Standard,
+                    ResponseLength::Comprehensive => ResponseBand::Expanded,
+                }
+            }
+        };
+    }
     let intent_band = band_after_intent(context);
     let meeting_band = band_after_meeting_type(intent_band, context);
     adjusted_band_for_experience_level(meeting_band, context)
@@ -514,8 +531,8 @@ fn sentence_and_word_budget(
             Comprehensive => budget(1, 4, 30, 64),
         },
         ResponseBand::Standard => match length {
-            Concise => budget(1, 4, 40, 95),
-            Detailed => budget(1, 5, 50, 115),
+            Concise => budget(2, 4, 40, 95),
+            Detailed => budget(3, 5, 50, 115),
             Comprehensive => budget(2, 6, 80, 155),
         },
         ResponseBand::Expanded => match length {
@@ -661,6 +678,12 @@ fn is_micro_prompt(text: &str, word_count: u32, category: QuestionCategory) -> b
     }
     if word_count <= 3 {
         return true;
+    }
+
+    // A greeting embedded in a substantive question must not shrink its answer.
+    // Longer social/check-in turns are already handled by their intent.
+    if word_count > 8 {
+        return false;
     }
 
     // Greetings match on word boundaries: substring matching would flag any

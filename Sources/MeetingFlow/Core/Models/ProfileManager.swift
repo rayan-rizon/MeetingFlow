@@ -10,6 +10,7 @@ public final class ProfileManager: ObservableObject {
     private let profilesKey = "savedUserProfiles"
     private let activeProfileIDKey = "activeUserProfileID"
     private var currentScopeID = LocalDataScope.signedOutScope
+    @Published public private(set) var editGeneration = UUID()
 
     @Published public private(set) var profiles: [UserProfile] = []
     @Published public private(set) var activeProfile: UserProfile
@@ -69,6 +70,7 @@ public final class ProfileManager: ObservableObject {
     
     public func setActiveProfile(id: UUID) {
         if let profile = profiles.first(where: { $0.id == id }) {
+            if activeProfile.id != id { editGeneration = UUID() }
             activeProfile = profile
             UserDefaults.standard.set(id.uuidString, forKey: activeProfileIDKey)
             ConversationContextManager.shared.invalidateSystemPromptCache()
@@ -162,6 +164,7 @@ public final class ProfileManager: ObservableObject {
             migrateLegacyProfilesIfNeeded(to: scopeID, userID: userID)
         }
 
+        editGeneration = UUID()
         currentScopeID = scopeID
         let stored = Self.loadProfiles(scopeID: scopeID)
         let loadedProfiles = stored ?? [Self.defaultProfile(scopeID: scopeID)]
@@ -182,6 +185,7 @@ public final class ProfileManager: ObservableObject {
         UserDefaults.standard.removeObject(forKey: profilesKey)
         UserDefaults.standard.removeObject(forKey: activeProfileIDKey)
 
+        editGeneration = UUID()
         currentScopeID = LocalDataScope.signedOutScope
         profiles = [Self.defaultProfile(scopeID: currentScopeID)]
         activeProfile = profiles.first!

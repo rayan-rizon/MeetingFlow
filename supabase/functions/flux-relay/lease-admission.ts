@@ -6,7 +6,7 @@ export type LeaseAdmissionFailure = {
 export function classifyLeaseAdmissionFailure(
   code: string | undefined,
   message: string | undefined,
-  engine: "flux" | "nova3",
+  engine: "flux" | "nova3" | "soniox",
 ): LeaseAdmissionFailure {
   if (code === "P0002" || /not verified/i.test(message ?? "")) {
     return {
@@ -18,7 +18,7 @@ export function classifyLeaseAdmissionFailure(
     return {
       status: 409,
       error: `This ${
-        engine === "nova3" ? "Nova-3" : "Flux"
+        engine === "nova3" ? "Nova-3" : engine === "soniox" ? "Soniox" : "Flux"
       } lane is already active`,
     };
   }

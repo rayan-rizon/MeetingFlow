@@ -36,7 +36,7 @@ const MAX_SAFETY_SEGMENT_CHARACTERS = 400;
 const STREAM_READ_IDLE_TIMEOUT_MS = 30_000;
 
 function readWithDeadline<T>(read: Promise<T>, timeoutMs: number): Promise<T> {
-  let timer: number | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("OpenRouter stream read timed out")), timeoutMs);
   });

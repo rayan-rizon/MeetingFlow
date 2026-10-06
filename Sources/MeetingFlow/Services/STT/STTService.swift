@@ -275,6 +275,8 @@ public final class STTService: ObservableObject {
     // MARK: - Voice Analysis State
     var pitchHistory: [Float] = []
     var lastWPM: Double = 0.0
+    var speechPaceTracker = SpeechPaceTracker()
+    var streamingPaceStartedAt: Date?
 
     // MARK: - System Audio Mode Control
 
@@ -407,6 +409,7 @@ public final class STTService: ObservableObject {
     public func startListening() {
         guard !isListening else { return }
         isListening = true
+        resetVoiceAnalysis()
         // The network latency probe only runs while a meeting does; idling in
         // the menu bar should not be issuing periodic requests.
         NetworkMonitorService.shared.setMeetingActive(true)
@@ -535,6 +538,7 @@ public final class STTService: ObservableObject {
         streamingReconnectTask = nil
         streamingReconnectAttempts = 0
         guard isListening else { return }
+        resetVoiceAnalysis()
         NetworkMonitorService.shared.setMeetingActive(false)
         
         // Commit any accumulated transcript before stopping
@@ -595,6 +599,7 @@ public final class STTService: ObservableObject {
     public func pauseListening() {
         guard isListening, !isPaused else { return }
         isPaused = true
+        resetVoiceAnalysis()
 
         commitPendingTurn(source: .systemAudio, allowAttributionDeferral: false)
         commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
@@ -624,6 +629,7 @@ public final class STTService: ObservableObject {
     public func resumeListening() {
         guard isListening, isPaused else { return }
         isPaused = false
+        resetVoiceAnalysis()
         startSilenceTimer()
         preloadTask?.cancel()
         preloadTask = Task { [weak self] in
@@ -827,7 +833,7 @@ public final class STTService: ObservableObject {
         DeepgramFluxEngine.engine(for: kind, source: source)
     }
 
-    private func handleFluxEvent(_ event: DeepgramFluxEngine.Event, source: AudioSource) {
+    func handleFluxEvent(_ event: DeepgramFluxEngine.Event, source: AudioSource, now: Date = Date()) {
         let turn = turnAssembly(for: source)
 
         switch event {
@@ -856,6 +862,7 @@ public final class STTService: ObservableObject {
             // orphaned — no Flux frame covers them.
             micPipeline.flushSpeech()
             systemPipeline.flushSpeech()
+            resetVoiceAnalysis()
             let readySource = readiness == .relay ? "relay" : "provider"
             AppLogger.stt.info("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
             streamingReconnectAttempts = 0
@@ -879,6 +886,11 @@ public final class STTService: ObservableObject {
             scheduleStreamingReconnect()
 
         case .turnStarted:
+            // The local onset may precede the provider's StartOfTurn by several
+            // words. Preserve it so the opening words and duration match.
+            if source == .microphone, streamingPaceStartedAt == nil {
+                beginStreamingVoiceDelivery(now: now)
+            }
             // Fresh turn, fresh loudness measurement — otherwise the peak from a
             // previous turn decides this turn's speaker attribution.
             turn.lastSegmentRMS = 0
@@ -897,7 +909,7 @@ public final class STTService: ObservableObject {
             }
             // Flux revises freely inside a turn, so this is the same kind of
             // hypothesis the local draft lane produces — show it, do not commit it.
-            applyStreamingPartial(fullPartial: text, processedText: text, source: source)
+            applyStreamingPartial(fullPartial: text, processedText: text, source: source, now: now)
 
         case .turnResumed:
             // The speaker was not finished. Nothing was committed on the eager
@@ -905,6 +917,10 @@ public final class STTService: ObservableObject {
             turn.finalState = .streaming
 
         case .turnEnded(let text, let confidence):
+            let pipeline = source == .microphone ? micPipeline : systemPipeline
+            defer {
+                if source == .microphone { resetVoiceAnalysis() }
+            }
             liveWordsLoggedSources.remove(source)
             AppLogger.stt.info("⏱ provider end-of-turn (\(source == .microphone ? "mic" : "system", privacy: .public))")
             let streamingEngine: TranscriptionEngine
@@ -928,7 +944,6 @@ public final class STTService: ObservableObject {
             // defers while `isSpeechDetected` is set, and the only thing that
             // un-defers it is a batch final completing — which never happens on
             // this path. Left as-is the turn was never committed at all.
-            let pipeline = source == .microphone ? micPipeline : systemPipeline
             pipeline.isSpeechDetected = false
             if source == .microphone { isSpeechDetected = false }
 
@@ -1266,6 +1281,7 @@ public final class STTService: ObservableObject {
         let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
         AppLogger.stt.debug("\(srcName): Speech START (chunk #\(pipeline.chunkCount))")
         pipeline.speechStartTime = Date()
+        if source == .microphone { resetVoiceAnalysis() }
         pipeline.partialPeakLength = 0
         pipeline.beginSegment()
         turn.segmentID += 1
@@ -1379,6 +1395,7 @@ public final class STTService: ObservableObject {
                 turn.lastSegmentRMS = max(turn.lastSegmentRMS, level)
 
                 if !pipeline.isSpeechDetected {
+                    if source == .microphone { beginStreamingVoiceDelivery() }
                     pipeline.isSpeechDetected = true
                     if source == .microphone { isSpeechDetected = true }
                 }
@@ -1562,19 +1579,9 @@ public final class STTService: ObservableObject {
         if source == .microphone {
             isSpeechDetected = false
             lastMicSpeechEndTime = Date()
-            resetVoiceAnalysisAfterMicSegment()
+            resetVoiceAnalysis()
         } else {
             lastSpeakerSpeechEndTime = Date()
-        }
-    }
-
-    private func resetVoiceAnalysisAfterMicSegment() {
-        pitchHistory.removeAll()
-        lastWPM = 0.0
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            guard let self = self, !self.isSpeechDetected else { return }
-            self.voiceDeliveryState = .good
         }
     }
 
@@ -1611,6 +1618,7 @@ public final class STTService: ObservableObject {
         pipeline.isSpeechDetected = false
         if source == .microphone {
             isSpeechDetected = false
+            suspendVoiceAnalysis()
         }
     }
 
@@ -1625,6 +1633,7 @@ public final class STTService: ObservableObject {
         }
 
         reconcileCandidateLiveTranscriptSuppression()
+        if source == .microphone { refreshVoiceDeliveryState() }
     }
 
     private func finalizeTranscriptionTask(source: AudioSource, generation: Int) {
@@ -1907,7 +1916,8 @@ public final class STTService: ObservableObject {
                 envelope: resolvedEnvelope,
                 isFinal: isFinal,
                 source: source,
-                turn: turn
+                turn: turn,
+                audioDuration: durationSeconds
             ))
             guard appliedFinal else { return }
             guard recordFinalTranscriptionForDeduplication(processedText, source: source) else { return }
@@ -1971,6 +1981,7 @@ public final class STTService: ObservableObject {
         let isFinal: Bool
         let source: AudioSource
         let turn: TurnAssembly
+        var audioDuration: Double? = nil
     }
 
     private func shouldApplyTranscriptionResult(isFinal: Bool, source: AudioSource, generation: Int) -> Bool {
@@ -1997,11 +2008,11 @@ public final class STTService: ObservableObject {
             return applyFinalTranscription(application)
         }
 
-        applyPartialTranscription(application.text, source: application.source, turn: application.turn)
+        applyPartialTranscription(application.text, source: application.source, turn: application.turn, audioDuration: application.audioDuration)
         return false
     }
 
-    private func applyPartialTranscription(_ processedText: String, source: AudioSource, turn: TurnAssembly) {
+    private func applyPartialTranscription(_ processedText: String, source: AudioSource, turn: TurnAssembly, audioDuration: Double?) {
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         pipeline.lastPartialText = processedText
 
@@ -2011,7 +2022,8 @@ public final class STTService: ObservableObject {
         applyStreamingPartial(
             fullPartial: prefix + processedText,
             processedText: processedText,
-            source: source
+            source: source,
+            audioDuration: audioDuration
         )
         turn.finalState = .streaming
     }
@@ -2673,10 +2685,12 @@ public final class STTService: ObservableObject {
         AppLogger.stt.info("🔇 Rolled back confirmed mic transcript after speaker confirmation")
     }
 
-    private func applyStreamingPartial(
+    func applyStreamingPartial(
         fullPartial: String,
         processedText: String,
-        source: AudioSource
+        source: AudioSource,
+        audioDuration: Double? = nil,
+        now: Date = Date()
     ) {
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         // Keep the exact latest hypothesis available for final recovery. This
@@ -2712,7 +2726,7 @@ public final class STTService: ObservableObject {
             micPipeline.partialPeakLength = max(micPipeline.partialPeakLength, processedText.count)
             micPipeline.partialPeakLastUpdateTime = Date()
             setPartialTranscript(fullPartial, for: source)
-            calculateWPM(text: processedText)
+            calculateWPM(text: processedText, audioDuration: audioDuration, now: now)
         }
     }
 

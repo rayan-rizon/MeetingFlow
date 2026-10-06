@@ -9,55 +9,28 @@ namespace MeetingFlow.Tests;
 
 public sealed class OAuthRegressionTests
 {
-    /// <summary>
-    /// redirect_to must be the bare allow-listed callback, with PKCE carrying the binding.
-    /// </summary>
-    /// <remarks>
-    /// This test previously asserted that redirect_to carried a "?flow=&lt;nonce&gt;" query, and
-    /// that assertion was locking in a bug: Supabase matches redirect_to against the project's
-    /// Redirect URL allow-list, so the extra query stopped the redirect from ever happening and
-    /// Google sign-in hung on Windows until it timed out. The nonce was never the real control —
-    /// the authorization code is useless without the code_verifier held in this process — so the
-    /// binding assertion moved to code_challenge, and redirect_to is now asserted to be exactly
-    /// the allow-listed value. The PKCE parameters then turned out to break the handshake in
-    /// their own right, so this now asserts the URL is exactly the one macOS sends.
-    /// </remarks>
     [Fact]
-    public void BuildGoogleOAuthUrl_MatchesTheMacOsRequestExactly()
+    public void BuildGoogleOAuthUrl_RequiresPkceWithExactAllowlistedRedirect()
     {
-        const string nonce = "local-attempt-nonce";
-        const string challenge = "pkce-challenge";
-        var url = new Uri(SupabaseService.BuildGoogleOAuthUrl(nonce, challenge));
+        var url = new Uri(SupabaseService.BuildGoogleOAuthUrl("nonce", "pkce-challenge"));
         var query = ParseQuery(url.Query);
-        var callback = new Uri(query["redirect_to"]);
-
-        Assert.Equal("https", url.Scheme);
-        Assert.Equal("rapewbvtyyscdjrmpqxc.supabase.co", url.Host);
-        Assert.Equal("/auth/v1/authorize", url.AbsolutePath);
-        Assert.Equal("google", query["provider"]);
-        Assert.Equal("meetingflow", callback.Scheme);
-        Assert.Equal("auth", callback.Host);
-        Assert.Equal("/callback", callback.AbsolutePath);
-
-        // The whole point: nothing may be appended to the allow-listed redirect.
         Assert.Equal("meetingflow://auth/callback", query["redirect_to"]);
-        Assert.True(string.IsNullOrEmpty(callback.Query));
-
-        // No PKCE parameters. Requesting PKCE switches this Supabase project into the
-        // single-use-flow-state path, which is what produced flow_state_already_used and sent
-        // the browser to the Site URL instead of back to the app. macOS sends neither.
-        Assert.False(query.ContainsKey("code_challenge"));
-        Assert.False(query.ContainsKey("code_challenge_method"));
+        Assert.Equal("google", query["provider"]);
+        Assert.Equal("pkce-challenge", query["code_challenge"]);
+        Assert.Equal("s256", query["code_challenge_method"]);
         Assert.False(query.ContainsKey("state"));
-
-        // The whole URL is exactly what macOS sends — provider and redirect_to, nothing else.
-        Assert.Equal(2, query.Count);
+        Assert.Throws<ArgumentException>(() => SupabaseService.BuildGoogleOAuthUrl("nonce", ""));
     }
 
-    /// <summary>
-    /// A callback with no nonce is accepted (that is now the normal shape), but one carrying a
-    /// nonce is still verified, so a stale callback cannot consume a newer attempt.
-    /// </summary>
+    [Theory]
+    [InlineData("meetingflow://auth/callback?code=a&code=b")]
+    [InlineData("meetingflow://auth/callback?code=a#code=b")]
+    [InlineData("meetingflow://auth/callback?code=a&%63ode=b")]
+    public void ParseOAuthCallbackParameters_RejectsAmbiguity(string callback)
+    {
+        Assert.Throws<SupabaseException>(() => SupabaseService.ParseOAuthCallbackParameters(callback));
+    }
+
     [Theory]
     [InlineData("meetingflow://auth/callback?code=valid", false)]
     [InlineData("meetingflow://auth/callback?flow=whatever&code=valid", true)]
@@ -82,14 +55,11 @@ public sealed class OAuthRegressionTests
     }
 
     /// <summary>
-    /// The implicit-flow callback this Supabase project actually returns must be recognised.
+    /// Parsing legacy fragment fields does not authorize installing a session.
     /// </summary>
     /// <remarks>
-    /// Taken verbatim (tokens redacted) from a real successful sign-in captured in app.log:
-    /// the session arrives in the URL <em>fragment</em> as access_token/refresh_token, not as
-    /// "?code=". The Windows client used to require a code and explicitly refuse bearer
-    /// callbacks, so it threw "Missing authorization code" and threw away a valid session while
-    /// the user sat on a spinner. macOS has always read this shape.
+    /// The authentication boundary rejects bearer callbacks even though the
+    /// shared query/fragment parser can read their fields for error handling.
     /// </remarks>
     [Fact]
     public void ParseOAuthCallbackParameters_ReadsImplicitFlowSessionFromFragment()

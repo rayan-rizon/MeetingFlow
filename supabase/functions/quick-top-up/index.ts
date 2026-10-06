@@ -26,7 +26,6 @@ const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const stripeSecretKey = Deno.env.get("STRIPE_SECRET_KEY")!;
 const stripeApiVersion = Deno.env.get("STRIPE_API_VERSION") || "2026-02-25.clover";
 const STRIPE_API_DEADLINE_MS = 20_000;
-const MAX_QUICK_TOP_UPS_PER_DAY = 5;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const corsHeaders = {
@@ -43,6 +42,7 @@ function json(body: unknown, status = 200): Response {
 
 interface StripeResult {
   ok: boolean;
+  status: number;
   // deno-lint-ignore no-explicit-any
   data: any;
 }
@@ -63,7 +63,7 @@ async function stripeRequest(
     },
     ...(params ? { body: new URLSearchParams(params).toString() } : {}),
   }, STRIPE_API_DEADLINE_MS);
-  return { ok: res.ok, data: await res.json() };
+  return { ok: res.ok, status: res.status, data: await res.json() };
 }
 
 async function stripeGet(path: string) {
@@ -109,11 +109,12 @@ Deno.serve(async (req: Request) => {
   const useCheckout = (reason: string) => json({ status: "use_checkout", reason });
 
   // Every call reaches Stripe, whose rate limit is shared by the whole account.
-  const { data: waitSeconds } = await supabase.rpc("throttle_user_action", {
+  const { data: waitSeconds, error: throttleError } = await supabase.rpc("throttle_user_action", {
     p_user_id: userId,
     p_action: `quick-top-up:${mode}`,
     p_min_interval_seconds: 2,
   });
+  if (throttleError) return json({ error: "Top-up admission unavailable." }, 503);
   if (typeof waitSeconds === "number" && waitSeconds > 0) {
     return json({ error: "Please wait a moment and try again.", retry_after_seconds: waitSeconds }, 429);
   }
@@ -165,13 +166,22 @@ Deno.serve(async (req: Request) => {
     const requestId = typeof body.request_id === "string" ? body.request_id : "";
     if (!UUID_PATTERN.test(requestId)) return json({ error: "Missing request id." }, 400);
 
-    const { count } = await supabase
-      .from("credit_pack_purchases")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", userId)
-      .like("stripe_checkout_session_id", "pi_%")
-      .gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
-    if ((count ?? 0) >= MAX_QUICK_TOP_UPS_PER_DAY) return useCheckout("daily_limit");
+    const { data: admission, error: admissionError } = await supabase.rpc("admit_quick_top_up", {
+      p_user_id: userId, p_request_id: requestId, p_pack_id: pack.id,
+      p_amount_cents: pack.price_usd_cents, p_customer_id: sub.stripe_customer_id,
+      p_payment_method_id: paymentMethod.id,
+    });
+    if (admissionError || typeof admission?.allowed !== "boolean") {
+      return json({ error: "Top-up admission unavailable." }, 503);
+    }
+    if (!admission.allowed) return useCheckout(admission.reason ?? "daily_limit");
+    if (admission.state === "succeeded") return json({ status: "succeeded", credits: pack.credits });
+    const resolveAttempt = async (state: "pending" | "succeeded" | "canceled", intentId: string) => {
+      const { error } = await supabase.rpc("resolve_quick_top_up", {
+        p_user_id: userId, p_request_id: requestId, p_payment_intent_id: intentId, p_state: state,
+      });
+      if (error) throw new Error(`Top-up outcome could not be recorded: ${error.message}`);
+    };
 
     const charge = await stripeRequest("POST", "/payment_intents", {
       amount: String(pack.price_usd_cents),
@@ -183,6 +193,7 @@ Deno.serve(async (req: Request) => {
       description: `Meeting Flow credit pack: ${pack.name}`,
       "metadata[app]": "meeting-flow",
       "metadata[source]": "quick_top_up",
+      "metadata[request_id]": requestId,
       "metadata[purchase_type]": "credit_pack",
       "metadata[pack_id]": pack.id,
       "metadata[supabase_user_id]": userId,
@@ -191,11 +202,18 @@ Deno.serve(async (req: Request) => {
 
     const intent = charge.ok ? charge.data : charge.data?.error?.payment_intent;
     if (!intent) {
+      // Explicit request/card rejection with no intent proves no payable
+      // object was created. Transport, server and idempotency errors do not.
+      if ((charge.status === 400 || charge.status === 402) &&
+          ["invalid_request_error", "card_error"].includes(charge.data?.error?.type)) {
+        await resolveAttempt("canceled", "");
+      }
       const message = charge.data?.error?.message ?? "The payment could not be completed.";
       return json({ status: "declined", message });
     }
 
     if (intent.status === "succeeded") {
+      await resolveAttempt("succeeded", intent.id);
       const { error: fulfillError } = await supabase.rpc("fulfill_credit_pack_purchase", {
         p_user_id: userId,
         p_pack_id: pack.id,
@@ -208,15 +226,24 @@ Deno.serve(async (req: Request) => {
       if (fulfillError) console.error("Quick top-up fulfillment deferred to webhook:", fulfillError.message);
       return json({ status: "succeeded", credits: pack.credits });
     }
-    if (intent.status === "processing") return json({ status: "processing" });
+    if (intent.status === "processing") {
+      await resolveAttempt("pending", intent.id);
+      return json({ status: "processing" });
+    }
 
     if (intent.status === "requires_action" || intent.status === "requires_confirmation") {
       // The bank wants the cardholder present (3-D Secure). The app has no card
       // UI, so this charge is withdrawn and Checkout handles it instead.
-      await stripeRequest("POST", `/payment_intents/${intent.id}/cancel`, {});
+      const canceled = await stripeRequest("POST", `/payment_intents/${intent.id}/cancel`, {});
+      if (canceled.ok && canceled.data?.status === "canceled") await resolveAttempt("canceled", intent.id);
+      else await resolveAttempt("pending", intent.id);
       return useCheckout("authentication_required");
     }
 
+    // Keep ambiguous attempts occupied. Only confirmed cancellation frees a slot.
+    const canceled = intent.status === "canceled" ? { ok: true, data: intent }
+      : await stripeRequest("POST", `/payment_intents/${intent.id}/cancel`, {});
+    await resolveAttempt(canceled.ok && canceled.data?.status === "canceled" ? "canceled" : "pending", intent.id);
     const message = intent.last_payment_error?.message ?? charge.data?.error?.message ??
       "Your card was declined.";
     return json({ status: "declined", message });

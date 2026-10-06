@@ -65,12 +65,12 @@ fn band_resolution_matrix() {
             expected: ResponseBand::Standard,
         },
         BandCase {
-            label: "senior level raises to expanded",
+            label: "seniority does not override the selected detailed style",
             text: "how do you approach mentoring engineers who are struggling with code review feedback cycles",
             intent: UtteranceIntent::Question,
             category: QuestionCategory::Behavioral,
             mutate: |p| p.experience_level = "Senior".to_string(),
-            expected: ResponseBand::Expanded,
+            expected: ResponseBand::Standard,
         },
         BandCase {
             label: "senior + concise raises only to standard",
@@ -107,7 +107,7 @@ fn band_resolution_matrix() {
 fn micro_prompt_returns_micro_band() {
     let policy = resolve(
         "can you hear me",
-        UtteranceIntent::Question,
+        UtteranceIntent::CheckIn,
         QuestionCategory::SmallTalk,
         profile(),
     );
@@ -156,31 +156,30 @@ fn conversational_instruction_stays_micro() {
 }
 
 #[test]
-fn role_play_prompt_forces_micro_before_category_floors() {
+fn role_play_answers_respect_the_selected_interview_style() {
     let policy = resolve(
         "let's pretend you are the customer and I am the support agent for this exercise",
         UtteranceIntent::Question,
         QuestionCategory::SystemDesign,
         profile(),
     );
-    // Role-play short-circuits to Micro in band_after_intent, and the
-    // experience-level adjustment is also guarded by is_role_play, so no
-    // later floor can raise it.
-    assert_eq!(policy.band, ResponseBand::Micro);
+    // A role-play answer uses the same selected interview length as any
+    // other substantive answer; the category still shapes its content.
+    assert_eq!(policy.band, ResponseBand::Standard);
 }
 
 #[test]
-fn system_design_detailed_expands() {
+fn system_design_respects_selected_detailed_style() {
     let policy = resolve(
         "how would you design a globally distributed rate limiter for our public api platform",
         UtteranceIntent::Question,
         QuestionCategory::SystemDesign,
         profile(),
     );
-    assert_eq!(policy.band, ResponseBand::Expanded);
+    assert_eq!(policy.band, ResponseBand::Standard);
     assert!(policy.max_sentences >= 4);
-    assert!(policy.max_output_tokens >= 400);
-    assert!(policy.allows_multiple_paragraphs);
+    assert_eq!(policy.max_output_tokens, 320);
+    assert!(!policy.allows_multiple_paragraphs);
     assert!(policy.prefers_bullets); // systemDesign always bullets at >= standard
 }
 
@@ -201,7 +200,7 @@ fn behavioral_concise_gets_short_floor_not_standard() {
 }
 
 #[test]
-fn small_talk_clamps_to_short() {
+fn category_label_does_not_shrink_an_answer() {
     let mut p = profile();
     p.length = ResponseLength::Comprehensive;
     let policy = resolve(
@@ -210,7 +209,7 @@ fn small_talk_clamps_to_short() {
         QuestionCategory::SmallTalk,
         p,
     );
-    assert!(matches!(policy.band, ResponseBand::Micro | ResponseBand::Short));
+    assert_eq!(policy.band, ResponseBand::Expanded);
 }
 
 #[test]
@@ -307,11 +306,70 @@ fn standalone_greeting_word_still_micro() {
     // utterance is longer than the 3-word fast path.
     let policy = resolve(
         "hey there everyone glad you could join",
-        UtteranceIntent::Question,
+        UtteranceIntent::Acknowledgement,
         QuestionCategory::Unknown,
         profile(),
     );
     assert_eq!(policy.band, ResponseBand::Micro);
+}
+
+#[test]
+fn greeting_before_a_substantive_question_does_not_force_micro() {
+    let mut p = profile();
+    p.length = ResponseLength::Concise;
+    p.experience_level = "Junior".to_string();
+    let policy = resolve(
+        "thanks for that overview, what would you change in the onboarding process to reduce customer confusion",
+        UtteranceIntent::Question, QuestionCategory::Unknown, p);
+    assert_ne!(policy.band, ResponseBand::Micro);
+    assert!(policy.max_words >= 48);
+}
+
+#[test]
+fn interview_answer_length_is_independent_of_wording_category_and_experience() {
+    // Exercise the contract with generated prompt lengths, every classifier
+    // label, and experience levels. No sentence-specific exception is required.
+    for meeting in [MeetingType::Interview, MeetingType::Unknown] {
+        for level in ["", "Junior", "Mid-Level", "Senior", "Staff Engineer"] {
+            for category in [QuestionCategory::Unknown, QuestionCategory::SmallTalk,
+                QuestionCategory::Technical, QuestionCategory::Behavioral,
+                QuestionCategory::Situational, QuestionCategory::Competency,
+                QuestionCategory::CultureFit, QuestionCategory::CaseStudy,
+                QuestionCategory::SystemDesign, QuestionCategory::Roleplay] {
+                for words in [1, 2, 3, 6, 10, 14, 24, 45] {
+                    for length in [ResponseLength::Concise, ResponseLength::Detailed, ResponseLength::Comprehensive] {
+                        let mut p = profile();
+                        p.meeting_type = meeting;
+                        p.length = length;
+                        p.experience_level = level.to_string();
+                        let text = vec!["topic"; words].join(" ");
+                        let policy = resolve(&text, UtteranceIntent::Question, category, p);
+                        let expected = if length == ResponseLength::Comprehensive { ResponseBand::Expanded } else { ResponseBand::Standard };
+                        assert_eq!(policy.band, expected, "{meeting:?}/{level}/{category:?}/{words}/{length:?}");
+                        if length == ResponseLength::Concise {
+                            assert_eq!((policy.min_sentences, policy.max_sentences), (2, 4));
+                            assert_eq!((policy.min_words, policy.max_words), (40, 95));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn interview_social_replies_stay_brief_for_every_length_and_experience() {
+    for length in [ResponseLength::Concise, ResponseLength::Detailed, ResponseLength::Comprehensive] {
+        for intent in [UtteranceIntent::Acknowledgement, UtteranceIntent::CheckIn,
+            UtteranceIntent::Scheduling, UtteranceIntent::Filler] {
+            for level in ["Junior", "Mid-Level", "Senior"] {
+                let mut p = profile();
+                p.length = length;
+                p.experience_level = level.to_string();
+                assert_eq!(resolve("topic topic topic", intent, QuestionCategory::Unknown, p).band, ResponseBand::Micro);
+            }
+        }
+    }
 }
 
 #[test]
@@ -369,15 +427,16 @@ fn non_english_interview_language_doubles_budget_within_cap() {
     let ja_policy = resolve(text, UtteranceIntent::Question, QuestionCategory::SystemDesign, ja);
 
     assert!(ja_policy.max_output_tokens >= en_policy.max_output_tokens);
-    // detailed/expanded base 520 ×2 = 1040, capped at detailed max 768 (en speech)
-    assert_eq!(en_policy.max_output_tokens, 520);
-    assert_eq!(ja_policy.max_output_tokens, 768);
+    // Detailed/standard 320 ×2 = 640, within the 768 cap (English speech).
+    assert_eq!(en_policy.max_output_tokens, 320);
+    assert_eq!(ja_policy.max_output_tokens, 640);
 }
 
 #[test]
 fn non_english_speech_language_raises_cap() {
     let mut ja = profile();
     ja.interview_language = "ja".to_string();
+    ja.meeting_type = MeetingType::Presentation;
     let policy = resolve_adaptive_policy(
         turn(
             "how would you design a globally distributed rate limiter for our public api platform",
@@ -425,15 +484,17 @@ fn alternative_budget_is_double_plus_headroom_capped() {
 
 #[test]
 fn sampling_params_follow_band() {
-    let micro = resolve("thanks", UtteranceIntent::Question, QuestionCategory::SmallTalk, profile());
+    let micro = resolve("thanks", UtteranceIntent::Acknowledgement, QuestionCategory::SmallTalk, profile());
     assert_eq!(micro.top_p, 0.85);
     assert_eq!(micro.top_k, 20);
 
+    let mut expanded_profile = profile();
+    expanded_profile.length = ResponseLength::Comprehensive;
     let expanded = resolve(
         "how would you design a globally distributed rate limiter for our public api platform",
         UtteranceIntent::Question,
         QuestionCategory::SystemDesign,
-        profile(),
+        expanded_profile,
     );
     assert_eq!(expanded.top_p, 0.92);
     assert_eq!(expanded.top_k, 35);
@@ -488,11 +549,11 @@ fn cache_variant_key_uses_swift_display_names() {
     let parts: Vec<&str> = policy.cache_variant_key.split('|').collect();
     assert_eq!(parts.len(), 7);
     assert_eq!(parts[0], "question");
-    assert_eq!(parts[1], "Expanded reply");
-    assert_eq!(parts[2], "s4-8");
-    assert_eq!(parts[3], "w140-280");
-    assert_eq!(parts[4], "t520");
-    assert_eq!(parts[6], "multi-paragraph");
+    assert_eq!(parts[1], "Standard reply");
+    assert_eq!(parts[2], "s3-5");
+    assert_eq!(parts[3], "w50-115");
+    assert_eq!(parts[4], "t320");
+    assert_eq!(parts[6], "single-paragraph");
 }
 
 // ── Helpers ─────────────────────────────────────────────

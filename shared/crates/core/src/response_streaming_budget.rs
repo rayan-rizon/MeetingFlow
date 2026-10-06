@@ -101,8 +101,8 @@ mod tests {
         let budget = live_token_budget(GeminiModel::Gpt6Luna, policy.clone(), QuestionCategory::SystemDesign);
         assert!(budget >= 96);
         assert!(budget <= policy.max_output_tokens);
-        // 240 base + 80 category + 180 band boost, under the 520 policy cap
-        assert_eq!(budget, 240 + 80 + 180);
+        // The selected Detailed/standard policy caps this answer at 320.
+        assert_eq!(budget, 320);
     }
 
     #[test]
@@ -134,7 +134,8 @@ mod tests {
     #[test]
     fn cut_off_threshold_by_band() {
         assert_eq!(cut_off_signal_threshold(policy_for(QuestionCategory::SystemDesign)), 6);
-        let micro = policy_for(QuestionCategory::SmallTalk);
+        let mut micro = policy_for(QuestionCategory::SmallTalk);
+        micro.band = ResponseBand::Micro;
         assert_eq!(cut_off_signal_threshold(micro), 4);
     }
 }

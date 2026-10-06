@@ -29,15 +29,15 @@ pub fn quality_retry_model(primary_model: GeminiModel) -> GeminiModel {
     AppConfig::PRIMARY_GEMINI_MODEL
 }
 
-/// Token budget for the retry: 70% of the live budget, floored at 96.
+/// Preserve the live budget when repairing an incomplete answer. Reducing the
+/// allowance on the repair attempt can reproduce the same truncation.
 #[uniffi::export]
 pub fn quality_retry_token_budget(
     primary_model: GeminiModel,
     policy: AdaptiveResponsePolicy,
     category: QuestionCategory,
 ) -> u32 {
-    let live_budget = live_token_budget(primary_model, policy, category);
-    ((f64::from(live_budget) * 0.7) as u32).max(96)
+    live_token_budget(primary_model, policy, category)
 }
 
 /// Slightly raised retry temperature, capped at 1.0.
@@ -136,11 +136,11 @@ mod tests {
     }
 
     #[test]
-    fn retry_budget_is_seventy_percent_with_floor() {
+    fn retry_budget_preserves_the_live_allowance() {
         let policy = resolve_adaptive_policy(turn("en"), UserProfile::default(), "en".to_string());
         let live = live_token_budget(GeminiModel::Gpt6Luna, policy.clone(), QuestionCategory::Technical);
         let retry = quality_retry_token_budget(GeminiModel::Gpt6Luna, policy, QuestionCategory::Technical);
-        assert_eq!(retry, ((f64::from(live) * 0.7) as u32).max(96));
+        assert_eq!(retry, live);
     }
 
     #[test]

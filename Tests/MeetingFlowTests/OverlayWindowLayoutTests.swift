@@ -295,7 +295,10 @@ final class OverlayWindowLayoutTests: XCTestCase {
     }
 
     func testConstrainedDisplayKeepsNativeEdgesVisibleOnEverySide() {
-        let compactDisplay = NSRect(x: -1_024, y: 80, width: 1_024, height: 640)
+        // Keep this display narrower than the toolbar so the fixture exercises
+        // screen-edge clamping even when the default toolbar width changes.
+        let displayWidth = OverlayWindowLayout.minWidth - 100
+        let compactDisplay = NSRect(x: -displayWidth, y: 80, width: displayWidth, height: 640)
         let bar = OverlayWindowLayout.initialBarFrame(
             within: compactDisplay,
             width: OverlayWindowLayout.defaultWidth,

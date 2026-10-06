@@ -174,7 +174,7 @@ fn build_adaptive_response_guidance(
          - Keep truly small talk, acknowledgements, and scheduling replies brief.\n\
          - For substantive questions, answer fully instead of returning a fragment or placeholder.\n\
          - Stay focused on helping the user reply to the actual speech in this meeting.",
-        band = policy.band.display_name(),
+        band = crate::adaptive_response_policy::band_display_name(policy.band),
         min_s = policy.min_sentences,
         max_s = policy.max_sentences,
         min_w = policy.min_words,
@@ -230,6 +230,11 @@ fn adaptive_intent_instruction(state: &ContextState, turn: &ConversationTurn) ->
         || is_ambiguous_follow_up_question(turn, turn_word_count, &lowered)
     {
         return follow_up_instruction(state);
+    }
+    if turn.utterance_intent == UtteranceIntent::Instruction
+        && !matches!(turn.question_category, QuestionCategory::Unknown | QuestionCategory::SmallTalk)
+    {
+        return "Fulfil the requested explanation or task directly, with one concrete supporting detail. Do not merely signal readiness.".to_string();
     }
     intent_guidance(turn.utterance_intent)
 }
@@ -311,11 +316,15 @@ fn last_substantive_ai_text(state: &ContextState, prefix_chars: usize) -> Option
     if len == 0 {
         return None;
     }
-    state.history[..len - 1]
+    state.history[..]
         .iter()
         .rfind(|t| {
             matches!(t.speaker, SpeakerLabel::Ai)
-                && t.text.split(' ').filter(|s| !s.is_empty()).count() > 50
+                && t.utterance_intent != UtteranceIntent::Acknowledgement
+                && t.utterance_intent != UtteranceIntent::CheckIn
+                && t.utterance_intent != UtteranceIntent::Scheduling
+                && t.utterance_intent != UtteranceIntent::Filler
+                && !t.text.trim().is_empty()
         })
         .map(|t| t.text.chars().take(prefix_chars).collect::<String>())
 }

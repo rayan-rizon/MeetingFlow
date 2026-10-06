@@ -7,6 +7,10 @@ Deno.test("lease admission maps verification, concurrency, and provider failures
     error: "Confirm your email address to start live transcription.",
   });
   assertEquals(
+    classifyLeaseAdmissionFailure("P0001", "already active", "soniox"),
+    { status: 409, error: "This Soniox lane is already active" },
+  );
+  assertEquals(
     classifyLeaseAdmissionFailure("P0001", "already active", "nova3"),
     {
       status: 409,

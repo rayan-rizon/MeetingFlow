@@ -33,14 +33,17 @@ pub fn finalize_response_text(
     }
 
     let group = meeting_group(profile.meeting_type);
+    if matches!(group, MeetingGroup::Interview | MeetingGroup::Unknown) {
+        // Interview depth comes from verified model output and its resolved
+        // policy. Do not append canned prose or replace a thin follow-up with
+        // an invented answer. All delivery paths validate the generated text.
+        return output;
+    }
     if group == MeetingGroup::ClientCall {
         output = ensure_client_call_client_first(&output);
         output = ensure_client_call_plain_language(&output, &turn.text);
     }
     if is_substantive_question(&turn) {
-        if group == MeetingGroup::Interview {
-            output = ensure_interview_minimum_depth(&output, &turn.text, 55);
-        }
         output = ensure_profile_length(&output, &turn, &profile);
         output = ensure_meeting_type_footprint(&output, &turn, &profile);
         output = ensure_experience_depth(&output, &turn, &profile);
@@ -192,18 +195,10 @@ pub fn ensure_ambiguous_follow_up_grounded_text(text: String, prior_response: Op
 // MARK: - Depth / length adjustments
 // ─────────────────────────────────────────────
 
-fn ensure_interview_minimum_depth(text: &str, question: &str, min_words: usize) -> String {
-    let trimmed = text.trim();
-    if word_count(trimmed) >= min_words {
-        return trimmed.to_string();
-    }
-
-    let question_hint = if question.to_lowercase().contains("distributed") {
-        "In practice, I focus on keeping distributed components observable, failure-tolerant, and easy for the team to operate."
-    } else {
-        "In practice, I make the trade-offs explicit early, validate with measurable outcomes, and align the team on execution details."
-    };
-    format!("{trimmed} {question_hint}")
+// Retained as an ABI-compatible identity helper for platform callers. Model
+// retries provide missing depth; deterministic processing cannot invent it.
+fn ensure_interview_minimum_depth(text: &str, _question: &str, _min_words: usize) -> String {
+    text.trim().to_string()
 }
 
 fn ensure_profile_length(text: &str, turn: &ConversationTurn, profile: &UserProfile) -> String {
@@ -607,16 +602,16 @@ holding the whole request context and scoped the entries down.";
     }
 
     #[test]
-    fn short_ambiguous_answer_gets_grounded_in_prior() {
-        // SmallTalk category skips the depth/length padding, so the answer
-        // stays under the 18-word grounding threshold — mirrors Swift flow.
+    fn thin_interview_follow_up_is_not_replaced_with_canned_prose() {
+        // The model's thin reply remains visible to the shared validator,
+        // which can request a repair instead of presenting invented prose.
         let output = finalize_response_text(
             "Sure.".to_string(),
             turn("Can you elaborate on that?", QuestionCategory::SmallTalk),
             UserProfile::default(),
             Some("The rollout plan cut deployment time in half. It also reduced errors.".to_string()),
         );
-        assert!(output.contains("rollout plan"));
+        assert_eq!(output, "Sure.");
     }
 
     #[test]
@@ -654,14 +649,10 @@ holding the whole request context and scoped the entries down.";
         assert!(output.contains("kubernetes"));
     }
 
-    /// A thin answer still gains a sentence of depth — but only speakable text.
-    ///
-    /// This used to assert `>= 55` words, which the canned length-support
-    /// padding satisfied by appending meta-commentary the user could not say out
-    /// loud. The word count was never the goal; usable text was. A short answer
-    /// that is entirely speakable now beats a long one that is not.
+    /// Missing interview depth must be repaired by the model, never by adding
+    /// a generic sentence during deterministic text processing.
     #[test]
-    fn interview_short_answer_gains_speakable_depth() {
+    fn interview_answer_is_preserved_without_invented_depth() {
         let input = "I would use a cache.";
         let output = finalize_response_text(
             input.to_string(),
@@ -670,10 +661,7 @@ holding the whole request context and scoped the entries down.";
             None,
         );
 
-        assert!(
-            word_count(&output) > word_count(input),
-            "no depth was added: {output}"
-        );
+        assert_eq!(output, input);
         for banned in [
             "I would also explain",
             "keeps the answer practical",
@@ -685,6 +673,17 @@ holding the whole request context and scoped the entries down.";
                 "unspeakable padding leaked in: {output}"
             );
         }
+    }
+
+    #[test]
+    fn concise_interview_answer_is_not_padded_to_a_fixed_word_floor() {
+        let input = "I would cache frequently requested results and invalidate them when the underlying data changes. That reduces repeated database work while keeping the dashboard current.";
+        let mut profile = UserProfile::default();
+        profile.length = ResponseLength::Concise;
+        let output = finalize_response_text(input.to_string(),
+            turn("How would you speed up dashboard queries?", QuestionCategory::Technical),
+            profile, None);
+        assert_eq!(output, input);
     }
 
     #[test]

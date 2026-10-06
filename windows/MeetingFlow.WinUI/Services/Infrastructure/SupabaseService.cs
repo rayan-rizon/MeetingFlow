@@ -176,25 +176,14 @@ public sealed class SupabaseService : INotifyPropertyChanged
         if (string.IsNullOrWhiteSpace(oauthNonce))
             throw new ArgumentException("OAuth nonce is required.", nameof(oauthNonce));
 
-        // Byte-for-byte the URL macOS sends, and nothing more.
-        //
-        // Two extras were added here on Windows and each one broke the handshake:
-        //
-        //   "?flow=<nonce>" appended to redirect_to — Supabase matches redirect_to against the
-        //   project's Redirect URL allow-list, and an entry of "meetingflow://auth/callback"
-        //   does not match a URL carrying an extra query.
-        //
-        //   "code_challenge"/"code_challenge_method" — asking for PKCE switches this project
-        //   into the PKCE flow, where Supabase creates a single-use flow state and returns
-        //   "?code=". That is the flow that produced flow_state_already_used and bounced the
-        //   browser to the Site URL instead of back to the app. Without it, the project does
-        //   what it does for macOS: returns the session directly in the callback fragment.
-        //
-        // The nonce parameter is kept in the signature because the attempt still owns one for
-        // callback matching when a callback happens to carry it; it is deliberately not put in
-        // the URL. DO NOT add a custom &state= either — Supabase generates and validates its own.
+        if (string.IsNullOrWhiteSpace(codeChallenge))
+            throw new ArgumentException("PKCE challenge is required.", nameof(codeChallenge));
+
+        // Keep the exact allow-listed redirect. The retained verifier binds the
+        // one-use authorization code to this process and sign-in attempt.
         return $"{ProjectURL}/auth/v1/authorize?provider=google" +
-            $"&redirect_to={Uri.EscapeDataString(RedirectURL)}";
+            $"&redirect_to={Uri.EscapeDataString(RedirectURL)}" +
+            $"&code_challenge={Uri.EscapeDataString(codeChallenge)}&code_challenge_method=s256";
     }
 
     internal static string CreateOAuthNonce() =>
@@ -222,7 +211,11 @@ public sealed class SupabaseService : INotifyPropertyChanged
             {
                 var parts = pair.Split('=', 2);
                 if (parts.Length == 2)
-                    target[Uri.UnescapeDataString(parts[0])] = Uri.UnescapeDataString(parts[1]);
+                {
+                    var key = Uri.UnescapeDataString(parts[0]);
+                    if (!target.TryAdd(key, Uri.UnescapeDataString(parts[1])))
+                        throw new SupabaseException("Ambiguous OAuth callback parameters.");
+                }
             }
         }
 
@@ -265,22 +258,8 @@ public sealed class SupabaseService : INotifyPropertyChanged
             throw oauthException;
         }
 
-        // Two callback shapes are legitimate, and which one arrives is decided by the Supabase
-        // project's configuration, not by this client:
-        //
-        //   PKCE     — "?code=<auth code>", exchanged below for a session.
-        //   Implicit — "#access_token=…&refresh_token=…&token_type=bearer", the session itself.
-        //
-        // This project returns the implicit shape; the log of a real sign-in shows the callback
-        // arriving as a fragment carrying access_token and refresh_token. The Windows client
-        // accepted only PKCE and deliberately refused "legacy bearer-token callbacks", so it
-        // threw "Missing authorization code" and discarded a perfectly good session — the app
-        // stayed signed out while the browser was left on a used flow state, which is what
-        // produced the follow-up flow_state_already_used error page on retry.
-        //
-        // macOS has always accepted this shape (handleOAuthCallback reads the fragment), which
-        // is why the same account signs in there and not here. Handling both is what parity
-        // requires; PKCE stays preferred when a code is present.
+        // Only an authorization code exchanged with this attempt's private
+        // verifier can install a session. Bearer callbacks are never accepted.
         if (parameters.TryGetValue("code", out var authCode) && !string.IsNullOrWhiteSpace(authCode))
         {
             try
@@ -305,31 +284,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
             return;
         }
 
-        if (parameters.TryGetValue("access_token", out var accessToken) &&
-            !string.IsNullOrWhiteSpace(accessToken) &&
-            parameters.TryGetValue("refresh_token", out var refreshToken) &&
-            !string.IsNullOrWhiteSpace(refreshToken))
-        {
-            try
-            {
-                // The fragment carries no user record, so the identity is read back from the
-                // token rather than trusted from the URL.
-                SetSession(accessToken, refreshToken);
-                var user = await GetUserAsync();
-
-                CompletePendingOAuth(attempt, accessToken, refreshToken, user);
-            }
-            catch (Exception exception)
-            {
-                ClearSession();
-                FailPendingOAuth(attempt, exception);
-                throw;
-            }
-            return;
-        }
-
-        var missingCredentials = new SupabaseException(
-            "OAuth callback carried neither an authorization code nor a session.");
+        var missingCredentials = new SupabaseException("OAuth callback is missing an authorization code.");
         FailPendingOAuth(attempt, missingCredentials);
         throw missingCredentials;
     }
@@ -387,6 +342,12 @@ public sealed class SupabaseService : INotifyPropertyChanged
             {
                 throw new SupabaseException("OAuth callback did not match the active sign-in request.");
             }
+
+            var parameters = ParseOAuthCallbackParameters(callbackUrl);
+            if (parameters.ContainsKey("access_token") || parameters.ContainsKey("refresh_token") ||
+                (!parameters.ContainsKey("error") &&
+                 (!parameters.TryGetValue("code", out var code) || string.IsNullOrWhiteSpace(code))))
+                throw new SupabaseException("OAuth requires an attempt-bound authorization code.");
 
             attempt.CallbackConsumed = true;
             return attempt;

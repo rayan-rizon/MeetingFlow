@@ -20,7 +20,7 @@ final class AdaptiveResponsePolicyTests: XCTestCase {
         XCTAssertLessThanOrEqual(policy.maxOutputTokens, 96)
     }
 
-    func testSystemDesignPromptCanExpandBeyondShortReply() {
+    func testSystemDesignPromptRespectsSelectedDetailedStyle() {
         let profile = UserProfile(length: .detailed)
         let turn = ConversationTurn(
             speaker: .interviewer,
@@ -32,7 +32,7 @@ final class AdaptiveResponsePolicyTests: XCTestCase {
 
         let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
 
-        XCTAssertEqual(policy.band, .expanded)
+        XCTAssertEqual(policy.band, .standard)
         XCTAssertGreaterThanOrEqual(policy.maxSentences, 4)
         XCTAssertGreaterThan(policy.maxOutputTokens, 240)
     }

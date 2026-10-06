@@ -6,6 +6,9 @@ public struct InterviewSetupView: View {
     @ObservedObject private var profileManager = ProfileManager.shared
     
     @State private var isParsing = false
+    @State private var parseTask: Task<Void, Never>?
+    @State private var parseOperationID = UUID()
+    @State private var importContext: ProfileMutationContext?
     @State private var parseError: String? = nil
     @State private var isFileImporterPresented = false
     
@@ -46,6 +49,7 @@ public struct InterviewSetupView: View {
                             Spacer()
                             
                             Button(action: {
+                                importContext = currentMutationContext
                                 isFileImporterPresented = true
                             }) {
                                 HStack(spacing: 8) {
@@ -230,7 +234,17 @@ public struct InterviewSetupView: View {
                 }
             }
         }
+        .onChange(of: profileManager.editGeneration) { _, _ in
+            parseTask?.cancel()
+            parseOperationID = UUID()
+            importContext = nil
+            isParsing = false
+        }
         .onDisappear {
+            parseTask?.cancel()
+            parseOperationID = UUID()
+            importContext = nil
+            isParsing = false
             profileManager.flushPendingSave()
         }
         .onAppear {
@@ -325,20 +339,40 @@ public struct InterviewSetupView: View {
         )
     }
     
+    private var currentMutationContext: ProfileMutationContext {
+        ProfileMutationContext(generation: profileManager.editGeneration,
+                               profileID: profileManager.activeProfile.id,
+                               userID: SupabaseService.shared.currentUser?.id)
+    }
+
     private func parseRawText() {
         let textToParse = profileManager.activeProfile.resumeText
         guard !textToParse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         
+        parseTask?.cancel()
+        let context = currentMutationContext
+        let operationID = UUID()
+        parseOperationID = operationID
         isParsing = true
         parseError = nil
-        
-        Task {
+
+        parseTask = Task {
+            defer {
+                if parseOperationID == operationID {
+                    isParsing = false
+                    parseTask = nil
+                }
+            }
             do {
                 let parsedData = try await ResumeParsingService.shared.parseText(textToParse)
                 
                 await MainActor.run {
+                    guard !Task.isCancelled,
+                          parseOperationID == operationID,
+                          currentMutationContext == context,
+                          profileManager.activeProfile.resumeText == textToParse else { return }
                     var updatedProfile = profileManager.activeProfile
-                    
+
                     if let industry = parsedData.industry, !industry.isEmpty {
                         updatedProfile.industry = industry
                     }
@@ -361,6 +395,8 @@ public struct InterviewSetupView: View {
                 }
             } catch {
                 await MainActor.run {
+                    guard !Task.isCancelled, parseOperationID == operationID,
+                          currentMutationContext == context else { return }
                     self.parseError = ErrorPresentation.message(for: error, fallback: "Couldn't read that résumé. Try a different file.")
                     self.isParsing = false
                 }
@@ -369,6 +405,8 @@ public struct InterviewSetupView: View {
     }
     
     private func handleFileImport(result: Result<[URL], Error>) {
+        guard let context = importContext, currentMutationContext == context else { return }
+        importContext = nil
         do {
             guard let selectedFile = try result.get().first else { return }
             
@@ -397,9 +435,7 @@ public struct InterviewSetupView: View {
                     updatedProfile.resumeText = extractedText
                     profileManager.saveProfile(updatedProfile)
                     
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        self.parseRawText()
-                    }
+                    parseRawText()
                 } else {
                     self.parseError = "The selected file appears to be empty or unreadable."
                 }

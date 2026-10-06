@@ -917,12 +917,12 @@ public final class ConversationContextManager: ObservableObject {
         case .concise:
             return """
             RESPONSE LENGTH:
-            Your selected style is concise, but length is adaptive to the moment. Short prompts and greetings should stay brief. For substantive questions, answer in 2–3 complete sentences with one concrete detail. Avoid fragments and do not stop after a hint of an answer.
+            Your selected style is concise. For every substantive interview answer, follow the CURRENT RESPONSE MODE budget: give the direct answer plus one relevant reason, example, or result. A short question still deserves a complete answer. Keep acknowledgements and check-ins brief. Do not add filler just to meet a word count.
             """
         case .detailed:
             return """
             RESPONSE LENGTH:
-            Your selected style is detailed, but length is adaptive to the moment. Give a full answer with a concrete example, reason, or takeaway. For interview questions, aim for 3–5 complete sentences unless the prompt is truly brief. Do not answer in fragments.
+            Your selected style is detailed. Follow the CURRENT RESPONSE MODE budget and give a complete answer with a concrete example, reason, or takeaway. For interview answers, aim for 3–5 complete sentences regardless of how briefly the question was phrased. Keep conversational acknowledgements brief.
             """
         case .comprehensive:
             return """
@@ -990,6 +990,10 @@ public final class ConversationContextManager: ObservableObject {
             return followUp
         }
 
+        if turn.utteranceIntent == .instruction,
+           turn.questionCategory != .unknown, turn.questionCategory != .smallTalk {
+            return "Fulfil the requested explanation or task directly, with one concrete supporting detail. Do not merely signal readiness."
+        }
         return intentGuidance(for: turn.utteranceIntent)
     }
 
@@ -997,8 +1001,9 @@ public final class ConversationContextManager: ObservableObject {
     private func ultraShortAmbiguousGuidance(for turn: ConversationTurn, lowered: String, wordCount: Int) -> String? {
         guard wordCount <= 2, turn.utteranceIntent == .question else { return nil }
 
-        let lastSubstantive = history.dropLast()
-            .filter { $0.speaker == .ai && $0.text.split(separator: " ").count > 50 }
+        let lastSubstantive = history
+            .filter { $0.speaker == .ai && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                ![UtteranceIntent.acknowledgement, .checkIn, .scheduling, .filler].contains($0.utteranceIntent) }
             .last
             .map { String($0.text.prefix(200)) }
 
@@ -1034,8 +1039,9 @@ public final class ConversationContextManager: ObservableObject {
 
         guard isFollowUp || isAmbiguousFollowUp else { return nil }
 
-        let previousSubstantialText = history.dropLast()
-            .filter { $0.speaker == .ai && $0.text.split(separator: " ").count > 50 }
+        let previousSubstantialText = history
+            .filter { $0.speaker == .ai && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+                ![UtteranceIntent.acknowledgement, .checkIn, .scheduling, .filler].contains($0.utteranceIntent) }
             .last
             .map { String($0.text.prefix(350)) } ?? ""
 

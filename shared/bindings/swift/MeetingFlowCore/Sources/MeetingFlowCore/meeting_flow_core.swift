@@ -9234,7 +9234,8 @@ public func qualityRetryTemperature(baseTemperature: Double) -> Double {
 })
 }
 /**
- * Token budget for the retry: 70% of the live budget, floored at 96.
+ * Preserve the live budget when repairing an incomplete answer. Reducing the
+ * allowance on the repair attempt can reproduce the same truncation.
  */
 public func qualityRetryTokenBudget(primaryModel: GeminiModel, policy: AdaptiveResponsePolicy, category: QuestionCategory) -> UInt32 {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
@@ -9809,7 +9810,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_quality_retry_temperature() != 63569) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_quality_retry_token_budget() != 12059) {
+    if (uniffi_meeting_flow_core_checksum_func_quality_retry_token_budget() != 26383) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_quality_stream_checkpoint() != 55759) {

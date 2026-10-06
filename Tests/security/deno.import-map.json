@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "https://esm.sh/@supabase/supabase-js@2": "./supabase-stub.ts",
+    "jsr:@supabase/functions-js/edge-runtime.d.ts": "./edge-runtime-stub.ts"
+  }
+}

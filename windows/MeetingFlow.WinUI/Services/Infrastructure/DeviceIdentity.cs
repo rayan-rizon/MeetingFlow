@@ -4,8 +4,8 @@ using System.IO;
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
-/// Identifies this PC to the AI endpoints, which admit one Free account per
-/// device each month (<c>admit_free_usage</c>). Paid plans are unaffected.
+/// Sends a client-controlled device signal for abuse checks.
+/// Free credits belong to verified accounts; this is not platform attestation.
 /// The machine identity survives reinstalls and new accounts; only its hash is
 /// stored server-side. When it cannot be read, a GUID persisted under
 /// LocalAppData stands in, so the device keeps one identity rather than a new

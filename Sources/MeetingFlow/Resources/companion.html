@@ -1273,9 +1273,9 @@
       socket.onmessage = async (event) => {
         let msg;
         try { msg = JSON.parse(event.data); } catch { return; }
-        if (msg.type === "encrypted") {
-          try { msg = await decryptEnvelope(msg); } catch { return; }
-        }
+        if (!msg || msg.type !== "encrypted") return;
+        try { msg = await decryptEnvelope(msg); } catch { return; }
+        if (!msg || typeof msg.type !== "string") return;
 
         switch (msg.type) {
           case "connected":

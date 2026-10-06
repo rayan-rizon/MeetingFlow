@@ -1,4 +1,5 @@
 import Foundation
+import NaturalLanguage
 
 extension ResponseManager {
     nonisolated static func streamIdleTimeout(for model: GeminiModel) -> TimeInterval {
@@ -83,6 +84,49 @@ extension ResponseManager {
 
     static func responsePolicy(for turn: ConversationTurn, profile: UserProfile) -> AdaptiveResponsePolicy {
         AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+    }
+
+    nonisolated static func needsMoreResponseDepth(_ text: String, policy: AdaptiveResponsePolicy) -> Bool {
+        guard policy.band >= .short else { return false }
+        // Reject fragments relative to this turn's budget. A fixed interview
+        // floor would retry valid concise answers beyond their own maximum.
+        let tokenizer = NLTokenizer(unit: .word)
+        tokenizer.string = text
+        var words = 0
+        tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { _, _ in
+            words += 1
+            return true
+        }
+        return words < max(6, policy.minWords / 2)
+    }
+
+    static func isUsableFinalResponse(
+        _ text: String,
+        turn: ConversationTurn,
+        profile: UserProfile,
+        policy: AdaptiveResponsePolicy,
+        allowsBriefAnswer: Bool = false
+    ) -> Bool {
+        guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(text)),
+              allowsBriefAnswer || !needsMoreResponseDepth(text, policy: policy),
+              !ResponseQualityValidator.isLikelyCutOff(text,
+                minimumWordsForSignal: max(4, policy.minWords / 3)),
+              !ResponseQualityValidator.hasProfileFactConflict(
+                responseText: text, question: turn.text, profile: profile) else { return false }
+        let quality = ResponseQualityValidator.validate(text, question: turn.text,
+            policy: policy, expectedLanguage: turn.detectedLanguage)
+        return !quality.requiresReplacement && !ResponseQualityValidator.isLikelyGenericOffTopic(
+            text, question: turn.text, expectedLanguage: turn.detectedLanguage)
+    }
+
+    nonisolated static func canReuseSpeculativeResponse(
+        _ text: String,
+        generatedPolicyKey: String?,
+        finalPolicy: AdaptiveResponsePolicy
+    ) -> Bool {
+        generatedPolicyKey == finalPolicy.cacheVariantKey &&
+            !needsMoreResponseDepth(text, policy: finalPolicy) &&
+            !ResponseQualityValidator.isLikelyCutOff(text)
     }
 
     func selectedPrimaryModel() -> GeminiModel {

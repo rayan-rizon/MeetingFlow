@@ -26,6 +26,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
     private UserProfileModel? _pendingProfile;
     private readonly object _debounceLock = new();
     private string _currentScopeId = LocalDataScope.SignedOutScope;
+    public Guid EditGeneration { get; private set; } = Guid.NewGuid();
 
     public ObservableCollection<UserProfileModel> Profiles
     {
@@ -64,6 +65,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
     {
         var profile = _profiles.FirstOrDefault(p => p.Id == id);
         if (profile == null) return;
+        if (ActiveProfile.Id != id) EditGeneration = Guid.NewGuid();
         ActiveProfile = profile;
         SaveActiveProfileId(id);
         AppLogger.Core.Info($"Active profile: {profile.ProfileName}");
@@ -234,6 +236,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
         if (!string.Equals(nextScopeId, LocalDataScope.SignedOutScope, StringComparison.Ordinal))
             MigrateLegacyProfilesIfNeeded(nextScopeId);
 
+        if (_currentScopeId != nextScopeId) EditGeneration = Guid.NewGuid();
         _currentScopeId = nextScopeId;
         LoadIntoMemory(nextScopeId);
         AppLogger.Core.Info($"Profile manager scope switched to {_currentScopeId}");
@@ -264,6 +267,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
         }
         finally
         {
+            EditGeneration = Guid.NewGuid();
             _currentScopeId = LocalDataScope.SignedOutScope;
             LoadIntoMemory(_currentScopeId);
         }

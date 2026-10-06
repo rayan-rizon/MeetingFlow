@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { AudioBudget } from "./audio-budget.ts";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
@@ -224,6 +225,8 @@ Deno.serve(async (request) => {
 
   const leaseId: string = lease.lease_id;
   let upstream: WebSocket | null = null;
+  const audioBudget = new AudioBudget(Date.now());
+  let relayClosed = false;
 
   const finalize = (): Promise<void> => {
     if (finalizationPromise) return finalizationPromise;
@@ -240,6 +243,7 @@ Deno.serve(async (request) => {
           {
             p_user_id: userData.user.id,
             p_lease_id: leaseId,
+            p_audio_seconds: audioBudget.audioSeconds,
           },
         );
         if (!error) return;
@@ -270,6 +274,7 @@ Deno.serve(async (request) => {
     ? new SonioxTurnTranslator()
     : null;
   const closeRelay = (code: number, reason: string) => {
+    relayClosed = true;
     if (client.readyState < WebSocket.CLOSING) client.close(code, reason);
     if (upstream && upstream.readyState < WebSocket.CLOSING) {
       upstream.close(code, reason);
@@ -318,8 +323,9 @@ Deno.serve(async (request) => {
       : event.data instanceof Blob
       ? await event.data.arrayBuffer()
       : null;
+    if (relayClosed || client.readyState !== WebSocket.OPEN) return;
     const bytes = frame?.byteLength ?? -1;
-    if (!frame || bytes < 1 || bytes > MAX_AUDIO_FRAME_BYTES) {
+    if (!frame || bytes > MAX_AUDIO_FRAME_BYTES || !audioBudget.accept(bytes, Date.now())) {
       closeRelay(1008, "Invalid or excessive audio frame");
       return;
     }
@@ -341,6 +347,7 @@ Deno.serve(async (request) => {
       return;
     }
     upstream.send(frame);
+    audioBudget.forwarded(frame.byteLength);
   };
 
   // WebSocket messages can arrive while a Blob is being converted. Serialize
@@ -355,6 +362,7 @@ Deno.serve(async (request) => {
       });
   };
   client.onclose = () => {
+    relayClosed = true;
     clearTimeout(lifetime);
     if (upstream && upstream.readyState < WebSocket.CLOSING) {
       upstream.close(1000, "Client closed");
@@ -381,8 +389,9 @@ Deno.serve(async (request) => {
       mark("upstream_open");
       console.log(`timing flux-relay ${engine} ${lane} ${timingMarks.join(",")}`);
       for (const frame of pendingAudio.drain()) {
-        if (upstream?.readyState !== WebSocket.OPEN) break;
+        if (relayClosed || upstream?.readyState !== WebSocket.OPEN) break;
         upstream.send(frame);
+        audioBudget.forwarded(frame.byteLength);
       }
     };
     upstream.onopen = onUpstreamOpen;
@@ -520,7 +529,7 @@ Deno.serve(async (request) => {
   // A close event is not guaranteed when an intermediary disappears. Always
   // settle the waitUntil task shortly after the enforced socket lifetime so a
   // dead connection cannot pin worker capacity indefinitely.
-  let hardStop: number | undefined;
+  let hardStop: ReturnType<typeof setTimeout> | undefined;
   const lifecycleDeadline = new Promise<void>((resolve) => {
     hardStop = setTimeout(resolve, MAX_SESSION_MS + 5_000);
   });

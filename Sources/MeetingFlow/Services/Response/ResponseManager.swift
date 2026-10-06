@@ -149,6 +149,7 @@ public final class ResponseManager: ObservableObject {
     private var clearStreamingTask: Task<Void, Never>?
     private var speculativePartialText: String?
     private var speculativeResponse: String?
+    private var speculativePolicyKey: String?
     /// Latency trace only: when the last interviewer turn reached this manager.
     private var lastTurnCommittedAt: Date?
     private var alternativesRequestID: Int = 0
@@ -326,6 +327,7 @@ public final class ResponseManager: ObservableObject {
         guard speculativeGenerationID == nil else { return }
         speculativePartialText = text
         speculativeResponse = nil
+        speculativePolicyKey = nil
         let generationID = UUID()
         speculativeGenerationID = generationID
 
@@ -345,8 +347,9 @@ public final class ResponseManager: ObservableObject {
                 utteranceIntent: .question
             )
 
-            // Use short band to limit speculative cost
+            // Resolve the same per-turn policy used by final generation.
             let policy = AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
+            self.speculativePolicyKey = policy.cacheVariantKey
             let systemInstruction = self.context.buildSystemInstruction()
             let prompt = self.context.buildPrompt(for: turn, policy: policy)
             let temperature = Self.temperatureForMeetingType(profile.meetingType)
@@ -376,7 +379,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     /// Check if a speculative response can be reused for the final transcription.
-    private func consumeSpeculativeResponse(for finalText: String) -> String? {
+    private func consumeSpeculativeResponse(for finalText: String, policy: AdaptiveResponsePolicy) -> String? {
         // A final turn always ends the speculative attempt, including while the
         // speculative request is still in flight.  Otherwise a live request and
         // its obsolete speculative sibling are billed concurrently.
@@ -389,6 +392,7 @@ public final class ResponseManager: ObservableObject {
             speculativeTask = nil
             speculativePartialText = nil
             speculativeResponse = nil
+            speculativePolicyKey = nil
         }
         guard let partialText = speculativePartialText,
               let response = speculativeResponse else {
@@ -396,7 +400,8 @@ public final class ResponseManager: ObservableObject {
         }
 
         let similarity = Self.jaccardWordSimilarity(partialText, finalText)
-        let isHit = similarity >= AppConfig.speculativeSimilarityThreshold
+        let isHit = similarity >= AppConfig.speculativeSimilarityThreshold &&
+            Self.canReuseSpeculativeResponse(response, generatedPolicyKey: speculativePolicyKey, finalPolicy: policy)
 
         // Track speculative ROI
         Task {
@@ -421,6 +426,7 @@ public final class ResponseManager: ObservableObject {
         speculativeTask = nil
         speculativePartialText = nil
         speculativeResponse = nil
+        speculativePolicyKey = nil
     }
 
     /// Jaccard similarity between word sets of two strings.
@@ -554,7 +560,7 @@ public final class ResponseManager: ObservableObject {
             latencyMs: Int(Date().timeIntervalSince(start) * 1000)
         )
 
-        await deliver(response: response, streaming: false)
+        await deliver(response: response, streaming: false, turn: lastTurn)
     }
 
     /// Decide whether a committed interviewer turn gets an answer, a brief
@@ -705,7 +711,8 @@ public final class ResponseManager: ObservableObject {
             for: turn,
             responseId: responseId,
             start: start,
-            profile: profile
+            profile: profile,
+            policy: policy
         ) {
             return true
         }
@@ -740,7 +747,8 @@ public final class ResponseManager: ObservableObject {
 
         await PerformanceProfiler.shared.recordCacheAccess(hit: true)
         let rawCachedText = cached.answer
-        guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(rawCachedText)),
+        guard !Self.needsMoreResponseDepth(rawCachedText, policy: policy),
+              !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(rawCachedText)),
               let cachedText = finalizedResponseText(
             for: turn,
             profile: profile,
@@ -758,7 +766,7 @@ public final class ResponseManager: ObservableObject {
             questionCategory: QuestionCategory(rawValue: cached.questionCategory) ?? .unknown,
             latencyMs: Int(Date().timeIntervalSince(start) * 1000)
         )
-        await deliver(response: response, streaming: false)
+        await deliver(response: response, streaming: false, turn: turn)
         // A cache hit wins the race; do not leave the speculative request or
         // its state alive into the next speaker turn.
         discardSpeculativeResponse()
@@ -770,9 +778,10 @@ public final class ResponseManager: ObservableObject {
         for turn: ConversationTurn,
         responseId: UUID,
         start: Date,
-        profile: UserProfile
+        profile: UserProfile,
+        policy: AdaptiveResponsePolicy
     ) async -> Bool {
-        guard let speculative = consumeSpeculativeResponse(for: turn.text) else {
+        guard let speculative = consumeSpeculativeResponse(for: turn.text, policy: policy) else {
             return false
         }
 
@@ -794,7 +803,7 @@ public final class ResponseManager: ObservableObject {
             questionCategory: turn.questionCategory,
             latencyMs: Int(Date().timeIntervalSince(start) * 1000)
         )
-        await deliver(response: response, streaming: false)
+        await deliver(response: response, streaming: false, turn: turn)
         AppLogger.ai.info("Speculative HIT — response delivered from partial transcription")
         return true
     }
@@ -1042,9 +1051,9 @@ public final class ResponseManager: ObservableObject {
             )
             return
         }
-                let normalizedResponseText = ResponseStreamingPreviewPolicy.normalizedResponseText(
-                    ResponsePreviewText(rawValue: sanitizedText)
-                )
+        let normalizedResponseText = ResponseStreamingPreviewPolicy.normalizedResponseText(
+            ResponsePreviewText(rawValue: sanitizedText)
+        )
         let response = AIResponse(
             id: request.responseId,
             text: sanitizedText,
@@ -1070,7 +1079,7 @@ public final class ResponseManager: ObservableObject {
             )
         }
 
-        await deliver(response: response, streaming: false)
+        await deliver(response: response, streaming: false, turn: request.turn)
         await PerformanceProfiler.shared.record(.endToEndLatency, valueMs: Double(metrics.latencyMs))
         await PerformanceProfiler.shared.record(.apiLatency, valueMs: Double(metrics.latencyMs))
         await PerformanceProfiler.shared.record(.responseQuality, valueMs: Double(processed.confidence) * 100)
@@ -1313,6 +1322,7 @@ public final class ResponseManager: ObservableObject {
 
         let mustRescue = ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(trimmed)) ||
             ResponseQualityValidator.isLikelyCutOff(trimmed, minimumWordsForSignal: max(4, request.policy.minWords / 3)) ||
+            Self.needsMoreResponseDepth(trimmed, policy: request.policy) ||
             isBelowRequiredMeetingDepth(trimmed, request: request) ||
             ResponseQualityValidator.hasProfileFactConflict(
                 responseText: trimmed,
@@ -1501,11 +1511,8 @@ public final class ResponseManager: ObservableObject {
             }
         }
 
-        if request.profile.meetingType == .interview,
-           request.turn.utteranceIntent == .question,
-           request.turn.questionCategory != .smallTalk,
-           fullText.split(whereSeparator: { $0.isWhitespace }).count < 55 {
-            AppLogger.ai.warning("Interview response too short for footprint. Attempting depth retry.")
+        if Self.needsMoreResponseDepth(fullText, policy: request.policy) {
+            AppLogger.ai.warning("Response below the resolved turn depth. Attempting depth retry.")
             if let retried = await qualityRetry(request: request, forceRelevance: true) {
                 fullText = retried
             }
@@ -1551,22 +1558,6 @@ public final class ResponseManager: ObservableObject {
         if request.profile.meetingType == .clientCall {
             fullText = ResponseTextProcessor.ensureClientCallClientFirst(ResponseText(fullText))
         }
-        if request.profile.meetingType == .interview,
-           request.turn.utteranceIntent == .question,
-           request.turn.questionCategory != .smallTalk {
-            fullText = ResponseTextProcessor.ensureInterviewMinimumDepth(ResponseMinimumDepthRequest(
-                text: fullText,
-                question: request.turn.text,
-                minWords: 55
-            ))
-        }
-        if ResponseTextProcessor.isAmbiguousFollowUpQuestion(ResponseText(request.turn.text)) {
-            fullText = ResponseTextProcessor.ensureAmbiguousFollowUpGrounded(ResponseFollowUpGroundingRequest(
-                text: fullText,
-                priorResponse: responseHistory.last?.text
-            ))
-        }
-
         return fullText
     }
 
@@ -1748,13 +1739,8 @@ public final class ResponseManager: ObservableObject {
                     temperature: Self.temperatureForMeetingType(profile.meetingType),
                     maxOutputTokens: maxOutputTokens
                 )
-                guard isActiveGeneration(responseId),
-                      let text = finalizedResponseText(
-                        for: turn,
-                        profile: profile,
-                        text: ResponseOutputSanitizer.sanitize(generated.text)
-                      )
-                else { return false }
+                guard isActiveGeneration(responseId) else { return false }
+                let text = ResponseOutputSanitizer.sanitize(generated.text)
 
                 let usage = generated.usage
                 inputTokensThisSession += usage?.promptTokenCount ?? 0
@@ -1770,7 +1756,7 @@ public final class ResponseManager: ObservableObject {
                     outputTokens: usage?.candidatesTokenCount ?? 0,
                     latencyMs: Int(Date().timeIntervalSince(start) * 1_000)
                 )
-                await deliver(response: response, streaming: false)
+                guard await deliver(response: response, streaming: false, turn: turn) else { return false }
                 AppLogger.ai.info("Recovered failed stream through bounded non-streaming fallback")
                 return true
             } catch let error as AppError where
@@ -1828,7 +1814,7 @@ public final class ResponseManager: ObservableObject {
 
     // MARK: - Response Delivery
 
-    private func finalizedResponseText(for turn: ConversationTurn, profile: UserProfile, text: String) -> String? {
+    private func finalizedResponseText(for turn: ConversationTurn, profile: UserProfile, text: String, allowsBriefAnswer: Bool = false) -> String? {
         guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(text)) else {
             return nil
         }
@@ -1839,25 +1825,38 @@ public final class ResponseManager: ObservableObject {
             priorResponse: responseHistory.last?.text
         )
         let finalized = ResponseTextProcessor.finalizeText(context: context)
-        guard !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(finalized)) else {
-            return nil
-        }
-        guard !ResponseQualityValidator.hasProfileFactConflict(
-            responseText: finalized,
-            question: turn.text,
-            profile: profile
-        ) else {
-            return nil
-        }
+        let policy = Self.responsePolicy(for: turn, profile: profile)
+        guard Self.isUsableFinalResponse(finalized, turn: turn, profile: profile,
+                                        policy: policy, allowsBriefAnswer: allowsBriefAnswer) else { return nil }
         return finalized
     }
 
-    private func deliver(response: AIResponse, streaming: Bool) async {
+    @discardableResult
+    private func deliver(response: AIResponse, streaming: Bool, turn: ConversationTurn, allowsBriefAnswer: Bool = false) async -> Bool {
         guard isActiveGeneration(response.id) else {
             AppLogger.ai.debug("Dropping response from superseded generation.")
-            return
+            return false
         }
-        let response = normalizedResponseForDelivery(response)
+        let profile = ProfileManager.shared.activeProfile
+        let policy = Self.responsePolicy(for: turn, profile: profile)
+        var response = normalizedResponseForDelivery(response, turn: turn)
+        if !Self.isUsableFinalResponse(response.text, turn: turn, profile: profile,
+                                      policy: policy, allowsBriefAnswer: allowsBriefAnswer),
+           let repaired = await qualityRetry(
+                prompt: context.buildPrompt(for: turn, policy: policy),
+                systemInstruction: context.buildSystemInstruction(),
+                turn: turn, primaryModel: response.model, policy: policy,
+                temperature: Self.temperatureForMeetingType(profile.meetingType),
+                start: Date(), responseId: response.id, forceRelevance: true) {
+            response = normalizedResponseForDelivery(response.replacingText(repaired,
+                minimumConfidence: 0.75, model: AppConfig.primaryGeminiModel), turn: turn)
+        }
+        guard isActiveGeneration(response.id) else { return false }
+        guard finalizedResponseText(for: turn, profile: profile, text: response.text,
+                                    allowsBriefAnswer: allowsBriefAnswer) != nil else {
+            presentGenerationFailure(for: turn, message: "The AI returned an incomplete answer. Try again.")
+            return false
+        }
         #if DEBUG
         AppLogger.ai.info("DEBUG answer for [\(response.questionText ?? "", privacy: .public)] => \(response.text, privacy: .public)")
         #endif
@@ -1890,7 +1889,8 @@ public final class ResponseManager: ObservableObject {
             speaker: .ai,
             text: response.text,
             confidence: response.confidence,
-            questionCategory: response.questionCategory
+            questionCategory: response.questionCategory,
+            utteranceIntent: turn.utteranceIntent
         )
         context.addTurn(aiTurn)
 
@@ -1898,14 +1898,16 @@ public final class ResponseManager: ObservableObject {
 
         EventBus.shared.publish(.responseComplete(response))
         AppLogger.ai.info("Response delivered: \(response.latencyMs, privacy: .public)ms confidence=\(response.confidence, privacy: .public) template=\(response.isTemplate, privacy: .public)")
+        return true
     }
 
-    private func normalizedResponseForDelivery(_ response: AIResponse) -> AIResponse {
+    private func normalizedResponseForDelivery(_ response: AIResponse, turn: ConversationTurn) -> AIResponse {
         ResponseDeliveryNormalizer.normalizedResponse(
             for: ResponseDeliveryNormalizationContext(
                 response: response,
                 profile: ProfileManager.shared.activeProfile,
-                priorResponse: responseHistory.last?.text
+                priorResponse: responseHistory.last?.text,
+                turn: turn
             )
         )
     }
@@ -1984,7 +1986,7 @@ public final class ResponseManager: ObservableObject {
                     outputTokens: outputTokens,
                     latencyMs: Int(Date().timeIntervalSince(start) * 1000)
                 )
-                await self.deliver(response: response, streaming: false)
+                await self.deliver(response: response, streaming: false, turn: lastTurn, allowsBriefAnswer: intent == .shorter)
             } catch is CancellationError {
                 // Normal cancellation — user spoke or new question arrived
             } catch {
@@ -2069,7 +2071,7 @@ public final class ResponseManager: ObservableObject {
             systemInstruction: systemInstruction,
             model: AppConfig.alternativesModel,
             temperature: min(temperature + 0.1, 1.0),
-            maxOutputTokens: 768,
+            maxOutputTokens: policy.alternativeMaxOutputTokens,
             priority: .background
         )
 
@@ -2089,14 +2091,15 @@ public final class ResponseManager: ObservableObject {
         let parts = parsed.filter { $0 != primaryTrimmed }
 
         for altText in parts where !altText.isEmpty {
+            guard let validatedText = finalizedResponseText(for: turn, profile: profile, text: altText) else { continue }
             let alt = AIResponse(
-                text: altText,
+                text: validatedText,
                 questionText: turn.text,
                 model: AppConfig.alternativesModel,
                 confidence: 0.72,
                 questionCategory: turn.questionCategory
             )
-            alts.append(alt)
+            alts.append(normalizedResponseForDelivery(alt, turn: turn))
             if alts.count >= 2 { break }
         }
 
@@ -2304,6 +2307,7 @@ public final class ResponseManager: ObservableObject {
         speculativeGenerationID = nil
         speculativePartialText = nil
         speculativeResponse = nil
+        speculativePolicyKey = nil
         clearStreamingTask?.cancel()
         clearStreamingTask = nil
         usageRefreshTask?.cancel()

@@ -1006,7 +1006,7 @@ async function proxyOpenRouterStream(
 async function proxyOpenRouterVision(
   model: string,
   options: AnswerRequestOptions,
-): Promise<{ response: Response; tokenCounts: TokenCounts }> {
+): Promise<{ response: Response; tokenCounts: TokenCounts; providerAccepted?: boolean }> {
   if (!openRouterApiKey) {
     return { response: jsonResponse({ error: "OpenRouter not configured" }, 503), tokenCounts: { tokensIn: 0, tokensOut: 0 } };
   }
@@ -1038,7 +1038,8 @@ async function proxyOpenRouterVision(
   if (upstream.ok) {
     const safetyError = await moderateOpenRouterText(openRouterResponseText(data), 502);
     if (safetyError) {
-      return { response: safetyError, tokenCounts: { tokensIn: 0, tokensOut: 0 } };
+      return { response: safetyError, providerAccepted: true,
+        tokenCounts: { ...tokenCountsFromUsage(toGeminiCompatibleOpenRouterPayload(data)), costUSD: reportedCostUSD(data?.usage) } };
     }
   }
   const compatible = toGeminiCompatibleOpenRouterPayload(data);
@@ -1148,7 +1149,7 @@ async function proxyOpenRouterSTT(
   if (capacityRefusal && languageCode !== null && model !== OPENROUTER_STT_FALLBACK_MODEL) {
     console.warn(`STT ${model} returned ${result.status}; falling back to ${OPENROUTER_STT_FALLBACK_MODEL}`);
     const primaryStatus = result.status;
-    const primaryBody = await result.clone().text().catch(() => "");
+    const primaryBody = result.body;
     const fallback = await requestOpenRouterSTT(audioBase64, OPENROUTER_STT_FALLBACK_MODEL, languageCode);
     // Only adopt the fallback if it actually did better — otherwise report the
     // primary's failure, which is the more accurate diagnosis.
@@ -1358,8 +1359,7 @@ Deno.serve(async (req: Request) => {
       req.headers.get("x-profile-id"),
     ).catch(() => jsonResponse({ error: "Profile entitlement check unavailable" }, 503));
     if (requestType === "openrouter_stream") {
-      // A live answer does not wait on this write: the model starts alongside
-      // it, and the stream is not handed back until it has passed.
+      // Parsing and safety may overlap this write; paid dispatch must await it.
       profileClaim = claim;
     } else {
       const profileError = await claim;
@@ -1368,57 +1368,59 @@ Deno.serve(async (req: Request) => {
     }
   }
 
-  // Meeting-start warm-up. Runs every admission check above, so an account
-  // problem (credits, verification, profile slot) is reported when the meeting
-  // starts instead of on the first question, then primes the provider's
-  // prompt cache with this meeting's system instruction via a one-token reply.
-  // Every live answer starts with the same instruction, so the first one reads
-  // it from cache. The warm-up itself is not billed to the user.
+  // Warmups are paid provider work and use the same atomic credit boundary.
   if (requestType === "openrouter_warmup") {
     const body = await req.json().catch(() => ({}));
-    const systemInstruction = typeof body?.system_instruction === "string"
-      ? body.system_instruction.slice(0, MAX_WARMUP_INSTRUCTION_CHARACTERS)
-      : "";
+    const instruction = body?.system_instruction;
+    if (instruction !== undefined && (typeof instruction !== "string" || instruction.length > MAX_WARMUP_INSTRUCTION_CHARACTERS)) {
+      return jsonResponse({ error: "Invalid warmup instruction" }, 400);
+    }
+    const systemInstruction = instruction ?? "";
     let modelMs: number | null = null;
-    // The profile/CV instruction is no longer re-screened on every answer;
-    // it is audited once here, per meeting.
-    auditText(systemInstruction, `profile user=${user.id}`);
     if (openRouterApiKey && systemInstruction) {
+      const options = { prompt: "Reply with OK.", systemInstruction, temperature: 0, topP: 1, topK: 1, maxOutputTokens: 1 };
+      const reserved = calculateReservationCredits("openrouter_generate", PRIMARY_ANSWER_MODEL, null, options);
+      const admission = await reserveUsageCredits(supabase, user.id, reserved);
+      if (admission instanceof Response) return admission;
+      let charge = reserved;
+      let counts: TokenCounts = { tokensIn: 0, tokensOut: 0 };
       const modelStart = performance.now();
       try {
         const warm = await fetchWithDeadline("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify(openRouterRequestBody(PRIMARY_ANSWER_MODEL, {
-            prompt: "Reply with OK.",
-            systemInstruction,
-            temperature: 0,
-            topP: 1,
-            topK: 1,
-            maxOutputTokens: 1,
-          }, false)),
+          body: JSON.stringify(openRouterRequestBody(PRIMARY_ANSWER_MODEL, options, false)),
         }, WARMUP_DEADLINE_MS);
-        await warm.body?.cancel().catch(() => undefined);
-        if (warm.ok) modelMs = Math.round(performance.now() - modelStart);
+        if (!warm.ok) {
+          await warm.body?.cancel();
+          await refundReservedCredits(supabase, user.id, reserved);
+          charge = 0;
+        } else {
+          const result = await warm.json();
+          counts = { tokensIn: result.usage?.prompt_tokens ?? 0, tokensOut: result.usage?.completion_tokens ?? 0, costUSD: reportedCostUSD(result.usage) };
+          if (counts.tokensIn > 0 || counts.tokensOut > 0 || counts.costUSD !== undefined) {
+            charge = await settleReservedCredits(supabase, user.id, reserved, measuredCredits(PRIMARY_ANSWER_MODEL, counts));
+          }
+          modelMs = Math.round(performance.now() - modelStart);
+        }
       } catch {
-        // A cold cache only costs the first answer some latency.
+        // Dispatch may have incurred input cost even if transport/usage failed.
+        // Keep the admitted hold; no caller-controlled retry gets a free warmup.
       }
+      const { error } = await supabase.rpc("record_reserved_usage_v2", {
+        p_user_id: user.id, p_request_type: "openrouter_generate", p_model: PRIMARY_ANSWER_MODEL,
+        p_tokens_in: counts.tokensIn, p_tokens_out: counts.tokensOut,
+        p_duration_seconds: (performance.now() - modelStart) / 1000,
+        p_credits_cost: charge, p_idempotency_key: crypto.randomUUID(),
+      });
+      if (error) console.error("Warmup usage recording failed:", error.message);
     }
     mark("warmup");
-    console.log(`timing openrouter_warmup ${timingMarks.join(",")}`);
-    // Credit packs extend the plan allowance; the client warns about running
-    // out only when both are nearly spent.
     const { data: pack } = await supabase.from("credit_pack_balances")
       .select("available_credits").eq("user_id", user.id).maybeSingle();
-    return jsonResponse({
-      ready: true,
-      plan_id: plan.planId,
-      credits_used: plan.creditsUsed,
-      credits_limit: plan.creditsLimit,
-      pack_credits: Number(pack?.available_credits ?? 0),
-      model_ready: modelMs !== null,
-      model_ms: modelMs,
-    }, 200);
+    return jsonResponse({ ready: true, plan_id: plan.planId, credits_used: plan.creditsUsed,
+      credits_limit: plan.creditsLimit, pack_credits: Number(pack?.available_credits ?? 0),
+      model_ready: modelMs !== null, model_ms: modelMs }, 200);
   }
   const health = healthIdentity(requestType, requestedModel);
   const recordHealth = (status: "ok" | "error", errorCode?: string, model?: string) => {
@@ -1431,7 +1433,7 @@ Deno.serve(async (req: Request) => {
       status,
       latency_ms: Date.now() - startTime,
       error_code: errorCode?.slice(0, 80) || null,
-    }).then(({ error }) => {
+    }).then(({ error }: { error: { message: string } | null }) => {
       if (error) console.error("Provider health telemetry failed:", error.message);
     });
     (globalThis as any).EdgeRuntime?.waitUntil?.(write);
@@ -1442,6 +1444,7 @@ Deno.serve(async (req: Request) => {
   // check has been down for an hour" is visible rather than buried in logs.
   if (plan.degraded) recordHealth("error", "PLAN_CHECK_DEGRADED");
   let reservation: UsageReservation | null = null;
+  let generationDispatched = false;
   let reservedCreditsCost = 1;
   // The model that actually produced the response. Diverges from the requested
   // model only when the batch STT lane falls back, and the usage log must carry
@@ -1450,6 +1453,7 @@ Deno.serve(async (req: Request) => {
 
   try {
     let response: Response;
+    let providerAccepted = false;
     let finalTokenCounts: TokenCounts = { tokensIn: 0, tokensOut: 0 };
     let tokenCountsPromise: Promise<TokenCounts> | null = null;
 
@@ -1473,6 +1477,7 @@ Deno.serve(async (req: Request) => {
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
+      generationDispatched = true;
       if (requestType === "openrouter_stt") {
         const stt = await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"));
         response = stt.response;
@@ -1515,6 +1520,7 @@ Deno.serve(async (req: Request) => {
       if (!openRouterApiKey) {
         response = jsonResponse({ error: "OpenRouter not configured" }, 503);
       } else {
+        generationDispatched = true;
         const upstream = await fetchWithDeadline("https://openrouter.ai/api/alpha/decisions", {
           method: "POST",
           headers: {
@@ -1552,6 +1558,9 @@ Deno.serve(async (req: Request) => {
       }
       const imageMimeType = validatedVisionImageMimeType(body);
       if (imageMimeType instanceof Response) return imageMimeType;
+      const safetyError = await moderateOpenRouterText(body.prompt, 400)
+        .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
+      if (safetyError) return safetyError;
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
@@ -1569,9 +1578,11 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
+      generationDispatched = true;
       const result = await proxyOpenRouterVision(VISION_MODEL, visionOptions);
       response = result.response;
       finalTokenCounts = result.tokenCounts;
+      providerAccepted = result.providerAccepted === true;
     } else if (requestType === "openrouter_generate") {
       const body = await req.json();
       const payloadError = validateGenerationPayload(body);
@@ -1588,25 +1599,15 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
-      // Input moderation runs alongside the credit hold and the generation,
-      // not in front of them; nothing is returned until it has passed.
-      const inputSafety = moderateOpenRouterInput(options)
+      const safetyError = await moderateOpenRouterInput(options)
         .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
+      if (safetyError) return safetyError;
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
-      const generation = new AbortController();
-      const pending = fetchOpenRouter(requestedModel, options, generation.signal);
-      pending.catch(() => undefined);
-      const safetyError = await inputSafety;
-      if (safetyError) {
-        generation.abort();
-        await refundReservedCredits(supabase, user.id, reservedCreditsCost);
-        reservation = null;
-        return safetyError;
-      }
-      const result = await pending;
+      generationDispatched = true;
+      const result = await fetchOpenRouter(requestedModel, options);
       response = result.response;
       finalTokenCounts = result.tokenCounts;
     } else {
@@ -1627,54 +1628,27 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
-      // A live answer's first word is what the user waits on. Input
-      // moderation used to be a full round trip in front of the model; it now
-      // runs while the model starts, and the stream is not handed to the
-      // client until it has passed, so no output is ever released unchecked.
+      // Admission, profile authorization and input safety all precede paid work.
       const inputSafety = moderateOpenRouterInput(options)
         .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
+      const profileError = profileClaim ? await profileClaim : null;
+      if (profileError) return profileError;
+      mark("profile");
+      const safetyError = await inputSafety;
+      if (safetyError) return safetyError;
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      // The plan and rate checks have passed, so the model starts now and the
-      // credit hold, profile claim and input moderation run alongside it. The
-      // stream is returned only when all three have passed; any failure
-      // cancels the generation. (The credit hold used to be a full database
-      // round trip in front of the model.)
-      const generation = new AbortController();
-      const pending = proxyOpenRouterStream(requestedModel, options, generation.signal, {
+      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      mark("reserve");
+      if (reserveResult instanceof Response) return reserveResult;
+      reservation = reserveResult;
+      generationDispatched = true;
+      const result = await proxyOpenRouterStream(requestedModel, options, undefined, {
         onFirstText: () => mark("first_text"),
         onFirstRelease: () => {
           mark("first_release");
           console.log(`timing ${requestType} ${requestedModel} ${timingMarks.join(",")}`);
         },
       });
-      pending.catch(() => undefined);
-      const cancelGeneration = () => {
-        generation.abort();
-        pending.then((result) => result.response.body?.cancel()).catch(() => undefined);
-      };
-      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
-      mark("reserve");
-      if (reserveResult instanceof Response) {
-        cancelGeneration();
-        return reserveResult;
-      }
-      reservation = reserveResult;
-      const profileError = profileClaim ? await profileClaim : null;
-      mark("profile");
-      if (profileError) {
-        cancelGeneration();
-        await refundReservedCredits(supabase, user.id, reservedCreditsCost);
-        reservation = null;
-        return profileError;
-      }
-      const safetyError = await inputSafety;
-      if (safetyError) {
-        cancelGeneration();
-        await refundReservedCredits(supabase, user.id, reservedCreditsCost);
-        reservation = null;
-        return safetyError;
-      }
-      const result = await pending;
       mark("upstream");
       response = result.response;
       if (response.ok) response.headers.set("Server-Timing", timingMarks.join(", "));
@@ -1683,7 +1657,7 @@ Deno.serve(async (req: Request) => {
 
     // Provider errors deliver no billable value to the user. Release the
     // reservation instead of consuming monthly credits for a 4xx/5xx response.
-    if (!response.ok && reservation) {
+    if (!response.ok && reservation && !providerAccepted) {
       // Read the body to classify the failure, then hand the client an
       // equivalent response — `Response` bodies are single-use, so the original
       // cannot be forwarded once it has been consumed.
@@ -1764,10 +1738,10 @@ Deno.serve(async (req: Request) => {
           ])
           : finalTokenCounts;
       } catch (error) {
-        if (reservation) {
-          await refundReservedCredits(supabase, user.id, reservedCreditsCost);
-          reservation = null;
-        }
+        // Missing final usage after dispatch is not proof of zero cost. Keep
+        // and record the conservative hold, including client cancellation.
+        const { error: accountingError } = await logUsage(0, 0, reservedCreditsCost);
+        if (accountingError) console.error("Incomplete stream usage log failed:", accountingError.message);
         recordHealth(
           "error",
           isOutboundRequestTimeout(error) ? "PROVIDER_TIMEOUT" : "PROVIDER_STREAM_FAILED",
@@ -1789,7 +1763,7 @@ Deno.serve(async (req: Request) => {
       const { error: logErr } = await logUsage(counts.tokensIn, counts.tokensOut, actualCreditsCost);
       if (logErr) {
         console.error("Usage log failed, retrying:", logErr.message);
-        await logUsage(counts.tokensIn, counts.tokensOut, actualCreditsCost).catch(
+        await Promise.resolve(logUsage(counts.tokensIn, counts.tokensOut, actualCreditsCost)).catch(
           (err: Error) => console.error("Usage log retry failed:", err),
         );
       }
@@ -1808,8 +1782,16 @@ Deno.serve(async (req: Request) => {
         ? "PROVIDER_TIMEOUT"
         : err instanceof Error ? err.name : "PROXY_ERROR",
     );
-    if (reservation) {
+    if (reservation && !generationDispatched) {
       await refundReservedCredits(supabase, user.id, reservedCreditsCost);
+    } else if (reservation) {
+      const { error: accountingError } = await supabase.rpc("record_reserved_usage_v2", {
+        p_user_id: user.id, p_request_type: requestType, p_model: servedModel,
+        p_tokens_in: 0, p_tokens_out: 0,
+        p_duration_seconds: trustedAudioDurationSeconds ?? (Date.now() - startTime) / 1000,
+        p_credits_cost: reservedCreditsCost, p_idempotency_key: crypto.randomUUID(),
+      });
+      if (accountingError) console.error("Unknown provider outcome accounting failed:", accountingError.message);
     }
     console.error("Proxy error:", err);
     return new Response(JSON.stringify({

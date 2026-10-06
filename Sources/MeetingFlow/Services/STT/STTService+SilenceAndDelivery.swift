@@ -54,7 +54,11 @@ extension STTService {
     }
 
     func handlePitchUpdate(_ pitch: Float) {
-        guard micPipeline.isSpeechDetected else { return }
+        guard micPipeline.isSpeechDetected, !isPaused,
+              !isCandidateLiveTranscriptSuppressed, !isCandidateAttributionPending else {
+            suspendVoiceAnalysis()
+            return
+        }
 
         pitchHistory.append(pitch)
         let maxCount = Int(AppConfig.metronomeAnalysisWindow / AppConfig.audioChunkDuration)
@@ -65,19 +69,65 @@ extension STTService {
         updateDeliveryState()
     }
 
-    func calculateWPM(text: String) {
-        guard let startTime = micPipeline.speechStartTime else { return }
-        let elapsed = Date().timeIntervalSince(startTime)
-        let wordCount = text.split { $0.isWhitespace || $0.isPunctuation }.count
+    func calculateWPM(text: String, audioDuration: Double? = nil, now: Date = Date()) {
+        guard micPipeline.isSpeechDetected, !isPaused,
+              !isCandidateLiveTranscriptSuppressed, !isCandidateAttributionPending else {
+            suspendVoiceAnalysis()
+            return
+        }
+        if let audioDuration {
+            lastWPM = speechPaceTracker.recordWindow(text: text, seconds: audioDuration, now: now).wordsPerMinute
+        } else if let startTime = streamingPaceStartedAt ?? micPipeline.speechStartTime {
+            lastWPM = speechPaceTracker.recordCumulative(
+                text: text, seconds: now.timeIntervalSince(startTime), now: now
+            ).wordsPerMinute
+        } else {
+            resetVoiceAnalysis()
+        }
+        updateDeliveryState(now: now)
+    }
 
-        if elapsed > 1.0 && wordCount > 2 {
-            lastWPM = (Double(wordCount) / elapsed) * 60.0
-            updateDeliveryState()
+    func resetVoiceAnalysis() {
+        speechPaceTracker.reset()
+        streamingPaceStartedAt = nil
+        pitchHistory.removeAll()
+        lastWPM = 0
+        voiceDeliveryState = .good
+    }
+
+    func beginStreamingVoiceDelivery(now: Date = Date()) {
+        if let start = streamingPaceStartedAt {
+            speechPaceTracker.resume(at: now.timeIntervalSince(start))
+        } else {
+            resetVoiceAnalysis()
+            streamingPaceStartedAt = now
         }
     }
 
-    private func updateDeliveryState() {
-        if lastWPM > AppConfig.metronomeMaxWPM {
+    /// Local VAD pauses can occur inside one provider turn. Keep its cumulative
+    /// word baseline, but require a fresh sample after speech resumes.
+    func suspendVoiceAnalysis() {
+        speechPaceTracker.clearFeedback()
+        pitchHistory.removeAll()
+        lastWPM = 0
+        voiceDeliveryState = .good
+    }
+
+    /// Refresh from audio ticks too: a stalled recognizer must not leave its
+    /// previous pace warning on screen when pitch events are unavailable.
+    func refreshVoiceDeliveryState(now: Date = Date()) {
+        guard micPipeline.isSpeechDetected, !isPaused,
+              !isCandidateLiveTranscriptSuppressed, !isCandidateAttributionPending else {
+            suspendVoiceAnalysis()
+            return
+        }
+        updateDeliveryState(now: now)
+    }
+
+    private func updateDeliveryState(now: Date = Date()) {
+        let pace = speechPaceTracker.current(now: now)
+        lastWPM = pace.wordsPerMinute
+        if pace.isTooFast {
             voiceDeliveryState = .tooFast
             return
         }

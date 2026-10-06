@@ -9,6 +9,48 @@ import XCTest
 /// `MEETINGFLOW_WHISPER_BENCHMARK_AUDIO=/path/to/16k-mono.wav swift test --filter WhisperLiveBenchmarkTests`
 final class WhisperLiveBenchmarkTests: XCTestCase {
 
+    @MainActor
+    func testRollingWhisperWindowsKeepLiveCaptionsAdvancing() async throws {
+        guard let path = ProcessInfo.processInfo.environment["MEETINGFLOW_WHISPER_BENCHMARK_AUDIO"],
+              !path.isEmpty else {
+            throw XCTSkip("Set MEETINGFLOW_WHISPER_BENCHMARK_AUDIO to a synthetic 16kHz mono WAV of at least 18 seconds.")
+        }
+        let samples = try readMono16kSamples(from: URL(fileURLWithPath: path))
+        let rate = Int(AppConfig.audioSampleRate)
+        guard samples.count >= rate * 18 else { throw XCTSkip("Rolling-window fixture must be at least 18 seconds.") }
+
+        // A benchmark must reuse cached models without the fresh-install cache
+        // cleanup. Restore its preference when this opt-in test finishes.
+        let defaults = UserDefaults.standard
+        let previousCacheReset = defaults.object(forKey: "whisper_cache_reset_v3")
+        defaults.set(true, forKey: "whisper_cache_reset_v3")
+        defer {
+            if let previousCacheReset { defaults.set(previousCacheReset, forKey: "whisper_cache_reset_v3") }
+            else { defaults.removeObject(forKey: "whisper_cache_reset_v3") }
+        }
+        let model = WhisperModelSize(rawValue: ProcessInfo.processInfo.environment["MEETINGFLOW_WHISPER_BENCHMARK_MODEL"] ?? "base") ?? .base
+        try await WhisperEngine.shared.loadModel(model)
+        await WhisperEngine.shared.warmup()
+
+        let presence = LiveTranscriptPresence()
+        let startedAt = Date()
+        var lateUpdates = 0
+        var previousCaption = ""
+        for end in stride(from: rate * 3, through: min(samples.count, rate * 24), by: rate) {
+            let start = max(0, end - Int(AppConfig.maxPartialAudioSeconds) * rate)
+            let result = try await WhisperEngine.shared.transcribe(
+                Array(samples[start..<end]), isFinal: false, lane: .systemAudio
+            )
+            presence.update(.speaker, hasActivity: true, text: result.text, turnStartedAt: startedAt)
+            let caption = presence.speaker.text
+            if end > rate * 8, caption.count > previousCaption.count { lateUpdates += 1 }
+            print("Rolling Whisper: audio=\(end / rate)s hypothesis=\(result.text.count) chars visible=\(caption.count) chars")
+            previousCaption = caption
+        }
+        XCTAssertGreaterThanOrEqual(lateUpdates, 3, "Live captions must keep growing after the audio window starts sliding")
+        XCTAssertFalse(presence.speaker.text.isEmpty)
+    }
+
     func testWarmWhisperLatencyOnRealAudio() async throws {
         guard let rawPath = ProcessInfo.processInfo.environment["MEETINGFLOW_WHISPER_BENCHMARK_AUDIO"],
               !rawPath.isEmpty else {

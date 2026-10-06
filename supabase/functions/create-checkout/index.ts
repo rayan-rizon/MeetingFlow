@@ -26,6 +26,9 @@ const corsHeaders = {
 };
 
 // ─── Stripe API Helper ──────────────────────────────────────
+class StripeRequestError extends Error {
+  constructor(message: string, readonly definitivelyRejected: boolean) { super(message); }
+}
 async function stripePost(
   path: string,
   params: Record<string, string>,
@@ -44,10 +47,10 @@ async function stripePost(
   }, STRIPE_API_DEADLINE_MS);
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(
+    throw new StripeRequestError(
       `Stripe API error (${res.status}): ${
         data.error?.message || JSON.stringify(data)
-      }`,
+      }`, res.status === 400 && data.error?.type === "invalid_request_error",
     );
   }
   return data;
@@ -332,12 +335,15 @@ Deno.serve(async (req: Request) => {
     const selectColumns = isPack
       ? `id, name, price_usd_cents, ${priceColumn}`
       : `id, name, ${priceColumn}`;
-    const { data: product, error: productError } = await supabase
+    const { data: productData, error: productError } = await supabase
       .from(productTable)
       .select(selectColumns)
       .eq("id", productId)
       .eq("is_active", true)
       .single();
+    // The catalog projection depends on the server-selected product table.
+    const product = productData as unknown as { id: string; name: string; price_usd_cents: number;
+      stripe_price_id_usd?: string | null; stripe_price_id_usd_annual?: string | null } | null;
 
     if (productError || !product) {
       return new Response(
@@ -351,7 +357,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    let stripePriceId = product[priceColumn];
+    let stripePriceId = product[priceColumn as "stripe_price_id_usd" | "stripe_price_id_usd_annual"];
     if (!stripePriceId && !isPack) {
       return new Response(
         JSON.stringify({
@@ -725,6 +731,8 @@ Deno.serve(async (req: Request) => {
           },
         );
       if (reservationStoreError || storedReservation !== true) {
+        // No session creation has been attempted yet.
+        await supabase.rpc("release_promo_redemption_reservation", { p_reservation_id: promoReservationId });
         throw new Error(
           `Could not bind promo reservation to checkout intent: ${
             reservationStoreError?.message ?? "intent not found"
@@ -764,6 +772,8 @@ Deno.serve(async (req: Request) => {
       sessionParams["metadata[promo_code]"] = normalizedPromoCode;
       sessionParams["metadata[promo_reservation_id]"] = promoReservationId!;
       sessionParams["subscription_data[metadata][promo_code_id]"] = promo.id;
+      sessionParams["subscription_data[metadata][promo_reservation_id]"] = promoReservationId!;
+      // Stripe's expiry event, not a local timer, releases this reservation.
     }
 
     // Subscription discounts are supported. Pack grants use a fixed
@@ -771,7 +781,8 @@ Deno.serve(async (req: Request) => {
     // margin contract and the webhook's exact-amount verification.
     if (!isPack && !promo) sessionParams["allow_promotion_codes"] = "true";
 
-    const checkoutSession = await stripePost(
+    let checkoutSession;
+    try { checkoutSession = await stripePost(
       "/checkout/sessions",
       sessionParams,
       await stripeIdempotencyKey(
@@ -780,12 +791,20 @@ Deno.serve(async (req: Request) => {
         requestId,
         intentFingerprint,
       ),
-    );
+    ); } catch (error) {
+      if (promoReservationId && error instanceof StripeRequestError && error.definitivelyRejected) {
+        const { error: releaseError } = await supabase.rpc("release_uncreated_checkout_promo", {
+          p_user_id: userId, p_request_id: requestId, p_intent_fingerprint: intentFingerprint,
+        });
+        if (releaseError) console.error("Uncreated promo reconciliation failed:", releaseError.message);
+      }
+      throw error;
+    }
     await completeIntent(checkoutSession);
     // The Stripe session now owns the reservation via metadata. Keep the
     // reservation if the response path fails after Stripe accepts the
-    // request; a transport error can be ambiguous and the expiry webhook (or
-    // the next reservation attempt) will release it safely.
+    // request; a transport error can be ambiguous. Only confirmed provider
+    // expiry/failure or reconciliation may release a payable reservation.
 
     // 6. Return session URL
     return new Response(

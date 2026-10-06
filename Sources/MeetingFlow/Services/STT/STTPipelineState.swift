@@ -76,8 +76,12 @@ final class STTPipelineState {
     func trimSpeechFrames(maxSamples: Int) {
         guard speechFrames.count > maxSamples else { return }
 
+        let removedCount = speechFrames.count - maxSamples
         speechFrames = Array(speechFrames.suffix(maxSamples))
-        lastTranscribedFrameCount = min(lastTranscribedFrameCount, speechFrames.count)
+        // This offset belongs to the retained buffer. Old samples leaving
+        // must not count as newly transcribed audio; keep the unprocessed tail
+        // accumulating so caption cadence survives a long speech segment.
+        lastTranscribedFrameCount = max(0, lastTranscribedFrameCount - removedCount)
     }
 
     /// `minNewSeconds` is the spacing *between* passes. Applying it to the first

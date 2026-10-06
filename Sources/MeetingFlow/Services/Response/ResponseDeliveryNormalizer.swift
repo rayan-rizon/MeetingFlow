@@ -4,11 +4,12 @@ struct ResponseDeliveryNormalizationContext {
     let response: AIResponse
     let profile: UserProfile
     let priorResponse: String?
+    var turn: ConversationTurn? = nil
 }
 
 enum ResponseDeliveryNormalizer {
     static func normalizedResponse(for context: ResponseDeliveryNormalizationContext) -> AIResponse {
-        guard let request = ResponseDeliveryRequest(response: context.response) else {
+        guard let request = ResponseDeliveryRequest(response: context.response, originalTurn: context.turn) else {
             return context.response
         }
 
@@ -51,6 +52,7 @@ enum ResponseDeliveryNormalizer {
         )
 
         return ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(text)) ||
+            ResponseManager.needsMoreResponseDepth(text, policy: policy) ||
             ResponseQualityValidator.isLikelyCutOff(
                 text,
                 minimumWordsForSignal: max(4, policy.minWords / 3)
@@ -68,14 +70,14 @@ private struct ResponseDeliveryRequest {
     let question: String
     let turn: ConversationTurn
 
-    init?(response: AIResponse) {
+    init?(response: AIResponse, originalTurn: ConversationTurn?) {
         guard let question = response.questionText?.trimmingCharacters(in: .whitespacesAndNewlines),
               !question.isEmpty else {
             return nil
         }
 
         self.question = question
-        turn = ConversationTurn(
+        turn = originalTurn ?? ConversationTurn(
             speaker: .interviewer,
             text: question,
             confidence: 1.0,
@@ -109,13 +111,13 @@ private struct ResponseDeliveryRequest {
     ]
 }
 
-private extension AIResponse {
-    func replacingText(_ text: String, minimumConfidence: Float) -> AIResponse {
+extension AIResponse {
+    func replacingText(_ text: String, minimumConfidence: Float, model: GeminiModel? = nil) -> AIResponse {
         AIResponse(
             id: id,
             text: text,
             questionText: questionText,
-            model: model,
+            model: model ?? self.model,
             confidence: max(confidence, minimumConfidence),
             questionCategory: questionCategory,
             isTemplate: isTemplate,

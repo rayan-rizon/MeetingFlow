@@ -361,8 +361,15 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private bool _resumeWindowClosed;
+    private (Guid Generation, Guid ProfileId, string? UserId) CaptureResumeContext() =>
+        (ProfileManager.Shared.EditGeneration, ProfileManager.Shared.ActiveProfile.Id, SupabaseService.Shared.CurrentUser?.Id);
+    private bool IsResumeContextCurrent((Guid Generation, Guid ProfileId, string? UserId) context) =>
+        !_resumeWindowClosed && context == CaptureResumeContext();
+
     private async void UploadResumeBtn_Click(object sender, RoutedEventArgs e)
     {
+        var context = CaptureResumeContext();
         try
         {
             var picker = new FileOpenPicker();
@@ -392,7 +399,7 @@ public sealed partial class SettingsWindow : Window
                 rawText = await Windows.Storage.FileIO.ReadTextAsync(file);
             }
 
-            await ParseAndApplyResumeAsync(rawText);
+            await ParseAndApplyResumeAsync(rawText, context);
         }
         catch (Exception ex)
         {
@@ -402,12 +409,13 @@ public sealed partial class SettingsWindow : Window
 
     private async void PasteParseBtn_Click(object sender, RoutedEventArgs e)
     {
+        var context = CaptureResumeContext();
         try
         {
             var typedText = ResumeTextBox?.Text;
             if (!string.IsNullOrWhiteSpace(typedText))
             {
-                await ParseAndApplyResumeAsync(typedText);
+                await ParseAndApplyResumeAsync(typedText, context);
                 return;
             }
 
@@ -415,7 +423,7 @@ public sealed partial class SettingsWindow : Window
             if (dataPackageView.Contains(StandardDataFormats.Text))
             {
                 var clipboardText = await dataPackageView.GetTextAsync();
-                await ParseAndApplyResumeAsync(clipboardText);
+                await ParseAndApplyResumeAsync(clipboardText, context);
             }
         }
         catch (Exception ex)
@@ -424,14 +432,15 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
-    private async System.Threading.Tasks.Task ParseAndApplyResumeAsync(string rawText)
+    private async System.Threading.Tasks.Task ParseAndApplyResumeAsync(string rawText, (Guid Generation, Guid ProfileId, string? UserId) context)
     {
-        if (string.IsNullOrWhiteSpace(rawText)) return;
+        if (string.IsNullOrWhiteSpace(rawText) || !IsResumeContextCurrent(context)) return;
 
         try
         {
             // Parse using the new AI Service
             var result = await ResumeParsingService.Shared.ParseTextAsync(rawText);
+            if (!IsResumeContextCurrent(context)) return;
 
             // Persist to the ACTIVE PROFILE — this is what the AI runtime reads.
             // (Mirrors macOS InterviewSetupView.parseRawText writing to activeProfile.)
@@ -941,6 +950,7 @@ public sealed partial class SettingsWindow : Window
 
     private void Window_Closed(object sender, WindowEventArgs args)
     {
+        _resumeWindowClosed = true;
         try
         {
             // Stop ThemeManager from touching this (now-closed) window later — accessing a
