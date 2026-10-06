@@ -18,7 +18,10 @@ export const appConfig = {
   // override. Legal pages already use this canonical support address.
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? LEGAL_ENTITY.supportEmail,
   downloads: {
-    mac: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC ?? "#",
+    // Stable R2 object that `make publish` overwrites on every macOS release.
+    mac:
+      process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC ??
+      "https://downloads.meetingflowapp.com/mac/MeetingFlow-latest.dmg",
     windows: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS ?? "#",
     /**
      * A configured Windows URL is not the same as a shipped Windows build —
