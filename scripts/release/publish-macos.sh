@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Upload a built release to Cloudflare R2 and stage the Sparkle appcast.
+#
+#   VERSION=1.0.0 scripts/release/publish-macos.sh     (or: make publish VERSION=1.0.0)
+#
+# Run after `make release`. Uploads to the bucket:
+#   mac/MeetingFlow-<version>.dmg   immutable, referenced by the appcast
+#   mac/MeetingFlow-latest.dmg      stable link for the website's Download button
+# then copies dist/updates/appcast.xml to web/public/appcast.xml (deploy the
+# site to publish it).
+#
+# Environment:
+#   VERSION     required
+#   R2_BUCKET   default: meetingflow-downloads
+# Requires `npx wrangler login` once (see docs/release-macos.md §4).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$ROOT"
+
+die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+[[ "${VERSION:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "set VERSION=x.y.z"
+R2_BUCKET="${R2_BUCKET:-meetingflow-downloads}"
+DMG="dist/release/$VERSION/MeetingFlow-$VERSION.dmg"
+APPCAST="dist/updates/appcast.xml"
+
+[[ -f "$DMG" ]] || die "$DMG not found — run make release VERSION=$VERSION first"
+xcrun stapler validate "$DMG" >/dev/null 2>&1 || die "$DMG is not notarized/stapled; refusing to publish"
+[[ -f "$APPCAST" ]] || die "$APPCAST missing — rerun make release with DOWNLOAD_URL_PREFIX set"
+grep -q "MeetingFlow-$VERSION.dmg" "$APPCAST" || die "appcast does not list $VERSION"
+
+WRANGLER=(npx --yes wrangler@4)
+"${WRANGLER[@]}" whoami >/dev/null 2>&1 || die "wrangler is not logged in — run: npx wrangler login"
+
+put() {
+  "${WRANGLER[@]}" r2 object put "$R2_BUCKET/$1" --remote --file "$DMG" \
+    --content-type application/x-apple-diskimage --cache-control "$2"
+}
+put "mac/MeetingFlow-$VERSION.dmg" "public, max-age=31536000, immutable"
+put "mac/MeetingFlow-latest.dmg"   "public, max-age=300"
+
+cp "$APPCAST" web/public/appcast.xml
+echo
+echo "Uploaded $VERSION to r2://$R2_BUCKET/mac/"
+echo "Staged web/public/appcast.xml — commit it and deploy the website to ship the update."

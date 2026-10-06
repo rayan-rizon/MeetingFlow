@@ -22,7 +22,7 @@ Gatekeeper rejects it on every other Mac.
 
 Only the Account Holder can create this certificate.
 
-1. In Xcode, open **Settings → Accounts**, select the team (`T794WDYF78`), then choose **Manage Certificates…**.
+1. In Xcode, open **Settings → Accounts**, select the team (`Z7X8K952S3`), then choose **Manage Certificates…**.
 2. Click **+**, then choose **Developer ID Application**.
 3. Confirm the certificate is in your keychain:
    ```bash
@@ -39,7 +39,7 @@ Only the Account Holder can create this certificate.
 2. Store it in the keychain under the profile name the script expects. The
    command prompts for the password:
    ```bash
-   xcrun notarytool store-credentials meetingflow-notary --apple-id "<your Apple ID email>" --team-id T794WDYF78
+   xcrun notarytool store-credentials meetingflow-notary --apple-id "<your Apple ID email>" --team-id Z7X8K952S3
    ```
 
 ### 3. Sparkle update-signing key
@@ -60,15 +60,23 @@ Put that file in your password manager, then delete it from disk. **If you lose
 this key, installed copies can never be updated again.** Users would have to
 reinstall by hand.
 
-### 4. Hosting
+### 4. Hosting (Cloudflare R2)
 
-| What | Where | Why |
-|---|---|---|
-| `appcast.xml` | `web/public/appcast.xml`, served at `https://www.meetingflowapp.com/appcast.xml` (`SUFeedURL` in `Info.plist`) | A small file that ships with the site |
-| `MeetingFlow-x.y.z.dmg` | A public file host, e.g. a Cloudflare R2 bucket on `downloads.meetingflowapp.com` (no egress fees) | The GitHub repo is private, so its release assets are not publicly downloadable. Supabase Free egress is already a scaling limit. |
+| What | Where |
+|---|---|
+| `appcast.xml` | `web/public/appcast.xml`, served at `https://www.meetingflowapp.com/appcast.xml` (`SUFeedURL` in `Info.plist`) |
+| DMGs | R2 bucket `meetingflow-downloads`, under `mac/`, public at `https://downloads.meetingflowapp.com/mac/` |
 
-Set `DOWNLOAD_URL_PREFIX` to the folder URL. The appcast enclosure URLs are
-built from it.
+1. Create a Cloudflare account. Then go to **R2 → Create bucket** and name it
+   `meetingflow-downloads`.
+2. Open the bucket, go to **Settings → Public access → Custom domain**, and add
+   `downloads.meetingflowapp.com`. This needs the domain's DNS on Cloudflare.
+   If it isn't, enable the `r2.dev` URL instead and use that as
+   `DOWNLOAD_URL_PREFIX`.
+3. Run `npx wrangler login` once on the release Mac.
+4. Set `NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC=https://downloads.meetingflowapp.com/mac/MeetingFlow-latest.dmg`
+   in Vercel. `make publish` refreshes that file on every release, so the link
+   never changes.
 
 ---
 
@@ -85,10 +93,14 @@ built from it.
    The build number defaults to the git commit count. It must only ever go up,
    because Sparkle compares `CFBundleVersion`.
 4. Publish:
-   - Upload `dist/release/<v>/MeetingFlow-<v>.dmg` to the download host.
-   - `cp dist/updates/appcast.xml web/public/appcast.xml`, then deploy the site.
-   - Set `NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC` to the DMG URL. The `/download`
-     page reads it.
+   ```bash
+   make publish VERSION=1.0.0
+   ```
+   This uploads the versioned DMG and `MeetingFlow-latest.dmg` to R2, and
+   stages `web/public/appcast.xml`. It refuses to upload a DMG that isn't
+   notarized. Then:
+   - Commit `web/public/appcast.xml` and deploy the site. Existing installs see
+     the update at that point.
    - Upload `dist/release/<v>/MeetingFlow.app.dSYM` to Sentry. The script does
      this itself when `sentry-cli` and `SENTRY_AUTH_TOKEN` are available.
    - `git tag v<version> && git push origin v<version>`

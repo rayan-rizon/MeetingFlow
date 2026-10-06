@@ -25,7 +25,7 @@ ifeq ($(SIGN_ID),)
     SIGN_ID := -
 endif
 
-.PHONY: all build build-release bundle bundle-release release run run-release test test-unit test-release-ai clean lint format whisper-model download-model help reset-onboarding
+.PHONY: all build build-release bundle bundle-release release publish run run-release test test-unit test-release-ai clean lint format whisper-model download-model help reset-onboarding
 
 ## Default target
 all: bundle
@@ -122,6 +122,10 @@ bundle-release: build-release
 ## rejected by Gatekeeper on other Macs. See docs/release-macos.md.
 release:
 	@VERSION="$(VERSION)" scripts/release/release-macos.sh
+
+## Upload a notarized release to Cloudflare R2 and stage the appcast.
+publish:
+	@VERSION="$(VERSION)" scripts/release/publish-macos.sh
 
 ## Force a clean re-bundle. The stable designated requirement keeps the app's
 ## development identity consistent across ordinary ad-hoc rebuilds.
