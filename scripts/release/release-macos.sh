@@ -86,6 +86,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 cp "$BIN_DIR/$APP_NAME" "$APP/Contents/MacOS/$APP_NAME"
 cp "$INFO_PLIST_SRC" "$APP/Contents/Info.plist"
 cp "Sources/MeetingFlow/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+make .build/app-icon/Assets.car
+cp ".build/app-icon/Assets.car" "$APP/Contents/Resources/Assets.car"
 
 PLIST="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST"

@@ -39,7 +39,9 @@ struct UnifiedView: View {
             // Keep stop/permission feedback below the control bar. The bar is
             // the stable top edge of the overlay; banners grow downward with
             // the native panel instead of appearing clipped above it.
-            if let error = sttService.errorMessage {
+            if isMinimized {
+                EmptyView()
+            } else if let error = sttService.errorMessage {
                 WarningBannerView(
                     message: error,
                     isError: true,

@@ -10,6 +10,7 @@ struct ControlBarView: View {
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
     @ObservedObject private var liveAssist = LiveAssistService.shared
+    @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showProfilePopover = false
@@ -83,6 +84,23 @@ struct ControlBarView: View {
                 .buttonStyle(.plain)
                 .help("Stop meeting")
                 .accessibilityLabel("Stop meeting")
+                .transition(.scale.combined(with: .opacity))
+            }
+
+            // Banners can't fit in the pill, so a blocked speaker source shows as
+            // a badge. Clicking it expands the bar, where the banner explains it.
+            if systemAudioStatus.state == .permissionRequired {
+                Button(action: toggleMinimize) {
+                    Image(systemName: "exclamationmark")
+                        .font(.system(size: 10, weight: .black))
+                        .foregroundStyle(Color.brandOrange)
+                        .frame(width: 20, height: 20)
+                        .background(Circle().fill(Color.brandOrange.opacity(0.18)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help("Screen Recording access needed — expand to fix")
+                .accessibilityLabel("Screen Recording access needed")
                 .transition(.scale.combined(with: .opacity))
             }
 
@@ -922,103 +940,114 @@ struct ControlBarSettingsPopover: View {
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 0) {
             Text("Settings")
                 .font(.system(size: 14, weight: .bold))
-                .padding(.bottom, 0)
+                .padding(.horizontal, 10)
+                .padding(.top, 2)
+                .padding(.bottom, 10)
 
-            Divider().opacity(colorScheme == .light ? 0.3 : 0.1)
-                .padding(.vertical, 0)
-
-            VStack(alignment: .leading, spacing: 10) {
-                Toggle("Capture System Audio", isOn: $enableSystemAudio)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-                    .onChange(of: enableSystemAudio) { _, newValue in
-                        Task { @MainActor in
-                            guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
-                            guard newValue else {
-                                appDelegate.stopSystemAudioCapture()
-                                SystemAudioStatus.shared.setDisabled()
-                                return
-                            }
-                            guard STTService.shared.isListening else {
-                                if SystemAudioStatus.hasScreenRecordingPermission() {
-                                    SystemAudioStatus.shared.setIdle()
-                                } else {
-                                    SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
-                                }
-                                return
-                            }
-                            await appDelegate.startSystemAudioCapture()
+            VStack(alignment: .leading, spacing: 2) {
+                toggleRow(
+                    title: "System Audio",
+                    subtitle: systemAudioSubtitle,
+                    subtitleColor: systemAudioStatus.needsAttention ? .brandOrange : .secondary,
+                    icon: systemAudioStatus.needsAttention ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                    isOn: $enableSystemAudio
+                )
+                .onChange(of: enableSystemAudio) { _, newValue in
+                    Task { @MainActor in
+                        guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+                        guard newValue else {
+                            appDelegate.stopSystemAudioCapture()
+                            SystemAudioStatus.shared.setDisabled()
+                            return
                         }
+                        guard STTService.shared.isListening else {
+                            if SystemAudioStatus.hasScreenRecordingPermission() {
+                                SystemAudioStatus.shared.setIdle()
+                            } else {
+                                SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
+                            }
+                            return
+                        }
+                        await appDelegate.startSystemAudioCapture()
                     }
+                }
 
                 // Surfaced here too so the user doesn't have to open full settings
                 // to learn that speaker capture silently failed.
                 if systemAudioStatus.needsAttention {
                     Button(action: resolveSystemAudioIssue) {
                         HStack(spacing: 6) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 10))
                             Text(speakerStatusActionLabel)
-                                .font(.system(size: 10, weight: .medium))
-                                .lineLimit(2)
-                                .multilineTextAlignment(.leading)
+                                .font(.system(size: 11, weight: .semibold))
+                                .lineLimit(1)
                             Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .bold))
                         }
-                        .foregroundStyle(.brandOrange)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
+                        .foregroundStyle(Color.brandOrange)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
                         .background(
-                            RoundedRectangle(cornerRadius: 6)
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(Color.brandOrange.opacity(0.12))
+                        )
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(Color.brandOrange.opacity(0.2), lineWidth: 0.75)
                         )
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 4)
                     .accessibilityLabel(systemAudioStatus.state == .permissionRequired
                                         ? "Grant Screen Recording permission"
                                         : "Retry speaker audio")
                     .accessibilityHint("Restores the interviewer audio capture")
                     .help("Restore interviewer audio capture")
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
 
-                Toggle("Stealth Mode", isOn: $isStealthMode)
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
-
-                StealthProtectionIndicator(isEnabled: isStealthMode)
+                toggleRow(
+                    title: "Stealth Mode",
+                    subtitle: isStealthMode ? "Hidden from screen sharing" : "Visible to screen sharing",
+                    subtitleColor: isStealthMode ? .statusSuccess : .secondary,
+                    icon: isStealthMode ? "eye.slash.fill" : "eye.fill",
+                    isOn: $isStealthMode
+                )
             }
             .animation(.easeInOut(duration: 0.2), value: systemAudioStatus.needsAttention)
 
-            Divider().opacity(colorScheme == .light ? 0.3 : 0.1)
-                .padding(.vertical, 0)
-            
+            sectionDivider
+
             // Actions
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
                 actionRow(title: "Full Settings", icon: "slider.horizontal.3", color: .primary) {
                     guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
                     appDelegate.showSettings()
                 }
-                
+
                 actionRow(title: "Quit Meeting Flow", icon: "power", color: .secondary) {
                     NSApplication.shared.terminate(nil)
                 }
             }
 
-            Divider().opacity(colorScheme == .light ? 0.3 : 0.1)
-                .padding(.vertical, 0)
+            sectionDivider
 
             // Auth-aware sign-in / sign-out
             if auth.isAuthenticated {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     if let email = auth.currentUser?.email {
                         Text(email)
-                            .font(.system(size: 10, weight: .medium))
+                            .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
-                            .padding(.leading, 10)
+                            .truncationMode(.middle)
+                            .padding(.horizontal, 10)
+                            .padding(.bottom, 2)
                     }
                     actionRow(title: "Sign Out", icon: "rectangle.portrait.and.arrow.right", color: .statusDanger) {
                         Task { await SupabaseService.shared.signOut() }
@@ -1032,27 +1061,62 @@ struct ControlBarSettingsPopover: View {
                 }
             }
         }
-        .padding(16)
-        .frame(width: 250)
-        .background(
-            ZStack {
-                // Background base layer for whiteness/vibrancy with liquid glass feel
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(colorScheme == .light ? Color.white.opacity(0.4) : Color.black.opacity(0.3))
-                
-                // System material for the glass effect
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.ultraThinMaterial)
-            }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(
-                    LinearGradient(colors: [Color.primary.opacity(0.15), Color.primary.opacity(0.02)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 0.75
-                )
-        )
+        // The popover already draws its own material, corner radius and border.
+        // A second rounded background + stroke here produced the double border.
+        .padding(.horizontal, 8)
+        .padding(.vertical, 12)
+        .frame(width: 270)
         .stealthModeWindow(isStealthMode: isStealthMode)
+    }
+
+    private var sectionDivider: some View {
+        Divider()
+            .opacity(colorScheme == .light ? 0.3 : 0.12)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 6)
+    }
+
+    private var systemAudioSubtitle: String {
+        switch systemAudioStatus.state {
+        case .permissionRequired: return "Permission needed"
+        case .failed:             return "Capture failed"
+        case .degraded:           return "Reconnecting…"
+        case .active:             return "Capturing speaker"
+        case .disabled:           return "Off"
+        default:                  return "Speaker's voice"
+        }
+    }
+
+    /// Icon column + title/subtitle + switch. Shares its insets with
+    /// `SettingsActionRow` so every icon and label in the popover lines up.
+    private func toggleRow(
+        title: String,
+        subtitle: String,
+        subtitleColor: Color,
+        icon: String,
+        isOn: Binding<Bool>
+    ) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .frame(width: 16, alignment: .center)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                Text(subtitle)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(subtitleColor)
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+                .accessibilityLabel(title)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
     }
     
     private func actionRow(title: String, icon: String, color: Color, action: @escaping () -> Void) -> some View {

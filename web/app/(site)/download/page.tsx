@@ -133,24 +133,23 @@ export default async function DownloadPage() {
         className="relative isolate overflow-hidden bg-grain px-6 pt-32 pb-16 md:px-10 md:pb-24"
       >
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+          {/* Clean neutral specular sheen at the top */}
+          <div className="absolute -top-40 left-1/2 h-[500px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.035),transparent_65%)]" />
+          {/* Brand glow shifted down behind the interactive app preview & CTA */}
           <div
             data-hero-glow
-            className="absolute -top-52 left-1/2 h-[600px] w-[1000px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-rgb)/0.17),transparent_66%)]"
+            className="absolute top-96 left-1/2 h-[650px] w-[1100px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-rgb)/0.15),transparent_65%)]"
           />
-          <div className="absolute inset-0 bg-lattice-brand opacity-40" />
+          <div className="absolute inset-0 bg-lattice opacity-30 [mask-image:radial-gradient(ellipse_at_center,black_50%,transparent_90%)]" />
           <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-surface-base to-transparent" />
         </div>
 
         <div data-hero-copy className="mx-auto flex max-w-content flex-col items-center text-center">
-          {/* The brand mark, lit from behind — no app-icon tile. */}
+          {/* The brand mark, crisp against clean dark obsidian foundation */}
           <div
             className="animate-rise relative flex size-24 items-center justify-center"
             style={{ animationDelay: "40ms" }}
           >
-            <div
-              aria-hidden="true"
-              className="mf-aurora absolute -inset-6 rounded-full bg-[radial-gradient(closest-side,rgba(255,85,0,0.4),transparent)] blur-lg"
-            />
             <Image
               src="/logo.svg"
               alt="Meeting Flow"
@@ -158,7 +157,7 @@ export default async function DownloadPage() {
               height={88}
               unoptimized
               priority
-              className="relative size-[88px] drop-shadow-[0_10px_28px_rgba(255,85,0,0.45)]"
+              className="relative size-[88px] drop-shadow-[0_12px_28px_rgba(0,0,0,0.7)]"
             />
           </div>
 
@@ -425,7 +424,7 @@ export default async function DownloadPage() {
                 width={52}
                 height={52}
                 unoptimized
-                className="size-[52px] shrink-0 drop-shadow-[0_6px_18px_rgba(255,85,0,0.4)]"
+                className="size-[52px] shrink-0 drop-shadow-[0_4px_16px_rgba(0,0,0,0.7)]"
               />
               <div className="flex-1">
                 <p className="font-display text-[22px] font-bold tracking-[-0.02em] text-ink">

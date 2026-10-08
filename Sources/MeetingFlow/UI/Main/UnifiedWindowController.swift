@@ -1248,7 +1248,9 @@ enum OverlayWindowLayout {
     }
 
     static func collapsedHeight(isMinimized: Bool, hasBanner: Bool) -> CGFloat {
-        visibleBarHeight(isMinimized: isMinimized) + (hasBanner ? bannerHeight : 0)
+        // The minimized pill has no room for a banner; it shows an attention
+        // badge instead, so no banner height is reserved while collapsed.
+        visibleBarHeight(isMinimized: isMinimized) + (hasBanner && !isMinimized ? bannerHeight : 0)
     }
 
     /// The panel may never be taller than what `UnifiedView` actually draws, and

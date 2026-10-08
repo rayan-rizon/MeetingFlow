@@ -7,6 +7,11 @@ import AppKit
 public struct AudioModelSettingsView: View {
     @ObservedObject private var subscriptionService = SubscriptionService.shared
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
+    @State private var isRetrying = false
+    @State private var retrySpin: Double = 0
+    @State private var shakeCount = 0
+    @State private var retryResult: RetryResult?
+    private enum RetryResult { case stillBlocked }
     @ObservedObject private var sttService = STTService.shared
     @StateObject private var whisperState = WhisperState.shared
 
@@ -126,48 +131,67 @@ public struct AudioModelSettingsView: View {
                     // Inline attention banner — replaces the modal alerts that used
                     // to stack on top of the macOS permission prompt.
                     if let detail = systemAudioStatus.detailMessage {
-                        HStack(alignment: .top, spacing: 8) {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.brandOrange)
-                                .padding(.top, 1)
+                        HStack(alignment: .top, spacing: 12) {
+                            Image(systemName: "lock.shield.fill")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Color.brandOrange)
+                                .frame(width: 28, height: 28)
+                                .background(Color.brandOrange.opacity(0.14), in: Circle())
 
-                            VStack(alignment: .leading, spacing: 8) {
+                            VStack(alignment: .leading, spacing: 10) {
                                 Text(detail)
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.primary.opacity(0.9))
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(.primary.opacity(0.85))
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .lineSpacing(2)
+                                    .lineSpacing(3)
 
                                 HStack(spacing: 8) {
                                     if systemAudioStatus.state == .permissionRequired {
-                                        Button("Grant Access") {
+                                        Button {
                                             requestScreenRecordingAccess()
+                                        } label: {
+                                            Label("Grant Access", systemImage: "checkmark.shield.fill")
                                         }
-                                        .buttonStyle(.borderedProminent)
-                                        .controlSize(.small)
+                                        .buttonStyle(.pillProminent)
                                     }
 
-                                    Button("Try Again") {
-                                        handleSystemAudioChange(true)
+                                    Button {
+                                        retrySystemAudio()
+                                    } label: {
+                                        HStack(spacing: 6) {
+                                            Image(systemName: retryResult == .stillBlocked ? "xmark.circle" : "arrow.clockwise")
+                                                .rotationEffect(.degrees(retrySpin))
+                                            Text(retryLabel)
+                                                .contentTransition(.opacity)
+                                        }
                                     }
                                     .buttonStyle(.pill)
-                                    .controlSize(.small)
+                                    .disabled(isRetrying)
                                 }
                             }
                             Spacer(minLength: 0)
                         }
-                        .padding(10)
+                        .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color.brandOrange.opacity(0.08))
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.brandOrange.opacity(0.07))
                         )
                         .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(Color.brandOrange.opacity(0.25), lineWidth: 1)
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .stroke(Color.brandOrange.opacity(0.22), lineWidth: 1)
                         )
                         .padding(.top, 8)
+                        .keyframeAnimator(initialValue: CGFloat(0), trigger: shakeCount) { view, dx in
+                            view.offset(x: dx)
+                        } keyframes: { _ in
+                            KeyframeTrack {
+                                CubicKeyframe(-7, duration: 0.06)
+                                CubicKeyframe(7, duration: 0.08)
+                                CubicKeyframe(-4, duration: 0.07)
+                                CubicKeyframe(0, duration: 0.07)
+                            }
+                        }
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
@@ -458,7 +482,8 @@ public struct AudioModelSettingsView: View {
         }
     }
 
-    private func handleSystemAudioChange(_ enabled: Bool) {
+    @discardableResult
+    private func handleSystemAudioChange(_ enabled: Bool) -> Task<Void, Never> {
         Task { @MainActor in
             #if canImport(AppKit)
             guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
@@ -482,6 +507,32 @@ public struct AudioModelSettingsView: View {
 
             await appDelegate.startSystemAudioCapture()
             #endif
+        }
+    }
+
+    private var retryLabel: String {
+        if isRetrying { return "Checking…" }
+        return retryResult == .stillBlocked ? "Still blocked" : "Try Again"
+    }
+
+    /// Re-checks capture and makes the outcome visible. The state often stays
+    /// `.permissionRequired`, so without this a retry looked like a dead button.
+    private func retrySystemAudio() {
+        guard !isRetrying else { return }
+        isRetrying = true
+        retryResult = nil
+        withAnimation(.easeInOut(duration: 0.8)) { retrySpin += 360 }
+        Task { @MainActor in
+            let work = handleSystemAudioChange(true)
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            await work.value
+            isRetrying = false
+            if systemAudioStatus.detailMessage != nil {
+                retryResult = .stillBlocked
+                shakeCount += 1
+                try? await Task.sleep(nanoseconds: 1_800_000_000)
+            }
+            retryResult = nil
         }
     }
 

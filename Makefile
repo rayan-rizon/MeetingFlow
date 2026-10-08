@@ -10,6 +10,8 @@ BUNDLE_ID     := com.meetingflow.app
 APP_DEBUG     := $(BUILD_DIR)/$(APP_NAME)
 APP_RELEASE   := $(RELEASE_DIR)/$(APP_NAME)
 INFO_PLIST    := Sources/MeetingFlow/Info.plist
+ICON_SOURCE   := assets/AppIcon.icon
+ICON_BUILD    := $(BUILD_DIR)/app-icon
 ENTITLEMENTS  := Sources/MeetingFlow/Resources/MeetingFlow.entitlements
 MODEL_DIR     := Sources/MeetingFlow/Resources/Models
 WHISPER_MODEL := ggml-base.en.bin
@@ -20,7 +22,7 @@ RELEASE_PLATFORM_FLAGS := -Xlinker -platform_version -Xlinker macos -Xlinker $(M
 
 # Signing Identity Detection
 # Tries to find 'Apple Development' identity, falls back to ad-hoc '-'
-SIGN_ID := $(shell security find-identity -v -p codesigning | grep "Apple Development" | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+SIGN_ID := $(shell security find-identity -v -p codesigning | awk '/"Apple Development/ {print $$2; exit}')
 ifeq ($(SIGN_ID),)
     SIGN_ID := -
 endif
@@ -42,16 +44,20 @@ build-release:
 
 ## Bundle: compile + wrap in a proper .app bundle with Info.plist
 ## REQUIRED for macOS permission dialogs (TCC) to work correctly.
-## INCREMENTAL: Skips re-bundling/re-signing if the binary hasn't changed,
+## INCREMENTAL: Skips re-bundling/re-signing if bundle inputs haven't changed,
 ## preserving macOS TCC permissions (mic, screen recording) across runs.
 CHECKSUM_FILE := $(BUILD_DIR)/bundle_checksum
 
-bundle: build
-	@{ \
-	CURRENT_HASH=$$(shasum -a 256 "$(DEBUG_DIR)/MeetingFlow" 2>/dev/null | cut -d' ' -f1); \
-	LAST_HASH=$$(cat "$(CHECKSUM_FILE)" 2>/dev/null); \
+$(ICON_BUILD)/Assets.car: $(ICON_SOURCE)/icon.json $(ICON_SOURCE)/Assets/Inlay.png
+	@mkdir -p "$(ICON_BUILD)"
+	@xcrun actool "$(ICON_SOURCE)" --compile "$(ICON_BUILD)" --platform macosx --minimum-deployment-target $(MACOS_DEPLOYMENT_TARGET) --app-icon AppIcon --output-partial-info-plist "$(ICON_BUILD)/icon-info.plist"
+
+bundle: build $(ICON_BUILD)/Assets.car
+	@{ set -e; \
+	CURRENT_HASH=$$(bash scripts/bundle-input-hash.sh "$(DEBUG_DIR)/MeetingFlow" "$(INFO_PLIST)" "$(ENTITLEMENTS)" "Sources/MeetingFlow/Resources" "$(ICON_BUILD)/Assets.car" Makefile scripts/bundle-input-hash.sh) || exit 1; \
+	LAST_HASH=$$(cat "$(CHECKSUM_FILE)" 2>/dev/null || true); \
 	if [ "$$CURRENT_HASH" = "$$LAST_HASH" ] && [ -d "$(APP_DEBUG)" ] && [ -f "$(APP_DEBUG)/Contents/MacOS/MeetingFlow" ]; then \
-		echo "✓ Binary unchanged — skipping re-bundle (TCC permissions preserved)"; \
+		echo "✓ Bundle inputs unchanged — skipping re-bundle (TCC permissions preserved)"; \
 	else \
 		echo "→ Packaging MeetingFlow.app bundle..."; \
 		rm -rf "$(APP_DEBUG)"; \
@@ -59,7 +65,8 @@ bundle: build
 		mkdir -p "$(APP_DEBUG)/Contents/Resources"; \
 		cp "$(DEBUG_DIR)/MeetingFlow" "$(APP_DEBUG)/Contents/MacOS/MeetingFlow"; \
 		cp "$(INFO_PLIST)" "$(APP_DEBUG)/Contents/Info.plist"; \
-		cp "Sources/MeetingFlow/Resources/AppIcon.icns" "$(APP_DEBUG)/Contents/Resources/AppIcon.icns" 2>/dev/null || true; \
+		cp "Sources/MeetingFlow/Resources/AppIcon.icns" "$(APP_DEBUG)/Contents/Resources/AppIcon.icns" || exit 1; \
+		cp "$(ICON_BUILD)/Assets.car" "$(APP_DEBUG)/Contents/Resources/Assets.car"; \
 		for b in "$(DEBUG_DIR)"/*.bundle; do ditto "$$b" "$(APP_DEBUG)/Contents/Resources/$$(basename "$$b")"; done; \
 		mkdir -p "$(APP_DEBUG)/Contents/Frameworks"; \
 		ditto "$(DEBUG_DIR)/Sparkle.framework" "$(APP_DEBUG)/Contents/Frameworks/Sparkle.framework"; \
@@ -87,13 +94,14 @@ bundle: build
 	}
 
 ## Release bundle: optimized executable in a strictly signed app bundle.
-bundle-release: build-release
+bundle-release: build-release $(ICON_BUILD)/Assets.car
 	@echo "→ Packaging optimized $(APP_NAME) bundle..."
 	@rm -rf "$(APP_RELEASE)"
 	@mkdir -p "$(APP_RELEASE)/Contents/MacOS" "$(APP_RELEASE)/Contents/Resources"
 	@cp "$(RELEASE_DIR)/MeetingFlow" "$(APP_RELEASE)/Contents/MacOS/MeetingFlow"
 	@cp "$(INFO_PLIST)" "$(APP_RELEASE)/Contents/Info.plist"
-	@cp "Sources/MeetingFlow/Resources/AppIcon.icns" "$(APP_RELEASE)/Contents/Resources/AppIcon.icns" 2>/dev/null || true
+	@cp "Sources/MeetingFlow/Resources/AppIcon.icns" "$(APP_RELEASE)/Contents/Resources/AppIcon.icns"
+	@cp "$(ICON_BUILD)/Assets.car" "$(APP_RELEASE)/Contents/Resources/Assets.car"
 	@for b in "$(RELEASE_DIR)"/*.bundle; do ditto "$$b" "$(APP_RELEASE)/Contents/Resources/$$(basename "$$b")"; done
 	@mkdir -p "$(APP_RELEASE)/Contents/Frameworks"
 	@ditto "$(RELEASE_DIR)/Sparkle.framework" "$(APP_RELEASE)/Contents/Frameworks/Sparkle.framework"

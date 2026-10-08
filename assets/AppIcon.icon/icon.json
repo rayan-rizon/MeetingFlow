@@ -1,0 +1,35 @@
+{
+  "fill": {
+    "solid": "srgb:0.03529,0.03529,0.04314,1.00000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "glass": false,
+          "hidden": false,
+          "image-name": "Inlay.png",
+          "name": "Orange inlay",
+          "position": {
+            "scale": 1.16,
+            "translation-in-points": [
+              0,
+              0
+            ]
+          }
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
+  }
+}
