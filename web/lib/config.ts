@@ -19,9 +19,9 @@ export const appConfig = {
   supportEmail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? LEGAL_ENTITY.supportEmail,
   downloads: {
     // Stable R2 object that `make publish` overwrites on every macOS release.
-    mac:
-      process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC ??
-      "https://downloads.meetingflowapp.com/mac/MeetingFlow-latest.dmg",
+    // Deliberately not env-driven: a stale NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC
+    // in a deployment once pointed the button at a placeholder domain.
+    mac: "https://downloads.meetingflowapp.com/mac/MeetingFlow-latest.dmg",
     windows: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS ?? "#",
     /**
      * A configured Windows URL is not the same as a shipped Windows build —
