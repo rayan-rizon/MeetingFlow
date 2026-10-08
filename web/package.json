@@ -10,14 +10,15 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "cf:build": "opennextjs-cloudflare build",
+    "cf:build": "opennextjs-cloudflare build --env \"\"",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "cf:deploy": "opennextjs-cloudflare build --env \"\" && opennextjs-cloudflare deploy --env \"\"",
+    "cf:deploy:staging": "NEXT_PUBLIC_SEO_INDEXABLE=false opennextjs-cloudflare build --env staging && opennextjs-cloudflare deploy --env staging"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
     "@opentelemetry/api": "^1.9.1",
-    "@sentry/nextjs": "^10.69.0",
+    "@sentry/nextjs": "10.76.2",
     "@supabase/ssr": "^0.9.0",
     "@supabase/supabase-js": "^2.78.0",
     "@tailwindcss/postcss": "^4.3.3",

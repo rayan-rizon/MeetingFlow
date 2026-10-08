@@ -107,7 +107,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm run build
+      - name: Build Next.js and Cloudflare Worker
+        run: npm run cf:build
 
   edge-functions:
     name: Supabase Edge Functions

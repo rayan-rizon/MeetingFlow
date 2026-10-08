@@ -3,12 +3,40 @@
   "name": "meeting-flow-web",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-10-01",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
   "observability": {
-    "enabled": true
-  }
+    "enabled": true,
+    "redact_query_string": true
+  },
+  "account_id": "8814fe480ca632794b5f4fa007b4b166",
+  "minify": true,
+  "workers_dev": true,
+  "env": {
+    "staging": {
+      "name": "meeting-flow-web-staging",
+      "workers_dev": true,
+      "observability": {
+        "enabled": true,
+        "redact_query_string": true
+      },
+      "routes": []
+    }
+  },
+  "routes": [
+    {
+      "pattern": "www.meetingflowapp.com/*",
+      "zone_name": "meetingflowapp.com"
+    },
+    {
+      "pattern": "meetingflowapp.com/*",
+      "zone_name": "meetingflowapp.com"
+    }
+  ]
 }

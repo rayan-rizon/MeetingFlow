@@ -5,7 +5,14 @@ import nextTypeScript from "eslint-config-next/typescript";
 const config = defineConfig([
   ...nextVitals,
   ...nextTypeScript,
-  globalIgnores([".next/**", "node_modules/**", "out/**", "next-env.d.ts"]),
+  globalIgnores([
+    ".next/**",
+    ".open-next/**",
+    ".wrangler/**",
+    "node_modules/**",
+    "out/**",
+    "next-env.d.ts",
+  ]),
   {
     rules: {},
   },
