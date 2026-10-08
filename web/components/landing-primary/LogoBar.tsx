@@ -28,7 +28,12 @@ export function LogoBar() {
       </div>
 
       <div className="mask-rail relative overflow-hidden">
-        <div className="flex w-max animate-marquee items-center gap-6 pr-6 motion-reduce:animate-none">
+        {/* Driven by GSAP (LandingScrollReveal) so its speed follows the scroll. */}
+        <div
+          data-marquee
+          data-marquee-copies={3}
+          className="flex w-max items-center gap-6 pr-6"
+        >
           {[...surfaces, ...surfaces, ...surfaces].map((item, i) => {
             const Icon = item.icon;
             return (

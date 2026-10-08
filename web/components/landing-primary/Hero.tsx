@@ -66,19 +66,21 @@ function HeroCtaGroup() {
         style={{ animationDelay: "300ms" }}
       >
         {primary ? (
-          <a
-            href={primary.href}
-            className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active sm:w-auto"
-          >
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full"
-            />
-            <PrimaryIcon size={17} className="relative z-10 -mt-0.5 shrink-0" />
-            <span className="relative z-10">
-              Download for {primary.name} — free
-            </span>
-          </a>
+          <span data-magnetic className="inline-flex w-full sm:w-auto">
+            <a
+              href={primary.href}
+              className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active sm:w-auto"
+            >
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full"
+              />
+              <PrimaryIcon size={17} className="relative z-10 -mt-0.5 shrink-0" />
+              <span className="relative z-10">
+                Download for {primary.name} — free
+              </span>
+            </a>
+          </span>
         ) : (
           <Link
             href="/download"
@@ -126,22 +128,32 @@ function HeroCtaGroup() {
 
 export function Hero() {
   return (
-    <section className="relative isolate overflow-hidden bg-grain px-6 pt-32 pb-20 md:px-10">
+    <section
+      data-hero
+      className="relative isolate overflow-hidden bg-grain px-6 pt-32 pb-20 md:px-10"
+    >
       {/* ── Atmosphere ───────────────────────────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="absolute -top-44 left-1/2 h-[560px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.17),transparent_68%)]" />
+        <div
+          data-hero-glow
+          className="absolute -top-44 left-1/2 h-[560px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.17),transparent_68%)]"
+        />
         <div className="absolute inset-0 bg-lattice-brand opacity-40" />
         <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-surface-base to-transparent" />
       </div>
 
       <div className="mx-auto w-full max-w-content">
-        <div className="flex flex-col items-center text-center">
+        <div data-hero-copy className="flex flex-col items-center text-center">
           <HeroHeader />
           <HeroCtaGroup />
         </div>
 
-        {/* ── Interactive App replica with Libraries.dev Effects ─────────── */}
-        <HeroAppReplicaClient />
+        {/* ── Interactive app replica; tilts flat as it scrolls into view ── */}
+        <div className="[perspective:1600px]">
+          <div data-hero-tilt className="will-change-transform">
+            <HeroAppReplicaClient />
+          </div>
+        </div>
       </div>
     </section>
   );

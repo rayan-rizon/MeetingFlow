@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check, Minus, ShieldCheck, X } from "lucide-react";
 import { BorderBeam } from "border-beam";
-import { SectionBadge } from "./SectionBadge";
+import { SectionHeading } from "./SectionHeading";
 
 /* ────────────────────────────────────────────────────────────────────────────
    Accurate Capability Matrix
@@ -306,19 +306,17 @@ function CellSpec({
 
 function ComparisonHeader() {
   return (
-    <div className="mf-enter mx-auto max-w-2xl text-center">
-      <SectionBadge className="mb-4">Comparison</SectionBadge>
-      <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink text-balance">
-        Built for every call,{" "}
-        <span className="text-gradient-brand">
-          not just interviews
-        </span>
-      </h2>
-      <p className="mx-auto mt-4 max-w-[52ch] text-base leading-[1.6] text-ink-secondary text-pretty">
-        Live, private answers across every meeting&mdash;with screen-share
-        stealth included on the free plan.
-      </p>
-    </div>
+    <SectionHeading
+      badge="Comparison"
+      title="Built for every call,"
+      accent="not just interviews"
+      description={
+        <>
+          Live, private answers across every meeting&mdash;with screen-share
+          stealth included on the free plan.
+        </>
+      }
+    />
   );
 }
 

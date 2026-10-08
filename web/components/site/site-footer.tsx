@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { AppleIcon } from "@/components/ui/platform-icons";
+import { SparkleIcon } from "@/components/ui/sparkle-icon";
 import { getPrimaryDownloadHref } from "@/lib/downloads";
+import { RELEASES } from "@/lib/changelog";
 import { cn } from "@/lib/utils";
+
+type BadgeTone = "brand" | "neutral" | "soon";
 
 type FooterLink = {
   label: string;
   href: string;
   badge?: string;
-  badgeTone?: "brand" | "neutral" | "ok";
+  badgeTone?: BadgeTone;
   external?: boolean;
 };
 
@@ -23,15 +27,17 @@ const navigation: { title: string; links: FooterLink[] }[] = [
       { label: "Features", href: "/#features" },
       { label: "Live Copilot", href: "/#features" },
       { label: "Pricing", href: "/pricing" },
-      { label: "Changelog", href: "/changelog", badge: "v1.2", badgeTone: "brand" },
+      // Derived from the release notes so the footer never advertises a stale version.
+      { label: "Changelog", href: "/changelog", badge: `v${RELEASES[0].version}`, badgeTone: "brand" },
     ],
   },
   {
     title: "Download",
     links: [
       { label: "All platforms", href: "/download" },
-      { label: "macOS App", href: "/download#mac", badge: "Universal", badgeTone: "neutral" },
-      { label: "Windows App", href: "/download#windows", badge: "Soon", badgeTone: "neutral" },
+      // The Mac build is arm64-only (the Rust core ships no x86 slice), so it is not "Universal".
+      { label: "macOS", href: "/download#mac", badge: "Apple silicon", badgeTone: "neutral" },
+      { label: "Windows", href: "/download#windows", badge: "Soon", badgeTone: "soon" },
       { label: "System requirements", href: "/download#requirements" },
     ],
   },
@@ -156,6 +162,38 @@ function FooterSocialLinks() {
   );
 }
 
+const BADGE_TONE: Record<BadgeTone, string> = {
+  brand: "border-brand-400/25 bg-brand-400/10 text-brand-200",
+  neutral: "border-white/[0.09] bg-white/[0.04] text-ink-secondary",
+  soon: "border-white/[0.07] bg-transparent text-ink-tertiary",
+};
+
+/** One badge shape for the whole footer: a small pill that reads at a glance. */
+function FooterBadge({
+  children,
+  tone = "neutral",
+  className,
+}: {
+  children: React.ReactNode;
+  tone?: BadgeTone;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full border px-2 text-[10.5px] leading-none font-medium whitespace-nowrap",
+        BADGE_TONE[tone],
+        className,
+      )}
+    >
+      {tone === "soon" ? (
+        <span aria-hidden="true" className="size-1 rounded-full bg-amber-400/80" />
+      ) : null}
+      {children}
+    </span>
+  );
+}
+
 function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
   return (
     <div className="flex flex-col items-start">
@@ -166,10 +204,10 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
           iconClassName="h-6.5 w-6.5 shrink-0 transition-transform duration-300 group-hover:scale-105"
           textClassName="font-display text-[16px] font-bold tracking-tight text-ink group-hover:text-white transition-colors"
         />
-        <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-white">
-          <Sparkles className="size-2.5 text-brand-300" />
+        <FooterBadge tone="brand" className="mf-sheen h-5 gap-1.5 px-2.5 text-[11px]">
+          <SparkleIcon className="size-3.5" />
           Copilot
-        </span>
+        </FooterBadge>
       </div>
 
       <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-ink-secondary">
@@ -215,39 +253,21 @@ function FooterNavGrid() {
                     href={link.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="group inline-flex items-center gap-1.5 text-[12.5px] text-ink-tertiary transition-colors duration-150 hover:text-white"
+                    className="group inline-flex items-center gap-2 text-[12.5px] text-ink-tertiary transition-colors duration-150 hover:text-white"
                   >
-                    <span>{link.label}</span>
+                    <span className="whitespace-nowrap">{link.label}</span>
                     {link.badge ? (
-                      <span
-                        className={cn(
-                          "rounded px-1.5 py-0.2 font-mono text-[8.5px] font-semibold uppercase tracking-wider",
-                          link.badgeTone === "brand"
-                            ? "border border-white/[0.08] bg-white/[0.04] text-white"
-                            : "border border-white/[0.05] bg-white/[0.03] text-ink-tertiary",
-                        )}
-                      >
-                        {link.badge}
-                      </span>
+                      <FooterBadge tone={link.badgeTone}>{link.badge}</FooterBadge>
                     ) : null}
                   </a>
                 ) : (
                   <Link
                     href={link.href}
-                    className="group inline-flex items-center gap-1.5 text-[12.5px] text-ink-tertiary transition-colors duration-150 hover:text-white"
+                    className="group inline-flex items-center gap-2 text-[12.5px] text-ink-tertiary transition-colors duration-150 hover:text-white"
                   >
-                    <span>{link.label}</span>
+                    <span className="whitespace-nowrap">{link.label}</span>
                     {link.badge ? (
-                      <span
-                        className={cn(
-                          "rounded px-1.5 py-0.2 font-mono text-[8.5px] font-semibold uppercase tracking-wider",
-                          link.badgeTone === "brand"
-                            ? "border border-white/[0.08] bg-white/[0.04] text-white"
-                            : "border border-white/[0.05] bg-white/[0.03] text-ink-tertiary",
-                        )}
-                      >
-                        {link.badge}
-                      </span>
+                      <FooterBadge tone={link.badgeTone}>{link.badge}</FooterBadge>
                     ) : null}
                   </Link>
                 )}
@@ -267,7 +287,7 @@ function FooterWatermark() {
       className="pointer-events-none mt-2 mb-0 flex select-none items-center justify-center overflow-hidden"
     >
       <span
-        className="relative font-display text-[clamp(3.2rem,12.5vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.12] via-white/[0.05] to-transparent bg-clip-text text-transparent leading-none whitespace-nowrap will-change-transform motion-safe:animate-glow-breathe"
+        className="relative font-display text-[clamp(3.2rem,12.5vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.18] via-white/[0.08] to-transparent bg-clip-text text-transparent leading-none whitespace-nowrap will-change-transform motion-safe:animate-glow-breathe"
       >
         MEETING FLOW
       </span>

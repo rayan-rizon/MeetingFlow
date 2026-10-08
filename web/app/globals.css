@@ -1224,6 +1224,103 @@
   display: inline;
 }
 
+/*
+ * SplitText wraps each heading word in its own box while it animates in. A
+ * word inside a gradient span would otherwise lose the parent's clipped
+ * background and render transparent, so each split word repaints the
+ * gradient itself until the split is reverted.
+ */
+.text-gradient-brand .mf-word {
+  background-image: linear-gradient(135deg, #ff7722 0%, #ff5500 52%, #ea4a00 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+/*
+ * Brand sparkle (components/ui/sparkle-icon.tsx). The main star turns a
+ * quarter and breathes; the two small stars twinkle out of step. Each path
+ * scales around its own centre, which needs `transform-box: fill-box`.
+ */
+.mf-spark-main,
+.mf-spark-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mf-spark-main {
+  animation: mf-spark-main 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.mf-spark-twinkle {
+  animation: mf-spark-twinkle 1.8s ease-in-out infinite;
+}
+.mf-spark-twinkle-late {
+  animation-delay: 0.9s;
+}
+@keyframes mf-spark-main {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(90deg) scale(0.82);
+  }
+}
+@keyframes mf-spark-twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(0.45) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1) rotate(45deg);
+  }
+}
+
+/* A soft highlight that crosses a badge every few seconds. */
+.mf-sheen {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.mf-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 30%,
+    rgb(255 170 110 / 0.22) 50%,
+    transparent 70%
+  );
+  transform: translateX(-120%);
+  animation: mf-sheen 4.5s ease-in-out infinite;
+}
+@keyframes mf-sheen {
+  0%,
+  55% {
+    transform: translateX(-120%);
+  }
+  85%,
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mf-spark-main,
+  .mf-spark-twinkle,
+  .mf-sheen::after {
+    animation: none;
+  }
+  .mf-spark-twinkle {
+    opacity: 1;
+  }
+}
+
 /* ── GSAP ScrollTrigger & Lenis Smooth Scrolling ───────────────────────── */
 html.lenis,
 html.lenis body {

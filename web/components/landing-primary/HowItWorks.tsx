@@ -1,279 +1,236 @@
-import {
-  FileText,
-  AudioLines,
-  Sparkles,
-  BarChart3,
-  CheckCircle2,
-  FileCode2,
-  Download,
-  Check,
-  Zap,
-} from "lucide-react";
-import { SectionBadge } from "./SectionBadge";
-import {
-  GoogleMeetIcon,
-  TeamsIcon,
-  ZoomIcon,
-} from "@/components/ui/platform-icons";
+import { Check, FileText, Mic, Sparkles, Volume2 } from "lucide-react";
+import { GoogleMeetIcon, TeamsIcon, ZoomIcon } from "@/components/ui/platform-icons";
+import { SectionHeading } from "./SectionHeading";
+import { ShowcaseCard, VignettePanel } from "./ShowcaseCard";
 
-/* ────────────────────────────────────────────────────────────────────────────
-   01 — Step 1: Context Ingestion Art (Vector Embedded Document Parser)
-   ──────────────────────────────────────────────────────────────────────────── */
-function ContextIngestArt() {
+/*
+ * Each step shows one moment from a single, continuous example — preparing
+ * for a renewal call, joining it, being asked about price, and the report
+ * afterwards — so the four cards read as one story rather than four demos.
+ */
+
+/* 01 — a saved profile with its documents attached. */
+function ContextArt() {
+  const files = ["Deal notes.pdf", "Pricing sheet.xlsx", "Talking points"];
   return (
-    <div className="relative flex size-full flex-col justify-center gap-2 overflow-hidden font-mono text-[10px]">
-      {/* Scanning light sweep beam */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-full w-1/3 bg-gradient-to-r from-transparent via-white/[0.06] to-transparent -skew-x-12 animate-scan-sweep" />
+    <VignettePanel>
+      <p className="text-[11px] font-medium text-ink-tertiary">Profile</p>
+      <p className="mt-0.5 text-[14px] font-semibold text-ink">Acme renewal call</p>
+      <ul className="mt-3 space-y-1.5">
+        {files.map((file) => (
+          <li
+            key={file}
+            className="flex items-center gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-1.5"
+          >
+            <FileText className="size-3.5 shrink-0 text-ink-tertiary" />
+            <span className="flex-1 truncate text-[12.5px] text-ink-secondary">{file}</span>
+            <Check className="size-3.5 shrink-0 text-ok" />
+          </li>
+        ))}
+      </ul>
+    </VignettePanel>
+  );
+}
 
-      {/* File 1: Resume (Indexed) */}
-      <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.03] px-2.5 py-1.5 shadow-sm transition-all duration-200 hover:border-white/[0.08] hover:bg-white/[0.05]">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex size-5 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] text-white">
-            <FileText className="size-3" />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-ink font-medium text-[11px] leading-tight">Client_Brief.pdf</p>
-            <p className="text-[10px] text-ink-faint leading-none">142 KB</p>
-          </div>
-        </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-[10px] font-bold text-white shrink-0 ml-2">
-          <Check className="size-2 text-white" />
-          Indexed
+/** Live level bars; heights are fixed so server and client render the same. */
+function Level({ tone, delays }: { tone: string; delays: number[] }) {
+  return (
+    <span className="flex h-4 items-end gap-[3px]">
+      {delays.map((delay, i) => (
+        <span
+          key={i}
+          className={`animate-equalizer h-full w-[3px] origin-bottom rounded-full motion-reduce:animate-none ${tone}`}
+          style={{ animationDelay: `${delay}s` }}
+        />
+      ))}
+    </span>
+  );
+}
+
+/* 02 — the call app of your choice, both sides of the audio coming in. */
+function CallArt() {
+  return (
+    <VignettePanel>
+      <div className="flex items-center gap-2">
+        {[ZoomIcon, GoogleMeetIcon, TeamsIcon].map((Icon, i) => (
+          <span
+            key={i}
+            className="flex size-8 items-center justify-center rounded-full border border-white/[0.07] bg-black"
+          >
+            <Icon size={15} />
+          </span>
+        ))}
+        <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-ok/10 px-2 py-0.5 text-[10.5px] font-semibold text-ok">
+          <span className="size-1.5 animate-pulse rounded-full bg-ok" />
+          Listening
         </span>
       </div>
-
-      {/* File 2: Job Spec / Guidelines (Ready) */}
-      <div className="flex items-center justify-between rounded-lg border border-white/[0.05] bg-white/[0.015] px-2.5 py-1.5 text-ink-secondary transition-all duration-200 hover:border-white/[0.06] hover:bg-white/[0.03]">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="flex size-5 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.05] text-ink-tertiary">
-            <FileCode2 className="size-3" />
-          </div>
-          <div className="min-w-0">
-            <p className="truncate text-[11px] leading-tight text-ink-secondary">Meeting_Agenda.md</p>
-            <p className="text-[10px] text-ink-faint leading-none">18 KB</p>
-          </div>
+      <div className="mt-3.5 space-y-2">
+        <div className="flex items-center gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-2">
+          <Mic className="size-3.5 text-brand-300" />
+          <span className="flex-1 text-[12.5px] text-ink">You</span>
+          <Level tone="bg-brand-400" delays={[0, 0.3, 0.15, 0.45, 0.2]} />
         </div>
-        <span className="inline-flex items-center gap-1 rounded-full border border-ok/25 bg-ok/10 px-2 py-0.5 font-mono text-[10px] font-bold text-ok shrink-0 ml-2">
-          <span className="size-1 rounded-full bg-ok shadow-[0_0_4px_rgba(52,211,153,0.8)] animate-pulse" />
-          Ready
-        </span>
+        <div className="flex items-center gap-2.5 rounded-lg border border-white/[0.06] bg-white/[0.025] px-2.5 py-2">
+          <Volume2 className="size-3.5 text-sky-400" />
+          <span className="flex-1 text-[12.5px] text-ink">Everyone else</span>
+          <Level tone="bg-sky-400" delays={[0.2, 0, 0.35, 0.1, 0.4]} />
+        </div>
+      </div>
+    </VignettePanel>
+  );
+}
+
+/* 03 — a question arrives, the suggested answer streams in under it. */
+function AnswerArt() {
+  return (
+    <div className="w-full max-w-[290px] space-y-2">
+      <div className="w-[85%] rounded-2xl rounded-bl-md border border-white/[0.07] bg-white/[0.04] px-3 py-2">
+        <p className="text-[10.5px] font-semibold text-sky-400">Sarah · Acme</p>
+        <p className="mt-0.5 text-[12.5px] text-ink">Can you match last year&rsquo;s price?</p>
+      </div>
+      <div className="ml-auto w-[94%] rounded-2xl rounded-br-md border border-brand-400/30 bg-[#140c07] px-3 py-2.5 shadow-[0_10px_30px_-12px_rgba(255,85,0,0.45)]">
+        <p className="flex items-center gap-1.5 text-[10.5px] font-semibold text-brand-300">
+          <Sparkles className="size-3" />
+          Suggested answer
+        </p>
+        <p className="mt-1 text-[12.5px] leading-snug text-ink">
+          Point to the three seats added at no cost &mdash; per seat, it&rsquo;s already 12% lower.
+          <span className="mf-caret ml-0.5 inline-block h-3 w-0.5 bg-brand-400 align-middle" />
+        </p>
       </div>
     </div>
   );
 }
 
-/* ────────────────────────────────────────────────────────────────────────────
-   02 — Step 2: Zero-Bot Meeting Join Art (Multi-Platform Audio Equalizer)
-   ──────────────────────────────────────────────────────────────────────────── */
-function MeetingJoinArt() {
+/* 04 — the report waiting after the call. */
+function ReviewArt() {
   return (
-    <div className="flex size-full flex-col justify-center gap-2.5">
-      {/* Platform Badges with Live Waveform Spectrum */}
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <div className="flex items-center gap-1.5">
-          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.06] bg-[#0a0a0d] shadow-sm transition-transform duration-200 hover:scale-105">
-            <ZoomIcon size={15} />
-          </div>
-          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.06] bg-[#0a0a0d] shadow-sm transition-transform duration-200 hover:scale-105">
-            <GoogleMeetIcon size={15} />
-          </div>
-          <div className="flex size-8 items-center justify-center rounded-full border border-white/[0.06] bg-[#0a0a0d] shadow-sm transition-transform duration-200 hover:scale-105">
-            <TeamsIcon size={15} />
-          </div>
-        </div>
-
-        {/* Live Animated Audio Waveform Equalizer */}
-        <div className="flex items-center gap-1 h-6 px-2.5 rounded-full border border-white/[0.05] bg-white/[0.02] shadow-sm">
-          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-ok animate-equalizer" style={{ animationDelay: "0s" }} />
-          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-emerald-400 animate-equalizer" style={{ animationDelay: "0.2s" }} />
-          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-teal-300 animate-equalizer" style={{ animationDelay: "0.4s" }} />
-          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-ok animate-equalizer" style={{ animationDelay: "0.1s" }} />
-          <span className="w-0.5 h-3.5 origin-bottom rounded-full bg-emerald-400 animate-equalizer" style={{ animationDelay: "0.3s" }} />
-        </div>
+    <VignettePanel>
+      <div className="flex items-baseline justify-between">
+        <p className="text-[14px] font-semibold text-ink">Acme renewal</p>
+        <p className="text-[11px] text-ink-tertiary tabular">32 min</p>
       </div>
-
-      {/* Telemetry Status Bar */}
-      <div className="flex items-center justify-between rounded-full border border-white/[0.025] bg-white/[0.02] py-1 px-3 font-mono text-[10px] text-ink-secondary">
-        <span className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.9)] animate-pulse" />
-          <span>Direct system audio</span>
-        </span>
-        <span className="font-semibold text-ink-tertiary">Zero bots</span>
-      </div>
-    </div>
+      <ul className="mt-3 space-y-2 text-[12.5px]">
+        <li className="flex items-center justify-between">
+          <span className="text-ink-secondary">Summary</span>
+          <span className="flex items-center gap-1 text-ok">
+            <Check className="size-3.5" /> Ready
+          </span>
+        </li>
+        <li className="flex items-center justify-between">
+          <span className="text-ink-secondary">Action items</span>
+          <span className="font-semibold text-ink tabular">3</span>
+        </li>
+        <li>
+          <div className="flex items-center justify-between">
+            <span className="text-ink-secondary">You spoke</span>
+            <span className="font-semibold text-ink tabular">42%</span>
+          </div>
+          <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+            <div className="h-full w-[42%] rounded-full bg-brand-400" />
+          </div>
+        </li>
+      </ul>
+    </VignettePanel>
   );
 }
 
-/* ────────────────────────────────────────────────────────────────────────────
-   03 — Step 3: Live Real-Time Teleprompter Art (Streaming HUD Prompt)
-   ──────────────────────────────────────────────────────────────────────────── */
-function LiveTeleprompterArt() {
-  return (
-    <div className="relative flex size-full flex-col justify-between overflow-hidden rounded-xl border border-white/[0.03] bg-[#000000] p-2.5 shadow-[0_4px_16px_rgba(0,0,0,0.3)]">
-      {/* Top subtle specular sheen */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
-
-      {/* Live Badge */}
-      <div className="flex items-center justify-between pb-1 border-b border-white/[0.025]">
-        <span className="flex items-center gap-1.5 font-display text-[11px] font-bold text-ink">
-          <Sparkles className="size-2.5 text-brand-400 animate-spin" style={{ animationDuration: "8s" }} />
-          Live Suggestion
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-full border border-white/[0.045] bg-white/[0.03] px-1.5 py-0.5 text-[10px] font-mono font-semibold text-white">
-          <span className="size-1 rounded-full bg-brand-400 animate-pulse" />
-          HUD
-        </span>
-      </div>
-
-      {/* Streaming Answer Prose with Caret */}
-      <p className="line-clamp-2 text-[11px] leading-snug text-ink font-medium">
-        &ldquo;I led our billing migration, cutting reconciliation from 4 days to 6h...&rdquo;
-        <span className="mf-caret ml-1 inline-block h-2.5 w-0.5 bg-brand-300 align-middle shadow-[0_0_6px_rgba(255,85,0,0.8)]" />
-      </p>
-
-      {/* Grounded tag */}
-      <div className="flex items-center gap-1 text-[10px] font-mono text-ink-tertiary">
-        <Zap className="size-2.5 text-brand-400" />
-        <span>Grounding score 99.8%</span>
-      </div>
-    </div>
-  );
-}
-
-/* ────────────────────────────────────────────────────────────────────────────
-   04 — Step 4: Post-Call Intelligence Art (Telemetry Report & Export)
-   ──────────────────────────────────────────────────────────────────────────── */
-function PostCallArt() {
-  return (
-    <div className="flex size-full flex-col justify-center gap-2 font-mono text-[10.5px]">
-      {/* Talk Ratio Bar */}
-      <div>
-        <div className="flex items-center justify-between text-[10px] mb-1">
-          <span className="text-ink-tertiary">Talk Ratio</span>
-          <span className="text-ink font-semibold">You: <strong className="text-brand-300">42%</strong> / Others: 58%</span>
-        </div>
-        {/* Progress Split Visualizer */}
-        <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-          <div className="h-full w-[42%] rounded-l-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.8)]" />
-          <div className="h-full w-[58%] rounded-r-full bg-white/20" />
-        </div>
-      </div>
-
-      {/* Extracted Takeaways & Export */}
-      <div className="flex items-center justify-between pt-1 border-t border-white/[0.025] text-[10px]">
-        <span className="flex items-center gap-1 text-ok font-medium">
-          <CheckCircle2 className="size-2.5 text-ok" />
-          <span>4 Action Items</span>
-        </span>
-        <span className="inline-flex items-center gap-1 rounded border border-white/[0.025] bg-white/[0.02] px-1.5 py-0.5 font-mono text-[9.5px] text-ink-secondary">
-          <Download className="size-2 text-ink-tertiary" />
-          PDF &bull; MD
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/* ────────────────────────────────────────────────────────────────────────────
-   Step Definition Data with Consistent, High-End Dark Palette
-   ──────────────────────────────────────────────────────────────────────────── */
 const steps = [
   {
-    icon: FileText,
-    art: ContextIngestArt,
-    number: "01",
-    title: "Add Your Context",
-    body: "Save your resume, agenda, or talking points into a reusable profile so every answer reflects your real background.",
+    art: ContextArt,
+    title: "Add your context",
+    body: "Save notes, documents or your resume to a profile once, so answers reflect your situation.",
   },
   {
-    icon: AudioLines,
-    art: MeetingJoinArt,
-    number: "02",
-    title: "Start Any Call",
-    body: "Join Zoom, Meet, Teams, or any call app. Meeting Flow captures system audio directly with zero bots or invites.",
+    art: CallArt,
+    title: "Start any call",
+    body: "Join on Zoom, Meet, Teams or any app. Meeting Flow hears both sides — no bot, no invite.",
   },
   {
-    icon: Sparkles,
-    art: LiveTeleprompterArt,
-    number: "03",
-    title: "Get Live Answers",
-    body: "Real-time transcription streams tailored answers and follow-ups straight to your private, screen-share-safe HUD.",
+    art: AnswerArt,
+    title: "Get live answers",
+    body: "When a question comes up, a suggested answer streams into your private overlay.",
   },
   {
-    icon: BarChart3,
-    art: PostCallArt,
-    number: "04",
-    title: "Review & Export",
-    body: "Check your talk balance, speaking pace, key questions, and session summary right after the call.",
+    art: ReviewArt,
+    title: "Review afterwards",
+    body: "A summary, action items and talk time are ready the moment you hang up.",
   },
 ];
 
-/* ────────────────────────────────────────────────────────────────────────────
-   HowItWorks Component
-   ──────────────────────────────────────────────────────────────────────────── */
+/**
+ * A four-stop timeline. The rail between the step markers is drawn by
+ * LandingScrollReveal as the section scrolls through (horizontal at lg,
+ * vertical below), lighting each marker as the line reaches it. Without
+ * motion the rail and markers simply render fully lit.
+ */
 export function HowItWorks() {
   return (
     <section
       id="how-it-works"
-      className="scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-6 py-24 md:px-10 lg:py-28"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-6 py-24 md:px-10 lg:py-32"
     >
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        <div className="absolute top-1/2 left-1/2 h-[480px] w-[1000px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.07),transparent_70%)]" />
+      </div>
+
       <div className="mx-auto max-w-content">
-        {/* ── Section Header ─────────────────────────────────────────────── */}
-        <div className="mf-enter max-w-2xl">
-          <SectionBadge className="mb-4">How It Works</SectionBadge>
-          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink text-balance">
-            Four simple steps.{" "}
-            <span className="text-gradient-brand">
-              Zero friction on call.
-            </span>
-          </h2>
-          <p className="mt-4 max-w-[60ch] text-base leading-[1.6] text-ink-secondary text-pretty">
-            No meeting bots in the attendee list, no calendar invites, and no
-            meeting links to paste. Meeting Flow runs on your desktop and
-            listens directly to your system audio.
-          </p>
-        </div>
+        <SectionHeading
+          badge="How it works"
+          title="Four steps."
+          accent="Zero friction on the call."
+          description="No meeting bots in the attendee list, no calendar invites, and no meeting links to paste. Meeting Flow runs on your desktop and listens directly to your system audio."
+        />
 
-        {/* ── 4 Step Interactive Timeline Grid ────────────────────────────── */}
-        <div className="mf-cascade mt-14 grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-          {steps.map((step) => {
-            const Icon = step.icon;
-            const Art = step.art;
+        <div data-steps className="relative mt-16 lg:mt-20">
+          {/* Rail — horizontal through the markers at lg, vertical below */}
+          <div
+            aria-hidden="true"
+            className="absolute top-4 right-[12.5%] left-[12.5%] hidden h-px bg-white/[0.08] lg:block"
+          >
+            <div
+              data-rail-fill="x"
+              className="h-full origin-left bg-gradient-to-r from-brand-500 via-brand-400 to-[#ffb37a] shadow-[0_0_12px_rgba(255,85,0,0.8)]"
+            />
+          </div>
+          <div
+            aria-hidden="true"
+            className="absolute top-4 bottom-4 left-4 w-px bg-white/[0.08] lg:hidden"
+          >
+            <div
+              data-rail-fill="y"
+              className="h-full w-full origin-top bg-gradient-to-b from-brand-500 via-brand-400 to-[#ffb37a] shadow-[0_0_12px_rgba(255,85,0,0.8)]"
+            />
+          </div>
 
-            return (
-              <article
-                key={step.title}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-white/[0.05] bg-[#08080a] p-6 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.3),inset_0_1px_0_0_rgba(255,255,255,0.025)] backdrop-blur-xl transition-all duration-300 hover:-translate-y-1 hover:border-white/[0.08] hover:shadow-[0_10px_30px_-4px_rgba(0,0,0,0.45),inset_0_1px_0_0_rgba(255,255,255,0.04)]"
-              >
-                {/* Connecting Rail & Step Badge */}
-                <div className="flex items-center gap-3">
-                  <span className="tabular relative flex size-8 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] font-mono text-[11.5px] font-bold text-white shadow-sm transition-all duration-300 group-hover:border-white/[0.08] group-hover:bg-white/[0.06]">
-                    {step.number}
-                  </span>
-                  <div className="h-px flex-1 bg-gradient-to-r from-white/[0.08] via-white/[0.02] to-transparent" />
-                  <Icon className="size-4 shrink-0 text-ink-tertiary transition-colors duration-300 group-hover:text-white" />
-                </div>
+          <ol className="mf-cascade grid grid-cols-1 gap-8 lg:grid-cols-4 lg:gap-4">
+            {steps.map((step, i) => {
+              const Art = step.art;
+              return (
+                <li key={step.title} className="relative min-w-0 pl-12 lg:pl-0">
+                  {/* Marker */}
+                  <div className="absolute top-0 left-0 lg:static lg:flex lg:justify-center">
+                    <span className="relative flex size-8 items-center justify-center rounded-full border border-white/[0.1] bg-[#08080a] font-mono text-[11px] font-bold">
+                      <span
+                        data-step-node
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-full border border-brand-300/70 bg-brand-400 shadow-[0_0_22px_rgba(255,85,0,0.65)]"
+                      />
+                      <span className="relative text-white">{i + 1}</span>
+                    </span>
+                  </div>
 
-                {/* Animated Micro-Preview Visual Canvas */}
-                <div
-                  aria-hidden="true"
-                  className="relative mt-6 h-28 overflow-hidden rounded-xl border border-white/[0.035] bg-[#000000] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.02),inset_0_2px_8px_rgba(0,0,0,0.8)] transition-colors duration-300 group-hover:border-white/[0.05]"
-                >
-                  <Art />
-                </div>
-
-                {/* Step Copy */}
-                <div className="mt-6">
-                  <h3 className="font-display text-[17px] font-bold tracking-[-0.02em] text-ink transition-colors group-hover:text-white">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2 text-sm leading-[1.55] text-ink-secondary text-pretty">
-                    {step.body}
-                  </p>
-                </div>
-              </article>
-            );
-          })}
+                  <ShowcaseCard
+                    className="lg:mt-6"
+                    visual={<Art />}
+                    title={step.title}
+                    body={step.body}
+                  />
+                </li>
+              );
+            })}
+          </ol>
         </div>
       </div>
     </section>

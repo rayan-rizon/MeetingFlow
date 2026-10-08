@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Check,
   Eye,
@@ -12,14 +13,37 @@ import {
   Loader2,
   Lock,
   Mail,
+  MailCheck,
+  Sparkles,
   UserRound,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { absoluteUrl } from "@/lib/config";
+import { planCopy } from "@/lib/plans";
 import { normalizeNextPath, withRequestedPlan } from "@/lib/safe-next";
 import { cn } from "@/lib/utils";
 
-type Mode = "signin" | "signup";
+type Mode = "signin" | "signup" | "reset";
+
+const COPY: Record<Mode, { title: string; subtitle: string; submit: string }> = {
+  signin: {
+    title: "Welcome back",
+    subtitle: "Sign in to manage your plan, credits and downloads.",
+    submit: "Sign in",
+  },
+  signup: {
+    title: "Create your account",
+    subtitle: "Free to start. No card required.",
+    submit: "Create account",
+  },
+  reset: {
+    title: "Reset your password",
+    subtitle: "We'll email you a link to choose a new one.",
+    submit: "Send reset link",
+  },
+};
+
+const EASE = [0.16, 1, 0.3, 1] as const;
 
 function GoogleIcon({ className }: { className?: string }) {
   return (
@@ -36,13 +60,15 @@ function GoogleIcon({ className }: { className?: string }) {
    One wrapper for every input so focus, hover and icon-tint behave identically
    across the form. */
 const shell =
-  "group flex h-11 items-center gap-2.5 rounded-xl border border-white/[0.08] bg-black/25 px-3.5 transition-all duration-200 focus-within:border-brand-400/70 focus-within:bg-black/40 focus-within:ring-2 focus-within:ring-brand-400/15 hover:border-white/[0.16]";
+  "group flex h-12 items-center gap-3 rounded-xl border border-white/[0.09] bg-white/[0.025] px-4 transition-[border-color,background-color,box-shadow] duration-200 hover:border-white/[0.16] focus-within:border-brand-400/70 focus-within:bg-black/40 focus-within:ring-4 focus-within:ring-brand-400/10";
 
 const input =
-  "w-full bg-transparent text-base sm:text-[13.5px] text-ink caret-brand-400 outline-none placeholder:text-ink-faint";
+  "w-full bg-transparent text-base text-ink caret-brand-400 outline-none placeholder:text-ink-faint sm:text-[14.5px]";
 
 const iconCls =
   "size-4 shrink-0 text-ink-faint transition-colors duration-200 group-focus-within:text-brand-400";
+
+const labelCls = "block text-[13px] font-medium text-ink-secondary";
 
 /**
  * Password strength is scored on length and character variety, not on a
@@ -108,11 +134,30 @@ function PasswordField({
         onClick={() => setVisible((v) => !v)}
         aria-label={visible ? "Hide password" : "Show password"}
         aria-pressed={visible}
-        className="shrink-0 rounded-md p-1 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-ink cursor-pointer disabled:opacity-50 active:scale-[0.96]"
+        className="shrink-0 cursor-pointer rounded-md p-1 text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-ink disabled:opacity-50"
       >
         {visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
       </button>
     </div>
+  );
+}
+
+/** Height-animated block for fields that only exist in one mode. */
+function Reveal({ show, children }: { show: boolean; children: React.ReactNode }) {
+  return (
+    <AnimatePresence initial={false}>
+      {show ? (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={{ duration: 0.25, ease: EASE }}
+          className="overflow-hidden"
+        >
+          {children}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
   );
 }
 
@@ -122,13 +167,15 @@ export function AuthForm() {
   const supabase = useMemo(() => createClient(), []);
   const uid = useId();
   const errorId = `${uid}-auth-error`;
-  const successId = `${uid}-auth-success`;
 
   const requestedPlan = searchParams.get("plan");
+  const plan = requestedPlan ? planCopy(requestedPlan) : undefined;
   const next = normalizeNextPath(searchParams.get("next"));
   const postAuthPath = withRequestedPlan(next, requestedPlan);
 
-  const [mode, setMode] = useState<Mode>("signin");
+  const [mode, setMode] = useState<Mode>(() =>
+    searchParams.get("mode") === "signup" ? "signup" : "signin",
+  );
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -138,24 +185,25 @@ export function AuthForm() {
       ? "That link has expired or was already used. Sign in, or request a new one."
       : null,
   );
-  const [success, setSuccess] = useState<string | null>(null);
+  // A sent confirmation or reset email replaces the form with a check-inbox view.
+  const [sentTo, setSentTo] = useState<{ email: string; kind: "confirm" | "reset" } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [resetBusy, setResetBusy] = useState(false);
 
   const isSignup = mode === "signup";
+  const isReset = mode === "reset";
   const strength = scorePassword(password);
+  const copy = COPY[mode];
 
   function switchMode(nextMode: Mode) {
     setMode(nextMode);
     setError(null);
-    setSuccess(null);
+    setSentTo(null);
   }
 
   /** Native form submit — Enter works, and the browser runs its own validation first. */
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setSuccess(null);
 
     if (isSignup) {
       if (!fullName.trim()) return setError("Enter your full name to create an account.");
@@ -166,7 +214,13 @@ export function AuthForm() {
 
     setBusy(true);
     try {
-      if (isSignup) {
+      if (isReset) {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: absoluteUrl("/auth/callback?next=/reset-password"),
+        });
+        if (resetError) throw resetError;
+        setSentTo({ email, kind: "reset" });
+      } else if (isSignup) {
         const { data, error: signUpError } = await supabase.auth.signUp({
           email,
           password,
@@ -186,7 +240,7 @@ export function AuthForm() {
           router.refresh();
           return;
         }
-        setSuccess(`Check ${email} for a link to confirm your account.`);
+        setSentTo({ email, kind: "confirm" });
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
           email,
@@ -198,7 +252,9 @@ export function AuthForm() {
       }
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Authentication failed.",
+        caught instanceof Error
+          ? caught.message
+          : "Something went wrong. Check your connection and try again.",
       );
     } finally {
       setBusy(false);
@@ -221,206 +277,199 @@ export function AuthForm() {
     }
   }
 
-  async function sendReset() {
-    setError(null);
-    setSuccess(null);
-    if (!email) return setError("Enter your email address to request a reset link.");
-
-    setResetBusy(true);
-    try {
-      const { error: resetError } = await supabase.auth.resetPasswordForEmail(
-        email,
-        { redirectTo: absoluteUrl("/auth/callback?next=/reset-password") },
-      );
-      if (resetError) throw resetError;
-      setSuccess(`Password reset link sent to ${email}.`);
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Unable to send the password reset email. Check your connection and try again.",
-      );
-    } finally {
-      setResetBusy(false);
-    }
+  /* ── Check-your-inbox view ─────────────────────────────────────────────── */
+  if (sentTo) {
+    return (
+      <motion.div
+        key="sent"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: EASE }}
+        role="status"
+        className="flex flex-col items-center py-6 text-center"
+      >
+        <span className="flex size-14 items-center justify-center rounded-2xl border border-ok/25 bg-ok/10 text-ok">
+          <MailCheck className="size-6" />
+        </span>
+        <h1 className="mt-6 font-display text-[26px] font-bold tracking-[-0.02em] text-ink">
+          Check your inbox
+        </h1>
+        <p className="mt-2 max-w-[34ch] text-[14.5px] leading-relaxed text-ink-secondary">
+          {sentTo.kind === "confirm"
+            ? "We sent a confirmation link to "
+            : "We sent a password reset link to "}
+          <span className="font-semibold text-ink">{sentTo.email}</span>.
+          {sentTo.kind === "confirm" ? " Open it to activate your account." : ""}
+        </p>
+        <p className="mt-4 text-[13px] text-ink-tertiary">
+          Nothing there? Check spam, or{" "}
+          <button
+            type="button"
+            onClick={() => setSentTo(null)}
+            className="cursor-pointer font-semibold text-brand-300 hover:text-brand-200"
+          >
+            try a different email
+          </button>
+          .
+        </p>
+        <button
+          type="button"
+          onClick={() => switchMode("signin")}
+          className="mt-8 inline-flex cursor-pointer items-center gap-1.5 text-[13px] font-semibold text-ink-secondary transition-colors hover:text-ink"
+        >
+          <ArrowLeft className="size-3.5" />
+          Back to sign in
+        </button>
+      </motion.div>
+    );
   }
 
   return (
-    <div className="mf-panel relative overflow-hidden border border-white/[0.1] bg-surface-overlay/95 shadow-2xl backdrop-blur-xl">
-      {/* Ambient glow accent inside panel */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 size-48 rounded-full bg-brand-400/12 blur-3xl"
-      />
+    <div>
+      {/* ── Heading ──────────────────────────────────────────────────────── */}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={mode}
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.2, ease: EASE }}
+        >
+          <h1 className="font-display text-[28px] leading-tight font-bold tracking-[-0.025em] text-ink">
+            {copy.title}
+          </h1>
+          <p className="mt-1.5 text-[14.5px] text-ink-secondary">{copy.subtitle}</p>
+        </motion.div>
+      </AnimatePresence>
 
-      {/* ── Mode switch (Segmented pill control with animated sliding highlight) ──── */}
-      <div className="border-b border-hairline-subtle/80 bg-white/[0.015] p-2.5">
+      {/* Coming from a plan on /pricing: say where sign-in leads. */}
+      {plan && plan.fallbackUsdCents > 0 && !isReset ? (
+        <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-brand-400/25 bg-brand-400/[0.07] px-3.5 py-2.5 text-[13px] text-ink-secondary">
+          <Sparkles className="size-4 shrink-0 text-brand-300" />
+          <span>
+            Next, you&rsquo;ll finish checkout for{" "}
+            <span className="font-semibold text-ink">{plan.name}</span>.
+          </span>
+        </div>
+      ) : null}
+
+      {/* ── Mode switch ──────────────────────────────────────────────────── */}
+      {!isReset ? (
         <div
           role="tablist"
-          aria-label="Authentication mode"
-          className="relative grid grid-cols-2 rounded-xl border border-white/[0.05] bg-black/40 p-1"
+          aria-label="Sign in or create an account"
+          className="relative mt-6 grid grid-cols-2 rounded-xl border border-white/[0.06] bg-black/40 p-1"
         >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "signin"}
-            onClick={() => switchMode("signin")}
-            className={cn(
-              "relative z-10 rounded-lg py-2 text-xs font-semibold tracking-tight transition-colors duration-200 cursor-pointer select-none active:scale-[0.97]",
-              mode === "signin"
-                ? "text-white"
-                : "text-ink-tertiary hover:text-ink-secondary",
-            )}
-          >
-            {mode === "signin" && (
-              <motion.span
-                layoutId="auth-tab-active-pill"
-                className="absolute inset-0 rounded-lg border border-white/[0.1] bg-white/[0.09] shadow-sm"
-                transition={{ type: "spring", stiffness: 450, damping: 35 }}
-              />
-            )}
-            <span className="relative z-10">Sign In</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "signup"}
-            onClick={() => switchMode("signup")}
-            className={cn(
-              "relative z-10 rounded-lg py-2 text-xs font-semibold tracking-tight transition-colors duration-200 cursor-pointer select-none active:scale-[0.97]",
-              mode === "signup"
-                ? "text-white"
-                : "text-ink-tertiary hover:text-ink-secondary",
-            )}
-          >
-            {mode === "signup" && (
-              <motion.span
-                layoutId="auth-tab-active-pill"
-                className="absolute inset-0 rounded-lg border border-white/[0.1] bg-white/[0.09] shadow-sm"
-                transition={{ type: "spring", stiffness: 450, damping: 35 }}
-              />
-            )}
-            <span className="relative z-10">Create Account</span>
-          </button>
+          {(
+            [
+              ["signin", "Sign in"],
+              ["signup", "Create account"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              aria-selected={mode === value}
+              onClick={() => switchMode(value)}
+              className={cn(
+                "relative cursor-pointer rounded-lg py-2.5 text-[13.5px] font-semibold transition-colors duration-200 select-none",
+                mode === value ? "text-white" : "text-ink-tertiary hover:text-ink-secondary",
+              )}
+            >
+              {mode === value ? (
+                <motion.span
+                  layoutId="auth-tab-active-pill"
+                  className="absolute inset-0 rounded-lg border border-white/[0.1] bg-white/[0.08] shadow-sm"
+                  transition={{ type: "spring", stiffness: 450, damping: 35 }}
+                />
+              ) : null}
+              <span className="relative">{label}</span>
+            </button>
+          ))}
         </div>
-      </div>
+      ) : null}
 
-      <div className="p-6 sm:p-7">
-        <div className="space-y-1">
-          <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-brand-300 transition-colors duration-200">
-            {isSignup ? "Get Started" : "Welcome Back"}
-          </p>
-          <h2 className="font-display text-xl font-bold tracking-tight text-ink transition-all duration-200">
-            {isSignup ? "Create your account" : "Sign in to Meeting Flow"}
-          </h2>
-          <p className="min-h-[2.5rem] text-[13px] leading-relaxed text-ink-tertiary transition-all duration-200">
-            {isSignup
-              ? "Free to start — get instant access to live meeting assistance."
-              : "Enter your credentials to access your workspace and downloads."}
-          </p>
-        </div>
-
-        {/* ── OAuth ─────────────────────────────────────────────────────── */}
+      {/* ── OAuth ────────────────────────────────────────────────────────── */}
+      <Reveal show={!isReset}>
         <button
           type="button"
           onClick={signInWithGoogle}
           disabled={busy}
-          className="group mt-5 flex h-11 w-full items-center justify-center gap-2.5 rounded-xl border border-white/[0.09] bg-white/[0.035] px-4 text-[13px] font-medium text-ink transition-all duration-200 hover:border-white/[0.18] hover:bg-white/[0.07] active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+          className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-[14px] font-semibold text-ink transition-[border-color,background-color] duration-200 hover:border-white/[0.2] hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <GoogleIcon className="size-4 shrink-0 transition-transform duration-200 group-hover:scale-110" />
-          <span>Continue with Google</span>
+          <GoogleIcon className="size-[18px] shrink-0" />
+          Continue with Google
         </button>
 
         <div className="my-5 flex items-center gap-3">
-          <span className="h-px flex-1 bg-hairline-subtle" />
-          <span className="font-mono text-[10px] uppercase tracking-[0.2em] text-ink-faint">
-            or with email
-          </span>
-          <span className="h-px flex-1 bg-hairline-subtle" />
+          <span className="h-px flex-1 bg-white/[0.07]" />
+          <span className="text-[12px] text-ink-faint">or continue with email</span>
+          <span className="h-px flex-1 bg-white/[0.07]" />
         </div>
+      </Reveal>
 
-        {/* ── Credentials ───────────────────────────────────────────────── */}
-        <form onSubmit={onSubmit} className="flex flex-col" noValidate={false}>
-          {/* Full name field (Sign Up only) */}
-          <AnimatePresence initial={false}>
-            {isSignup && (
-              <motion.div
-                key="signup-fullname"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                className="overflow-hidden"
-              >
-                <div className="space-y-1.5 pb-3.5">
-                  <label
-                    htmlFor={`${uid}-name`}
-                    className="block text-xs font-medium text-ink-secondary"
-                  >
-                    Full name
-                  </label>
-                  <div className={shell}>
-                    <UserRound className={iconCls} />
-                    <input
-                      id={`${uid}-name`}
-                      name="name"
-                      value={fullName}
-                      onChange={(event) => setFullName(event.target.value)}
-                      placeholder="Alex Morgan"
-                      autoComplete="name"
-                      required={isSignup}
-                      aria-invalid={Boolean(error)}
-                      aria-describedby={error ? errorId : undefined}
-                      className={input}
-                    />
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor={`${uid}-email`}
-              className="block text-xs font-medium text-ink-secondary"
-            >
-              Email
+      {/* ── Credentials ──────────────────────────────────────────────────── */}
+      <form onSubmit={onSubmit} className={cn("flex flex-col", isReset && "mt-6")}>
+        <Reveal show={isSignup}>
+          <div className="space-y-2 pb-4">
+            <label htmlFor={`${uid}-name`} className={labelCls}>
+              Full name
             </label>
             <div className={shell}>
-              <Mail className={iconCls} />
+              <UserRound className={iconCls} />
               <input
-                id={`${uid}-email`}
-                name="email"
-                type="email"
-                inputMode="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="name@company.com"
-                autoComplete="email"
-                required
+                id={`${uid}-name`}
+                name="name"
+                value={fullName}
+                onChange={(event) => setFullName(event.target.value)}
+                placeholder="Alex Morgan"
+                autoComplete="name"
+                required={isSignup}
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? errorId : undefined}
                 className={input}
               />
             </div>
           </div>
+        </Reveal>
 
-          <div className="mt-3.5 space-y-1.5">
+        <div className="space-y-2">
+          <label htmlFor={`${uid}-email`} className={labelCls}>
+            Email
+          </label>
+          <div className={shell}>
+            <Mail className={iconCls} />
+            <input
+              id={`${uid}-email`}
+              name="email"
+              type="email"
+              inputMode="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="name@company.com"
+              autoComplete="email"
+              required
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? errorId : undefined}
+              className={input}
+            />
+          </div>
+        </div>
+
+        <Reveal show={!isReset}>
+          <div className="space-y-2 pt-4">
             <div className="flex items-baseline justify-between gap-3">
-              <label
-                htmlFor={`${uid}-password`}
-                className="block text-xs font-medium text-ink-secondary"
-              >
+              <label htmlFor={`${uid}-password`} className={labelCls}>
                 Password
               </label>
               {!isSignup ? (
                 <button
                   type="button"
-                  onClick={sendReset}
-                  disabled={resetBusy}
-                  className="text-xs font-semibold text-brand-300 transition-colors hover:text-brand-200 disabled:opacity-50 cursor-pointer"
+                  onClick={() => switchMode("reset")}
+                  className="cursor-pointer text-[13px] font-medium text-brand-300 transition-colors hover:text-brand-200"
                 >
-                  {resetBusy ? "Sending…" : "Forgot?"}
+                  Forgot password?
                 </button>
               ) : null}
             </div>
@@ -430,186 +479,143 @@ export function AuthForm() {
               onChange={setPassword}
               placeholder={isSignup ? "At least 8 characters" : "Your password"}
               autoComplete={isSignup ? "new-password" : "current-password"}
+              disabled={isReset}
+              required={!isReset}
               ariaInvalid={Boolean(error)}
               ariaDescribedBy={error ? errorId : undefined}
             />
 
-            {/* Strength meter: only while typing a new password. */}
-            <AnimatePresence initial={false}>
-              {isSignup && password.length > 0 && (
-                <motion.div
-                  key="pwd-strength"
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  className="overflow-hidden"
-                >
-                  <div className="flex items-center gap-2 pt-1.5">
-                    <div className="flex flex-1 gap-1">
-                      {[1, 2, 3].map((step) => (
-                        <span
-                          key={step}
-                          className={cn(
-                            "h-1 flex-1 rounded-full transition-colors duration-300",
-                            strength.score >= step
-                              ? strength.score === 1
-                                ? "bg-danger"
-                                : strength.score === 2
-                                  ? "bg-warn"
-                                  : "bg-ok"
-                              : "bg-white/[0.08]",
-                          )}
-                        />
-                      ))}
-                    </div>
+            {/* Strength meter: only while choosing a new password. */}
+            <Reveal show={isSignup && password.length > 0}>
+              <div className="flex items-center gap-2.5 pt-1">
+                <div className="flex flex-1 gap-1">
+                  {[1, 2, 3].map((step) => (
                     <span
+                      key={step}
                       className={cn(
-                        "font-mono text-[10px] font-semibold uppercase tracking-[0.1em]",
-                        strength.score === 0 || strength.score === 1
-                          ? "text-danger"
-                          : strength.score === 2
-                            ? "text-warn"
-                            : "text-ok",
+                        "h-1 flex-1 rounded-full transition-colors duration-300",
+                        strength.score >= step
+                          ? strength.score === 1
+                            ? "bg-danger"
+                            : strength.score === 2
+                              ? "bg-warn"
+                              : "bg-ok"
+                          : "bg-white/[0.08]",
                       )}
-                    >
-                      {strength.label}
-                    </span>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-
-          {/* Confirm password field (Sign Up only) */}
-          <AnimatePresence initial={false}>
-            {isSignup && (
-              <motion.div
-                key="signup-confirm"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-                className="overflow-hidden"
-              >
-                <div className="space-y-1.5 pt-3.5">
-                  <label
-                    htmlFor={`${uid}-confirm`}
-                    className="block text-xs font-medium text-ink-secondary"
-                  >
-                    Confirm password
-                  </label>
-                  <PasswordField
-                    id={`${uid}-confirm`}
-                    value={confirm}
-                    onChange={setConfirm}
-                    placeholder="Repeat your password"
-                    autoComplete="new-password"
-                    disabled={!isSignup}
-                    required={isSignup}
-                    ariaInvalid={Boolean(error)}
-                    ariaDescribedBy={error ? errorId : undefined}
-                  />
-                  {confirm.length > 0 && confirm !== password ? (
-                    <p className="text-xs text-danger pt-0.5">Passwords do not match.</p>
-                  ) : null}
+                    />
+                  ))}
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+                <span
+                  className={cn(
+                    "text-[12px] font-medium",
+                    strength.score <= 1
+                      ? "text-danger"
+                      : strength.score === 2
+                        ? "text-warn"
+                        : "text-ok",
+                  )}
+                >
+                  {strength.label}
+                </span>
+              </div>
+            </Reveal>
+          </div>
+        </Reveal>
 
-          {/* ── Feedback ────────────────────────────────────────────────── */}
-          <div
-            aria-live="polite"
-            aria-atomic="true"
-            className={error || success ? "mt-3.5" : ""}
-          >
-            <AnimatePresence mode="wait" initial={false}>
+        <Reveal show={isSignup}>
+          <div className="space-y-2 pt-4">
+            <label htmlFor={`${uid}-confirm`} className={labelCls}>
+              Confirm password
+            </label>
+            <PasswordField
+              id={`${uid}-confirm`}
+              value={confirm}
+              onChange={setConfirm}
+              placeholder="Repeat your password"
+              autoComplete="new-password"
+              disabled={!isSignup}
+              required={isSignup}
+              ariaInvalid={Boolean(error)}
+              ariaDescribedBy={error ? errorId : undefined}
+            />
+            {confirm.length > 0 && confirm !== password ? (
+              <p className="text-[12.5px] text-danger">Passwords do not match.</p>
+            ) : null}
+          </div>
+        </Reveal>
+
+        {/* ── Feedback ─────────────────────────────────────────────────── */}
+        <div aria-live="polite" aria-atomic="true">
+          <AnimatePresence initial={false}>
             {error ? (
               <motion.p
                 key="error"
                 id={errorId}
                 role="alert"
-                initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 3, scale: 0.99 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger-dim px-3.5 py-2.5 text-[13px] leading-relaxed text-danger"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2, ease: EASE }}
+                className="overflow-hidden"
               >
-                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-                {error}
-              </motion.p>
-            ) : success ? (
-              <motion.p
-                key="success"
-                id={successId}
-                role="status"
-                initial={{ opacity: 0, y: 6, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 3, scale: 0.99 }}
-                transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-                className="flex items-start gap-2 rounded-xl border border-ok/25 bg-ok-dim px-3.5 py-2.5 text-[13px] leading-relaxed text-ok"
-              >
-                <Check className="mt-0.5 size-3.5 shrink-0" />
-                {success}
+                <span className="mt-4 flex items-start gap-2 rounded-xl border border-danger/25 bg-danger-dim px-3.5 py-2.5 text-[13.5px] leading-relaxed text-danger">
+                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                  {error}
+                </span>
               </motion.p>
             ) : null}
-            </AnimatePresence>
-          </div>
+          </AnimatePresence>
+        </div>
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="group relative mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg transition-all duration-200 hover:bg-brand-300 hover:shadow-[0_0_24px_rgba(255,85,0,0.35)] active:scale-[0.96] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
-          >
-            {busy ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <>
-                <span>{isSignup ? "Create Free Account" : "Sign In"}</span>
-                <ArrowRight className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </>
-            )}
-          </button>
-        </form>
-
-        <p className="mt-5 text-center text-xs text-ink-tertiary">
-          <span>{isSignup ? "Already have an account? " : "New to Meeting Flow? "}</span>
-          <button
-            type="button"
-            onClick={() => switchMode(isSignup ? "signin" : "signup")}
-            className="font-semibold text-brand-300 transition-colors hover:text-brand-200 cursor-pointer"
-          >
-            {isSignup ? "Sign in" : "Create one free"}
-          </button>
-        </p>
-
-        {/* Legal terms (Sign Up only) */}
-        <AnimatePresence initial={false}>
-          {isSignup && (
-            <motion.div
-              key="signup-legal-terms"
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-              className="overflow-hidden"
-            >
-              <div className="pt-3 text-center text-[11px] leading-relaxed text-ink-faint">
-                By creating an account you agree to our{" "}
-                <a href="/terms" className="underline underline-offset-2 hover:text-ink-tertiary cursor-pointer">
-                  Terms
-                </a>{" "}
-                and{" "}
-                <a href="/privacy" className="underline underline-offset-2 hover:text-ink-tertiary cursor-pointer">
-                  Privacy Policy
-                </a>
-                .
-              </div>
-            </motion.div>
+        <button
+          type="submit"
+          disabled={busy}
+          className="group mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-400 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-[background-color,box-shadow] duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {busy ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <>
+              {copy.submit}
+              <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+            </>
           )}
-        </AnimatePresence>
-      </div>
+        </button>
+      </form>
+
+      {/* ── Footnotes per mode ───────────────────────────────────────────── */}
+      {isReset ? (
+        <button
+          type="button"
+          onClick={() => switchMode("signin")}
+          className="mx-auto mt-6 flex cursor-pointer items-center gap-1.5 text-[13px] font-semibold text-ink-secondary transition-colors hover:text-ink"
+        >
+          <ArrowLeft className="size-3.5" />
+          Back to sign in
+        </button>
+      ) : null}
+
+      <Reveal show={isSignup}>
+        <p className="pt-4 text-center text-[12.5px] leading-relaxed text-ink-tertiary">
+          By creating an account you agree to the{" "}
+          <a href="/terms" className="text-ink-secondary underline underline-offset-2 hover:text-ink">
+            Terms
+          </a>{" "}
+          and{" "}
+          <a href="/privacy" className="text-ink-secondary underline underline-offset-2 hover:text-ink">
+            Privacy Policy
+          </a>
+          .
+        </p>
+      </Reveal>
+
+      {/* Hidden when arriving for a paid plan — the banner above already sets that expectation. */}
+      {!isSignup && !isReset && !plan ? (
+        <p className="mt-6 flex items-center justify-center gap-1.5 text-[12.5px] text-ink-tertiary">
+          <Check className="size-3.5 text-ok" />
+          New here? A free plan is included — no card required.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, EyeOff, Zap } from "lucide-react";
+import { ArrowRight, EyeOff, RefreshCw, Video } from "lucide-react";
 import { BorderBeam } from "border-beam";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { getReleases } from "@/lib/downloads";
@@ -13,6 +14,21 @@ interface CTASectionProps {
   showCompareLink?: boolean;
 }
 
+const TRUST = [
+  { icon: EyeOff, label: "Invisible on screen share" },
+  { icon: Video, label: "Works with Zoom, Meet & Teams" },
+  { icon: RefreshCw, label: "Automatic updates" },
+];
+
+/**
+ * The closing ask, shaped like the end of every desktop-app page: the app
+ * icon, one download button for the build that exists, an honest line for the
+ * one that does not, and the requirements right under the button so nobody
+ * downloads a DMG their Mac cannot open.
+ *
+ * The `data-cta-*` hooks are picked up by LandingScrollReveal on the home
+ * page; elsewhere (pricing) the block simply renders in place.
+ */
 export function CTASection({
   badge = "Ready for your next call",
   title,
@@ -24,119 +40,169 @@ export function CTASection({
   const windows = releases.find((r) => r.id === "windows");
 
   return (
-    <section id="cta-section" className="relative isolate overflow-hidden px-4 py-10 md:px-8 md:py-14">
-      {/* ── Atmospheric background lighting ──────────────────────────── */}
+    <section
+      id="cta-section"
+      className="relative isolate overflow-hidden px-4 py-14 md:px-8 md:py-20"
+    >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-        <div className="mf-aurora absolute left-1/2 top-1/2 h-[420px] w-[800px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.14),transparent_65%)]" />
+        <div className="mf-aurora absolute top-1/2 left-1/2 h-[520px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.16),transparent_65%)]" />
         <div className="absolute inset-0 bg-lattice-brand opacity-25" />
       </div>
 
-      <div className="mx-auto max-w-4xl">
-        {/* ── Compact Luxury Glass Master Card with BorderBeam ─────────── */}
-        <BorderBeam size="line" colorVariant="mono" theme="dark" strength={0.4}>
-          <div id="cta-master-card" className="relative overflow-hidden rounded-[28px] border border-white/[0.05] bg-gradient-to-b from-[#0c0c0e] to-[#040406] px-6 py-8 text-center shadow-[0_8px_32px_-4px_rgba(0,0,0,0.4),inset_0_1px_0_0_rgba(255,255,255,0.025)] backdrop-blur-3xl sm:px-10 sm:py-9 md:py-10">
-            {/* Top specular glow */}
+      <div className="mx-auto max-w-5xl">
+        <div data-cta-card className="will-change-transform">
+          <BorderBeam size="line" colorVariant="mono" theme="dark" strength={0.4}>
             <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-24 left-1/2 h-44 w-[480px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.15),transparent_65%)]"
-            />
+              id="cta-master-card"
+              className="relative overflow-hidden rounded-[28px] border border-white/[0.06] bg-gradient-to-b from-[#0d0d10] to-[#040406] px-6 py-8 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_0_rgba(255,255,255,0.04)] sm:px-9 md:py-9"
+            >
+              {/* Card lighting */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.12] to-transparent"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-32 -left-20 h-72 w-[520px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.16),transparent_65%)]"
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-lattice opacity-[0.12] [mask-image:radial-gradient(ellipse_at_top_left,black,transparent_65%)]"
+              />
 
-          <div className="relative z-10 flex flex-col items-center">
-            {/* Eyebrow badge */}
-            <span className="mb-3.5 inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-zinc-900/80 px-3.5 py-1 font-mono text-[10.5px] font-bold uppercase tracking-wider text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
-              <span className="relative flex size-1.5">
-                <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-400 opacity-75" />
-                <span className="relative inline-flex size-1.5 rounded-full bg-brand-400" />
-              </span>
-              <span>{badge}</span>
-            </span>
+              <div className="relative z-10 grid items-center gap-7 text-center md:grid-cols-[minmax(0,1fr)_auto] md:gap-10 md:text-left">
+                {/* ── Pitch: icon + headline ─────────────────────────────── */}
+                <div className="flex flex-col items-center gap-5 md:flex-row md:items-start">
+                  {/* The brand mark itself, lit from behind — no app-icon tile. */}
+                  <div data-cta-icon className="relative flex size-16 shrink-0 items-center justify-center">
+                    <div
+                      aria-hidden="true"
+                      className="mf-aurora absolute -inset-3 rounded-full bg-[radial-gradient(closest-side,rgba(255,85,0,0.35),transparent)] blur-md"
+                    />
+                    <Image
+                      src="/logo.svg"
+                      alt=""
+                      width={56}
+                      height={56}
+                      unoptimized
+                      className="relative size-14 drop-shadow-[0_6px_18px_rgba(255,85,0,0.45)]"
+                    />
+                  </div>
 
-            {/* Headline */}
-            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white text-balance">
-              {title ?? (
-                <>
-                  <span className="block text-white">
-                    Your next meeting is
-                  </span>
-                  <span className="block mt-0.5 text-gradient-brand">
-                    already on the calendar.
-                  </span>
-                </>
-              )}
-            </h2>
+                  <div className="min-w-0">
+                    <span
+                      data-cta-item
+                      className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-zinc-900/80 px-3 py-0.5 font-mono text-[10px] font-bold tracking-wider text-white uppercase"
+                    >
+                      <span className="relative flex size-1.5">
+                        <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-400 opacity-75" />
+                        <span className="relative inline-flex size-1.5 rounded-full bg-brand-400" />
+                      </span>
+                      <span>{badge}</span>
+                    </span>
 
-            {/* Description */}
-            <p className="mt-3.5 max-w-[54ch] text-[15px] leading-[1.6] text-ink-secondary sm:text-base text-pretty">
-              {description}
-            </p>
+                    <h2
+                      data-cta-item
+                      className="mt-3 font-display text-[clamp(1.75rem,3.3vw,2.5rem)] leading-[1.08] font-extrabold tracking-[-0.03em] text-balance text-white"
+                    >
+                      {title ?? (
+                        <>
+                          <span className="block text-white">Your next meeting is</span>
+                          <span className="block text-gradient-brand">already on the calendar.</span>
+                        </>
+                      )}
+                    </h2>
 
-            {/* CTA action buttons */}
-            <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              {mac?.status === "live" ? (
-                <a
-                  href={mac.href}
-                  className="group relative inline-flex h-11 items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.01] active:scale-[0.96] active:shadow-btn-3d-active cursor-pointer"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-700 group-hover:translate-x-full"
-                  />
-                  <span className="flex size-5 shrink-0 items-center justify-center">
-                    <AppleIcon size={18} />
-                  </span>
-                  <span className="whitespace-nowrap leading-none">Download for macOS</span>
-                  <span className="flex size-5 shrink-0 items-center justify-center">
-                    <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
-                  </span>
-                </a>
-              ) : null}
+                    <p
+                      data-cta-item
+                      className="mx-auto mt-3 max-w-[48ch] text-[14.5px] leading-[1.6] text-pretty text-ink-secondary md:mx-0"
+                    >
+                      {description}
+                    </p>
+                  </div>
+                </div>
 
-              {windows ? (
-                <span className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/[0.05] bg-white/[0.02] px-5 text-[13px] font-medium text-ink-secondary">
-                  <WindowsIcon size={14} className="shrink-0 text-ink-tertiary" />
-                  <span>Windows build coming soon</span>
-                </span>
-              ) : null}
-            </div>
+                {/* ── Download actions ──────────────────────────────────── */}
+                <div data-cta-item className="flex flex-col items-center gap-2.5 md:items-end">
+                  {mac?.status === "live" ? (
+                    <span data-magnetic className="inline-flex w-full sm:w-auto">
+                      <a
+                        href={mac.href}
+                        className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-[background-color,box-shadow,scale] duration-200 hover:scale-[1.02] hover:bg-brand-hover hover:shadow-btn-3d-hover active:scale-[0.97] active:shadow-btn-3d-active sm:w-auto"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-700 group-hover:translate-x-full"
+                        />
+                        <AppleIcon size={17} className="relative -mt-0.5" />
+                        <span className="relative whitespace-nowrap">Download for macOS</span>
+                        <ArrowRight className="relative size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      </a>
+                    </span>
+                  ) : (
+                    <Link
+                      href="/download"
+                      className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d"
+                    >
+                      See available builds
+                      <ArrowRight className="size-4" />
+                    </Link>
+                  )}
 
-            {/* Trust highlights pill row */}
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[11.5px] text-ink font-medium">
-              <span className="inline-flex items-center gap-1.5">
-                <CheckCircle2 className="size-3 text-brand-400" />
-                <span>Free tier included · No card required</span>
-              </span>
-              <span className="hidden sm:inline text-white/20">·</span>
-              <span className="inline-flex items-center gap-1.5">
-                <EyeOff className="size-3 text-brand-400" />
-                <span>100% Invisible to screen sharing</span>
-              </span>
-              <span className="hidden sm:inline text-white/20">·</span>
-              <span className="inline-flex items-center gap-1.5">
-                <Zap className="size-3 text-brand-400" />
-                <span>Sub-second live streaming</span>
-              </span>
-            </div>
+                  {windows && windows.status === "live" ? (
+                    <a
+                      href={windows.href}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.04] px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
+                    >
+                      <WindowsIcon size={14} />
+                      Download for Windows
+                    </a>
+                  ) : windows ? (
+                    <Link
+                      href="/download#windows"
+                      className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-secondary transition-colors hover:text-ink"
+                    >
+                      <WindowsIcon size={12} className="text-ink-tertiary" />
+                      Windows — coming soon
+                    </Link>
+                  ) : null}
 
-            {/* Secondary pricing link */}
-            {showCompareLink ? (
-              <Link
-                href="/pricing"
-                className="group mt-4 inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink-secondary transition-colors duration-200 hover:text-brand-300"
+                  {mac?.status === "live" ? (
+                    <p className="max-w-[30ch] text-[11.5px] leading-snug text-ink-tertiary md:text-right">
+                      {mac.requirement}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+
+              {/* ── Trust row + pricing link ─────────────────────────────── */}
+              <div
+                data-cta-item
+                className="relative z-10 mt-7 flex flex-col items-center gap-3 border-t border-white/[0.06] pt-5 md:flex-row md:justify-between"
               >
-                <span>See what the paid plans add</span>
-                <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
-              </Link>
-            ) : null}
-          </div>
+                <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12px] font-medium text-ink-secondary md:justify-start">
+                  {TRUST.map(({ icon: Icon, label }) => (
+                    <li key={label} className="flex items-center gap-1.5 whitespace-nowrap">
+                      <Icon className="size-3.5 shrink-0 text-brand-400" />
+                      {label}
+                    </li>
+                  ))}
+                </ul>
+
+                {showCompareLink ? (
+                  <Link
+                    href="/pricing"
+                    className="group inline-flex shrink-0 items-center gap-1.5 text-[12px] font-semibold text-ink-secondary transition-colors duration-200 hover:text-brand-300"
+                  >
+                    <span>See what paid plans add</span>
+                    <ArrowRight className="size-3 transition-transform duration-200 group-hover:translate-x-0.5" />
+                  </Link>
+                ) : null}
+              </div>
+            </div>
+          </BorderBeam>
         </div>
-      </BorderBeam>
-    </div>
-  </section>
+      </div>
+    </section>
   );
 }
-
-

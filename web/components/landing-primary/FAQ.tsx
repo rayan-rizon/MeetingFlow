@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, MessageSquare, Plus } from "lucide-react";
-import { SectionBadge } from "./SectionBadge";
+import { SectionHeading } from "./SectionHeading";
 
 /**
  * The questions people ask before installing.
@@ -59,17 +59,14 @@ export function FAQ() {
       <div className="mx-auto max-w-content">
         <div className="grid gap-8 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)] lg:gap-14">
           {/* Left Column: Heading & Quick Support Link */}
-          <div className="mf-enter lg:sticky lg:top-24 lg:self-start">
-            <SectionBadge className="mb-4">FAQ</SectionBadge>
-            <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-white text-balance">
-              Frequently asked{" "}
-              <span className="text-gradient-brand">
-                questions
-              </span>
-            </h2>
-            <p className="mt-4 text-base leading-[1.6] text-ink-secondary text-pretty">
-              Everything you need to know about stealth mode, privacy, platform compatibility, and pricing.
-            </p>
+          <div className="lg:sticky lg:top-24 lg:self-start">
+            <SectionHeading
+              align="left"
+              badge="FAQ"
+              title="Frequently asked"
+              accent="questions"
+              description="Everything you need to know about stealth mode, privacy, platform compatibility, and pricing."
+            />
 
             <div className="mt-6 flex flex-col gap-2.5 sm:flex-row lg:flex-col">
               <Link
@@ -89,7 +86,7 @@ export function FAQ() {
               <details
                 key={item.q}
                 name="home-faq"
-                className="group rounded-2xl border border-white/[0.05] bg-[#09080e]/80 p-5 shadow-[0_2px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm transition-all duration-200 hover:border-white/[0.06] hover:bg-[#121118] hover:shadow-[0_6px_20px_rgba(0,0,0,0.35)] open:border-white/[0.08] open:bg-[#111017] open:shadow-[0_6px_20px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.025)]"
+                className="group rounded-2xl border border-white/[0.05] bg-[#09080e]/80 p-5 shadow-[0_2px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm transition-[border-color,background-color,box-shadow] duration-200 hover:border-white/[0.06] hover:bg-[#121118] hover:shadow-[0_6px_20px_rgba(0,0,0,0.35)] open:border-white/[0.08] open:bg-[#111017] open:shadow-[0_6px_20px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.025)]"
               >
                 <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-4 text-left outline-none focus:outline-none [&::-webkit-details-marker]:hidden">
                   <span className="font-display text-base font-bold tracking-[-0.015em] text-[#e6e6ec] transition-colors duration-200 group-hover:text-white group-open:text-white">

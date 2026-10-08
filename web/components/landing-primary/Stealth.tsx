@@ -18,7 +18,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { SectionBadge } from "./SectionBadge";
+import { SectionHeading } from "./SectionHeading";
 
 /* ────────────────────────────────────────────────────────────────────────────
    Participant tile with high-res real photographic portraits
@@ -173,19 +173,19 @@ function ExcludedOverlaySlot() {
   return (
     <div className="relative flex min-h-[174px] flex-col justify-between overflow-hidden rounded-xl border border-dashed border-white/[0.12] bg-[#000000] p-4 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.025),inset_0_2px_8px_rgba(0,0,0,0.8)]">
       {/* Top Header of Excluded Ghost Frame */}
-      <div className="flex items-center justify-between border-b border-white/[0.08] pb-2">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] pb-2">
+        <div className="flex min-w-0 items-center gap-2">
           <div className="relative flex size-2">
             <span className="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-75" />
             <span className="relative inline-flex size-2 rounded-full bg-ok shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
           </div>
-          <span className="font-mono text-[11px] font-semibold text-white">
-            Capture-Excluded Zone
+          <span className="truncate font-mono text-[11px] font-semibold text-white">
+            Excluded from capture
           </span>
         </div>
-        <span className="inline-flex items-center gap-1 rounded-md border border-ok/35 bg-ok/15 px-2 py-0.5 font-mono text-[10px] font-bold text-ok shadow-sm">
+        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-ok/35 bg-ok/15 px-2 py-0.5 font-mono text-[10px] font-bold text-ok shadow-sm">
           <Check className="size-2.5" />
-          100% Invisible to call
+          Invisible
         </span>
       </div>
 
@@ -205,12 +205,12 @@ function ExcludedOverlaySlot() {
       </div>
 
       {/* Bottom Telemetry Verification */}
-      <div className="flex items-center justify-between border-t border-white/[0.08] pt-2 font-mono text-[10px] text-ink-secondary">
-        <span className="flex items-center gap-1.5">
-          <Lock className="size-2.5 text-ok" />
-          Private to your display only
+      <div className="flex items-center justify-between gap-2 border-t border-white/[0.08] pt-2 font-mono text-[10px] text-ink-secondary">
+        <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+          <Lock className="size-2.5 shrink-0 text-ok" />
+          Only on your display
         </span>
-        <span className="text-ink-tertiary">Zero bots present</span>
+        <span className="hidden whitespace-nowrap text-ink-tertiary @[30rem]:inline">No bots in the call</span>
       </div>
     </div>
   );
@@ -234,7 +234,7 @@ function MeetingWindow({
 }) {
   return (
     <div
-      className={`overflow-hidden rounded-[22px] border bg-[#08080a] transition-all duration-300 ${
+      className={`@container overflow-hidden rounded-[22px] border bg-[#08080a] transition-all duration-300 ${
         lit
           ? "border-white/[0.08] shadow-[0_6px_24px_-2px_rgba(0,0,0,0.35),inset_0_1px_0_0_rgba(255,255,255,0.025)]"
           : "border-white/[0.05] shadow-[0_4px_20px_-2px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.02)]"
@@ -287,40 +287,46 @@ function MeetingWindow({
       </div>
 
       {/* ── Bottom Control Bar ───────────────────────────────────────────── */}
-      <div className="flex items-center justify-between border-t border-white/[0.035] bg-[#040406] px-3.5 py-2 text-ink-secondary">
-        <div className="flex items-center gap-1 sm:gap-1.5 text-[11px]">
+      <div className="flex items-center justify-between gap-2 border-t border-white/[0.035] bg-[#040406] px-2.5 py-2 text-ink-secondary @[30rem]:px-3.5">
+        {/* Labels appear only when the window has room; below that the
+            controls collapse to icons so Leave is never pushed out. */}
+        <div className="flex min-w-0 items-center gap-0.5 text-[11px] @[30rem]:gap-1">
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-white @[30rem]:px-2.5"
+            aria-label="Mute"
           >
             <Mic className="size-3.5 shrink-0" />
-            <span>Mute</span>
+            <span className="hidden @[30rem]:inline">Mute</span>
           </button>
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-white @[30rem]:px-2.5"
+            aria-label="Stop Video"
           >
             <Video className="size-3.5 shrink-0" />
-            <span>Stop Video</span>
+            <span className="hidden @[30rem]:inline">Stop Video</span>
           </button>
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-white @[30rem]:px-2.5"
+            aria-label="Share"
           >
             <ScreenShare className="size-3.5 shrink-0" />
-            <span>Share</span>
+            <span className="hidden @[30rem]:inline">Share</span>
           </button>
           <button
             type="button"
-            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-ink-secondary transition-all hover:bg-white/[0.06] hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 py-1.5 text-ink-secondary transition-colors hover:bg-white/[0.06] hover:text-white @[30rem]:px-2.5"
+            aria-label="More"
           >
             <MoreHorizontal className="size-3.5 shrink-0" />
-            <span>More</span>
+            <span className="hidden @[30rem]:inline">More</span>
           </button>
         </div>
         <button
           type="button"
-          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-red-600 to-rose-600 px-3.5 py-1 text-[11px] font-semibold text-white shadow-[0_2px_12px_rgba(225,29,72,0.4)] transition-all hover:brightness-110 active:scale-[0.96]"
+          className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-red-600 to-rose-600 px-3 py-1 text-[11px] font-semibold text-white shadow-[0_2px_12px_rgba(225,29,72,0.4)] transition-all hover:brightness-110 active:scale-[0.96]"
         >
           <PhoneOff className="size-3 shrink-0" />
           <span>Leave</span>
@@ -456,21 +462,12 @@ export function Stealth() {
 
       <div className="mx-auto max-w-content">
         {/* ── Header ──────────────────────────────────────────────────────── */}
-        <div className="mf-enter mx-auto max-w-2xl text-center">
-          <SectionBadge className="mb-4">Stealth Mode</SectionBadge>
-
-          <h2 className="font-display text-[clamp(2.2rem,4.5vw,3.4rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-ink text-balance">
-            Visible to you.{" "}
-            <span className="text-gradient-brand">
-              Invisible to the call.
-            </span>
-          </h2>
-          <p className="mx-auto mt-4 max-w-[54ch] text-base leading-[1.6] text-ink-secondary text-pretty">
-            The AI overlay stays right in your line of sight on your monitor,
-            while the operating system excludes it from screen shares, window
-            captures, and recordings.
-          </p>
-        </div>
+        <SectionHeading
+          badge="Stealth mode"
+          title="Visible to you."
+          accent="Invisible to the call."
+          description="The AI overlay stays right in your line of sight on your monitor, while the operating system excludes it from screen shares, window captures, and recordings."
+        />
 
         {/* ── The Side-by-Side Visual Comparison ──────────────────────────── */}
         <div className="mf-cascade mt-14 grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-6">
@@ -492,7 +489,7 @@ export function Stealth() {
           <figure>
             <ScreenLabel
               icon={MonitorUp}
-              title="Shared screen / recording"
+              title="What the call sees"
               status="Overlay removed"
               lit={false}
             />

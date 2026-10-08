@@ -22,6 +22,7 @@ const navItems: NavItem[] = [
   // its own rather than living only behind a scroll.
   { name: "Compare", href: "/#compare" },
   { name: "Pricing", href: "/pricing" },
+  { name: "Download", href: "/download" },
 ];
 
 /** The visitor's own platform mark, so nobody has to match an icon to their OS. */
