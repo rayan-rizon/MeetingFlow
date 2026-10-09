@@ -100,3 +100,33 @@ Final reports: `/tmp/mf-mobile-optimized-mobile.report.html`, `/tmp/mf-mobile-op
 Final browser evidence uses `/tmp/mf-mobile-optimized-*`: `ui.json`, `motion.json`, `touch.json`, `replay.json`, `http.json` and screenshots. The deployment snapshot is `/tmp/mf-mobile-optimized-deployments.json`. Rejected inline-CSS reports use `/tmp/mf-round2-final-live-*` and are not the final deployment. Temporary artifacts can be removed by the OS.
 
 At the time of this verification, these changes were uncommitted and no Git push had been performed. Unrelated existing changes were preserved.
+
+## Committed release and Google PageSpeed Insights
+
+Code commit `8e2c100c8d22ec3c0a8808948a8460cbc40d1fff` was pushed to `origin/main`. Cloudflare Workers Builds check succeeded for that exact commit (build `039d6ea8-5bad-4b3a-a00d-90a7f19a25b3`). Worker version `40d09ace-0bd7-4bd7-96a6-5809ea4293fa` was independently confirmed at 100% traffic. The deployed homepage passed the desktop/mobile layout, menu, anchor and FAQ checks without page errors or horizontal overflow. Unrelated email/Supabase working-tree changes were left uncommitted.
+
+Google-hosted PageSpeed Insights tested the deployed production homepage at October 9, 2026, 15:48 GMT+6. This is a separate Google server run, not the local Lighthouse runs above.
+
+[Mobile PageSpeed report](https://pagespeed.web.dev/analysis/https-www-meetingflowapp-com/928k03kgit?form_factor=mobile) · [Desktop PageSpeed report](https://pagespeed.web.dev/analysis/https-www-meetingflowapp-com/928k03kgit?form_factor=desktop)
+
+| Metric | Mobile | Desktop |
+| --- | --- | --- |
+| Performance | 81 | 99 |
+| Accessibility | 96 | 96 |
+| Best practices | 100 | 96 |
+| SEO | 92 | 92 |
+| FCP | 1.9 s | 0.5 s |
+| LCP | 4.1 s | 0.7 s |
+| Total blocking time | 180 ms | 60 ms |
+| CLS | 0 | 0 |
+| Speed index | 4.3 s | 1.2 s |
+
+Mobile used an emulated Moto G Power, slow 4G throttling, Lighthouse 13.5.0 and HeadlessChromium 153.0.8010.36. Desktop used the desktop preset. PageSpeed showed **No Data** for real-user experience; these are lab measurements and do not establish field Core Web Vitals.
+
+Remaining findings:
+
+- Mobile LCP remains above the good threshold. PageSpeed flags render-blocking stylesheets (150 ms estimated savings), unused JavaScript (65 KiB), main-thread work (3.7 s) and DOM size. The design was preserved; no new changes were made just to increase this score.
+- Google reported HTTP 503 when requesting `robots.txt` in both audits, reducing SEO to 92. The desktop audit also logged a 503 for `/pricing?_rsc=tXyZJ52UQVBCVsD3`, reducing best practices to 96. Follow-up requests from this machine returned 200 for `robots.txt` and for the pricing request with real RSC/prefetch headers (`text/x-component`, private/no-store). This does not reproduce or resolve the Google-side failures; their cause remains unconfirmed. No Cloudflare security rule was weakened to mask an audit failure.
+- `llms.txt` was reported as 503 by Google; the follow-up returned the expected 404 because this optional resource does not exist.
+
+Saved screenshots/text: `/tmp/mf-google-pagespeed-mobile.png`, `/tmp/mf-google-pagespeed-desktop.png`, matching `.txt` snapshots. HTTP follow-up evidence: `/tmp/mf-pagespeed-http-followup.json` and `/tmp/mf-pagespeed-rsc-followup.json`. Deployment evidence: `/tmp/mf-pushed-deployments.json`. Temporary files may be removed by the OS; the linked PageSpeed reports are the shareable results.
