@@ -58,13 +58,12 @@ Sentry source-map uploads optionally use a build-only `SENTRY_AUTH_TOKEN`.
 Authenticate Wrangler to the account in `wrangler.jsonc`, then deploy:
 
 ```sh
-npm run cf:deploy:staging
 npm run cf:deploy
 ```
 
-Staging is `meeting-flow-web-staging.rayan-rizon.workers.dev`, is not indexed,
-and has no production routes. Production uses `meeting-flow-web` and
-the two Worker Custom Domains in `wrangler.jsonc`. Cloudflare owns the website's
+Use `npm run cf:preview` to validate the Worker runtime locally before release.
+Production uses `meeting-flow-web` and the two Worker Custom Domains in
+`wrangler.jsonc`. Cloudflare owns the website's
 DNS routing and TLS certificates; OpenNext serves the application directly from
 Workers. The Vercel project and its website CNAME records have been removed.
 Email and download subdomains are unchanged.
@@ -97,8 +96,8 @@ Keep private keys and `.env` files out of Git. These public Supabase credentials
 operate under the existing database access policies; no service-role key is used.
 The web build skips Git LFS downloads: the tracked speech model and native
 static library belong to the desktop app and are not needed by the website.
-Automatic builds for preview branches are disabled. Use the explicit staging
-deployment command when verifying a proposed release.
+Automatic builds for preview branches are disabled. Use `cf:preview` to validate
+the Worker runtime, then `cf:deploy` for an explicit production release.
 
 To inspect the actual server upload without deploying:
 
