@@ -88,7 +88,13 @@ export function AccountForm({
     setDeleteNotice(null);
     try {
       const response = await fetch("/api/account/delete", { method: "POST" });
-      const payload = (await response.json()) as { error?: string };
+      const payload = (await response.json()) as { error?: string; reauth_required?: boolean };
+      if (response.status === 403 && payload.reauth_required) {
+        // Deletion needs a fresh sign-in; come straight back here afterwards.
+        await createClient().auth.signOut();
+        router.push("/sign-in?next=/dashboard/profile&reauth=delete");
+        return;
+      }
       if (!response.ok) {
         throw new Error(payload.error ?? "Could not delete the account.");
       }

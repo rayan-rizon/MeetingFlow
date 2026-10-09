@@ -2,6 +2,7 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { POST } from "../app/api/auth/[action]/route";
 import { POST as resetAccount } from "../app/api/account/reset-password/route";
+import { POST as deleteAccount } from "../app/api/account/delete/route";
 import { authState } from "./support/auth-stubs";
 import { guardBillingMutation, readAuthBody } from "../lib/cloudflare/security";
 import type { SecurityBindings } from "../lib/cloudflare/edge-policy";
@@ -12,7 +13,7 @@ beforeEach(() => {
   authState.env = { AUTH_RATE_LIMITER: limiter, AUTH_EMAIL_RATE_LIMITER: limiter,
     BILLING_RATE_LIMITER: limiter, BILLING_IP_RATE_LIMITER: limiter,
     TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret", CF_VERSION_METADATA: { id: "test" } } as SecurityBindings;
-  authState.calls = []; authState.session = false; authState.error = null;
+  authState.calls = []; authState.session = false; authState.error = null; authState.claims = null; authState.rpcError = null;
   authState.user = { id: "test-user", email: "test@example.com" };
   globalThis.fetch = async () => Response.json({ success: true, action: "signin", hostname: "www.meetingflowapp.com" });
 });
@@ -110,4 +111,40 @@ test("account recovery requires a session, ignores client email and shares reset
   authState.env.AUTH_EMAIL_RATE_LIMITER = { async limit() { return { success: false }; } };
   assert.equal((await resetAccount(resetRequest())).status, 429);
   assert.equal(authState.calls.length, 1);
+});
+
+test("account deletion requires same origin and a recent real sign-in", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const deleteRequest = (origin = "https://www.meetingflowapp.com") =>
+    new Request("https://www.meetingflowapp.com/api/account/delete", { method: "POST", headers: { origin } });
+
+  authState.claims = { sub: "test-user", amr: [{ method: "password", timestamp: now - 60 }] };
+  assert.equal((await deleteAccount(deleteRequest("https://attacker.example"))).status, 403);
+  assert.equal(authState.calls.length, 0);
+
+  authState.user = null;
+  assert.equal((await deleteAccount(deleteRequest())).status, 401);
+
+  // A long-lived refreshed session is not proof the owner is present.
+  authState.user = { id: "test-user", email: "test@example.com" };
+  authState.claims = { sub: "test-user", amr: [{ method: "password", timestamp: now - 3_600 }] };
+  const stale = await deleteAccount(deleteRequest());
+  assert.equal(stale.status, 403);
+  assert.equal((await stale.json()).reauth_required, true);
+  authState.claims = { sub: "test-user" };
+  assert.equal((await deleteAccount(deleteRequest())).status, 403);
+  authState.claims = { sub: "someone-else", amr: [{ method: "password", timestamp: now }] };
+  assert.equal((await deleteAccount(deleteRequest())).status, 403);
+  assert.equal(authState.calls.length, 0);
+
+  // The newest method counts: an OAuth sign-in after an old password one.
+  authState.claims = { sub: "test-user", amr: [{ method: "password", timestamp: now - 9_000 }, { method: "oauth", timestamp: now - 30 }] };
+  const ok = await deleteAccount(deleteRequest());
+  assert.equal(ok.status, 200);
+  assert.deepEqual(authState.calls.map((call) => call.method), ["rpc", "signout"]);
+
+  authState.calls = [];
+  authState.rpcError = { code: "P0004", message: "live subscription" };
+  assert.equal((await deleteAccount(deleteRequest())).status, 409);
+  authState.rpcError = null;
 });

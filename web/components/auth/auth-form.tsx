@@ -184,7 +184,9 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
   const [error, setError] = useState<string | null>(() =>
     searchParams.get("auth_error") === "link"
       ? "That link has expired or was already used. Sign in, or request a new one."
-      : null,
+      : searchParams.get("reauth") === "delete"
+        ? "For your security, sign in again to delete your account."
+        : null,
   );
   // A sent confirmation or reset email replaces the form with a check-inbox view.
   const [sentTo, setSentTo] = useState<{ email: string; kind: "confirm" | "reset" } | null>(null);

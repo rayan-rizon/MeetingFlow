@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isSameOriginMutation, securityResponse } from "@/lib/cloudflare/edge-policy";
+import { isRecentlyAuthenticated } from "@/lib/recent-auth";
 
 /**
  * Deletes the caller's own account.
@@ -9,7 +11,11 @@ import { createClient } from "@/lib/supabase/server";
  * it this way means the web app never needs a service-role key in its
  * environment, and the function can only ever act on `auth.uid()`.
  */
-export async function POST() {
+export async function POST(request: Request) {
+  if (!isSameOriginMutation(request)) {
+    return securityResponse("Request origin is not allowed.", 403);
+  }
+
   const supabase = await createClient();
   const {
     data: { user },
@@ -17,6 +23,18 @@ export async function POST() {
 
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { data: claimsData } = await supabase.auth.getClaims();
+  // A token for another user, or one without authentication times, fails.
+  if (claimsData?.claims?.sub !== user.id || !isRecentlyAuthenticated(claimsData.claims)) {
+    return NextResponse.json(
+      {
+        error: "For your security, sign in again before deleting your account.",
+        reauth_required: true,
+      },
+      { status: 403 },
+    );
   }
 
   const { error } = await supabase.rpc("delete_own_account");
