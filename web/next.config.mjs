@@ -1,6 +1,11 @@
 import { withSentryConfig } from "@sentry/nextjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
+
+if (process.env.NODE_ENV === "development") {
+  await initOpenNextCloudflareForDev();
+}
 
 const webRoot = path.dirname(fileURLToPath(import.meta.url));
 

@@ -1,3 +1,5 @@
+import interviewerPortrait from "@/public/landing/interviewer-portrait.jpg";
+import userPortrait from "@/public/landing/user-portrait.jpg";
 import Image from "next/image";
 import {
   ArrowRight,
@@ -39,14 +41,13 @@ function ParticipantVideo({ room }: { room: Participant["room"] }) {
       <Image
         src={
           isInterviewer
-            ? "/landing/interviewer-portrait.jpg"
-            : "/landing/user-portrait.jpg"
+            ? interviewerPortrait
+            : userPortrait
         }
         alt={isInterviewer ? "Meeting host" : "You"}
         fill
         sizes="(max-width: 768px) 50vw, 360px"
         className="object-cover object-center transition-transform duration-700 hover:scale-105"
-        priority
       />
       {/* Subtle vignette for realistic webcam screen lighting */}
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/20" />

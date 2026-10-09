@@ -1,235 +1,133 @@
 "use client";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  type ReactNode,
-} from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import Lenis, { type ScrollToOptions } from "lenis";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
+import type Lenis from "lenis";
+import type { ScrollToOptions } from "lenis";
 import "lenis/dist/lenis.css";
-
-// Register ScrollTrigger immediately on client
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger);
-}
 
 export interface SmoothScrollContextValue {
   getLenis: () => Lenis | null;
-  scrollTo: (
-    target: number | string | HTMLElement,
-    options?: ScrollToOptions
-  ) => void;
+  scrollTo: (target: number | string | HTMLElement, options?: ScrollToOptions) => void;
   stop: () => void;
   start: () => void;
   refresh: () => void;
 }
 
+function nativeScrollTo(target: number | string | HTMLElement, options?: ScrollToOptions) {
+  const element = typeof target === "string" ? document.querySelector<HTMLElement>(target) : target;
+  if (element === null) return;
+  const top = typeof element === "number" ? element : element.getBoundingClientRect().top + window.scrollY;
+  window.scrollTo({ top: top + (options?.offset ?? 0), behavior: options?.immediate ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+}
+
 const SmoothScrollContext = createContext<SmoothScrollContextValue>({
-  getLenis: () => null,
-  scrollTo: () => {},
-  stop: () => {},
-  start: () => {},
-  refresh: () => {},
+  getLenis: () => null, scrollTo: nativeScrollTo, stop: () => {}, start: () => {}, refresh: () => {},
 });
+export function useSmoothScroll() { return useContext(SmoothScrollContext); }
 
-export function useSmoothScroll() {
-  return useContext(SmoothScrollContext);
-}
-
-interface SmoothScrollProviderProps {
-  children: ReactNode;
-}
-
-export function SmoothScrollProvider({ children }: SmoothScrollProviderProps) {
+export function SmoothScrollProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const lenisRef = useRef<Lenis | null>(null);
+  const refreshRef = useRef<() => void>(() => {});
+  const previousPath = useRef(pathname);
+  const lockedOverflow = useRef<string | null>(null);
 
-  // Initialize Lenis and bind to GSAP ScrollTrigger
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    // Register plugin once
-    gsap.registerPlugin(ScrollTrigger);
-
-    const prefersReducedMotion = window.matchMedia(
-      "(prefers-reduced-motion: reduce)"
-    ).matches;
-
-    const lenis = new Lenis({
-      duration: prefersReducedMotion ? 0 : 1.2,
-      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
-      orientation: "vertical",
-      gestureOrientation: "vertical",
-      smoothWheel: !prefersReducedMotion,
-      wheelMultiplier: 1.0,
-      touchMultiplier: 1.5,
-      autoResize: true,
-      autoToggle: true,
-      respectReducedMotion: true,
-    });
-
-    lenisRef.current = lenis;
-
-    // Synchronize Lenis scroll position with GSAP ScrollTrigger
-    lenis.on("scroll", ScrollTrigger.update);
-
-    // Bind GSAP ticker to Lenis requestAnimationFrame
-    const updateTicker = (time: number) => {
-      lenis.raf(time * 1000);
-    };
-
-    gsap.ticker.add(updateTicker);
-    gsap.ticker.lagSmoothing(0);
-
-    // Global in-page smooth anchor handler
-    const handleAnchorClick = (e: MouseEvent) => {
-      const anchor = (e.target as HTMLElement)?.closest("a");
-      if (!anchor) return;
-
-      const href = anchor.getAttribute("href");
-      if (!href) return;
-
-      const currentPath = window.location.pathname;
-      const isHome = currentPath === "/" || currentPath === "";
-
-      // 1. Hash links: "#..." or "/#..."
-      const isHash = href.startsWith("#");
-      const isRootHash = href.startsWith("/#");
-
-      if (isHash || (isRootHash && isHome)) {
-        const hash = isHash ? href : href.slice(1);
-        if (hash === "#" || hash === "") return;
-
-        const targetElement = document.querySelector(hash) as HTMLElement | null;
-        if (targetElement) {
-          e.preventDefault();
-          lenis.scrollTo(targetElement, {
-            offset: -80,
-            duration: prefersReducedMotion ? 0 : 1.2,
-          });
-          window.history.pushState(null, "", hash);
-        }
-        return;
-      }
-
-      // 2. Home link: "/" or "/#" when already on home page
-      if ((href === "/" || href === "/#") && isHome) {
-        e.preventDefault();
-        lenis.scrollTo(0, {
-          offset: 0,
-          duration: prefersReducedMotion ? 0 : 1.2,
-        });
-        if (window.location.hash) {
-          window.history.pushState(null, "", "/");
-        }
-      }
-    };
-
-    document.addEventListener("click", handleAnchorClick);
-
-    // Handle browser hash changes
-    const handleHashChange = () => {
-      if (window.location.hash) {
-        const targetElement = document.querySelector(
-          window.location.hash
-        ) as HTMLElement | null;
-        if (targetElement && lenisRef.current) {
-          lenisRef.current.scrollTo(targetElement, {
-            offset: -80,
-            duration: prefersReducedMotion ? 0 : 1.2,
-          });
-        }
-      }
-    };
-    window.addEventListener("hashchange", handleHashChange);
-
-    // Refresh ScrollTrigger after initial mount and layout calculations
-    const refreshTimer = setTimeout(() => {
-      ScrollTrigger.refresh();
-    }, 200);
-
-    return () => {
-      clearTimeout(refreshTimer);
-      document.removeEventListener("click", handleAnchorClick);
-      window.removeEventListener("hashchange", handleHashChange);
-      gsap.ticker.remove(updateTicker);
-      lenis.destroy();
-      lenisRef.current = null;
-    };
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+    // Touch scrolling is already native. Desktop wheel smoothing is an
+    // enhancement loaded after typography, with native navigation ready now.
+    if (!window.matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+    void document.fonts.ready.then(() => Promise.all([
+      import("lenis"), import("gsap"), import("gsap/ScrollTrigger"),
+    ])).then(([{ default: Lenis }, { default: gsap }, { ScrollTrigger }]) => {
+      if (cancelled) return;
+      gsap.registerPlugin(ScrollTrigger);
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const lenis = new Lenis({
+        duration: reduced ? 0 : 1.2, easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+        orientation: "vertical", gestureOrientation: "vertical", smoothWheel: !reduced,
+        wheelMultiplier: 1, touchMultiplier: 1.5, autoResize: true, autoToggle: true, respectReducedMotion: true,
+      });
+      lenisRef.current = lenis;
+      if (lockedOverflow.current !== null) lenis.stop();
+      lenis.on("scroll", ScrollTrigger.update);
+      const tick = (time: number) => lenis.raf(time * 1000);
+      gsap.ticker.add(tick);
+      gsap.ticker.lagSmoothing(0);
+      refreshRef.current = () => { lenis.resize(); ScrollTrigger.refresh(); };
+      refreshRef.current();
+      cleanup = () => {
+        gsap.ticker.remove(tick);
+        lenis.destroy();
+        lenisRef.current = null;
+        refreshRef.current = () => {};
+      };
+    }, () => {});
+    return () => { cancelled = true; cleanup?.(); };
   }, []);
 
-  // Handle route changes and initial hash navigation
+  const scrollTo = useCallback((target: number | string | HTMLElement, options?: ScrollToOptions) => {
+    if (lenisRef.current) lenisRef.current.scrollTo(target, options);
+    else nativeScrollTo(target, options);
+  }, []);
+
   useEffect(() => {
-    if (lenisRef.current && !window.location.hash) {
-      lenisRef.current.scrollTo(0, { immediate: true });
-    }
-
-    const timer = setTimeout(() => {
-      if (lenisRef.current) {
-        lenisRef.current.resize();
+    const onAnchor = (event: MouseEvent) => {
+      const anchor = (event.target as Element)?.closest("a");
+      const href = anchor?.getAttribute("href");
+      if (!href || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const home = window.location.pathname === "/";
+      const hash = href.startsWith("#") ? href : home && href.startsWith("/#") ? href.slice(1) : null;
+      if (hash && hash !== "#") {
+        const target = document.querySelector<HTMLElement>(hash);
+        if (!target) return;
+        event.preventDefault();
+        scrollTo(target, { offset: -80, duration: 1.2 });
+        window.history.pushState(null, "", hash);
+      } else if (home && (href === "/" || href === "/#")) {
+        event.preventDefault(); scrollTo(0); window.history.pushState(null, "", "/");
       }
-      ScrollTrigger.refresh();
+    };
+    const onHash = () => {
+      const target = window.location.hash && document.querySelector<HTMLElement>(window.location.hash);
+      if (target) scrollTo(target, { offset: -80, duration: 1.2 });
+    };
+    document.addEventListener("click", onAnchor);
+    window.addEventListener("hashchange", onHash);
+    return () => { document.removeEventListener("click", onAnchor); window.removeEventListener("hashchange", onHash); };
+  }, [scrollTo]);
 
-      if (window.location.hash) {
-        const el = document.querySelector(
-          window.location.hash
-        ) as HTMLElement | null;
-        if (el && lenisRef.current) {
-          lenisRef.current.scrollTo(el, { offset: -80, duration: 1.0 });
-        }
-      }
+  useEffect(() => {
+    if (previousPath.current !== pathname && !window.location.hash) scrollTo(0, { immediate: true });
+    previousPath.current = pathname;
+    const timer = window.setTimeout(() => {
+      refreshRef.current();
+      const target = window.location.hash && document.querySelector<HTMLElement>(window.location.hash);
+      if (target) scrollTo(target, { offset: -80, duration: 1 });
     }, 100);
-
-    return () => clearTimeout(timer);
-  }, [pathname]);
-
-  const scrollTo = useCallback(
-    (target: number | string | HTMLElement, options?: ScrollToOptions) => {
-      if (lenisRef.current) {
-        lenisRef.current.scrollTo(target, options);
-      }
-    },
-    []
-  );
+    return () => window.clearTimeout(timer);
+  }, [pathname, scrollTo]);
 
   const stop = useCallback(() => {
-    if (lenisRef.current) {
-      lenisRef.current.stop();
-    }
+    if (lockedOverflow.current === null) lockedOverflow.current = document.documentElement.style.overflow;
+    document.documentElement.style.overflow = "hidden";
+    lenisRef.current?.stop();
   }, []);
-
   const start = useCallback(() => {
-    if (lenisRef.current) {
-      lenisRef.current.start();
+    if (lockedOverflow.current !== null) {
+      document.documentElement.style.overflow = lockedOverflow.current;
+      lockedOverflow.current = null;
     }
+    lenisRef.current?.start();
   }, []);
-
-  const refresh = useCallback(() => {
-    if (lenisRef.current) {
-      lenisRef.current.resize();
-    }
-    ScrollTrigger.refresh();
+  useEffect(() => () => {
+    if (lockedOverflow.current !== null) document.documentElement.style.overflow = lockedOverflow.current;
   }, []);
-
+  const refresh = useCallback(() => refreshRef.current(), []);
   const getLenis = useCallback(() => lenisRef.current, []);
 
-  const contextValue: SmoothScrollContextValue = {
-    getLenis,
-    scrollTo,
-    stop,
-    start,
-    refresh,
-  };
-
-  return (
-    <SmoothScrollContext.Provider value={contextValue}>
-      {children}
-    </SmoothScrollContext.Provider>
-  );
+  return <SmoothScrollContext.Provider value={{ getLenis, scrollTo, stop, start, refresh }}>{children}</SmoothScrollContext.Provider>;
 }

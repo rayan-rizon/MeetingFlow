@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { Check, EyeOff } from "lucide-react";
 import { AuthForm } from "@/components/auth/auth-form";
 import { SparkleIcon } from "@/components/ui/sparkle-icon";
+import { connection } from "next/server";
+import { securityEnv } from "@/lib/cloudflare/security";
 
 export const metadata: Metadata = {
   title: "Sign in",
@@ -95,7 +97,9 @@ function FormSkeleton() {
   );
 }
 
-export default function SignInPage() {
+export default async function SignInPage() {
+  await connection();
+  const turnstileSiteKey = securityEnv().TURNSTILE_SITE_KEY;
   return (
     <div className="flex flex-1 items-center px-4 py-6 sm:px-6 md:py-10">
       <div className="mx-auto grid w-full max-w-[1040px] overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#0b0b0d]/90 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95),inset_0_1px_0_0_rgba(255,255,255,0.05)] backdrop-blur-xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -104,7 +108,7 @@ export default function SignInPage() {
         <div className="flex items-center px-6 py-9 sm:px-10 sm:py-11 lg:px-12">
           <div className="mx-auto w-full max-w-[400px]">
             <Suspense fallback={<FormSkeleton />}>
-              <AuthForm />
+              <AuthForm turnstileSiteKey={turnstileSiteKey} />
             </Suspense>
           </div>
         </div>

@@ -1,9 +1,7 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check, Minus, ShieldCheck, X } from "lucide-react";
-import { BorderBeam } from "border-beam";
+import { BorderBeam } from "@/components/ui/landing-effects";
 import { SectionHeading } from "./SectionHeading";
 
 /* ────────────────────────────────────────────────────────────────────────────
@@ -37,7 +35,6 @@ const MEETING_FLOW_MARK = (
     alt=""
     width={32}
     height={32}
-    priority
     unoptimized
     className="size-8 shrink-0 rounded-xl object-contain shadow-[0_4px_12px_rgba(255,85,0,0.25)] outline-1 -outline-offset-1 outline-[oklch(1_0_0/0.12)]"
   />

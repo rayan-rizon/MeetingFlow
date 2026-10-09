@@ -64,16 +64,18 @@ export function AccountForm({
   async function sendReset() {
     setResetting(true);
     setResetNotice(null);
-    const supabase = createClient();
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    setResetting(false);
-    setResetNotice(
-      error
-        ? { tone: "danger", text: "Could not send the password reset email. Please try again or contact support." }
-        : { tone: "ok", text: `Reset link sent to ${email}.` },
-    );
+    try {
+      const response = await fetch("/api/account/reset-password", {
+        method: "POST", credentials: "same-origin", signal: AbortSignal.timeout(20_000),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Could not send the password reset email. Please try again later.");
+      setResetNotice({ tone: "ok", text: `Reset link sent to ${email}.` });
+    } catch (caught) {
+      setResetNotice({ tone: "danger", text: caught instanceof Error ? caught.message : "Could not send the password reset email. Please try again later." });
+    } finally {
+      setResetting(false);
+    }
   }
 
   /**

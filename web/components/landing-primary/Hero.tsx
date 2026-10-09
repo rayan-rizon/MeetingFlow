@@ -16,7 +16,7 @@ import { HeroAppReplicaClient } from "./HeroAppReplicaClient";
 function HeroHeader() {
   return (
     <>
-      <div className="animate-rise" style={{ animationDelay: "60ms" }}>
+      <div className="animate-hero-rise" style={{ animationDelay: "60ms" }}>
         <SectionBadge>AI Meeting Assistant</SectionBadge>
       </div>
 
@@ -28,8 +28,7 @@ function HeroHeader() {
         />
 
         <h1
-          className="animate-rise font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.06] font-extrabold tracking-[-0.034em] text-balance"
-          style={{ animationDelay: "140ms" }}
+          className="font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.06] font-extrabold tracking-[-0.034em] text-balance"
         >
           <span className="block sm:inline bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
             Invisible AI for{" "}
@@ -39,8 +38,7 @@ function HeroHeader() {
       </div>
 
       <p
-        className="animate-rise mt-6 max-w-[52ch] text-base leading-[1.6] text-ink-secondary md:text-[17px] text-pretty"
-        style={{ animationDelay: "220ms" }}
+        className="mt-6 max-w-[52ch] text-base leading-[1.6] text-ink-secondary md:text-[17px] text-pretty"
       >
         Get private, context-aware answers in Zoom, Meet, Teams, and
         more&mdash;with zero meeting bots and nothing visible on screen share.
@@ -62,7 +60,7 @@ function HeroCtaGroup() {
   return (
     <>
       <div
-        className="animate-rise mt-8 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row"
+        className="animate-hero-rise mt-8 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row"
         style={{ animationDelay: "300ms" }}
       >
         {primary ? (
@@ -102,7 +100,7 @@ function HeroCtaGroup() {
 
       {/* Elevated trust & capability badge pills */}
       <div
-        className="animate-rise mt-5 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5"
+        className="animate-hero-rise mt-5 flex flex-wrap items-center justify-center gap-2 sm:gap-2.5"
         style={{ animationDelay: "340ms" }}
       >
         <div className="group/pill inline-flex items-center gap-1.5 rounded-full border border-white/[0.05] bg-white/[0.02] px-3 py-1 font-badge text-[11.5px] font-medium text-ink-secondary backdrop-blur-md transition-all duration-200 hover:border-white/[0.08] hover:bg-white/[0.04] hover:text-ink shadow-[0_2px_8px_rgba(0,0,0,0.35)]">
@@ -150,7 +148,7 @@ export function Hero() {
 
         {/* ── Interactive app replica; tilts flat as it scrolls into view ── */}
         <div className="[perspective:1600px]">
-          <div data-hero-tilt className="will-change-transform">
+          <div data-hero-tilt className="mf-hero-tilt will-change-transform">
             <HeroAppReplicaClient />
           </div>
         </div>

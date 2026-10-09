@@ -42,14 +42,14 @@ function RollingPrice({
   value,
   billing,
   free,
-  reduceMotion,
 }: {
   value: string;
   billing: Billing;
   free: boolean;
-  reduceMotion: boolean | null;
 }) {
-  if (free || reduceMotion) {
+  // Keep server and hydration markup identical; motion-reduce disables
+  // the digit transition in CSS without replacing the price subtree.
+  if (free) {
     return (
       <span className="tabular inline-block text-3xl lg:text-[2.2rem] font-extrabold text-white tracking-tight">
         {value}
@@ -275,7 +275,6 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                       value={formattedPrice}
                       billing={billing}
                       free={free}
-                      reduceMotion={reduceMotion}
                     />
                     {!free ? (
                       <span className="text-[12.5px] font-medium text-ink-tertiary">/ mo</span>

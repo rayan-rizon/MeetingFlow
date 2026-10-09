@@ -1,10 +1,10 @@
-"use client";
-
-import { useRef, useState, type ReactNode } from "react";
+import localPrivacy from "@/public/images/features/local-privacy-v1.webp";
+import phoneCompanion from "@/public/images/features/phone-companion-v1.webp";
+import screenContext from "@/public/images/features/screen-context-v1.webp";
+import type { ReactNode } from "react";
+import { TONE, type Tone } from "./feature-story-theme";
+import { FeatureStory } from "./FeatureStory";
 import Image from "next/image";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { useGSAP } from "@gsap/react";
 import {
   AudioLines,
   BarChart3,
@@ -22,10 +22,6 @@ import {
   SessionReportsVisual,
 } from "./feature-visuals";
 
-if (typeof window !== "undefined") {
-  gsap.registerPlugin(ScrollTrigger, useGSAP);
-}
-
 /**
  * Features are told in two tiers.
  *
@@ -36,38 +32,6 @@ if (typeof window !== "undefined") {
  * capabilities sit in a short row of cards. On narrow screens the story
  * collapses to plain stacked cards with the vignette under each.
  */
-
-type Tone = "brand" | "blue" | "purple" | "emerald";
-
-const TONE: Record<
-  Tone,
-  { chip: string; glow: string; dot: string; text: string }
-> = {
-  brand: {
-    chip: "border-brand-400/25 bg-brand-400/10 text-brand-300",
-    glow: "rgb(255 85 0 / 0.22)",
-    dot: "bg-brand-400",
-    text: "text-brand-300",
-  },
-  blue: {
-    chip: "border-blue-500/25 bg-blue-500/10 text-blue-400",
-    glow: "rgb(59 130 246 / 0.2)",
-    dot: "bg-blue-400",
-    text: "text-blue-400",
-  },
-  purple: {
-    chip: "border-purple-500/25 bg-purple-500/10 text-purple-400",
-    glow: "rgb(168 85 247 / 0.2)",
-    dot: "bg-purple-400",
-    text: "text-purple-400",
-  },
-  emerald: {
-    chip: "border-emerald-500/25 bg-emerald-500/10 text-emerald-400",
-    glow: "rgb(16 185 129 / 0.18)",
-    dot: "bg-emerald-400",
-    text: "text-emerald-400",
-  },
-};
 
 interface StoryStep {
   id: string;
@@ -154,17 +118,17 @@ const EXTRAS = [
   {
     title: "Understands your screen",
     body: "Slides, documents or a coding question on screen become part of the answer's context.",
-    image: "/images/features/screen-context-v1.webp",
+    image: screenContext,
   },
   {
     title: "Answers on your phone",
     body: "Mirror suggestions to a phone or tablet on the same Wi-Fi for a second, off-camera screen.",
-    image: "/images/features/phone-companion-v1.webp",
+    image: phoneCompanion,
   },
   {
     title: "Private by default",
     body: "Call audio is never stored, transcription can stay on your Mac, and failed answers are refunded.",
-    image: "/images/features/local-privacy-v1.webp",
+    image: localPrivacy,
   },
 ];
 
@@ -223,226 +187,6 @@ function StepCopy({ step, index }: { step: StoryStep; index: number }) {
   );
 }
 
-/** The window the active vignette sits in, for both the sticky and stacked layouts. */
-function StageFrame({
-  label,
-  tone,
-  children,
-  className,
-}: {
-  label: string;
-  tone: Tone;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "relative overflow-hidden rounded-[26px] border border-white/[0.07] bg-[#060607] shadow-[0_40px_90px_-30px_rgba(0,0,0,0.9),inset_0_1px_0_0_rgba(255,255,255,0.05)]",
-        className,
-      )}
-    >
-      <div className="flex items-center gap-3 border-b border-white/[0.06] bg-white/[0.02] px-4 py-2.5">
-        <span className="flex gap-1.5" aria-hidden="true">
-          <span className="size-2.5 rounded-full bg-[#ff5f57]/80" />
-          <span className="size-2.5 rounded-full bg-[#febc2e]/80" />
-          <span className="size-2.5 rounded-full bg-[#28c840]/80" />
-        </span>
-        <span className="truncate font-mono text-[10.5px] text-ink-tertiary">
-          {label}
-        </span>
-        <span
-          className={cn(
-            "ml-auto size-1.5 shrink-0 animate-pulse rounded-full",
-            TONE[tone].dot,
-          )}
-        />
-      </div>
-      <div className="relative p-4 sm:p-5">{children}</div>
-    </div>
-  );
-}
-
-function FeatureStory() {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(0);
-
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-
-      // The sticky stage only exists at lg+, so the step tracking does too.
-      mm.add("(min-width: 1024px)", () => {
-        const steps = gsap.utils.toArray<HTMLElement>("[data-story-step]");
-
-        steps.forEach((step, i) => {
-          ScrollTrigger.create({
-            trigger: step,
-            start: "top 55%",
-            end: "bottom 55%",
-            onToggle: (self) => {
-              if (self.isActive) setActive(i);
-            },
-          });
-        });
-
-        gsap.fromTo(
-          "[data-story-progress]",
-          { scaleY: 0 },
-          {
-            scaleY: 1,
-            ease: "none",
-            scrollTrigger: {
-              trigger: "[data-story-steps]",
-              start: "top 55%",
-              end: "bottom 55%",
-              scrub: 0.4,
-            },
-          },
-        );
-      });
-
-      mm.add(
-        "(min-width: 1024px) and (prefers-reduced-motion: no-preference)",
-        () => {
-          // The stage drifts against the scroll so it reads as a layer above
-          // the copy rather than a panel glued to the viewport.
-          gsap.fromTo(
-            "[data-story-stage]",
-            { yPercent: 6, rotateX: 6 },
-            {
-              yPercent: -6,
-              rotateX: -3,
-              ease: "none",
-              scrollTrigger: {
-                trigger: "[data-story-steps]",
-                start: "top bottom",
-                end: "bottom top",
-                scrub: true,
-              },
-            },
-          );
-        },
-      );
-
-      return () => mm.revert();
-    },
-    { scope: rootRef },
-  );
-
-  const current = STORY[active];
-
-  return (
-    <div
-      ref={rootRef}
-      className="relative mt-16 lg:mt-20 lg:grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:gap-16 xl:gap-20"
-    >
-      {/* ── Copy column ─────────────────────────────────────────────────── */}
-      <div data-story-steps className="relative lg:pl-10">
-        {/* Progress rail */}
-        <div
-          aria-hidden="true"
-          className="absolute top-[22vh] bottom-[22vh] left-0 hidden w-px bg-white/[0.07] lg:block"
-        >
-          <div
-            data-story-progress
-            className="h-full w-full origin-top bg-gradient-to-b from-brand-400 via-brand-400/70 to-transparent shadow-[0_0_10px_rgba(255,85,0,0.6)]"
-          />
-        </div>
-
-        <ol className="space-y-6 lg:space-y-0">
-          {STORY.map((step, i) => (
-            <li
-              key={step.id}
-              data-story-step
-              className={cn(
-                "relative rounded-[26px] border border-white/[0.06] bg-[#08080a] p-6 sm:p-8",
-                "lg:flex lg:min-h-[78vh] lg:flex-col lg:justify-center lg:rounded-none lg:border-0 lg:bg-transparent lg:p-0",
-                "lg:transition-opacity lg:duration-500",
-                active === i ? "lg:opacity-100" : "lg:opacity-35",
-              )}
-            >
-              {/* Rail marker */}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "absolute top-1/2 -left-10 hidden size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border transition-all duration-500 lg:block",
-                  active === i
-                    ? "scale-125 border-brand-300 bg-brand-400 shadow-[0_0_14px_rgba(255,85,0,0.9)]"
-                    : "border-white/20 bg-black",
-                )}
-              />
-              <StepCopy step={step} index={i} />
-
-              {/* Stacked layout: the vignette lives under its own copy. */}
-              <div className="mt-7 lg:hidden">
-                <StageFrame label={step.stageLabel} tone={step.tone}>
-                  {step.visual}
-                </StageFrame>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </div>
-
-      {/* ── Sticky stage ────────────────────────────────────────────────── */}
-      <div className="hidden lg:block">
-        <div className="sticky top-0 flex h-screen items-center [perspective:1400px]">
-          <div data-story-stage className="relative w-full will-change-transform">
-            {/* Tinted bloom that follows the active feature's colour */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-16 -z-10 rounded-full blur-3xl transition-[background] duration-700"
-              style={{
-                background: `radial-gradient(closest-side, ${TONE[current.tone].glow}, transparent)`,
-              }}
-            />
-
-            <StageFrame label={current.stageLabel} tone={current.tone}>
-              <div className="relative grid min-h-[360px] items-center">
-                {STORY.map((step, i) => (
-                  <div
-                    key={step.id}
-                    aria-hidden={active !== i}
-                    className={cn(
-                      "col-start-1 row-start-1 transition-[opacity,transform,filter] duration-700 ease-[cubic-bezier(0.16,1,0.3,1)]",
-                      active === i
-                        ? "translate-y-0 scale-100 opacity-100 blur-0"
-                        : cn(
-                            "pointer-events-none opacity-0 blur-[6px]",
-                            i < active
-                              ? "-translate-y-8 scale-[0.96]"
-                              : "translate-y-8 scale-[0.96]",
-                          ),
-                    )}
-                  >
-                    <div style={{ zoom: step.stageZoom }}>{step.visual}</div>
-                  </div>
-                ))}
-              </div>
-            </StageFrame>
-
-            {/* Step pager */}
-            <div className="mt-6 flex items-center justify-center gap-2">
-              {STORY.map((step, i) => (
-                <span
-                  key={step.id}
-                  className={cn(
-                    "h-1 rounded-full transition-all duration-500",
-                    active === i
-                      ? cn("w-8", TONE[step.tone].dot)
-                      : "w-2 bg-white/15",
-                  )}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* ────────────────────────────────────────────────────────────────────────────
    Features Section
    ──────────────────────────────────────────────────────────────────────────── */
@@ -474,7 +218,11 @@ export function Features() {
           description="From sales calls and team syncs to client reviews and interviews, Meeting Flow listens, transcribes, and drafts answers while staying hidden from screen share."
         />
 
-        <FeatureStory />
+        <FeatureStory
+          story={STORY.map(({ id, tone, stageLabel, stageZoom }) => ({ id, tone, stageLabel, stageZoom }))}
+          copies={STORY.map((step, i) => <StepCopy key={step.id} step={step} index={i} />)}
+          visuals={STORY.map((step) => step.visual)}
+        />
 
         {/* ── Also included ──────────────────────────────────────────────── */}
         <div id="more-features" className="mt-20 scroll-mt-24 lg:mt-24">

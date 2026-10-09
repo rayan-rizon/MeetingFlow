@@ -13,7 +13,6 @@ export const fontDisplay = Instrument_Sans({
   subsets: ["latin"],
   variable: "--font-display-face",
   display: "swap",
-  axes: ["wdth"],
 });
 
 export const fontBody = Geist({

@@ -1,9 +1,7 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, EyeOff, RefreshCw, Video } from "lucide-react";
-import { BorderBeam } from "border-beam";
+import { BorderBeam } from "@/components/ui/landing-effects";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { getReleases } from "@/lib/downloads";
 

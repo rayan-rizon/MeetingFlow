@@ -2,8 +2,11 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { absoluteUrl, appConfig } from "@/lib/config";
 import { fetchWithDeadline, isFetchDeadlineError } from "@/lib/fetch-with-deadline";
+import { guardBillingMutation } from "@/lib/cloudflare/security";
 
 export async function POST(request: Request) {
+  const invalidOrigin = await guardBillingMutation(request);
+  if (invalidOrigin) return invalidOrigin;
   // `{ flow: "cancel" }` opens the cancellation page (with the win-back offer
   // when eligible); anything else opens the general billing portal.
   let flow: "cancel" | undefined;
@@ -22,6 +25,8 @@ export async function POST(request: Request) {
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  const limited = await guardBillingMutation(request, user.id);
+  if (limited) return limited;
 
   const {
     data: { session },

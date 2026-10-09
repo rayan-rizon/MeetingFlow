@@ -1,5 +1,3 @@
-"use client";
-
 /**
  * The product vignettes drawn on the landing page. Each one is a small,
  * static replica of a real screen in the app, kept separate from the section
@@ -17,7 +15,7 @@ import {
   Wifi,
   X,
 } from "lucide-react";
-import { ThinkingOrb } from "thinking-orbs";
+import { ThinkingOrb } from "@/components/ui/landing-effects";
 
 /* ────────────────────────────────────────────────────────────────────────────
    Card 2 Visual: Hybrid Speech-to-Text (Live Scrolling Teleprompter Stream)

@@ -22,8 +22,7 @@ import {
   TrendingUp,
   type LucideIcon,
 } from "lucide-react";
-import { BorderBeam } from "border-beam";
-import { ThinkingOrb } from "thinking-orbs";
+import { BorderBeam, ThinkingOrb } from "@/components/ui/landing-effects";
 
 type ScenarioId = "interview" | "sales" | "client";
 

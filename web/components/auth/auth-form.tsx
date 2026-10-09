@@ -22,6 +22,7 @@ import { absoluteUrl } from "@/lib/config";
 import { planCopy } from "@/lib/plans";
 import { normalizeNextPath, withRequestedPlan } from "@/lib/safe-next";
 import { cn } from "@/lib/utils";
+import { TurnstileCheck } from "./turnstile-check";
 
 type Mode = "signin" | "signup" | "reset";
 
@@ -161,7 +162,7 @@ function Reveal({ show, children }: { show: boolean; children: React.ReactNode }
   );
 }
 
-export function AuthForm() {
+export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
@@ -188,6 +189,8 @@ export function AuthForm() {
   // A sent confirmation or reset email replaces the form with a check-inbox view.
   const [sentTo, setSentTo] = useState<{ email: string; kind: "confirm" | "reset" } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [challengeAttempt, setChallengeAttempt] = useState(0);
 
   const isSignup = mode === "signup";
   const isReset = mode === "reset";
@@ -195,7 +198,10 @@ export function AuthForm() {
   const copy = COPY[mode];
 
   function switchMode(nextMode: Mode) {
+    if (busy) return;
     setMode(nextMode);
+    setTurnstileToken(null);
+    setChallengeAttempt((attempt) => attempt + 1);
     setError(null);
     setSentTo(null);
   }
@@ -212,41 +218,31 @@ export function AuthForm() {
       if (password !== confirm) return setError("Passwords do not match.");
     }
 
+    if (!turnstileToken) return setError("Complete the security check and try again.");
     setBusy(true);
     try {
+      const response = await fetch(`/api/auth/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ email, password: isReset ? undefined : password,
+          fullName: isSignup ? fullName : undefined, next, plan: requestedPlan, turnstileToken }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      const result = await response.json() as { error?: string; signedIn?: boolean };
+      if (!response.ok) throw new Error(result.error ?? "Please try again later.");
       if (isReset) {
-        const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
-          redirectTo: absoluteUrl("/auth/callback?next=/reset-password"),
-        });
-        if (resetError) throw resetError;
         setSentTo({ email, kind: "reset" });
       } else if (isSignup) {
-        const { data, error: signUpError } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { full_name: fullName.trim() },
-            emailRedirectTo: absoluteUrl(
-              `/auth/callback?next=${encodeURIComponent(postAuthPath)}`,
-            ),
-          },
-        });
-        if (signUpError) throw signUpError;
-
         // Supabase returns a session immediately only when email confirmation
         // is disabled; otherwise the user must click the emailed link.
-        if (data.session) {
+        if (result.signedIn) {
           router.push(postAuthPath);
           router.refresh();
           return;
         }
         setSentTo({ email, kind: "confirm" });
       } else {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (signInError) throw signInError;
         router.push(postAuthPath);
         router.refresh();
       }
@@ -258,6 +254,8 @@ export function AuthForm() {
       );
     } finally {
       setBusy(false);
+      setTurnstileToken(null);
+      setChallengeAttempt((attempt) => attempt + 1);
     }
   }
 
@@ -305,7 +303,7 @@ export function AuthForm() {
           Nothing there? Check spam, or{" "}
           <button
             type="button"
-            onClick={() => setSentTo(null)}
+            onClick={() => { setSentTo(null); setTurnstileToken(null); setChallengeAttempt((attempt) => attempt + 1); }}
             className="cursor-pointer font-semibold text-brand-300 hover:text-brand-200"
           >
             try a different email
@@ -370,6 +368,7 @@ export function AuthForm() {
               key={value}
               type="button"
               role="tab"
+              disabled={busy}
               aria-selected={mode === value}
               onClick={() => switchMode(value)}
               className={cn(
@@ -544,6 +543,9 @@ export function AuthForm() {
           </div>
         </Reveal>
 
+        <TurnstileCheck key={`${mode}-${challengeAttempt}`} siteKey={turnstileSiteKey}
+          action={mode} onToken={setTurnstileToken} onError={setError} />
+
         {/* ── Feedback ─────────────────────────────────────────────────── */}
         <div aria-live="polite" aria-atomic="true">
           <AnimatePresence initial={false}>
@@ -569,7 +571,7 @@ export function AuthForm() {
 
         <button
           type="submit"
-          disabled={busy}
+          disabled={busy || !turnstileToken}
           className="group mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-400 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-[background-color,box-shadow] duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {busy ? (

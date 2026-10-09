@@ -1,3 +1,6 @@
+import free from "@/public/images/features/free-to-start-v1.webp";
+import invisible from "@/public/images/features/invisible-overlay-share-v1.webp";
+import noBot from "@/public/images/features/no-bot-call-v1.webp";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
@@ -5,17 +8,17 @@ import { SectionHeading } from "./SectionHeading";
 
 const pillars = [
   {
-    image: "/images/features/no-bot-call-v1.webp",
+    image: noBot,
     title: "No bot joins the call",
     body: "Listens to your computer’s audio. No extra participant to admit.",
   },
   {
-    image: "/images/features/invisible-overlay-share-v1.webp",
+    image: invisible,
     title: "Invisible when you share",
     body: "Your overlay stays with you. Hidden from screen shares and recordings.",
   },
   {
-    image: "/images/features/free-to-start-v1.webp",
+    image: free,
     title: "Free to start",
     body: "Try a real call for free. Stealth is included on every plan.",
   },

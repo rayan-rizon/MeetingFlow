@@ -9,8 +9,6 @@ import { BrandLogo } from "@/components/brand-logo";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import type { DownloadCta } from "@/lib/downloads";
 import { cn } from "@/lib/utils";
-import gsap from "gsap";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useSmoothScroll } from "@/components/providers/smooth-scroll-provider";
 
 type NavItem = { name: string; href: string };
@@ -92,31 +90,32 @@ function useScrollProgress(progressRef: React.RefObject<HTMLSpanElement | null>)
   useEffect(() => {
     if (typeof window === "undefined") return;
 
-    gsap.registerPlugin(ScrollTrigger);
-
-    const trigger = ScrollTrigger.create({
-      start: "top top",
-      end: "max",
-      onUpdate: (self) => {
-        setScrolled(self.scroll() > 10);
-        if (progressRef.current) {
-          progressRef.current.style.transform = `scaleX(${self.progress})`;
-        }
-      },
-    });
-
-    const rafId = requestAnimationFrame(() => {
+    let frame = 0;
+    let extent = document.documentElement.scrollHeight - window.innerHeight;
+    const update = () => {
+      frame = 0;
       setScrolled(window.scrollY > 10);
-      const initialTrack =
-        document.documentElement.scrollHeight - window.innerHeight;
-      if (initialTrack > 0 && progressRef.current) {
-        progressRef.current.style.transform = `scaleX(${Math.min(window.scrollY / initialTrack, 1)})`;
+      if (progressRef.current) {
+        progressRef.current.style.transform = `scaleX(${extent > 0 ? Math.min(1, Math.max(0, window.scrollY / extent)) : 0})`;
       }
-    });
-
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    const measure = () => {
+      extent = document.documentElement.scrollHeight - window.innerHeight;
+      schedule();
+    };
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", measure);
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    update();
     return () => {
-      cancelAnimationFrame(rafId);
-      trigger.kill();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", measure);
+      observer.disconnect();
+      window.cancelAnimationFrame(frame);
     };
   }, [progressRef]);
 

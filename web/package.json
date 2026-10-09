@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test:cloudflare": "node scripts/test-cloudflare.mjs",
     "cf:build": "opennextjs-cloudflare build --env \"\"",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "cf:deploy": "opennextjs-cloudflare build --env \"\" && opennextjs-cloudflare deploy --env \"\""
@@ -18,6 +19,7 @@
     "@gsap/react": "^2.1.2",
     "@opentelemetry/api": "^1.9.1",
     "@sentry/nextjs": "10.76.2",
+    "@sentry/replay": "10.76.2",
     "@supabase/ssr": "^0.9.0",
     "@supabase/supabase-js": "^2.78.0",
     "@tailwindcss/postcss": "^4.3.3",
@@ -45,6 +47,7 @@
     "@opennextjs/cloudflare": "^1.20.9",
     "@playwright/test": "^1.62.1",
     "@types/react-dom": "^19.2.4",
+    "esbuild": "^0.25.4",
     "eslint": "^9.39.5",
     "eslint-config-next": "16.3.0",
     "playwright": "^1.61.0",
