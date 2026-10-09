@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
+import { secretsMatch } from "../_shared/secret-compare.ts";
 import {
   renderLifecycleEmail,
   retryableEmailStatus,
@@ -10,8 +11,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
   }
-  const secret = Deno.env.get("LIFECYCLE_EMAIL_WORKER_SECRET");
-  if (!secret || req.headers.get("x-worker-secret") !== secret) {
+  const secret = Deno.env.get("LIFECYCLE_EMAIL_WORKER_SECRET") ?? "";
+  if (!(await secretsMatch(req.headers.get("x-worker-secret"), secret))) {
     return new Response("Unauthorized", { status: 401 });
   }
   const apiKey = Deno.env.get("RESEND_API_KEY");

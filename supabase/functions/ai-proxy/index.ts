@@ -17,6 +17,7 @@ import {
   normalizeJevDecisionResponse,
   validateLiveTurnDecisionPayload,
 } from "./live-turn-decision.ts";
+import { type ModerationVerdict, ScreenedInstructionCache } from "./instruction-screen.ts";
 import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
@@ -347,14 +348,9 @@ function moderationChunks(text: string): string[] {
  * returned HTTP 429 under ordinary live-meeting load (2026-09-25), and failing
  * closed turned every answer into "AI model is busy" for a secondary check.
  */
-async function moderateOpenRouterText(
-  text: string,
-  blockedStatus: number,
-): Promise<Response | null> {
-  if (!text.trim()) return null;
-  if (!openaiApiKey) {
-    return null;
-  }
+async function moderationVerdict(text: string): Promise<ModerationVerdict> {
+  if (!text.trim()) return "clear";
+  if (!openaiApiKey) return "unavailable";
 
   let moderationResponse: Response;
   try {
@@ -371,12 +367,12 @@ async function moderateOpenRouterText(
     }, MODERATION_DEADLINE_MS);
   } catch (error) {
     console.warn("MODERATION_UNAVAILABLE request failed:", error instanceof Error ? error.name : "unknown");
-    return null;
+    return "unavailable";
   }
 
   if (!moderationResponse.ok) {
     console.warn("MODERATION_UNAVAILABLE HTTP", moderationResponse.status);
-    return null;
+    return "unavailable";
   }
 
   let data: any;
@@ -384,26 +380,50 @@ async function moderateOpenRouterText(
     data = await moderationResponse.json();
   } catch {
     console.warn("MODERATION_UNAVAILABLE unreadable response");
-    return null;
+    return "unavailable";
   }
 
   if (!Array.isArray(data?.results)) {
     console.warn("MODERATION_UNAVAILABLE malformed response");
-    return null;
+    return "unavailable";
   }
-  if (data.results.some((result: any) => result?.flagged === true)) {
-    return jsonResponse({ error: "Content blocked by safety policy" }, blockedStatus);
-  }
-  return null;
+  return data.results.some((result: any) => result?.flagged === true) ? "flagged" : "clear";
+}
+
+function safetyBlocked(status: number): Response {
+  return jsonResponse({ error: "Content blocked by safety policy" }, status);
+}
+
+async function moderateOpenRouterText(
+  text: string,
+  blockedStatus: number,
+): Promise<Response | null> {
+  return await moderationVerdict(text) === "flagged" ? safetyBlocked(blockedStatus) : null;
+}
+
+const screenedInstructions = new ScreenedInstructionCache();
+
+/** Screens a system instruction, once per isolate while it keeps passing. */
+async function moderateSystemInstruction(text: string | null | undefined): Promise<Response | null> {
+  if (!text) return null;
+  return await screenedInstructions.screen(text, moderationVerdict) === "flagged"
+    ? safetyBlocked(400)
+    : null;
 }
 
 /**
- * Screens the per-request prompt. The system instruction (profile, CV) is
- * large and identical for a whole meeting, so it is screened once by the
- * meeting warm-up rather than re-sent to moderation on every answer.
+ * Screens both client-supplied texts of a generation request in parallel. The
+ * system instruction (profile, CV) is identical for a whole meeting, so after
+ * warm-up it is normally a cache hit; it is still checked here because a
+ * modified client can skip warm-up. Answers are additionally bound by
+ * OPENROUTER_SAFETY_INSTRUCTION, which the client cannot remove.
  */
 async function moderateOpenRouterInput(options: AnswerRequestOptions): Promise<Response | null> {
-  return moderateOpenRouterText(options.prompt ?? "", 400);
+  const [prompt, instruction] = await Promise.all([
+    moderateOpenRouterText(options.prompt ?? "", 400),
+    moderateSystemInstruction(options.systemInstruction),
+  ]);
+  return prompt ?? instruction;
 }
 
 /**
@@ -1376,6 +1396,10 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: "Invalid warmup instruction" }, 400);
     }
     const systemInstruction = instruction ?? "";
+    // Screen before the profile is sent anywhere or charged; a pass is cached
+    // so the meeting's answers do not pay for it again.
+    const blocked = await moderateSystemInstruction(systemInstruction);
+    if (blocked) return blocked;
     let modelMs: number | null = null;
     if (openRouterApiKey && systemInstruction) {
       const options = { prompt: "Reply with OK.", systemInstruction, temperature: 0, topP: 1, topK: 1, maxOutputTokens: 1 };
@@ -1558,14 +1582,15 @@ Deno.serve(async (req: Request) => {
       }
       const imageMimeType = validatedVisionImageMimeType(body);
       if (imageMimeType instanceof Response) return imageMimeType;
-      const safetyError = await moderateOpenRouterText(body.prompt, 400)
-        .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
+      const systemInstruction = body.system_instruction || body.systemInstruction || null;
+      const safetyError = await moderateOpenRouterInput({
+        prompt: body.prompt, systemInstruction, temperature: 0, topP: 1, topK: 1, maxOutputTokens: null,
+      }).catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
       if (safetyError) return safetyError;
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
       const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
-      const systemInstruction = body.system_instruction || body.systemInstruction || null;
       const topP = body.topP ?? 0.95;
       const topK = body.topK ?? 40;
       const maxOutputTokens = resolveMaxOutputTokens(body);

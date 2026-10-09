@@ -27,14 +27,16 @@ begin
     for update;
     if not found or v_lease.status <> 'active' then return; end if;
 
-    if p_audio_seconds is not null and (p_audio_seconds < 0 or p_audio_seconds > v_lease.reserved_seconds
-       or p_audio_seconds = 'NaN'::double precision) then
-      raise exception 'Invalid trusted audio duration' using errcode = '22023';
+    -- Audio seconds can only raise the bill (never below wall time) and are
+    -- clamped to the reservation. Raising here instead would leave the lease
+    -- active, and an expired active lease bills its whole reservation.
+    if p_audio_seconds is not null and (p_audio_seconds < 0 or p_audio_seconds = 'NaN'::double precision) then
+      p_audio_seconds := null;
     end if;
     v_elapsed := greatest(1, least(
         v_lease.reserved_seconds,
         greatest(ceil(extract(epoch from (now() - v_lease.started_at)))::integer,
-                 ceil(coalesce(p_audio_seconds, 0))::integer)
+                 ceil(least(coalesce(p_audio_seconds, 0), v_lease.reserved_seconds))::integer)
     ));
     v_actual := round((v_lease.reserved_credits * v_elapsed / v_lease.reserved_seconds)::numeric, 1)::double precision;
     v_actual := greatest(0.1, least(v_lease.reserved_credits, v_actual));
@@ -607,6 +609,7 @@ create table public.free_mailbox_grants (
   primary key (mailbox_hash, period_start)
 );
 -- No user FK: account deletion must not reset this verified-mailbox grant.
+create index free_mailbox_grants_user_period_idx on public.free_mailbox_grants(user_id, period_start);
 alter table public.free_mailbox_grants enable row level security;
 revoke all on public.free_mailbox_grants from public, anon, authenticated;
 grant all on public.free_mailbox_grants to service_role;
@@ -639,6 +642,17 @@ begin
 
   if exists (select 1 from public.free_usage_admissions where user_id = p_user_id
       and period_start = v_period and admin_override) then return null; end if;
+
+  -- Already admitted on this device this month, under the mailbox rule: done.
+  -- Without this every Free request re-scanned auth.users. Refusals are not
+  -- cached, so verifying an email or an admin override takes effect at once.
+  if exists (select 1 from public.free_usage_admissions a
+             where a.user_id = p_user_id and a.period_start = v_period
+               and a.device_hash = v_hash and a.verdict is null)
+     and exists (select 1 from public.free_mailbox_grants g
+                 where g.user_id = p_user_id and g.period_start = v_period) then
+    return null;
+  end if;
 
   -- First Free use of this device this month: decide once, serialized per
   -- device so two accounts starting together cannot both take the slot.
