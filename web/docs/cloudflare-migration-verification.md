@@ -5,12 +5,12 @@ Verified on 9 October 2026 against https://www.meetingflowapp.com.
 ## Deployment
 
 - Worker: `meeting-flow-web`, account configured in `wrangler.jsonc`.
-- Active version: `6bae1a45-5cd2-4f0e-bc1a-dd6b489d80e9`, receiving 100% of Worker traffic.
+- Active version: `8b62af80-5a6e-4b8c-992c-424a37df535a`, receiving 100% of Worker traffic.
 - Initial verification used `www.meetingflowapp.com/*` and `meetingflowapp.com/*` routes, with fail-open disabled. Both hostnames are now enabled Worker Custom Domains; the legacy routes have been removed.
 - The Worker serves the entire Next.js app through OpenNext. Supabase remains the database/auth/Stripe-function backend. Native applications and the R2 download host are outside this migration.
 - After the user removed the Vercel project, a live DNS inspection found both website CNAME records still targeting Vercel. With the user's explicit approval, each legacy CNAME was removed through Safari and replaced immediately with a Worker Custom Domain. The Cloudflare API confirms both domains enabled on `meeting-flow-web`, with managed certificate IDs. No Vercel DNS target is required for the website.
 - Staging: `meeting-flow-web-staging.rayan-rizon.workers.dev`. Preview hosts are not indexed.
-- Manual releases use `npm run cf:deploy` from `web/`. Cloudflare Workers Builds is now connected to `rayan-rizon/MeetingFlow`, branch `main`, root `web`, build `npm run cf:build`, deploy `npx opennextjs-cloudflare deploy --env ""`, Node `24.19.0`, and watch path `web/**`. Production build variables are saved, build caching is enabled, and preview-branch builds are disabled. A Git-triggered deployment still requires successful build/deployment verification.
+- Manual releases use `npm run cf:deploy` from `web/`. Cloudflare Workers Builds is now connected to `rayan-rizon/MeetingFlow`, branch `main`, root `web`, build `npm run cf:build`, deploy `npx opennextjs-cloudflare deploy --env ""`, Node `24.19.0`, and watch path `web/**`. Production build variables are saved, build caching is enabled, and preview-branch builds are disabled. Git-triggered build `d7f6cb7d-82d6-4910-8b11-604b3ad43316` built and deployed commit `683ff14c5aa35611d164a68e18f7182273efe555` successfully. GitHub independently reports the Workers Builds check as successful. The initial checkout failure was resolved after setting `GIT_LFS_SKIP_SMUDGE=1`; native speech-model/static-library LFS files are outside the web app. Documentation paths (`web/docs/**`, `web/*.md`) are excluded from build triggers.
 
 ## Bundle investigation
 
@@ -21,7 +21,7 @@ These are Worker upload sizes, separate from files downloaded by a browser:
 | Uncompressed upload | 18.97 MiB | 9.69 MiB |
 | Gzip upload | 4.37 MiB | 2.94 MiB |
 
-Wrangler reports 9,926.41 KiB uncompressed / 3,009.45 KiB gzip for the deployed version. Startup validation reports 32 ms.
+The automatic Git deployment reports 9,924.08 KiB uncompressed / 3,009.11 KiB gzip for the deployed version. Startup validation reports 53 ms.
 
 The initial Worker JavaScript included about 12.63 MB of server code and 5.61 MB of separately bundled Node middleware. The current minified output includes about 7.91 MB of server code and 0.64 MB of Edge middleware. These figures reflect the combined SDK, middleware and minification changes, not an isolated middleware experiment.
 
