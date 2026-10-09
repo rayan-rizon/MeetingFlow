@@ -64,11 +64,10 @@ npm run cf:deploy
 
 Staging is `meeting-flow-web-staging.rayan-rizon.workers.dev`, is not indexed,
 and has no production routes. Production uses `meeting-flow-web` and
-the two Worker routes in `wrangler.jsonc`. Those routes intercept every request
-for the apex and www hosts; OpenNext serves the application directly from Workers.
-Normal application traffic is served by the Worker. The Vercel project has been
-removed; its legacy proxied DNS records must be replaced before removing the
-Worker routes. Email and download subdomains are unchanged.
+the two Worker Custom Domains in `wrangler.jsonc`. Cloudflare owns the website's
+DNS routing and TLS certificates; OpenNext serves the application directly from
+Workers. The Vercel project and its website CNAME records have been removed.
+Email and download subdomains are unchanged.
 The apex redirects to `https://www.meetingflowapp.com` while preserving the path
 and query. All `workers.dev` pages send `X-Robots-Tag: noindex, nofollow`.
 
@@ -79,7 +78,8 @@ Keep session refresh and protected-route authorization checks when changing it.
 ### Automatic Git deployments
 
 Cloudflare Workers Builds is connected to `rayan-rizon/MeetingFlow`. Production
-deployments run for changes under `web/**` pushed to `main`:
+deployments run for changes under `web/**` pushed to `main`, excluding
+`web/docs/**` and `web/*.md`:
 
 | Setting | Value |
 | --- | --- |
@@ -88,12 +88,15 @@ deployments run for changes under `web/**` pushed to `main`:
 | Deploy command | `npx opennextjs-cloudflare deploy --env ""` |
 | Node version | `24.19.0` |
 | Build cache | Enabled |
+| Git LFS checkout | `GIT_LFS_SKIP_SMUDGE=1` |
 
 The production build variables include `NEXT_PUBLIC_SUPABASE_URL`,
 `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`,
 `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` and `NODE_VERSION`.
 Keep private keys and `.env` files out of Git. These public Supabase credentials
 operate under the existing database access policies; no service-role key is used.
+The web build skips Git LFS downloads: the tracked speech model and native
+static library belong to the desktop app and are not needed by the website.
 Automatic builds for preview branches are disabled. Use the explicit staging
 deployment command when verifying a proposed release.
 

@@ -6,9 +6,9 @@ Verified on 9 October 2026 against https://www.meetingflowapp.com.
 
 - Worker: `meeting-flow-web`, account configured in `wrangler.jsonc`.
 - Active version: `6bae1a45-5cd2-4f0e-bc1a-dd6b489d80e9`, receiving 100% of Worker traffic.
-- Cloudflare API confirms both `www.meetingflowapp.com/*` and `meetingflowapp.com/*` routes target this Worker, with fail-open disabled.
+- Initial verification used `www.meetingflowapp.com/*` and `meetingflowapp.com/*` routes, with fail-open disabled. Both hostnames are now enabled Worker Custom Domains; the legacy routes have been removed.
 - The Worker serves the entire Next.js app through OpenNext. Supabase remains the database/auth/Stripe-function backend. Native applications and the R2 download host are outside this migration.
-- At initial migration verification, proxied Vercel DNS records remained as a rollback origin. The user subsequently removed the Vercel project. On recheck, both CNAME records still pointed to the old Vercel target; Worker routes continue serving the entire application. Custom-domain attachment returns Cloudflare error 100117 until those legacy DNS records are removed. Do not remove the working routes before replacing the DNS records.
+- After the user removed the Vercel project, a live DNS inspection found both website CNAME records still targeting Vercel. With the user's explicit approval, each legacy CNAME was removed through Safari and replaced immediately with a Worker Custom Domain. The Cloudflare API confirms both domains enabled on `meeting-flow-web`, with managed certificate IDs. No Vercel DNS target is required for the website.
 - Staging: `meeting-flow-web-staging.rayan-rizon.workers.dev`. Preview hosts are not indexed.
 - Manual releases use `npm run cf:deploy` from `web/`. Cloudflare Workers Builds is now connected to `rayan-rizon/MeetingFlow`, branch `main`, root `web`, build `npm run cf:build`, deploy `npx opennextjs-cloudflare deploy --env ""`, Node `24.19.0`, and watch path `web/**`. Production build variables are saved, build caching is enabled, and preview-branch builds are disabled. A Git-triggered deployment still requires successful build/deployment verification.
 
@@ -72,4 +72,4 @@ The pre-existing `videos/` directory is outside this migration. The required gra
 
 ## Verification after Vercel project deletion
 
-Fresh Chrome requests to the homepage, pricing, sign-in, robots.txt and sitemap returned 200 through Cloudflare. Anonymous dashboard and admin requests redirected to sign-in. Apex redirects preserved the path and query. The Cloudflare API still confirms the production Worker and both all-path routes. Safari independently confirmed that the domain registrar is Cloudflare and the legacy apex/www CNAME records still target Vercel.
+Fresh Chrome requests to the homepage, pricing, sign-in, robots.txt and sitemap returned 200 through Cloudflare. Anonymous dashboard and admin requests redirected to sign-in. Apex redirects preserved the path and query. After the approved cutover, the Cloudflare API confirms both Worker Custom Domains enabled with managed certificates, and no legacy Worker routes remain. Both website CNAME records targeting Vercel were removed. Fresh Chrome checks of the homepage, pricing, sign-in and protected admin redirect passed through the Custom Domains. Supabase Auth health and the active plan catalog both returned 200 using the public application credentials.

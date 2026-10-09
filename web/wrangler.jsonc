@@ -31,12 +31,12 @@
   },
   "routes": [
     {
-      "pattern": "www.meetingflowapp.com/*",
-      "zone_name": "meetingflowapp.com"
+      "pattern": "www.meetingflowapp.com",
+      "custom_domain": true
     },
     {
-      "pattern": "meetingflowapp.com/*",
-      "zone_name": "meetingflowapp.com"
+      "pattern": "meetingflowapp.com",
+      "custom_domain": true
     }
   ]
 }
