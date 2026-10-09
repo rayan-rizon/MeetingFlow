@@ -2,3 +2,9 @@
 # Do not enable Supabase JWT verification here: Stripe does not send a user JWT.
 [functions.stripe-webhook]
 verify_jwt = false
+
+# Private cron secret is checked inside the worker; delivery events use Svix.
+[functions.lifecycle-email-worker]
+verify_jwt = false
+[functions.resend-webhook]
+verify_jwt = false

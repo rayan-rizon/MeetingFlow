@@ -238,3 +238,27 @@ Deno.test("warmup admission, paid accounting and readiness shape", async () => {
   assert.equal(calls.includes("provider"), false);
   await settle();
 });
+
+Deno.test('invoice notifications isolate foreign prices and queue receipts despite applied state',async()=>{
+ reset();
+ let foreign=false, queueError=false;
+ const subscription={id:'sub_email',customer:'cus_email',status:'active',items:{data:[{price:{id:'price_email'},current_period_start:Math.floor(Date.now()/1000),current_period_end:Math.floor(Date.now()/1000)+86400*30}]}};
+ setClient({from:(table:string)=>{
+  const q:Record<string,unknown>={};
+  for(const name of ['select','eq','or','limit']) q[name]=()=>q;
+  q.single=q.maybeSingle=()=>Promise.resolve({data:table==='subscription_plans'?(foreign?null:{id:'pro'}):{user_id:user,stripe_subscription_id:'sub_email'},error:null});
+  q.insert=()=>Promise.resolve({error:null});return q;
+ },rpc:(name:string,args:Record<string,unknown>)=>{
+  writes.push({name,args});return Promise.resolve({data:false,error:name==='enqueue_lifecycle_email'&&queueError?{message:'queue down'}:null});
+ }});
+ globalThis.fetch=(()=>Promise.resolve(Response.json(subscription))) as typeof fetch;
+ const invoice={id:'in_email',created:Math.floor(Date.now()/1000),subscription:'sub_email',billing_reason:'subscription_cycle',amount_paid:1299,currency:'usd'};
+ assert.equal((await webhook(await signedEvent('invoice.paid',invoice))).status,200);
+ const email=writes.find(x=>x.name==='enqueue_lifecycle_email');
+ assert.equal(email?.args.p_kind,'subscription_renewed');assert.equal(email?.args.p_key,'invoice:in_email:paid');
+ writes=[];foreign=true;
+ assert.equal((await webhook(await signedEvent('invoice.paid',invoice))).status,200);
+ assert.equal(writes.some(x=>x.name==='enqueue_lifecycle_email'),false);
+ foreign=false;queueError=true;
+ assert.equal((await webhook(await signedEvent('invoice.paid',invoice))).status,500);
+});

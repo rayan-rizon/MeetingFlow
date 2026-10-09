@@ -674,6 +674,31 @@ async function handleSubscriptionDeleted(
   });
 }
 
+// Queue invoice notices separately from subscription-state ordering. An invoice
+// can be valid even when its subscription event was already applied.
+async function queueInvoiceEmail(supabase: ReturnType<typeof createClient<any>>, invoice: any, paid: boolean): Promise<void> {
+  const subscriptionId = invoiceSubscriptionId(invoice);
+  if (!subscriptionId) return;
+  const subscription = await stripeGet(`/subscriptions/${subscriptionId}`);
+  const priceId = subscription.items?.data?.[0]?.price?.id;
+  const planId = priceId ? await getPlanIdByPriceId(supabase, priceId) : null;
+  if (!planId) return; // Stripe account is shared with another product.
+  const userId = await findUserId(supabase, {stripeSubscriptionId: subscriptionId, stripeCustomerId: subscription.customer});
+  if (!userId) throw new Error("Invoice email ownership could not be resolved");
+  if (await isSupersededSubscription(supabase, userId, subscriptionId, "canceled")) return;
+  // Do not send historical backfill receipts, or obsolete failure warnings.
+  if (Number(invoice.created) < Date.now()/1000 - 3*86400) return;
+  if (!paid && (subscription.status !== "past_due" || invoice.paid)) return;
+  const kind = !paid ? "payment_failed" : invoice.billing_reason === "subscription_create" ? "subscription_started"
+    : invoice.billing_reason === "subscription_cycle" ? "subscription_renewed" : "payment_received";
+  const {error} = await supabase.rpc("enqueue_lifecycle_email", {
+    p_user_id: userId, p_key: `invoice:${invoice.id}:${paid ? "paid" : "failed"}`, p_kind: kind,
+    p_payload: {plan:planId,amount_cents:paid ? invoice.amount_paid : invoice.amount_due,
+      currency:String(invoice.currency).toUpperCase(),period_end:subscriptionPeriod(subscription).current_period_end},
+  });
+  if (error) throw new Error(`Invoice email queue failed: ${error.message}`);
+}
+
 async function handlePaymentFailed(
   supabase: ReturnType<typeof createClient<any>>,
   invoice: any,
@@ -829,10 +854,12 @@ Deno.serve(async (req: Request) => {
 
       case "invoice.payment_failed":
         await handlePaymentFailed(supabase, event.data.object, cursor);
+        await queueInvoiceEmail(supabase, event.data.object, false);
         break;
 
       case "invoice.paid":
         await handleInvoicePaid(supabase, event.data.object, cursor);
+        await queueInvoiceEmail(supabase, event.data.object, true);
         break;
 
       case "payment_intent.succeeded":
