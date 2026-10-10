@@ -163,6 +163,48 @@ public final class MeetingReportService: ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// Shows a realistic sample report without a meeting, for checking the
+    /// report UI (`meetingflow://debug/report`). Not saved, no AI call.
+    public func showSampleReport() {
+        let start = Date().addingTimeInterval(-14 * 60 - 32)
+        var clock = start
+        func turn(_ speaker: SpeakerLabel, _ text: String, after seconds: TimeInterval,
+                  _ category: QuestionCategory = .unknown) -> ConversationTurn {
+            clock = clock.addingTimeInterval(seconds)
+            return ConversationTurn(speaker: speaker, text: text, timestamp: clock,
+                                    confidence: 0.95, questionCategory: category)
+        }
+        let answer = String(repeating: "I owned the rollout end to end and measured the result carefully. ", count: 9)
+        let turns = [
+            turn(.interviewer, "Tell me about yourself and what you are working on right now.", after: 20, .behavioral),
+            turn(.candidate, answer, after: 8),
+            turn(.interviewer, "Walk me through a time you handled a production outage.", after: 95, .behavioral),
+            turn(.candidate, answer + answer, after: 6),
+            turn(.interviewer, "How would you design a rate limiter for a public API?", after: 140, .systemDesign),
+            turn(.candidate, answer, after: 10),
+            turn(.interviewer, "What is the difference between a process and a thread?", after: 120, .technical),
+            turn(.interviewer, "How do you handle disagreement with a senior engineer?", after: 90, .behavioral),
+            turn(.candidate, answer, after: 7),
+            turn(.interviewer, "Why do you want to join this team?", after: 150, .cultureFit),
+            turn(.candidate, String(answer.prefix(240)), after: 5),
+        ]
+        var report = MeetingReport.build(
+            turns: turns, responses: [], profileName: "Senior iOS Engineer",
+            sessionCost: 0, inputTokens: 0, outputTokens: 0, sessionStartedAt: start
+        )
+        report.aiInsights = """
+        • Your outage story was concrete: you named the signal, the rollback and the follow-up test. Lead with that structure every time.
+        • The system design answer jumped to implementation. State requirements and limits first, then the design.
+        • You skipped the process vs thread question. A one-line answer beats silence — buy time by restating it.
+        """
+        insightsTask?.cancel()
+        isLoadingInsights = false
+        insightsError = nil
+        currentReport = report
+    }
+    #endif
+
     // MARK: - Dismiss
 
     /// Clear the current report (called on new session).

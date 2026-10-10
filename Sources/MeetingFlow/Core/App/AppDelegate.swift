@@ -500,7 +500,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     #if DEBUG
     /// Development-only meeting controls (`meetingflow://debug/start` and
-    /// `/stop`, `/pause`, `/resume`, `/show`), so a live session can be driven from a
+    /// `/stop`, `/pause`, `/resume`, `/show`, `/report`), so a live session can be driven from a
     /// script for end-to-end checks. Compiled out of release builds.
     private func handleDebugURL(path: String, url: URL) {
         let stt = STTService.shared
@@ -562,6 +562,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             AppLogger.app.info("Debug engine: mode=\(UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? "default", privacy: .public) engine=\(UserDefaults.standard.string(forKey: "transcriptionEngine") ?? "default", privacy: .public)")
+        case "/report":
+            // A sample post-meeting report, for checking the report UI.
+            MeetingReportService.shared.showSampleReport()
+            NotificationCenter.default.post(name: .showTranscript, object: nil)
+        case "/report-scroll":
+            let section = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "to" })?.value ?? "hero"
+            NotificationCenter.default.post(name: .debugReportScroll, object: section)
         case "/minimize", "/expand":
             let minimized = path == "/minimize"
             withAnimation(ControlBarView.minimizeAnimation) {

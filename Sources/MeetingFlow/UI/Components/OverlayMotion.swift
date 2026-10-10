@@ -47,6 +47,20 @@ enum OverlayMotion {
     static func swap(_ duration: TimeInterval = quick) -> Animation {
         .easeInOut(duration: duration)
     }
+
+    /// Press and release of a control. Critically damped: an under-damped
+    /// spring overshoots past full size on release, so the button wobbles
+    /// after every click. Bounce belongs to gestures that carried momentum.
+    static let press: Animation = .spring(response: 0.2, dampingFraction: 1)
+
+    /// Hover in and out. Also critically damped — a pointer entering a button
+    /// has no momentum to overshoot with.
+    static let hover: Animation = .spring(response: 0.25, dampingFraction: 1)
+
+    /// Starting scale for a badge or small control appearing in place. Never
+    /// zero: growing from nothing reads as the element being inflated rather
+    /// than arriving, and the first frames are an unreadable speck.
+    static let badgeScale: CGFloat = 0.92
 }
 
 // MARK: - Blur-fade transitions
@@ -107,6 +121,11 @@ extension AnyTransition {
             .animation(.easeInOut(duration: OverlayMotion.fast).delay(OverlayMotion.micro)),
             removal: .identity
         )
+    }
+
+    /// A badge or small control appearing in place (status chips, pill buttons).
+    static var badge: AnyTransition {
+        .opacity.combined(with: .scale(scale: OverlayMotion.badgeScale))
     }
 
     /// Cross-blur for a placeholder handing over to real content in the same slot.

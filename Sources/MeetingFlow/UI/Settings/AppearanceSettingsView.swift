@@ -104,7 +104,7 @@ public struct AppearanceSettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Window Opacity")
                                     .font(.system(size: 13, weight: .medium))
-                                Text("Adjust how transparent the transcript panel appears.")
+                                Text("How much of your screen shows through the panel. Text always stays solid.")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }

@@ -365,7 +365,7 @@ struct OverlayView: View {
             // Screen context badge
             if !captureVM.screenContext.isEmpty {
                 ScreenContextBadge(context: captureVM.screenContext)
-                    .transition(.opacity.combined(with: .scale))
+                    .transition(.badge)
             }
 
             // Muted chip. Worth showing on its own — people talk into a muted
@@ -382,7 +382,7 @@ struct OverlayView: View {
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3)
                 .background(Color.brandOrange.opacity(0.12), in: Capsule())
-                .transition(.opacity.combined(with: .scale))
+                .transition(.badge)
                 .help("Your microphone is muted at the system level — the answer panel is showing full detail.")
             }
 
@@ -550,7 +550,7 @@ struct OverlayView: View {
                         status: captureVM.captureStatus,
                         isBusy: captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving
                     )
-                    .transition(.opacity.combined(with: .scale))
+                    .transition(.badge)
                 }
             }
     }
@@ -746,7 +746,7 @@ struct OverlayView: View {
                 !sttService.isCandidateAttributionPending && sttService.voiceDeliveryState != .good {
                 MetronomeDot(state: sttService.voiceDeliveryState)
                     .padding(.leading, 4)
-                    .transition(.opacity.combined(with: .scale))
+                    .transition(.badge)
                     .animation(.easeInOut(duration: 0.4), value: sttService.voiceDeliveryState)
             }
         }
@@ -1606,7 +1606,7 @@ struct TranscriptActionButtonStyle: ButtonStyle {
             // is represented by the stable foreground/background colors; only
             // an intentional click gets a small press response.
             .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
-            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(OverlayMotion.press, value: configuration.isPressed)
     }
 }
 
@@ -1841,6 +1841,7 @@ struct CaptureStatusBadge: View {
 
     @State private var pulseState = false
     @State private var spinState = 0.0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Current step index: 0 = capture, 1 = analyze, 2 = generate, 3 = done, -1 = other.
     private var currentStep: Int {
@@ -1916,31 +1917,24 @@ struct CaptureStatusBadge: View {
                 )
                 .shadow(color: activeColor.opacity(pulseState ? 0.3 : 0.05), radius: pulseState ? 5 : 2, x: 0, y: 0)
         )
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: currentStep)
-        .onAppear {
-            if isBusy {
-                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
-                    pulseState = true
-                }
-                withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
-                    spinState = 360
-                }
-            }
+        .animation(OverlayMotion.surface(), value: currentStep)
+        .onAppear { setBusyLoops(isBusy) }
+        .onChange(of: isBusy) { _, newlyBusy in setBusyLoops(newlyBusy) }
+    }
+
+    private func setBusyLoops(_ busy: Bool) {
+        guard busy, !reduceMotion else {
+            // The glow settles. The spin angle resets outside any transaction,
+            // so the next busy run starts from zero instead of animating back.
+            withAnimation(OverlayMotion.swap()) { pulseState = false }
+            spinState = 0
+            return
         }
-        .onChange(of: isBusy) { _, newlyBusy in
-            if newlyBusy {
-                withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
-                    pulseState = true
-                }
-                withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
-                    spinState = 360
-                }
-            } else {
-                withAnimation {
-                    pulseState = false
-                    spinState = 0
-                }
-            }
+        withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
+            pulseState = true
+        }
+        withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
+            spinState = 360
         }
     }
 }
@@ -1983,6 +1977,7 @@ struct AudioLevelBars: View {
 struct ShimmerLine: View {
     let width: CGFloat
     @State private var offset: CGFloat = -1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         RoundedRectangle(cornerRadius: 3)
@@ -1997,6 +1992,8 @@ struct ShimmerLine: View {
             )
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .onAppear {
+                // Reduce Motion keeps the static placeholder bar, without the sweep.
+                guard !reduceMotion else { return }
                 withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {
                     offset = 2
                 }
@@ -2065,6 +2062,7 @@ extension OverlayView {
 struct MetronomeDot: View {
     let state: STTService.DeliveryState
     @State private var pulsing = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @Environment(\.colorScheme) var colorScheme
     
@@ -2093,6 +2091,8 @@ struct MetronomeDot: View {
                 .shadow(color: color.opacity(0.5), radius: 3)
                 .scaleEffect(pulsing ? 1.3 : 1.0)
                 .onAppear {
+                    // The colour and label already carry the warning.
+                    guard !reduceMotion else { return }
                     withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
                         pulsing = true
                     }
@@ -2127,6 +2127,6 @@ struct MetronomeDot: View {
         )
         .clipShape(Capsule())
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: state)
-        .transition(.opacity.combined(with: .scale))
+        .transition(.badge)
     }
 }

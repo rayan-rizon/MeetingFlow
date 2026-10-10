@@ -84,7 +84,7 @@ struct ControlBarView: View {
                 .buttonStyle(.plain)
                 .help("Stop meeting")
                 .accessibilityLabel("Stop meeting")
-                .transition(.scale.combined(with: .opacity))
+                .transition(.badge)
             }
 
             // Banners can't fit in the pill, so a blocked speaker source shows as
@@ -101,7 +101,7 @@ struct ControlBarView: View {
                 .buttonStyle(.plain)
                 .help("Screen Recording access needed — expand to fix")
                 .accessibilityLabel("Screen Recording access needed")
-                .transition(.scale.combined(with: .opacity))
+                .transition(.badge)
             }
 
             // Expand button. The arrow points the way the bar will grow and stays
@@ -286,7 +286,7 @@ struct ControlBarView: View {
                                                 && !isHoveringStart && !reduceMotion)
                         )
                         .scaleEffect(isHoveringStart && !isStartingMeeting ? 1.02 : 1.0)
-                        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: isHoveringStart)
+                        .animation(OverlayMotion.hover, value: isHoveringStart)
                     }
                     .buttonStyle(PressScaleButtonStyle())
                     .disabled(isStartingMeeting)
@@ -344,6 +344,7 @@ struct ControlBarView: View {
             ZStack(alignment: .topTrailing) {
                 controlButton(
                     title: isTranscriptVisible ? "Hide Transcript" : "Show Transcript",
+                    titleVariants: ["Show Transcript", "Hide Transcript"],
                     icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
                     helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (\(ToggleHotkeyBinding.current.displayName))"
                 ) {
@@ -379,6 +380,7 @@ struct ControlBarView: View {
                 // no dead gap in the middle while a meeting is running.
                 ControlActionButton(
                     title: sttService.isPaused ? "Resume" : "Pause",
+                    titleVariants: ["Pause", "Resume"],
                     icon: sttService.isPaused ? "play.fill" : "pause.fill",
                     fillsWidth: true
                 ) {
@@ -449,7 +451,7 @@ struct ControlBarView: View {
                         .fill(Color.primary.opacity(isHoveringMinimize ? 0.08 : 0.0))
                 )
                 .contentShape(Rectangle())
-                .animation(.spring(response: 0.3, dampingFraction: 0.65), value: isHoveringMinimize)
+                .animation(OverlayMotion.hover, value: isHoveringMinimize)
         }
         .buttonStyle(.plain)
         .onHover { isHoveringMinimize = $0 }
@@ -507,11 +509,12 @@ struct ControlBarView: View {
     
     private func controlButton(
         title: String,
+        titleVariants: [String] = [],
         icon: String,
         helpText: String,
         action: @escaping () -> Void
     ) -> some View {
-        ControlActionButton(title: title, icon: icon, action: action)
+        ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, action: action)
             .help(helpText)
             .accessibilityLabel(title)
             .accessibilityHint(helpText)
@@ -665,7 +668,7 @@ private struct PressScaleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.95 : 1.0)
-            .animation(.spring(response: 0.2, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(OverlayMotion.press, value: configuration.isPressed)
     }
 }
 
@@ -763,6 +766,12 @@ struct MeetingElapsedLabel: View {
 
 struct ControlActionButton: View {
     let title: String
+    /// Every title this button can show. When given, the button keeps the
+    /// width of the widest one, and a trailing word they all share stays put
+    /// while only the changing word swaps. Without it, "Show Transcript" →
+    /// "Hide Transcript" resized the button and slid "Transcript" sideways on
+    /// every toggle, which read as jitter.
+    var titleVariants: [String] = []
     let icon: String
     /// Stretch to the room the bar has instead of hugging the label.
     var fillsWidth: Bool = false
@@ -777,7 +786,7 @@ struct ControlActionButton: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.78))
 
-                Text(title)
+                label
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.88))
             }
@@ -785,7 +794,6 @@ struct ControlActionButton: View {
             .padding(.vertical, 6)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
             .contentShape(Rectangle())
-            .contentTransition(.opacity)
         }
         .buttonStyle(.plain)
         .meetingFlowCapsuleGlass()
@@ -793,9 +801,45 @@ struct ControlActionButton: View {
         .fixedSize(horizontal: !fillsWidth, vertical: false)
         .scaleEffect(isHovered ? 1.01 : 1.0)
         .animation(.easeOut(duration: 0.12), value: isHovered)
-        .animation(.easeInOut(duration: 0.18), value: title)
+        .animation(OverlayMotion.swap(), value: title)
         .onHover { h in
             isHovered = h
+        }
+    }
+
+    /// Splits "Show Transcript" into the word that changes and the shared rest.
+    private var splitTitle: (head: String, tail: String)? {
+        guard titleVariants.count > 1 else { return nil }
+        let parts = titleVariants.map { $0.split(separator: " ", maxSplits: 1).map(String.init) }
+        let tails = Set(parts.map { $0.count > 1 ? $0[1] : "" })
+        guard tails.count == 1, let tail = tails.first else { return nil }
+        let head = title.split(separator: " ", maxSplits: 1).first.map(String.init) ?? title
+        return (head, tail)
+    }
+
+    @ViewBuilder
+    private var label: some View {
+        if let split = splitTitle {
+            HStack(spacing: 4) {
+                // Fixed slot: sized by every variant's first word, so neither
+                // the button nor the shared word moves when the word changes.
+                // Trailing-aligned so the word always sits against its noun.
+                ZStack(alignment: split.tail.isEmpty ? .leading : .trailing) {
+                    ForEach(titleVariants, id: \.self) { variant in
+                        Text(variant.split(separator: " ", maxSplits: 1).first.map(String.init) ?? variant)
+                            .hidden()
+                    }
+                    Text(split.head)
+                        .id(split.head)
+                        .transition(.textSwap)
+                }
+                .clipped()
+                if !split.tail.isEmpty {
+                    Text(split.tail)
+                }
+            }
+        } else {
+            Text(title)
         }
     }
 }

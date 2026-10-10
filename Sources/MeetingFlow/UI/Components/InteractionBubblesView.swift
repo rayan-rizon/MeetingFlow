@@ -143,17 +143,15 @@ private struct IntentBubbleButton: View {
                     }
                 }
             }
-            .scaleEffect(isPressed ? 0.95 : (isHovered ? 1.04 : 1.0))
+            // Critically damped: these springs were at a damping ratio of
+            // ~0.45, so every hover and click wobbled the chip several times.
+            .scaleEffect(isPressed ? 0.96 : (isHovered ? 1.02 : 1.0))
             .animation(
-                reduceMotion
-                    ? .easeInOut(duration: 0.1)
-                    : .interpolatingSpring(stiffness: 400, damping: 18),
+                reduceMotion ? .easeInOut(duration: 0.1) : OverlayMotion.hover,
                 value: isHovered
             )
             .animation(
-                reduceMotion
-                    ? .easeInOut(duration: 0.08)
-                    : .interpolatingSpring(stiffness: 500, damping: 20),
+                reduceMotion ? .easeInOut(duration: 0.08) : OverlayMotion.press,
                 value: isPressed
             )
         }

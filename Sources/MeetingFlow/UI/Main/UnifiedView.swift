@@ -11,6 +11,8 @@ struct UnifiedView: View {
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @ObservedObject private var responseManager = ResponseManager.shared
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
+    @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
+    @Environment(\.colorSchemeContrast) private var colorSchemeContrast
 
     /// Screen Recording is granted outside the app and cannot be fixed from the
     /// app's own settings, so this failure gets its own banner and its own button.
@@ -149,11 +151,11 @@ struct UnifiedView: View {
     private var panelBackground: some View {
         ZStack {
             backgroundShape.fill(.thinMaterial)
-            backgroundShape.fill(
-                colorScheme == .dark
-                    ? Color.black.opacity(0.34)
-                    : Color.white.opacity(0.24)
-            )
+            backgroundShape.fill(OverlaySurface.tint(
+                opacity: overlayOpacity,
+                colorScheme: colorScheme,
+                increasedContrast: colorSchemeContrast == .increased
+            ))
             backgroundShape.fill(liquidSweepGradient)
             backgroundShape.fill(liquidEdgeGradient)
 

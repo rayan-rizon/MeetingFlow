@@ -778,7 +778,10 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 
     private func updateFromUserDefaults() {
         guard let panel else { return }
-        panel.alphaValue = UserDefaults.standard.overlayOpacity
+        // The opacity setting tints the glass (`OverlaySurface`); it never fades
+        // the window. Window alpha also faded the answer text, and laid a sharp,
+        // unblurred copy of whatever was behind the panel over every card.
+        panel.alphaValue = 1
         panel.sharingType = UserDefaults.standard.bool(forKey: "isStealthMode") ? .none : .readOnly
         applyMouseTransparency()
     }

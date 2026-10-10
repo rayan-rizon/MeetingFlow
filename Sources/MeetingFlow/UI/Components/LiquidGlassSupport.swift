@@ -49,31 +49,53 @@ struct MeetingFlowCircleGlass: ViewModifier {
     }
 }
 
+/// How much of the desktop shows through the live panel.
+///
+/// The "Window Opacity" setting weighs the material, never the text: the words
+/// on top are always fully opaque, so the glass can stay light. Legibility
+/// comes from that and from the answer and transcript cards' own backing — a
+/// heavy tint across the whole panel (tried at ~55%) just read as a dark slab.
+/// The default (95%) sits at the panel's original tint; 100% is a little
+/// firmer, and 50% is nearly clear glass.
+enum OverlaySurface {
+    static let defaultOpacity = 0.95
+
+    static func tint(opacity: Double, colorScheme: ColorScheme, increasedContrast: Bool) -> Color {
+        let weight = (min(max(opacity, 0.5), 1.0) - 0.5) / 0.5
+        let boost = increasedContrast ? 0.14 : 0
+        if colorScheme == .dark {
+            return .black.opacity(0.08 + weight * 0.26 + boost)   // 0.95 → 0.31
+        }
+        return .white.opacity(0.06 + weight * 0.24 + boost)       // 0.95 → 0.28
+    }
+}
+
 struct MeetingFlowOverlayGlass: ViewModifier {
     let cornerRadius: CGFloat
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
 
     func body(content: Content) -> some View {
-        if #available(macOS 26.0, *) {
+        if reduceTransparency {
+            // Reduce Transparency asks for a solid surface, not lighter glass.
+            content.background(
+                Color(nsColor: .windowBackgroundColor),
+                in: .rect(cornerRadius: cornerRadius, style: .continuous)
+            )
+        } else if #available(macOS 26.0, *) {
             content.glassEffect(
-                .regular.tint(overlayTint),
+                .regular.tint(OverlaySurface.tint(
+                    opacity: overlayOpacity,
+                    colorScheme: colorScheme,
+                    increasedContrast: colorSchemeContrast == .increased
+                )),
                 in: .rect(cornerRadius: cornerRadius)
             )
         } else {
             content
         }
-    }
-
-    /// A large floating panel samples far more of the desktop than a compact
-    /// toolbar control. A subtle neutral tint keeps text and controls readable
-    /// over both bright and mid-tone windows while preserving native refraction.
-    private var overlayTint: Color {
-        let isIncreasedContrast = colorSchemeContrast == .increased
-        if colorScheme == .dark {
-            return .black.opacity(isIncreasedContrast ? 0.46 : 0.32)
-        }
-        return .white.opacity(isIncreasedContrast ? 0.42 : 0.28)
     }
 }
 

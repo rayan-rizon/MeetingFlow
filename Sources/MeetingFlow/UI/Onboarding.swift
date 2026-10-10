@@ -368,7 +368,7 @@ private struct PermissionsStep: View {
                 Text("Let's get you set up")
                     .font(.system(size: 27, weight: .bold))
                     .foregroundStyle(.white)
-                    .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
 
                 Text("Meeting Flow needs two permissions before it can hear a call.")
                     .font(.system(size: 13.5))
@@ -474,7 +474,7 @@ private struct PermissionRow: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 22))
                     .foregroundStyle(.statusSuccess)
-                    .transition(reduceMotion ? .opacity : .scale.combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
             } else if isChecking {
                 ProgressView()
                     .scaleEffect(0.8)
@@ -785,7 +785,7 @@ private struct PillButton: View {
         .buttonStyle(.plain)
         .onHover { isHovering = $0 }
         .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.7), value: isSelected)
-        .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.75), value: isHovering)
+        .animation(reduceMotion ? nil : OverlayMotion.hover, value: isHovering)
     }
 }
 
