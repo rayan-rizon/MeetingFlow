@@ -830,7 +830,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition-colors active:scale-[0.96] disabled:pointer-events-none disabled:opacity-60",
+        "inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] disabled:pointer-events-none disabled:opacity-60",
         BUTTON_TONE[tone],
         className,
       )}

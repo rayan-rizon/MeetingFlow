@@ -76,7 +76,7 @@ export function UserSearch({
               type="button"
               onClick={() => setQuery("")}
               aria-label="Clear search"
-              className="flex size-6 items-center justify-center -mr-1 rounded-md text-ink-faint transition-colors hover:bg-white/[0.06] hover:text-ink-secondary active:scale-[0.96]"
+              className="flex size-6 items-center justify-center -mr-1 rounded-md text-ink-faint transition-[color,background-color,border-color,scale] duration-150 ease-out hover:bg-white/[0.06] hover:text-ink-secondary active:scale-[0.96]"
             >
               <X className="size-3.5" aria-hidden="true" />
             </button>

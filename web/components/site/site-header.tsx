@@ -257,7 +257,7 @@ function DesktopNav({
         e.preventDefault();
         const target = document.querySelector(hash) as HTMLElement | null;
         if (target) {
-          scrollTo(target, { offset: -80, duration: 1.2 });
+          scrollTo(target, { duration: 1.2 });
           window.history.pushState(null, "", hash);
         }
       }
@@ -286,7 +286,7 @@ function DesktopNav({
             onClick={(e) => handleNavClick(e, item.href)}
             aria-current={active ? "page" : undefined}
             className={cn(
-              "relative rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors duration-150 whitespace-nowrap active:scale-[0.96]",
+              "relative rounded-full px-3 py-1.5 text-[13px] font-medium transition-[color,scale] duration-150 ease-out whitespace-nowrap active:scale-[0.96]",
               active
                 ? "text-ink font-semibold"
                 : isHovered
@@ -434,7 +434,7 @@ function MobileMenuDrawer({
         const target = document.querySelector(hash) as HTMLElement | null;
         if (target) {
           setTimeout(() => {
-            scrollTo(target, { offset: -80, duration: 1.2 });
+            scrollTo(target, { duration: 1.2 });
             window.history.pushState(null, "", hash);
           }, 80);
         }
@@ -470,7 +470,7 @@ function MobileMenuDrawer({
             exit={{ opacity: 0, y: -12, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
             data-lenis-prevent
-            className="fixed inset-x-3 top-[calc(var(--nav-height)+env(safe-area-inset-top,0px)+0.75rem)] z-50 mx-auto max-w-sm max-h-[calc(100dvh-var(--nav-height)-env(safe-area-inset-top,0px)-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-white/[0.08] bg-[#08080a]/80 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.95)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden pointer-events-auto"
+            className="fixed origin-top inset-x-3 top-[calc(var(--nav-height)+env(safe-area-inset-top,0px)+0.75rem)] z-50 mx-auto max-w-sm max-h-[calc(100dvh-var(--nav-height)-env(safe-area-inset-top,0px)-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-white/[0.08] bg-[#08080a]/80 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.95)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden pointer-events-auto"
           >
             <nav aria-label="Mobile" className="flex flex-col gap-1">
               {navItems.map((item, i) => {
@@ -547,7 +547,7 @@ export function SiteHeader({
       <header className="fixed inset-x-0 top-0 z-50 pointer-events-none px-3 pt-2.5 sm:px-6 sm:pt-3 flex justify-center">
         <div
           className={cn(
-            "relative mx-auto flex h-(--nav-height) w-full max-w-5xl items-center justify-between gap-3 sm:gap-6 rounded-full px-3 sm:px-4 pointer-events-auto transition-all duration-300",
+            "relative mx-auto flex h-(--nav-height) w-full max-w-5xl items-center justify-between gap-3 sm:gap-6 rounded-full px-3 sm:px-4 pointer-events-auto transition-[background-color,border-color,box-shadow] duration-300 ease-out",
             "after:pointer-events-none after:absolute after:inset-x-12 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-white/[0.14] after:to-transparent",
             scrolled
               ? "border border-white/[0.08] bg-[#08080a]/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.09),0_14px_36px_-6px_rgba(0,0,0,0.85)] backdrop-blur-2xl backdrop-saturate-150"
@@ -582,7 +582,7 @@ export function SiteHeader({
                 }
               }
             }}
-            className="group flex min-w-0 shrink-0 items-center gap-2 pr-0.5 active:scale-[0.96] cursor-pointer"
+            className="group flex min-w-0 shrink-0 items-center gap-2 pr-0.5 transition-[scale] duration-150 ease-out active:scale-[0.96] cursor-pointer"
             iconClassName="h-7 w-7 shrink-0 transition-transform duration-300 group-hover:scale-105"
             textClassName="font-display text-[15px] font-bold tracking-tight text-ink transition-colors group-hover:text-white whitespace-nowrap"
           />

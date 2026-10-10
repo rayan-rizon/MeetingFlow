@@ -289,7 +289,7 @@ export function AdminShell({
           title={rail ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!rail}
           className={cn(
-            "group hidden items-center justify-center rounded-lg text-ink-tertiary transition-colors active:scale-[0.96] hover:bg-white/[0.03] hover:text-ink lg:flex",
+            "group hidden items-center justify-center rounded-lg text-ink-tertiary transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.03] hover:text-ink lg:flex",
             rail ? "size-9 justify-center" : "h-8 w-full py-1.5",
           )}
         >
@@ -354,7 +354,7 @@ export function AdminShell({
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-label={open ? "Close navigation" : "Open navigation"}
-            className="grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink active:scale-[0.96] lg:hidden"
+            className="grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink transition-[scale] duration-150 ease-out active:scale-[0.96] lg:hidden"
           >
             {open ? <X className="size-3.5" /> : <Menu className="size-3.5" />}
           </button>

@@ -14,12 +14,60 @@ export interface SmoothScrollContextValue {
   refresh: () => void;
 }
 
+/** Lenis's own curve, so native and Lenis-driven jumps feel the same. */
+const easeOutExpo = (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t));
+let cancelNativeScroll: (() => void) | null = null;
+
+/**
+ * Smooth scroll for touch devices, and for desktop before Lenis has loaded.
+ *
+ * Not `window.scrollTo({ behavior: "smooth" })`: any programmatic scroll
+ * cancels that, and ScrollTrigger.refresh() does one (jump to 0, measure,
+ * restore). The landing page's effects load and refresh as sections come into
+ * range, which is exactly during an anchor jump, so the jump stopped partway.
+ * Driving it per frame, and re-reading the target each frame, survives both
+ * the refresh and any layout shift. Any user input hands control back.
+ */
 function nativeScrollTo(target: number | string | HTMLElement, options?: ScrollToOptions) {
   const element = typeof target === "string" ? document.querySelector<HTMLElement>(target) : target;
   if (element === null) return;
-  const top = typeof element === "number" ? element : element.getBoundingClientRect().top + window.scrollY;
-  window.scrollTo({ top: top + (options?.offset ?? 0), behavior: options?.immediate ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  const resolve = () => {
+    // Match Lenis, which honours the CSS anchor offsets (scroll-margin-top on
+    // the section, scroll-padding-top on the root) that clear the fixed header.
+    const top = typeof element === "number" ? element : element.getBoundingClientRect().top + window.scrollY
+      - (parseFloat(getComputedStyle(element).scrollMarginTop) || 0)
+      - (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    return Math.max(0, Math.min(max, top + (options?.offset ?? 0)));
+  };
+  // `instant` overrides the root's CSS `scroll-behavior: smooth`.
+  const jump = (top: number) => window.scrollTo({ top, behavior: "instant" });
+
+  cancelNativeScroll?.();
+  if (options?.immediate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    jump(resolve());
+    return;
+  }
+
+  const from = window.scrollY;
+  const duration = (options?.duration ?? 1.2) * 1000;
+  const startedAt = performance.now();
+  let frame = 0;
+  const inputs = ["wheel", "touchstart", "keydown"] as const;
+  const cancel = () => {
+    window.cancelAnimationFrame(frame);
+    inputs.forEach((type) => window.removeEventListener(type, cancel));
+    if (cancelNativeScroll === cancel) cancelNativeScroll = null;
+  };
+  const step = (now: number) => {
+    const progress = Math.min(1, (now - startedAt) / duration);
+    jump(from + (resolve() - from) * easeOutExpo(progress));
+    if (progress < 1) frame = window.requestAnimationFrame(step);
+    else cancel();
+  };
+  inputs.forEach((type) => window.addEventListener(type, cancel, { passive: true }));
+  cancelNativeScroll = cancel;
+  frame = window.requestAnimationFrame(step);
 }
 
 const SmoothScrollContext = createContext<SmoothScrollContextValue>({
@@ -75,6 +123,10 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Capture phase, so this runs before next/link's own click handler. A
+    // <Link href="#x"> otherwise calls preventDefault and routes the hash
+    // itself, which scrolls only when the hash changes: once the URL already
+    // ends in #x, every later click on that link silently did nothing.
     const onAnchor = (event: MouseEvent) => {
       const anchor = (event.target as Element)?.closest("a");
       const href = anchor?.getAttribute("href");
@@ -85,19 +137,19 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
         const target = document.querySelector<HTMLElement>(hash);
         if (!target) return;
         event.preventDefault();
-        scrollTo(target, { offset: -80, duration: 1.2 });
-        window.history.pushState(null, "", hash);
+        scrollTo(target, { duration: 1.2 });
+        if (window.location.hash !== hash) window.history.pushState(null, "", hash);
       } else if (home && (href === "/" || href === "/#")) {
         event.preventDefault(); scrollTo(0); window.history.pushState(null, "", "/");
       }
     };
     const onHash = () => {
       const target = window.location.hash && document.querySelector<HTMLElement>(window.location.hash);
-      if (target) scrollTo(target, { offset: -80, duration: 1.2 });
+      if (target) scrollTo(target, { duration: 1.2 });
     };
-    document.addEventListener("click", onAnchor);
+    document.addEventListener("click", onAnchor, true);
     window.addEventListener("hashchange", onHash);
-    return () => { document.removeEventListener("click", onAnchor); window.removeEventListener("hashchange", onHash); };
+    return () => { document.removeEventListener("click", onAnchor, true); window.removeEventListener("hashchange", onHash); };
   }, [scrollTo]);
 
   useEffect(() => {
@@ -106,7 +158,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     const timer = window.setTimeout(() => {
       refreshRef.current();
       const target = window.location.hash && document.querySelector<HTMLElement>(window.location.hash);
-      if (target) scrollTo(target, { offset: -80, duration: 1 });
+      if (target) scrollTo(target, { duration: 1 });
     }, 100);
     return () => window.clearTimeout(timer);
   }, [pathname, scrollTo]);
