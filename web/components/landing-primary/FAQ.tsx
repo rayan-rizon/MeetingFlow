@@ -71,7 +71,7 @@ export function FAQ() {
             <div className="mt-6 flex flex-col gap-2.5 sm:flex-row lg:flex-col">
               <Link
                 href="/contact"
-                className="group inline-flex h-9 items-center gap-2 rounded-full border border-white/[0.05] bg-white/[0.02] px-4 text-[12.5px] font-semibold text-white transition-all hover:border-white/[0.08] hover:bg-white/[0.05] active:scale-95"
+                className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.05] bg-white/[0.02] px-4 text-[12.5px] font-semibold text-white transition-all hover:border-white/[0.08] hover:bg-white/[0.05] active:scale-95"
               >
                 <MessageSquare className="size-3.5 text-white/80" />
                 <span>Have a question? Ask us</span>
@@ -88,7 +88,7 @@ export function FAQ() {
                 name="home-faq"
                 className="group rounded-2xl border border-white/[0.05] bg-[#09080e]/80 p-5 shadow-[0_2px_12px_rgba(0,0,0,0.25),inset_0_1px_0_rgba(255,255,255,0.025)] backdrop-blur-sm transition-[border-color,background-color,box-shadow] duration-200 hover:border-white/[0.06] hover:bg-[#121118] hover:shadow-[0_6px_20px_rgba(0,0,0,0.35)] open:border-white/[0.08] open:bg-[#111017] open:shadow-[0_6px_20px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.025)]"
               >
-                <summary className="flex cursor-pointer select-none list-none items-center justify-between gap-4 text-left outline-none focus:outline-none [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-11 cursor-pointer select-none list-none items-center justify-between gap-4 rounded-lg text-left [&::-webkit-details-marker]:hidden">
                   <span className="font-display text-base font-bold tracking-[-0.015em] text-[#e6e6ec] transition-colors duration-200 group-hover:text-white group-open:text-white">
                     {item.q}
                   </span>
@@ -99,7 +99,7 @@ export function FAQ() {
                     <Plus className="size-3.5" />
                   </span>
                 </summary>
-                <p className="mf-reveal max-w-[68ch] pt-3.5 pr-8 text-[14.5px] leading-[1.65] text-ink-secondary text-pretty selection:bg-brand-500/30 selection:text-white">
+                <p className="mf-reveal max-w-[68ch] pt-3.5 sm:pr-8 text-base leading-[1.65] text-ink-secondary text-pretty selection:bg-brand-500/30 selection:text-white">
                   {item.a}
                 </p>
               </details>

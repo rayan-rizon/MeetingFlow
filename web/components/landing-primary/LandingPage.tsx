@@ -3,7 +3,6 @@ import { LogoBar } from "./LogoBar";
 import { ValuePillars } from "./ValuePillars";
 import { HowItWorks } from "./HowItWorks";
 import { Features } from "./Features";
-import { Stealth } from "./Stealth";
 import { Comparison } from "./Comparison";
 import { FAQ } from "./FAQ";
 import { CTASection } from "./CTASection";
@@ -17,7 +16,6 @@ export function LandingPage() {
       <ValuePillars />
       <HowItWorks />
       <Features />
-      <Stealth />
       <Comparison />
       <FAQ />
       <CTASection />

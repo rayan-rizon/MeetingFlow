@@ -146,10 +146,23 @@ function useMobileMenuLock(
   // Close mobile menu on Escape key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMobileOpen(false);
+      if (e.key === "Escape" && mobileOpen) {
+        setMobileOpen(false);
+        document.querySelector<HTMLButtonElement>('[aria-controls="site-mobile-nav"]')?.focus();
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [mobileOpen, setMobileOpen]);
+
+  // A hidden mobile drawer must not keep desktop scrolling locked after rotation.
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1024px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) setMobileOpen(false);
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
   }, [setMobileOpen]);
 }
 
@@ -454,7 +467,8 @@ function MobileMenuDrawer({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -12, scale: 0.97 }}
             transition={{ type: "spring", stiffness: 420, damping: 32 }}
-            className="fixed inset-x-3 top-[calc(var(--nav-height)+env(safe-area-inset-top,0px)+0.75rem)] z-50 mx-auto max-w-sm overflow-hidden rounded-3xl border border-white/[0.08] bg-[#08080a]/80 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.95)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden pointer-events-auto"
+            data-lenis-prevent
+            className="fixed inset-x-3 top-[calc(var(--nav-height)+env(safe-area-inset-top,0px)+0.75rem)] z-50 mx-auto max-w-sm max-h-[calc(100dvh-var(--nav-height)-env(safe-area-inset-top,0px)-1.5rem)] overflow-y-auto overscroll-contain rounded-3xl border border-white/[0.08] bg-[#08080a]/80 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_24px_60px_-12px_rgba(0,0,0,0.95)] backdrop-blur-2xl backdrop-saturate-150 lg:hidden pointer-events-auto"
           >
             <nav aria-label="Mobile" className="flex flex-col gap-1">
               {navItems.map((item, i) => {
@@ -471,7 +485,7 @@ function MobileMenuDrawer({
                       href={item.href}
                       onClick={(e) => handleMobileNavClick(e, item.href)}
                       className={cn(
-                        "group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-[13.5px] font-medium transition-all duration-200 active:scale-[0.96]",
+                        "group flex min-h-11 items-center justify-between rounded-xl px-3.5 py-2.5 text-[15px] font-medium transition-all duration-200 active:scale-[0.96]",
                         active
                           ? "bg-white/[0.08] text-ink font-semibold"
                           : "text-ink-secondary hover:bg-white/[0.05] hover:text-ink",
@@ -501,7 +515,7 @@ function MobileMenuDrawer({
                 <Link
                   href={isAuthenticated ? "/dashboard" : "/sign-in"}
                   onClick={onClose}
-                  className="flex h-9 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.025] text-[12.5px] font-medium text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)] transition-all duration-200 hover:border-white/[0.09] hover:bg-white/[0.06] hover:text-white active:scale-[0.96]"
+                  className="flex h-11 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.025] text-sm font-medium text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)] transition-all duration-200 hover:border-white/[0.09] hover:bg-white/[0.06] hover:text-white active:scale-[0.96]"
                 >
                   {isAuthenticated ? "Open dashboard" : "Sign in"}
                 </Link>

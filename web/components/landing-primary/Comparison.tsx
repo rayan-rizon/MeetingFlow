@@ -1,8 +1,9 @@
+"use client";
+
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, Minus, ShieldCheck, X } from "lucide-react";
-import { BorderBeam } from "@/components/ui/landing-effects";
-import { SectionHeading } from "./SectionHeading";
+import { ArrowRight, Check, ChevronDown, Minus, ShieldCheck, X } from "lucide-react";
 
 /* ────────────────────────────────────────────────────────────────────────────
    Accurate Capability Matrix
@@ -36,7 +37,7 @@ const MEETING_FLOW_MARK = (
     width={32}
     height={32}
     unoptimized
-    className="size-8 shrink-0 rounded-xl object-contain shadow-[0_4px_12px_rgba(255,85,0,0.25)] outline-1 -outline-offset-1 outline-[oklch(1_0_0/0.12)]"
+    className="size-8 shrink-0 object-contain"
   />
 );
 
@@ -241,7 +242,7 @@ function CellSpec({
     return (
       <div className="flex flex-col items-start gap-0.5">
         <span
-          className={`tabular font-display text-base font-bold tracking-[-0.02em] ${
+          className={`tabular-nums font-display text-lg font-semibold tracking-[-0.02em] ${
             isUs ? "text-brand-300" : "text-ink"
           }`}
         >
@@ -263,7 +264,7 @@ function CellSpec({
   if (isUs) {
     return (
       <span className="inline-flex items-center gap-2.5 text-[13.5px] font-semibold leading-snug text-ink">
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-400 text-brand-fg shadow-[0_0_10px_rgba(255,85,0,0.4)]">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-400/15 text-brand-300">
           <Check className="size-3" strokeWidth={2.75} aria-hidden="true" />
         </span>
         <span>{cell.label}</span>
@@ -290,7 +291,7 @@ function CellSpec({
   }
 
   return (
-    <span className="inline-flex items-center gap-2 text-[13.5px] font-normal leading-snug text-ink-secondary/70">
+    <span className="inline-flex items-center gap-2 text-[13.5px] font-normal leading-snug text-ink-secondary">
       <X className="size-4 shrink-0 text-ink-tertiary" strokeWidth={1.75} aria-hidden="true" />
       <span>{cell.label}</span>
     </span>
@@ -303,17 +304,21 @@ function CellSpec({
 
 function ComparisonHeader() {
   return (
-    <SectionHeading
-      badge="Comparison"
-      title="Built for every call,"
-      accent="not just interviews"
-      description={
-        <>
-          Live, private answers across every meeting&mdash;with screen-share
-          stealth included on the free plan.
-        </>
-      }
-    />
+    <div className="mf-enter flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+      <div className="max-w-2xl">
+        <h2 className="font-display text-[clamp(2rem,4vw,3.25rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-balance text-ink">
+          Built for every call,<span className="block text-brand-300">not just interviews</span>
+        </h2>
+        <p className="mt-5 max-w-[56ch] text-base leading-relaxed text-ink-secondary">
+          Live, private answers across every meeting—with screen-share stealth included on the free plan.
+        </p>
+      </div>
+      <div aria-label="Comparison status legend" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-secondary lg:pb-1">
+        <span className="inline-flex items-center gap-1.5"><Check className="size-4 text-ok" aria-hidden="true" /> Included</span>
+        <span className="inline-flex items-center gap-1.5"><Minus className="size-4 text-warn" aria-hidden="true" /> Limited</span>
+        <span className="inline-flex items-center gap-1.5"><X className="size-4 text-ink-secondary" aria-hidden="true" /> Not available</span>
+      </div>
+    </div>
   );
 }
 
@@ -321,45 +326,26 @@ function ComparisonDesktopTable() {
   return (
     <div
       data-compare-table
-      className="mf-enter relative mt-14 hidden overflow-hidden rounded-3xl bg-surface-sunken px-8 py-9 shadow-[0_0_0_1px_oklch(1_0_0/0.07),0_28px_64px_-12px_rgba(0,0,0,0.95),inset_0_1px_0_0_oklch(1_0_0/0.06)] backdrop-blur-2xl md:block lg:px-10 lg:py-10"
+      className="relative mt-10 hidden overflow-hidden rounded-2xl border border-white/10 bg-[#09090b] lg:block"
     >
       <div className="relative">
-        {/* Highlighted Meeting Flow column pillar — warm oklab gradient & brand glow */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-5 -bottom-5 left-[23%] w-[19%]"
-        >
-          <BorderBeam
-            size="md"
-            colorVariant="mono"
-            theme="dark"
-            borderRadius={20}
-            duration={14}
-            strength={0.5}
-            brightness={1.2}
-            className="size-full rounded-[20px] shadow-[0_0_0_1px_rgba(255,140,66,0.22),0_20px_48px_-8px_rgba(0,0,0,0.95)]"
-          >
-            <div className="size-full rounded-[20px] bg-surface-raised bg-[linear-gradient(180deg_in_oklab,rgba(255,85,0,0.11)_0%,rgba(255,85,0,0.03)_45%,rgba(11,11,11,0.96)_100%)] shadow-[inset_0_1px_0_0_rgba(255,180,130,0.2)] backdrop-blur-2xl" />
-          </BorderBeam>
-        </div>
-
         <table className="relative z-10 w-full table-fixed border-collapse text-left">
           <caption className="sr-only">
             Feature and pricing comparison between Meeting Flow, Cluely, Final Round AI, LockedIn AI, and Otter or Fireflies
           </caption>
           <colgroup>
-            <col className="w-[23%]" />
-            <col className="w-[19%]" />
-            <col className="w-[14.5%]" />
-            <col className="w-[14.5%]" />
-            <col className="w-[14.5%]" />
-            <col className="w-[14.5%]" />
+            <col className="w-[22%]" />
+            <col className="w-[18%] bg-brand-400/[0.08]" />
+            <col className="w-[15%]" />
+            <col className="w-[15%]" />
+            <col className="w-[15%]" />
+            <col className="w-[15%]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-white/[0.08]">
+            <tr className="border-b border-white/10 bg-white/[0.02]">
               <th
                 scope="col"
-                className="pb-6 ps-3 pe-5 align-bottom"
+                className="pb-6 ps-6 pe-4 pt-6 align-bottom"
               >
                 <span className="block font-display text-xs font-semibold uppercase tracking-[0.08em] text-ink-secondary">
                   Capability
@@ -367,12 +353,12 @@ function ComparisonDesktopTable() {
               </th>
               <th
                 scope="col"
-                className="px-5 pb-6 pt-1 align-bottom"
+                className="border-x border-brand-300/15 px-4 py-6 align-bottom"
               >
                 <div className="flex flex-col items-start gap-2.5">
                   {MEETING_FLOW_MARK}
                   <div>
-                    <span className="block font-display text-[15px] font-bold tracking-[-0.015em] text-ink">
+                    <span className="block font-display text-sm font-bold tracking-[-0.015em] text-ink">
                       Meeting Flow
                     </span>
                     <span className="mt-0.5 block text-xs font-medium text-brand-300">
@@ -385,12 +371,12 @@ function ComparisonDesktopTable() {
                 <th
                   key={rival.name}
                   scope="col"
-                  className="px-4 pb-6 pt-1 align-bottom"
+                  className="px-4 py-6 align-bottom"
                 >
                   <div className="flex flex-col items-start gap-2.5">
                     {rival.icon}
                     <div>
-                      <span className="block font-display text-[15px] font-semibold tracking-[-0.015em] text-ink">
+                      <span className="block font-display text-sm font-semibold tracking-[-0.015em] text-ink">
                         {rival.name}
                       </span>
                       <span className="mt-0.5 block text-xs font-normal text-ink-secondary">
@@ -406,13 +392,13 @@ function ComparisonDesktopTable() {
             {CAPABILITIES.map((row) => (
               <tr
                 key={row.name}
-                className="group/row transition-colors duration-150 ease-out hover:bg-white/[0.02]"
+                className={`group/row transition-colors duration-150 hover:bg-white/[0.03] ${row.us.kind === "price" ? "bg-white/[0.025]" : ""}`}
               >
                 <th
                   scope="row"
-                  className="py-5 ps-3 pe-5 align-middle"
+                  className="py-5 ps-6 pe-4 align-middle"
                 >
-                  <div className="text-[14.5px] font-semibold leading-snug text-ink">
+                  <div className="text-sm font-semibold leading-snug text-ink">
                     {row.name}
                   </div>
                   <div className="mt-0.5 text-xs font-normal text-ink-secondary">
@@ -420,7 +406,7 @@ function ComparisonDesktopTable() {
                   </div>
                 </th>
 
-                <td className="px-5 py-5 align-middle">
+                <td className="border-x border-brand-300/15 px-4 py-5 align-middle">
                   <CellSpec cell={row.us} isUs />
                 </td>
 
@@ -439,71 +425,42 @@ function ComparisonDesktopTable() {
 }
 
 function ComparisonMobileCards() {
+  const [selected, setSelected] = useState(0);
+  const rival = RIVALS[selected];
   return (
-    <div className="mf-cascade mt-10 space-y-4 md:hidden">
-      {CAPABILITIES.map((row) => (
-        <article
-          key={row.name}
-          className="rounded-2xl bg-surface-sunken p-2.5 shadow-[0_0_0_1px_oklch(1_0_0/0.07),0_16px_36px_-6px_rgba(0,0,0,0.95),inset_0_1px_0_oklch(1_0_0/0.06)] backdrop-blur-2xl"
-        >
-          <div className="px-3 pb-3 pt-1.5">
-            <h3 className="text-[15px] font-semibold text-ink">
-              {row.name}
-            </h3>
-            <p className="mt-0.5 text-xs text-ink-secondary">
-              {row.hint}
-            </p>
+    <div className="mt-8 lg:hidden">
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <label htmlFor="comparison-rival" className="text-sm font-medium text-ink-secondary">Compare Meeting Flow with</label>
+        <div className="relative sm:w-64">
+          <select id="comparison-rival" value={selected} onChange={(e) => setSelected(Number(e.target.value))} className="min-h-12 w-full appearance-none rounded-xl border border-white/20 bg-[#111114] py-3 pl-4 pr-10 text-base font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-300">
+            {RIVALS.map((item, i) => <option value={i} key={item.name}>{item.name}</option>)}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
+        </div>
+      </div>
+      <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#09090b]">
+        <div className="grid grid-cols-2 border-b border-white/10">
+          <div className="flex min-w-0 flex-col items-start gap-3 border-r border-brand-300/20 bg-brand-400/[0.08] p-4 sm:flex-row sm:items-center">
+            {MEETING_FLOW_MARK}<div><span className="block text-sm font-semibold text-white">Meeting Flow</span><span className="mt-1 block text-xs text-brand-200">All-call AI copilot</span></div>
           </div>
-
-          <BorderBeam
-            size="md"
-            colorVariant="mono"
-            theme="dark"
-            borderRadius={10}
-            duration={14}
-            strength={0.45}
-            brightness={1.15}
-            className="rounded-[10px] shadow-[0_0_0_1px_rgba(255,140,66,0.22),0_8px_24px_-4px_rgba(0,0,0,0.9)]"
-          >
-            <div className="flex items-center justify-between rounded-[10px] bg-surface-raised bg-[linear-gradient(90deg_in_oklab,rgba(255,85,0,0.11)_0%,rgba(255,85,0,0.03)_50%,rgba(11,11,11,0.96)_100%)] px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,180,130,0.18)] backdrop-blur-xl">
-              <div className="flex items-center gap-2.5">
-                {MEETING_FLOW_MARK}
-                <div>
-                  <span className="block font-display text-sm font-bold text-ink">
-                    Meeting Flow
-                  </span>
-                  <span className="block text-[11px] font-medium text-brand-300">
-                    All-call AI copilot
-                  </span>
-                </div>
-              </div>
-              <CellSpec cell={row.us} isUs />
+          <div className="flex min-w-0 flex-col items-start gap-3 p-4 sm:flex-row sm:items-center">
+            {rival.icon}<div><span className="block text-sm font-semibold text-white">{rival.name}</span><span className="mt-1 block text-xs text-ink-secondary">{rival.tag}</span></div>
+          </div>
+        </div>
+        <dl className="divide-y divide-white/10">
+          {CAPABILITIES.map((row) => (
+            <div key={row.name}>
+              <dt className="bg-white/[0.025] px-4 py-3 text-sm font-semibold text-white">
+                {row.name}<span className="mt-1 block text-xs font-normal text-ink-secondary sm:ml-3 sm:mt-0 sm:inline">{row.hint}</span>
+              </dt>
+              <dd className="grid grid-cols-2">
+                <div className="min-w-0 border-r border-brand-300/20 bg-brand-400/[0.06] px-4 py-4"><span className="sr-only">Meeting Flow: </span><CellSpec cell={row.us} isUs /></div>
+                <div className="min-w-0 px-4 py-4"><span className="sr-only">{rival.name}: </span><CellSpec cell={row.them[selected]} /></div>
+              </dd>
             </div>
-          </BorderBeam>
-
-          <dl className="mt-1.5 divide-y divide-white/[0.06] px-3.5">
-            {row.them.map((cell, i) => (
-              <div
-                key={RIVALS[i].name}
-                className="flex items-center justify-between gap-3 py-2.5"
-              >
-                <dt className="flex items-center gap-2.5 text-xs font-medium text-ink">
-                  {RIVALS[i].icon}
-                  <div>
-                    <span className="block leading-tight">{RIVALS[i].name}</span>
-                    <span className="block text-[11px] font-normal text-ink-secondary">
-                      {RIVALS[i].tag}
-                    </span>
-                  </div>
-                </dt>
-                <dd>
-                  <CellSpec cell={cell} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </article>
-      ))}
+          ))}
+        </dl>
+      </div>
     </div>
   );
 }
@@ -522,7 +479,7 @@ function ComparisonFooter() {
       </div>
       <Link
         href="/pricing"
-        className="group inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-brand-300 transition-[color,scale] duration-150 ease-out hover:text-brand-200 active:scale-[0.96]"
+        className="group inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg py-1.5 ps-2.5 pe-2 text-sm font-semibold text-brand-300 transition-[color,scale] duration-150 ease-out hover:text-brand-200 active:scale-[0.96]"
       >
         <span>Compare plans in detail</span>
         <ArrowRight className="size-3.5 transition-transform duration-150 ease-out group-hover:translate-x-0.5" strokeWidth={2} aria-hidden="true" />
@@ -539,7 +496,7 @@ export function Comparison() {
   return (
     <section
       id="compare"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.05] bg-[#000000] px-6 py-24 md:px-10 lg:py-28"
+      className="mf-seam relative isolate overflow-hidden scroll-mt-24 border-b border-white/[0.05] bg-[#000000] px-4 py-16 sm:px-6 md:px-10 lg:py-24"
     >
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
         <div className="absolute left-1/2 top-0 h-[420px] w-[860px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.07),transparent_70%)]" />

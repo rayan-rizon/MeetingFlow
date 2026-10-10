@@ -1,7 +1,7 @@
 import localPrivacy from "@/public/images/features/local-privacy-v1.webp";
 import phoneCompanion from "@/public/images/features/phone-companion-v1.webp";
 import screenContext from "@/public/images/features/screen-context-v1.webp";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { TONE, type Tone } from "./feature-story-theme";
 import { FeatureStory } from "./FeatureStory";
 import Image from "next/image";
@@ -22,16 +22,7 @@ import {
   SessionReportsVisual,
 } from "./feature-visuals";
 
-/**
- * Features are told in two tiers.
- *
- * The four things that decide an install get a scroll story: on wide screens
- * the copy scrolls past a sticky stage that swaps its product vignette as each
- * step reaches the middle of the viewport, so a reader sees one feature at a
- * time at a size where the vignette is legible. Below that, the supporting
- * capabilities sit in a short row of cards. On narrow screens the story
- * collapses to plain stacked cards with the vignette under each.
- */
+/** Four readable feature rows, each paired with a focused product vignette. */
 
 interface StoryStep {
   id: string;
@@ -158,10 +149,10 @@ function StepCopy({ step, index }: { step: StoryStep; index: number }) {
         </span>
       </div>
 
-      <h3 className="mt-5 font-display text-[clamp(1.6rem,2.6vw,2.25rem)] font-extrabold leading-[1.12] tracking-[-0.025em] text-white text-balance">
+      <h3 className="mt-4 font-display text-[clamp(1.5rem,2.6vw,2.25rem)] font-extrabold leading-[1.12] tracking-[-0.025em] text-white text-balance">
         {step.title}
       </h3>
-      <p className="mt-4 max-w-[46ch] text-[15.5px] leading-[1.65] text-ink-secondary text-pretty">
+      <p className="mt-4 max-w-[46ch] text-base leading-[1.65] text-ink-secondary text-pretty">
         {step.body}
       </p>
 
@@ -195,16 +186,10 @@ export function Features() {
   return (
     <section
       id="features"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-6 pt-20 pb-20 md:px-10 md:pt-24 md:pb-24 lg:pt-28 lg:pb-28"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-4 pt-16 pb-16 sm:px-6 md:px-10 md:pt-24 md:pb-24 lg:pt-28 lg:pb-28"
     >
       {/* Ambient background */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <span
-          data-drift
-          className="absolute top-2 left-1/2 -translate-x-1/2 select-none whitespace-nowrap font-display text-[clamp(5.5rem,14vw,14rem)] leading-none font-extrabold tracking-widest text-white/[0.04] uppercase md:top-4"
-        >
-          Features
-        </span>
         <div className="absolute top-1/4 left-1/2 size-[650px] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,rgba(255,85,0,0.08),transparent_70%)] blur-3xl" />
         <div className="absolute inset-0 bg-lattice opacity-20" />
       </div>
@@ -221,7 +206,7 @@ export function Features() {
         <FeatureStory
           story={STORY.map(({ id, tone, stageLabel, stageZoom }) => ({ id, tone, stageLabel, stageZoom }))}
           copies={STORY.map((step, i) => <StepCopy key={step.id} step={step} index={i} />)}
-          visuals={STORY.map((step) => step.visual)}
+          visuals={STORY.map((step) => <Fragment key={step.id}>{step.visual}</Fragment>)}
         />
 
         {/* ── Also included ──────────────────────────────────────────────── */}

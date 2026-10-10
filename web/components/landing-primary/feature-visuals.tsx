@@ -7,10 +7,7 @@
 import {
   Check,
   CheckCircle2,
-  Lightbulb,
   Mic,
-  Radio,
-  Settings,
   Sparkles,
   Wifi,
   X,
@@ -58,11 +55,11 @@ export function HybridSTTVisual() {
   return (
     <div className="flex flex-col justify-between min-h-[225px] h-full rounded-2xl border border-white/[0.06] bg-[#000000] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.04),inset_0_2px_8px_rgba(0,0,0,0.8)]">
       {/* Auto-scrolling transcript feed with top & bottom fade mask */}
-      <div className="relative h-[126px] overflow-hidden [mask-image:linear-gradient(to_bottom,transparent_0%,black_15%,black_85%,transparent_100%)]">
-        <div className="animate-transcript-scroll space-y-2.5">
+      <div className="relative">
+        <div className="space-y-4">
           {/* Double mapped array for seamless continuous infinite scroll */}
-          {[...turns, ...turns].map((turn, i) => (
-            <div key={i} className="flex items-start gap-2.5 text-[11px] leading-snug">
+          {turns.slice(0, 3).map((turn, i) => (
+            <div key={i} className="flex items-start gap-2.5 text-sm leading-relaxed">
               <span
                 className={`font-mono shrink-0 text-[10px] pt-0.5 ${
                   turn.active ? "text-brand-300 font-bold" : "text-ink-tertiary"
@@ -119,99 +116,19 @@ export function HybridSTTVisual() {
 
 export function RealTimeCoachingVisual() {
   return (
-    <div className="flex flex-col justify-between h-full overflow-hidden rounded-2xl border border-white/[0.08] bg-[#000000] shadow-[0_4px_20px_rgba(0,0,0,0.35),inset_0_1px_0_0_rgba(255,255,255,0.025)]">
-      {/* Top Application Window Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] bg-white/[0.02] px-3.5 py-2 text-[11px]">
-        <div className="flex items-center gap-2">
-          {/* App Icon */}
-          <div className="flex size-4 items-center justify-center rounded-full bg-[#ef4444] text-white">
-            <Radio className="size-2.5" />
-          </div>
-          {/* Stop Meeting Pill */}
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#ef4444] px-2.5 py-0.5 text-[10px] font-bold text-white shadow-sm">
-            <span className="size-1.5 rounded-full bg-white animate-ping" />
-            Stop Meeting
-          </span>
-          <span className="font-mono text-white font-medium text-[10.5px]">02:42</span>
-          <span className="text-ink-tertiary hover:text-white cursor-pointer text-[10.5px]">+ New Session</span>
-          <span className="text-ink-tertiary hover:text-white cursor-pointer text-[10.5px] hidden sm:inline">Hide Transcript</span>
-        </div>
-        <div className="flex items-center gap-2 text-ink-tertiary">
-          <span className="flex items-center gap-1 hover:text-white cursor-pointer text-[10.5px]">
-            Default Profile ▾
-            <Settings className="size-3" />
-          </span>
-        </div>
+    <div className="space-y-5 p-2 sm:p-3">
+      <div>
+        <p className="mb-2 flex items-center gap-2 text-xs font-medium text-info"><Mic className="size-3.5" />Speaker</p>
+        <p className="text-sm leading-relaxed text-white">What drew you to this product role, and how do you approach owning a feature from ideation through launch?</p>
       </div>
-
-      {/* 2-Column Stage */}
-      <div className="grid grid-cols-1 gap-3 p-3.5 md:grid-cols-2 flex-1">
-        {/* Left Column: Meeting Transcript */}
-        <div className="flex flex-col justify-between space-y-2">
-          <div className="flex items-center gap-1.5 text-[10.5px] text-emerald-400 font-mono">
-            <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            Listening to meeting
-          </div>
-
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5 text-[11px]">
-            <div className="flex items-center justify-between pb-1 text-[9.5px] text-ink-tertiary">
-              <span>2m ago</span>
-              <span className="font-semibold text-emerald-400 flex items-center gap-1">
-                You <Mic className="size-2.5" />
-              </span>
-            </div>
-            <p className="text-white font-medium">Hi, can you hear me properly?</p>
-          </div>
-
-          <div className="rounded-xl border border-white/[0.08] bg-white/[0.025] p-2.5 text-[11px]">
-            <div className="flex items-center justify-between pb-1 text-[9.5px] text-ink-tertiary">
-              <span className="flex items-center gap-1 text-blue-400 font-medium">
-                <Mic className="size-2.5" />
-                Speaker
-              </span>
-            </div>
-            <p className="text-ink-secondary leading-relaxed">
-              What drew you to this product role, and how do you approach owning a feature from ideation through launch?
-            </p>
-          </div>
-        </div>
-
-        {/* Right Column: AI Response HUD */}
-        <div className="relative flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#08080a] p-3 shadow-[0_4px_16px_rgba(0,0,0,0.3),inset_0_1px_0_0_rgba(255,255,255,0.025)] backdrop-blur-xl h-full">
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.08] to-transparent" />
-          <div>
-            <div className="flex items-center gap-1.5 font-display text-[11.5px] font-bold tracking-wider text-brand-300">
-              <ThinkingOrb state="composing" size={20} theme="dark" />
-              AI RESPONSE
-            </div>
-            <p className="mt-2 text-[11px] leading-[1.65] text-ink font-medium">
-              I&rsquo;m looking for a role where I can own the product lifecycle from ideation through launch and iteration, and this opportunity aligns perfectly with that ambition. The chance to deeply understand customer needs and translate them into impactful solutions is what drives me.
-            </p>
-          </div>
-
-          {/* Action Chips */}
-          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:border-white/[0.08] hover:text-white">
-              <Sparkles className="size-2.5 text-brand-300" />
-              Elaborate
-            </span>
-            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:border-white/[0.08] hover:text-white">
-              <Lightbulb className="size-2.5 text-blue-400" />
-              Give Example
-            </span>
-            <span className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[9.5px] font-medium text-ink-secondary transition-all hover:bg-white/[0.06] hover:border-white/[0.08] hover:text-white">
-              ➔ Next Point
-            </span>
-          </div>
-        </div>
+      <div className="border-t border-white/10 pt-5">
+        <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-brand-300"><Sparkles className="size-4" />Suggested answer</p>
+        <p className="text-sm leading-[1.75] text-ink-secondary">I’m looking for a role where I can own the product lifecycle from ideation through launch and iteration, and this opportunity aligns perfectly with that ambition. The chance to deeply understand customer needs and translate them into impactful solutions is what drives me.</p>
       </div>
+      <p className="flex items-center gap-2 border-t border-white/10 pt-4 text-xs text-ink-secondary"><Check className="size-3.5 text-emerald-400" />Grounded in your meeting context</p>
     </div>
   );
 }
-
-/* ────────────────────────────────────────────────────────────────────────────
-   Card 4 Visual: Invisible Overlay
-   ──────────────────────────────────────────────────────────────────────────── */
 
 export function InvisibleOverlayVisual() {
   return (
@@ -223,12 +140,9 @@ export function InvisibleOverlayVisual() {
             <Sparkles className="size-3 text-brand-400" />
             AI Response
           </span>
-          <X className="size-3 text-ink-tertiary cursor-pointer hover:text-white" />
+          <X className="size-3 text-ink-tertiary" />
         </div>
-        <div className="mt-2.5 space-y-1.5">
-          <div className="h-2 w-3/4 rounded-full bg-white/10 animate-pulse" />
-          <div className="h-2 w-1/2 rounded-full bg-white/10 animate-pulse" />
-        </div>
+        <p className="mt-3 text-sm leading-relaxed text-ink-secondary">A suggested answer stays on your display while the call sees only your shared window.</p>
       </div>
 
       {/* Hotkey Trigger Tiles */}
@@ -266,7 +180,7 @@ export function SessionReportsVisual() {
   return (
     <div className="w-full rounded-2xl border border-white/[0.08] bg-[#0c0c0f] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] sm:p-5">
       {/* Header */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[15px] font-semibold text-ink">Acme renewal call</p>
           <p className="mt-0.5 text-[12px] text-ink-tertiary">Today · 11:28 AM · Zoom</p>
@@ -278,11 +192,11 @@ export function SessionReportsVisual() {
       </div>
 
       {/* Key numbers */}
-      <div className="mt-4 grid grid-cols-3 gap-2">
+      <div className="mt-4 grid grid-cols-3 gap-1.5">
         {REPORT_STATS.map((stat) => (
           <div
             key={stat.label}
-            className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5"
+            className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-2 py-2.5"
           >
             <p className="text-[11px] text-ink-tertiary">{stat.label}</p>
             <p className="mt-0.5 font-display text-[20px] font-bold text-ink tabular">

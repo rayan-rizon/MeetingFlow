@@ -4,7 +4,7 @@ import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { getReleases } from "@/lib/downloads";
 import { SectionBadge } from "./SectionBadge";
 import { AnimatedHeroTitle } from "./AnimatedHeroTitle";
-import { HeroAppReplicaClient } from "./HeroAppReplicaClient";
+import { HeroProductVideo } from "./HeroProductVideo";
 
 /**
  * The hero answers, in order, the three questions that decide the install:
@@ -28,7 +28,7 @@ function HeroHeader() {
         />
 
         <h1
-          className="font-display text-[clamp(2.8rem,6.5vw,4.8rem)] leading-[1.06] font-extrabold tracking-[-0.034em] text-balance"
+          className="w-full font-display text-[clamp(2.1rem,6.5vw,4.8rem)] leading-[1.1] font-extrabold tracking-[-0.034em] text-balance"
         >
           <span className="block sm:inline bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
             Invisible AI for{" "}
@@ -128,7 +128,7 @@ export function Hero() {
   return (
     <section
       data-hero
-      className="relative isolate overflow-hidden bg-grain px-6 pt-32 pb-20 md:px-10"
+      className="relative isolate overflow-hidden bg-grain px-4 pt-28 pb-16 sm:px-6 sm:pt-32 sm:pb-20 md:px-10"
     >
       {/* ── Atmosphere ───────────────────────────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
@@ -146,10 +146,10 @@ export function Hero() {
           <HeroCtaGroup />
         </div>
 
-        {/* ── Interactive app replica; tilts flat as it scrolls into view ── */}
+        {/* Native app demonstration, with a dedicated phone composition. */}
         <div className="[perspective:1600px]">
           <div data-hero-tilt className="mf-hero-tilt will-change-transform">
-            <HeroAppReplicaClient />
+            <HeroProductVideo />
           </div>
         </div>
       </div>

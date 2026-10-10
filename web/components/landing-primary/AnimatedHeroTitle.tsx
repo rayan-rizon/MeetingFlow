@@ -33,7 +33,7 @@ export function AnimatedHeroTitle() {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
-    if (isHovered) return;
+    if (isHovered || shouldReduceMotion) return;
 
     const tick = () => {
       // Don't cycle if document is backgrounded
@@ -46,7 +46,7 @@ export function AnimatedHeroTitle() {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [isHovered]);
+  }, [isHovered, shouldReduceMotion]);
 
   const currentPhrase = ROTATING_PHRASES[index];
 
@@ -88,7 +88,7 @@ export function AnimatedHeroTitle() {
     <>
       {/* Screen reader full semantic description */}
       <span className="sr-only">
-        Invisible AI for every meeting, sales calls, job interviews, team syncs, and client reviews.
+        every meeting, sales calls, job interviews, team syncs, and client reviews.
       </span>
 
       {/* Visual dynamic rotating title container */}
@@ -96,8 +96,12 @@ export function AnimatedHeroTitle() {
         aria-hidden="true"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        className="relative inline-flex items-baseline overflow-hidden pb-1 align-baseline select-none"
+        className="relative inline-grid max-w-full items-baseline overflow-hidden pb-1 align-baseline select-none"
       >
+        {/* Measure every phrase in the same grid cell to reserve the widest one. */}
+        {ROTATING_PHRASES.map((phrase) => (
+          <span key={phrase} className="invisible col-start-1 row-start-1 whitespace-nowrap">{phrase}</span>
+        ))}
         {/* Secondary motion layer: subtle luminous halo accent */}
         <span
           className="pointer-events-none absolute -inset-x-3 -inset-y-1 -z-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,119,34,0.18),transparent_72%)] blur-md"
@@ -110,7 +114,7 @@ export function AnimatedHeroTitle() {
             initial="enter"
             animate="center"
             exit="exit"
-            className="text-gradient-brand inline-block whitespace-nowrap will-change-[transform,opacity,filter]"
+            className="text-gradient-brand col-start-1 row-start-1 inline-block whitespace-nowrap will-change-[transform,opacity,filter]"
           >
             {currentPhrase}
           </motion.span>

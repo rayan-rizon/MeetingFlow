@@ -29,7 +29,7 @@ export function initializeLandingScroll(container: HTMLElement) {
 
           // Keep the hero immediate. Prepare offscreen sections shortly before
           // they enter, avoiding SplitText/layout work during initial hydration.
-          const cleanHero = scrubHero(container);
+          const cleanHero = wide ? scrubHero(container) : undefined;
           let active = true;
           const observer = new IntersectionObserver((entries) => {
             const entering = entries.filter((entry) => entry.isIntersecting);
@@ -47,7 +47,6 @@ export function initializeLandingScroll(container: HTMLElement) {
                   driftWatermarks(gsap.utils.selector(section));
                   revealCards(section);
                   drawStepsRail(section, wide);
-                  revealStealth(section);
                   revealComparison(section);
                   revealClosingCta(section);
                 });
@@ -236,31 +235,6 @@ function drawStepsRail(container: HTMLElement, wide: boolean) {
       Math.max(0, i - 0.15),
     );
   });
-}
-
-/** The two monitors swing in from either side, then the medallion lands. */
-function revealStealth(container: HTMLElement) {
-  const cascade = container.querySelector("#stealth .mf-cascade");
-  const left = container.querySelector<HTMLElement>("#stealth figure:first-of-type");
-  const right = container.querySelector<HTMLElement>("#stealth figure:last-of-type");
-  const medallion = container.querySelector<HTMLElement>("#stealth .mf-cascade > div");
-  if (!cascade || !left || !right) return;
-
-  const tl = gsap.timeline({
-    defaults: { duration: 1.2, ease: EASE_OUT, clearProps: "transform" },
-    scrollTrigger: { trigger: cascade, start: "top 80%", ...PLAY_ONCE },
-  });
-
-  tl.from(left, { autoAlpha: 0, x: -90, rotateY: 14, transformPerspective: 1200 })
-    .from(right, { autoAlpha: 0, x: 90, rotateY: -14, transformPerspective: 1200 }, "<");
-
-  if (medallion) {
-    tl.from(
-      medallion,
-      { autoAlpha: 0, scale: 0.5, rotate: -30, duration: 0.9, ease: "back.out(1.8)" },
-      "-=0.7",
-    );
-  }
 }
 
 function revealComparison(container: HTMLElement) {
