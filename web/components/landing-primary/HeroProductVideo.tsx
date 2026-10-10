@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-/** Silent native-app demonstration; phone viewers receive a separate composition. */
+/** Silent native-app demonstration; phone viewers receive a smaller encode of the full composition. */
 export function HeroProductVideo() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const sourceRef = useRef("");
@@ -78,7 +78,7 @@ export function HeroProductVideo() {
           poster="/videos/meeting-flow-hero.webp"
           aria-label="Meeting Flow app demonstration: start a meeting, read live transcripts and private AI answers, then see the screen-share view."
           aria-describedby="hero-video-description"
-          className="block aspect-[720/1000] h-auto w-full object-contain sm:aspect-[8/5]"
+          className="block aspect-[8/5] h-auto w-full object-contain"
         />
       </div>
       <figcaption id="hero-video-description" className="sr-only">

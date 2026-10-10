@@ -21,3 +21,5 @@ The 12.5–16.7s reveal compares synchronized private and shared views. Desktop 
 The full meeting window remains behind the assistant. All overlay surfaces are dark translucent glass. The native panel rises from the lower toolbar position, holds the answer, then transitions through the private/shared divider.
 
 Final logo / Download Meeting Flow CTA end card lasts two seconds (17–19s).
+
+Mobile delivery uses the same complete landscape framing, encoded at 960×600, displayed at 8:5 with object-contain. The mobile source mirrors the desktop composition; regenerate its encode from the desktop render when editing the video.
