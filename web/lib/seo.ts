@@ -117,19 +117,15 @@ export function keywordsFor(page: keyof typeof KEYWORDS): string[] {
    ──────────────────────────────────────────────────────────────────────────── */
 
 /**
- * The generated 1200x630 card from app/opengraph-image.tsx.
- *
- * Next only injects that file automatically into segments that do not declare
- * their own `openGraph` — declaring one replaces the resolved object and the
- * image silently disappears. Naming it explicitly here means a page can set its
- * own OG title without losing its social image, which is exactly how the
- * homepage came to have no card at all.
+ * Optimized static social preview, shared by root and per-page metadata.
+ * Pages declare their own openGraph object, so each must include the image.
  */
-const OG_IMAGE = {
-  url: "/opengraph-image",
+export const OG_IMAGE = {
+  url: "/og/meeting-flow-live-answers.jpg",
   width: 1200,
   height: 630,
-  alt: "Meeting Flow — live AI answers, transcription and screen-aware guidance",
+  type: "image/jpeg",
+  alt: "Meeting Flow — Live AI answers. Your own context. Your personal AI assistant for live calls.",
 };
 
 type PageMetaInput = {

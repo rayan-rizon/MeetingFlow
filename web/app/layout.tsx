@@ -6,6 +6,7 @@ import { fontClassNames } from "@/lib/fonts";
 import { appConfig } from "@/lib/config";
 import {
   HOME_SEO,
+  OG_IMAGE,
   keywordsFor,
   organizationJsonLd,
   robotsMeta,
@@ -50,11 +51,13 @@ export const metadata: Metadata = {
     siteName: appConfig.name,
     type: "website",
     locale: "en_US",
+    images: [OG_IMAGE],
   },
   twitter: {
     card: "summary_large_image",
     title: HOME_SEO.title,
     description: HOME_SEO.description,
+    images: [OG_IMAGE],
   },
 };
 

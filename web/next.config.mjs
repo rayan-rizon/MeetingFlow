@@ -35,6 +35,14 @@ const nextConfig = {
   // Power by header removal for security
   poweredByHeader: false,
 
+  async redirects() {
+    return [{
+      source: "/opengraph-image",
+      destination: "/og/meeting-flow-live-answers.jpg",
+      permanent: true,
+    }];
+  },
+
   // HTTP security headers
   async headers() {
     // Belt-and-braces on top of robots.txt and the per-page robots meta. A
