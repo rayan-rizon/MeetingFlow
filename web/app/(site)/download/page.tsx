@@ -17,9 +17,9 @@ import { SectionHeading } from "@/components/landing-primary/SectionHeading";
 import { detectPlatform, getReleases, type PlatformId } from "@/lib/downloads";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Download the AI Meeting Assistant for Mac & Windows",
+  title: "Download Personal AI Assistant for Mac",
   description:
-    "Download Meeting Flow for macOS and Windows. Real-time meeting transcription and AI answer suggestions running natively on your machine — no browser extension, no meeting bot.",
+    "Download Meeting Flow for Mac to get live AI answers, context-aware guidance and meeting transcription. Runs on macOS 14+ with Apple silicon. Start free.",
   path: "/download",
   keywords: keywordsFor("download"),
 });
@@ -171,9 +171,9 @@ export default async function DownloadPage() {
             className="animate-rise mx-auto mt-5 max-w-[52ch] text-[16px] leading-[1.65] text-pretty text-ink-secondary md:text-[17px]"
             style={{ animationDelay: "200ms" }}
           >
-            Real-time answers and transcription for every call, in an overlay
-            that screen share and recordings cannot see. Runs natively on your
-            machine — no browser extension, no meeting bot.
+            An AI meeting assistant for Mac with real-time answers, live transcription
+            and guidance grounded in your documents and screen. Download for
+            macOS 14+ on Apple silicon; Windows is coming soon.
           </p>
 
           <div className="animate-rise mt-9" style={{ animationDelay: "280ms" }}>

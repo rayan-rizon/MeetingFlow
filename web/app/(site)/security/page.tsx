@@ -3,9 +3,9 @@ import { DocPage } from "@/components/site/doc-page";
 import { keywordsFor, pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Security & Privacy — A Private AI Meeting Assistant",
+  title: "Private AI Meeting Assistant: Security & Data",
   description:
-    "How Meeting Flow handles meeting audio, the fully on-device transcription option, row-level account isolation, and how to report a vulnerability.",
+    "Learn how Meeting Flow handles audio, local Whisper transcription and cloud AI requests. Review account security, screen-share privacy and data controls.",
   path: "/security",
   keywords: keywordsFor("security"),
 });

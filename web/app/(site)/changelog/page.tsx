@@ -6,9 +6,9 @@ import { StatusPill } from "@/components/ui/primitives";
 import { RELEASES, type ChangeKind } from "@/lib/changelog";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Changelog",
+  title: "Changelog: AI Meeting Assistant Updates",
   description:
-    "What shipped in each Meeting Flow release — new features, improvements and fixes.",
+    "Explore Meeting Flow releases for new personal AI assistant features, live answer improvements and fixes. Check what changed before updating the app.",
   path: "/changelog",
 });
 

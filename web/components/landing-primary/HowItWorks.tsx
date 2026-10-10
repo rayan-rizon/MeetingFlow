@@ -11,7 +11,7 @@ import { ShowcaseCard, VignettePanel } from "./ShowcaseCard";
 
 /* 01 — a saved profile with its documents attached. */
 function ContextArt() {
-  const files = ["Deal notes.pdf", "Pricing sheet.xlsx", "Talking points"];
+  const files = ["Project proposal.pdf", "Pricing sheet.xlsx", "Talking points"];
   return (
     <VignettePanel>
       <p className="text-[11px] font-medium text-ink-tertiary">Profile</p>
@@ -140,7 +140,7 @@ const steps = [
   {
     art: ContextArt,
     title: "Add your context",
-    body: "Save notes, documents or your resume to a profile once, so answers reflect your situation.",
+    body: "Save project documents, proposals or your resume to a profile once, so answers reflect your situation.",
   },
   {
     art: CallArt,

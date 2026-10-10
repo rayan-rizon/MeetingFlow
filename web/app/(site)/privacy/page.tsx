@@ -4,9 +4,9 @@ import { DocPage } from "@/components/site/doc-page";
 import { LEGAL_ENTITY, LEGAL_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Privacy",
+  title: "Privacy Policy: Meeting Audio & Personal Data",
   description:
-    "What Meeting Flow collects, where your meeting audio goes, who processes it, how long it is kept, and how to delete it.",
+    "Read the Meeting Flow privacy policy for meeting audio, transcripts, AI providers and account data. Learn about retention, deletion and your privacy rights.",
   path: "/privacy",
 });
 

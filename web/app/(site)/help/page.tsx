@@ -7,9 +7,9 @@ import { HELP_TOPICS } from "@/lib/help";
 import { keywordsFor, pageMetadata } from "@/lib/seo";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Help & Setup Guide",
+  title: "AI Meeting Assistant Setup & Troubleshooting",
   description:
-    "Fix the common Meeting Flow problems yourself: microphone and screen-recording permissions, missing transcripts, credits, verification and screen capture.",
+    "Set up Meeting Flow and fix microphone permissions, missing transcripts, screen capture and account access. Find step-by-step AI meeting assistant help.",
   path: "/help",
   keywords: keywordsFor("help"),
 });

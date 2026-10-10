@@ -4,33 +4,21 @@ import { FAQS } from "@/components/landing-primary/FAQ";
 import { ALL_PLAN_COPY, formatMoney } from "@/lib/plans";
 import { appConfig, absoluteUrl } from "@/lib/config";
 import {
+  HOME_SEO,
   ORGANIZATION_ID,
   WEBSITE_ID,
   keywordsFor,
   pageMetadata,
 } from "@/lib/seo";
 
-/**
- * The title keeps the category phrase intact, then leads with the product's
- * defensible difference: private assistance that never appears in a screen
- * share. See lib/seo.ts for the keyword map and dated research notes.
- */
 export const metadata: Metadata = {
   ...pageMetadata({
-    title: "Invisible AI Meeting Assistant for Every Call | Meeting Flow",
-    description:
-      "Get real-time answers, live transcription and meeting notes in Zoom, Teams, Meet and more. Meeting Flow stays invisible on screen share—no meeting bot.",
+    ...HOME_SEO,
     path: "/",
     keywords: keywordsFor("home"),
-    ogTitle: "Invisible AI for Every Meeting | Meeting Flow",
-    ogDescription:
-      "Private, real-time answers and transcription for sales calls, client meetings, team syncs, presentations and interviews. No bot joins the call.",
   }),
-  // Keep the homepage title absolute so the root template cannot append the
-  // brand a second time.
-  title: {
-    absolute: "Invisible AI Meeting Assistant for Every Call | Meeting Flow",
-  },
+  // The homepage owns its complete title, including the brand exactly once.
+  title: { absolute: HOME_SEO.title },
 };
 
 function structuredData() {
@@ -55,20 +43,21 @@ function structuredData() {
     name: appConfig.name,
     applicationCategory: "BusinessApplication",
     applicationSubCategory: "AI meeting assistant",
-    operatingSystem: "macOS 14 or later, Windows 11",
+    operatingSystem: "macOS 14 or later (Apple silicon)",
     url: appConfig.siteUrl,
     publisher: { "@id": ORGANIZATION_ID },
     description:
-      "Invisible AI meeting assistant for macOS and Windows with live transcription, meeting notes and context-aware answers for sales calls, client meetings, team syncs, presentations and interviews. No meeting bot joins the call.",
+      "Personal AI assistant for job interviews and freelance client calls, with live answers grounded in documents and screen context, transcription and post-call reports. Available for Mac; Windows is coming soon.",
     featureList: [
-      "Runs without a meeting bot — nothing joins the participant list",
+      "Live answers grounded in documents, profiles and screen context",
       "Dual-channel live streaming audio capture",
       "Overlay excluded from screen sharing and recording on every plan",
-      "Answers grounded in agendas, documents, deal notes, prior meetings, or interview materials",
+      "Answers grounded in agendas, documents, proposals, prior calls, or interview materials",
       "Optional fully on-device Whisper transcription",
       "Live screen OCR and code analysis",
       "Post-meeting transcript and intelligence report",
       "Universal support for Zoom, Google Meet, Teams, Webex, and Slack",
+      "Runs without a meeting bot — nothing joins the participant list",
     ],
     offers: {
       "@type": "AggregateOffer",
@@ -95,13 +84,13 @@ function structuredData() {
     "@context": "https://schema.org",
     "@type": "HowTo",
     name: "How to use Meeting Flow during any video call",
-    description: "Four steps to get real-time, screen-share invisible AI assistance in your meetings.",
+    description: "Four steps to get live AI answers grounded in your context during meetings.",
     step: [
       {
         "@type": "HowToStep",
         position: 1,
         name: "Add Your Context",
-        text: "Upload your resume, deal notes, battlecards, or role guidelines once.",
+        text: "Upload your resume, proposals, battlecards, or role guidelines once.",
       },
       {
         "@type": "HowToStep",

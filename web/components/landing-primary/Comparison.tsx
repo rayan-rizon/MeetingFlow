@@ -112,7 +112,7 @@ const RIVALS: RivalInfo[] = [
   },
   {
     name: "Otter.ai",
-    tag: "Bot notetakers",
+    tag: "Meeting transcription",
     icon: (
       <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#144fff] text-white shadow-[0_2px_8px_rgba(20,79,255,0.3)] outline-1 -outline-offset-1 outline-white/15">
         <svg viewBox="0 0 57 22" fill="currentColor" className="w-5 h-auto" aria-hidden="true">
@@ -201,7 +201,7 @@ const CAPABILITIES: CapabilityRow[] = [
   },
   {
     name: "Screen & code context",
-    hint: "Resume, notes & active window",
+    hint: "Resume, documents & active window",
     us: { kind: "yes", label: "Screen & code" },
     them: [
       { kind: "yes", label: "Screen" },

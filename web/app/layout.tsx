@@ -5,6 +5,7 @@ import "@/app/globals.css";
 import { fontClassNames } from "@/lib/fonts";
 import { appConfig } from "@/lib/config";
 import {
+  HOME_SEO,
   keywordsFor,
   organizationJsonLd,
   robotsMeta,
@@ -13,14 +14,10 @@ import {
 
 export const metadata: Metadata = {
   title: {
-    // Leads with the category term people actually search, then the two
-    // qualifiers that separate this product from every other result: it runs
-    // without a meeting bot, and it is hidden from screen share.
-    default: "AI Meeting Assistant — Real-Time, No Bot, Invisible on Screen Share",
+    default: HOME_SEO.title,
     template: "%s | Meeting Flow",
   },
-  description:
-    "Meeting Flow is a real-time AI meeting assistant for macOS and Windows. Live transcription and context-aware answers for Zoom, Teams and Google Meet — no meeting bot joins the call, and the overlay stays invisible on screen share. Free plan included.",
+  description: HOME_SEO.description,
   keywords: keywordsFor("home"),
   applicationName: appConfig.name,
   authors: [{ name: appConfig.name, url: appConfig.siteUrl }],
@@ -44,9 +41,8 @@ export const metadata: Metadata = {
   },
   manifest: "/site.webmanifest",
   openGraph: {
-    title: "Meeting Flow — Real-Time AI Meeting Assistant, No Bot Required",
-    description:
-      "Live transcription and AI answers in an overlay nobody else can see. No bot joins your Zoom, Teams or Meet call. Free plan, paid from $9.99/mo.",
+    title: HOME_SEO.title,
+    description: HOME_SEO.description,
     // Deliberately no `url` here. Anything set at the root is inherited by
     // every route that does not override it, so a hardcoded "/" made each page
     // announce itself to social crawlers as the homepage. Pages set their own
@@ -57,9 +53,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Meeting Flow — Real-Time AI Meeting Assistant, No Bot Required",
-    description:
-      "Live AI transcription and answer suggestions for every meeting, hidden from screen share on every plan. Free to start.",
+    title: HOME_SEO.title,
+    description: HOME_SEO.description,
   },
 };
 

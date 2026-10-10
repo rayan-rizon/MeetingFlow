@@ -9,8 +9,8 @@ import { HeroProductVideo } from "./HeroProductVideo";
 /**
  * The hero answers, in order, the three questions that decide the install:
  * what is this (real-time AI for any meeting, not an interview-only tool),
- * who can see it (nobody), and what does it cost (free to start, and
- * stealth is not paywalled the way the category leader paywalls it).
+ * how it helps (answers grounded in documents and screen context),
+ * and how to get started (the free plan).
  */
 
 function HeroHeader() {
@@ -31,7 +31,7 @@ function HeroHeader() {
           className="w-full font-display text-[clamp(2.1rem,6.5vw,4.8rem)] leading-[1.1] font-extrabold tracking-[-0.034em] text-balance"
         >
           <span className="block sm:inline bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
-            Invisible AI for{" "}
+            Live AI answers for{" "}
           </span>
           <AnimatedHeroTitle />
         </h1>
@@ -40,8 +40,9 @@ function HeroHeader() {
       <p
         className="mt-6 max-w-[52ch] text-base leading-[1.6] text-ink-secondary md:text-[17px] text-pretty"
       >
-        Get private, context-aware answers in Zoom, Meet, Teams, and
-        more&mdash;with zero meeting bots and nothing visible on screen share.
+        Your personal AI assistant for job interviews, freelance client calls and
+        presentations. Get live answers grounded in your documents and screen,
+        transcription, and post-call reports.
       </p>
     </>
   );

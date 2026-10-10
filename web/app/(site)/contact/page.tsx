@@ -15,9 +15,9 @@ import { appConfig } from "@/lib/config";
 import { HELP_TOPICS } from "@/lib/help";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Contact",
+  title: "Contact Support: Account, Billing & Setup",
   description:
-    "Get help with your Meeting Flow account, billing, or a security report.",
+    "Contact Meeting Flow support for setup, account access, subscriptions, refunds or privacy questions. Find the right support channel and troubleshooting guide.",
   path: "/contact",
 });
 

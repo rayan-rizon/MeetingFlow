@@ -8,24 +8,24 @@ import { SectionHeading } from "./SectionHeading";
  */
 export const FAQS = [
   {
-    q: "What is an invisible AI meeting assistant?",
-    a: "An invisible AI meeting assistant listens to a call, transcribes the conversation, and privately shows context-aware answers or talking points without appearing in the participant list or screen share. Meeting Flow runs as a desktop overlay for sales calls, client meetings, team syncs, presentations, lectures, and interviews.",
+    q: "How does a personal AI assistant help during a call?",
+    a: "Your personal AI assistant transcribes the conversation and suggests answers or talking points while the call is happening. Meeting Flow grounds its live answers in your profile, documents and screen context, then creates a post-call report. Use it for job interviews, freelance client calls, sales calls and presentations.",
   },
   {
-    q: "Is this only for job interviews?",
-    a: "No. Meeting Flow listens to whatever your speakers are playing, so the same live AI assistant works in a sales call, client review, team standup, presentation, pitch, lecture, or interview. Interviews are one supported meeting type, not the product's entire focus.",
+    q: "How does it help in job interviews and freelance client calls?",
+    a: "For job interviews, add your résumé, role details and relevant examples to your profile so suggested answers reflect your experience. For freelance client calls, add your proposal, scope, pricing and project documents to help you respond to questions and discuss next steps. Meeting Flow assists you personally during the call; review every suggestion for accuracy.",
   },
   {
     q: "Can other people on the call see the overlay?",
     a: "No. macOS excludes the overlay from screen capture at the operating-system level, so it never appears on a shared screen or in a recording. Nothing joins the participant list either—the app reads the audio your machine is already playing rather than dialing into the meeting.",
   },
   {
-    q: "Do I have to pay extra for the invisible overlay?",
-    a: "No. Stealth mode is included on every plan, including the free tier. Competitors like Cluely charge up to $75/month for screen-share stealth and ship a visible overlay on lower tiers; we never paywall invisibility.",
+    q: "How do documents and screen context improve live answers?",
+    a: "Add a profile and relevant documents before your call, then use screen analysis when a slide, document, dashboard or coding question needs context. Meeting Flow uses that material alongside the conversation to suggest relevant answers and talking points. Review suggestions against your source material before using them.",
   },
   {
-    q: "Which meeting platforms does it work with?",
-    a: "All of them. Because Meeting Flow captures system audio directly instead of joining as a calendar bot, Zoom, Google Meet, Microsoft Teams, Webex, Slack huddles, Discord, and browser calls all work with zero setup.",
+    q: "Which calling apps can I use with my personal AI assistant?",
+    a: "Yes. On a supported Mac, Meeting Flow captures your microphone and the call audio playing through your computer. After granting microphone and system-audio permissions, you can use live transcription and AI answers in Microsoft Teams, Zoom, Google Meet, Webex, Slack huddles, Discord and browser calls. Your session transcript and post-call report are available in Meeting Flow.",
   },
   {
     q: "Does my audio leave my machine?",
@@ -65,7 +65,7 @@ export function FAQ() {
               badge="FAQ"
               title="Frequently asked"
               accent="questions"
-              description="Everything you need to know about stealth mode, privacy, platform compatibility, and pricing."
+              description="Learn about live answers, document and screen context, meeting platforms, privacy, and pricing."
             />
 
             <div className="mt-6 flex flex-col gap-2.5 sm:flex-row lg:flex-col">

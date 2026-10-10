@@ -44,25 +44,25 @@ export const robotsMeta: Metadata["robots"] = seoIndexable
       googleBot: { index: false, follow: false },
     };
 
-/* ────────────────────────────────────────────────────────────────────────────
-   Keyword targeting
-
-   One page owns one primary keyword. Volume/difficulty are US Google figures
-   from Ubersuggest research (Sep 12, 2026); they are recorded here so the next
-   person to touch a title tag can see what it was aimed at rather than guessing.
-
-   The category head term ("ai meeting assistant", 4.4k/mo, difficulty 17) is
-   the homepage target. "Invisible AI meeting assistant" currently has no
-   measurable US volume, so invisibility is the click/conversion differentiator
-   rather than a replacement for the category phrase.
-   ──────────────────────────────────────────────────────────────────────────── */
+/**
+ * Capability-led keyword map. Semrush US research, 2026-10-10.
+ * Measured figures and intent decisions are recorded in docs/SEO-AUDIT.md.
+ * Missing metrics mean unmeasured, never an easy/zero-competition keyword.
+ * Live answers and document/screen context lead the positioning; bot-free
+ * operation is a supporting implementation detail, not the primary benefit.
+ */
+export const HOME_SEO = {
+  title: "Personal AI Assistant for Live Calls | Meeting Flow",
+  description:
+    "Get live AI answers for job interviews and freelance client calls, grounded in your documents and screen. Includes live transcription and post-call reports.",
+} as const;
 
 export type KeywordTarget = {
   /** The single phrase this page is written to win. */
   primary: string;
   /** US monthly search volume. */
   volume?: number;
-  /** Ubersuggest SEO difficulty, 0-100. */
+  /** Semrush keyword difficulty, 0-100 (not personalized difficulty). */
   difficulty?: number;
   /** Supporting phrases to work into headings and body copy, not to stuff. */
   secondary: string[];
@@ -71,67 +71,42 @@ export type KeywordTarget = {
 export const KEYWORDS = {
   home: {
     primary: "ai meeting assistant",
-    volume: 4400,
-    difficulty: 17,
+    volume: 2400,
+    difficulty: 40,
     secondary: [
       "real time ai meeting assistant",
-      "ai meeting assistant without bot",
-      "invisible ai meeting assistant",
-      "undetectable ai meeting assistant",
-      "ai meeting assistant for zoom",
-      "ai meeting assistant for teams",
-      "ai meeting assistant for google meet",
-      "ai copilot for meetings",
+      "ai meeting copilot",
+      "context aware ai assistant",
+      "live ai answers",
       "live meeting transcription",
-      "bot free ai meeting assistant",
-      "privacy first ai meeting assistant",
-      "local ai meeting assistant",
-      "cluely alternative",
       "ai interview copilot",
-      "sales call ai assistant",
+      "ai interview assistant",
+      "ai assistant for freelancers",
+      "ai assistant for client calls",
+      "personal ai assistant",
+      "post meeting reports",
+      "screen analysis",
     ],
   },
   pricing: {
     primary: "ai meeting assistant pricing",
-    secondary: [
-      "free ai meeting assistant",
-      "cheapest ai meeting assistant",
-      "interview copilot free",
-      "ai meeting assistant free plan",
-      "ai meeting assistant cost",
-    ],
+    secondary: ["free ai meeting assistant", "ai meeting assistant cost", "meeting flow plans"],
   },
   download: {
-    primary: "ai meeting assistant app download",
-    secondary: [
-      "macos meeting assistant",
-      "windows meeting assistant",
-      "ai meeting assistant desktop app",
-      "meeting transcription app mac",
-      "offline ai meeting assistant",
-    ],
+    primary: "ai meeting assistant for mac",
+    secondary: ["meeting flow download", "mac meeting transcription", "ai meeting assistant desktop app"],
   },
   security: {
     primary: "private ai meeting assistant",
-    secondary: [
-      "on device meeting transcription",
-      "meeting transcription without recording",
-      "gdpr meeting transcription",
-      "secure ai meeting notes",
-      "self hosted ai meeting assistant",
-    ],
+    secondary: ["on device transcription", "local whisper transcription", "meeting audio privacy"],
   },
   help: {
-    primary: "ai meeting assistant setup",
-    secondary: [
-      "meeting assistant not transcribing",
-      "screen recording permission macos",
-      "meeting assistant microphone permission",
-    ],
+    primary: "meeting flow setup",
+    secondary: ["ai meeting assistant setup", "meeting flow microphone permissions", "meeting flow troubleshooting"],
   },
 } as const satisfies Record<string, KeywordTarget>;
 
-/** Meta keywords are ignored by Google, but Bing and several LLM crawlers still read them. */
+/** Editorial targeting only. Meta keywords do not help Google rankings. */
 export function keywordsFor(page: keyof typeof KEYWORDS): string[] {
   const target = KEYWORDS[page];
   return [target.primary, ...target.secondary];
@@ -154,7 +129,7 @@ const OG_IMAGE = {
   url: "/opengraph-image",
   width: 1200,
   height: 630,
-  alt: "Meeting Flow — real-time AI meeting assistant, no bot, invisible on screen share",
+  alt: "Meeting Flow — live AI answers, transcription and screen-aware guidance",
 };
 
 type PageMetaInput = {

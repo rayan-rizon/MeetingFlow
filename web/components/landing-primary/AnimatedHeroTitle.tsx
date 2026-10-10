@@ -18,10 +18,10 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
  */
 
 const ROTATING_PHRASES = [
-  "every meeting",
+  "your calls",
   "sales calls",
   "job interviews",
-  "team syncs",
+  "freelance calls",
   "client reviews",
   "board pitches",
 ] as const;
@@ -88,7 +88,7 @@ export function AnimatedHeroTitle() {
     <>
       {/* Screen reader full semantic description */}
       <span className="sr-only">
-        every meeting, sales calls, job interviews, team syncs, and client reviews.
+        your calls, job interviews, freelance client calls, sales calls, and pitches.
       </span>
 
       {/* Visual dynamic rotating title container */}

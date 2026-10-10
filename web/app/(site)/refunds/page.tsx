@@ -4,9 +4,9 @@ import { DocPage } from "@/components/site/doc-page";
 import { LEGAL_ENTITY, LEGAL_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Refund and cancellation policy",
+  title: "Refund & Cancellation Policy",
   description:
-    "How cancellation works, when we refund, and what happens to credits you have already bought.",
+    "Review Meeting Flow’s refund and cancellation policy for subscriptions and credit packs. Learn how to cancel your plan and request help with a refund.",
   path: "/refunds",
 });
 

@@ -6,9 +6,9 @@ import { PricingTable, type DbPlan } from "./pricing-table";
 import { CTASection } from "@/components/landing-primary/CTASection";
 
 export const metadata: Metadata = pageMetadata({
-  title: "AI Meeting Assistant Pricing — Free Plan, Paid From $9.99",
+  title: "Personal AI Assistant Pricing & Free Plan",
   description:
-    "Meeting Flow pricing: a genuinely free AI meeting assistant plan, paid tiers from $9.99/mo, regional pricing, and optional credit packs. No per-seat minimum.",
+    "Compare Meeting Flow’s free AI meeting assistant plan, paid subscriptions and credit packs. Review transcription, live answer and screen analysis limits.",
   path: "/pricing",
   keywords: keywordsFor("pricing"),
 });
@@ -57,7 +57,7 @@ export default async function PricingPage() {
             <span className="text-gradient-brand">that actually matter.</span>
           </h1>
           <p className="mx-auto mt-6 max-w-xl text-[15px] leading-relaxed text-ink-secondary">
-            Start free, upgrade when a week gets heavy, cancel from the portal in
+            Compare AI meeting assistant plans, start free, and upgrade when a week gets heavy. Cancel from the portal in
             two clicks. No seats, no annual lock-in, no sales call.
           </p>
         </div>

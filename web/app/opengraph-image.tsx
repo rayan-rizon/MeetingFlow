@@ -10,7 +10,7 @@ import { ImageResponse } from "next/og";
  * are what earn the click.
  */
 export const alt =
-  "Meeting Flow — real-time AI meeting assistant, no bot, invisible on screen share";
+  "Meeting Flow — live AI answers, document and screen context, transcription and reports";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -64,8 +64,8 @@ export default function OpengraphImage() {
               flexDirection: "column",
             }}
           >
-            <span>Real-time AI meeting</span>
-            <span style={{ color: "#ff7a33" }}>assistant. No bot.</span>
+            <span>Live AI answers.</span>
+            <span style={{ color: "#ff7a33" }}>Your own context.</span>
           </div>
           <div
             style={{
@@ -75,8 +75,8 @@ export default function OpengraphImage() {
               maxWidth: 900,
             }}
           >
-            Live transcription and grounded answers in an overlay that stays
-            invisible on screen share.
+            Answers grounded in your documents and screen, live meeting
+            transcription and post-call reports.
           </div>
         </div>
 

@@ -45,7 +45,7 @@ const STORY: StoryStep[] = [
     title: "The right answer, while the question is still being asked",
     body: "Meeting Flow hears the question, pulls from your profile, documents and the screen in front of you, and streams a grounded reply into your overlay.",
     points: [
-      "Grounded in your résumé, deal notes and uploaded docs",
+      "Grounded in your résumé, proposals and uploaded docs",
       "Handles questions, pushback and sudden topic changes",
       "One click to Elaborate, Give Example or move to the Next Point",
     ],
@@ -58,7 +58,7 @@ const STORY: StoryStep[] = [
   {
     id: "transcription",
     kicker: "Transcription",
-    title: "Every word, on-device or streamed",
+    title: "Live meeting transcription, on-device or streamed",
     body: "Choose fully local Whisper when privacy comes first, or low-latency cloud streaming for busy multi-speaker calls.",
     points: [
       "Your voice and the call are captured on separate channels",
@@ -90,7 +90,7 @@ const STORY: StoryStep[] = [
   {
     id: "reports",
     kicker: "After the call",
-    title: "A report waiting the moment you hang up",
+    title: "Post-meeting reports, ready when you hang up",
     body: "Talk balance, speaking pace and the questions you were asked, alongside the full transcript — kept locally with retention you control.",
     points: [
       "Talk ratio and words-per-minute for every session",
@@ -200,7 +200,7 @@ export function Features() {
           badge="Features"
           title="A real-time AI assistant for"
           accent="every meeting"
-          description="From sales calls and team syncs to client reviews and interviews, Meeting Flow listens, transcribes, and drafts answers while staying hidden from screen share."
+          description="For job interviews, freelance client calls and presentations, Meeting Flow helps you follow the conversation and drafts answers grounded in your own context."
         />
 
         <FeatureStory

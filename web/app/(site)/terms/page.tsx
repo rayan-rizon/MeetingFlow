@@ -4,9 +4,9 @@ import { DocPage } from "@/components/site/doc-page";
 import { LEGAL_ENTITY, LEGAL_UPDATED } from "@/lib/legal";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Terms of service",
+  title: "Terms of Service",
   description:
-    "The terms covering your Meeting Flow account, credits, subscription, acceptable use, and cancellation.",
+    "Read Meeting Flow’s terms for accounts, subscriptions, credits and acceptable use. Understand meeting consent, cancellation and responsible AI assistance.",
   path: "/terms",
 });
 
