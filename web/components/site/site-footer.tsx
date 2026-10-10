@@ -76,7 +76,7 @@ function SocialIconLink({
       target="_blank"
       rel="noreferrer"
       aria-label={label}
-      className="flex size-10 items-center justify-center rounded-xl sm:size-8 sm:rounded-lg border border-white/[0.05] bg-white/[0.03] text-ink-tertiary transition-all duration-200 hover:border-white/[0.06] hover:bg-white/[0.08] hover:text-white active:scale-95"
+      className="flex size-10 items-center justify-center rounded-xl sm:size-8 sm:rounded-lg border border-white/[0.05] bg-white/[0.03] text-ink-secondary transition-all duration-200 hover:border-white/[0.06] hover:bg-white/[0.08] hover:text-white active:scale-95"
     >
       {children}
     </a>
@@ -151,7 +151,7 @@ function FooterSocialLinks() {
 const BADGE_TONE: Record<BadgeTone, string> = {
   brand: "border-brand-400/25 bg-brand-400/10 text-brand-200",
   neutral: "border-white/[0.09] bg-white/[0.04] text-ink-secondary",
-  soon: "border-white/[0.07] bg-transparent text-ink-tertiary",
+  soon: "border-white/[0.07] bg-transparent text-ink-secondary",
 };
 
 /** One badge shape for the whole footer: a small pill that reads at a glance. */
@@ -238,7 +238,7 @@ function FooterNavGrid() {
                     href={link.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-tertiary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px]"
+                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-secondary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px]"
                   >
                     <span className="whitespace-nowrap">{link.label}</span>
                     {link.badge ? (
@@ -248,7 +248,7 @@ function FooterNavGrid() {
                 ) : (
                   <Link
                     href={link.href}
-                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-tertiary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px]"
+                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-secondary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px]"
                   >
                     <span className="whitespace-nowrap">{link.label}</span>
                     {link.badge ? (
@@ -283,10 +283,10 @@ function FooterWatermark() {
 function FooterBottomBar({ year }: { year: number }) {
   return (
     <div className="flex flex-col-reverse items-center gap-2 border-t border-white/[0.05] pt-3.5 sm:flex-row sm:justify-between sm:pt-3">
-      <p className="text-[12px] text-ink-tertiary">
+      <p className="text-[12px] text-ink-secondary">
         © {year} Meeting Flow, Inc. All rights reserved.
       </p>
-      <nav aria-label="Legal" className="flex items-center gap-5 text-[12.5px] text-ink-tertiary sm:gap-4 sm:text-[11.5px] sm:text-ink-faint">
+      <nav aria-label="Legal" className="flex items-center gap-5 text-[12.5px] text-ink-secondary sm:gap-4 sm:text-[11.5px] sm:text-ink-secondary">
         <Link href="/privacy" className="transition-colors hover:text-white">Privacy</Link>
         <Link href="/terms" className="transition-colors hover:text-white">Terms</Link>
         <Link href="/security" className="transition-colors hover:text-white">Security</Link>

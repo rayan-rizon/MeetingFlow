@@ -17,7 +17,8 @@
   },
   "account_id": "8814fe480ca632794b5f4fa007b4b166",
   "minify": true,
-  "workers_dev": true,
+  "workers_dev": false,
+  "preview_urls": false,
   "vars": {
     "TURNSTILE_SITE_KEY": "0x4AAAAAAFR4ssvfm5LWtwWb"
   },

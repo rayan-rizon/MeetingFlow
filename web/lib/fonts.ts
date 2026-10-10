@@ -25,6 +25,8 @@ export const fontMono = Geist_Mono({
   subsets: ["latin"],
   variable: "--font-mono-face",
   display: "swap",
+  // No monospace text appears above the fold on the marketing homepage.
+  preload: false,
 });
 
 export const fontBadge = Plus_Jakarta_Sans({

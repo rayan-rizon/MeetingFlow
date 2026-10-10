@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { downloadButtonClassName } from "@/components/site/download-button-styles";
 import { ArrowRight, CheckCircle2, EyeOff } from "lucide-react";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { getReleases } from "@/lib/downloads";
@@ -65,14 +66,14 @@ function HeroCtaGroup() {
         style={{ animationDelay: "300ms" }}
       >
         {primary ? (
-          <span data-magnetic className="inline-flex w-full sm:w-auto">
+          <span className="inline-flex w-full sm:w-auto">
             <a
               href={primary.href}
-              className="group relative inline-flex h-12 w-full items-center justify-center gap-2.5 overflow-hidden rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active sm:w-auto"
+              className={`${downloadButtonClassName} h-12 w-full gap-2.5 px-7 text-[14.5px] sm:w-auto`}
             >
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-700 group-hover:translate-x-full"
+                className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-500 group-hover:translate-x-full"
               />
               <PrimaryIcon size={17} className="relative z-10 -mt-0.5 shrink-0" />
               <span className="relative z-10">
@@ -83,7 +84,7 @@ function HeroCtaGroup() {
         ) : (
           <Link
             href="/download"
-            className="inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active sm:w-auto"
+              className={`${downloadButtonClassName} h-12 w-full gap-2.5 px-7 text-[14.5px] sm:w-auto`}
           >
             See available builds
             <ArrowRight className="size-4" />

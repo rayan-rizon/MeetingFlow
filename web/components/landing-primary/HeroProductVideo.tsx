@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import media from "@/lib/generated/site-media.json";
 
 /** Silent native-app demonstration; phone viewers receive a smaller encode of the full composition. */
 export function HeroProductVideo() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const sourceRef = useRef("");
+  const posterRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -16,17 +18,24 @@ export function HeroProductVideo() {
       connection?: EventTarget & { saveData?: boolean };
     }).connection;
     let visible = false;
+    let posterReady = false;
+    const poster = posterRef.current;
+    const onPosterLoad = () => {
+      if (!poster || !video) return;
+      video.poster = poster.currentSrc;
+      posterReady = true;
+      syncPlayback();
+    };
+    poster?.addEventListener("load", onPosterLoad);
+    if (poster?.complete && poster.naturalWidth) onPosterLoad();
 
     function selectSource() {
       if (!video) return;
       video.pause();
-      video.poster = mobile.matches
-        ? "/videos/meeting-flow-hero-mobile.webp"
-        : "/videos/meeting-flow-hero.webp";
       // Leave only the poster loaded until the hero reaches the viewport.
       sourceRef.current = mobile.matches
-        ? "/videos/meeting-flow-hero-mobile.mp4"
-        : "/videos/meeting-flow-hero.mp4";
+        ? media.hero.mobile
+        : media.hero.desktop;
       if (video.hasAttribute("src")) {
         video.removeAttribute("src");
         video.load();
@@ -36,7 +45,7 @@ export function HeroProductVideo() {
 
     function syncPlayback() {
       if (!video) return;
-      if (visible && !document.hidden && !reduced.matches && !connection?.saveData) {
+      if (posterReady && visible && !document.hidden && !reduced.matches && !connection?.saveData) {
         if (video.getAttribute("src") !== sourceRef.current) video.src = sourceRef.current;
         void video.play().catch(() => { /* Keep the poster if autoplay is blocked. */ });
       } else {
@@ -45,9 +54,11 @@ export function HeroProductVideo() {
     }
     selectSource();
     const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
+      // A partially visible phone preview stays on its poster until scrolled
+      // into view, keeping the clip out of the initial mobile request queue.
+      visible = entry.isIntersecting && (!mobile.matches || entry.intersectionRatio >= 0.95);
       syncPlayback();
-    }, { threshold: 0.1 });
+    }, { threshold: [0.1, 0.95] });
     observer.observe(video);
     mobile.addEventListener("change", selectSource);
     reduced.addEventListener("change", syncPlayback);
@@ -55,6 +66,7 @@ export function HeroProductVideo() {
     document.addEventListener("visibilitychange", syncPlayback);
     return () => {
       observer.disconnect();
+      poster?.removeEventListener("load", onPosterLoad);
       mobile.removeEventListener("change", selectSource);
       reduced.removeEventListener("change", syncPlayback);
       connection?.removeEventListener("change", syncPlayback);
@@ -66,6 +78,13 @@ export function HeroProductVideo() {
   return (
     <figure data-hero-preview className="relative mx-auto mt-10 w-full max-w-[1100px] sm:mt-14">
       <div className="relative overflow-hidden rounded-2xl bg-[#09090b] sm:rounded-3xl">
+        <picture>
+          <source media="(max-width: 639px)" srcSet={media.hero.posterMobile} />
+          {/* Native picture selects the correct poster before hydration. */}
+          <img ref={posterRef} src={media.hero.poster} width={1440} height={900}
+            alt="" fetchPriority="high" loading="eager" decoding="async"
+            className="block aspect-[8/5] h-auto w-full object-contain" />
+        </picture>
         <video
           ref={videoRef}
           width={1440}
@@ -75,10 +94,9 @@ export function HeroProductVideo() {
           loop
           playsInline
           preload="none"
-          poster="/videos/meeting-flow-hero.webp"
           aria-label="Meeting Flow app demonstration: start a meeting, read live transcripts and private AI answers, then see the screen-share view."
           aria-describedby="hero-video-description"
-          className="block aspect-[8/5] h-auto w-full object-contain"
+          className="absolute inset-0 block h-full w-full object-contain"
         />
       </div>
       <figcaption id="hero-video-description" className="sr-only">

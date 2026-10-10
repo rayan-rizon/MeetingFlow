@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, m as motion } from "framer-motion";
 import { ArrowRight, Download, LayoutDashboard, Menu, X } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import type { DownloadCta } from "@/lib/downloads";
 import { cn } from "@/lib/utils";
+import { downloadButtonClassName } from "./download-button-styles";
 import { useSmoothScroll } from "@/components/providers/smooth-scroll-provider";
 
 type NavItem = { name: string; href: string };
@@ -64,7 +65,8 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
       href={cta.href}
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
       className={cn(
-        "group relative inline-flex shrink-0 items-center justify-center gap-1.5 overflow-hidden whitespace-nowrap rounded-full bg-gradient-to-b from-[#ff6b26] via-[#ff5500] to-[#e64700] font-semibold text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.32),inset_0_-1px_0_0_rgba(0,0,0,0.22),0_2px_8px_-1px_rgba(0,0,0,0.4),0_4px_16px_-2px_rgba(255,85,0,0.32)] transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.42),0_4px_20px_-2px_rgba(255,85,0,0.45)] hover:scale-[1.02] active:scale-[0.96] active:from-[#e64700] active:to-[#c93b00] active:shadow-[inset_0_1.5px_2px_0_rgba(0,0,0,0.35)]",
+        downloadButtonClassName,
+        "hover:scale-[1.02] active:scale-[0.96]",
         lg ? "h-11 w-full text-sm" : "h-8 px-3.5 text-[12px]",
       )}
     >

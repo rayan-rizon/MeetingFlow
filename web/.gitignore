@@ -7,3 +7,6 @@ node_modules
 .open-next
 .wrangler
 .dev.vars
+
+# Content-hashed copies generated from public/videos before dev/build.
+/public/media/

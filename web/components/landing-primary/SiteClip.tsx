@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import media from "@/lib/generated/site-media.json";
 
 /**
  * A silent product clip rendered from the real app UI (videos/site-clips).
@@ -21,6 +22,8 @@ export function SiteClip({ name, play = true, loop = false, label, className, on
   onCanAnimate?: (canAnimate: boolean) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const posterRef = useRef<HTMLImageElement>(null);
   const [visible, setVisible] = useState(false);
   const [canAnimate, setCanAnimate] = useState(false);
   const [pageVisible, setPageVisible] = useState(true);
@@ -46,10 +49,10 @@ export function SiteClip({ name, play = true, loop = false, label, className, on
   }, [onCanAnimate]);
 
   useEffect(() => {
-    const video = ref.current;
-    if (!video) return;
+    const stage = stageRef.current;
+    if (!stage) return;
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.25 });
-    observer.observe(video);
+    observer.observe(stage);
     return () => observer.disconnect();
   }, []);
 
@@ -60,7 +63,8 @@ export function SiteClip({ name, play = true, loop = false, label, className, on
     if (shouldPlay) {
       if (!video.getAttribute("src")) {
         const mobile = window.matchMedia("(max-width: 639px)").matches;
-        video.src = `/videos/site/${name}${mobile ? "-mobile" : ""}.mp4`;
+        const clip = media[name as keyof typeof media];
+        video.src = mobile ? clip.mobile : clip.desktop;
       }
       void video.play().catch(() => { /* Autoplay blocked: the poster stays. */ });
     } else {
@@ -74,11 +78,18 @@ export function SiteClip({ name, play = true, loop = false, label, className, on
     if (video && play && video.getAttribute("src")) video.currentTime = 0;
   }, [play]);
 
+  const clip = media[name as keyof typeof media];
   return (
+    <div ref={stageRef} className={cn("relative h-full w-full", className)}>
+      <picture>
+        <source media="(max-width: 639px)" srcSet={clip.posterMobile} />
+        <img ref={posterRef} src={clip.poster} width={1200} height={750} alt=""
+          onLoad={() => { if (ref.current && posterRef.current) ref.current.poster = posterRef.current.currentSrc; }}
+          className="absolute inset-0 h-full w-full object-cover" loading="lazy" decoding="async" />
+      </picture>
     <video
       ref={ref}
       aria-label={label}
-      poster={`/videos/site/${name}.webp`}
       muted
       playsInline
       loop={loop}
@@ -88,7 +99,8 @@ export function SiteClip({ name, play = true, loop = false, label, className, on
         const v = e.currentTarget;
         if (v.duration) onTimeUpdate?.(v.currentTime / v.duration);
       }}
-      className={cn("block h-full w-full object-cover", className)}
+      className="relative block h-full w-full object-cover"
     />
+    </div>
   );
 }

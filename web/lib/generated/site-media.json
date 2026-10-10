@@ -1,0 +1,56 @@
+{
+  "hero": {
+    "desktop": "/media/hero.0f103779d62e21cc.mp4",
+    "mobile": "/media/hero-mobile.83e72b74847134a8.mp4",
+    "poster": "/media/hero.776cdd640129e7a1.webp",
+    "posterMobile": "/media/hero-mobile.9f7a62a1753350c6.webp"
+  },
+  "context": {
+    "desktop": "/media/context.97d6d9b4e0e9e2cc.mp4",
+    "mobile": "/media/context-mobile.633fd0c095ea45c8.mp4",
+    "poster": "/media/context.f5ea477867096047.webp",
+    "posterMobile": "/media/context-mobile.20709b46a51d6fec.webp"
+  },
+  "join": {
+    "desktop": "/media/join.3d58bce426a8605e.mp4",
+    "mobile": "/media/join-mobile.e997ec9a8bdd1524.mp4",
+    "poster": "/media/join.25661cded8f6d76d.webp",
+    "posterMobile": "/media/join-mobile.bb97b74264ed7a84.webp"
+  },
+  "answer": {
+    "desktop": "/media/answer.70bbbf46ae14b93f.mp4",
+    "mobile": "/media/answer-mobile.ed18764d86abe01e.mp4",
+    "poster": "/media/answer.faebb31b3b1ab3a9.webp",
+    "posterMobile": "/media/answer-mobile.968b6740c95ca273.webp"
+  },
+  "report": {
+    "desktop": "/media/report.54010d66bc6ae1d1.mp4",
+    "mobile": "/media/report-mobile.88a06737c4a3669b.mp4",
+    "poster": "/media/report.84b86fe2750e34c1.webp",
+    "posterMobile": "/media/report-mobile.549cbe0ca9f734b0.webp"
+  },
+  "invisible": {
+    "desktop": "/media/invisible.50f117fe6f82234a.mp4",
+    "mobile": "/media/invisible-mobile.f93893569d08e587.mp4",
+    "poster": "/media/invisible.399d8f9b6aa48550.webp",
+    "posterMobile": "/media/invisible-mobile.18773cf7a9d7af90.webp"
+  },
+  "refine": {
+    "desktop": "/media/refine.346bb0e9206f1737.mp4",
+    "mobile": "/media/refine-mobile.c12de9eba2f61d81.mp4",
+    "poster": "/media/refine.fe7ae9e975401543.webp",
+    "posterMobile": "/media/refine-mobile.9057ac8e7d5bb4d8.webp"
+  },
+  "screen": {
+    "desktop": "/media/screen.bcbecd9c5e63972e.mp4",
+    "mobile": "/media/screen-mobile.94237f320167f2e4.mp4",
+    "poster": "/media/screen.223f6b5299cb28f8.webp",
+    "posterMobile": "/media/screen-mobile.5493fca29f304454.webp"
+  },
+  "phone": {
+    "desktop": "/media/phone.20e12983dacaf9cb.mp4",
+    "mobile": "/media/phone-mobile.7eeb712c838340a2.mp4",
+    "poster": "/media/phone.15c4c728607db44a.webp",
+    "posterMobile": "/media/phone-mobile.db1b7bfa84411a02.webp"
+  }
+}
