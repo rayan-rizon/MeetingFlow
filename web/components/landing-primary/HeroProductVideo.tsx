@@ -65,7 +65,7 @@ export function HeroProductVideo() {
 
   return (
     <figure data-hero-preview className="relative mx-auto mt-10 w-full max-w-[1100px] sm:mt-14">
-      <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.45)] sm:rounded-3xl">
+      <div className="relative overflow-hidden rounded-2xl bg-[#09090b] sm:rounded-3xl">
         <video
           ref={videoRef}
           width={1440}

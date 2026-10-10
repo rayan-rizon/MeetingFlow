@@ -14,3 +14,5 @@ Branding: a visible logo and Meeting Flow name anchor the demo footer. Final 17â
 Ending shortened to 17â€“19s (two seconds); complete loop now 19s.
 
 Meeting window chrome: near-black frame and footer (#09090b), dark header (#101012), subtle border (#29292e). Keep participant footage at its original brightness and color.
+
+Background cleanup: solid #09090b canvas and ending to eliminate compressed gradient banding. No outer website border. End-card arrow cursor arrives at 18.45s, clicks the Download CTA at 18.5s with a restrained button press and click ring; duration remains 19s.
