@@ -46,7 +46,6 @@ export function initializeLandingScroll(container: HTMLElement) {
                   loopMarquee(section);
                   driftWatermarks(gsap.utils.selector(section));
                   revealCards(section);
-                  drawStepsRail(section, wide);
                   revealComparison(section);
                   revealClosingCta(section);
                 });
@@ -157,8 +156,7 @@ function revealSoftLines(container: HTMLElement) {
 function revealCards(container: HTMLElement) {
   const groups: Array<{ selector: string; max?: number }> = [
     { selector: "#why article", max: 3 },
-    { selector: "#how-it-works article", max: 4 },
-    { selector: "#features .mf-cascade > article", max: 3 },
+    { selector: "#features [data-feature-tile]", max: 3 },
     { selector: "#compare article", max: 2 },
     { selector: "#faq details", max: 4 },
     // Generic hook for pages beyond the landing page.
@@ -200,40 +198,6 @@ function revealCards(container: HTMLElement) {
         });
       },
     });
-  });
-}
-
-/**
- * How it works: the rail between the step markers draws itself with the
- * scroll, and each marker lights as the line reaches it. Horizontal at lg,
- * vertical below, matching the layout.
- */
-function drawStepsRail(container: HTMLElement, wide: boolean) {
-  const steps = container.querySelector<HTMLElement>("[data-steps]");
-  if (!steps) return;
-
-  const fill = steps.querySelector<HTMLElement>(`[data-rail-fill="${wide ? "x" : "y"}"]`);
-  const nodes = gsap.utils.toArray<HTMLElement>("[data-step-node]", steps);
-  if (!fill || !nodes.length) return;
-
-  const axis = wide ? "scaleX" : "scaleY";
-  const tl = gsap.timeline({
-    scrollTrigger: {
-      trigger: steps,
-      start: "top 72%",
-      end: wide ? "bottom 78%" : "bottom 62%",
-      scrub: 0.6,
-    },
-  });
-
-  tl.fromTo(fill, { [axis]: 0 }, { [axis]: 1, ease: "none", duration: nodes.length - 1 }, 0);
-  nodes.forEach((node, i) => {
-    tl.fromTo(
-      node,
-      { autoAlpha: 0, scale: 0.3 },
-      { autoAlpha: 1, scale: 1, duration: 0.3, ease: "back.out(3)" },
-      Math.max(0, i - 0.15),
-    );
   });
 }
 

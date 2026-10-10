@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { BorderBeam as BeamComponent, BorderBeamProps } from "border-beam";
-import type { ThinkingOrb as OrbComponent, ThinkingOrbProps } from "thinking-orbs";
 
 function useNearViewport(ref: RefObject<HTMLElement | null>, contents = false) {
   const [ready, setReady] = useState(false);
@@ -39,22 +38,4 @@ export function BorderBeam(props: BorderBeamProps) {
   return <div ref={root} className="contents">
     {Beam ? <Beam {...props} /> : <div className={props.className} style={props.style}>{props.children}</div>}
   </div>;
-}
-
-export function ThinkingOrb(props: ThinkingOrbProps) {
-  const root = useRef<HTMLSpanElement>(null);
-  const ready = useNearViewport(root);
-  const [Orb, setOrb] = useState<typeof OrbComponent | null>(null);
-  useEffect(() => {
-    if (!ready) return;
-    let cancelled = false;
-    void import("thinking-orbs").then(({ ThinkingOrb }) => {
-      if (!cancelled) setOrb(() => ThinkingOrb);
-    }, () => {});
-    return () => { cancelled = true; };
-  }, [ready]);
-  const size = props.size ?? 64;
-  return <span ref={root} className="inline-flex shrink-0 align-middle" style={{ width: size, height: size }}>
-    {Orb ? <Orb {...props} /> : <span aria-hidden="true" className="size-full rounded-full bg-white/[0.04]" />}
-  </span>;
 }

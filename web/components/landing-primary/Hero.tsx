@@ -30,8 +30,8 @@ function HeroHeader() {
         <h1
           className="w-full font-display text-[clamp(2.1rem,6.5vw,4.8rem)] leading-[1.1] font-extrabold tracking-[-0.034em] text-balance"
         >
-          <span className="block sm:inline bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
-            Live AI answers for{" "}
+          <span className="block bg-gradient-to-b from-[#ffffff] via-[#f7f3ee] to-[#c7bfb1] bg-clip-text text-transparent">
+            Live AI answers for
           </span>
           <AnimatedHeroTitle />
         </h1>

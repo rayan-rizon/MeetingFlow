@@ -15,6 +15,9 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
  * - Accessibility: respects prefers-reduced-motion with gentle opacity crossfade;
  *   screen readers receive complete semantic text without disruptive interval announcements.
  * - Layout resilience: pauses on tab blur/document hidden or mouse hover.
+ * - The phrase sits on its own full-width, centred line, so a short or long
+ *   phrase can never leave a gap after "for" (an inline slot sized to the
+ *   phrase did, before it was measured and while its width eased).
  */
 
 const ROTATING_PHRASES = [
@@ -31,7 +34,6 @@ export function AnimatedHeroTitle() {
   const [isHovered, setIsHovered] = useState(false);
   const shouldReduceMotion = useReducedMotion();
   const timerRef = useRef<NodeJS.Timeout | null>(null);
-
   useEffect(() => {
     if (isHovered || shouldReduceMotion) return;
 
@@ -52,8 +54,8 @@ export function AnimatedHeroTitle() {
 
   const variants = shouldReduceMotion
     ? {
-        enter: { opacity: 0 },
-        center: { opacity: 1, transition: { duration: 0.3 } },
+        enter: { y: "0%", opacity: 0, filter: "blur(0px)" },
+        center: { y: "0%", opacity: 1, filter: "blur(0px)", transition: { duration: 0.3 } },
         exit: { opacity: 0, transition: { duration: 0.2 } },
       }
     : {
@@ -96,15 +98,13 @@ export function AnimatedHeroTitle() {
         aria-hidden="true"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        className="relative inline-grid max-w-full items-baseline overflow-hidden pb-1 align-baseline select-none"
+        className="relative block w-full overflow-hidden pb-1 text-center whitespace-nowrap select-none"
       >
-        {/* Measure every phrase in the same grid cell to reserve the widest one. */}
-        {ROTATING_PHRASES.map((phrase) => (
-          <span key={phrase} className="invisible col-start-1 row-start-1 whitespace-nowrap">{phrase}</span>
-        ))}
+        {/* In-flow sizer: gives the line its height. */}
+        <span className="invisible">{currentPhrase}</span>
         {/* Secondary motion layer: subtle luminous halo accent */}
         <span
-          className="pointer-events-none absolute -inset-x-3 -inset-y-1 -z-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,119,34,0.18),transparent_72%)] blur-md"
+          className="pointer-events-none absolute inset-x-[20%] -inset-y-1 -z-10 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,119,34,0.18),transparent_72%)] blur-md"
         />
 
         <AnimatePresence mode="wait" initial={false}>
@@ -114,7 +114,7 @@ export function AnimatedHeroTitle() {
             initial="enter"
             animate="center"
             exit="exit"
-            className="text-gradient-brand col-start-1 row-start-1 inline-block whitespace-nowrap will-change-[transform,opacity,filter]"
+            className="text-gradient-brand absolute inset-x-0 top-0 block text-center whitespace-nowrap will-change-[transform,opacity,filter]"
           >
             {currentPhrase}
           </motion.span>

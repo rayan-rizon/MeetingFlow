@@ -76,7 +76,7 @@ function SocialIconLink({
       target="_blank"
       rel="noreferrer"
       aria-label={label}
-      className="flex size-8 items-center justify-center rounded-lg border border-white/[0.05] bg-white/[0.03] text-ink-tertiary transition-all duration-200 hover:border-white/[0.06] hover:bg-white/[0.08] hover:text-white active:scale-95"
+      className="flex size-10 items-center justify-center rounded-xl sm:size-8 sm:rounded-lg border border-white/[0.05] bg-white/[0.03] text-ink-tertiary transition-all duration-200 hover:border-white/[0.06] hover:bg-white/[0.08] hover:text-white active:scale-95"
     >
       {children}
     </a>
@@ -85,19 +85,7 @@ function SocialIconLink({
 
 function FooterSocialLinks() {
   return (
-    <div className="flex items-center gap-1.5">
-      <SocialIconLink href="https://github.com" label="GitHub">
-        <svg
-          viewBox="0 0 24 24"
-          width="14"
-          height="14"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
-        </svg>
-      </SocialIconLink>
-
+    <div className="flex items-center gap-2 sm:gap-1.5">
       <SocialIconLink href="https://x.com" label="X (formerly Twitter)">
         <svg
           viewBox="0 0 24 24"
@@ -194,13 +182,13 @@ function FooterBadge({
 
 function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
   return (
-    <div className="flex flex-col items-start">
-      <div className="flex items-center gap-2.5">
+    <div className="flex flex-col items-center text-center sm:items-start sm:text-left">
+      <div className="flex items-center gap-3">
         <BrandLogo
           href="/"
-          className="group flex items-center gap-2"
-          iconClassName="h-6.5 w-6.5 shrink-0 transition-transform duration-300 group-hover:scale-105"
-          textClassName="font-display text-[16px] font-bold tracking-tight text-ink group-hover:text-white transition-colors"
+          className="group flex items-center gap-2.5"
+          iconClassName="size-9 shrink-0 transition-transform duration-300 group-hover:scale-105 sm:size-8"
+          textClassName="font-display text-[21px] font-bold tracking-[-0.02em] text-ink group-hover:text-white transition-colors sm:text-[18px]"
         />
         <FooterBadge tone="brand" className="mf-sheen h-5 gap-1.5 px-2.5 text-[11px]">
           <SparkleIcon className="size-3.5" />
@@ -208,17 +196,16 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
         </FooterBadge>
       </div>
 
-      <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-ink-secondary">
-        Real-time meeting intelligence for high-stakes calls. Streaming
-        transcription with an on-device option, and stealth AI replies
-        grounded in your context before the pause happens.
+      <p className="mt-3 max-w-[34ch] text-[14px] text-balance sm:text-pretty leading-relaxed text-ink-secondary sm:text-[13px]">
+        Private, real-time answers for interviews and client calls, hidden
+        from screen share.
       </p>
 
       {/* Quick CTA button & Social row */}
-      <div className="mt-4 flex flex-wrap items-center gap-3">
+      <div className="mt-5 flex w-full flex-col items-center gap-3.5 sm:mt-4 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
         <Link
           href={downloadHref}
-          className="group relative inline-flex h-8 items-center gap-1.5 overflow-hidden rounded-full bg-brand-400 px-3.5 text-[12px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active"
+          className="group relative inline-flex h-11 w-full items-center justify-center sm:w-auto gap-2 overflow-hidden rounded-full bg-brand-400 px-5 text-[14px] font-bold sm:h-8 sm:gap-1.5 sm:px-3.5 sm:text-[12px] text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active"
         >
           <span
             aria-hidden="true"
@@ -237,13 +224,13 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
 
 function FooterNavGrid() {
   return (
-    <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 lg:gap-7">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-7 border-t border-white/[0.05] pt-7 sm:grid-cols-4 sm:gap-y-6 lg:gap-7 lg:border-t-0 lg:pt-0">
       {navigation.map((group) => (
-        <nav key={group.title} aria-label={group.title} className="flex flex-col">
-          <h3 className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.16em] text-white/90">
+        <nav key={group.title} aria-label={group.title} className="flex flex-col items-center text-center sm:items-start sm:text-left">
+          <h3 className="font-mono text-[12.5px] font-semibold uppercase tracking-[0.14em] text-white/90 sm:text-[11.5px]">
             {group.title}
           </h3>
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-2.5 space-y-0 sm:mt-3 sm:space-y-2">
             {group.links.map((link) => (
               <li key={`${group.title}-${link.label}`}>
                 {link.external ? (
@@ -251,7 +238,7 @@ function FooterNavGrid() {
                     href={link.href}
                     target="_blank"
                     rel="noreferrer"
-                    className="group inline-flex items-center gap-2 text-[12.5px] text-ink-tertiary transition-colors duration-150 hover:text-white"
+                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-tertiary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px]"
                   >
                     <span className="whitespace-nowrap">{link.label}</span>
                     {link.badge ? (
@@ -261,7 +248,7 @@ function FooterNavGrid() {
                 ) : (
                   <Link
                     href={link.href}
-                    className="group inline-flex items-center gap-2 text-[12.5px] text-ink-tertiary transition-colors duration-150 hover:text-white"
+                    className="group inline-flex min-h-8 items-center gap-2 text-[13.5px] text-ink-tertiary transition-colors duration-150 hover:text-white sm:min-h-0 sm:text-[12.5px]"
                   >
                     <span className="whitespace-nowrap">{link.label}</span>
                     {link.badge ? (
@@ -282,10 +269,10 @@ function FooterWatermark() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none mt-2 mb-0 flex select-none items-center justify-center overflow-hidden"
+      className="pointer-events-none mt-6 mb-0 flex select-none sm:mt-2 items-center justify-center overflow-hidden"
     >
       <span
-        className="relative font-display text-[clamp(3.2rem,12.5vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.18] via-white/[0.08] to-transparent bg-clip-text text-transparent leading-none whitespace-nowrap will-change-transform motion-safe:animate-glow-breathe"
+        className="relative font-display text-[clamp(2.2rem,11.2vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.18] via-white/[0.08] to-transparent bg-clip-text text-transparent leading-none whitespace-nowrap will-change-transform motion-safe:animate-glow-breathe"
       >
         MEETING FLOW
       </span>
@@ -295,26 +282,15 @@ function FooterWatermark() {
 
 function FooterBottomBar({ year }: { year: number }) {
   return (
-    <div className="flex flex-col items-center justify-between gap-3 border-t border-white/[0.035] pt-3 sm:flex-row">
-      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-center sm:text-left">
-        <p className="text-[12px] text-ink-tertiary">
-          © {year} Meeting Flow, Inc. All rights reserved.
-        </p>
-        <div className="hidden items-center gap-2.5 text-[11.5px] text-ink-faint sm:flex">
-          <span>·</span>
-          <Link href="/privacy" className="hover:text-white transition-colors">
-            Privacy
-          </Link>
-          <span>·</span>
-          <Link href="/terms" className="hover:text-white transition-colors">
-            Terms
-          </Link>
-          <span>·</span>
-          <Link href="/security" className="hover:text-white transition-colors">
-            Security
-          </Link>
-        </div>
-      </div>
+    <div className="flex flex-col-reverse items-center gap-2 border-t border-white/[0.05] pt-3.5 sm:flex-row sm:justify-between sm:pt-3">
+      <p className="text-[12px] text-ink-tertiary">
+        © {year} Meeting Flow, Inc. All rights reserved.
+      </p>
+      <nav aria-label="Legal" className="flex items-center gap-5 text-[12.5px] text-ink-tertiary sm:gap-4 sm:text-[11.5px] sm:text-ink-faint">
+        <Link href="/privacy" className="transition-colors hover:text-white">Privacy</Link>
+        <Link href="/terms" className="transition-colors hover:text-white">Terms</Link>
+        <Link href="/security" className="transition-colors hover:text-white">Security</Link>
+      </nav>
     </div>
   );
 }
@@ -335,9 +311,9 @@ export function SiteFooter() {
         className="pointer-events-none absolute left-1/2 -top-40 -z-10 h-72 w-[600px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(255_85_0/0.07),transparent_70%)]"
       />
 
-      <div className="mx-auto max-w-content px-6 pt-10 pb-6 md:pt-12 md:pb-7 md:px-10">
+      <div className="mx-auto max-w-content px-5 pt-10 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 md:px-10 md:pt-12 md:pb-7">
         {/* ── Main Top Grid ──────────────────────────────────────────────── */}
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)] lg:gap-12">
+        <div className="grid gap-7 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)] lg:gap-12">
           <FooterBrandCol downloadHref={downloadHref} />
           <FooterNavGrid />
         </div>

@@ -120,3 +120,9 @@ scripts/qa-eval/reports/
 # Local scratch space and tool-generated critique output.
 scratch/
 .impeccable/
+
+# HyperFrames launch film project (local media, renders, stock assets).
+videos/meeting-flow-launch/
+# Website clip generator; it links to the launch film's assets. The rendered
+# clips the site serves are committed in web/public/videos/site/.
+videos/site-clips/
