@@ -12,3 +12,5 @@ Final direction: 20s pacing (20% quicker). Keep the meeting window full size beh
 Branding: a visible logo and Meeting Flow name anchor the demo footer. Final 17–19s end card uses the actual AppLogoMark, large Meeting Flow name, Private answers. Every meeting., orange Download Meeting Flow CTA, free-plan reassurance and meetingflowapp.com.
 
 Ending shortened to 17–19s (two seconds); complete loop now 19s.
+
+Meeting window chrome: near-black frame and footer (#09090b), dark header (#101012), subtle border (#29292e). Keep participant footage at its original brightness and color.
