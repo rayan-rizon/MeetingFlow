@@ -16,28 +16,12 @@ export const FAQS = [
     a: "For job interviews, add your résumé, role details and relevant examples to your profile so suggested answers reflect your experience. For freelance client calls, add your proposal, scope, pricing and project documents to help you respond to questions and discuss next steps. Meeting Flow assists you personally during the call; review every suggestion for accuracy.",
   },
   {
-    q: "Can other people on the call see the overlay?",
-    a: "No. macOS excludes the overlay from screen capture at the operating-system level, so it never appears on a shared screen or in a recording. Nothing joins the participant list either—the app reads the audio your machine is already playing rather than dialing into the meeting.",
-  },
-  {
-    q: "How do documents and screen context improve live answers?",
-    a: "Add a profile and relevant documents before your call, then use screen analysis when a slide, document, dashboard or coding question needs context. Meeting Flow uses that material alongside the conversation to suggest relevant answers and talking points. Review suggestions against your source material before using them.",
-  },
-  {
     q: "Which calling apps can I use with my personal AI assistant?",
-    a: "Yes. On a supported Mac, Meeting Flow captures your microphone and the call audio playing through your computer. After granting microphone and system-audio permissions, you can use live transcription and AI answers in Microsoft Teams, Zoom, Google Meet, Webex, Slack huddles, Discord and browser calls. Your session transcript and post-call report are available in Meeting Flow.",
+    a: "Meeting Flow works with Zoom, Google Meet, Microsoft Teams, Webex, Slack huddles, Discord and browser calls. The app runs on macOS 14 or later with Apple silicon (M1–M4). A Windows version is in development.",
   },
   {
     q: "Does my audio leave my machine?",
     a: "You choose. By default, live transcription uses a hybrid route that transcribes your mic locally and streams remote call audio over an encrypted relay for instant multi-speaker accuracy—without recording or storing audio. You can switch to 100% on-device Whisper in Settings at any time so no audio ever leaves your Mac.",
-  },
-  {
-    q: "What happens to my documents and meeting context?",
-    a: "Your saved profiles and context stay encrypted and are used only to ground suggestions during your session. They are never used to train external AI models, and you can edit or delete them at any time.",
-  },
-  {
-    q: "Which platforms and OS versions are supported?",
-    a: "macOS 14 Sonoma or later on Apple Silicon (M1, M2, M3, or M4). The native Windows 11 build is in active development and coming soon.",
   },
   {
     q: "What happens when my plan credits run out?",
@@ -65,7 +49,7 @@ export function FAQ() {
               badge="FAQ"
               title="Frequently asked"
               accent="questions"
-              description="Learn about live answers, document and screen context, meeting platforms, privacy, and pricing."
+              description="Answers, supported calling apps, privacy, and plan details."
             />
 
             <div className="mt-6 flex flex-col gap-2.5 sm:flex-row lg:flex-col">
