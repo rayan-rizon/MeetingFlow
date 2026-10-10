@@ -1,14 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 /** Silent native-app demonstration; phone viewers receive a separate composition. */
 export function HeroProductVideo() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const sourceRef = useRef("");
-  const [playing, setPlaying] = useState(false);
-  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -19,7 +16,6 @@ export function HeroProductVideo() {
       connection?: EventTarget & { saveData?: boolean };
     }).connection;
     let visible = false;
-    let userPaused = false;
 
     function selectSource() {
       if (!video) return;
@@ -40,15 +36,12 @@ export function HeroProductVideo() {
 
     function syncPlayback() {
       if (!video) return;
-      if (visible && !document.hidden && !reduced.matches && !connection?.saveData && !userPaused) {
+      if (visible && !document.hidden && !reduced.matches && !connection?.saveData) {
         if (video.getAttribute("src") !== sourceRef.current) video.src = sourceRef.current;
-        void video.play().catch(() => setPlaying(false));
+        void video.play().catch(() => { /* Keep the poster if autoplay is blocked. */ });
       } else {
         video.pause();
       }
-    }
-    function trackUserPause(event: Event) {
-      userPaused = (event as CustomEvent<boolean>).detail;
     }
     selectSource();
     const observer = new IntersectionObserver(([entry]) => {
@@ -60,30 +53,15 @@ export function HeroProductVideo() {
     reduced.addEventListener("change", syncPlayback);
     connection?.addEventListener("change", syncPlayback);
     document.addEventListener("visibilitychange", syncPlayback);
-    video.addEventListener("hero-user-pause", trackUserPause);
     return () => {
       observer.disconnect();
       mobile.removeEventListener("change", selectSource);
       reduced.removeEventListener("change", syncPlayback);
       connection?.removeEventListener("change", syncPlayback);
       document.removeEventListener("visibilitychange", syncPlayback);
-      video.removeEventListener("hero-user-pause", trackUserPause);
       video.pause();
     };
   }, []);
-
-  async function togglePlayback() {
-    const video = videoRef.current;
-    if (!video) return;
-    if (video.paused) {
-      if (video.getAttribute("src") !== sourceRef.current) video.src = sourceRef.current;
-      video.dispatchEvent(new CustomEvent("hero-user-pause", { detail: false }));
-      try { await video.play(); } catch { setPlaying(false); }
-    } else {
-      video.dispatchEvent(new CustomEvent("hero-user-pause", { detail: true }));
-      video.pause();
-    }
-  }
 
   return (
     <figure data-hero-preview className="relative mx-auto mt-10 w-full max-w-[1100px] sm:mt-14">
@@ -92,6 +70,7 @@ export function HeroProductVideo() {
           ref={videoRef}
           width={1440}
           height={900}
+          autoPlay
           muted
           loop
           playsInline
@@ -100,24 +79,7 @@ export function HeroProductVideo() {
           aria-label="Meeting Flow app demonstration: start a meeting, read live transcripts and private AI answers, then see the screen-share view."
           aria-describedby="hero-video-description"
           className="block aspect-[720/1000] h-auto w-full object-contain sm:aspect-[8/5]"
-          onPlay={() => { setPlaying(true); setFailed(false); }}
-          onPause={() => setPlaying(false)}
-          onError={() => { setFailed(true); setPlaying(false); }}
         />
-      </div>
-      <div className="mt-3 flex items-center justify-between gap-3 px-1">
-        <span className="text-xs text-ink-secondary">See Meeting Flow in action</span>
-        {!failed && (
-          <button
-            type="button"
-            onClick={() => void togglePlayback()}
-            aria-label={playing ? "Pause app demonstration" : "Play app demonstration"}
-            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-black/80 px-4 text-xs font-medium text-white backdrop-blur-sm transition-colors hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-400"
-          >
-            {playing ? <Pause size={14} /> : <Play size={14} />}
-            {playing ? "Pause" : "Play demo"}
-          </button>
-        )}
       </div>
       <figcaption id="hero-video-description" className="sr-only">
         Animated demonstration of the native Meeting Flow app with sample content.

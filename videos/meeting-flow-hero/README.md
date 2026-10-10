@@ -14,7 +14,7 @@ The hero's web assets live in web/public/videos; encode the rendered MP4 with
 H.264, yuv420p, CRF 24, no audio and faststart. Posters are extracted at 10 seconds.
 
 The web player chooses the portrait video below 640px, respects reduced motion,
-provides Play/Pause, and pauses outside the viewport or in a hidden browser tab.
+autoplays silently without player controls, and pauses outside the viewport or in a hidden browser tab. Data-saving connections show the poster.
 
 The 12.5–16.7s reveal compares synchronized private and shared views. Desktop uses a horizontal comparison and mobile a vertical comparison. This is an animated product explanation, not a screen-share compatibility test or a recording of a real customer call.
 

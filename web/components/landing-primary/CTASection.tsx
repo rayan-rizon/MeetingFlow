@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, EyeOff, RefreshCw, Video } from "lucide-react";
+import { BorderBeam } from "@/components/ui/landing-effects";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { getReleases } from "@/lib/downloads";
 
@@ -26,8 +27,11 @@ export function CTASection({
   const mac = releases.find((r) => r.id === "mac");
   const windows = releases.find((r) => r.id === "windows");
   return (
-    <section id="cta-section" aria-label={badge} className="px-4 py-16 sm:px-6 md:px-10 lg:py-24">
-      <div className="mx-auto max-w-content rounded-3xl border border-white/10 bg-[#0b0b0d] p-6 sm:p-10 lg:p-12">
+    <section id="cta-section" aria-label={badge} className="relative isolate overflow-hidden px-4 py-16 sm:px-6 md:px-10 lg:py-24">
+      <div className="mx-auto max-w-content">
+        <BorderBeam size="line" colorVariant="mono" theme="dark" strength={0.4}>
+        <div className="relative isolate overflow-hidden rounded-3xl border border-white/10 bg-[#0b0b0d] p-6 sm:p-10 lg:p-12">
+          <div aria-hidden="true" className="mf-aurora pointer-events-none absolute -top-32 -left-20 -z-10 h-72 w-[520px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.16),transparent_65%)]" />
         <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-16">
           <div className="min-w-0">
             <Image src="/logo.svg" alt="" width={40} height={40} unoptimized className="mb-6 size-10" />
@@ -47,6 +51,8 @@ export function CTASection({
             {showCompareLink && <Link href="/pricing" className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand-300 hover:text-brand-200">See what paid plans add<ArrowRight className="size-4" /></Link>}
           </div>
         </div>
+        </div>
+        </BorderBeam>
       </div>
     </section>
   );
