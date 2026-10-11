@@ -306,8 +306,9 @@ function ComparisonHeader() {
   return (
     <div className="mf-enter flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
       <div className="max-w-2xl">
-        <h2 className="font-display text-[clamp(2rem,4vw,3.25rem)] font-extrabold leading-[1.12] tracking-[-0.03em] text-balance text-ink">
-          Built for every call,<span className="block text-brand-300">not just interviews</span>
+        {/* Same type and brand gradient as SectionHeading, so every section title matches. */}
+        <h2 className="font-display text-[clamp(2.2rem,4.6vw,3.5rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-balance text-ink">
+          Built for every call, <span className="text-gradient-brand">not just interviews</span>
         </h2>
         <p className="mt-5 max-w-[56ch] text-base leading-relaxed text-ink-secondary">
           Live, private answers across every meeting—with screen-share stealth included on the free plan.
