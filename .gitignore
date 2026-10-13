@@ -120,6 +120,7 @@ scripts/qa-eval/reports/
 # Local scratch space and tool-generated critique output.
 scratch/
 .impeccable/
+artifacts/
 
 # HyperFrames launch film project (local media, renders, stock assets).
 videos/meeting-flow-launch/
