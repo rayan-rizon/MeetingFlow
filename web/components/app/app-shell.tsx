@@ -307,7 +307,7 @@ function SidebarContent({
             <Link
               href="/dashboard/billing"
               onClick={onNavigate}
-              className="mt-3 flex h-8 w-full items-center justify-center rounded-lg bg-brand-400 text-[12px] font-bold text-brand-fg transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-brand-300"
+              className="mt-3 flex h-8 w-full items-center justify-center rounded-lg bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[12px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
             >
               {plan.isPaid ? "Manage plan" : "Upgrade"}
             </Link>

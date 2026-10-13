@@ -205,7 +205,7 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
       <div className="mt-5 flex w-full flex-col items-center gap-3.5 sm:mt-4 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
         <Link
           href={downloadHref}
-          className="group relative inline-flex h-11 w-full items-center justify-center sm:w-auto gap-2 overflow-hidden rounded-full bg-brand-400 px-5 text-[14px] font-bold sm:h-8 sm:gap-1.5 sm:px-3.5 sm:text-[12px] text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover hover:scale-[1.02] active:scale-[0.98] active:shadow-btn-3d-active"
+          className="group relative inline-flex h-11 w-full items-center justify-center sm:w-auto gap-2 overflow-hidden rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-5 text-[14px] font-bold sm:h-8 sm:gap-1.5 sm:px-3.5 sm:text-[12px] text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
         >
           <span
             aria-hidden="true"

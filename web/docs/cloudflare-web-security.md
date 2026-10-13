@@ -34,6 +34,18 @@ the existing Supabase protection. Project-wide Supabase CAPTCHA is deliberately
 not enabled, because the native clients do not yet provide challenge tokens.
 Google OAuth continues through its existing Supabase/Google flow.
 
+## Zone-level TLS and crawler behavior
+
+- Always Use HTTPS is enabled, minimum TLS is 1.2, and HSTS is enabled for
+  63,072,000 seconds with `includeSubDomains` and `preload`.
+- Keep Bot Fight Mode and AI Labyrinth disabled unless crawler compatibility is
+  re-evaluated. The app already challenges sensitive auth actions and applies
+  route-specific limits; broad bot challenges could interfere with search and
+  AI crawlers that should be able to read public pages.
+- `links.meetingflowapp.com` remains DNS-only because its CNAME targets
+  Resend's click-tracking service. Do not proxy it without confirming Resend's
+  tracking and TLS configuration still works.
+
 ## Anonymous public HTML caching
 
 - Only full-document GETs to `www.meetingflowapp.com` are eligible. The homepage
@@ -53,6 +65,17 @@ Google OAuth continues through its existing Supabase/Google flow.
   edit. The pricing page and actual checkout always use live backend data.
 - Assets keep their existing immutable caching. No broad "Cache Everything"
   dashboard rule is needed.
+
+## Vulnerability disclosure
+
+- Cloudflare's native zone-level Security.txt setting is enabled and serves
+  `/.well-known/security.txt` on both apex and canonical `www` hosts.
+- The current fields are Contact `https://www.meetingflowapp.com/contact`,
+  Policy `https://www.meetingflowapp.com/security`, Canonical
+  `https://www.meetingflowapp.com/.well-known/security.txt`, preferred language
+  `en`, and Expires `2027-10-13T00:00:00Z`. Renew the expiration before it lapses.
+- Manage the disclosure file in Cloudflare Security Center's native Security.txt
+  settings. Keep the app and Worker configuration free of a duplicate endpoint.
 
 ## Development and verification
 

@@ -93,7 +93,7 @@ function HeroCtaGroup() {
 
         <Link
           href="#compare"
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-hairline bg-white/[0.04] px-6 text-[14px] font-semibold text-ink transition-colors duration-300 hover:border-hairline-strong hover:bg-white/[0.08] sm:w-auto"
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-6 text-[14px] font-semibold text-ink shadow-btn-3d-dark transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active sm:w-auto"
         >
           Compare alternatives
           <ArrowRight className="size-3.5" />

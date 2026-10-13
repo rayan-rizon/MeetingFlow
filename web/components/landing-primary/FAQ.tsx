@@ -55,7 +55,7 @@ export function FAQ() {
             <div className="mt-6 flex flex-col gap-2.5 sm:flex-row lg:flex-col">
               <Link
                 href="/contact"
-                className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-white/[0.05] bg-white/[0.02] px-4 text-[12.5px] font-semibold text-white transition-all hover:border-white/[0.08] hover:bg-white/[0.05] active:scale-95"
+                className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-4 text-[12.5px] font-semibold text-white shadow-btn-3d-dark transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active"
               >
                 <MessageSquare className="size-3.5 text-white/80" />
                 <span>Have a question? Ask us</span>

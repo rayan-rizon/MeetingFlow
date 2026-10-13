@@ -11,18 +11,18 @@ export type ButtonVariant =
 export type ButtonSize = "sm" | "md" | "lg";
 
 const base =
-  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-[transform,background-color,border-color,color,box-shadow] duration-200 ease-out-quint disabled:pointer-events-none disabled:opacity-50 active:scale-[0.96]";
+  "relative inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold transition-all duration-200 ease-out disabled:pointer-events-none disabled:opacity-50 hover:-translate-y-0.5 active:translate-y-0.5 active:scale-[0.98]";
 
 const variants: Record<ButtonVariant, string> = {
   primary:
-    "bg-brand-400 text-brand-fg shadow-btn-3d hover:bg-brand-hover hover:shadow-btn-3d-hover active:shadow-btn-3d-active",
+    "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover active:shadow-btn-3d-active",
   secondary:
-    "bg-white text-surface-base hover:bg-white/85 shadow-[0_8px_24px_-12px_rgb(255_255_255/0.4)]",
+    "bg-gradient-to-b from-white via-zinc-100 to-zinc-200 text-surface-base shadow-btn-3d-secondary hover:from-white hover:to-zinc-100 hover:shadow-btn-3d-secondary-hover active:shadow-btn-3d-secondary-active",
   outline:
-    "border border-hairline bg-white/[0.03] text-ink hover:border-hairline-strong hover:bg-white/[0.07]",
-  ghost: "text-ink-secondary hover:bg-white/[0.06] hover:text-ink",
+    "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-ink shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover active:shadow-btn-3d-dark-active",
+  ghost: "text-ink-secondary hover:bg-white/[0.06] hover:text-ink active:translate-y-0",
   danger:
-    "border border-danger/25 bg-danger-dim text-danger hover:border-danger/45 hover:bg-danger/20",
+    "border border-danger/30 bg-gradient-to-b from-danger-dim to-danger-dim/60 text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15),0_2px_0_0_rgba(248,113,113,0.35),0_3px_8px_-1px_rgba(0,0,0,0.5)] hover:border-danger/50 hover:bg-danger/20",
 };
 
 const sizes: Record<ButtonSize, string> = {

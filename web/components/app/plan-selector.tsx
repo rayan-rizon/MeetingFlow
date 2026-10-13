@@ -148,7 +148,7 @@ export function PlanSelector({
                 {isSelected && (
                   <motion.div
                     layoutId="planSelectorBillingPill"
-                    className="absolute inset-0 rounded-full bg-brand-400 shadow-btn-3d"
+                    className="absolute inset-0 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] shadow-btn-3d"
                     transition={{
                       type: "spring",
                       stiffness: 500,
@@ -350,12 +350,12 @@ export function PlanSelector({
                 onClick={() => checkout(plan.id)}
                 disabled={pending !== null || isCurrent}
                 className={cn(
-                  "mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all active:scale-[0.96] disabled:cursor-not-allowed disabled:active:scale-100",
+                  "mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all disabled:cursor-not-allowed",
                   isCurrent
-                    ? "border border-hairline bg-white/[0.03] text-ink-tertiary"
+                    ? "border border-hairline bg-white/[0.03] text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.02)]"
                     : copy?.featured
-                      ? "bg-brand-400 text-brand-fg hover:bg-brand-300 disabled:opacity-60"
-                      : "border border-hairline bg-white/[0.05] text-ink hover:bg-white/[0.1] disabled:opacity-60",
+                      ? "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active disabled:opacity-60 disabled:hover:translate-y-0"
+                      : "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-ink shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active disabled:opacity-60 disabled:hover:translate-y-0",
                 )}
               >
                 {pending === plan.id ? (

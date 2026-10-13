@@ -71,7 +71,7 @@ export function CreditPackSelector({
                 type="button"
                 onClick={() => buy(pack.id)}
                 disabled={pending !== null}
-                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg transition-all active:scale-[0.96] hover:bg-brand-300 disabled:cursor-not-allowed disabled:opacity-55 disabled:active:scale-100"
+                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[13px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0"
               >
                 {pending === pack.id ? <Loader2 className="size-4 animate-spin" /> : null}
                 Buy credits

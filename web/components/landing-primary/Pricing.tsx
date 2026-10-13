@@ -130,7 +130,7 @@ export function Pricing() {
                 {plan.featured ? (
                   <Link
                     href={free ? "/sign-in" : "/pricing"}
-                    className="mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl bg-brand-400 text-[13px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:bg-brand-hover hover:scale-[1.01] active:scale-[0.96] cursor-pointer"
+                    className="mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[13px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active cursor-pointer"
                   >
                     {free ? "Start free" : "Upgrade to Pro"}
                   </Link>
@@ -139,7 +139,7 @@ export function Pricing() {
                     href={free ? "/sign-in" : "/pricing"}
                     className={cn(
                       "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer",
-                      "border border-white/[0.06] bg-white/[0.03] text-ink hover:bg-white/[0.06] hover:border-white/[0.08] hover:scale-[1.01] active:scale-[0.96]",
+                      "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-ink shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active",
                     )}
                   >
                     {free ? "Start free" : "Compare plans"}

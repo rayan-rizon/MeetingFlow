@@ -31,7 +31,7 @@ export function DownloadButton({
         <a
           href={href}
           onClick={() => setStarted(true)}
-          className="group relative inline-flex h-14 items-center justify-center gap-3 overflow-hidden rounded-full bg-brand-400 px-9 text-[16px] font-bold text-brand-fg shadow-btn-3d transition-[background-color,box-shadow,scale] duration-200 hover:scale-[1.02] hover:bg-brand-hover hover:shadow-btn-3d-hover active:scale-[0.97] active:shadow-btn-3d-active"
+          className="group relative inline-flex h-14 items-center justify-center gap-3 overflow-hidden rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-9 text-[16px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
         >
           <span
             aria-hidden="true"

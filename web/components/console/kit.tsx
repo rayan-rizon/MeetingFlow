@@ -805,11 +805,12 @@ export function Field({
 }
 
 const BUTTON_TONE = {
-  brand: "bg-brand-400 text-brand-fg hover:bg-brand-300",
+  brand:
+    "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active",
   outline:
-    "border border-hairline bg-white/[0.04] text-ink hover:bg-white/[0.08]",
+    "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-ink shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active",
   danger:
-    "border border-danger/30 bg-danger-dim text-danger hover:bg-danger/20",
+    "border border-danger/30 bg-gradient-to-b from-danger-dim to-danger-dim/60 text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15),0_1.5px_0_0_rgba(248,113,113,0.3)] hover:border-danger/50 hover:bg-danger/20 hover:-translate-y-0.5 active:translate-y-0.5",
 } as const;
 
 /**
@@ -830,7 +831,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] disabled:pointer-events-none disabled:opacity-60",
+        "inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg px-3 text-[12px] font-semibold transition-all duration-150 ease-out disabled:pointer-events-none disabled:opacity-60",
         BUTTON_TONE[tone],
         className,
       )}

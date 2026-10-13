@@ -84,13 +84,13 @@ export function DownloadSection() {
                 {live ? (
                   <a
                     href={release.href}
-                    className="group mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-400 px-6 text-[14px] font-bold text-brand-fg shadow-[0_10px_32px_-14px_rgb(255_85_0/0.8)] transition-transform duration-200 hover:scale-[1.02] active:scale-[0.98]"
+                    className="group mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-6 text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
                   >
                     <Download className="size-4" />
                     Download for {release.name}
                   </a>
                 ) : (
-                  <span className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-hairline bg-white/[0.03] px-6 text-[13px] font-semibold text-ink-tertiary">
+                  <span className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-hairline-subtle bg-gradient-to-b from-white/[0.04] to-white/[0.01] px-6 text-[13px] font-semibold text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
                     <Clock className="size-3.5" />
                     In build — not yet available
                   </span>

@@ -353,7 +353,7 @@ export default async function DownloadPage() {
                     {live ? (
                       <a
                         href={release.href}
-                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-400 text-[14px] font-bold text-brand-fg shadow-btn-3d transition-colors hover:bg-brand-hover"
+                        className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
                       >
                         <Icon size={15} />
                         Download for {release.name}
@@ -436,7 +436,7 @@ export default async function DownloadPage() {
               </div>
               <a
                 href={primary.href}
-                className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full bg-brand-400 px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-colors hover:bg-brand-hover"
+                className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
               >
                 {primary.id === "windows" ? <WindowsIcon size={16} /> : <AppleIcon size={16} />}
                 Download for {primary.name}

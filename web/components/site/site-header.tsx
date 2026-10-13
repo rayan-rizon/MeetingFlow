@@ -66,7 +66,6 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
       {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
       className={cn(
         downloadButtonClassName,
-        "hover:scale-[1.02] active:scale-[0.96]",
         lg ? "h-11 w-full text-sm" : "h-8 px-3.5 text-[12px]",
       )}
     >
@@ -343,7 +342,7 @@ function HeaderActionButtons({
       {isAuthenticated ? (
         <Link
           href="/dashboard"
-          className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/[0.06] bg-white/[0.03] px-3.5 text-[12px] font-semibold text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] backdrop-blur-md transition-all duration-200 hover:border-white/[0.09] hover:bg-white/[0.07] active:scale-[0.96] sm:inline-flex"
+          className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-3.5 text-[12px] font-semibold text-ink shadow-btn-3d-dark backdrop-blur-md transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active sm:inline-flex"
         >
           <LayoutDashboard className="size-3.5 text-brand-300" />
           <span>Dashboard</span>
@@ -352,10 +351,10 @@ function HeaderActionButtons({
         <Link
           href="/sign-in"
           className={cn(
-            "hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-medium backdrop-blur-md transition-all duration-200 active:scale-[0.96] sm:inline-flex",
+            "hidden h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-3.5 text-[12.5px] font-medium backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5 sm:inline-flex",
             pathname === "/sign-in"
-              ? "border-white/[0.09] bg-white/[0.07] text-white font-semibold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]"
-              : "border-white/[0.05] bg-white/[0.025] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)] hover:border-white/[0.08] hover:bg-white/[0.06] hover:text-white",
+              ? "border-white/15 bg-gradient-to-b from-white/[0.12] to-white/[0.05] text-white font-semibold shadow-btn-3d-dark"
+              : "border-white/10 bg-gradient-to-b from-white/[0.07] to-white/[0.02] text-ink-secondary shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.10] hover:to-white/[0.04] hover:text-white hover:shadow-btn-3d-dark-hover active:shadow-btn-3d-dark-active",
           )}
         >
           Sign in
