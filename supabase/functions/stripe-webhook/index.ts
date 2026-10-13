@@ -10,6 +10,13 @@ import {
   stripeEventCursor,
   type StripeEventCursor,
 } from "./subscription-event-ordering.ts";
+import { confirmedPurchase, type ConfirmedPurchase } from "./purchase.ts";
+
+async function recordPurchase(db: ReturnType<typeof createClient<any>>, purchase: ConfirmedPurchase | null) {
+  if (!purchase) return;
+  const { error } = await db.rpc("record_confirmed_purchase", { p_purchase: purchase });
+  if (error) throw new Error(`Purchase record failed: ${error.message}`);
+}
 
 // ─── Environment ────────────────────────────────────────────
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -377,6 +384,7 @@ async function handleCheckoutCompleted(
     });
     if (error) throw new Error(`credit pack fulfillment failed: ${error.message}`);
     console.log(`Credit pack fulfilled: ${packId}`);
+    await recordPurchase(supabase, confirmedPurchase(session, "checkout", userId, packId, event.created));
     return;
   }
 
@@ -599,6 +607,7 @@ async function recordWinbackRedemption(
 async function handleQuickTopUpSucceeded(
   supabase: ReturnType<typeof createClient<any>>,
   intent: any,
+  event: StripeEventCursor,
 ): Promise<void> {
   const meta = intent?.metadata ?? {};
   if (meta.app !== "meeting-flow" || meta.source !== "quick_top_up") return;
@@ -631,6 +640,7 @@ async function handleQuickTopUpSucceeded(
     p_amount_cents: intent.amount_received,
   });
   if (error) throw new Error(`quick top-up fulfillment failed: ${error.message}`);
+  await recordPurchase(supabase, confirmedPurchase(intent, "topup", userId, packId, event.created));
 }
 
 async function handleSubscriptionDeleted(
@@ -724,6 +734,15 @@ async function handleInvoicePaid(
 
   const subscription = await stripeGet(`/subscriptions/${subscriptionId}`);
   await handleSubscriptionCreatedOrUpdated(supabase, subscription, event);
+  const priceId = subscription.items?.data?.[0]?.price?.id;
+  const planId = priceId ? await getPlanIdByPriceId(supabase, priceId) : null;
+  if (!planId) return; // Shared Stripe account: never report another product.
+  const userId = await findUserId(supabase, { stripeSubscriptionId: subscriptionId, stripeCustomerId: subscription.customer });
+  if (!userId) throw new Error("Purchase ownership could not be resolved");
+  // Read the paid invoice's line price when available, rather than a later plan change.
+  const invoicePrice = invoice.lines?.data?.[0]?.pricing?.price_details?.price ?? invoice.lines?.data?.[0]?.price?.id;
+  const purchasedPlan = invoicePrice ? await getPlanIdByPriceId(supabase, invoicePrice) : planId;
+  await recordPurchase(supabase, confirmedPurchase(invoice, "invoice", userId, purchasedPlan ?? planId, invoice.status_transitions?.paid_at ?? event.created));
 }
 
 /**
@@ -863,7 +882,7 @@ Deno.serve(async (req: Request) => {
         break;
 
       case "payment_intent.succeeded":
-        await handleQuickTopUpSucceeded(supabase, event.data.object);
+        await handleQuickTopUpSucceeded(supabase, event.data.object, cursor);
         break;
 
       case "payment_intent.canceled": {

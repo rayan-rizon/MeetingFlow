@@ -3,6 +3,9 @@ import { redirect } from "next/navigation";
 import { PageHead } from "@/components/console/kit";
 import { displayName, getAccountSnapshot, initialsFor } from "@/lib/account";
 import { AccountForm } from "./account-form";
+import { PurchasePreferences } from "./purchase-preferences";
+import { createClient } from "@/lib/supabase/server";
+import { requireSupabaseData } from "@/lib/supabase/result";
 
 export const metadata: Metadata = {
   title: "Account",
@@ -14,6 +17,9 @@ export default async function ProfilePage() {
   if (!snapshot) redirect("/sign-in?next=/dashboard/profile");
 
   const { user } = snapshot;
+  const db = await createClient();
+  const preferences = requireSupabaseData(await db.from("purchase_tracking_preferences")
+    .select("analytics,marketing").eq("user_id", user.id).maybeSingle(), "load purchase measurement preferences");
 
   return (
     <div className="mf-stagger max-w-3xl space-y-4">
@@ -28,6 +34,7 @@ export default async function ProfilePage() {
         emailVerified={Boolean(user.email_confirmed_at)}
         initials={initialsFor(user)}
       />
+      <PurchasePreferences initialAnalytics={preferences?.analytics ?? false} initialMarketing={preferences?.marketing ?? false} />
     </div>
   );
 }

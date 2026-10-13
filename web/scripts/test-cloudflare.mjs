@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const temp = await mkdtemp(path.join(tmpdir(), "meeting-flow-cloudflare-tests-"));
 try {
-  const entries = ["cloudflare-policy", "auth-routes"];
+  const entries = ["cloudflare-policy", "auth-routes", "marketing-tracking"];
   await build({
     entryPoints: entries.map((entry) => path.join(root, "tests", `${entry}.test.ts`)),
     outdir: temp, outExtension: { ".js": ".mjs" }, bundle: true,

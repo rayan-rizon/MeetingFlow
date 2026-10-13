@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/seo";
 import { DocPage } from "@/components/site/doc-page";
-import { LEGAL_ENTITY, LEGAL_UPDATED } from "@/lib/legal";
+import { LEGAL_ENTITY } from "@/lib/legal";
 
 export const metadata: Metadata = pageMetadata({
   title: "Privacy Policy: Meeting Audio & Personal Data",
@@ -34,7 +34,7 @@ export default function PrivacyPage() {
       eyebrow="Legal"
       title="Privacy policy"
       intro="Meeting Flow listens to meetings, so the honest version of this page matters more than the boilerplate. Here is exactly what is collected, where your audio goes, who else touches it, and how to get rid of it."
-      updated={LEGAL_UPDATED}
+      updated="13 October 2026"
       toc={TOC}
     >
       <h2 id="summary">Summary</h2>
@@ -54,7 +54,7 @@ export default function PrivacyPage() {
       </ul>
 
       <h2 id="controller">Who we are</h2>
-      <p>
+          <p>
         {LEGAL_ENTITY.name} ({LEGAL_ENTITY.jurisdiction}) is the data controller
         for the personal data described here. You can reach us at{" "}
         <a href={`mailto:${LEGAL_ENTITY.privacyEmail}`}>{LEGAL_ENTITY.privacyEmail}</a>{" "}
@@ -295,8 +295,36 @@ export default function PrivacyPage() {
       <p>
         The site sets only what it needs to keep you signed in — session cookies
         issued by Supabase authentication — and a preference cookie recording
-        your currency selection. There is no advertising or cross-site tracking,
-        which is why you are not being asked to dismiss a consent banner.
+        your currency selection. Analytics and marketing tracking are enabled by default for new public
+        website visitors. Our cookie banner stays visible so you can reject
+        them or customize your choices. We respect your saved choices.
+      </p>
+      <p>
+        If you allow analytics, Google Analytics measures visits to our public
+        website and clicks on app installer links. If you allow marketing, Meta
+        Pixel measures those visits and download clicks to help us understand
+        advertising performance. A download click does not prove that an app
+        was installed. These tools may process device, browser, network and
+        referral information and use cookies. We do not send meeting audio,
+        transcripts, names, emails or card details to these tools.
+        Our private dashboard and account pages are excluded from browser tracking.
+      </p>
+      <p>
+        Optional purchase measurement is a separate choice in your account
+        settings, disabled by default. If you enable it, our server sends future
+        confirmed purchase amounts, currency, product and transaction IDs to
+        Google Analytics and/or Meta, along with the relevant browser identifiers.
+        This covers desktop and website purchases and renewals. You can withdraw
+        either choice in your account settings. We maintain our own payment
+        records to provide purchases regardless of these optional choices.
+      </p>
+      <p>
+        You can reject optional tracking or change your choices using Cookie
+        preferences at the bottom of our public pages. Withdrawing a choice
+        stops future tracking; it does not delete information already received
+        by a provider. Learn more in the{" "}
+        <a href="https://policies.google.com/privacy">Google privacy policy</a>{" "}
+        and the <a href="https://www.facebook.com/privacy/policy/">Meta privacy policy</a>.
       </p>
 
       <h2 id="breach">Breach notification</h2>

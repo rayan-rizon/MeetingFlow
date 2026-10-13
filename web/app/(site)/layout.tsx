@@ -2,6 +2,7 @@ import { SiteHeader } from "@/components/site/site-header";
 import { SiteFooter } from "@/components/site/site-footer";
 import { createClient } from "@/lib/supabase/server";
 import { getDownloadCta } from "@/lib/platform";
+import { CookiePreferences } from "@/components/site/cookie-preferences";
 
 /**
  * Public marketing chrome. The app shell (`/dashboard`) and admin panel
@@ -27,6 +28,7 @@ export default async function SiteLayout({
         {children}
       </main>
       <SiteFooter />
+      <CookiePreferences />
     </div>
   );
 }

@@ -103,6 +103,9 @@ export default async function AdminBillingPage() {
   const canEdit = session.role === "admin";
 
   const supabase = await createClient();
+  const purchases = requireSupabaseData(await supabase.from("confirmed_purchases")
+    .select("transaction_id,user_id,product_id,purchase_type,amount_cents,currency,occurred_at")
+    .order("occurred_at", { ascending: false }).limit(100), "load confirmed purchases");
   const [overviewResult, winbackResult] = await Promise.all([
     supabase.rpc("admin_billing_abuse_overview"),
     supabase.rpc("admin_winback_stats"),
@@ -134,6 +137,22 @@ export default async function AdminBillingPage() {
         title="Billing & abuse"
         description="Accounts whose payments need attention, money that came back, and Free accounts the abuse guard refused. Stripe stays the source of truth for payments; this is the list to act on."
       />
+
+      <Deck>
+        <DeckHeader label="Payments" title="Confirmed purchases" note="Latest 100 live payments recorded since purchase tracking was enabled. Includes desktop purchases, renewals, and credit packs. Amounts are collected gross payments before refunds, separate from estimated MRR." />
+        {!purchases?.length ? <Blank>No confirmed purchases recorded yet.</Blank> : <Grid minWidth={680} columns={[
+          { key: "account", label: "Account" }, { key: "product", label: "Product" },
+          { key: "type", label: "Type" }, { key: "amount", label: "Paid", align: "right" },
+          { key: "transaction", label: "Transaction" }, { key: "date", label: "Date", align: "right" },
+        ]}>
+          {purchases.map(p => <Row key={p.transaction_id}>
+            <Cell>{p.user_id ? <UserLink id={p.user_id} email={null} /> : "Deleted account"}</Cell>
+            <Cell>{p.product_id}</Cell><Cell>{p.purchase_type.replaceAll("_", " ")}</Cell>
+            <Cell align="right">{new Intl.NumberFormat("en", { style: "currency", currency: p.currency }).format(Number(p.amount_cents)/100)}</Cell>
+            <Cell>{p.transaction_id}</Cell><Cell align="right">{shortDate(p.occurred_at)}</Cell>
+          </Row>)}
+        </Grid>}
+      </Deck>
 
       <Rail>
         <RailCell
