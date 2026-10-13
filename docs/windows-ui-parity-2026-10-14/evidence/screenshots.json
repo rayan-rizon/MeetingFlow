@@ -1,0 +1,416 @@
+[
+  {
+    "file": "screenshots/01-control-bar.png",
+    "title": "Control Bar",
+    "evidence": "Native running app",
+    "width": 1840,
+    "height": 88,
+    "sha256": "6dd859458d8d146070c2aa95949ff96765a678b186f310fd92db497dbfcc9f3a",
+    "bytes": 38540
+  },
+  {
+    "file": "screenshots/02-overlay-idle.png",
+    "title": "Overlay Idle",
+    "evidence": "Native running app",
+    "width": 1840,
+    "height": 520,
+    "sha256": "aa34f6d106dc3ebc6df53ad18dee32d1c851fa1c6cbc5769a0166f61cdab26db",
+    "bytes": 77923
+  },
+  {
+    "file": "screenshots/03-quick-settings.png",
+    "title": "Quick Settings",
+    "evidence": "Native running app \u00b7 partial popover",
+    "width": 1840,
+    "height": 520,
+    "sha256": "b55f48610a263e084bf2709ba24091fd1a204cd601a6773600ac080c8beec364",
+    "bytes": 89798
+  },
+  {
+    "file": "screenshots/04-interview-setup-top.png",
+    "title": "Interview Setup Top",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "5bc1d4f0372c52c23c8762beba3a801674dcd1d7f6bdd24152629501e1337128",
+    "bytes": 203473
+  },
+  {
+    "file": "screenshots/05-interview-setup-bottom.png",
+    "title": "Interview Setup Bottom",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "9f63c4334dda3b370ca17691c61020f346c3a1c87ec8ee07c5869c63adb659fc",
+    "bytes": 204001
+  },
+  {
+    "file": "screenshots/06-audio-models.png",
+    "title": "Audio Models",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "a782879d14ed8930709a7a6997ab636c11411eb7ac9e542a35ca8badcf870099",
+    "bytes": 220076
+  },
+  {
+    "file": "screenshots/07-routing-menu.png",
+    "title": "Routing Menu",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "88cf06df132dfeb7cca06ef17169c6aa2b941f31996aa91969ce20422f9b08fe",
+    "bytes": 226000
+  },
+  {
+    "file": "screenshots/08-overlay-assistance-top.png",
+    "title": "Overlay Assistance Top",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "34dba35e1b8416ec46e955b0aaa7b8e800f37dae7ff5624cf68a136c7fc959c9",
+    "bytes": 206458
+  },
+  {
+    "file": "screenshots/09-overlay-assistance-bottom.png",
+    "title": "Overlay Assistance Bottom",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "5a723c7560fdf6999cae2accb53599af04475f794ae0c21d22c6a3c41838348d",
+    "bytes": 212803
+  },
+  {
+    "file": "screenshots/10-mobile-sync-off.png",
+    "title": "Mobile Sync Off",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "67c9de800957aa7efcc2146201f879d21554d11f5ba0f8847a997b8433557e35",
+    "bytes": 214059
+  },
+  {
+    "file": "screenshots/11-history-transcript.png",
+    "title": "History Transcript",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "40b6a0b3eb942005b274568214f838b19d069ecff80f932800bf65aadd842793",
+    "bytes": 301451
+  },
+  {
+    "file": "screenshots/12-history-report-top.png",
+    "title": "History Report Top",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "a073732a88959f41628326959943fbaa22f4c37ad5e775eb80ac97f858da21f6",
+    "bytes": 229398
+  },
+  {
+    "file": "screenshots/13-subscription-monthly-top.png",
+    "title": "Subscription Monthly Top",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "62faf952425d3139ef5b79a1ce5fa91509c0279504c019ed8bca4600557549dd",
+    "bytes": 274503
+  },
+  {
+    "file": "screenshots/14-subscription-boosts-account.png",
+    "title": "Subscription Boosts Account",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "5914223dc042e10926f3f1f6f5350a341259c66026dd5006bcfdb03d5c456a16",
+    "bytes": 234090
+  },
+  {
+    "file": "screenshots/15-subscription-annual.png",
+    "title": "Subscription Annual",
+    "evidence": "Native running app",
+    "width": 1960,
+    "height": 1480,
+    "sha256": "ffa1bace75af18752f3a252c337b796571ef764ceaae20536e8205a1bfc10689",
+    "bytes": 247166
+  },
+  {
+    "file": "screenshots/16-sample-auth-dark.png",
+    "title": "Sample Auth Dark",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 920,
+    "height": 1296,
+    "sha256": "e9eebc6d0f078484ae132f67fc5d30145c69f87e9f2989c22777166bfd9ef032",
+    "bytes": 110276
+  },
+  {
+    "file": "screenshots/17-sample-auth-signup.png",
+    "title": "Sample Auth Signup",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 920,
+    "height": 1296,
+    "sha256": "aa1d148731797f90f2263b2d0f7041d3599adbf7bf6f289968ec87260ac14ea4",
+    "bytes": 122494
+  },
+  {
+    "file": "screenshots/18-sample-auth-reset.png",
+    "title": "Sample Auth Reset",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 720,
+    "height": 370,
+    "sha256": "296aaf02348937eb7db0b685fae504ea80dd2d391938f2ebebd0a4bc54f4338c",
+    "bytes": 35825
+  },
+  {
+    "file": "screenshots/19-sample-auth-light.png",
+    "title": "Sample Auth Light",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 920,
+    "height": 1296,
+    "sha256": "4eb9332b5945018283d26397df0ac3d1f7bd1a8344ec0d2bafd7499c3a31f236",
+    "bytes": 151381
+  },
+  {
+    "file": "screenshots/20-sample-onboarding-permissions.png",
+    "title": "Sample Onboarding Permissions",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1000,
+    "height": 1256,
+    "sha256": "35a15bdec6765f85c674c628b6b6d77bf784fd02704042a928960b15a5ca96f4",
+    "bytes": 114719
+  },
+  {
+    "file": "screenshots/21-sample-onboarding-personalize.png",
+    "title": "Sample Onboarding Personalize",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1000,
+    "height": 1256,
+    "sha256": "df407359e947157d7033d1e081528a1b9c75936b637c792d9c06b9ec84c26f16",
+    "bytes": 173218
+  },
+  {
+    "file": "screenshots/22-sample-onboarding-hotkey.png",
+    "title": "Sample Onboarding Hotkey",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1000,
+    "height": 1256,
+    "sha256": "87beaafa6956065168af483cedcc67544a6cd4d452c9f0ee795173a3def4c51c",
+    "bytes": 100428
+  },
+  {
+    "file": "screenshots/23-sample-onboarding-preview.png",
+    "title": "Sample Onboarding Preview",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1000,
+    "height": 1256,
+    "sha256": "590839f0ff1010660da999082c68020f836e43ad6374f1add5a55e0f0dd106b8",
+    "bytes": 132955
+  },
+  {
+    "file": "screenshots/24-sample-onboarding-done.png",
+    "title": "Sample Onboarding Done",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1000,
+    "height": 1256,
+    "sha256": "763a586f37962f8fa55496434167a9ae1df681e0059597c0cd4114a14f253ebb",
+    "bytes": 82176
+  },
+  {
+    "file": "screenshots/25-sample-preflight.png",
+    "title": "Sample Preflight",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 832,
+    "height": 906,
+    "sha256": "ed975513f07d771b9e25dccc80f774974b02a14f2386af24daf27b874ca8499f",
+    "bytes": 100458
+  },
+  {
+    "file": "screenshots/26-sample-report-dark-top.png",
+    "title": "Sample Report Dark Top",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1456,
+    "sha256": "a00bcf67324425b6ddb8d64eb202b8781bfeb1c43a743e1909bff356e6cc4f19",
+    "bytes": 245678
+  },
+  {
+    "file": "screenshots/27-sample-report-dark-questions.png",
+    "title": "Sample Report Dark Questions",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1456,
+    "sha256": "ef3cdb6382b664248c173aac141dda3d290a6c09c8d92f7414f387c9e5c24d08",
+    "bytes": 244833
+  },
+  {
+    "file": "screenshots/28-sample-report-light.png",
+    "title": "Sample Report Light",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1456,
+    "sha256": "bd2e170c4146ee78655b27e024f806b9b06848d4211a543444c21cf90fa4005e",
+    "bytes": 239480
+  },
+  {
+    "file": "screenshots/29-sample-overlay-thinking.png",
+    "title": "Sample Overlay Thinking",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1056,
+    "sha256": "297f31da1bba8740f25a265ddf453b8805d1c2a9760f487ffe54c026c31fcbe2",
+    "bytes": 138383
+  },
+  {
+    "file": "screenshots/30-sample-overlay-streaming.png",
+    "title": "Sample Overlay Streaming",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1056,
+    "sha256": "950dcf622a7a04c202d74d0238a4c2a072f5cf01cad1395ed1f06aec307a064f",
+    "bytes": 177991
+  },
+  {
+    "file": "screenshots/31-sample-transcript-search.png",
+    "title": "Sample Transcript Search",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1056,
+    "sha256": "6cd27ffe1b331ae05008c89d575e6b42f3a8e3823937989934c72f2f6e502146",
+    "bytes": 163998
+  },
+  {
+    "file": "screenshots/32-sample-overlay-answer.png",
+    "title": "Sample Overlay Answer",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1056,
+    "sha256": "12dd27af39de123f05f8f9dc38f6daa506a8188b6546c2b038400e804f704264",
+    "bytes": 177332
+  },
+  {
+    "file": "screenshots/33-sample-transcript-pinned.png",
+    "title": "Sample Transcript Pinned",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1056,
+    "sha256": "64864f511c2e73242c8f6e3f69207de7bf386052b88965772e6dda53b83cd6fb",
+    "bytes": 165397
+  },
+  {
+    "file": "screenshots/34-sample-clear-undo.png",
+    "title": "Sample Clear Undo",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1056,
+    "sha256": "bc71eeb97c88fff3e6f0796c88c4a4f5fa33ef4c02811c160eccdb9c3c6622b4",
+    "bytes": 84456
+  },
+  {
+    "file": "screenshots/35-sample-screen-insight.png",
+    "title": "Sample Screen Insight",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1600,
+    "height": 894,
+    "sha256": "89eb9756044aff1ec1d09ecde323eae30035aba556e08422216de74432e3aef3",
+    "bytes": 124110
+  },
+  {
+    "file": "screenshots/36-sample-code-solution.png",
+    "title": "Sample Code Solution",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1600,
+    "height": 894,
+    "sha256": "081865eeecf08322c7d357472d18dbaad85a98e86be57ef52d5d7b0c616b9a61",
+    "bytes": 106568
+  },
+  {
+    "file": "screenshots/37-sample-code-problem.png",
+    "title": "Sample Code Problem",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1600,
+    "height": 894,
+    "sha256": "88e7ff2101d6c78bcef2eb0bb8b019596c67e16ddcc4e60fcc42cd983f7edf35",
+    "bytes": 138084
+  },
+  {
+    "file": "screenshots/38-sample-capture-picker-empty.png",
+    "title": "Sample Capture Picker Empty",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 844,
+    "height": 648,
+    "sha256": "8f9e9f210e29f436d57112932080694e717a76e8ef5d69b11a52a163a8fa3b50",
+    "bytes": 54837
+  },
+  {
+    "file": "screenshots/39-sample-capture-error.png",
+    "title": "Sample Capture Error",
+    "evidence": "Actual view \u00b7 sample state \u00b7 clipped host edge",
+    "width": 1600,
+    "height": 514,
+    "sha256": "93763eb0c03f2b487f234322ba2af095efb4c07c86f114b687d32f779bb09d08",
+    "bytes": 60632
+  },
+  {
+    "file": "screenshots/40-sample-permission-banner.png",
+    "title": "Sample Permission Banner",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 224,
+    "sha256": "af3d9e7f3532499b87837efff777c6b420f158baf5337a2e70c8e51e4718bd52",
+    "bytes": 49110
+  },
+  {
+    "file": "screenshots/41-sample-report-paid-feedback.png",
+    "title": "Sample Report Paid Feedback",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1840,
+    "height": 1456,
+    "sha256": "9464128b3c06ab5ac96408e6aff6dd6fed3fa9ce93f2c28b959962c9653d8f85",
+    "bytes": 277077
+  },
+  {
+    "file": "screenshots/42-sample-capture-loading.png",
+    "title": "Sample Capture Loading",
+    "evidence": "Actual view \u00b7 sample state",
+    "width": 1600,
+    "height": 514,
+    "sha256": "51c34fdd8a506572384c972fa1409a2188bccb9f9d8fe02646b3daf7c51edfc9",
+    "bytes": 61538
+  },
+  {
+    "file": "screenshots/43-native-profile-switcher.png",
+    "title": "Native Profile Switcher",
+    "evidence": "Native running app",
+    "width": 1840,
+    "height": 520,
+    "sha256": "4129de36fb731ce4ff03693af24ca6532672e4dc5af018c52e97b0067dfc9a46",
+    "bytes": 88377
+  },
+  {
+    "file": "screenshots/44-native-minimized-idle.png",
+    "title": "Native Minimized Idle",
+    "evidence": "Native running app",
+    "width": 192,
+    "height": 72,
+    "sha256": "61c9748e96a43608c79d4add071930898ae0a5c6d6d5647987800e1c24dff0a9",
+    "bytes": 8721
+  },
+  {
+    "file": "screenshots/45-native-capture-upgrade.png",
+    "title": "Native Capture Upgrade",
+    "evidence": "Native running app \u00b7 partial popover",
+    "width": 1840,
+    "height": 520,
+    "sha256": "35fecc92ca820b52c19668bca69e5252800b8c28d90fb4fde7bd8ea355959b99",
+    "bytes": 96153
+  },
+  {
+    "file": "screenshots/46-native-preflight-ready.png",
+    "title": "Native Preflight Ready",
+    "evidence": "Native running app \u00b7 partial popover",
+    "width": 1840,
+    "height": 520,
+    "sha256": "702118f7bb43f10dd578b9c89788bba46b361b14f479e7ba2f12f68edbc97932",
+    "bytes": 108475
+  }
+]

@@ -1,0 +1,20 @@
+{
+  "audit_date": "2026-10-14",
+  "timezone": "Asia/Dhaka",
+  "source_head": "fc68a9b96fb6c2192a98c5d020098bd41d93a9e6",
+  "native_build": "passed, normal bundle restored and launched",
+  "focused_tests": {
+    "count": 75,
+    "failures": 0,
+    "filter": "OverlayWindowLayoutTests|ReportWindowLayoutTests|SettingsWindowChromeTests|MeetingReportTests|LiveTranscriptStreamingTests"
+  },
+  "production_source_diff": "",
+  "screenshots": 46,
+  "png_validation": "all decoded and verified",
+  "windows_runtime_tested": false,
+  "graphify_update": "completed AST-only; parser warnings in log; native compiler succeeded",
+  "gallery_local_links": "passed",
+  "contact_sheets_reviewed": 4,
+  "gallery_interactions": "passed: native filter 19, report search 5, image preview open/close",
+  "normal_app_final_state": "collapsed control bar, authenticated, no active audio session"
+}

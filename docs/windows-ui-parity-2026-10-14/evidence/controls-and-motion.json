@@ -1,0 +1,2422 @@
+[
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 66,
+    "source": ".transition(reduceMotion ? .opacity : .asymmetric("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 72,
+    "source": ".animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: step)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 143,
+    "source": ".animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: step)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 218,
+    "source": ".animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: canProceed)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 253,
+    "source": "withAnimation(reduceMotion ? nil : .default) { step = Step(rawValue: step.rawValue + 1) ?? .done }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 258,
+    "source": "withAnimation(reduceMotion ? nil : .default) { step = Step(rawValue: step.rawValue - 1) ?? .permissions }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 371,
+    "source": ".transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 418,
+    "source": "withAnimation(reduceMotion ? nil : .default) { micGranted = true }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 423,
+    "source": "withAnimation(reduceMotion ? nil : .default) { micGranted = ok }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 432,
+    "source": "withAnimation(reduceMotion ? nil : .default) { screenGranted = ok }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 477,
+    "source": ".transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 501,
+    "source": ".onHover { isHovering = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 510,
+    "source": ".animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75), value: isGranted)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 556,
+    "source": "withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 635,
+    "source": "withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 644,
+    "source": "TextField(\"Enter your role\", text: $customRole)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 653,
+    "source": ".accessibilityLabel(\"Custom target role\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 723,
+    "source": "Button(opt) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 724,
+    "source": "withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 748,
+    "source": ".accessibilityLabel(\"\\(title): \\(selection)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 749,
+    "source": ".onHover { isHovering = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 750,
+    "source": ".animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isHovering)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 768,
+    "source": "Button(action: action) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 786,
+    "source": ".onHover { isHovering = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 787,
+    "source": ".animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.7), value: isSelected)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 788,
+    "source": ".animation(reduceMotion ? nil : OverlayMotion.hover, value: isHovering)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 860,
+    "source": "withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 905,
+    "source": ".animation(.easeInOut(duration: 0.8).repeatForever(), value: animStep)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 932,
+    "source": ".transition(.asymmetric("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 943,
+    "source": ".transition(.asymmetric("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 1003,
+    "source": ".transition(.opacity.combined(with: .scale(0.98)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 1047,
+    "source": ".animation(.easeInOut(duration: 0.3), value: active)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 1062,
+    "source": "withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { animStep = 1 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 1066,
+    "source": "withAnimation { animStep = 2 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 1070,
+    "source": "withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { animStep = 3 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 1074,
+    "source": "withAnimation { animStep = 4 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 1078,
+    "source": "withAnimation { animStep = 5 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 1091,
+    "source": "withAnimation { animStep = 6 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "line": 1157,
+    "source": "withAnimation(.spring(response: 0.6, dampingFraction: 0.7).delay(0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SettingsView.swift",
+    "line": 102,
+    "source": ".accessibilityLabel(tab.displayName)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 74,
+    "source": "Button(\"Open Settings\") {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 120,
+    "source": "Toggle(\"\", isOn: $enableSystemAudio)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 124,
+    "source": ".accessibilityLabel(\"Capture system audio\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 195,
+    "source": ".transition(.opacity.combined(with: .move(edge: .top)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 212,
+    "source": ".animation(.easeInOut(duration: 0.22), value: systemAudioStatus.state)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 312,
+    "source": ".help(\"Language coverage\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 316,
+    "source": ".help(\"Relative on-device workload; actual speed depends on the Mac and utterance length\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 326,
+    "source": ".transition(.opacity.combined(with: .move(edge: .top)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 336,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 389,
+    "source": "Toggle(\"\", isOn: $adaptiveModelSelection)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 393,
+    "source": ".accessibilityLabel(\"Adaptive routing\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 405,
+    "source": ".animation(.spring(response: 0.35, dampingFraction: 0.85), value: whisperState.isDownloading)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 406,
+    "source": ".animation(.easeInOut(duration: 0.25), value: whisperState.isModelReady)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 524,
+    "source": "withAnimation(.easeInOut(duration: 0.8)) { retrySpin += 360 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "line": 612,
+    "source": ".accessibilityLabel(\"Status: \\(text)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 122,
+    "source": "TextField(\"Search profiles\", text: $searchQuery)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 126,
+    "source": ".accessibilityLabel(\"Search meeting profiles\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 151,
+    "source": ".help(\"Filter meeting history\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 152,
+    "source": ".accessibilityLabel(\"Filter meeting history\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 192,
+    "source": ".accessibilityLabel(sessionAccessibilityLabel(summary))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 276,
+    "source": ".help(\"Report available\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 311,
+    "source": ".animation(.easeInOut(duration: 0.16), value: isSelected)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 312,
+    "source": ".onHover { isHovering = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 374,
+    "source": "withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 398,
+    "source": ".accessibilityLabel(tab.rawValue)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 401,
+    "source": ".help(isDisabled ? \"No report available for this session\" : \"\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 601,
+    "source": ".onHover { isHovering = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 602,
+    "source": ".help(\"Delete Session\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 603,
+    "source": ".confirmationDialog("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 608,
+    "source": "Button(\"Delete\", role: .destructive) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "line": 611,
+    "source": "Button(\"Cancel\", role: .cancel) {}"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 102,
+    "source": "withAnimation(.spring(response: 0.4)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 106,
+    "source": "withAnimation(.easeOut(duration: 0.3)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 111,
+    "source": ".alert(\"Checkout Failed\", isPresented: $showCheckoutError, actions: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 112,
+    "source": "Button(\"OK\", role: .cancel) {}"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 175,
+    "source": ".accessibilityLabel(\"Billing interval\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 184,
+    "source": "withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 203,
+    "source": ".accessibilityLabel(title)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 238,
+    "source": "withAnimation(.easeOut(duration: 0.2)) { showSuccessBanner = false }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 257,
+    "source": ".transition(.move(edge: .top).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 430,
+    "source": ".animation(.easeInOut(duration: 0.4), value: subscriptionService.usagePercent)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 610,
+    "source": ".transition(.move(edge: .top).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 673,
+    "source": ".accessibilityLabel(\"Current plan: \\(plan.name)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 675,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 703,
+    "source": ".accessibilityLabel(auth.isAuthenticated"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 715,
+    "source": ".animation(reduceMotion ? nil : .smooth(duration: 0.28), value: isAnnualBilling)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 717,
+    "source": ".accessibilityLabel(\"\\(plan.name) plan\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 854,
+    "source": ".help(\"Buy non-expiring credits with Stripe\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 875,
+    "source": "TextField(\"Enter promo code\", text: $promoCode)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 904,
+    "source": "Button(action: checkPromo) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 928,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 962,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 978,
+    "source": "Button(action: openPortal) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 994,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 1032,
+    "source": "Button(action: openCancellation) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "line": 1069,
+    "source": "Button(action: openPortal) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/MobileSyncView.swift",
+    "line": 30,
+    "source": "Toggle(\"\", isOn: $isCompanionEnabled)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/MobileSyncView.swift",
+    "line": 33,
+    "source": ".accessibilityLabel(\"Stealth Mirroring\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/MobileSyncView.swift",
+    "line": 74,
+    "source": ".accessibilityLabel(\"Phone companion QR code\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/MobileSyncView.swift",
+    "line": 217,
+    "source": "withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/MobileSyncView.swift",
+    "line": 223,
+    "source": "withAnimation {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/HistoryDataView.swift",
+    "line": 47,
+    "source": "Button(cacheCleared ? \"\u2713 Cleared\" : (isClearingCache ? \"Clearing\u2026\" : \"Clear Cache\")) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/HistoryDataView.swift",
+    "line": 68,
+    "source": "Button(\"Wipe All Data\") { showWipeConfirm = true }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/HistoryDataView.swift",
+    "line": 72,
+    "source": ".confirmationDialog(\"Are you sure?\", isPresented: $showWipeConfirm) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/HistoryDataView.swift",
+    "line": 73,
+    "source": "Button(\"Wipe All Data\", role: .destructive) { wipeAllData() }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift",
+    "line": 120,
+    "source": "Slider(value: $overlayOpacity, in: 0.5...1.0, step: 0.05)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift",
+    "line": 122,
+    "source": ".accessibilityLabel(\"Transcript panel opacity\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift",
+    "line": 140,
+    "source": "Slider(value: $transcriptFontSize, in: 10...24, step: 1)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift",
+    "line": 142,
+    "source": ".accessibilityLabel(\"Transcript font size\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift",
+    "line": 194,
+    "source": "Toggle(\"\", isOn: isOn)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift",
+    "line": 198,
+    "source": ".accessibilityLabel(title)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
+    "line": 51,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
+    "line": 63,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
+    "line": 79,
+    "source": ".accessibilityLabel(\"Parse and autofill profile\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
+    "line": 90,
+    "source": "TextField(\"e.g. Google, Apple...\", text: profileBinding(\\.companyName))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
+    "line": 166,
+    "source": "Toggle(\"\", isOn: profileBinding(\\.useBulletPoints))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
+    "line": 170,
+    "source": ".accessibilityLabel(\"Use Bullet Points\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
+    "line": 176,
+    "source": "Toggle(\"\", isOn: profileBinding(\\.simpleLanguage))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
+    "line": 180,
+    "source": ".accessibilityLabel(\"Simple Language\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/ViewModels/ScreenCaptureViewModel.swift",
+    "line": 142,
+    "source": "withAnimation(.easeInOut(duration: 0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthGateView.swift",
+    "line": 63,
+    "source": ".animation("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthGateView.swift",
+    "line": 73,
+    "source": ".animation("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 46,
+    "source": ".transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 70,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 82,
+    "source": ".transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 88,
+    "source": "Button(\"Forgot password?\") { showForgotPassword = true }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 120,
+    "source": ".animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86), value: isSignUp)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 121,
+    "source": ".sheet(isPresented: $showForgotPassword) { forgotPasswordSheet }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 138,
+    "source": "Button(action: action) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 178,
+    "source": ".animation(.easeOut(duration: 0.2), value: score)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 194,
+    "source": "Button(action: submit) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 216,
+    "source": ".keyboardShortcut(.defaultAction)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 231,
+    "source": "Button(action: signInWithGoogle) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 273,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 283,
+    "source": ".animation(.easeOut(duration: 0.12), value: configuration.isPressed)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "line": 336,
+    "source": "Button(\"Cancel\") { showForgotPassword = false }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Extensions/StealthWindowModifier.swift",
+    "line": 70,
+    "source": ".accessibilityLabel(isEnabled ? \"Screen-share protection is on\" : \"Screen-share protection is off\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/PulsingOrb.swift",
+    "line": 87,
+    "source": ".animation(.easeInOut(duration: 0.4), value: state.primaryColor)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/PulsingOrb.swift",
+    "line": 88,
+    "source": ".accessibilityLabel(state.accessibilityDescription)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/PulsingOrb.swift",
+    "line": 93,
+    "source": "withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/PulsingOrb.swift",
+    "line": 101,
+    "source": "withAnimation(.easeOut(duration: 0.5)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/PillControls.swift",
+    "line": 95,
+    "source": "/// Pill replacement for `Picker(...).pickerStyle(.menu)`."
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/PillControls.swift",
+    "line": 144,
+    "source": ".accessibilityLabel(accessibilityName)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift",
+    "line": 29,
+    "source": ".help(\"Refresh window list\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift",
+    "line": 80,
+    "source": ".accessibilityLabel(\"\\(target.displayName), \\(target.detail)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift",
+    "line": 92,
+    "source": "Button(\"Cancel\") {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift",
+    "line": 100,
+    "source": "Button(\"Capture window\") {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift",
+    "line": 109,
+    "source": ".keyboardShortcut(.defaultAction)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "line": 36,
+    "source": ".accessibilityLabel(\"Refresh\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "line": 42,
+    "source": "Button(\"Start interview\") {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "line": 51,
+    "source": ".keyboardShortcut(.return, modifiers: [])"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "line": 52,
+    "source": ".accessibilityLabel(\"Start interview\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "line": 69,
+    "source": "withAnimation(.linear(duration: 0.6)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "line": 76,
+    "source": "withAnimation(.easeOut(duration: 0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "line": 82,
+    "source": "withAnimation(.easeInOut(duration: 0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "line": 119,
+    "source": ".accessibilityLabel(service.snapshot.statusLabel)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "line": 182,
+    "source": ".accessibilityLabel(\"\\(check.title): \\(check.state.label). \\(check.detail)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/StreamingResponseView.swift",
+    "line": 61,
+    "source": ".transition(.asymmetric("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/StreamingResponseView.swift",
+    "line": 63,
+    "source": "removal: .opacity.animation(.easeOut(duration: OverlayMotion.quick))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/StreamingResponseView.swift",
+    "line": 77,
+    "source": ".transition(.identity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/StreamingResponseView.swift",
+    "line": 80,
+    "source": ".transition(.identity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/StreamingResponseView.swift",
+    "line": 86,
+    "source": ".transition(.crossBlur)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/StreamingResponseView.swift",
+    "line": 90,
+    "source": ".animation(.easeInOut(duration: OverlayMotion.slow), value: contentPhase)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/StreamingResponseView.swift",
+    "line": 127,
+    "source": ".animation(OverlayMotion.surface(), value: isVisible)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/KeyCapView.swift",
+    "line": 29,
+    "source": "withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 99,
+    "source": ".animation(.easeInOut(duration: 0.25), value: viewModel.screenAnalysis?.kind)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 100,
+    "source": ".transition(.move(edge: .bottom).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 135,
+    "source": "onHover: { isResizeHovered = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 153,
+    "source": ".accessibilityLabel(\"Resize screen insight\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 168,
+    "source": ".help(\"Drag up or down to resize Screen insight\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 169,
+    "source": ".animation(.easeInOut(duration: 0.12), value: isResizeHovered)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 212,
+    "source": "withAnimation(.easeInOut(duration: 0.18)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 244,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.94)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 256,
+    "source": "withAnimation(.easeInOut(duration: 0.2)) { viewModel.dismiss() }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 259,
+    "source": ".animation(.easeInOut(duration: 0.18), value: viewModel.captureStatus)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 271,
+    "source": "Button(action: action) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 279,
+    "source": ".help(help)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 280,
+    "source": ".accessibilityLabel(help)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 356,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 465,
+    "source": ".help(\"The window that was read\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 674,
+    "source": ".accessibilityLabel(\"Captured window preview\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 697,
+    "source": ".accessibilityLabel(isReading ? \"Reading window\" : \"Capturing window\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 1134,
+    "source": ".help(context)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "line": 1135,
+    "source": ".onHover { isHovered = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ConfidenceCoachView.swift",
+    "line": 62,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ConfidenceCoachView.swift",
+    "line": 63,
+    "source": ".animation(.spring(response: 0.35, dampingFraction: 0.82), value: currentScore)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ConfidenceCoachView.swift",
+    "line": 66,
+    "source": ".animation(.easeInOut(duration: 0.3), value: shouldShow)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "line": 23,
+    "source": ".popover(isPresented: $showingProfileMenu, arrowEdge: .bottom) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "line": 26,
+    "source": ".popover(isPresented: $showingAddProfile) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "line": 66,
+    "source": ".accessibilityLabel(\"Active Profile\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "line": 71,
+    "source": "Button(role: .destructive) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "line": 77,
+    "source": ".help(\"Delete Active Profile\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "line": 88,
+    "source": ".help(\"Add New Profile\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "line": 135,
+    "source": "TextField(\"e.g. Google SWE Meeting\", text: $newProfileName)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "line": 152,
+    "source": "Button(\"Cancel\") {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "line": 157,
+    "source": "Button(\"Create\") {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/OverlayMotion.swift",
+    "line": 121,
+    "source": ".animation(.easeInOut(duration: OverlayMotion.fast).delay(OverlayMotion.micro)),"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/OverlayMotion.swift",
+    "line": 158,
+    "source": "withAnimation(OverlayMotion.surface(duration)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/OverlayMotion.swift",
+    "line": 325,
+    "source": "TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/OverlayMotion.swift",
+    "line": 368,
+    "source": ".transition(.textSwap)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/OverlayMotion.swift",
+    "line": 370,
+    "source": ".animation(OverlayMotion.swap(), value: index)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/OverlayMotion.swift",
+    "line": 379,
+    "source": "withAnimation(OverlayMotion.swap()) { index += 1 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/OverlayMotion.swift",
+    "line": 400,
+    "source": "TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift",
+    "line": 5,
+    "source": "/// panel height. `onHover` alone cannot hold a resize cursor in an NSPanel \u2014"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift",
+    "line": 10,
+    "source": "var onHover: (Bool) -> Void"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift",
+    "line": 16,
+    "source": "view.onHover = onHover"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift",
+    "line": 23,
+    "source": "view.onHover = onHover"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift",
+    "line": 29,
+    "source": "var onHover: ((Bool) -> Void)?"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift",
+    "line": 54,
+    "source": "onHover?(true)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift",
+    "line": 59,
+    "source": "onHover?(false)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift",
+    "line": 61,
+    "source": ".transition("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift",
+    "line": 69,
+    "source": ".animation("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift",
+    "line": 107,
+    "source": "Button(action: action) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift",
+    "line": 149,
+    "source": ".animation("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift",
+    "line": 153,
+    "source": ".animation("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift",
+    "line": 161,
+    "source": ".onHover { hovering in"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift",
+    "line": 169,
+    "source": ".accessibilityLabel(\"\\(intent.label) \u2014 refine AI response\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift",
+    "line": 190,
+    "source": ".transition(.textSwap)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 307,
+    "source": "withAnimation(.easeOut(duration: 0.22)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 342,
+    "source": "action: { withAnimation { searchQuery = \"\"; isSearching = false } }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 363,
+    "source": "Button(action: action) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 391,
+    "source": ".transition(isLiveHandoff(turn) ? .identity : .arrive)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 406,
+    "source": ".transition(.arrive)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 419,
+    "source": ".transition(.arrive)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 428,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 429,
+    "source": "withAnimation(.easeInOut(duration: 0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 461,
+    "source": ".help(showingOnlyPinned ? \"Show the whole transcript\" : \"Show pinned lines only\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 462,
+    "source": ".animation(.easeInOut(duration: 0.2), value: showingOnlyPinned)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 474,
+    "source": ".transition(.move(edge: .top).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 488,
+    "source": ".animation("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 516,
+    "source": ".transition(.scale(scale: 0.9).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 519,
+    "source": ".animation(OverlayMotion.surface(), value: contextManager.pinnedTurnIDs.isEmpty)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 582,
+    "source": ".animation(.spring(response: 0.3, dampingFraction: 0.82), value: isSearching)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 853,
+    "source": ".onHover { isHovered = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 854,
+    "source": ".animation(.easeOut(duration: 0.12), value: isHovered)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 867,
+    "source": "Button(action: onTogglePin) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 875,
+    "source": ".help(isPinned ? \"Unpin this line\" : \"Pin this line\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 981,
+    "source": ".transition(.crossBlur)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 993,
+    "source": ".transition(.crossBlur)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 1015,
+    "source": ".transition(.crossBlur)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 1020,
+    "source": ".animation(.easeInOut(duration: OverlayMotion.fast), value: hasText)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "line": 1040,
+    "source": "/// `withAnimation(.repeatForever)` was the obvious way to write it, and it is a"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiquidBackground.swift",
+    "line": 18,
+    "source": "TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthTextField.swift",
+    "line": 32,
+    "source": "TextField("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthTextField.swift",
+    "line": 38,
+    "source": "SecureField("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthTextField.swift",
+    "line": 62,
+    "source": ".help(revealSecure ? \"Hide password\" : \"Show password\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthTextField.swift",
+    "line": 63,
+    "source": ".accessibilityLabel(revealSecure ? \"Hide password\" : \"Show password\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthTextField.swift",
+    "line": 76,
+    "source": ".animation(.easeOut(duration: 0.15), value: isFocused)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift",
+    "line": 16,
+    "source": "withAnimation(.spring(response: 0.3)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift",
+    "line": 28,
+    "source": "TextField(\"Search transcript\u2026\", text: $searchQuery)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift",
+    "line": 55,
+    "source": ".accessibilityLabel(\"\\(pinnedCount) pinned lines\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift",
+    "line": 58,
+    "source": "Button(action: dismissSearch) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift",
+    "line": 64,
+    "source": ".keyboardShortcut(.cancelAction)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TypewriterText.swift",
+    "line": 16,
+    "source": ".animation(nil, value: text)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TypewriterText.swift",
+    "line": 47,
+    "source": ".transition(.identity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TypewriterText.swift",
+    "line": 50,
+    "source": ".transition(.identity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TypewriterText.swift",
+    "line": 85,
+    "source": "/// already applied to the live transcript caret. `withAnimation(.repeatForever)`"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AppLogoMarkView.swift",
+    "line": 52,
+    "source": ".accessibilityLabel(\"Meeting Flow\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift",
+    "line": 24,
+    "source": ".accessibilityLabel(\"Follow-up recovery: \\(recovery.label)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift",
+    "line": 76,
+    "source": ".accessibilityLabel(\"\\(item.text), \\(item.isCovered ? \"covered\" : \"not covered\")\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift",
+    "line": 91,
+    "source": ".transition(.opacity.combined(with: .move(edge: .top)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift",
+    "line": 125,
+    "source": ".accessibilityLabel(\"\\(label): \\(prompt)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift",
+    "line": 155,
+    "source": ".accessibilityLabel(\"\\(item.text), \\(item.isCovered ? \"covered\" : \"not covered\")\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift",
+    "line": 160,
+    "source": ".accessibilityLabel(\"Your \\(coverage.label) answer coverage\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthLogoView.swift",
+    "line": 20,
+    "source": ".accessibilityLabel(\"Meeting Flow\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
+    "line": 47,
+    "source": ".transition(.move(edge: .top).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
+    "line": 50,
+    "source": ".animation(.easeOut(duration: 0.2), value: isVisible)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
+    "line": 51,
+    "source": ".animation(.easeOut(duration: 0.2), value: phase)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
+    "line": 91,
+    "source": "Button(\"OK\") { phase = .idle }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
+    "line": 137,
+    "source": ".help(\"Add \\(pack.credits.formatted()) credits for \\(price(pack.price_usd_cents))\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
+    "line": 147,
+    "source": ".help(\"Hide for this meeting\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
+    "line": 160,
+    "source": "Button(\"Cancel\") { phase = .idle }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
+    "line": 175,
+    "source": ".keyboardShortcut(.defaultAction)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 520,
+    "source": "Button(showAllQuestions ? \"Show less\" : \"Show all \\(report.questionsAsked.count)\") {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 521,
+    "source": "withAnimation(OverlayMotion.surface(OverlayMotion.medium)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 537,
+    "source": ".transition(.revealRise)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 868,
+    "source": "withAnimation(.easeOut(duration: 0.22)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 877,
+    "source": "withAnimation(.easeInOut(duration: 0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 882,
+    "source": "withAnimation(.easeInOut(duration: 0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 895,
+    "source": "withAnimation(.easeInOut(duration: 0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 900,
+    "source": "withAnimation(.easeInOut(duration: 0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 974,
+    "source": ".animation("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1046,
+    "source": ".accessibilityLabel(\"Talk share\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1048,
+    "source": ".help(\"Share of captured words \u2014 you \\(youPercent)%, speaker \\(100 - youPercent)%\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1070,
+    "source": "withAnimation(OverlayMotion.surface(0.9).delay(0.12)) { progress = 1 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1127,
+    "source": ".accessibilityLabel(\"\\(value)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1135,
+    "source": "withAnimation(OverlayMotion.surface(0.7).delay(0.15)) { shown = value }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1204,
+    "source": ".accessibilityLabel(\"Speaking pace\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1206,
+    "source": ".help(\"\\(wordsPerMinute) words per minute \u2014 natural conversation is about 110\u2013170\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1216,
+    "source": "withAnimation(OverlayMotion.surface(0.8).delay(0.2)) { progress = 1 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1258,
+    "source": ".help(\"\\(count) \\(name.lowercased()) question\\(count == 1 ? \"\" : \"s\")\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1268,
+    "source": "withAnimation(OverlayMotion.surface(0.7).delay(0.25 + delay)) { progress = 1 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1282,
+    "source": "Button(action: action) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1296,
+    "source": ".animation(OverlayMotion.hover, value: isHovering)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1297,
+    "source": ".onHover { isHovering = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1298,
+    "source": ".help(tooltip)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1299,
+    "source": ".accessibilityLabel(tooltip)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "line": 1307,
+    "source": ".animation(OverlayMotion.press, value: configuration.isPressed)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 158,
+    "source": "Button(action: undoClear) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 184,
+    "source": ".transition(.move(edge: .top).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 192,
+    "source": ".transition(.move(edge: .top).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 207,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.97)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 208,
+    "source": ".animation(.spring(response: 0.5, dampingFraction: 0.8), value: reportService.currentReport != nil)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 223,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 230,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 236,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 282,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 306,
+    "source": ".onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 316,
+    "source": ".animation(.spring(response: 0.35, dampingFraction: 0.82), value: transcriptFontSize)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 317,
+    "source": ".animation(.spring(response: 0.4, dampingFraction: 0.85), value: whisperState.isDownloading)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 368,
+    "source": ".transition(.badge)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 385,
+    "source": ".transition(.badge)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 386,
+    "source": ".help(\"Your microphone is muted at the system level \u2014 the answer panel is showing full detail.\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 418,
+    "source": "withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 429,
+    "source": "withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 440,
+    "source": "withAnimation(.spring(response: 0.3)) { isSearching.toggle() }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 486,
+    "source": ".popover(isPresented: captureTargetPickerPresentation, arrowEdge: .bottom) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 519,
+    "source": ".accessibilityLabel(captureVM.selectedTarget.map {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 522,
+    "source": ".help(captureVM.selectedTarget.map {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 536,
+    "source": "withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 541,
+    "source": ".popover(isPresented: $showCaptureUpgradePrompt, arrowEdge: .bottom) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 553,
+    "source": ".transition(.badge)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 578,
+    "source": ".animation(.easeOut(duration: 0.25), value: progress)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 606,
+    "source": ".help(whisperState.downloadMessage.isEmpty ? \"Downloading the on-device transcription model\" : whisperState.downloadMessage)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 633,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 638,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 640,
+    "source": "Button(action: { meetingWarmup.retry() }) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 647,
+    "source": ".help(\"AI is not ready: \\(message). Click to check again.\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 648,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 668,
+    "source": ".transition(.textSwap)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 670,
+    "source": ".animation(OverlayMotion.swap(OverlayMotion.fast), value: statusKey)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 701,
+    "source": "Button(action: retrySystemAudioCapture) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 714,
+    "source": ".accessibilityLabel(systemAudioStatus.state == .permissionRequired"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 718,
+    "source": ".help(\"Grant Screen Recording access for speaker audio\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 749,
+    "source": ".transition(.badge)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 750,
+    "source": ".animation(.easeInOut(duration: 0.4), value: sttService.voiceDeliveryState)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 818,
+    "source": ".animation(OverlayMotion.surface(OverlayMotion.slow), value: hasActiveResponse)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 853,
+    "source": "withAnimation(OverlayMotion.surface()) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 859,
+    "source": "withAnimation(OverlayMotion.surface()) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 888,
+    "source": ".animation(.easeInOut(duration: 0.3), value: streamingText.isEmpty)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 933,
+    "source": ".transition(.revealRise)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 938,
+    "source": ".animation(OverlayMotion.surface(OverlayMotion.medium), value: earlier.map(\\.id))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 951,
+    "source": "withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1019,
+    "source": ".transition(.revealRise)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1053,
+    "source": "withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1098,
+    "source": ".transition(.asymmetric("
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1121,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1233,
+    "source": ".transition(.move(edge: .bottom).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1234,
+    "source": ".animation(.spring(response: 0.4, dampingFraction: 0.8), value: sttService.isProlongedSilence)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1326,
+    "source": "withAnimation(.easeOut(duration: 0.2)) { breathe = false }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1329,
+    "source": "withAnimation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1347,
+    "source": "withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1389,
+    "source": ".help(\"View alternative AI responses\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1410,
+    "source": "withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1469,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1470,
+    "source": ".accessibilityLabel(\"Alternates unavailable: \\(alternativeError)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1512,
+    "source": "withAnimation(.spring(response: 0.25)) { copyConfirm = true }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1514,
+    "source": "withAnimation { copyConfirm = false }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1521,
+    "source": "withAnimation(.spring(response: 0.2)) { clearConfirm = true }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1523,
+    "source": "withAnimation { clearConfirm = false }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1534,
+    "source": "withAnimation(.spring(response: 0.25)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1542,
+    "source": "withAnimation { clearConfirm = false }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1548,
+    "source": "withAnimation(.easeOut(duration: 0.3)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1565,
+    "source": "withAnimation(.spring(response: 0.3)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1584,
+    "source": "withAnimation(.linear(duration: 1.0)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1609,
+    "source": ".animation(OverlayMotion.press, value: configuration.isPressed)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1642,
+    "source": "Button(action: action) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1700,
+    "source": ".help(tooltip)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1701,
+    "source": ".accessibilityLabel(tooltip)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1702,
+    "source": ".onHover { hovering in"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1707,
+    "source": "withAnimation(hovering"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1745,
+    "source": ".accessibilityLabel(\"Key points: \\(bullets.joined(separator: \". \"))\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1787,
+    "source": ".accessibilityLabel(\"Mentioned recently: \\(facts.map(\\.text).joined(separator: \", \"))\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1819,
+    "source": "Button(\"Not now\") { isPresented = false }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1821,
+    "source": "Button(\"See plans\") {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1920,
+    "source": ".animation(OverlayMotion.surface(), value: currentStep)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1929,
+    "source": "withAnimation(OverlayMotion.swap()) { pulseState = false }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1933,
+    "source": "withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1936,
+    "source": "withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1968,
+    "source": ".animation(.spring(response: 0.15, dampingFraction: 0.55), value: level)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 1997,
+    "source": "withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 2096,
+    "source": "withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 2129,
+    "source": ".animation(.spring(response: 0.4, dampingFraction: 0.8), value: state)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "line": 2130,
+    "source": ".transition(.badge)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/UnifiedView.swift",
+    "line": 52,
+    "source": "withAnimation(.easeOut(duration: 0.2)) { sttService.errorMessage = nil }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/UnifiedView.swift",
+    "line": 74,
+    "source": "withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/UnifiedView.swift",
+    "line": 85,
+    "source": "withAnimation(.easeOut(duration: 0.2)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/UnifiedView.swift",
+    "line": 98,
+    "source": ".transition(transcriptTransition)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/StatusBarController.swift",
+    "line": 360,
+    "source": ".animation(.spring(response: 0.6, dampingFraction: 0.8), value: ss.usagePercent)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/WarningBannerView.swift",
+    "line": 39,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/WarningBannerView.swift",
+    "line": 64,
+    "source": ".accessibilityLabel(actionTitle ?? \"Open settings\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/WarningBannerView.swift",
+    "line": 66,
+    "source": ".help(actionTitle == nil ? \"Open Settings to resolve this issue\" : actionTitle!)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/WarningBannerView.swift",
+    "line": 71,
+    "source": "Button(action: onDismiss) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/WarningBannerView.swift",
+    "line": 79,
+    "source": ".help(\"Dismiss\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/WarningBannerView.swift",
+    "line": 80,
+    "source": ".accessibilityLabel(\"Dismiss \\(isError ? \"error\" : \"warning\")\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/WarningBannerView.swift",
+    "line": 100,
+    "source": ".transition(.move(edge: .top).combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 35,
+    "source": ".animation(Self.minimizeAnimation, value: isMinimized)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 63,
+    "source": ".transition(.scale.combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 64,
+    "source": ".animation(.easeInOut(duration: 0.25), value: liveAssist.hasUnseenAnswer)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 65,
+    "source": ".help(liveAssist.hasUnseenAnswer ? \"An AI answer is ready\" : \"Recording\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 73,
+    "source": ".transition(.opacity)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 76,
+    "source": "Button(action: stopMeetingFromPill) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 85,
+    "source": ".help(\"Stop meeting\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 86,
+    "source": ".accessibilityLabel(\"Stop meeting\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 87,
+    "source": ".transition(.badge)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 93,
+    "source": "Button(action: toggleMinimize) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 102,
+    "source": ".help(\"Screen Recording access needed \u2014 expand to fix\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 103,
+    "source": ".accessibilityLabel(\"Screen Recording access needed\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 104,
+    "source": ".transition(.badge)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 110,
+    "source": "Button(action: toggleMinimize) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 121,
+    "source": ".onHover { isHoveringMinimize = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 122,
+    "source": ".help(\"Expand Meeting Flow\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 123,
+    "source": ".accessibilityLabel(\"Expand Meeting Flow\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 139,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.92)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 173,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.96)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 211,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.95)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 214,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 236,
+    "source": ".onHover { h in isHoveringSignIn = h }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 238,
+    "source": ".accessibilityLabel(\"Sign in\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 240,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.95)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 243,
+    "source": "Button(action: toggleMeeting) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 289,
+    "source": ".animation(OverlayMotion.hover, value: isHoveringStart)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 294,
+    "source": ".onHover { h in"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 297,
+    "source": ".accessibilityLabel(isStartingMeeting ? \"Starting meeting\" : (sttService.isListening ? \"Stop Meeting\" : \"Start Meeting\"))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 299,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.95)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 300,
+    "source": ".popover(isPresented: $showInterviewPreflight, arrowEdge: .bottom) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 309,
+    "source": ".animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isLoading)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 310,
+    "source": ".animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isAuthenticated)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 311,
+    "source": ".animation(.spring(response: 0.35, dampingFraction: 0.82), value: sttService.isListening)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 318,
+    "source": ".transition(.opacity.combined(with: .move(edge: .leading)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 366,
+    "source": ".transition(.scale.combined(with: .opacity))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 367,
+    "source": ".accessibilityLabel(\"An AI answer is ready\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 370,
+    "source": ".animation(.spring(response: 0.32, dampingFraction: 0.7), value: liveAssist.hasUnseenAnswer)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 371,
+    "source": ".animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 393,
+    "source": ".help(pauseHelp)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 398,
+    "source": ".transition(.opacity.combined(with: .scale(scale: 0.95)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 417,
+    "source": ".onHover { hovering in"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 420,
+    "source": ".popover(isPresented: $showProfilePopover, arrowEdge: .bottom) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 426,
+    "source": ".onHover { hovering in"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 429,
+    "source": ".popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 442,
+    "source": "Button(action: toggleMinimize) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 454,
+    "source": ".animation(OverlayMotion.hover, value: isHoveringMinimize)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 457,
+    "source": ".onHover { isHoveringMinimize = $0 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 458,
+    "source": ".help(\"Minimize to a small pill\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 459,
+    "source": ".accessibilityLabel(\"Minimize control bar\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 466,
+    "source": "withAnimation(Self.minimizeAnimation) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 518,
+    "source": ".help(helpText)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 519,
+    "source": ".accessibilityLabel(title)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 524,
+    "source": "Button(action: toggleProfilePopover) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 585,
+    "source": ".help(\"Active profile: \\(profileManager.activeProfile.profileName) \u2014 click to switch\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 586,
+    "source": ".accessibilityLabel(\"Active profile: \\(profileManager.activeProfile.profileName)\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 596,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 604,
+    "source": ".animation(.easeOut(duration: 0.12), value: isHoveringSettings)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 610,
+    "source": ".help(\"Quick settings\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 611,
+    "source": ".accessibilityLabel(\"Settings\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 637,
+    "source": ".help(\"Drag to move\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 638,
+    "source": ".accessibilityLabel(\"Meeting Flow\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 671,
+    "source": ".animation(OverlayMotion.press, value: configuration.isPressed)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 693,
+    "source": "withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 719,
+    "source": "withAnimation(.easeInOut(duration: 0.9)) { phase = 1.1 }"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 739,
+    "source": ".accessibilityLabel(\"Meeting running for \\(Self.spokenDuration(context.date.timeIntervalSince(startedAt)))\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 741,
+    "source": ".help(\"Time elapsed since the meeting started\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 783,
+    "source": "Button(action: action) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 800,
+    "source": ".accessibilityLabel(title)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 803,
+    "source": ".animation(.easeOut(duration: 0.12), value: isHovered)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 804,
+    "source": ".animation(OverlayMotion.swap(), value: title)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 805,
+    "source": ".onHover { h in"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 834,
+    "source": ".transition(.textSwap)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 877,
+    "source": "TextField(\"Search profiles\", text: $profileQuery)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 879,
+    "source": ".accessibilityLabel(\"Search profiles\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 901,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 920,
+    "source": ".accessibilityLabel(\"Manage profiles in Settings\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 945,
+    "source": "Button(action: {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 971,
+    "source": ".accessibilityLabel(profile.profileName)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1025,
+    "source": "Button(action: resolveSystemAudioIssue) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1050,
+    "source": ".accessibilityLabel(systemAudioStatus.state == .permissionRequired"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1054,
+    "source": ".help(\"Restore interviewer audio capture\")"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1055,
+    "source": ".transition(.opacity.combined(with: .move(edge: .top)))"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1066,
+    "source": ".animation(.easeInOut(duration: 0.2), value: systemAudioStatus.needsAttention)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1156,
+    "source": "Toggle(\"\", isOn: isOn)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1160,
+    "source": ".accessibilityLabel(title)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1211,
+    "source": "Button(action: action) {"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1230,
+    "source": ".accessibilityLabel(title)"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "line": 1232,
+    "source": ".onHover { h in"
+  }
+]

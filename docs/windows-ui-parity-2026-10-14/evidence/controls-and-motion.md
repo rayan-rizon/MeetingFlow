@@ -1,0 +1,488 @@
+# Source control and motion index
+
+Production SwiftUI declarations; context and conditions must be read in the owning source. This is a reference index, not proof of runtime execution.
+
+- `Sources/MeetingFlow/UI/Onboarding.swift:66` — `.transition(reduceMotion ? .opacity : .asymmetric(`
+- `Sources/MeetingFlow/UI/Onboarding.swift:72` — `.animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: step)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:143` — `.animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8), value: step)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:218` — `.animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7), value: canProceed)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:253` — `withAnimation(reduceMotion ? nil : .default) { step = Step(rawValue: step.rawValue + 1) ?? .done }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:258` — `withAnimation(reduceMotion ? nil : .default) { step = Step(rawValue: step.rawValue - 1) ?? .permissions }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:371` — `.transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))`
+- `Sources/MeetingFlow/UI/Onboarding.swift:418` — `withAnimation(reduceMotion ? nil : .default) { micGranted = true }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:423` — `withAnimation(reduceMotion ? nil : .default) { micGranted = ok }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:432` — `withAnimation(reduceMotion ? nil : .default) { screenGranted = ok }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:477` — `.transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))`
+- `Sources/MeetingFlow/UI/Onboarding.swift:501` — `.onHover { isHovering = $0 }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:510` — `.animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75), value: isGranted)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:556` — `withAnimation(.spring(response: 0.6, dampingFraction: 0.8)) {`
+- `Sources/MeetingFlow/UI/Onboarding.swift:635` — `withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) {`
+- `Sources/MeetingFlow/UI/Onboarding.swift:644` — `TextField("Enter your role", text: $customRole)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:653` — `.accessibilityLabel("Custom target role")`
+- `Sources/MeetingFlow/UI/Onboarding.swift:723` — `Button(opt) {`
+- `Sources/MeetingFlow/UI/Onboarding.swift:724` — `withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.7)) {`
+- `Sources/MeetingFlow/UI/Onboarding.swift:748` — `.accessibilityLabel("\(title): \(selection)")`
+- `Sources/MeetingFlow/UI/Onboarding.swift:749` — `.onHover { isHovering = $0 }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:750` — `.animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isHovering)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:768` — `Button(action: action) {`
+- `Sources/MeetingFlow/UI/Onboarding.swift:786` — `.onHover { isHovering = $0 }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:787` — `.animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.7), value: isSelected)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:788` — `.animation(reduceMotion ? nil : OverlayMotion.hover, value: isHovering)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:860` — `withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.1)) {`
+- `Sources/MeetingFlow/UI/Onboarding.swift:905` — `.animation(.easeInOut(duration: 0.8).repeatForever(), value: animStep)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:932` — `.transition(.asymmetric(`
+- `Sources/MeetingFlow/UI/Onboarding.swift:943` — `.transition(.asymmetric(`
+- `Sources/MeetingFlow/UI/Onboarding.swift:1003` — `.transition(.opacity.combined(with: .scale(0.98)))`
+- `Sources/MeetingFlow/UI/Onboarding.swift:1047` — `.animation(.easeInOut(duration: 0.3), value: active)`
+- `Sources/MeetingFlow/UI/Onboarding.swift:1062` — `withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { animStep = 1 }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:1066` — `withAnimation { animStep = 2 }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:1070` — `withAnimation(.spring(response: 0.5, dampingFraction: 0.7)) { animStep = 3 }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:1074` — `withAnimation { animStep = 4 }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:1078` — `withAnimation { animStep = 5 }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:1091` — `withAnimation { animStep = 6 }`
+- `Sources/MeetingFlow/UI/Onboarding.swift:1157` — `withAnimation(.spring(response: 0.6, dampingFraction: 0.7).delay(0.2)) {`
+- `Sources/MeetingFlow/UI/Settings/SettingsView.swift:102` — `.accessibilityLabel(tab.displayName)`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:74` — `Button("Open Settings") {`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:120` — `Toggle("", isOn: $enableSystemAudio)`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:124` — `.accessibilityLabel("Capture system audio")`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:195` — `.transition(.opacity.combined(with: .move(edge: .top)))`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:212` — `.animation(.easeInOut(duration: 0.22), value: systemAudioStatus.state)`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:312` — `.help("Language coverage")`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:316` — `.help("Relative on-device workload; actual speed depends on the Mac and utterance length")`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:326` — `.transition(.opacity.combined(with: .move(edge: .top)))`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:336` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:389` — `Toggle("", isOn: $adaptiveModelSelection)`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:393` — `.accessibilityLabel("Adaptive routing")`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:405` — `.animation(.spring(response: 0.35, dampingFraction: 0.85), value: whisperState.isDownloading)`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:406` — `.animation(.easeInOut(duration: 0.25), value: whisperState.isModelReady)`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:524` — `withAnimation(.easeInOut(duration: 0.8)) { retrySpin += 360 }`
+- `Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift:612` — `.accessibilityLabel("Status: \(text)")`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:122` — `TextField("Search profiles", text: $searchQuery)`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:126` — `.accessibilityLabel("Search meeting profiles")`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:151` — `.help("Filter meeting history")`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:152` — `.accessibilityLabel("Filter meeting history")`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:192` — `.accessibilityLabel(sessionAccessibilityLabel(summary))`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:276` — `.help("Report available")`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:311` — `.animation(.easeInOut(duration: 0.16), value: isSelected)`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:312` — `.onHover { isHovering = $0 }`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:374` — `withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:398` — `.accessibilityLabel(tab.rawValue)`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:401` — `.help(isDisabled ? "No report available for this session" : "")`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:601` — `.onHover { isHovering = $0 }`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:602` — `.help("Delete Session")`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:603` — `.confirmationDialog(`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:608` — `Button("Delete", role: .destructive) {`
+- `Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift:611` — `Button("Cancel", role: .cancel) {}`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:102` — `withAnimation(.spring(response: 0.4)) {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:106` — `withAnimation(.easeOut(duration: 0.3)) {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:111` — `.alert("Checkout Failed", isPresented: $showCheckoutError, actions: {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:112` — `Button("OK", role: .cancel) {}`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:175` — `.accessibilityLabel("Billing interval")`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:184` — `withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:203` — `.accessibilityLabel(title)`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:238` — `withAnimation(.easeOut(duration: 0.2)) { showSuccessBanner = false }`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:257` — `.transition(.move(edge: .top).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:430` — `.animation(.easeInOut(duration: 0.4), value: subscriptionService.usagePercent)`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:610` — `.transition(.move(edge: .top).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:673` — `.accessibilityLabel("Current plan: \(plan.name)")`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:675` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:703` — `.accessibilityLabel(auth.isAuthenticated`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:715` — `.animation(reduceMotion ? nil : .smooth(duration: 0.28), value: isAnnualBilling)`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:717` — `.accessibilityLabel("\(plan.name) plan")`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:854` — `.help("Buy non-expiring credits with Stripe")`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:875` — `TextField("Enter promo code", text: $promoCode)`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:904` — `Button(action: checkPromo) {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:928` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:962` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:978` — `Button(action: openPortal) {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:994` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:1032` — `Button(action: openCancellation) {`
+- `Sources/MeetingFlow/UI/Settings/SubscriptionView.swift:1069` — `Button(action: openPortal) {`
+- `Sources/MeetingFlow/UI/Settings/MobileSyncView.swift:30` — `Toggle("", isOn: $isCompanionEnabled)`
+- `Sources/MeetingFlow/UI/Settings/MobileSyncView.swift:33` — `.accessibilityLabel("Stealth Mirroring")`
+- `Sources/MeetingFlow/UI/Settings/MobileSyncView.swift:74` — `.accessibilityLabel("Phone companion QR code")`
+- `Sources/MeetingFlow/UI/Settings/MobileSyncView.swift:217` — `withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {`
+- `Sources/MeetingFlow/UI/Settings/MobileSyncView.swift:223` — `withAnimation {`
+- `Sources/MeetingFlow/UI/Settings/HistoryDataView.swift:47` — `Button(cacheCleared ? "✓ Cleared" : (isClearingCache ? "Clearing…" : "Clear Cache")) {`
+- `Sources/MeetingFlow/UI/Settings/HistoryDataView.swift:68` — `Button("Wipe All Data") { showWipeConfirm = true }`
+- `Sources/MeetingFlow/UI/Settings/HistoryDataView.swift:72` — `.confirmationDialog("Are you sure?", isPresented: $showWipeConfirm) {`
+- `Sources/MeetingFlow/UI/Settings/HistoryDataView.swift:73` — `Button("Wipe All Data", role: .destructive) { wipeAllData() }`
+- `Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift:120` — `Slider(value: $overlayOpacity, in: 0.5...1.0, step: 0.05)`
+- `Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift:122` — `.accessibilityLabel("Transcript panel opacity")`
+- `Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift:140` — `Slider(value: $transcriptFontSize, in: 10...24, step: 1)`
+- `Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift:142` — `.accessibilityLabel("Transcript font size")`
+- `Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift:194` — `Toggle("", isOn: isOn)`
+- `Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift:198` — `.accessibilityLabel(title)`
+- `Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift:51` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift:63` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift:79` — `.accessibilityLabel("Parse and autofill profile")`
+- `Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift:90` — `TextField("e.g. Google, Apple...", text: profileBinding(\.companyName))`
+- `Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift:166` — `Toggle("", isOn: profileBinding(\.useBulletPoints))`
+- `Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift:170` — `.accessibilityLabel("Use Bullet Points")`
+- `Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift:176` — `Toggle("", isOn: profileBinding(\.simpleLanguage))`
+- `Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift:180` — `.accessibilityLabel("Simple Language")`
+- `Sources/MeetingFlow/UI/ViewModels/ScreenCaptureViewModel.swift:142` — `withAnimation(.easeInOut(duration: 0.2)) {`
+- `Sources/MeetingFlow/UI/Auth/AuthGateView.swift:63` — `.animation(`
+- `Sources/MeetingFlow/UI/Auth/AuthGateView.swift:73` — `.animation(`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:46` — `.transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:70` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:82` — `.transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:88` — `Button("Forgot password?") { showForgotPassword = true }`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:120` — `.animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86), value: isSignUp)`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:121` — `.sheet(isPresented: $showForgotPassword) { forgotPasswordSheet }`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:138` — `Button(action: action) {`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:178` — `.animation(.easeOut(duration: 0.2), value: score)`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:194` — `Button(action: submit) {`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:216` — `.keyboardShortcut(.defaultAction)`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:231` — `Button(action: signInWithGoogle) {`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:273` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:283` — `.animation(.easeOut(duration: 0.12), value: configuration.isPressed)`
+- `Sources/MeetingFlow/UI/Auth/AuthFormCard.swift:336` — `Button("Cancel") { showForgotPassword = false }`
+- `Sources/MeetingFlow/UI/Extensions/StealthWindowModifier.swift:70` — `.accessibilityLabel(isEnabled ? "Screen-share protection is on" : "Screen-share protection is off")`
+- `Sources/MeetingFlow/UI/Components/PulsingOrb.swift:87` — `.animation(.easeInOut(duration: 0.4), value: state.primaryColor)`
+- `Sources/MeetingFlow/UI/Components/PulsingOrb.swift:88` — `.accessibilityLabel(state.accessibilityDescription)`
+- `Sources/MeetingFlow/UI/Components/PulsingOrb.swift:93` — `withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {`
+- `Sources/MeetingFlow/UI/Components/PulsingOrb.swift:101` — `withAnimation(.easeOut(duration: 0.5)) {`
+- `Sources/MeetingFlow/UI/Components/PillControls.swift:95` — `/// Pill replacement for ˋPicker(...).pickerStyle(.menu)ˋ.`
+- `Sources/MeetingFlow/UI/Components/PillControls.swift:144` — `.accessibilityLabel(accessibilityName)`
+- `Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift:29` — `.help("Refresh window list")`
+- `Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift:80` — `.accessibilityLabel("\(target.displayName), \(target.detail)")`
+- `Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift:92` — `Button("Cancel") {`
+- `Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift:100` — `Button("Capture window") {`
+- `Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift:109` — `.keyboardShortcut(.defaultAction)`
+- `Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift:36` — `.accessibilityLabel("Refresh")`
+- `Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift:42` — `Button("Start interview") {`
+- `Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift:51` — `.keyboardShortcut(.return, modifiers: [])`
+- `Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift:52` — `.accessibilityLabel("Start interview")`
+- `Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift:69` — `withAnimation(.linear(duration: 0.6)) {`
+- `Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift:76` — `withAnimation(.easeOut(duration: 0.2)) {`
+- `Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift:82` — `withAnimation(.easeInOut(duration: 0.2)) {`
+- `Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift:119` — `.accessibilityLabel(service.snapshot.statusLabel)`
+- `Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift:182` — `.accessibilityLabel("\(check.title): \(check.state.label). \(check.detail)")`
+- `Sources/MeetingFlow/UI/Components/StreamingResponseView.swift:61` — `.transition(.asymmetric(`
+- `Sources/MeetingFlow/UI/Components/StreamingResponseView.swift:63` — `removal: .opacity.animation(.easeOut(duration: OverlayMotion.quick))`
+- `Sources/MeetingFlow/UI/Components/StreamingResponseView.swift:77` — `.transition(.identity)`
+- `Sources/MeetingFlow/UI/Components/StreamingResponseView.swift:80` — `.transition(.identity)`
+- `Sources/MeetingFlow/UI/Components/StreamingResponseView.swift:86` — `.transition(.crossBlur)`
+- `Sources/MeetingFlow/UI/Components/StreamingResponseView.swift:90` — `.animation(.easeInOut(duration: OverlayMotion.slow), value: contentPhase)`
+- `Sources/MeetingFlow/UI/Components/StreamingResponseView.swift:127` — `.animation(OverlayMotion.surface(), value: isVisible)`
+- `Sources/MeetingFlow/UI/Components/KeyCapView.swift:29` — `withAnimation(.easeInOut(duration: 1.5).repeatForever(autoreverses: true)) {`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:99` — `.animation(.easeInOut(duration: 0.25), value: viewModel.screenAnalysis?.kind)`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:100` — `.transition(.move(edge: .bottom).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:135` — `onHover: { isResizeHovered = $0 }`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:153` — `.accessibilityLabel("Resize screen insight")`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:168` — `.help("Drag up or down to resize Screen insight")`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:169` — `.animation(.easeInOut(duration: 0.12), value: isResizeHovered)`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:212` — `withAnimation(.easeInOut(duration: 0.18)) {`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:244` — `.transition(.opacity.combined(with: .scale(scale: 0.94)))`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:256` — `withAnimation(.easeInOut(duration: 0.2)) { viewModel.dismiss() }`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:259` — `.animation(.easeInOut(duration: 0.18), value: viewModel.captureStatus)`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:271` — `Button(action: action) {`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:279` — `.help(help)`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:280` — `.accessibilityLabel(help)`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:356` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:465` — `.help("The window that was read")`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:674` — `.accessibilityLabel("Captured window preview")`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:697` — `.accessibilityLabel(isReading ? "Reading window" : "Capturing window")`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:1134` — `.help(context)`
+- `Sources/MeetingFlow/UI/Components/CodePanelView.swift:1135` — `.onHover { isHovered = $0 }`
+- `Sources/MeetingFlow/UI/Components/ConfidenceCoachView.swift:62` — `.transition(.opacity.combined(with: .scale(scale: 0.9, anchor: .leading)))`
+- `Sources/MeetingFlow/UI/Components/ConfidenceCoachView.swift:63` — `.animation(.spring(response: 0.35, dampingFraction: 0.82), value: currentScore)`
+- `Sources/MeetingFlow/UI/Components/ConfidenceCoachView.swift:66` — `.animation(.easeInOut(duration: 0.3), value: shouldShow)`
+- `Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift:23` — `.popover(isPresented: $showingProfileMenu, arrowEdge: .bottom) {`
+- `Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift:26` — `.popover(isPresented: $showingAddProfile) {`
+- `Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift:66` — `.accessibilityLabel("Active Profile")`
+- `Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift:71` — `Button(role: .destructive) {`
+- `Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift:77` — `.help("Delete Active Profile")`
+- `Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift:88` — `.help("Add New Profile")`
+- `Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift:135` — `TextField("e.g. Google SWE Meeting", text: $newProfileName)`
+- `Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift:152` — `Button("Cancel") {`
+- `Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift:157` — `Button("Create") {`
+- `Sources/MeetingFlow/UI/Components/OverlayMotion.swift:121` — `.animation(.easeInOut(duration: OverlayMotion.fast).delay(OverlayMotion.micro)),`
+- `Sources/MeetingFlow/UI/Components/OverlayMotion.swift:158` — `withAnimation(OverlayMotion.surface(duration)) {`
+- `Sources/MeetingFlow/UI/Components/OverlayMotion.swift:325` — `TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in`
+- `Sources/MeetingFlow/UI/Components/OverlayMotion.swift:368` — `.transition(.textSwap)`
+- `Sources/MeetingFlow/UI/Components/OverlayMotion.swift:370` — `.animation(OverlayMotion.swap(), value: index)`
+- `Sources/MeetingFlow/UI/Components/OverlayMotion.swift:379` — `withAnimation(OverlayMotion.swap()) { index += 1 }`
+- `Sources/MeetingFlow/UI/Components/OverlayMotion.swift:400` — `TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in`
+- `Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift:5` — `/// panel height. ˋonHoverˋ alone cannot hold a resize cursor in an NSPanel —`
+- `Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift:10` — `var onHover: (Bool) -> Void`
+- `Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift:16` — `view.onHover = onHover`
+- `Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift:23` — `view.onHover = onHover`
+- `Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift:29` — `var onHover: ((Bool) -> Void)?`
+- `Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift:54` — `onHover?(true)`
+- `Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift:59` — `onHover?(false)`
+- `Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift:61` — `.transition(`
+- `Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift:69` — `.animation(`
+- `Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift:107` — `Button(action: action) {`
+- `Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift:149` — `.animation(`
+- `Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift:153` — `.animation(`
+- `Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift:161` — `.onHover { hovering in`
+- `Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift:169` — `.accessibilityLabel("\(intent.label) — refine AI response")`
+- `Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift:190` — `.transition(.textSwap)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:307` — `withAnimation(.easeOut(duration: 0.22)) {`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:342` — `action: { withAnimation { searchQuery = ""; isSearching = false } }`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:363` — `Button(action: action) {`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:391` — `.transition(isLiveHandoff(turn) ? .identity : .arrive)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:406` — `.transition(.arrive)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:419` — `.transition(.arrive)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:428` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:429` — `withAnimation(.easeInOut(duration: 0.2)) {`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:461` — `.help(showingOnlyPinned ? "Show the whole transcript" : "Show pinned lines only")`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:462` — `.animation(.easeInOut(duration: 0.2), value: showingOnlyPinned)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:474` — `.transition(.move(edge: .top).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:488` — `.animation(`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:516` — `.transition(.scale(scale: 0.9).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:519` — `.animation(OverlayMotion.surface(), value: contextManager.pinnedTurnIDs.isEmpty)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:582` — `.animation(.spring(response: 0.3, dampingFraction: 0.82), value: isSearching)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:853` — `.onHover { isHovered = $0 }`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:854` — `.animation(.easeOut(duration: 0.12), value: isHovered)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:867` — `Button(action: onTogglePin) {`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:875` — `.help(isPinned ? "Unpin this line" : "Pin this line")`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:981` — `.transition(.crossBlur)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:993` — `.transition(.crossBlur)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:1015` — `.transition(.crossBlur)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:1020` — `.animation(.easeInOut(duration: OverlayMotion.fast), value: hasText)`
+- `Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift:1040` — `/// ˋwithAnimation(.repeatForever)ˋ was the obvious way to write it, and it is a`
+- `Sources/MeetingFlow/UI/Components/LiquidBackground.swift:18` — `TimelineView(.animation(minimumInterval: 1.0 / 24.0)) { timeline in`
+- `Sources/MeetingFlow/UI/Components/AuthTextField.swift:32` — `TextField(`
+- `Sources/MeetingFlow/UI/Components/AuthTextField.swift:38` — `SecureField(`
+- `Sources/MeetingFlow/UI/Components/AuthTextField.swift:62` — `.help(revealSecure ? "Hide password" : "Show password")`
+- `Sources/MeetingFlow/UI/Components/AuthTextField.swift:63` — `.accessibilityLabel(revealSecure ? "Hide password" : "Show password")`
+- `Sources/MeetingFlow/UI/Components/AuthTextField.swift:76` — `.animation(.easeOut(duration: 0.15), value: isFocused)`
+- `Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift:16` — `withAnimation(.spring(response: 0.3)) {`
+- `Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift:28` — `TextField("Search transcript…", text: $searchQuery)`
+- `Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift:55` — `.accessibilityLabel("\(pinnedCount) pinned lines")`
+- `Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift:58` — `Button(action: dismissSearch) {`
+- `Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift:64` — `.keyboardShortcut(.cancelAction)`
+- `Sources/MeetingFlow/UI/Components/TypewriterText.swift:16` — `.animation(nil, value: text)`
+- `Sources/MeetingFlow/UI/Components/TypewriterText.swift:47` — `.transition(.identity)`
+- `Sources/MeetingFlow/UI/Components/TypewriterText.swift:50` — `.transition(.identity)`
+- `Sources/MeetingFlow/UI/Components/TypewriterText.swift:85` — `/// already applied to the live transcript caret. ˋwithAnimation(.repeatForever)ˋ`
+- `Sources/MeetingFlow/UI/Components/AppLogoMarkView.swift:52` — `.accessibilityLabel("Meeting Flow")`
+- `Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift:24` — `.accessibilityLabel("Follow-up recovery: \(recovery.label)")`
+- `Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift:76` — `.accessibilityLabel("\(item.text), \(item.isCovered ? "covered" : "not covered")")`
+- `Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift:91` — `.transition(.opacity.combined(with: .move(edge: .top)))`
+- `Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift:125` — `.accessibilityLabel("\(label): \(prompt)")`
+- `Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift:155` — `.accessibilityLabel("\(item.text), \(item.isCovered ? "covered" : "not covered")")`
+- `Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift:160` — `.accessibilityLabel("Your \(coverage.label) answer coverage")`
+- `Sources/MeetingFlow/UI/Components/AuthLogoView.swift:20` — `.accessibilityLabel("Meeting Flow")`
+- `Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift:47` — `.transition(.move(edge: .top).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift:50` — `.animation(.easeOut(duration: 0.2), value: isVisible)`
+- `Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift:51` — `.animation(.easeOut(duration: 0.2), value: phase)`
+- `Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift:91` — `Button("OK") { phase = .idle }`
+- `Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift:137` — `.help("Add \(pack.credits.formatted()) credits for \(price(pack.price_usd_cents))")`
+- `Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift:147` — `.help("Hide for this meeting")`
+- `Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift:160` — `Button("Cancel") { phase = .idle }`
+- `Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift:175` — `.keyboardShortcut(.defaultAction)`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:520` — `Button(showAllQuestions ? "Show less" : "Show all \(report.questionsAsked.count)") {`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:521` — `withAnimation(OverlayMotion.surface(OverlayMotion.medium)) {`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:537` — `.transition(.revealRise)`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:868` — `withAnimation(.easeOut(duration: 0.22)) {`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:877` — `withAnimation(.easeInOut(duration: 0.2)) {`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:882` — `withAnimation(.easeInOut(duration: 0.2)) {`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:895` — `withAnimation(.easeInOut(duration: 0.2)) {`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:900` — `withAnimation(.easeInOut(duration: 0.2)) {`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:974` — `.animation(`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1046` — `.accessibilityLabel("Talk share")`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1048` — `.help("Share of captured words — you \(youPercent)%, speaker \(100 - youPercent)%")`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1070` — `withAnimation(OverlayMotion.surface(0.9).delay(0.12)) { progress = 1 }`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1127` — `.accessibilityLabel("\(value)")`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1135` — `withAnimation(OverlayMotion.surface(0.7).delay(0.15)) { shown = value }`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1204` — `.accessibilityLabel("Speaking pace")`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1206` — `.help("\(wordsPerMinute) words per minute — natural conversation is about 110–170")`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1216` — `withAnimation(OverlayMotion.surface(0.8).delay(0.2)) { progress = 1 }`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1258` — `.help("\(count) \(name.lowercased()) question\(count == 1 ? "" : "s")")`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1268` — `withAnimation(OverlayMotion.surface(0.7).delay(0.25 + delay)) { progress = 1 }`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1282` — `Button(action: action) {`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1296` — `.animation(OverlayMotion.hover, value: isHovering)`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1297` — `.onHover { isHovering = $0 }`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1298` — `.help(tooltip)`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1299` — `.accessibilityLabel(tooltip)`
+- `Sources/MeetingFlow/UI/Report/MeetingReportView.swift:1307` — `.animation(OverlayMotion.press, value: configuration.isPressed)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:158` — `Button(action: undoClear) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:184` — `.transition(.move(edge: .top).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:192` — `.transition(.move(edge: .top).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:207` — `.transition(.opacity.combined(with: .scale(scale: 0.97)))`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:208` — `.animation(.spring(response: 0.5, dampingFraction: 0.8), value: reportService.currentReport != nil)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:223` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:230` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:236` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:282` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:306` — `.onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:316` — `.animation(.spring(response: 0.35, dampingFraction: 0.82), value: transcriptFontSize)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:317` — `.animation(.spring(response: 0.4, dampingFraction: 0.85), value: whisperState.isDownloading)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:368` — `.transition(.badge)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:385` — `.transition(.badge)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:386` — `.help("Your microphone is muted at the system level — the answer panel is showing full detail.")`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:418` — `withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:429` — `withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:440` — `withAnimation(.spring(response: 0.3)) { isSearching.toggle() }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:486` — `.popover(isPresented: captureTargetPickerPresentation, arrowEdge: .bottom) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:519` — `.accessibilityLabel(captureVM.selectedTarget.map {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:522` — `.help(captureVM.selectedTarget.map {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:536` — `withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:541` — `.popover(isPresented: $showCaptureUpgradePrompt, arrowEdge: .bottom) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:553` — `.transition(.badge)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:578` — `.animation(.easeOut(duration: 0.25), value: progress)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:606` — `.help(whisperState.downloadMessage.isEmpty ? "Downloading the on-device transcription model" : whisperState.downloadMessage)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:633` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:638` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:640` — `Button(action: { meetingWarmup.retry() }) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:647` — `.help("AI is not ready: \(message). Click to check again.")`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:648` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:668` — `.transition(.textSwap)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:670` — `.animation(OverlayMotion.swap(OverlayMotion.fast), value: statusKey)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:701` — `Button(action: retrySystemAudioCapture) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:714` — `.accessibilityLabel(systemAudioStatus.state == .permissionRequired`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:718` — `.help("Grant Screen Recording access for speaker audio")`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:749` — `.transition(.badge)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:750` — `.animation(.easeInOut(duration: 0.4), value: sttService.voiceDeliveryState)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:818` — `.animation(OverlayMotion.surface(OverlayMotion.slow), value: hasActiveResponse)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:853` — `withAnimation(OverlayMotion.surface()) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:859` — `withAnimation(OverlayMotion.surface()) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:888` — `.animation(.easeInOut(duration: 0.3), value: streamingText.isEmpty)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:933` — `.transition(.revealRise)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:938` — `.animation(OverlayMotion.surface(OverlayMotion.medium), value: earlier.map(\.id))`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:951` — `withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1019` — `.transition(.revealRise)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1053` — `withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1098` — `.transition(.asymmetric(`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1121` — `.transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1233` — `.transition(.move(edge: .bottom).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1234` — `.animation(.spring(response: 0.4, dampingFraction: 0.8), value: sttService.isProlongedSilence)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1326` — `withAnimation(.easeOut(duration: 0.2)) { breathe = false }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1329` — `withAnimation(.easeInOut(duration: 2.0).repeatForever(autoreverses: true)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1347` — `withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1389` — `.help("View alternative AI responses")`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1410` — `withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1469` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1470` — `.accessibilityLabel("Alternates unavailable: \(alternativeError)")`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1512` — `withAnimation(.spring(response: 0.25)) { copyConfirm = true }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1514` — `withAnimation { copyConfirm = false }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1521` — `withAnimation(.spring(response: 0.2)) { clearConfirm = true }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1523` — `withAnimation { clearConfirm = false }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1534` — `withAnimation(.spring(response: 0.25)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1542` — `withAnimation { clearConfirm = false }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1548` — `withAnimation(.easeOut(duration: 0.3)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1565` — `withAnimation(.spring(response: 0.3)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1584` — `withAnimation(.linear(duration: 1.0)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1609` — `.animation(OverlayMotion.press, value: configuration.isPressed)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1642` — `Button(action: action) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1700` — `.help(tooltip)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1701` — `.accessibilityLabel(tooltip)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1702` — `.onHover { hovering in`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1707` — `withAnimation(hovering`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1745` — `.accessibilityLabel("Key points: \(bullets.joined(separator: ". "))")`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1787` — `.accessibilityLabel("Mentioned recently: \(facts.map(\.text).joined(separator: ", "))")`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1819` — `Button("Not now") { isPresented = false }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1821` — `Button("See plans") {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1920` — `.animation(OverlayMotion.surface(), value: currentStep)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1929` — `withAnimation(OverlayMotion.swap()) { pulseState = false }`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1933` — `withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1936` — `withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1968` — `.animation(.spring(response: 0.15, dampingFraction: 0.55), value: level)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:1997` — `withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:2096` — `withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:2129` — `.animation(.spring(response: 0.4, dampingFraction: 0.8), value: state)`
+- `Sources/MeetingFlow/UI/Main/OverlayView.swift:2130` — `.transition(.badge)`
+- `Sources/MeetingFlow/UI/Main/UnifiedView.swift:52` — `withAnimation(.easeOut(duration: 0.2)) { sttService.errorMessage = nil }`
+- `Sources/MeetingFlow/UI/Main/UnifiedView.swift:74` — `withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }`
+- `Sources/MeetingFlow/UI/Main/UnifiedView.swift:85` — `withAnimation(.easeOut(duration: 0.2)) {`
+- `Sources/MeetingFlow/UI/Main/UnifiedView.swift:98` — `.transition(transcriptTransition)`
+- `Sources/MeetingFlow/UI/Main/StatusBarController.swift:360` — `.animation(.spring(response: 0.6, dampingFraction: 0.8), value: ss.usagePercent)`
+- `Sources/MeetingFlow/UI/Main/WarningBannerView.swift:39` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Main/WarningBannerView.swift:64` — `.accessibilityLabel(actionTitle ?? "Open settings")`
+- `Sources/MeetingFlow/UI/Main/WarningBannerView.swift:66` — `.help(actionTitle == nil ? "Open Settings to resolve this issue" : actionTitle!)`
+- `Sources/MeetingFlow/UI/Main/WarningBannerView.swift:71` — `Button(action: onDismiss) {`
+- `Sources/MeetingFlow/UI/Main/WarningBannerView.swift:79` — `.help("Dismiss")`
+- `Sources/MeetingFlow/UI/Main/WarningBannerView.swift:80` — `.accessibilityLabel("Dismiss \(isError ? "error" : "warning")")`
+- `Sources/MeetingFlow/UI/Main/WarningBannerView.swift:100` — `.transition(.move(edge: .top).combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:35` — `.animation(Self.minimizeAnimation, value: isMinimized)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:63` — `.transition(.scale.combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:64` — `.animation(.easeInOut(duration: 0.25), value: liveAssist.hasUnseenAnswer)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:65` — `.help(liveAssist.hasUnseenAnswer ? "An AI answer is ready" : "Recording")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:73` — `.transition(.opacity)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:76` — `Button(action: stopMeetingFromPill) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:85` — `.help("Stop meeting")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:86` — `.accessibilityLabel("Stop meeting")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:87` — `.transition(.badge)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:93` — `Button(action: toggleMinimize) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:102` — `.help("Screen Recording access needed — expand to fix")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:103` — `.accessibilityLabel("Screen Recording access needed")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:104` — `.transition(.badge)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:110` — `Button(action: toggleMinimize) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:121` — `.onHover { isHoveringMinimize = $0 }`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:122` — `.help("Expand Meeting Flow")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:123` — `.accessibilityLabel("Expand Meeting Flow")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:139` — `.transition(.opacity.combined(with: .scale(scale: 0.92)))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:173` — `.transition(.opacity.combined(with: .scale(scale: 0.96)))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:211` — `.transition(.opacity.combined(with: .scale(scale: 0.95)))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:214` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:236` — `.onHover { h in isHoveringSignIn = h }`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:238` — `.accessibilityLabel("Sign in")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:240` — `.transition(.opacity.combined(with: .scale(scale: 0.95)))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:243` — `Button(action: toggleMeeting) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:289` — `.animation(OverlayMotion.hover, value: isHoveringStart)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:294` — `.onHover { h in`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:297` — `.accessibilityLabel(isStartingMeeting ? "Starting meeting" : (sttService.isListening ? "Stop Meeting" : "Start Meeting"))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:299` — `.transition(.opacity.combined(with: .scale(scale: 0.95)))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:300` — `.popover(isPresented: $showInterviewPreflight, arrowEdge: .bottom) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:309` — `.animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isLoading)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:310` — `.animation(.spring(response: 0.35, dampingFraction: 0.82), value: authService.isAuthenticated)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:311` — `.animation(.spring(response: 0.35, dampingFraction: 0.82), value: sttService.isListening)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:318` — `.transition(.opacity.combined(with: .move(edge: .leading)))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:366` — `.transition(.scale.combined(with: .opacity))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:367` — `.accessibilityLabel("An AI answer is ready")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:370` — `.animation(.spring(response: 0.32, dampingFraction: 0.7), value: liveAssist.hasUnseenAnswer)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:371` — `.animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:393` — `.help(pauseHelp)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:398` — `.transition(.opacity.combined(with: .scale(scale: 0.95)))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:417` — `.onHover { hovering in`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:420` — `.popover(isPresented: $showProfilePopover, arrowEdge: .bottom) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:426` — `.onHover { hovering in`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:429` — `.popover(isPresented: $showSettingsPopover, arrowEdge: .bottom) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:442` — `Button(action: toggleMinimize) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:454` — `.animation(OverlayMotion.hover, value: isHoveringMinimize)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:457` — `.onHover { isHoveringMinimize = $0 }`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:458` — `.help("Minimize to a small pill")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:459` — `.accessibilityLabel("Minimize control bar")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:466` — `withAnimation(Self.minimizeAnimation) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:518` — `.help(helpText)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:519` — `.accessibilityLabel(title)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:524` — `Button(action: toggleProfilePopover) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:585` — `.help("Active profile: \(profileManager.activeProfile.profileName) — click to switch")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:586` — `.accessibilityLabel("Active profile: \(profileManager.activeProfile.profileName)")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:596` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:604` — `.animation(.easeOut(duration: 0.12), value: isHoveringSettings)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:610` — `.help("Quick settings")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:611` — `.accessibilityLabel("Settings")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:637` — `.help("Drag to move")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:638` — `.accessibilityLabel("Meeting Flow")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:671` — `.animation(OverlayMotion.press, value: configuration.isPressed)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:693` — `withAnimation(.easeOut(duration: 2.2).repeatForever(autoreverses: false)) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:719` — `withAnimation(.easeInOut(duration: 0.9)) { phase = 1.1 }`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:739` — `.accessibilityLabel("Meeting running for \(Self.spokenDuration(context.date.timeIntervalSince(startedAt)))")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:741` — `.help("Time elapsed since the meeting started")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:783` — `Button(action: action) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:800` — `.accessibilityLabel(title)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:803` — `.animation(.easeOut(duration: 0.12), value: isHovered)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:804` — `.animation(OverlayMotion.swap(), value: title)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:805` — `.onHover { h in`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:834` — `.transition(.textSwap)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:877` — `TextField("Search profiles", text: $profileQuery)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:879` — `.accessibilityLabel("Search profiles")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:901` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:920` — `.accessibilityLabel("Manage profiles in Settings")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:945` — `Button(action: {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:971` — `.accessibilityLabel(profile.profileName)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1025` — `Button(action: resolveSystemAudioIssue) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1050` — `.accessibilityLabel(systemAudioStatus.state == .permissionRequired`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1054` — `.help("Restore interviewer audio capture")`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1055` — `.transition(.opacity.combined(with: .move(edge: .top)))`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1066` — `.animation(.easeInOut(duration: 0.2), value: systemAudioStatus.needsAttention)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1156` — `Toggle("", isOn: isOn)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1160` — `.accessibilityLabel(title)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1211` — `Button(action: action) {`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1230` — `.accessibilityLabel(title)`
+- `Sources/MeetingFlow/UI/Main/ControlBarView.swift:1232` — `.onHover { h in`

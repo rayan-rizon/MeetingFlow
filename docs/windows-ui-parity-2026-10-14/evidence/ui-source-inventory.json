@@ -1,0 +1,277 @@
+[
+  {
+    "path": "Sources/MeetingFlow/UI/Onboarding.swift",
+    "lines": 1209,
+    "sha256": "a72fa7560f298d26ca14b498f5449f0536b9d672b3fd958c6b75fd291b6a9926"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SettingsView.swift",
+    "lines": 210,
+    "sha256": "b25a7ae1aaf8d28754bb83f3393189a10a458e3e7758632a2af731e8078a01fb"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
+    "lines": 820,
+    "sha256": "7310fa053bb0936893d6d584c320a94e921cf2c99e1f8b40ff1cba1cfeb14c85"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
+    "lines": 616,
+    "sha256": "353edb3b5ee69985fc5b593f0384aa495a142a4e9e5bfba9ff9e7f5061beb883"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
+    "lines": 1248,
+    "sha256": "c817315f525876a1cbf079522e5e0e98da04813b5cd650f282861746fd2e0bb4"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/MobileSyncView.swift",
+    "lines": 302,
+    "sha256": "3ea17ed0093c60b46d322d1f5a7cb0525f290b839a11b0a97250a85b283aa0a5"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/HistoryDataView.swift",
+    "lines": 112,
+    "sha256": "188d7a42a3822f32612673a7ba4679d4bdeb17866664b4c9c85aedbeba4e1d70"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift",
+    "lines": 220,
+    "sha256": "282f1a1a031910ce819bef6a9b4daa87088f8e605f8a56c509d38626b24517f5"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
+    "lines": 449,
+    "sha256": "7bdc92cd80a7f90fc808865ff1e2f025257cee9d815db65909b791e672715644"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/ViewModels/ScreenCaptureViewModel.swift",
+    "lines": 456,
+    "sha256": "8f6c9fd55ece0a193f97343f6c7f775edcae58da2cfc338ba9e5c3f9e19f10f9"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthGateView.swift",
+    "lines": 147,
+    "sha256": "93694fa945ce382b7cef0aac77cbfdca8e4733c6bcd1e3a4e4d5f94edb14484c"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Auth/AuthFormCard.swift",
+    "lines": 452,
+    "sha256": "b533027c6963e86ad64058fdd944ded29cbf2ed7eaad0347866c20134a41c4ab"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Extensions/Notification+Extensions.swift",
+    "lines": 25,
+    "sha256": "6c0d34a5fa549b99432a0d072d110e78445a2147ba4a491a5ff179c3cb3267de"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Extensions/Color+Theme.swift",
+    "lines": 110,
+    "sha256": "55cb99c108dce19afeb2faf20e37700ff1436cd163435548a902fb3a7387c91e"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Extensions/StealthWindowModifier.swift",
+    "lines": 73,
+    "sha256": "974b001b2a251f834d379cca831c229373d594680d0785f76c74296e0ca7a7ba"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/PulsingOrb.swift",
+    "lines": 118,
+    "sha256": "d31da63eebaaf6cbb11e4c2bdc84eeb85ed99c0a9a2c28bdd2a7fcb7cf68ff74"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/GoogleLogoView.swift",
+    "lines": 65,
+    "sha256": "c0f69b850b761c049ef840b7762956d7cc4c5096050c7cf5ad3a25c9b48dc385"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/PillControls.swift",
+    "lines": 170,
+    "sha256": "e9985b0d58c305031461b0e6de9893824745fc53c321c018a4d24fd25d67f2b0"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CaptureTargetPickerView.swift",
+    "lines": 115,
+    "sha256": "5b29042c9a094a842b3f591e13507bcf77c3feba977b8eaf719e4112fcca329c"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InterviewPreflightView.swift",
+    "lines": 209,
+    "sha256": "dc3653e1cf7f062e67bb090a2ede218832ae1add813bba98be611c1b7eb27d3b"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/StreamingResponseView.swift",
+    "lines": 129,
+    "sha256": "a6118a761d4f427d440c8bee731eef29f0849ffc7aa078d9c7b48fc077bebf88"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/KeyCapView.swift",
+    "lines": 34,
+    "sha256": "a5ef80534de5cc88d1440bbd7e74c9554a05ef5e6f7505f647001f73cf213190"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/FormattedResponseText.swift",
+    "lines": 56,
+    "sha256": "4d563553e2732e0ed70eb5afa1f6941c80418c9dcf5dc98ce325ed98b0a84158"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
+    "lines": 1150,
+    "sha256": "b2eed6c01abdc53b80f35273342e08a76185fa515ff20bb3e4b7fa9ed823176c"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ConfidenceCoachView.swift",
+    "lines": 82,
+    "sha256": "4e2170cda598f777480728a03815eb9c719acb1c3b194638f62c1c1812aa8eea"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ProfileHeaderView.swift",
+    "lines": 194,
+    "sha256": "d8a777c502a7cd2b0a227dcb29e59ae6072f26052e9b139582a6fa93d7bc2bb9"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/OverlayMotion.swift",
+    "lines": 432,
+    "sha256": "9879c939748d289f5de6696e296e993249525dd11447537cdbf10c040379fe58"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ScreenInsightResizeSurface.swift",
+    "lines": 78,
+    "sha256": "90f40863d4563ebaf75dae91502cad802557d489ac29089768d80f18f801e132"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/InteractionBubblesView.swift",
+    "lines": 209,
+    "sha256": "09ba7885ae151c28ccc38bd911d938d104116ed9168f610d2776d0a1c7dd3dd1"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ModernSettingsSection.swift",
+    "lines": 55,
+    "sha256": "548dbce24895094b1e373603f81072a9a9c5fa8fe568625c32878cee18246983"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/GlassCard.swift",
+    "lines": 94,
+    "sha256": "a8d2d7b4ede57083b7a9590d07ded102e9b4f2b43a053db3f8773cee2a79afdd"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptPanelView.swift",
+    "lines": 1104,
+    "sha256": "dcc777290273c7686f99efae1b0dc6510affe973903b4dff8ecf46b0778a22f9"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/ScrollOverflowReporting.swift",
+    "lines": 76,
+    "sha256": "d44c962c29ff31870e000fbe450442f45860b906c42aa03b5f29191dc4a000f5"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiquidBackground.swift",
+    "lines": 104,
+    "sha256": "3a15ae6ce03c9084ba3e9ec5f8834f42fd0b8209079aeb0fa897ea1cfcac8b22"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthTextField.swift",
+    "lines": 113,
+    "sha256": "9961e411d714039adccc7f6ae359fdafab5efcb8bff18778a1a4a199efc48702"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/FlowLayout.swift",
+    "lines": 87,
+    "sha256": "ecf78738312062cc6d332a0833a5044638aa34d604c24ce1b84e1ea00b0aef9c"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptSearchBar.swift",
+    "lines": 84,
+    "sha256": "2302e83986f66d9e2a7406d330e17c00280a7e41518f3a1ae5a0253604d53688"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TranscriptDraftStabilizer.swift",
+    "lines": 127,
+    "sha256": "e2494c44a5d5efb0b28702b613b77397b371fae0516d6fa070c70f70d02da8bd"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/TypewriterText.swift",
+    "lines": 129,
+    "sha256": "42501f8a5262092786ed4f13aae27c9331f8e6975d171cb39552d34aa80e92c7"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AppLogoMarkView.swift",
+    "lines": 81,
+    "sha256": "b777b0ed9da005bd80858fc0fd59d1d26613a1a528983717aeca2fb4f50d97ed"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiquidGlassSupport.swift",
+    "lines": 185,
+    "sha256": "667a7e4984e47aca8f4d2516469f253c4a11321b7cd67fdb0a45df26034cbaca"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiveTranscriptPresence.swift",
+    "lines": 242,
+    "sha256": "1307e70471f30ce3fa7f1f614e3285671ccc1206d33c75d686f1c4cb1a293286"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/CategoryBadge.swift",
+    "lines": 148,
+    "sha256": "f252960a6a5ad65b71dedfad225d2fa36b8bf227a7a1784d3e935d33344942b7"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/LiveInterviewGuidanceView.swift",
+    "lines": 169,
+    "sha256": "e70a542ecb9910b553aed606c9d83e46beae3c4bc662419db4cb17a59c3be67c"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthWaveView.swift",
+    "lines": 61,
+    "sha256": "8e02e4968dacb59c4eeb8105efa6ea023b382810cafe50347f94055c635d78e0"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthGlowView.swift",
+    "lines": 68,
+    "sha256": "ece1dc169924c22f67945984ee3b557ada5d8f94958074191e9c2c77aec16ca7"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/AuthLogoView.swift",
+    "lines": 43,
+    "sha256": "312898f60dbf365a2ad67b45e372d0bcac6b6bcb02976dd929b99786acdf9209"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
+    "lines": 252,
+    "sha256": "8300e9f27dcf5757c358ace83c0a55ad5538188e3139d06a58affa71f70bbba9"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
+    "lines": 1309,
+    "sha256": "35aa27f9c08de971426a1fe544fda79f49651a3c8c5a8cbc6b45757cc7464102"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
+    "lines": 2132,
+    "sha256": "ed559acdb7211772b421e0ced645a8c4b0ad4ff290b480243b8269bf6aeba5c2"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/UnifiedView.swift",
+    "lines": 257,
+    "sha256": "aaf311bf57a71f149f96699835a6a3214dcf98f0d367ba987aeb5282283c5e72"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/StatusBarController.swift",
+    "lines": 392,
+    "sha256": "71ca404e6fe1e545c8d581716a1e728a2f9fa4bdc6e91b500f546ec95a65496c"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/UnifiedWindowController.swift",
+    "lines": 1395,
+    "sha256": "02c34cb1a221fd5bdf3cbd39463c6b4a1cc60f4af3bc06f16289d2e288a5448f"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/WarningBannerView.swift",
+    "lines": 102,
+    "sha256": "aae810932bb79ce9c391b33ecd1893db750438398508de9cc6d75f79efb12371"
+  },
+  {
+    "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
+    "lines": 1244,
+    "sha256": "13efcb3c3dfd2d324ff6f60cfdffb219c88c4002958e39aee407684e3c9fea2b"
+  }
+]
