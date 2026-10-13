@@ -1,8 +1,8 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Text;
 using System.Text.RegularExpressions;
-using System.Threading.Tasks;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -11,418 +11,236 @@ using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.UI;
+using Windows.Foundation;
 using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 
 namespace MeetingFlow.WinUI.Controls;
 
-/// <summary>
-/// Post-meeting report panel — WinUI 3 port of macOS MeetingReportView.swift.
-/// Displays session stats, category breakdown bar chart, AI insights, and performance metrics.
-/// </summary>
+/// <summary>Evidence-first report shared by the overlay and saved history.</summary>
 public sealed partial class MeetingReportPanel : UserControl
 {
     private MeetingReportModel? _report;
-    private double _balanceSpeakerFraction;
-    private bool _isFreePlan;
-    private bool _isLoadingInsights;
+    private bool _isFreePlan, _isLoadingInsights, _showAllQuestions, _animatePending;
     private string? _insightsError;
-
-    /// <summary>Window handle required for FileSavePicker. Set by the parent window.</summary>
     public IntPtr WindowHandle { get; set; }
-
-    // ── Category color map (macOS parity) ────────────────────
-    private static Color CategoryColor(string rawValue) => rawValue switch
-    {
-        "technical"    => Color.FromArgb(255,  91, 155, 255),  // blue
-        "behavioral"   => Color.FromArgb(255, 245, 158,  11),  // orange
-        "situational"  => Color.FromArgb(255,  16, 185, 129),  // green
-        "competency"   => Color.FromArgb(255,  20, 184, 166),  // teal
-        "system_design"=> Color.FromArgb(255,  99, 102, 241),  // indigo
-        "case_study"   => Color.FromArgb(255,   6, 182, 212),  // cyan
-        "culture_fit"  => Color.FromArgb(255, 236,  72, 153),  // pink
-        "roleplay"     => Color.FromArgb(255,  52, 211, 153),  // mint
-        "small_talk"   => Color.FromArgb(255, 148, 163, 184),  // slate
-        _              => Color.FromArgb(255, 148, 163, 184),   // gray
-    };
+    public bool IsEmbedded { get; set; }
+    internal static int ResolveMetricColumnCount(double width) => AdaptiveCardPanel.ResolveColumnCount(width, 112, 8, 5);
+    private static readonly Color YouColor = Color.FromArgb(255, 242, 80, 0);
+    private static readonly Color SpeakerColor = Color.FromArgb(255, 91, 141, 239);
 
     public MeetingReportPanel()
     {
-        this.InitializeComponent();
-        SizeChanged += (_, args) => ApplyResponsiveMetricLayout(args.NewSize.Width);
-        BalanceBarContainer.SizeChanged += (_, args) =>
-        {
-            BalanceSpeakerFill.Width = Math.Max(4, args.NewSize.Width * _balanceSpeakerFraction);
-        };
-        ActualThemeChanged += (_, _) =>
-        {
-            ApplyAdaptiveReportTheme();
-            if (_report is { } report)
-            {
-                SetReport(report, _isFreePlan, _isLoadingInsights, _insightsError);
-            }
-        };
+        InitializeComponent();
+        Loaded += (_, _) => AnimateSections();
+        ActualThemeChanged += (_, _) => { ApplyAdaptiveReportTheme(); if (_report is { } r) SetReport(r, _isFreePlan, _isLoadingInsights, _insightsError); };
         ApplyAdaptiveReportTheme();
+        foreach (var button in new[] { CopyButton, ExportPdfButton, DismissButton })
+            AnimationHelper.ApplyHoverScale(button, 1f, .92f);
     }
 
-    /// <summary>Populate the panel with a completed session report.</summary>
     public void SetReport(MeetingReportModel report, bool isFreePlan = false, bool isLoadingInsights = false, string? insightsError = null)
     {
+        if (_report?.SessionId != report.SessionId) { _showAllQuestions = false; _animatePending = true; ReportScroll.ChangeView(null, 0, null, true); }
         _report = report;
-        _isFreePlan = isFreePlan;
-        _isLoadingInsights = isLoadingInsights;
-        _insightsError = insightsError;
-        ReportMetaText.Text = $"{report.Date:g}  \u00B7  {report.ProfileName}";
-        PopulateStats(report);
-        PopulateConversationBalance(report);
-        PopulateCategoryBreakdown(report);
-        PopulateInsights(report, isFreePlan, isLoadingInsights, insightsError);
-        PopulatePerformance(report);
-        CaptureSection.Visibility = report.Captures.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        CaptureItems.ItemsSource = report.Captures;
-        ApplyResponsiveMetricLayout(ActualWidth);
+        _isFreePlan = isFreePlan; _isLoadingInsights = isLoadingInsights; _insightsError = insightsError;
+        HeaderTitle.Text = IsEmbedded ? "Report details" : "Session report";
+        HeaderTitle.FontSize = IsEmbedded ? 13 : 16;
+        ReportMetaText.Text = $"{report.Date:g} · {report.ProfileName}";
+        ReportMetaText.Visibility = HeaderBadge.Visibility = DismissButton.Visibility = IsEmbedded ? Visibility.Collapsed : Visibility.Visible;
+        ReportFrame.Background = IsEmbedded ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : ReportBrush("ReportCardBg");
+        ReportFrame.BorderThickness = IsEmbedded ? new Thickness(0) : new Thickness(.6);
+        BodyPanel.Children.Clear();
+        BodyPanel.Children.Add(BuildHero(report));
+        BodyPanel.Children.Add(BuildStats(report));
+        if (report.HasPaceAssessment) BodyPanel.Children.Add(BuildDelivery(report));
+        if (report.CategoryBreakdown.Count > 1) BodyPanel.Children.Add(BuildCategories(report));
+        if (!isFreePlan && (isLoadingInsights || insightsError != null || !string.IsNullOrWhiteSpace(report.AiInsights)))
+            BodyPanel.Children.Add(BuildFeedback(report));
+        if (report.QuestionsAsked.Count > 0) BodyPanel.Children.Add(BuildQuestions(report));
+        if (report.Captures.Count > 0) BodyPanel.Children.Add(BuildCaptures(report));
+        if (IsLoaded) AnimateSections();
     }
 
-    internal static int ResolveMetricColumnCount(double availableWidth) =>
-        availableWidth >= 620 ? 4 : 2;
-
-    private void ApplyResponsiveMetricLayout(double availableWidth)
+    private void AnimateSections()
     {
-        int columnCount = ResolveMetricColumnCount(availableWidth);
-        ConfigureMetricGrid(
-            StatsGrid,
-            [StatCard0, StatCard1, StatCard2, StatCard3],
-            columnCount);
-        ConfigureMetricGrid(
-            PerformanceGrid,
-            [PerfCard0, PerfCard1, PerfCard2, PerfCard3],
-            columnCount);
-    }
-
-    private static void ConfigureMetricGrid(
-        Grid grid,
-        IReadOnlyList<FrameworkElement> cards,
-        int columnCount)
-    {
-        grid.ColumnDefinitions.Clear();
-        for (int index = 0; index < columnCount; index++)
-        {
-            grid.ColumnDefinitions.Add(new ColumnDefinition
-            {
-                Width = new GridLength(1, GridUnitType.Star)
-            });
-        }
-
-        for (int index = 0; index < cards.Count; index++)
-        {
-            Grid.SetColumn(cards[index], index % columnCount);
-            Grid.SetRow(cards[index], index / columnCount);
-        }
+        if (!_animatePending || !IsLoaded) return;
+        _animatePending = false;
+        int step = 0;
+        foreach (var section in BodyPanel.Children)
+            AnimationHelper.Reveal(section, TimeSpan.FromMilliseconds(500), step++ * 50, 10);
     }
 
     private void ApplyAdaptiveReportTheme()
     {
-        bool isLight = ActualTheme == ElementTheme.Light;
-        SetResourceBrush("ReportCardBg", isLight ? Color.FromArgb(217, 255, 255, 255) : Color.FromArgb(64, 0, 0, 0));
-        SetResourceBrush("ReportBorder", isLight ? Color.FromArgb(31, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
-        SetResourceBrush("TextPrimary", isLight ? Color.FromArgb(255, 17, 24, 39) : Color.FromArgb(240, 240, 240, 240));
-        SetResourceBrush("TextSecondary", isLight ? Color.FromArgb(255, 75, 85, 99) : Color.FromArgb(179, 255, 255, 255));
-        SetResourceBrush("TextDimmed", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(128, 255, 255, 255));
+        bool light = ActualTheme == ElementTheme.Light;
+        SetResourceBrush("ReportCardBg", light ? Color.FromArgb(244, 247, 247, 249) : Color.FromArgb(225, 31, 31, 34));
+        SetResourceBrush("ReportBorder", light ? Color.FromArgb(22, 0, 0, 0) : Color.FromArgb(31, 255, 255, 255));
+        SetResourceBrush("TextPrimary", light ? Color.FromArgb(255, 25, 25, 28) : Color.FromArgb(245, 245, 245, 247));
+        SetResourceBrush("TextSecondary", light ? Color.FromArgb(255, 87, 87, 94) : Color.FromArgb(179, 255, 255, 255));
+        SetResourceBrush("TextDimmed", light ? Color.FromArgb(255, 105, 105, 112) : Color.FromArgb(128, 255, 255, 255));
     }
-
-    private void SetResourceBrush(string key, Color color)
+    private void SetResourceBrush(string key, Color color) { if (Resources[key] is SolidColorBrush brush) brush.Color = color; }
+    private SolidColorBrush ReportBrush(string key) => (SolidColorBrush)Resources[key];
+    private TextBlock Text(string value, double size = 12, string ink = "TextPrimary", bool bold = false) => new()
     {
-        if (Resources[key] is SolidColorBrush brush)
-        {
-            brush.Color = color;
-        }
-    }
-
-    private SolidColorBrush ReportBrush(string key) =>
-        Resources[key] as SolidColorBrush ?? new SolidColorBrush(Microsoft.UI.Colors.Gray);
-
-    // ── Stats Grid ───────────────────────────────────────────
-
-    private void PopulateStats(MeetingReportModel report)
+        Text = value, FontSize = size, Foreground = ReportBrush(ink), TextWrapping = TextWrapping.Wrap,
+        FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+        IsTextSelectionEnabled = true
+    };
+    private Border Surface(UIElement content, bool accent = false) => new()
     {
-        StatDuration.Text = report.FormattedDuration;
-        StatQuestions.Text = report.InterviewerQuestions.ToString();
-        StatAvgWords.Text = report.AvgCandidateWordCount > 0 ? report.AvgCandidateWordCount.ToString() : "—";
+        Child = content, Padding = new Thickness(14), CornerRadius = new CornerRadius(14), BorderThickness = new Thickness(.6),
+        BorderBrush = accent ? new SolidColorBrush(Color.FromArgb(64, 255, 85, 0)) : ReportBrush("ReportBorder"),
+        Background = new SolidColorBrush(ActualTheme == ElementTheme.Light ? Color.FromArgb(220, 255, 255, 255) : Color.FromArgb(225, 11, 11, 16))
+    };
+    private StackPanel Section(string title) { var p = new StackPanel { Spacing = 12 }; p.Children.Add(Text(title, 13, "TextPrimary", true)); return p; }
 
-        if (report.AvgConfidence > 0)
-        {
-            StatConfidence.Text = report.FormattedConfidence;
-
-            // Dynamic confidence color (macOS: green > 0.8, yellow > 0.6, red otherwise)
-            Color tintColor;
-            if (report.AvgConfidence >= 0.80f)
-                tintColor = Color.FromArgb(255, 16, 185, 129);   // green
-            else if (report.AvgConfidence >= 0.60f)
-                tintColor = Color.FromArgb(255, 246, 165, 13);   // amber
-            else
-                tintColor = Color.FromArgb(255, 239, 68, 68);    // red
-
-            ConfidenceIcon.Foreground = new SolidColorBrush(tintColor);
-            ConfidenceTintBg.Color = Color.FromArgb(26, tintColor.R, tintColor.G, tintColor.B);
-            ConfidenceTintBorder.Color = tintColor;
-        }
-        else
-        {
-            StatConfidence.Text = "—";
-        }
-    }
-
-    // ── Conversation Balance ─────────────────────────────────
-
-    private void PopulateConversationBalance(MeetingReportModel report)
+    private Border BuildHero(MeetingReportModel r)
     {
-        int total = report.InterviewerQuestions + report.CandidateResponses;
-        if (total == 0)
+        var grid = new Grid { ColumnSpacing = 16 };
+        grid.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var content = new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+        content.Children.Add(Text("SESSION WRAP-UP", 9, "AccentOrange", true));
+        content.Children.Add(Text(r.OverviewTitle, 18, bold: true));
+        content.Children.Add(Text(r.OverviewSubtitle, 11, "TextSecondary"));
+        if (r.QuestionsAsked.Count > 0)
         {
-            BalanceSection.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        BalanceSection.Visibility = Visibility.Visible;
-        _balanceSpeakerFraction = (double)report.InterviewerQuestions / total;
-        BalanceSpeakerFill.Width = Math.Max(4, BalanceBarContainer.ActualWidth * _balanceSpeakerFraction);
-
-        BalanceSpeakerLabel.Text = $"Interviewer ({report.InterviewerQuestions})";
-        BalanceCandidateLabel.Text = $"You ({report.CandidateResponses})";
-        if (report.AvgCandidateWordCount > 0)
-            BalanceWordsLabel.Text = $"~{report.AvgCandidateWordCount} words / answer";
-        else
-            BalanceWordsLabel.Text = string.Empty;
-    }
-
-    // ── Category Breakdown ───────────────────────────────────
-
-    private void PopulateCategoryBreakdown(MeetingReportModel report)
-    {
-        CategoryBarsPanel.Children.Clear();
-
-        if (report.CategoryBreakdown.Count == 0)
-        {
-            CategorySection.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        CategorySection.Visibility = Visibility.Visible;
-        var sorted = report.SortedCategories;
-
-        foreach (var (displayName, rawValue, count) in sorted)
-        {
-            var fraction = report.CategoryFraction(count);
-            var barColor = CategoryColor(rawValue);
-            var barRow = BuildCategoryBar(displayName, count, fraction, barColor);
-            CategoryBarsPanel.Children.Add(barRow);
-        }
-    }
-
-    /// <summary>Builds one bar row: [track+fill] [name (count)]</summary>
-    private Grid BuildCategoryBar(string name, int count, double fraction, Color color)
-    {
-        var grid = new Grid { ColumnSpacing = 10 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-        // Track (background) + fill (foreground) using a RelativePanel as progress bar
-        var track = new Border
-        {
-            Height = 8,
-            CornerRadius = new CornerRadius(4),
-            Background = ReportBrush("ReportBorder"),
-            VerticalAlignment = VerticalAlignment.Center
-        };
-
-        var fillBorder = new Border
-        {
-            Height = 8,
-            CornerRadius = new CornerRadius(4),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center
-        };
-        fillBorder.Background = new LinearGradientBrush
-        {
-            StartPoint = new Windows.Foundation.Point(0, 0),
-            EndPoint = new Windows.Foundation.Point(1, 0),
-            GradientStops = new GradientStopCollection
+            int answered = r.QuestionsAsked.Count(q => q.AnswerWordCount > 0);
+            var pills = new FlowLayoutPanel { HorizontalSpacing = 6, VerticalSpacing = 6 };
+            void AddPill(string title, Color color)
             {
-                new GradientStop { Color = Color.FromArgb(179, color.R, color.G, color.B), Offset = 0 },
-                new GradientStop { Color = color, Offset = 1 }
+                var label = Text(title, 10, bold: true); label.Foreground = new SolidColorBrush(color);
+                pills.Children.Add(new Border { Child = label, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Color.FromArgb(28, color.R, color.G, color.B)) });
             }
-        };
-
-        // Use SizeChanged to compute width relative to parent track
-        track.SizeChanged += (sender, e) =>
+            if (answered > 0) AddPill($"{answered} of {r.QuestionsAsked.Count} answered", Color.FromArgb(255, 52, 211, 153));
+            int assists = r.QuestionsAsked.Count(q => q.AiAnswerWordCount > 0);
+            if (assists > 0) AddPill($"{assists} AI assist{(assists == 1 ? "" : "s")}", SpeakerColor);
+            if (r.HasPaceAssessment) AddPill($"{r.PaceLabel} pace", Color.FromArgb(255, 52, 211, 153));
+            content.Children.Add(pills);
+        }
+        grid.Children.Add(content);
+        if (r.TotalMeasuredWords > 0)
         {
-            fillBorder.Width = e.NewSize.Width * Math.Max(0.04, fraction);
-        };
-
-        var barGrid = new Grid();
-        barGrid.Children.Add(track);
-        barGrid.Children.Add(fillBorder);
-        Grid.SetColumn(barGrid, 0);
-
-        // Label: "Name (count)"
-        var labelPanel = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 4
-        };
-        labelPanel.Children.Add(new TextBlock
-        {
-            Text = name,
-            FontSize = 11,
-            FontWeight = Microsoft.UI.Text.FontWeights.Medium,
-            FontFamily = new FontFamily("Segoe UI Variable Small"),
-            Foreground = ReportBrush("TextSecondary"),
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        labelPanel.Children.Add(new TextBlock
-        {
-            Text = $"({count})",
-            FontSize = 10,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            FontFamily = new FontFamily("Cascadia Mono"),
-            Foreground = ReportBrush("TextDimmed"),
-            VerticalAlignment = VerticalAlignment.Center
-        });
-        Grid.SetColumn(labelPanel, 1);
-
-        grid.Children.Add(barGrid);
-        grid.Children.Add(labelPanel);
-        return grid;
+            var ringPanel = new StackPanel { Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
+            var ring = new Grid { Width = 92, Height = 92 };
+            var canvas = new Canvas { Width = 92, Height = 92 };
+            double fraction = r.CandidateTalkFraction;
+            AddArc(canvas, fraction <= 0 ? SpeakerColor : YouColor, 0, fraction >= 1 || fraction <= 0 ? 1 : fraction);
+            if (fraction > 0 && fraction < 1) AddArc(canvas, SpeakerColor, fraction, 1 - fraction);
+            ring.Children.Add(canvas);
+            var value = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
+            value.Children.Add(Text($"{Math.Round(fraction * 100):0}%", 21, bold: true));
+            value.Children.Add(Text("you spoke", 9, "TextSecondary"));
+            ring.Children.Add(value); ringPanel.Children.Add(ring);
+            ringPanel.Children.Add(Text($"You {Math.Round(fraction * 100):0}% · Speaker {Math.Round((1 - fraction) * 100):0}%", 9, "TextSecondary"));
+            Grid.SetColumn(ringPanel, 1); grid.Children.Add(ringPanel);
+        }
+        return Surface(grid, true);
     }
 
-    // ── AI Insights ──────────────────────────────────────────
-
-    private void PopulateInsights(MeetingReportModel report, bool isFreePlan, bool isLoadingInsights, string? insightsError)
+    private static void AddArc(Canvas canvas, Color color, double start, double fraction)
     {
-        // Reset all insight states
-        InsightsLoading.Visibility = Visibility.Collapsed;
-        InsightsPaidGate.Visibility = Visibility.Collapsed;
-        InsightsPaidGateLabel.Visibility = Visibility.Collapsed;
-        InsightsBullets.Visibility = Visibility.Collapsed;
-        InsightsError.Visibility = Visibility.Collapsed;
-        UpgradeButton.Visibility = Visibility.Collapsed;
-
-        if (isFreePlan)
-        {
-            UpgradeButton.Visibility = Visibility.Visible;
-            InsightsPaidGate.Visibility = Visibility.Visible;
-            InsightsPaidGateLabel.Visibility = Visibility.Visible;
-            return;
-        }
-
-        if (isLoadingInsights)
-        {
-            InsightsLoading.Visibility = Visibility.Visible;
-            return;
-        }
-
-        if (insightsError is not null)
-        {
-            InsightsError.Visibility = Visibility.Visible;
-            InsightsErrorText.Text = insightsError;
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(report.AiInsights))
-            return;
-
-        // Build bullet list
-        InsightsBulletsPanel.Children.Clear();
-        var bullets = report.AiInsights.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var raw in bullets)
-        {
-            var stripped = raw.StartsWith("•") ? raw[1..].TrimStart() : raw;
-            var text = StripMarkdown(stripped);
-            var row = new Grid { ColumnSpacing = 8 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            // Bullet dot
-            var bullet = new Ellipse
-            {
-                Width = 5, Height = 5,
-                Fill = new SolidColorBrush(Color.FromArgb(153, 124, 58, 237)),
-                VerticalAlignment = VerticalAlignment.Top,
-                Margin = new Thickness(0, 5, 0, 0)
-            };
-            Grid.SetColumn(bullet, 0);
-            row.Children.Add(bullet);
-
-            var bulletText = new TextBlock
-            {
-                Text = text,
-                FontSize = 12,
-                FontFamily = new FontFamily("Segoe UI Variable Small"),
-                Foreground = ReportBrush("TextPrimary"),
-                TextWrapping = TextWrapping.Wrap,
-                LineHeight = 18
-            };
-            Grid.SetColumn(bulletText, 1);
-            row.Children.Add(bulletText);
-
-            InsightsBulletsPanel.Children.Add(row);
-        }
-
-        InsightsBullets.Visibility = Visibility.Visible;
+        if (fraction >= 1) { canvas.Children.Add(new Ellipse { Width = 82, Height = 82, Margin = new Thickness(5), Stroke = new SolidColorBrush(color), StrokeThickness = 10 }); return; }
+        double gap = Math.Min(.006, fraction / 4);
+        Point PointAt(double turn) => new(46 + 41 * Math.Cos(turn * Math.PI * 2 - Math.PI / 2), 46 + 41 * Math.Sin(turn * Math.PI * 2 - Math.PI / 2));
+        var figure = new PathFigure { StartPoint = PointAt(start + gap) };
+        figure.Segments.Add(new ArcSegment { Point = PointAt(start + fraction - gap), Size = new Size(41, 41), IsLargeArc = fraction - gap * 2 > .5, SweepDirection = SweepDirection.Clockwise });
+        var geometry = new PathGeometry(); geometry.Figures.Add(figure);
+        canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = geometry, Stroke = new SolidColorBrush(color), StrokeThickness = 10 });
     }
 
-    // ── Helpers ──────────────────────────────────────────────
-
-    private static string StripMarkdown(string text)
+    private AdaptiveCardPanel BuildStats(MeetingReportModel r)
     {
-        text = Regex.Replace(text, @"(?m)^#{1,6} +", "");
-        text = Regex.Replace(text, @"\*\*(.+?)\*\*", "$1");
-        text = Regex.Replace(text, @"__(.+?)__", "$1");
-        text = Regex.Replace(text, @"\*(.+?)\*", "$1");
-        text = Regex.Replace(text, @"_(.+?)_", "$1");
-        text = Regex.Replace(text, @"`(.+?)`", "$1");
-        return text.Trim();
+        var panel = new AdaptiveCardPanel { MinimumCardWidth = 112, MaximumColumns = 5, Spacing = 8 };
+        void Add(string label, string value) {
+            var p = new StackPanel { Spacing = 6 }; p.Children.Add(Text(label, 10, "TextSecondary")); p.Children.Add(Text(value, 19, bold: true));
+            var card = Surface(p); card.Background = new SolidColorBrush(ActualTheme == ElementTheme.Light ? Color.FromArgb(15, 0, 0, 0) : Color.FromArgb(14, 255, 255, 255)); panel.Children.Add(card);
+        }
+        Add("Duration", r.FormattedDuration);
+        if (r.InterviewerQuestions > 0) Add("Questions", r.InterviewerQuestions.ToString());
+        if (r.CandidateResponses > 0) Add("Your answers", r.CandidateResponses.ToString());
+        if (r.HasPaceAssessment) Add("Words / min", r.CandidateWordsPerMinute.ToString());
+        if (r.AvgCandidateWordCount > 0) Add("Words / answer", r.AvgCandidateWordCount.ToString());
+        return panel;
     }
 
-    // ── Performance ──────────────────────────────────────────
-
-    private void PopulatePerformance(MeetingReportModel report)
+    private Border BuildDelivery(MeetingReportModel r)
     {
-        PerfLatency.Text = report.FormattedLatency;
-        PerfAiResponses.Text = report.AiResponsesGenerated.ToString();
-        PerfTokens.Text = report.FormattedTokens;
-        PerfCost.Text = report.FormattedCost;
-
-        // Color-coded latency badge (Fast / Good / Slow)
-        if (report.AvgResponseLatencyMs > 0)
-        {
-            LatencyBadge.Visibility = Visibility.Visible;
-            if (report.AvgResponseLatencyMs < 500)
-            {
-                LatencyBadgeText.Text = "Fast";
-                LatencyBadge.Background = new SolidColorBrush(Color.FromArgb(38, 16, 185, 129));
-                LatencyBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 185, 129));
-            }
-            else if (report.AvgResponseLatencyMs < 1000)
-            {
-                LatencyBadgeText.Text = "Good";
-                LatencyBadge.Background = new SolidColorBrush(Color.FromArgb(38, 246, 165, 13));
-                LatencyBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 246, 165, 13));
-            }
-            else
-            {
-                LatencyBadgeText.Text = "Slow";
-                LatencyBadge.Background = new SolidColorBrush(Color.FromArgb(38, 239, 68, 68));
-                LatencyBadgeText.Foreground = new SolidColorBrush(Color.FromArgb(255, 239, 68, 68));
-            }
-        }
-        else
-        {
-            LatencyBadge.Visibility = Visibility.Collapsed;
-        }
+        var p = Section($"Delivery · {r.PaceLabel} · {r.CandidateWordsPerMinute} wpm");
+        var gauge = new Grid { Height = 12 };
+        gauge.Children.Add(new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = ReportBrush("ReportBorder") });
+        var zone = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromArgb(65, 52, 211, 153)), HorizontalAlignment = HorizontalAlignment.Left };
+        var dot = new Ellipse { Width = 10, Height = 10, Fill = new SolidColorBrush(YouColor), HorizontalAlignment = HorizontalAlignment.Left };
+        gauge.Children.Add(zone); gauge.Children.Add(dot);
+        gauge.SizeChanged += (_, e) => { zone.Width = e.NewSize.Width * .25; zone.Margin = new Thickness(e.NewSize.Width * .35, 0, 0, 0); dot.Margin = new Thickness(Math.Max(0, e.NewSize.Width * Math.Clamp(r.CandidateWordsPerMinute / 280.0, 0, 1) - 5), 0, 0, 0); };
+        p.Children.Add(gauge); p.Children.Add(Text("Slow                         Natural · 110–170                         Rushed", 9, "TextSecondary"));
+        p.Children.Add(Text(r.PaceLabel == "Natural" ? "Comfortable conversational speed — easy to follow without sounding rushed." : r.PaceLabel == "Slow" ? "Lead with the point first, then the detail, to lift the pace naturally." : "A short pause after each key point helps listeners follow.", 11, "TextSecondary"));
+        if (r.CandidateResponses > 1) p.Children.Add(Text($"{r.ShortestAnswerWords}–{r.LongestAnswerWords} words, shortest to longest answer", 10, "TextSecondary"));
+        return Surface(p);
     }
 
-    // ── Button Handlers ──────────────────────────────────────
+    private Border BuildCategories(MeetingReportModel r)
+    {
+        var p = Section("Question mix");
+        foreach (var (name, _, count) in r.SortedCategories)
+        {
+            var row = new Grid { ColumnSpacing = 10 };
+            row.ColumnDefinitions.Add(new() { Width = new GridLength(100) }); row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) }); row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+            row.Children.Add(Text(name, 10, "TextSecondary"));
+            var track = new Grid { Height = 8, VerticalAlignment = VerticalAlignment.Center };
+            track.Children.Add(new Border { CornerRadius = new CornerRadius(4), Background = ReportBrush("ReportBorder") });
+            var fill = new Border { CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(YouColor), HorizontalAlignment = HorizontalAlignment.Left };
+            track.Children.Add(fill); track.SizeChanged += (_, e) => fill.Width = Math.Min(e.NewSize.Width, Math.Max(8, e.NewSize.Width * r.CategoryFraction(count)));
+            Grid.SetColumn(track, 1); row.Children.Add(track);
+            var number = Text(count.ToString(), 10, "TextSecondary", true); Grid.SetColumn(number, 2); row.Children.Add(number); p.Children.Add(row);
+        }
+        return Surface(p);
+    }
+
+    private Border BuildFeedback(MeetingReportModel r)
+    {
+        var p = Section("Personalized feedback");
+        if (_isLoadingInsights) p.Children.Add(Text("Reviewing the captured conversation…", 11, "TextSecondary"));
+        else if (_insightsError != null) p.Children.Add(Text(_insightsError, 11, "TextSecondary"));
+        else foreach (var line in (r.AiInsights ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct())
+            p.Children.Add(Text("• " + StripMarkdown(line.TrimStart('•', ' ')), 11));
+        return Surface(p, true);
+    }
+
+    private Border BuildQuestions(MeetingReportModel r)
+    {
+        var p = Section($"Questions · {r.QuestionsAsked.Count}");
+        bool collapse = r.QuestionsAsked.Count > 6;
+        if (collapse)
+        {
+            var toggle = new Button { Content = _showAllQuestions ? "Show less" : $"Show all {r.QuestionsAsked.Count}", FontSize = 10, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(12) };
+            toggle.Click += (_, _) => { double offset = ReportScroll.VerticalOffset; _showAllQuestions = !_showAllQuestions; SetReport(r, _isFreePlan, _isLoadingInsights, _insightsError); ReportScroll.ChangeView(null, offset, null, true); };
+            p.Children.Add(toggle);
+        }
+        foreach (var q in r.QuestionsAsked.Take(collapse && !_showAllQuestions ? 5 : r.QuestionsAsked.Count))
+        {
+            var row = new StackPanel { Spacing = 5, Padding = new Thickness(0, 3, 0, 7) };
+            row.Children.Add(Text(q.Text, 12, bold: true));
+            row.Children.Add(Text($"{q.TimeText} · {q.Category} · {q.Status}", 10, "TextSecondary")); p.Children.Add(row);
+        }
+        return Surface(p);
+    }
+
+    private Border BuildCaptures(MeetingReportModel r)
+    {
+        var p = Section("Captured screens");
+        foreach (var capture in r.Captures)
+        {
+            p.Children.Add(Text(capture.CapturedAt.ToLocalTime().ToString("t"), 10, "TextSecondary"));
+            p.Children.Add(Text(capture.ScreenContext, 11));
+            if (!string.IsNullOrWhiteSpace(capture.SolutionApproach)) p.Children.Add(Text(capture.SolutionApproach, 11));
+            if (!string.IsNullOrWhiteSpace(capture.SolutionCode)) { var code = Text(capture.SolutionCode, 10); code.FontFamily = new FontFamily("Cascadia Mono"); p.Children.Add(code); }
+        }
+        return Surface(p);
+    }
+    private static string StripMarkdown(string text) => Regex.Replace(text, @"\*\*|__|`", "").Trim();
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)
     {
@@ -512,46 +330,5 @@ public sealed partial class MeetingReportPanel : UserControl
     /// <summary>Raised when user clicks Dismiss. The parent should hide this panel.</summary>
     public event EventHandler? Dismissed;
 
-    // ── Plain Text Export ─────────────────────────────────────
-
-    private static string BuildPlainText(MeetingReportModel report)
-    {
-        var sb = new StringBuilder();
-        sb.AppendLine("═══ Meeting Flow — Session Report ═══");
-        sb.AppendLine();
-        sb.AppendLine($"Date:     {report.Date:yyyy-MM-dd HH:mm}");
-        sb.AppendLine($"Profile:  {report.ProfileName}");
-        sb.AppendLine($"Duration: {report.FormattedDuration}");
-        sb.AppendLine();
-        sb.AppendLine("── Statistics ──");
-        sb.AppendLine($"Questions:        {report.InterviewerQuestions}");
-        sb.AppendLine($"Your Responses:   {report.CandidateResponses}");
-        if (report.AvgCandidateWordCount > 0)
-            sb.AppendLine($"Avg Words/Answer: ~{report.AvgCandidateWordCount}");
-        sb.AppendLine($"AI Responses:     {report.AiResponsesGenerated}");
-        sb.AppendLine($"Avg Confidence:   {report.FormattedConfidence}");
-        sb.AppendLine($"Avg Response:     {report.FormattedLatency}");
-        sb.AppendLine();
-
-        if (report.CategoryBreakdown.Count > 0)
-        {
-            sb.AppendLine("── Question Breakdown ──");
-            foreach (var (displayName, _, count) in report.SortedCategories)
-                sb.AppendLine($"  {displayName}: {count}");
-            sb.AppendLine();
-        }
-
-        if (!string.IsNullOrWhiteSpace(report.AiInsights))
-        {
-            sb.AppendLine("── AI Insights ──");
-            sb.AppendLine(report.AiInsights);
-            sb.AppendLine();
-        }
-
-        sb.AppendLine("── Performance ──");
-        sb.AppendLine($"Tokens:     {report.FormattedTokens}");
-        sb.AppendLine($"Est. Cost:  {report.FormattedCost}");
-
-        return sb.ToString();
-    }
+    private static string BuildPlainText(MeetingReportModel report) => ReportTextFormatter.Build(report);
 }

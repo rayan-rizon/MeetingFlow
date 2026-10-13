@@ -38,6 +38,24 @@ public sealed class MeetingReportModel
 
     /// <summary>Average words per candidate answer (computed locally from turn data).</summary>
     public int AvgCandidateWordCount { get; init; }
+    public int CandidateWordTotal { get; init; }
+    public int SpeakerWordTotal { get; init; }
+    public int CandidateWordsPerMinute { get; init; }
+    public int ShortestAnswerWords { get; init; }
+    public int LongestAnswerWords { get; init; }
+    public IReadOnlyList<ReportQuestionModel> QuestionsAsked { get; init; } = Array.Empty<ReportQuestionModel>();
+    public int TotalMeasuredWords => CandidateWordTotal + SpeakerWordTotal;
+    public double CandidateTalkFraction => TotalMeasuredWords > 0 ? (double)CandidateWordTotal / TotalMeasuredWords : 0;
+    public bool HasPaceAssessment => CandidateWordsPerMinute > 0 && CandidateWordTotal >= 40;
+    public string PaceLabel => CandidateWordsPerMinute < 110 ? "Slow" : CandidateWordsPerMinute <= 170 ? "Natural" : "Fast";
+    public string OverviewTitle => InterviewerQuestions > 0 && CandidateResponses > 0
+        ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")}, {CandidateResponses} recorded answer{(CandidateResponses == 1 ? "" : "s")}"
+        : InterviewerQuestions > 0 ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")} captured"
+        : CandidateResponses > 0 ? $"{CandidateResponses} answer{(CandidateResponses == 1 ? "" : "s")} captured"
+        : Captures.Count > 0 ? "Screen analysis from this session" : "No spoken exchange captured";
+    public string OverviewSubtitle => TotalMeasuredWords > 0 ? $"{FormattedDuration} of conversation · {TotalMeasuredWords} words measured"
+        : Captures.Count > 0 ? $"{FormattedDuration} · {Captures.Count} screen capture{(Captures.Count == 1 ? "" : "s")}"
+        : $"{FormattedDuration} · No speech captured";
 
     // ── Optional AI insights (paid users only) ───────────────
     public string? AiInsights { get; set; }
@@ -108,8 +126,13 @@ public sealed class MeetingReportModel
             .Select(kv => kv.Key)
             .FirstOrDefault() ?? "unknown";
 
-        int totalWords = candidateTurns.Sum(
-            t => t.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+        int[] candidateWordCounts = candidateTurns.Select(t => WordCount(t.Text)).ToArray();
+        int totalWords = candidateWordCounts.Sum();
+        double duration = Math.Max(0, ((session.EndedAt ?? DateTime.UtcNow) - session.StartedAt).TotalSeconds);
+        // Match the Mac's bounded estimate, based on candidate turns rather than
+        // session wall-clock time. Show it only with enough captured speech.
+        double speakingSeconds = candidateWordCounts.Sum(words => Math.Max(1.0, words / 2.5));
+        if (duration > 0) speakingSeconds = Math.Min(speakingSeconds, duration);
         int avgCandidateWordCount = saved?.AvgCandidateWordCount > 0
             ? saved.AvgCandidateWordCount
             : (candidateTurns.Count > 0 ? totalWords / candidateTurns.Count : 0);
@@ -129,6 +152,12 @@ public sealed class MeetingReportModel
             AiResponsesGenerated  = saved?.AiResponsesGenerated > 0 ? saved.AiResponsesGenerated
                                         : interviewerTurns.Count(t => !string.IsNullOrWhiteSpace(t.AiResponse)),
             AvgCandidateWordCount = avgCandidateWordCount,
+            CandidateWordTotal    = totalWords,
+            SpeakerWordTotal      = interviewerTurns.Sum(t => WordCount(t.Text)),
+            CandidateWordsPerMinute = speakingSeconds > 0 ? (int)(totalWords / speakingSeconds * 60) : 0,
+            ShortestAnswerWords   = candidateWordCounts.DefaultIfEmpty(0).Min(),
+            LongestAnswerWords    = candidateWordCounts.DefaultIfEmpty(0).Max(),
+            QuestionsAsked        = BuildQuestions(session.Turns, session.StartedAt),
             CategoryBreakdown     = categoryBreakdown,
             TopCategory           = topCategory,
             AvgResponseLatencyMs  = saved?.AvgResponseLatencyMs > 0 ? saved.AvgResponseLatencyMs : avgResponseLatencyMs,
@@ -140,17 +169,50 @@ public sealed class MeetingReportModel
         };
     }
 
-    private static string CategoryDisplayName(string rawValue) => rawValue switch
+    internal static int WordCount(string? text) =>
+        string.IsNullOrWhiteSpace(text) ? 0 : text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+
+    private static IReadOnlyList<ReportQuestionModel> BuildQuestions(IReadOnlyList<ConversationTurn> turns, DateTime startedAt)
+    {
+        var questions = new List<ReportQuestionModel>();
+        for (int i = 0; i < turns.Count; i++)
+        {
+            var turn = turns[i];
+            if (turn.Speaker != "interviewer" || string.IsNullOrWhiteSpace(turn.Text)) continue;
+            int answerWords = 0;
+            int aiWords = WordCount(turn.AiResponse);
+            for (int next = i + 1; next < turns.Count && turns[next].Speaker != "interviewer"; next++)
+            {
+                if (turns[next].Speaker == "candidate") answerWords += WordCount(turns[next].Text);
+                // An attached answer is authoritative; a standalone AI turn is
+                // used only when older saved sessions do not have that field.
+                if (aiWords == 0 && turns[next].Speaker == "ai") aiWords = WordCount(turns[next].Text);
+            }
+            questions.Add(new(turn.Text.Trim(), CategoryDisplayName(turn.Category ?? "unknown"),
+                Math.Max(0, (turn.Timestamp - startedAt).TotalSeconds), answerWords, aiWords));
+        }
+        return questions;
+    }
+
+    private static string CategoryDisplayName(string rawValue) => rawValue.Trim().ToLowerInvariant().Replace('-', '_').Replace(' ', '_') switch
     {
         "behavioral"   => "Behavioral",
         "technical"    => "Technical",
         "situational"  => "Situational",
         "competency"   => "Competency",
-        "roleplay"     => "Role-play",
+        "roleplay" or "role_play" => "Role-play",
         "small_talk"   => "Small Talk",
         "case_study"   => "Case Study",
         "system_design"=> "System Design",
         "culture_fit"  => "Culture Fit",
         _              => "General"
     };
+}
+
+public sealed record ReportQuestionModel(string Text, string Category, double AskedAfterSeconds,
+    int AnswerWordCount, int AiAnswerWordCount)
+{
+    public string Status => AnswerWordCount > 0 ? $"You answered · {AnswerWordCount} words"
+        : AiAnswerWordCount > 0 ? $"AI assist · {AiAnswerWordCount} words" : "No answer captured";
+    public string TimeText => $"{(int)AskedAfterSeconds / 60}:{(int)AskedAfterSeconds % 60:00}";
 }

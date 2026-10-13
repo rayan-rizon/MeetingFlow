@@ -49,7 +49,6 @@ internal sealed partial class WindowsResponseManager
         };
     }
     private readonly record struct StreamPayload(string Value);
-    internal readonly record struct TokenBoundary(char Previous, char Next);
 
     private async Task<ProxyGenerationResult> StreamViaProxyAsync(
         ProxyRequestOptions requestOptions,
@@ -254,13 +253,7 @@ internal sealed partial class WindowsResponseManager
             return StreamLineAction.ContinueStreaming;
         }
 
-        string displayedToken = tokenText;
-        if (ShouldPrependTokenBoundary(streamBuilder, new StreamPayload(tokenText)))
-        {
-            streamBuilder.Append(' ');
-            displayedToken = " " + tokenText;
-        }
-        streamBuilder.Append(tokenText);
+        string displayedToken = AppendStreamDelta(streamBuilder, tokenText);
         if (streamBuilder.Length > AppConfig.MaxStreamedResponseCharacters)
         {
             AppLogger.AI.Warning("Streamed response exceeded max size cap; truncating.");
@@ -271,27 +264,11 @@ internal sealed partial class WindowsResponseManager
         return StreamLineAction.ContinueStreaming;
     }
 
-    private static bool ShouldPrependTokenBoundary(StringBuilder current, StreamPayload token)
+    // Provider chunks are arbitrary subword deltas, not whole text blocks.
+    // Match GeminiAPIClient PartJoinMode.verbatim; never invent separators.
+    internal static string AppendStreamDelta(StringBuilder current, string delta)
     {
-        if (current.Length == 0) return false;
-        if (token.Value.Length == 0) return false;
-        return ShouldInsertTokenBoundarySpace(new TokenBoundary(current[^1], token.Value[0]));
+        current.Append(delta);
+        return delta;
     }
-
-    internal static bool ShouldInsertTokenBoundarySpace(TokenBoundary boundary)
-    {
-        if (char.IsWhiteSpace(boundary.Previous) || char.IsWhiteSpace(boundary.Next))
-        {
-            return false;
-        }
-        if (char.IsLetterOrDigit(boundary.Previous) && char.IsLetterOrDigit(boundary.Next))
-        {
-            return true;
-        }
-        bool isClosingBrace = boundary.Previous is ')' or ']' or '}' or '"';
-        return char.IsPunctuation(boundary.Previous) &&
-            !isClosingBrace &&
-            char.IsLetterOrDigit(boundary.Next);
-    }
-
 }

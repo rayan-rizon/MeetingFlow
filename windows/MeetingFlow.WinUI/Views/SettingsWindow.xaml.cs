@@ -20,6 +20,23 @@ namespace MeetingFlow.WinUI.Views;
 /// </summary>
 public sealed partial class SettingsWindow : Window
 {
+    private void PlanAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PlanCardModel plan })
+        {
+            if (!ViewModel.IsAuthenticated) ViewModel.SignInCommand.Execute(null);
+            else ViewModel.UpgradePlanCommand.Execute(plan.Id);
+        }
+    }
+
+    private void PackAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: CreditPackRow pack })
+        {
+            if (!ViewModel.IsAuthenticated) ViewModel.SignInCommand.Execute(null);
+            else if (ViewModel.CreditPackPurchaseAvailable) ViewModel.BuyCreditPackCommand.Execute(pack.Id);
+        }
+    }
     public SettingsViewModel ViewModel { get; }
 
 
@@ -42,7 +59,7 @@ public sealed partial class SettingsWindow : Window
         ThemeManager.Initialize(this);
         RootGrid.ActualThemeChanged += (_, _) => ApplyAdaptiveSettingsTheme();
 
-        // macOS: 800×650 ideal, no minimize/maximize
+        // Current macOS reference: 980×740 logical points.
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
             Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
                 WinRT.Interop.WindowNative.GetWindowHandle(this)));
@@ -58,14 +75,20 @@ public sealed partial class SettingsWindow : Window
         appWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
         appWindow.TitleBar.ButtonInactiveForegroundColor = Color.FromArgb(102, 255, 255, 255);
 
-        WindowHelper.ApplyAcrylicBackdrop(this, ThemeManager.IsDark);
+        SystemBackdrop = null;
         ApplyAdaptiveSettingsTheme();
+        DetailScrollViewer.SizeChanged += (_, e) =>
+        {
+            if (_embeddedReport is not null) _embeddedReport.Height = Math.Max(240, e.NewSize.Height - 28);
+        };
 
-        // 900×700 — the conventional Windows settings-window size, and wide enough that the
-        // two-column rows (label left, control right) stop colliding. 800 truncated the
-        // "Active Profile" caption mid-word; 980 was wider than any stock Windows settings
-        // dialog and read as oversized rather than spacious.
-        appWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));
+        var scale = WindowHelper.GetRasterizationScale(this);
+        var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(appWindow.Id,
+            Microsoft.UI.Windowing.DisplayAreaFallback.Nearest);
+        var workArea = display.WorkArea;
+        int width = (int)Math.Min(980 * scale, Math.Max(320, workArea.Width - 40));
+        int height = (int)Math.Min(740 * scale, Math.Max(320, workArea.Height - 40));
+        appWindow.Resize(new Windows.Graphics.SizeInt32(width, height));
 
         // Hide minimize/maximize, keep close (macOS settings window parity)
         if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
@@ -76,17 +99,8 @@ public sealed partial class SettingsWindow : Window
         }
 
         // Center on screen
-        var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
-            Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
-                WinRT.Interop.WindowNative.GetWindowHandle(this)),
-            Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
-        if (display is not null)
-        {
-            var workArea = display.WorkArea;
-            int x = (workArea.Width - 800) / 2 + workArea.X;
-            int y = (workArea.Height - 650) / 2 + workArea.Y;
-            appWindow.Move(new Windows.Graphics.PointInt32(x, y));
-        }
+        appWindow.Move(new Windows.Graphics.PointInt32(workArea.X + (workArea.Width - width) / 2,
+            workArea.Y + (workArea.Height - height) / 2));
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         this.Closed += Window_Closed;
@@ -114,6 +128,7 @@ public sealed partial class SettingsWindow : Window
             SelectComboValue(MeetingAudioLangBox, ViewModel.MeetingAudioLanguage);
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
+            OverlayShortcutBox.SelectedItem = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId);
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)
                 RoutingModeBox.SelectedIndex = ViewModel.SelectedTranscriptionRoutingIndex;
@@ -338,11 +353,35 @@ public sealed partial class SettingsWindow : Window
             ViewModel.SetMeetingAudioLanguage(value);
     }
 
+    private void OverlayShortcutBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections || OverlayShortcutBox.SelectedItem is not OverlayShortcut shortcut) return;
+        var changed = ((App)Application.Current).TryChangeOverlayShortcut(shortcut.Id);
+        OverlayShortcutError.Text = changed ? string.Empty : "This shortcut is used by another app. Choose a different one.";
+        OverlayShortcutError.Visibility = changed ? Visibility.Collapsed : Visibility.Visible;
+        if (changed) return;
+        _initializingSelections = true;
+        try { OverlayShortcutBox.SelectedItem = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId); }
+        finally { _initializingSelections = false; }
+    }
+
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializingSelections) return;
         if (ThemeBox?.SelectedItem is string value)
             ViewModel.SetTheme(value);
+    }
+
+    private void MonthlyBilling_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.IsAnnualBilling = false;
+        ((Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)sender).IsChecked = true;
+    }
+
+    private void AnnualBilling_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.IsAnnualBilling = true;
+        ((Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)sender).IsChecked = true;
     }
 
     public void SelectTab(int index)
@@ -481,8 +520,7 @@ public sealed partial class SettingsWindow : Window
         if (ContentGrid is null) return;
         // Reset scroll position to top when switching tabs
         ContentScrollViewer?.ChangeView(null, 0, null, true);
-        // Simple fade without slide to avoid layout offset issues
-        AnimationHelper.FadeIn(ContentGrid, TimeSpan.FromMilliseconds(200));
+        AnimationHelper.Reveal(ContentGrid, TimeSpan.FromMilliseconds(200), rise: 0);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -490,9 +528,14 @@ public sealed partial class SettingsWindow : Window
         if (e.PropertyName is nameof(SettingsViewModel.ModelOptionItems)
             or nameof(SettingsViewModel.SelectedModel))
         {
-            _initializingSelections = true;
-            try { SelectModelOption(); }
-            finally { _initializingSelections = false; }
+            // x:Bind may replace ItemsSource after this notification handler.
+            // Select the canonical model after that replacement has completed.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                _initializingSelections = true;
+                try { SelectModelOption(); }
+                finally { _initializingSelections = false; }
+            });
         }
 
         if (e.PropertyName is nameof(SettingsViewModel.VisibleSessions)
@@ -577,6 +620,9 @@ public sealed partial class SettingsWindow : Window
     private void ShowTranscriptContent(SessionHistoryItem item)
     {
         if (DetailContentPanel is null) return;
+        _embeddedReport = null;
+        DetailScrollViewer.VerticalScrollMode = ScrollMode.Auto;
+        UpdateHistoryTabs(false);
         DetailContentPanel.Children.Clear();
 
         var legend = new StackPanel
@@ -766,93 +812,32 @@ public sealed partial class SettingsWindow : Window
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
-    private void ShowReportContent(MeetingFlow.WinUI.Models.MeetingReportModel report)
+    private Controls.MeetingReportPanel? _embeddedReport;
+
+    private void UpdateHistoryTabs(bool report)
+    {
+        foreach (var (button, selected) in new[] { (TranscriptTabBtn, !report), (ReportTabBtn, report) })
+        {
+            button.BorderThickness = new Thickness(0, 0, 0, 2);
+            button.BorderBrush = selected ? SettingsBrush("AccentBlue") : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            button.Foreground = SettingsBrush(selected ? "TextPrimary" : "TextSecondary");
+        }
+    }
+
+    private void ShowReportContent(MeetingReportModel report)
     {
         if (DetailContentPanel is null) return;
         DetailContentPanel.Children.Clear();
-
-        void AddRow(string label, string value)
+        UpdateHistoryTabs(true);
+        _embeddedReport = new Controls.MeetingReportPanel
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(0, 2, 0, 2) };
-            row.Children.Add(new TextBlock
-            {
-                Text = label,
-                FontSize = 11,
-                Foreground = SettingsBrush("TextSecondary"),
-                Width = 140
-            });
-            row.Children.Add(new TextBlock
-            {
-                Text = value,
-                FontSize = 11,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = SettingsBrush("TextPrimary")
-            });
-            DetailContentPanel.Children.Add(row);
-        }
-
-        DetailContentPanel.Children.Add(new TextBlock
-        {
-            Text = "SESSION STATISTICS",
-            FontSize = 10,
-            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-            CharacterSpacing = 40,
-            Foreground = SettingsBrush("TextSecondary"),
-            Margin = new Thickness(0, 0, 0, 6)
-        });
-
-        AddRow("Duration", report.FormattedDuration);
-        AddRow("Questions", report.InterviewerQuestions.ToString());
-        AddRow("Responses", report.CandidateResponses.ToString());
-        if (report.AvgCandidateWordCount > 0)
-            AddRow("Avg Words/Answer", $"~{report.AvgCandidateWordCount}");
-        AddRow("AI Assists", report.AiResponsesGenerated.ToString());
-        if (report.AvgConfidence > 0)
-            AddRow("Avg Confidence", report.FormattedConfidence);
-        if (report.AvgResponseLatencyMs > 0)
-            AddRow("Avg Response", report.FormattedLatency);
-        AddRow("Est. Cost", report.FormattedCost);
-
-        if (report.CategoryBreakdown.Count > 0)
-        {
-            DetailContentPanel.Children.Add(new TextBlock
-            {
-                Text = "QUESTION BREAKDOWN",
-                FontSize = 10,
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                CharacterSpacing = 40,
-                Foreground = SettingsBrush("TextSecondary"),
-                Margin = new Thickness(0, 12, 0, 6)
-            });
-            foreach (var (displayName, _, count) in report.SortedCategories)
-                AddRow(displayName, count.ToString());
-        }
-
-        if (!string.IsNullOrWhiteSpace(report.AiInsights))
-        {
-            DetailContentPanel.Children.Add(new TextBlock
-            {
-                Text = "AI INSIGHTS",
-                FontSize = 10,
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                CharacterSpacing = 40,
-                Foreground = SettingsBrush("TextSecondary"),
-                Margin = new Thickness(0, 12, 0, 6)
-            });
-            foreach (var line in report.AiInsights.Split('\n', System.StringSplitOptions.RemoveEmptyEntries | System.StringSplitOptions.TrimEntries))
-            {
-                var raw = line.StartsWith("•") ? line[1..].TrimStart() : line;
-                var text = StripMarkdown(raw);
-                DetailContentPanel.Children.Add(new TextBlock
-                {
-                    Text = $"• {text}",
-                    FontSize = 11,
-                    TextWrapping = TextWrapping.Wrap,
-                    Foreground = SettingsBrush("TextPrimary"),
-                    Margin = new Thickness(0, 2, 0, 2)
-                });
-            }
-        }
+            IsEmbedded = true,
+            WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this),
+            Height = Math.Max(240, DetailScrollViewer.ActualHeight - 28)
+        };
+        _embeddedReport.SetReport(report, SubscriptionService.Shared.IsFreePlan);
+        DetailScrollViewer.VerticalScrollMode = ScrollMode.Disabled;
+        DetailContentPanel.Children.Add(_embeddedReport);
     }
 
     private SolidColorBrush SettingsBrush(string key) =>
@@ -861,11 +846,10 @@ public sealed partial class SettingsWindow : Window
     private void ApplyAdaptiveSettingsTheme()
     {
         bool isLight = RootGrid.ActualTheme == ElementTheme.Light;
-        // Keep a little translucency in both palettes. The LiquidBackground sits below
-        // this surface, giving settings the same quiet depth as the macOS material.
-        SetSettingsBrush("Bg", isLight ? Color.FromArgb(242, 240, 244, 250) : Color.FromArgb(242, 16, 17, 20));
-        SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(222, 230, 237, 247) : Color.FromArgb(176, 26, 27, 32));
-        SetSettingsBrush("CardBg", isLight ? Color.FromArgb(225, 255, 255, 255) : Color.FromArgb(115, 37, 41, 48));
+        // Settings uses opaque native chrome; glass belongs to the section cards.
+        SetSettingsBrush("Bg", isLight ? Color.FromArgb(255, 242, 242, 244) : Color.FromArgb(255, 48, 48, 48));
+        SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(255, 232, 232, 234) : Color.FromArgb(255, 62, 62, 62));
+        SetSettingsBrush("CardBg", isLight ? Color.FromArgb(240, 255, 255, 255) : Color.FromArgb(235, 64, 64, 64));
         SetSettingsBrush("CardBorder", isLight ? Color.FromArgb(20, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
         SetSettingsBrush("TextPrimary", isLight ? Color.FromArgb(255, 17, 24, 39) : Color.FromArgb(255, 241, 245, 249));
         SetSettingsBrush("TextSecondary", isLight ? Color.FromArgb(255, 75, 85, 99) : Color.FromArgb(179, 255, 255, 255));

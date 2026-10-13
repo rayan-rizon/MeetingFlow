@@ -59,8 +59,11 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
     }
 
-    public bool IsRunning => _speechPipeline.IsListening;
-    public bool IsListening => _speechPipeline.IsListening;
+    public bool IsPaused { get; private set; }
+    public bool IsRunning => _speechPipeline.IsListening || IsPaused;
+    public bool IsListening => IsRunning;
+    public bool IsMicrophoneCapturing => _speechPipeline.IsMicrophoneCapturing;
+    public bool IsSystemAudioCapturing => _speechPipeline.IsSystemAudioCapturing;
     public bool IsSessionActive => IsRunning;
     public int QuestionsAnswered => _responseManager.QuestionsAnswered;
     public double SessionCost => _responseManager.SessionCost;
@@ -130,6 +133,7 @@ public sealed class MeetingSessionService : IDisposable
             if (!IsRunning) return;
 
             await _speechPipeline.StopAsync().ConfigureAwait(false);
+            IsPaused = false;
             SubscriptionService.Shared.IsLiveMeetingActive = false;
             await EventBus.DispatchUIAsync(() =>
             {
@@ -153,6 +157,40 @@ public sealed class MeetingSessionService : IDisposable
     /// dispatcher work instead of deadlocking behind a blocked UI thread.
     /// </summary>
     public Task StopSession() => StopSessionAsync();
+
+    /// <summary>Close capture and paid streaming lanes without ending the meeting or its context.</summary>
+    public async Task TogglePauseAsync()
+    {
+        await _lifecycleLock.WaitAsync();
+        try
+        {
+            if (!IsRunning) return;
+            if (IsPaused)
+            {
+                // Start only the audio lanes. BeginSession would lose the follow-up context.
+                await _speechPipeline.StartAsync(AppPreferences.Shared.EnableSystemAudio);
+                IsPaused = false;
+                MicrophoneMuteMonitor.Shared.Start(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
+                EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Resumed));
+            }
+            else
+            {
+                // StopAsync detaches capture, closes billed sockets and drains the last spoken turn.
+                // It does not save/reset the response manager or publish a meeting Stopped event.
+                await _speechPipeline.StopAsync();
+                _speechPipeline.Reset();
+                IsPaused = true;
+                MicrophoneMuteMonitor.Shared.Stop();
+                EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Paused));
+            }
+        }
+        catch (Exception ex)
+        {
+            EventBus.Shared.PublishError(new ErrorEvent("MeetingPause", ex.Message, ex));
+            EventBus.Shared.PublishSessionEvent(new SessionEvent(IsPaused ? SessionEventType.Paused : SessionEventType.Resumed));
+        }
+        finally { _lifecycleLock.Release(); }
+    }
 
     public void ClearHistory()
     {
@@ -218,6 +256,7 @@ public sealed class MeetingSessionService : IDisposable
 
     private void HandleSilenceSuggestionsRequested()
     {
+        if (IsPaused || !IsRunning) return;
         _responseManager.GenerateSilenceSuggestions();
     }
 

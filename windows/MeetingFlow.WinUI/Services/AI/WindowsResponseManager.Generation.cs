@@ -123,7 +123,8 @@ internal sealed partial class WindowsResponseManager
             context.Profile.ToCoreProfile(),
             LatestPriorResponse());
 
-        return MeetingFlowCoreMethods.IsInvalidGeneratedOutput(finalized) ? null : finalized;
+        return MeetingFlowCoreMethods.IsInvalidGeneratedOutput(finalized) || HasProfileFactConflict(finalized, context)
+            ? null : finalized;
     }
 
     private ProxyGenerationResult? ConsumeSpeculativeResponse(string finalText)
@@ -210,7 +211,7 @@ internal sealed partial class WindowsResponseManager
 
         if (!canUseBillableAi)
         {
-            throw new InvalidOperationException("Monthly AI usage exhausted for the current plan.");
+            throw new InvalidOperationException(SubscriptionService.Shared.BillableUnavailableReason);
         }
     }
 

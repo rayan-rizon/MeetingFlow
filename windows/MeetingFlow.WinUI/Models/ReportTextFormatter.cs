@@ -1,0 +1,49 @@
+using System.Collections.Generic;
+using System.Linq;
+namespace MeetingFlow.WinUI.Models;
+
+internal enum ReportLineKind { Title, Metadata, Heading, Question, Body, Code, Space }
+internal sealed record ReportTextLine(string Text, ReportLineKind Kind = ReportLineKind.Body);
+
+/// <summary>Shared measured evidence with presentation roles for text/PDF.</summary>
+internal static class ReportTextFormatter
+{
+    internal static string Build(MeetingReportModel report) => string.Join("\n", Lines(report).Select(line => line.Text)) + "\n";
+
+    internal static IReadOnlyList<ReportTextLine> Lines(MeetingReportModel report)
+    {
+        var lines = new List<ReportTextLine>();
+        void Add(string? text, ReportLineKind kind = ReportLineKind.Body)
+        {
+            foreach (string line in (text ?? "").Split('\n')) lines.Add(new(line.TrimEnd(), string.IsNullOrWhiteSpace(line) ? ReportLineKind.Space : kind));
+        }
+        void Section(string title) { Add(""); Add(title, ReportLineKind.Heading); }
+        Add("Meeting Flow — Session report", ReportLineKind.Title);
+        Add($"{report.Date:g} · {report.ProfileName}", ReportLineKind.Metadata);
+        Section("Session wrap-up");
+        Add(report.OverviewTitle, ReportLineKind.Question);
+        Add($"Duration: {report.FormattedDuration}");
+        if (report.InterviewerQuestions > 0) Add($"Questions: {report.InterviewerQuestions}");
+        if (report.CandidateResponses > 0) Add($"Recorded answers: {report.CandidateResponses}");
+        if (report.TotalMeasuredWords > 0) Add($"Captured word share: You {report.CandidateTalkFraction:P0}; Speaker {1 - report.CandidateTalkFraction:P0}");
+        if (report.AvgCandidateWordCount > 0) Add($"Words per answer: {report.AvgCandidateWordCount}");
+        if (report.HasPaceAssessment) Add($"Delivery: {report.PaceLabel} · {report.CandidateWordsPerMinute} words/min");
+        if (report.CategoryBreakdown.Count > 1)
+        {
+            Section("Question mix");
+            foreach (var (name, _, count) in report.SortedCategories) Add($"{name}: {count}");
+        }
+        if (!string.IsNullOrWhiteSpace(report.AiInsights)) { Section("Personalized feedback"); Add(report.AiInsights); }
+        if (report.QuestionsAsked.Count > 0)
+        {
+            Section("Questions");
+            foreach (var q in report.QuestionsAsked) { Add(q.Text, ReportLineKind.Question); Add($"{q.TimeText} · {q.Category} · {q.Status}", ReportLineKind.Metadata); Add(""); }
+        }
+        if (report.Captures.Count > 0)
+        {
+            Section("Captured screens");
+            foreach (var c in report.Captures) { Add(c.ScreenContext); Add(c.SolutionApproach); Add(c.SolutionCode, ReportLineKind.Code); Add(""); }
+        }
+        return lines;
+    }
+}

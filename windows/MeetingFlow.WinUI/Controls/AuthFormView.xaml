@@ -1,0 +1,191 @@
+<UserControl x:Class="MeetingFlow.WinUI.Controls.AuthFormView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:controls="using:MeetingFlow.WinUI.Controls">
+ <UserControl.Resources>            <SolidColorBrush x:Key="AccentOrange"     Color="#FF5500"/>
+            <SolidColorBrush x:Key="ErrorRed"         Color="#F87171"/>
+            <SolidColorBrush x:Key="SuccessGreen"     Color="#34D399"/>
+            <SolidColorBrush x:Key="AuthTextPrimary"  Color="#F0FFFFFF"/>
+            <SolidColorBrush x:Key="TextDim"          Color="#73FFFFFF"/>
+            <SolidColorBrush x:Key="TextMuted"        Color="#73FFFFFF"/>
+            <SolidColorBrush x:Key="CardBg"           Color="#FF131313"/>
+            <SolidColorBrush x:Key="Hairline"         Color="#1AFFFFFF"/>
+            <SolidColorBrush x:Key="TabContainerBg"   Color="#0DFFFFFF"/>
+            <SolidColorBrush x:Key="TabSelectedBg"    Color="#21FFFFFF"/>
+            <SolidColorBrush x:Key="GoogleBtnBg"      Color="#0DFFFFFF"/>
+            <SolidColorBrush x:Key="PillBg"           Color="#0DFFFFFF"/>
+            <SolidColorBrush x:Key="FooterText"       Color="#47FFFFFF"/>
+
+            <CornerRadius x:Key="CardRadius">16</CornerRadius>
+            <CornerRadius x:Key="ButtonRadius">10</CornerRadius>
+            <CornerRadius x:Key="TabTrackRadius">9</CornerRadius>
+            <CornerRadius x:Key="TabRadius">7</CornerRadius>
+            <CornerRadius x:Key="FeedbackRadius">9</CornerRadius>
+
+</UserControl.Resources>
+<Border x:Name="GlassCard"
+
+                        MaxWidth="380"
+                        HorizontalAlignment="Stretch"
+                        Background="{StaticResource CardBg}"
+                        BorderBrush="{StaticResource Hairline}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource CardRadius}"
+                        Padding="16"
+                        Opacity="1">
+
+                    <StackPanel Spacing="13">
+
+                        <!-- Mode tabs: 2pt track padding, 30pt tabs (macOS modeTabs). -->
+                        <Grid Background="{StaticResource TabContainerBg}"
+                              CornerRadius="{StaticResource TabTrackRadius}"
+                              Padding="2" ColumnSpacing="2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Button x:Name="SignInTab" Grid.Column="0"
+                                    Content="Sign in" Click="SignInTab_Click"
+                                    AutomationProperties.Name="Sign in"
+                                    HorizontalAlignment="Stretch" Height="30"
+                                    FontSize="13" CornerRadius="{StaticResource TabRadius}"
+                                    BorderThickness="0"/>
+                            <Button x:Name="SignUpTab" Grid.Column="1"
+                                    Content="Sign up" Click="SignUpTab_Click"
+                                    AutomationProperties.Name="Sign up"
+                                    HorizontalAlignment="Stretch" Height="30"
+                                    FontSize="13" CornerRadius="{StaticResource TabRadius}"
+                                    BorderThickness="0"/>
+                        </Grid>
+
+                        <!-- Fields -->
+                        <StackPanel Spacing="9">
+                            <controls:AuthTextField
+                                x:Name="FullNameField"
+                                Placeholder="Full name"
+                                IconGlyph="&#xE77B;"
+                                Text="{x:Bind ViewModel.FullName, Mode=TwoWay}"
+                                Visibility="{x:Bind ViewModel.IsSignUp, Mode=OneWay}"/>
+
+                            <controls:AuthTextField
+                                x:Name="EmailField"
+                                Placeholder="Email address"
+                                IconGlyph="&#xE715;"
+                                Text="{x:Bind ViewModel.Email, Mode=TwoWay}"/>
+
+                            <controls:AuthTextField
+                                x:Name="PasswordField"
+                                Placeholder="{x:Bind ViewModel.PasswordPlaceholder, Mode=OneWay}"
+                                IconGlyph="&#xE72E;"
+                                IsSecure="True"
+                                Text="{x:Bind ViewModel.Password, Mode=TwoWay}"/>
+
+                            <!-- macOS shows the meter only once there is something to score. -->
+                            <controls:PasswordStrengthBar
+                                x:Name="StrengthBar"
+                                Score="{x:Bind ViewModel.PasswordScore, Mode=OneWay}"
+                                PasswordLength="{x:Bind ViewModel.PasswordLength, Mode=OneWay}"
+                                Visibility="{x:Bind ViewModel.ShowPasswordStrength, Mode=OneWay}"/>
+
+                            <controls:AuthTextField
+                                x:Name="ConfirmPasswordField"
+                                Placeholder="Confirm password"
+                                IconGlyph="&#xE72E;"
+                                IsSecure="True"
+                                Text="{x:Bind ViewModel.ConfirmPassword, Mode=TwoWay}"
+                                Visibility="{x:Bind ViewModel.IsSignUp, Mode=OneWay}"/>
+
+                            <HyperlinkButton x:Name="ForgotPasswordLink"
+                                             Content="Forgot password?"
+                                             Click="ForgotPassword_Click"
+                                             AutomationProperties.Name="Forgot password"
+                                             Visibility="{x:Bind ViewModel.IsSignIn, Mode=OneWay}"
+                                             HorizontalAlignment="Right"
+                                             FontSize="12" FontWeight="Medium"
+                                             Foreground="{StaticResource AccentOrange}"
+                                             Padding="0" Margin="0,-4,0,0"/>
+                        </StackPanel>
+
+                        <!-- Feedback rows: 10% fill, 22% stroke, 9pt radius. -->
+                        <Border x:Name="ErrorBanner" CornerRadius="{StaticResource FeedbackRadius}"
+                                BorderThickness="1" Padding="11,9"
+                                Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEA39;" FontSize="12"
+                                          Foreground="{StaticResource ErrorRed}" VerticalAlignment="Top"/>
+                                <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                                           Foreground="{StaticResource ErrorRed}"
+                                           FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SuccessBanner" CornerRadius="{StaticResource FeedbackRadius}"
+                                BorderThickness="1" Padding="11,9"
+                                Visibility="{x:Bind ViewModel.HasSuccess, Mode=OneWay}">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEC61;" FontSize="12"
+                                          Foreground="{StaticResource SuccessGreen}" VerticalAlignment="Top"/>
+                                <TextBlock Text="{x:Bind ViewModel.SuccessMessage, Mode=OneWay}"
+                                           Foreground="{StaticResource SuccessGreen}"
+                                           FontSize="12" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Flat amber primary. macOS dropped the gradient + 12pt glow. -->
+                        <Button x:Name="SubmitBtn"
+                                Command="{x:Bind ViewModel.SubmitCommand}"
+                                AutomationProperties.Name="{x:Bind ViewModel.SubmitButtonText, Mode=OneWay}"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Background="{StaticResource AccentOrange}"
+                                Foreground="White"
+                                Padding="0,11"
+                                CornerRadius="{StaticResource ButtonRadius}"
+                                BorderThickness="0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ProgressRing IsActive="{x:Bind ViewModel.IsSubmitting, Mode=OneWay}"
+                                              Visibility="{x:Bind ViewModel.IsSubmitting, Mode=OneWay}"
+                                              Width="14" Height="14" Foreground="White"/>
+                                <TextBlock Text="{x:Bind ViewModel.SubmitButtonText, Mode=OneWay}"
+                                           FontSize="14" FontWeight="SemiBold" Foreground="White"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- "or" rule -->
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column="0" Height="1" Background="{StaticResource Hairline}" VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="1" Text="or" FontSize="11"
+                                       Foreground="{StaticResource TextMuted}"/>
+                            <Border Grid.Column="2" Height="1" Background="{StaticResource Hairline}" VerticalAlignment="Center"/>
+                        </Grid>
+
+                        <Button x:Name="GoogleBtn"
+                                Command="{x:Bind ViewModel.GoogleCommand}"
+                                AutomationProperties.Name="Continue with Google"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
+                                Background="{StaticResource GoogleBtnBg}"
+                                BorderBrush="{StaticResource Hairline}"
+                                BorderThickness="1"
+                                Padding="0,10"
+                                CornerRadius="{StaticResource ButtonRadius}">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ProgressRing IsActive="{x:Bind ViewModel.IsGoogleSubmitting, Mode=OneWay}"
+                                              Visibility="{x:Bind ViewModel.IsGoogleSubmitting, Mode=OneWay}"
+                                              Width="14" Height="14"/>
+                                <controls:GoogleLogoView LogoSize="15"
+                                                         Visibility="{x:Bind ViewModel.IsNotGoogleSubmitting, Mode=OneWay}"/>
+                                <TextBlock Text="Continue with Google"
+                                           FontSize="13" FontWeight="Medium"
+                                           Foreground="{StaticResource AuthTextPrimary}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                    </StackPanel>
+                </Border>
+</UserControl>

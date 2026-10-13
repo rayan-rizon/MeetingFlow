@@ -70,3 +70,7 @@ Use the same logical window sizes, sample input, account plan and scroll positio
 ## Cross-platform live tests required
 
 Audio recognition, network reconnect/latency, billing/Checkout and true screen-sharing exclusion were not live-tested in this reference pass. Validate them separately on a Windows device with test-safe accounts/content. Preserve ordinary cancellation paths; financial changes and irreversible deletion require the user's intended test approval. The guide's sample states are visual contracts, not proof that those external operations work.
+
+## Windows implementation follow-up
+
+See [the marked Windows runtime audit](06-windows-verification.md) for fixes, the packaged candidate, live audio/capture results and open release gates. Original Mac evidence and this acceptance matrix remain distinct.

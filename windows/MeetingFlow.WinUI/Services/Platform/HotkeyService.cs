@@ -36,7 +36,7 @@ public sealed class HotkeyService : IDisposable
         _msgHandler = new NativeMessageHandler(_hwnd, OnHotkeyMessage);
 
         // Register default hotkeys (match macOS defaults)
-        Register(HotkeyToggleOverlay, ModifierKeys.Ctrl | ModifierKeys.Shift, VirtualKey.Space, ToggleOverlay);
+        RegisterOverlayShortcut(OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId));
         Register(HotkeyStopCapture,   ModifierKeys.Ctrl | ModifierKeys.Shift, VirtualKey.S,     StopCapture);
         Register(HotkeyNextResponse,  ModifierKeys.Ctrl | ModifierKeys.Shift, VirtualKey.Right, NextResponse);
         Register(HotkeyPrevResponse,  ModifierKeys.Ctrl | ModifierKeys.Shift, VirtualKey.Left,  PrevResponse);
@@ -75,6 +75,25 @@ public sealed class HotkeyService : IDisposable
     private void PrevResponse()  => OnPrevResponse?.Invoke();
 
     // ── Registration ─────────────────────────────────────────
+
+    private bool RegisterOverlayShortcut(OverlayShortcut shortcut) =>
+        Register(HotkeyToggleOverlay, (ModifierKeys)(shortcut.Modifiers | 0x4000),
+            (VirtualKey)shortcut.Key, ToggleOverlay);
+
+    public bool TryChangeOverlayShortcut(string id)
+    {
+        var previous = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId);
+        var next = OverlayShortcut.Resolve(id);
+        if (next == previous && _handlers.ContainsKey(HotkeyToggleOverlay)) return true;
+        Unregister(HotkeyToggleOverlay);
+        if (!RegisterOverlayShortcut(next))
+        {
+            RegisterOverlayShortcut(previous);
+            return false;
+        }
+        AppPreferences.Shared.OverlayShortcutId = next.Id;
+        return true;
+    }
 
     [Flags]
     public enum ModifierKeys : uint

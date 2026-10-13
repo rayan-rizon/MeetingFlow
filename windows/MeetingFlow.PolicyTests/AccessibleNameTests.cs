@@ -37,6 +37,7 @@ public sealed class AccessibleNameTests
     public static IEnumerable<object[]> CheckedViews() =>
     [
         ["AuthWindow.xaml"],
+        ["AuthFormView.xaml"],
         ["OverlayWindow.xaml"],
         ["SettingsWindow.xaml"],
         ["OnboardingWindow.xaml"],

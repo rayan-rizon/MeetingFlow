@@ -60,7 +60,7 @@ public sealed class OpenAITranscriptionService
             Content = new ByteArrayContent(audioData)
         };
 
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", SupabaseService.Shared.GetAccessToken());
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await SupabaseService.Shared.GetAccessTokenAsync());
         request.Headers.Add(DeviceIdentity.HeaderName, DeviceIdentity.Identifier);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", "openrouter_stt");
@@ -103,7 +103,7 @@ public sealed class OpenAITranscriptionService
         if (SubscriptionService.Shared.HasLoadedInitialData &&
             !SubscriptionService.Shared.CanStartBillableRequest)
         {
-            throw new InvalidOperationException("Monthly cloud transcription usage is exhausted for the current plan.");
+            throw new InvalidOperationException(SubscriptionService.Shared.BillableUnavailableReason);
         }
     }
 

@@ -52,12 +52,12 @@ public static class InterviewPreflightService
         {
             new(
                 "Microphone",
-                "Windows will verify the default capture endpoint when the interview starts.",
+                "Default microphone is checked on start.",
                 InterviewPreflightState.Limited),
             new(
                 "Interview audio",
                 AppPreferences.Shared.EnableSystemAudio
-                    ? "System-audio capture is enabled; the selected endpoint will be checked on start."
+                    ? "System audio enabled · device checked on start."
                     : "System-audio capture is off; interviewer audio may be unavailable.",
                 AppPreferences.Shared.EnableSystemAudio
                     ? InterviewPreflightState.Ready
@@ -67,7 +67,7 @@ public static class InterviewPreflightService
                 UsesLocalDraftLane()
                     ? (UsesCloudInterviewerLane()
                         ? (WhisperState.Shared.IsModelReady
-                            ? "Smart Saver: microphone uses local Whisper; interviewer audio uses Nova-3 credits."
+                            ? "Local microphone · Nova-3 speaker credits."
                             : "Smart Saver is selected; local Whisper is still loading.")
                         : (WhisperState.Shared.IsModelReady
                             ? "On-device Whisper is ready · no credits."

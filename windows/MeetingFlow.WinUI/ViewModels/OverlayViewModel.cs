@@ -55,6 +55,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isMeetingTransitioning;
     private bool _isSpeechDetected;
     private bool _isGenerating;
+    private bool _hasShownTranscriptPane;
     private bool _isLoadingFollowUps;
     private bool _isOnline = true;
     private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
@@ -74,6 +75,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private (List<TranscriptItem> items, List<ResponseHistoryItem> responses, string question)? _undoSnapshot;
     private string _meetingDuration = string.Empty;
     private DateTime _meetingStartTime;
+    private DispatcherTimer? _thinkingTimer;
+    private int _thinkingPhase;
     private DispatcherTimer? _meetingTimer;
     private DispatcherTimer? _silenceTimer;
     private DateTime _lastSpeechActivityUtc = DateTime.UtcNow;
@@ -114,6 +117,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void InitializeCommands()
     {
         ToggleListeningCommand = new WinUIRelayCommand(ToggleListening);
+        TogglePauseCommand = new WinUIRelayCommand(() =>
+        {
+            if (!CanPauseMeeting) return;
+            _isPauseTransitioning = true;
+            OnPropertyChanged(nameof(CanPauseMeeting));
+            EventBus.Shared.PublishMeetingPauseRequested();
+        });
         ClearHistoryCommand = new WinUIRelayCommand(RequestClearHistory);
         ConfirmNewSessionCommand = new WinUIRelayCommand(ConfirmNewSession);
         CancelNewSessionCommand = new WinUIRelayCommand(() => ShowNewSessionConfirm = false);
@@ -140,6 +150,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         ClearSearchCommand = new WinUIRelayCommand(() => { SearchQuery = string.Empty; IsSearching = false; });
         ToggleShowOnlyPinnedCommand = new WinUIRelayCommand(() => IsShowingOnlyPinned = !IsShowingOnlyPinned);
         ToggleFocusCommand = new WinUIRelayCommand(() => FocusMode = !FocusMode);
+        ToggleGlanceCommand = new WinUIRelayCommand(() => LiveAssist.IsGlanceMode = !LiveAssist.IsGlanceMode);
         ToggleReasoningHintsCommand = new WinUIRelayCommand(() => ShowReasoningHints = !ShowReasoningHints);
         DismissErrorCommand = new WinUIRelayCommand(() => ErrorMessage = string.Empty);
         RetryLastResponseCommand = new WinUIRelayCommand(() =>
@@ -204,6 +215,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnMeetingReportReady += PresentReport;
         TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
         MicrophoneMuteMonitor.Shared.MuteChanged += HandleMicrophoneMuteChanged;
+        LiveAssist.PropertyChanged += HandleLiveAssistChanged;
 
         // Re-notify dependent properties when preferences (Settings panel) change so
         // the running overlay updates LIVE — e.g. TranscriptFontSize slider, FocusMode,
@@ -216,6 +228,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         switch (e.PropertyName)
         {
+            case nameof(AppPreferences.OverlayShortcutId):
+                OnPropertyChanged(nameof(OverlayShortcutHint));
+                OnPropertyChanged(nameof(EmptyStateTip));
+                break;
             case nameof(AppPreferences.TranscriptFontSize):
                 OnPropertyChanged(nameof(TranscriptFontSize));
                 OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
@@ -259,6 +275,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public ObservableCollection<TranscriptItem> TranscriptItems { get; } = [];
     public ObservableCollection<TranscriptItem> FilteredTranscriptItems { get; } = [];
+    public IReadOnlyList<ResponseHistoryItem> EarlierResponses =>
+        _responseHistory.Take(IsGenerating ? _responseHistory.Count : Math.Max(0, _currentResponseIndex))
+            .TakeLast(2).Reverse().ToArray();
+    public bool HasEarlierResponses => EarlierResponses.Count > 0;
     public ObservableCollection<string> FollowUpSuggestions { get; } = [];
 
     // ── Search & Filter ──────────────────────────────────────
@@ -272,7 +292,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool IsSearching
     {
         get => _isSearching;
-        set => SetField(ref _isSearching, value);
+        set { if (SetField(ref _isSearching, value)) UpdateFilteredTranscripts(); }
     }
 
     // ── Error ────────────────────────────────────────────────
@@ -280,9 +300,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string ErrorMessage
     {
         get => _errorMessage;
-        set { if (SetField(ref _errorMessage, value)) OnPropertyChanged(nameof(HasError)); }
+        set { if (SetField(ref _errorMessage, value)) { OnPropertyChanged(nameof(HasError)); NotifyBannerChanged(); } }
     }
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    private void NotifyBannerChanged()
+    {
+        OnPropertyChanged(nameof(ShowBanner));
+        OnPropertyChanged(nameof(ShowWarningBanner));
+    }
+
+    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning);
+    public bool ShowWarningBanner => ShowBanner && !HasError && HasWarning;
 
     private bool _canRetryLastResponse;
     public bool CanRetryLastResponse
@@ -294,7 +322,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string WarningMessage
     {
         get => _warningMessage;
-        set { if (SetField(ref _warningMessage, value)) OnPropertyChanged(nameof(HasWarning)); }
+        set { if (SetField(ref _warningMessage, value)) { OnPropertyChanged(nameof(HasWarning)); NotifyBannerChanged(); } }
     }
     public bool HasWarning => !string.IsNullOrEmpty(WarningMessage);
 
@@ -410,9 +438,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasCandidatePartialTranscript => !string.IsNullOrWhiteSpace(CandidatePartialTranscript);
     public bool HasSpeakerPartialTranscript => !string.IsNullOrWhiteSpace(SpeakerPartialTranscript);
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
-    public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript || IsListening;
-    public bool ShowEmptyState => !HasTranscriptContent && !HasResponse;
-    public bool ShowTranscriptPanel => HasTranscriptContent;
+    public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript;
+    public bool ShowEmptyState => !ShowTranscriptPanel && !HasResponse;
+    public bool ShowTranscriptPanel => HasTranscriptContent || _hasShownTranscriptPane;
     public bool ShowResponsePanel => HasResponse;
     public bool ShowContentDivider => ShowTranscriptPanel && ShowResponsePanel;
     public bool ShowOverlayEmptyState => ShowEmptyState && !ShowCodePanel;
@@ -530,7 +558,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         IsListening ? "Listening" :
         "Idle";
 
-    public bool HasResponse => _currentResponseIndex >= 0 || !string.IsNullOrWhiteSpace(_streamingBuffer) || IsGenerating;
+    public bool CanClearSession => HasTranscriptContent || HasResponse;
+    public bool HasResponse => !string.IsNullOrWhiteSpace(CurrentResponseText) || IsGenerating;
     public bool HasMultipleResponses => _responseHistory.Count > 1;
     public bool HasFollowUps => FollowUpSuggestions.Count > 0;
     public bool ShowFollowUpSection =>
@@ -554,15 +583,38 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         private set
         {
             if (!SetField(ref _isGenerating, value)) return;
+            UpdateThinking(value);
             NotifyOverlayStateChanged();
             OnPropertyChanged(nameof(StatusHeadline));
             OnPropertyChanged(nameof(StatusSupportingText));
             OnPropertyChanged(nameof(OrbState));
             OnPropertyChanged(nameof(ActiveStreamingBuffer));
             OnPropertyChanged(nameof(CompletedResponseText));
+            NotifyGlancePresentationChanged();
             NotifyStatusPresentationChanged();
             OnPropertyChanged(nameof(ShowFollowUpSection));
         }
+    }
+
+    public bool IsThinking => IsGenerating && string.IsNullOrWhiteSpace(ActiveStreamingBuffer);
+    public string ThinkingPhaseText => _thinkingPhase switch { 0 => "Reading the question…", 1 => "Drafting your answer…", _ => "Picking the key points…" };
+    private void UpdateThinking(bool running)
+    {
+        _thinkingTimer?.Stop();
+        if (!running) return;
+        _thinkingPhase = 0;
+        OnPropertyChanged(nameof(ThinkingPhaseText));
+        if (_thinkingTimer is null)
+        {
+            _thinkingTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.6) };
+            _thinkingTimer.Tick += (_, _) =>
+            {
+                _thinkingPhase = Math.Min(2, _thinkingPhase + 1);
+                OnPropertyChanged(nameof(ThinkingPhaseText));
+                if (_thinkingPhase == 2) _thinkingTimer.Stop();
+            };
+        }
+        _thinkingTimer.Start();
     }
 
     public bool IsLoadingFollowUps
@@ -577,6 +629,23 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool TeleprompterEnabled => AppPreferences.Shared.TeleprompterMode;
     public bool MetronomeEnabled => AppPreferences.Shared.MetronomeEnabled;
     public LiveAssistService LiveAssist => LiveAssistService.Shared;
+    public bool ShowGlanceBullets => !IsGenerating && LiveAssist.ShowGlanceBullets;
+    public bool ShowFullResponse => !ShowGlanceBullets;
+    public string OverlayShortcutHint => $"Use {OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId).DisplayName} to show/hide";
+
+    private void NotifyGlancePresentationChanged()
+    {
+        OnPropertyChanged(nameof(ShowGlanceBullets));
+        OnPropertyChanged(nameof(ShowFullResponse));
+    }
+
+    private void HandleLiveAssistChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LiveAssistService.LiveFacts)) OnPropertyChanged(nameof(ShowLiveFacts));
+        if (e.PropertyName is nameof(LiveAssistService.ShowGlanceBullets) or nameof(LiveAssistService.GlanceBullets))
+            NotifyGlancePresentationChanged();
+    }
+    public bool ShowLiveFacts => IsListening && LiveAssist.LiveFacts.Count > 0;
     public ScreenCaptureViewModel ScreenCapture => ScreenCaptureViewModel.Shared;
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
@@ -737,7 +806,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool ShowMeetingReport
     {
         get => _showMeetingReport;
-        set => SetField(ref _showMeetingReport, value);
+        set { if (SetField(ref _showMeetingReport, value)) OnPropertyChanged(nameof(ShowFooter)); }
     }
 
     public MeetingReportModel? CurrentMeetingReport
@@ -756,6 +825,48 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         IsExpanded = true;
     }
 
+    // Process-only visual fixtures. No recording, provider request or history write.
+    internal void LoadLayoutPreview(bool report)
+    {
+        if (!RuntimeLaunchOptions.ReviewUI) return;
+        TranscriptItems.Add(new TranscriptItem
+        {
+            Speaker = SpeakerLabel.Interviewer,
+            Text = "Layout preview: explain how you would design a reliable event-processing service. Include ordering, retries, duplicate delivery, and the tradeoffs you would discuss with the team.",
+            Timestamp = DateTime.Now.AddSeconds(-20)
+        });
+        TranscriptItems.Add(new TranscriptItem
+        {
+            Speaker = SpeakerLabel.Candidate,
+            Text = "I would begin with the delivery guarantees and an idempotent consumer, then describe the recovery path and observable failure states. This sample checks wrapping inside the transcript pane.",
+            Timestamp = DateTime.Now.AddSeconds(-10)
+        });
+        _responseHistory.Add(new ResponseHistoryItem
+        {
+            Text = "## Layout preview\n\nStart with **delivery guarantees** and explicit failure handling.\n\n- Use durable events and idempotent consumers.\n- Preserve ordering within the required scope.\n- Bound retries and expose failed work for recovery.\n\nDiscuss throughput, latency, and operating costs before choosing the final design.",
+            Category = "System design", LatencyMs = 800
+        });
+        _currentResponseIndex = _responseHistory.Count - 1;
+        NotifyResponseChanged();
+        OnPropertyChanged(nameof(CompletedResponseText));
+        OnPropertyChanged(nameof(ShowFullResponse));
+        IsExpanded = true;
+        if (report) PresentReport(new MeetingReportModel
+        {
+            ProfileName = "Layout preview — sample report", DurationSeconds = 1245,
+            TotalTurns = 13, InterviewerQuestions = 7, CandidateResponses = 6,
+            AiResponsesGenerated = 8, AvgResponseLatencyMs = 800, AvgConfidence = 0.86f,
+            CandidateWordTotal = 585, SpeakerWordTotal = 60, CandidateWordsPerMinute = 150,
+            ShortestAnswerWords = 45, LongestAnswerWords = 216,
+            QuestionsAsked = Enumerable.Range(0, 7).Select(i => new ReportQuestionModel(
+                $"Sample question {i + 1}: explain the recovery path and design tradeoffs.",
+                i % 2 == 0 ? "Technical" : "Behavioral", i * 35, i == 6 ? 0 : 95 + i, i == 6 ? 35 : 0)).ToArray(),
+            AvgCandidateWordCount = 97, TopCategory = "system_design",
+            CategoryBreakdown = new() { ["behavioral"] = 3, ["technical"] = 1, ["culture_fit"] = 1, ["system_design"] = 2 },
+            AiInsights = "This is a local visual fixture, not a saved meeting.\nExplain design tradeoffs with concrete examples.\nMake recovery and observability part of the initial design."
+        });
+    }
+
     public void DismissReport()
     {
         ShowMeetingReport = false;
@@ -764,7 +875,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Session Status ───────────────────────────────────────
 
-    public bool ShowFooter => HasResponse || _questionsAnswered > 0;
+    public bool ShowFooter => !ShowMeetingReport && (HasResponse || _questionsAnswered > 0);
     public string TranscriptToggleText => IsExpanded ? "Hide" : "Show/Hide";
     public string ToggleButtonText => IsListening ? "Stop Meeting" : "Start Meeting";
     public string ToggleButtonIcon => IsListening ? "Pause" : "Play";
@@ -783,17 +894,18 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         !IsOnline ? "Check network" :
         "CTRL+SHIFT+SPACE";
 
-    public string EmptyStateTitle => IsListening ? "Listening for your question..." : "Ready to start";
-    public string EmptyStateSubtitle => IsListening
+    public string EmptyStateTitle => IsUserPaused ? "Listening paused" : IsListening ? "Listening for your question..." : "Ready to start";
+    public string EmptyStateSubtitle => IsUserPaused ? "Resume to continue transcription" : IsListening
         ? "Speak naturally to generate real-time AI answers"
         : "Click 'Start Meeting' to begin transcription";
     /// <summary>
     /// The shortcut hint must name a key this keyboard has. This read "\u2325Space" \u2014 the macOS
     /// Option glyph \u2014 which is not a Windows key and does not match what HotkeyService registers.
     /// </summary>
-    public string EmptyStateTip => "Tip: Use Ctrl+Shift+Space to show/hide this overlay";
+    public string EmptyStateTip => $"Tip: {OverlayShortcutHint}";
 
     public string StatusLabel =>
+        IsUserPaused ? "Listening paused" :
         IsGenerating ? "Generating response" :
         IsListening ? (SystemAudioEnabled ? "Listening to meeting" : "Listening (mic)") :
         !IsOnline ? "Offline" :
@@ -806,6 +918,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public WhisperState Whisper => WhisperState.Shared;
 
     public string StatusGlyph =>
+        IsUserPaused ? "\uE769" :
         IsGenerating ? "\uE9D9" :
         IsListening ? "\uE720" :
         !IsOnline ? "\uE783" :
@@ -815,6 +928,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
+            if (IsUserPaused) return Brush(0xFF, 0xFF, 0xA5, 0x50);
             if (IsGenerating) return Brush(0xFF, 0x5B, 0x9B, 0xFF);
             if (IsListening) return Brush(0xFF, 0x62, 0xCF, 0x91);
             if (!IsOnline) return Brush(0xFF, 0xFF, 0x5F, 0x56);
@@ -947,6 +1061,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             if (!SetField(ref _isBarMinimized, value)) return;
             AppPreferences.Shared.ControlBarMinimized = value;
+            NotifyBannerChanged();
             OnPropertyChanged(nameof(ShowExpandedBar));
             BarMinimizedChanged?.Invoke(value);
         }
@@ -973,6 +1088,26 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     // ── Commands ─────────────────────────────────────────────
 
     public ICommand ToggleListeningCommand { get; private set; } = null!;
+    public ICommand TogglePauseCommand { get; private set; } = null!;
+    private bool _isPauseTransitioning;
+    public bool CanPauseMeeting => IsListening && !_isPauseTransitioning && !_isMeetingTransitioning;
+    private bool _isUserPaused;
+    public bool IsUserPaused
+    {
+        get => _isUserPaused;
+        private set
+        {
+            if (!SetField(ref _isUserPaused, value)) return;
+            OnPropertyChanged(nameof(PauseButtonText));
+            OnPropertyChanged(nameof(PauseButtonGlyph));
+            OnPropertyChanged(nameof(StatusLabel));
+            OnPropertyChanged(nameof(EmptyStateTitle));
+            OnPropertyChanged(nameof(EmptyStateSubtitle));
+            NotifyStatusPresentationChanged();
+        }
+    }
+    public string PauseButtonText => IsUserPaused ? "Resume" : "Pause";
+    public string PauseButtonGlyph => IsUserPaused ? "\uE768" : "\uE769";
     public ICommand ClearHistoryCommand { get; private set; } = null!;
     public ICommand ConfirmNewSessionCommand { get; private set; } = null!;
     public ICommand CancelNewSessionCommand { get; private set; } = null!;
@@ -985,6 +1120,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand TogglePinCommand { get; private set; } = null!;
     public ICommand ToggleSearchCommand { get; private set; } = null!;
     public ICommand ToggleShowOnlyPinnedCommand { get; private set; } = null!;
+    public ICommand ToggleGlanceCommand { get; private set; } = null!;
     public ICommand ToggleFocusCommand { get; private set; } = null!;
     public ICommand UndoClearCommand { get; private set; } = null!;
     public ICommand ToggleReasoningHintsCommand { get; private set; } = null!;
@@ -1205,6 +1341,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void ClearHistory()
     {
+        _hasShownTranscriptPane = false;
         TranscriptItems.Clear();
         _responseHistory.Clear();
         _currentResponseIndex = -1;
@@ -1485,6 +1622,15 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleResponseComplete(ResponseCompleteEvent evt)
     {
+        if (string.IsNullOrWhiteSpace(evt.FullText))
+        {
+            _streamingBuffer = string.Empty;
+            IsGenerating = false;
+            NotifyResponseChanged();
+            OnPropertyChanged(nameof(ActiveStreamingBuffer));
+            OnPropertyChanged(nameof(CompletedResponseText));
+            return;
+        }
         _activeResponseId = evt.ResponseId;
         var primaryResponse = new ResponseHistoryItem
         {
@@ -1497,6 +1643,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
         foreach (var alternative in evt.AlternativeTexts)
         {
+            if (string.IsNullOrWhiteSpace(alternative)) continue;
             _responseHistory.Add(new ResponseHistoryItem
             {
                 Text = alternative,
@@ -1587,6 +1734,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void HandleError(ErrorEvent evt)
     {
         IsGenerating = false;
+        _streamingBuffer = string.Empty;
+        NotifyResponseChanged();
+        OnPropertyChanged(nameof(ActiveStreamingBuffer));
+        OnPropertyChanged(nameof(CompletedResponseText));
         IsLoadingFollowUps = false;
         StatusText = $"Error: {evt.Message}";
         WarningMessage = string.Empty;
@@ -1605,12 +1756,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleSessionEvent(SessionEvent evt)
     {
+        _isPauseTransitioning = false;
         _isMeetingTransitioning = false;
         OnPropertyChanged(nameof(CanToggleMeeting));
 
         switch (evt.Type)
         {
             case SessionEventType.Started:
+                IsUserPaused = false;
                 ResetTranscriptPresence();
                 DismissReport();
                 IsListening = true;
@@ -1622,6 +1775,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 IsMicrophoneMuted = MicrophoneMuteMonitor.Shared.IsMuted;
                 break;
             case SessionEventType.Stopped:
+                IsUserPaused = false;
                 IsListening = false;
                 IsGenerating = false;
                 IsLoadingFollowUps = false;
@@ -1630,6 +1784,16 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 StatusText = "Stopped";
                 StopSilenceTimer();
                 IsMicrophoneMuted = false;
+                break;
+            case SessionEventType.Paused:
+                IsUserPaused = true;
+                IsSpeechDetected = false;
+                ResetTranscriptPresence();
+                StopSilenceTimer();
+                break;
+            case SessionEventType.Resumed:
+                IsUserPaused = false;
+                StartSilenceTimer();
                 break;
             case SessionEventType.Cleared:
                 ResetTranscriptPresence();
@@ -1642,6 +1806,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
         OnPropertyChanged(nameof(QuestionsAnsweredText));
         OnPropertyChanged(nameof(ShowFooter));
+        OnPropertyChanged(nameof(CanPauseMeeting));
     }
 
     private void HandleNetworkStatusChanged(bool isOnline)
@@ -1675,12 +1840,15 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ResponsePanelColumn));
         OnPropertyChanged(nameof(ResponsePanelColumnSpan));
         OnPropertyChanged(nameof(HasMultipleResponses));
+        OnPropertyChanged(nameof(EarlierResponses));
+        OnPropertyChanged(nameof(HasEarlierResponses));
         OnPropertyChanged(nameof(ResponseIndexText));
         NotifyOverlayStateChanged();
     }
 
     private void NotifyOverlayStateChanged()
     {
+        if (HasTranscriptContent) _hasShownTranscriptPane = true;
         OnPropertyChanged(nameof(HasTranscriptContent));
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(ShowTranscriptPanel));
@@ -1714,7 +1882,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void UpdateFilteredTranscripts()
     {
         FilteredTranscriptItems.Clear();
-        foreach (var item in TranscriptItems)
+        // macOS's live timeline is newest first, aligned with the current AI
+        // answer. Search and pinned views remain chronological snapshots.
+        var items = IsSearching || IsShowingOnlyPinned
+            ? TranscriptItems.AsEnumerable() : TranscriptItems.Reverse();
+        foreach (var item in items)
         {
             if (IsShowingOnlyPinned && !item.IsPinned) continue;
             bool matchesSearch = string.IsNullOrWhiteSpace(SearchQuery) ||
@@ -1745,7 +1917,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     // ── INotifyPropertyChanged ───────────────────────────────
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        if (name == nameof(ActiveStreamingBuffer)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsThinking)));
+        if (name is nameof(HasResponse) or nameof(HasTranscriptContent)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CanClearSession)));
+    }
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
@@ -1759,6 +1935,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        _thinkingTimer?.Stop();
         ResetTranscriptPresence();
         if (_presenceTimer is not null) _presenceTimer.Tick -= HandlePresenceTick;
         StopMeetingTimer();
@@ -1781,6 +1958,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         SupabaseService.Shared.PropertyChanged -= HandleAuthStateChanged;
         TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
         MicrophoneMuteMonitor.Shared.MuteChanged -= HandleMicrophoneMuteChanged;
+        LiveAssist.PropertyChanged -= HandleLiveAssistChanged;
     }
 
     private void HandleMicrophoneMuteChanged(bool muted)

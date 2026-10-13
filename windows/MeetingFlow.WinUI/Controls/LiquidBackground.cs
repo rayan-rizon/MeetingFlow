@@ -111,8 +111,7 @@ public sealed class LiquidBackground : Canvas
 
             ellipse.Fill = brush;
 
-            // Apply blur effect via Win2D-style opacity falloff (simulated with gradient)
-            // Set initial position
+            // Gaussian-like radial falloff keeps the warm source diffuse without hard edges.
             Canvas.SetLeft(ellipse, blob.BaseX - blob.Radius);
             Canvas.SetTop(ellipse, blob.BaseY - blob.Radius);
 
@@ -120,42 +119,47 @@ public sealed class LiquidBackground : Canvas
             _blobs.Add(ellipse);
 
             // Create floating animation
-            var storyboard = CreateFloatAnimation(ellipse, blob);
-            storyboard.Begin();
-            _animations.Add(storyboard);
+            if (new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+            {
+                var storyboard = CreateFloatAnimation(ellipse, blob);
+                storyboard.Begin();
+                _animations.Add(storyboard);
+            }
         }
     }
 
     private Storyboard CreateFloatAnimation(Ellipse ellipse, BlobConfig blob)
     {
         var storyboard = new Storyboard();
+        var translation = new TranslateTransform();
+        ellipse.RenderTransform = translation;
 
-        // X animation
+        // Animate a transform so motion does not invalidate layout on every frame.
         var xAnim = new DoubleAnimation
         {
-            From = blob.BaseX - blob.Radius,
-            To = blob.BaseX - blob.Radius + Math.Sin(blob.Phase) * blob.Amplitude,
+            From = 0,
+            To = Math.Sin(blob.Phase + 0.7) * blob.Amplitude,
             Duration = TimeSpan.FromSeconds(blob.Duration / 2),
             AutoReverse = true,
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
         };
-        Storyboard.SetTarget(xAnim, ellipse);
-        Storyboard.SetTargetProperty(xAnim, "(Canvas.Left)");
+        Storyboard.SetTarget(xAnim, translation);
+        Storyboard.SetTargetProperty(xAnim, "X");
         storyboard.Children.Add(xAnim);
 
         // Y animation
         var yAnim = new DoubleAnimation
         {
-            From = blob.BaseY - blob.Radius,
-            To = blob.BaseY - blob.Radius + Math.Cos(blob.Phase * 0.7) * blob.Amplitude * 0.6,
+            From = 0,
+            To = Math.Cos(blob.Phase * 0.7) * blob.Amplitude * 0.6,
             Duration = TimeSpan.FromSeconds(blob.Duration / 2 * 0.8), // Slightly different timing
             AutoReverse = true,
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
         };
-        Storyboard.SetTarget(yAnim, ellipse);
-        Storyboard.SetTargetProperty(yAnim, "(Canvas.Top)");
+        Storyboard.SetTarget(yAnim, translation);
+        Storyboard.SetTargetProperty(yAnim, "Y");
         storyboard.Children.Add(yAnim);
 
         return storyboard;
@@ -181,37 +185,37 @@ public sealed class LiquidBackground : Canvas
             {
                 BaseX = width * 0.12,
                 BaseY = height * 0.12,
-                Radius = 160,
-                Amplitude = 36,
+                Radius = 130,
+                Amplitude = 18,
                 Phase = 0,
                 Duration = 12,
-                Opacity = 0.28,
-                // Blue-ish: hue 0.54, saturation 0.65, brightness 0.5, opacity 0.28
-                Color = Windows.UI.Color.FromArgb(72, 60, 100, 180)
+                Opacity = 0.26,
+                // macOS hue 0.11, saturation 0.85, brightness 0.62
+                Color = Windows.UI.Color.FromArgb(255, 158, 112, 24)
             },
             new()
             {
                 BaseX = width * 0.90,
                 BaseY = height * 0.85,
-                Radius = 180,
-                Amplitude = 32,
+                Radius = 145,
+                Amplitude = 16,
                 Phase = 2.1,
                 Duration = 14,
-                Opacity = 0.26,
-                // Purple-ish: hue 0.76, saturation 0.60, brightness 0.42, opacity 0.26
-                Color = Windows.UI.Color.FromArgb(66, 120, 80, 180)
+                Opacity = 0.22,
+                // macOS hue 0.08, saturation 0.72, brightness 0.48
+                Color = Windows.UI.Color.FromArgb(255, 122, 76, 34)
             },
             new()
             {
                 BaseX = width * 0.50,
                 BaseY = height * 0.93,
-                Radius = 130,
-                Amplitude = 40,
+                Radius = 109,
+                Amplitude = 20,
                 Phase = 3.8,
                 Duration = 10,
-                Opacity = 0.20,
-                // Teal-ish: hue 0.60, saturation 0.55, brightness 0.48, opacity 0.20
-                Color = Windows.UI.Color.FromArgb(51, 80, 140, 160)
+                Opacity = 0.16,
+                // macOS hue 0.13, saturation 0.70, brightness 0.55
+                Color = Windows.UI.Color.FromArgb(255, 140, 119, 42)
             }
         };
     }
@@ -233,7 +237,7 @@ public sealed class LiquidBackground : Canvas
                 Phase = 0,
                 Duration = 16,
                 Opacity = 0.06,
-                Color = Windows.UI.Color.FromArgb(15, 64, 128, 255) // Blue with low opacity
+                Color = Windows.UI.Color.FromArgb(255, 125, 211, 252) // Blue with low opacity
             }
         };
     }

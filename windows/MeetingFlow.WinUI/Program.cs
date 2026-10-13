@@ -14,6 +14,7 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+#if !SELF_CONTAINED_DISTRIBUTION
         try
         {
             Bootstrap.Initialize(0x00010008);
@@ -23,6 +24,7 @@ public static class Program
             File.WriteAllText(Path.Combine(Path.GetTempPath(), "mf_bootstrap.txt"), ex.ToString());
             return;
         }
+#endif
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
@@ -47,7 +49,9 @@ public static class Program
             {
                 // Release WinAppSDK bootstrap resources so the protocol-handler process exits
                 // cleanly and the browser is not left waiting on an abruptly killed process.
+#if !SELF_CONTAINED_DISTRIBUTION
                 Bootstrap.Shutdown();
+#endif
             }
             return;
         }

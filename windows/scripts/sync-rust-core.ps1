@@ -66,10 +66,9 @@ function Ensure-CSharpBindgen {
 }
 
 function Copy-GeneratedBinding($Destination) {
-    Copy-Item $generatedCs $Destination -Force
     # -Encoding UTF8 is required: Windows PowerShell 5 otherwise reads the
     # BOM-less generated file as ANSI and mangles non-ASCII doc comments.
-    $content = Get-Content -Raw -Encoding UTF8 $Destination
+    $content = Get-Content -Raw -Encoding UTF8 $generatedCs
     $content = $content -replace "[ \t]+(\r?\n)", '$1'
     # DO NOT reintroduce a "methods borrow `this.pointer`" rewrite here.
     #
@@ -93,8 +92,24 @@ function Copy-GeneratedBinding($Destination) {
     # UTF-8 with NO byte-order mark. `Set-Content -Encoding utf8` emits a BOM on
     # Windows PowerShell 5.1 but not on pwsh/macOS, so regenerating on the two
     # platforms produced files that differed by three bytes and churned the diff.
-    [System.IO.File]::WriteAllText(
-        $Destination, $content, (New-Object System.Text.UTF8Encoding($false)))
+    if ([System.IO.File]::Exists($Destination) -and
+        [System.IO.File]::ReadAllText($Destination, [System.Text.Encoding]::UTF8) -ceq $content) {
+        return
+    }
+    # Publish the already-patched contract atomically. Copying the raw binding
+    # first both exposed the unsafe Arc lowering briefly and triggered Roslyn's
+    # memory-mapped-source watcher before the second write could finish.
+    $temporaryBinding = $Destination + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        [System.IO.File]::WriteAllText($temporaryBinding, $content, (New-Object System.Text.UTF8Encoding($false)))
+        if ([System.IO.File]::Exists($Destination)) {
+            [System.IO.File]::Replace($temporaryBinding, $Destination, [NullString]::Value)
+        } else {
+            [System.IO.File]::Move($temporaryBinding, $Destination)
+        }
+    } finally {
+        if ([System.IO.File]::Exists($temporaryBinding)) { [System.IO.File]::Delete($temporaryBinding) }
+    }
 }
 
 Require-Command "cargo" "cargo is not installed or not in PATH. Install Rust first."

@@ -1,4 +1,4 @@
-<!-- OverlayWindow.xaml — WinUI 3 Overlay with full macOS UI/UX parity -->
+<!-- OverlayWindow.xaml — WinUI 3 overlay following the macOS presentation contract. -->
 <Window
     x:Class="MeetingFlow.WinUI.Views.OverlayWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -113,14 +113,12 @@
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <Grid x:Name="ButtonRoot"
-                                  Background="{TemplateBinding Background}"
-                                  CornerRadius="{TemplateBinding CornerRadius}">
+                            <Grid x:Name="ButtonRoot" Background="Transparent">
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
                                         <VisualState x:Name="Normal"/>
-                                        <VisualState x:Name="PointerOver"/>
-                                        <VisualState x:Name="Pressed"/>
+                                        <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="ButtonHover.Opacity" Value="0.1"/></VisualState.Setters></VisualState>
+                                        <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="ButtonHover.Opacity" Value="0.18"/></VisualState.Setters></VisualState>
                                         <VisualState x:Name="Disabled">
                                             <VisualState.Setters>
                                                 <Setter Target="ButtonRoot.Opacity" Value="0.45"/>
@@ -128,6 +126,7 @@
                                         </VisualState>
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
+                                <Border Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"/><Border x:Name="ButtonHover" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}"/>
                                 <ContentPresenter
                                     Content="{TemplateBinding Content}"
                                     ContentTemplate="{TemplateBinding ContentTemplate}"
@@ -267,6 +266,7 @@
                     <Grid RowSpacing="0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>    <!-- ControlBar (always visible) -->
+                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>       <!-- Overlay content (collapsible) -->
                     </Grid.RowDefinitions>
 
@@ -284,7 +284,7 @@
                                 Visibility="{Binding IsBarMinimized, Converter={StaticResource BoolToVisibilityConverter}}"
                                 CornerRadius="16"
                                 Height="32"
-                                Padding="10,4"
+                                Padding="10,2"
                                 BorderThickness="0"
                                 Background="Transparent"
                                 HorizontalAlignment="Stretch"
@@ -340,13 +340,13 @@
                                         Width="28" Height="28" Padding="0"
                                         CornerRadius="14"
                                         VerticalAlignment="Center"
-                                                                               
-                                                                             
+
+
                                         ToolTipService.ToolTip="Expand control bar">
                                     <!-- chevron.LEFT: the arrow points the way the bar will grow.
                                          Sharing E76C with the collapse button meant two opposite
                                          actions advertised the same direction. -->
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76B;"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76B;"
                                               FontSize="12" Foreground="{StaticResource TextDimmed}"/>
                                 </Button>
                             </StackPanel>
@@ -408,7 +408,7 @@
                                         AutomationProperties.Name="Sign in"
                                         Visibility="{Binding ShowSignIn, Converter={StaticResource BoolToVisibilityConverter}}"
                                         Command="{Binding ShowAuthGateCommand}"
-                                        CornerRadius="18" Padding="16,7"
+                                        CornerRadius="15" Padding="12,6"
                                         VerticalAlignment="Center"
                                         BorderThickness="0"
                                         BorderBrush="Transparent">
@@ -420,11 +420,11 @@
                                     </Button.Background>
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <!-- E8FA "AddFriend" ≈ SF person.crop.circle.badge.plus -->
-                                        <FontIcon FontFamily="Segoe Fluent Icons"
+                                        <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                   Glyph="&#xE8FA;"
                                                   FontSize="14" Foreground="White"/>
                                         <TextBlock Text="Sign In"
-                                                   FontSize="14" FontWeight="Bold"
+                                                   FontSize="12" FontWeight="SemiBold"
                                                    FontFamily="{StaticResource RoundedFont}"
                                                    Foreground="White"/>
                                     </StackPanel>
@@ -446,7 +446,7 @@
                                     <!-- Inner border carries the state color (MeetingButtonBg, mutated in
                                          code-behind) plus a white specular stroke for the glass capsule edge. -->
                                     <Border x:Name="MeetingButtonCapsule"
-                                            CornerRadius="19" Padding="14,8,18,8" BorderThickness="0.5">
+                                            CornerRadius="15" Height="30" Padding="12,5" BorderThickness="0.5">
                                         <Border.Background>
                                             <SolidColorBrush x:Name="MeetingButtonBg" Color="#FF5500"/>
                                         </Border.Background>
@@ -459,9 +459,9 @@
                                                  ring with the transport glyph knocked out of it. A bare
                                                  triangle (E768) missed the ring entirely, which is most
                                                  of why this button did not read like the Mac's. -->
-                                            <Grid Width="19" Height="19" VerticalAlignment="Center">
+                                            <Grid Width="16" Height="16" VerticalAlignment="Center">
                                                 <Ellipse Fill="White"/>
-                                                <FontIcon x:Name="MeetingButtonIcon"
+                                                <controls:AppIcon x:Name="MeetingButtonIcon"
                                                           FontFamily="Segoe Fluent Icons"
                                                           Glyph="&#xE768;"
                                                           FontSize="9"
@@ -471,14 +471,14 @@
                                                     <!-- Knocked out in the capsule's own colour;
                                                          kept in step with MeetingButtonBg by
                                                          UpdateMeetingButtonVisuals. -->
-                                                    <FontIcon.Foreground>
+                                                    <controls:AppIcon.Foreground>
                                                         <SolidColorBrush x:Name="MeetingButtonIconFill" Color="#FF5500"/>
-                                                    </FontIcon.Foreground>
-                                                </FontIcon>
+                                                    </controls:AppIcon.Foreground>
+                                                </controls:AppIcon>
                                             </Grid>
                                             <TextBlock x:Name="MeetingButtonLabel"
                                                        Text="{Binding MeetingButtonText}"
-                                                       FontSize="15" FontWeight="Bold"
+                                                       FontSize="12" FontWeight="SemiBold"
                                                        FontFamily="{StaticResource RoundedFont}"
                                                        Foreground="White"
                                                        VerticalAlignment="Center"/>
@@ -531,7 +531,7 @@
                                             Background="{StaticResource GlassCapsuleFill}"
                                             BorderBrush="{StaticResource GlassCapsuleStroke}">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
-                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                       Glyph="&#xE710;" FontSize="12"
                                                       Foreground="{StaticResource TextPrimary}"/>
                                             <TextBlock Text="New Session" FontSize="12" FontWeight="SemiBold"
@@ -561,7 +561,7 @@
                                                 Background="{StaticResource GlassCapsuleFill}"
                                                 BorderBrush="{StaticResource GlassCapsuleStroke}">
                                             <StackPanel Orientation="Horizontal" Spacing="7">
-                                                <FontIcon FontFamily="Segoe Fluent Icons"
+                                                <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                           Glyph="{Binding TranscriptButtonGlyph}" FontSize="12"
                                                           Foreground="{StaticResource TextPrimary}"/>
                                                 <TextBlock Text="{Binding TranscriptButtonText}"
@@ -587,6 +587,20 @@
                                     </Grid>
                                 </Button>
 
+                                <Button Grid.Column="5" x:Name="PauseMeetingButton"
+                                        Style="{StaticResource ChromelessButtonStyle}" Command="{Binding TogglePauseCommand}" IsEnabled="{Binding CanPauseMeeting}"
+                                        Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"
+                                        AutomationProperties.Name="{Binding PauseButtonText}"
+                                        HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="8,0,8,0"
+                                        Padding="0" BorderThickness="0" Background="Transparent" CornerRadius="18">
+                                    <Border CornerRadius="18" Padding="9,6" BorderThickness="0.5"
+                                            Background="{StaticResource GlassCapsuleFill}" BorderBrush="{StaticResource GlassCapsuleStroke}">
+                                        <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+                                            <controls:AppIcon Glyph="{Binding PauseButtonGlyph}" FontSize="12" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock Text="{Binding PauseButtonText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                        </StackPanel>
+                                    </Border>
+                                </Button>
                                 <!-- Flexible gap + trailing divider. macOS closes the leading
                                      cluster with a second Divider before the profile chip; without
                                      it the bar reads as one run of controls with a hole in it. -->
@@ -611,8 +625,9 @@
                                         <Flyout Placement="Top"
                                                 ShouldConstrainToRootBounds="False"
                                                 FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
+                                            <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
                                             <!-- macOS ControlBarProfilePopover: .frame(width: 320) -->
-                                            <Border Width="320" CornerRadius="16" Padding="16"
+                                            <Border Width="280" CornerRadius="14" Padding="14"
                                                     BorderThickness="0.75"
                                                     Background="{StaticResource GlassPopoverBg}">
                                                 <Border.BorderBrush>
@@ -648,7 +663,7 @@
                                                                         Background="Transparent" BorderThickness="0"
                                                                         Padding="10,6" CornerRadius="8">
                                                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                                                        <FontIcon FontFamily="Segoe Fluent Icons"
+                                                                        <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                                                   Glyph="&#xE73E;" FontSize="11"
                                                                                   Foreground="{StaticResource AccentBlue}"/>
                                                                         <TextBlock Text="{Binding ProfileName}"
@@ -669,7 +684,7 @@
                                                             Background="Transparent" BorderThickness="0"
                                                             Padding="6,4" CornerRadius="6" AutomationProperties.Name="Open settings">
                                                         <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                                       Glyph="&#xE9E9;" FontSize="11"
                                                                       Foreground="{StaticResource TextSecondary}"/>
                                                             <TextBlock Text="Manage Profiles in Settings"
@@ -684,19 +699,19 @@
                                     </Button.Flyout>
                                     <!-- Glass capsule outer shell (matching macOS .thinMaterial capsule) -->
                                     <Border x:Name="ProfileCapsule"
-                                            CornerRadius="18" Padding="12,6" BorderThickness="0.5"
+                                            CornerRadius="15" Padding="8,5" BorderThickness="0.5"
                                             Background="{StaticResource GlassCapsuleFill}"
                                             BorderBrush="{StaticResource GlassCapsuleStroke}">
                                         <StackPanel Orientation="Horizontal" Spacing="7">
-                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                       Glyph="&#xE77B;" FontSize="13"
                                                       Foreground="{StaticResource TextPrimary}"/>
                                             <TextBlock Text="{Binding ActiveProfileName}"
                                                        FontSize="13" FontWeight="SemiBold"
                                                        FontFamily="{StaticResource RoundedFont}"
                                                        Foreground="{StaticResource TextPrimary}"
-                                                       MaxWidth="110" TextTrimming="CharacterEllipsis"/>
-                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                       MaxWidth="104" TextTrimming="CharacterEllipsis"/>
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                       Glyph="&#xE70D;" FontSize="9"
                                                       Foreground="{StaticResource TextDimmed}"/>
                                         </StackPanel>
@@ -719,9 +734,10 @@
                                         <Flyout Placement="Top"
                                                 ShouldConstrainToRootBounds="False"
                                                 FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
+                                            <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
                                             <!-- macOS ControlBarSettingsPopover: .frame(width: 250),
                                                  .padding(16), VStack spacing 10, corner radius 16. -->
-                                            <Border Width="250" CornerRadius="16" Padding="16"
+                                            <Border Width="232" CornerRadius="16" Padding="10"
                                                     BorderThickness="0.75"
                                                     Background="{StaticResource GlassPopoverBg}">
                                                 <Border.BorderBrush>
@@ -731,10 +747,11 @@
                                                     </LinearGradientBrush>
                                                 </Border.BorderBrush>
                                                 <!-- macOS VStack(alignment: .leading, spacing: 10) -->
-                                                <StackPanel Spacing="10">
+                                                <StackPanel Spacing="5">
+<StackPanel.Resources><x:Double x:Key="ToggleSwitchPreContentMargin">0</x:Double><x:Double x:Key="ToggleSwitchPostContentMargin">0</x:Double></StackPanel.Resources>
                                                     <!-- macOS: .font(.system(size: 14, weight: .bold)) -->
                                                     <TextBlock Text="Settings"
-                                                               FontSize="14" FontWeight="Bold"
+                                                               FontSize="13" FontWeight="SemiBold"
                                                                FontFamily="{StaticResource RoundedFont}"
                                                                Foreground="{StaticResource TextPrimary}"/>
                                                     <Border Height="1" Opacity="0.10">
@@ -746,7 +763,7 @@
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="Auto"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="Capture System Audio" FontSize="13"
+                                                        <TextBlock Text="Capture System Audio" FontSize="12"
                                                                    FontFamily="{StaticResource RoundedFont}"
                                                                    Foreground="{StaticResource TextPrimary}"
                                                                    VerticalAlignment="Center"/>
@@ -754,9 +771,9 @@
                                                             AutomationProperties.Name="Capture system audio"
                                                                       IsOn="{Binding PopoverSystemAudioEnabled, Mode=TwoWay}"
                                                                       OnContent="" OffContent=""
-                                                                      MinWidth="0"
+                                                                      MinWidth="0" MinHeight="0" Padding="0"
                                                                       HorizontalAlignment="Right"
-                                                                      Margin="12,0,0,0"/>
+                                                                      Margin="8,0,0,0"/>
                                                     </Grid>
                                                     <!-- Stealth Mode toggle -->
                                                     <Grid>
@@ -764,7 +781,7 @@
                                                             <ColumnDefinition Width="*"/>
                                                             <ColumnDefinition Width="Auto"/>
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="Stealth Mode" FontSize="13"
+                                                        <TextBlock Text="Stealth Mode" FontSize="12"
                                                                    FontFamily="{StaticResource RoundedFont}"
                                                                    Foreground="{StaticResource TextPrimary}"
                                                                    VerticalAlignment="Center"/>
@@ -772,9 +789,9 @@
                                                             AutomationProperties.Name="Stealth mode"
                                                                       IsOn="{Binding PopoverStealthMode, Mode=TwoWay}"
                                                                       OnContent="" OffContent=""
-                                                                      MinWidth="0"
+                                                                      MinWidth="0" MinHeight="0" Padding="0"
                                                                       HorizontalAlignment="Right"
-                                                                      Margin="12,0,0,0"/>
+                                                                      Margin="8,0,0,0"/>
                                                     </Grid>
                                                     <Border Height="1" Opacity="0.10">
                                                         <Border.Background><SolidColorBrush Color="White"/></Border.Background>
@@ -784,14 +801,14 @@
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"
-                                                            Padding="10,5" CornerRadius="6" AutomationProperties.Name="Open settings">
-                                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                            MinHeight="26" Padding="6,3" CornerRadius="6" AutomationProperties.Name="Open settings">
+                                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                                       Glyph="&#xE9E9;" FontSize="14"
                                                                       Foreground="{StaticResource TextPrimary}"
                                                                       Width="18"/>
                                                             <TextBlock Text="Full Settings"
-                                                                       FontSize="13" FontWeight="Medium"
+                                                                       FontSize="12" FontWeight="Medium"
                                                                        FontFamily="{StaticResource RoundedFont}"
                                                                        Foreground="{StaticResource TextPrimary}"/>
                                                         </StackPanel>
@@ -800,14 +817,14 @@
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"
-                                                            Padding="10,5" CornerRadius="6" AutomationProperties.Name="Quit Meeting Flow">
-                                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                            MinHeight="26" Padding="6,3" CornerRadius="6" AutomationProperties.Name="Quit Meeting Flow">
+                                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                                       Glyph="&#xE7E8;" FontSize="14"
                                                                       Foreground="{StaticResource TextSecondary}"
                                                                       Width="18"/>
                                                             <TextBlock Text="Quit Meeting Flow"
-                                                                       FontSize="13" FontWeight="Medium"
+                                                                       FontSize="12" FontWeight="Medium"
                                                                        FontFamily="{StaticResource RoundedFont}"
                                                                        Foreground="{StaticResource TextSecondary}"/>
                                                         </StackPanel>
@@ -832,14 +849,14 @@
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"
-                                                            Padding="10,5" CornerRadius="6" AutomationProperties.Name="Sign out">
-                                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                            MinHeight="26" Padding="6,3" CornerRadius="6" AutomationProperties.Name="Sign out">
+                                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                                       Glyph="&#xE8BB;" FontSize="14"
                                                                       Foreground="{StaticResource AccentRed}"
                                                                       Width="18"/>
                                                             <TextBlock Text="Sign Out"
-                                                                       FontSize="13" FontWeight="Medium"
+                                                                       FontSize="12" FontWeight="Medium"
                                                                        FontFamily="{StaticResource RoundedFont}"
                                                                        Foreground="{StaticResource AccentRed}"/>
                                                         </StackPanel>
@@ -849,14 +866,14 @@
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"
-                                                            Padding="10,5" CornerRadius="6" AutomationProperties.Name="Sign in">
-                                                        <StackPanel Orientation="Horizontal" Spacing="10">
-                                                            <FontIcon FontFamily="Segoe Fluent Icons"
+                                                            MinHeight="26" Padding="6,3" CornerRadius="6" AutomationProperties.Name="Sign in">
+                                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                                       Glyph="&#xE1E2;" FontSize="14"
                                                                       Foreground="{StaticResource AccentOrange}"
                                                                       Width="18"/>
                                                             <TextBlock Text="Sign In"
-                                                                       FontSize="13" FontWeight="Medium"
+                                                                       FontSize="12" FontWeight="Medium"
                                                                        FontFamily="{StaticResource RoundedFont}"
                                                                        Foreground="{StaticResource AccentOrange}"/>
                                                         </StackPanel>
@@ -875,7 +892,7 @@
                                                  Fill="{StaticResource GlassCapsuleFill}"
                                                  Stroke="{StaticResource GlassCapsuleStroke}"
                                                  StrokeThickness="0.5"/>
-                                        <FontIcon x:Name="SettingsGearIcon"
+                                        <controls:AppIcon x:Name="SettingsGearIcon"
                                                   FontFamily="Segoe Fluent Icons"
                                                   Glyph="&#xE713;"
                                                   FontSize="15"
@@ -896,10 +913,10 @@
                                         Width="28" Height="28"
                                         Padding="0" Margin="8,0,0,0"
                                         VerticalAlignment="Center"
-                                                                               
-                                                                             
+
+
                                         ToolTipService.ToolTip="Minimize control bar">
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE76C;"
                                               FontSize="12"
                                               Foreground="{StaticResource TextDimmed}"/>
@@ -915,32 +932,11 @@
                     <!-- animation (otherwise content vanishes instantly while -->
                     <!-- the window keeps shrinking, which feels disconnected).-->
                     <!-- ═══════════════════════════════════════════════════════ -->
-                    <Border Grid.Row="1"
-                            x:Name="OverlayContentBorder"
-                            Visibility="Collapsed"
-                            Padding="0,0,0,4">
-                        <Grid RowSpacing="4">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto"/>    <!-- Error banner -->
-                                <RowDefinition Height="Auto"/>    <!-- Header bar -->
-                                <RowDefinition Height="Auto"/>    <!-- Search bar -->
-                                <RowDefinition Height="Auto"/>    <!-- Undo toast -->
-                                <RowDefinition Height="*"/>       <!-- Content area -->
-                                <RowDefinition Height="Auto"/>    <!-- Live assist -->
-                                <RowDefinition Height="Auto"/>    <!-- Reasoning hints -->
-                                <RowDefinition Height="Auto"/>    <!-- Interaction bubbles -->
-                                <RowDefinition Height="Auto"/>    <!-- Code panel -->
-                                <RowDefinition Height="Auto"/>    <!-- Follow-up suggestions -->
-                                <RowDefinition Height="Auto"/>    <!-- Footer / metadata -->
-                            </Grid.RowDefinitions>
-
-                    <!-- Row 0 stacks the recoverable-warning and error banners and the
-                         live-meeting credit top-up, so none of them cover another. -->
-                    <StackPanel Grid.Row="0">
+<StackPanel Grid.Row="1" x:Name="FeedbackBanners" Height="64" Visibility="{Binding ShowBanner, Converter={StaticResource BoolToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite">
                         <!-- ═══ RECOVERABLE WARNING BANNER ═══ -->
                         <Border Grid.Row="0"
                                 x:Name="WarningBanner"
-                                Visibility="{Binding HasWarning, Converter={StaticResource BoolToVisibilityConverter}}"
+                                Visibility="{Binding ShowWarningBanner, Converter={StaticResource BoolToVisibilityConverter}}"
                                 CornerRadius="{StaticResource SmallCardRadius}"
                                 Padding="12,6"
                                 Margin="0,0,0,4"
@@ -957,7 +953,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Grid.Column="0"
+                                <controls:AppIcon Grid.Column="0"
                                           FontFamily="Segoe Fluent Icons"
                                           Glyph="&#xE7BA;"
                                           FontSize="11"
@@ -978,7 +974,7 @@
                                         BorderThickness="0"
                                         Padding="4"
                                         VerticalAlignment="Center">
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
                                               Foreground="{StaticResource TextDimmed}"/>
                                 </Button>
                             </Grid>
@@ -1005,7 +1001,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <FontIcon Grid.Column="0"
+                                <controls:AppIcon Grid.Column="0"
                                           FontFamily="Segoe Fluent Icons"
                                           Glyph="&#xE783;"
                                           FontSize="11"
@@ -1036,12 +1032,34 @@
                                         BorderThickness="0"
                                         Padding="4"
                                         VerticalAlignment="Center">
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
                                               Foreground="{StaticResource TextDimmed}"/>
                                 </Button>
                             </Grid>
                         </Border>
 
+</StackPanel>
+                    <Border Grid.Row="2"
+                            x:Name="OverlayContentBorder"
+                            Visibility="Collapsed"
+                            Padding="0,0,0,4">
+                        <Grid RowSpacing="4">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/> <!-- Credit feedback -->
+                                <RowDefinition Height="Auto"/> <!-- Header bar -->
+                                <RowDefinition Height="Auto"/> <!-- Search -->
+                                <RowDefinition Height="Auto"/> <!-- Undo -->
+                                <RowDefinition Height="*"/> <!-- Conversation -->
+                                <RowDefinition Height="Auto"/> <!-- Reasoning -->
+                                <RowDefinition Height="Auto"/> <!-- Screen insight -->
+                                <RowDefinition Height="Auto"/> <!-- Live facts -->
+                                <RowDefinition Height="Auto"/> <!-- Silence coach -->
+                                <RowDefinition Height="Auto"/> <!-- Metadata -->
+                            </Grid.RowDefinitions>
+
+                    <!-- Row 0 stacks the recoverable-warning and error banners and the
+                         live-meeting credit top-up, so none of them cover another. -->
+                    <StackPanel Grid.Row="0">
                         <!-- ═══ CREDIT TOP-UP (live meeting running low) ═══ -->
                         <controls:MeetingTopUpBar/>
                     </StackPanel>
@@ -1081,7 +1099,7 @@
                                          VerticalAlignment="Center"/>
                             </Grid>
                             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                <FontIcon FontFamily="Segoe Fluent Icons"
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                           Glyph="{Binding StatusGlyph}"
                                           FontSize="10"
                                           Foreground="{Binding StatusAccentBrush}"
@@ -1137,7 +1155,7 @@
                                     <SolidColorBrush Color="#FFF6A50D" Opacity="0.14"/>
                                 </Border.Background>
                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE720;"
                                               FontSize="10"
                                               Foreground="{StaticResource AccentOrange}"/>
@@ -1192,6 +1210,7 @@
                                     VerticalAlignment="Center">
                             <!-- Focus Mode -->
                             <Button x:Name="FocusBtn"
+                                    Style="{StaticResource CircleHoverButtonStyle}"
                                     Command="{Binding ToggleFocusCommand}"
                                     Width="28" Height="28"
                                     Padding="0"
@@ -1201,7 +1220,7 @@
                                     ToolTipService.ToolTip="Focus Mode" AutomationProperties.Name="Toggle focus mode">
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE7B3;"
                                               FontSize="13"
                                               Foreground="{StaticResource TextSecondary}"
@@ -1209,8 +1228,17 @@
                                               VerticalAlignment="Center"/>
                                 </Grid>
                             </Button>
+                            <Button x:Name="GlanceBtn" Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ToggleGlanceCommand}"
+                                    Width="28" Height="28" Padding="0" CornerRadius="14" Background="Transparent" BorderThickness="0"
+                                    ToolTipService.ToolTip="Glance mode" AutomationProperties.Name="Toggle glance mode">
+                                <Grid Width="28" Height="28">
+                                    <Ellipse Fill="#14FFFFFF"/>
+                                    <Ellipse Fill="#267DD3FC" Visibility="{Binding LiveAssist.IsGlanceMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                    <controls:AppIcon Glyph="&#xE8A5;" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                </Grid>
+                            </Button>
                             <!-- Search -->
-                            <Button Command="{Binding ToggleSearchCommand}"
+                            <Button Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ToggleSearchCommand}" IsEnabled="{Binding HasTranscriptContent}"
                                     Width="28" Height="28"
                                     Padding="0"
                                     CornerRadius="14"
@@ -1219,7 +1247,7 @@
                                     ToolTipService.ToolTip="Search Transcript" AutomationProperties.Name="Toggle transcript search">
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE721;"
                                               FontSize="13"
                                               Foreground="{StaticResource TextSecondary}"
@@ -1228,7 +1256,7 @@
                                 </Grid>
                             </Button>
                             <!-- Clear -->
-                            <Button Command="{Binding ClearHistoryCommand}"
+                            <Button Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding CanClearSession}"
                                     Width="28" Height="28"
                                     Padding="0"
                                     CornerRadius="14"
@@ -1237,7 +1265,7 @@
                                     ToolTipService.ToolTip="Clear Transcript" AutomationProperties.Name="Clear transcript">
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE74D;"
                                               FontSize="13"
                                               Foreground="{StaticResource TextSecondary}"
@@ -1246,7 +1274,8 @@
                                 </Grid>
                             </Button>
                             <!-- Copy -->
-                            <Button Command="{Binding CopyResponseCommand}"
+                            <Button Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding CopyResponseCommand}"
+                                    IsEnabled="{Binding HasResponse}"
                                     Width="28" Height="28"
                                     Padding="0"
                                     CornerRadius="14"
@@ -1255,7 +1284,7 @@
                                     ToolTipService.ToolTip="Copy Response" AutomationProperties.Name="Copy response">
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE8C8;"
                                               FontSize="13"
                                               Foreground="{StaticResource TextSecondary}"
@@ -1264,7 +1293,7 @@
                                 </Grid>
                             </Button>
                             <!-- Screen Capture -->
-                            <Button x:Name="CaptureWindowButton" Width="28" Height="28"
+                            <Button x:Name="CaptureWindowButton" Width="28" Height="28" Style="{StaticResource CircleHoverButtonStyle}" IsEnabled="{Binding ScreenCapture.IsMeetingActive}"
                                     Padding="0"
                                     CornerRadius="14"
                                     Background="Transparent"
@@ -1277,50 +1306,69 @@
                                          to those bounds — which is why the capture picker appeared
                                          cut off on the right. Styled as a glass card so it matches
                                          the other popovers instead of being bare chrome. -->
-                                    <Flyout Placement="Bottom"
+                                    <Flyout x:Name="CaptureTargetFlyout" Placement="Bottom" Opening="CaptureFlyout_Opening"
                                             ShouldConstrainToRootBounds="False"
                                             FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
-                                        <Border Width="320" CornerRadius="16" Padding="16"
-                                                BorderThickness="0.75"
-                                                Background="{StaticResource GlassPopoverBg}"
-                                                BorderBrush="{StaticResource CardBorder}">
+                                            <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
+                                        <Border Width="390" CornerRadius="16" Padding="16" BorderThickness="0.75"
+                                                Background="{StaticResource GlassPopoverBg}" BorderBrush="{StaticResource CardBorder}">
                                             <StackPanel Spacing="10">
-                                                <TextBlock Text="Capture target"
-                                                           FontSize="14" FontWeight="Bold"
-                                                           FontFamily="{StaticResource RoundedFont}"
-                                                           Foreground="{StaticResource TextPrimary}"/>
-                                                <!-- Window titles are long ("… - YouTube - Google
-                                                     Chrome"); without a cap the combo grew past the
-                                                     flyout and the text ran off the edge. -->
-                                                <ComboBox ItemsSource="{Binding ScreenCapture.AvailableTargets}"
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="Capture a window" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="1" Content="Refresh" Click="RefreshCaptureTargets_Click" Padding="8,3" FontSize="10" CornerRadius="12" AutomationProperties.Name="Refresh capture windows"/>
+                                                </Grid>
+                                                <StackPanel Visibility="{Binding ScreenCapture.NoTargetsAvailable, Converter={StaticResource BoolToVisibilityConverter}}" Spacing="6" Margin="0,20">
+                                                    <TextBlock Text="No windows available" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                                    <TextBlock Text="Open the meeting or coding window, then refresh." FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondary}"/>
+                                                </StackPanel>
+                                                <ListView ItemsSource="{Binding ScreenCapture.AvailableTargets}"
                                                           SelectedItem="{Binding ScreenCapture.SelectedTarget, Mode=TwoWay}"
-                                                          DisplayMemberPath="PickerLabel"
-                                                          HorizontalAlignment="Stretch"
-                                                          MaxWidth="288"
-                                                          PlaceholderText="Choose a window"
-                                                          AutomationProperties.Name="Window to analyze"/>
-                                                <Button Content="Capture selected target"
-                                                        Command="{Binding RequestScreenCaptureCommand}"
-                                                        HorizontalAlignment="Stretch"
-                                                        HorizontalContentAlignment="Center"
-                                                        CornerRadius="8"
-                                                        Padding="12,7"
-                                                        Background="{StaticResource AccentOrange}"
-                                                        Foreground="White"
-                                                        BorderThickness="0"
-                                                        AutomationProperties.Name="Capture screen"/>
+                                                          SelectionMode="Single" MinHeight="100" MaxHeight="220"
+                                                          HorizontalContentAlignment="Stretch" AutomationProperties.Name="Window to analyze">
+                                                    <ListView.ItemContainerStyle>
+                                                        <Style TargetType="ListViewItem">
+                                                            <Setter Property="CornerRadius" Value="8"/>
+                                                            <Setter Property="Padding" Value="10,8"/>
+                                                            <Setter Property="MinHeight" Value="0"/>
+                                                            <Setter Property="Margin" Value="0,0,0,2"/>
+                                                        </Style>
+                                                    </ListView.ItemContainerStyle>
+                                                    <ListView.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <StackPanel Spacing="2">
+                                                                <TextBlock Text="{Binding PickerLabel}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                                                                <TextBlock Text="{Binding DetailsLabel}" FontSize="10" Foreground="{StaticResource TextSecondary}"/>
+                                                            </StackPanel>
+                                                        </DataTemplate>
+                                                    </ListView.ItemTemplate>
+                                                </ListView>
+                                                <TextBlock Text="{Binding ScreenCapture.CaptureAvailabilityText}" TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource TextSecondary}"/>
+                                                <Grid ColumnSpacing="8">
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="No full-screen fallback" FontSize="10" VerticalAlignment="Center" Foreground="{StaticResource TextDimmed}"/>
+                                                    <Button Grid.Column="1" Content="Cancel" Click="CancelCaptureTarget_Click" Padding="10,5" MinHeight="0"/>
+                                                    <Button Grid.Column="2" Content="Capture window" Click="CaptureSelectedTarget_Click"
+                                                            IsEnabled="{Binding ScreenCapture.CanCaptureSelectedTarget}"
+                                                            Padding="10,5" MinHeight="0" Background="{StaticResource AccentBlue}" Foreground="White" BorderThickness="0"
+                                                            AutomationProperties.Name="Capture selected window"/>
+                                                </Grid>
                                             </StackPanel>
                                         </Border>
                                     </Flyout>
                                 </Button.Flyout>
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
-                                    <FontIcon FontFamily="Segoe Fluent Icons"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE722;"
                                               FontSize="13"
+                                              Visibility="{Binding ScreenCapture.IsBusy, Converter={StaticResource BoolToInverseVisibilityConverter}}"
                                               Foreground="{StaticResource TextSecondary}"
                                               HorizontalAlignment="Center"
                                               VerticalAlignment="Center"/>
+                                    <ProgressRing IsActive="{Binding ScreenCapture.IsBusy}" Width="13" Height="13"
+                                                  Visibility="{Binding ScreenCapture.IsBusy, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                  Foreground="{StaticResource AccentBlue}"/>
                                 </Grid>
                             </Button>
                         </StackPanel>
@@ -1368,7 +1416,7 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <FontIcon Grid.Column="0"
+                            <controls:AppIcon Grid.Column="0"
                                       FontFamily="Segoe Fluent Icons"
                                       Glyph="&#xE721;"
                                       FontSize="12"
@@ -1383,11 +1431,11 @@
                                      Background="Transparent"
                                      FontSize="12"/>
                             <Button Grid.Column="2"
-                                    Command="{Binding ToggleSearchCommand}"
+                                    Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ToggleSearchCommand}"
                                     Background="Transparent"
                                     BorderThickness="0"
                                     Padding="4" AutomationProperties.Name="Toggle transcript search">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="10"
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="10"
                                           Foreground="{StaticResource TextDimmed}"/>
                             </Button>
                         </Grid>
@@ -1410,7 +1458,7 @@
                             <SolidColorBrush Color="#FFFFFF" Opacity="0.12"/>
                         </Border.BorderBrush>
                         <StackPanel Orientation="Horizontal" Spacing="12">
-                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE74D;" FontSize="12"
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE74D;" FontSize="12"
                                       Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                             <TextBlock Text="Session cleared"
                                        Foreground="{StaticResource TextPrimary}"
@@ -1435,7 +1483,7 @@
                     </Border>
 
                     <!-- ═══ CONTENT AREA (side-by-side) ═══ -->
-                    <Grid Grid.Row="4" Margin="0,0,0,0">
+                    <Grid Grid.Row="4" x:Name="ConversationColumns" Margin="0,0,0,8" ColumnSpacing="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
@@ -1447,10 +1495,10 @@
                                 Grid.ColumnSpan="{Binding TranscriptPanelColumnSpan}"
                                 x:Name="TranscriptPanel"
                                 Visibility="{Binding ShowTranscriptPanel, Converter={StaticResource BoolToVisibilityConverter}}"
-                                Background="Transparent"
+                                Background="{ThemeResource TranscriptReadingSurface}"
                                 BorderThickness="0"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="0">
+                                CornerRadius="12"
+                                Margin="8,0,8,8" Padding="12">
                             <Grid RowSpacing="6">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
@@ -1485,7 +1533,7 @@
                                             Background="Transparent"
                                             BorderThickness="0" AutomationProperties.Name="Show or hide pinned transcripts">
                                         <StackPanel Orientation="Horizontal" Spacing="4">
-                                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE840;" FontSize="10"
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE840;" FontSize="10"
                                                       Foreground="{StaticResource AccentAmber}"/>
                                             <TextBlock Text="{Binding PinnedCount}"
                                                        Foreground="{StaticResource AccentAmber}"
@@ -1496,49 +1544,17 @@
 
                                 <!-- Transcript items list -->
                                 <ScrollViewer Grid.Row="1"
-                                              x:Name="TranscriptScrollViewer"
+                                              x:Name="TranscriptScrollViewer" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
                                               VerticalScrollBarVisibility="Auto">
                                     <StackPanel Spacing="4">
-                                        <ItemsRepeater ItemsSource="{Binding FilteredTranscriptItems}">
-                                            <ItemsRepeater.Layout>
-                                                <StackLayout Spacing="4"/>
-                                            </ItemsRepeater.Layout>
-                                            <ItemsRepeater.ItemTemplate>
-                                                <DataTemplate                               >
-                                                    <Grid Padding="8,6" CornerRadius="8">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <StackPanel Grid.Column="0" Spacing="2">
-                                                            <TextBlock Text="{Binding SpeakerDisplayName}"
-                                                                       FontSize="9"
-                                                                       FontWeight="Bold"
-                                                                       Opacity="0.5"
-                                                                       CharacterSpacing="30"/>
-                                                            <TextBlock Text="{Binding Text}"
-                                                                       TextWrapping="Wrap"
-                                                                       FontSize="13"/>
-                                                        </StackPanel>
-                                                        <StackPanel Grid.Column="1"
-                                                                    VerticalAlignment="Top"
-                                                                    Spacing="4">
-                                                            <TextBlock Text="{Binding TimestampText}"
-                                                                       FontSize="9"
-                                                                       Opacity="0.4"
-                                                                       HorizontalAlignment="Right"/>
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </DataTemplate>
-                                            </ItemsRepeater.ItemTemplate>
-                                        </ItemsRepeater>
+
 
                                         <!-- Empty state: no search results -->
                                         <StackPanel Visibility="{Binding ShowNoSearchResults, Converter={StaticResource BoolToVisibilityConverter}}"
                                                     HorizontalAlignment="Center"
                                                     Spacing="6"
                                                     Margin="0,20">
-                                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE721;"
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE721;"
                                                       FontSize="20" Opacity="0.35"
                                                       Foreground="{StaticResource TextSecondary}"/>
                                             <TextBlock Text="No matches found"
@@ -1559,7 +1575,7 @@
                                                     HorizontalAlignment="Center"
                                                     Spacing="6"
                                                     Margin="0,20">
-                                            <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE840;"
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE840;"
                                                       FontSize="20" Opacity="0.35"
                                                       Foreground="{StaticResource TextSecondary}"/>
                                             <TextBlock Text="No pinned items"
@@ -1571,144 +1587,106 @@
 
                                         <!-- Live partial transcription bubbles -->
 
-                                        <!-- ── SPEAKER bubble (interviewer / system audio) ── -->
-                                        <Border Visibility="{Binding ShowSpeakerLiveBubble, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                CornerRadius="14"
-                                                Padding="14,10"
-                                                Background="{StaticResource SpeakerBubbleBg}"
-                                                BorderBrush="{StaticResource SpeakerBubbleBorder}"
-                                                BorderThickness="0.6">
-                                            <StackPanel Spacing="5">
-                                                <!-- Label row: avatar circle + SPEAKER badge -->
-                                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <Border Width="16" Height="16"
-                                                            CornerRadius="8"
-                                                            Background="{StaticResource SpeakerBubbleAvatar}">
-                                                        <FontIcon FontFamily="Segoe Fluent Icons"
-                                                                  Glyph="&#xE77B;"
-                                                                  FontSize="8"
-                                                                  Foreground="{StaticResource SpeakerBubbleLabel}"
-                                                                  HorizontalAlignment="Center"
-                                                                  VerticalAlignment="Center"/>
+
+                                        <Border x:Name="SpeakerLiveBubble" Padding="8,7" Margin="0,0,44,0"
+                                                Visibility="{Binding ShowSpeakerLiveBubble, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="2.5" CornerRadius="1" Background="{StaticResource SpeakerBubbleLabel}"/>
+                                                <StackPanel Grid.Column="1" Margin="10,0,0,0" Spacing="3">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left" FlowDirection="LeftToRight">
+                                                            <controls:AppIcon Glyph="&#xE77B;" FontSize="9" Foreground="{StaticResource SpeakerBubbleLabel}" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="SPEAKER" FontSize="9" FontWeight="Bold" CharacterSpacing="50" Foreground="{StaticResource SpeakerBubbleLabel}"/>
+                                                            <Border CornerRadius="8" Padding="5,2" Background="{StaticResource SpeakerBubbleBg}">
+                                                                <TextBlock Text="LIVE" FontSize="8" FontWeight="Bold" Foreground="{StaticResource SpeakerBubbleLabel}"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <Border CornerRadius="14" Padding="12,9" Margin="0,0,40,0" Background="{StaticResource SpeakerBubbleBg}"
+                                                            Visibility="{Binding SpeakerLiveBubbleHasText, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <controls:InstantText Text="{Binding SpeakerPartialTranscript}" FontSizeOverride="{Binding AdjustedTranscriptFontSize}"
+                                                                              TextWeight="Medium" MultilineAlignment="Left" Foreground="{StaticResource TextPrimary}" Opacity="0.82"/>
                                                     </Border>
-                                                    <TextBlock Text="SPEAKER"
-                                                               FontSize="9" FontWeight="Bold"
-                                                               CharacterSpacing="50"
-                                                               Foreground="{StaticResource SpeakerBubbleLabel}"
-                                                               VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{Binding SpeakerTimestampText}"
-                                                               FontSize="9" Opacity="0.55"
-                                                               Foreground="{StaticResource TextSecondary}"
-                                                               VerticalAlignment="Center"
-                                                               Margin="4,0,0,0"/>
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left"
+                                                                Visibility="{Binding SpeakerLiveBubbleHasNoText, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <controls:AudioLevelBars Level="{Binding SystemAudioLevel}" BarColor="{StaticResource SpeakerBubbleBars}" BarCount="6" Height="18"/>
+                                                        <TextBlock Text="Listening…" FontSize="11" Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left"
+                                                                Visibility="{Binding IsSystemCloudTranscribing, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <ProgressRing IsActive="True" Width="12" Height="12" Foreground="{StaticResource SpeakerBubbleLabel}"/>
+                                                        <TextBlock Text="Transcribing…" FontSize="10" Foreground="{StaticResource TextDimmed}"/>
+                                                    </StackPanel>
                                                 </StackPanel>
-
-                                                <!-- Audio level bars (shown when no partial text) -->
-                                                <controls:AudioLevelBars
-                                                    Level="{Binding SystemAudioLevel}"
-                                                    BarColor="{StaticResource SpeakerBubbleBars}"
-                                                    BarCount="6"
-                                                    Height="24"
-                                                    Visibility="{Binding SpeakerLiveBubbleHasNoText, Converter={StaticResource BoolToVisibilityConverter}}"/>
-
-                                                <!-- InstantText: zero-flicker live partial transcript -->
-                                                <controls:InstantText
-                                                    Text="{Binding SpeakerPartialTranscript}"
-                                                    FontSizeOverride="13"
-                                                    TextWeight="Medium"
-                                                    Foreground="{StaticResource TextPrimary}"
-                                                    Opacity="0.82"
-                                                    Visibility="{Binding SpeakerLiveBubbleHasText, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                    HorizontalAlignment="Left"/>
-
-                                                <!-- Cloud‑transcribing indicator -->
-                                                <StackPanel Orientation="Horizontal" Spacing="6"
-                                                            Visibility="{Binding IsSystemCloudTranscribing, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                    <ProgressRing IsActive="True" Width="12" Height="12"
-                                                                  Foreground="{StaticResource SpeakerBubbleLabel}"/>
-                                                    <TextBlock Text="Transcribing…"
-                                                               FontSize="10"
-                                                               Foreground="{StaticResource TextDimmed}"/>
-                                                </StackPanel>
-                                            </StackPanel>
+                                            </Grid>
                                         </Border>
 
-                                        <!-- ── YOU bubble (candidate / microphone) ── -->
-                                        <Border Visibility="{Binding ShowCandidateLiveBubble, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                CornerRadius="14"
-                                                Padding="14,10"
-                                                HorizontalAlignment="Right"
-                                                MaxWidth="340"
-                                                Background="{StaticResource CandidateBubbleBg}"
-                                                BorderBrush="{StaticResource CandidateBubbleBorder}"
-                                                BorderThickness="0.6">
-                                            <StackPanel Spacing="5">
-                                                <!-- Label row: YOU badge + avatar circle (right-aligned) -->
-                                                <StackPanel Orientation="Horizontal" Spacing="5"
-                                                            HorizontalAlignment="Right">
-                                                    <TextBlock Text="{Binding CandidateTimestampText}"
-                                                               FontSize="9" Opacity="0.55"
-                                                               Foreground="{StaticResource TextSecondary}"
-                                                               VerticalAlignment="Center"
-                                                               Margin="0,0,4,0"/>
-                                                    <TextBlock Text="YOU"
-                                                               FontSize="9" FontWeight="Bold"
-                                                               CharacterSpacing="50"
-                                                               Foreground="{StaticResource CandidateBubbleLabel}"
-                                                               VerticalAlignment="Center"/>
-                                                    <Border Width="16" Height="16"
-                                                            CornerRadius="8"
-                                                            Background="{StaticResource CandidateBubbleAvatar}">
-                                                        <FontIcon FontFamily="Segoe Fluent Icons"
-                                                                  Glyph="&#xED44;"
-                                                                  FontSize="8"
-                                                                  Foreground="{StaticResource CandidateBubbleLabel}"
-                                                                  HorizontalAlignment="Center"
-                                                                  VerticalAlignment="Center"/>
+                                        <Border x:Name="CandidateLiveBubble" Padding="8,7" Margin="44,0,0,0"
+                                                Visibility="{Binding ShowCandidateLiveBubble, Converter={StaticResource BoolToVisibilityConverter}}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                <Border Grid.Column="1" Width="2.5" CornerRadius="1" Background="{StaticResource CandidateBubbleLabel}"/>
+                                                <StackPanel Grid.Column="0" Margin="0,0,10,0" Spacing="3">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" FlowDirection="RightToLeft">
+                                                            <controls:AppIcon Glyph="&#xE77B;" FontSize="9" Foreground="{StaticResource CandidateBubbleLabel}" VerticalAlignment="Center"/>
+                                                            <TextBlock Text="YOU" FontSize="9" FontWeight="Bold" CharacterSpacing="50" Foreground="{StaticResource CandidateBubbleLabel}"/>
+                                                            <Border CornerRadius="8" Padding="5,2" Background="{StaticResource CandidateBubbleBg}">
+                                                                <TextBlock Text="LIVE" FontSize="8" FontWeight="Bold" Foreground="{StaticResource CandidateBubbleLabel}"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                    <Border CornerRadius="14" Padding="12,9" Margin="40,0,0,0" Background="{StaticResource CandidateBubbleBg}"
+                                                            Visibility="{Binding CandidateLiveBubbleHasText, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <controls:InstantText Text="{Binding CandidatePartialTranscript}" FontSizeOverride="{Binding AdjustedTranscriptFontSize}"
+                                                                              TextWeight="Medium" MultilineAlignment="Right" Foreground="{StaticResource TextPrimary}" Opacity="0.82"/>
                                                     </Border>
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"
+                                                                Visibility="{Binding CandidateLiveBubbleHasNoText, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <controls:AudioLevelBars Level="{Binding MicLevel}" BarColor="{StaticResource CandidateBubbleBars}" BarCount="6" Height="18"/>
+                                                        <TextBlock Text="Listening…" FontSize="11" Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right"
+                                                                Visibility="{Binding IsMicCloudTranscribing, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <ProgressRing IsActive="True" Width="12" Height="12" Foreground="{StaticResource CandidateBubbleLabel}"/>
+                                                        <TextBlock Text="Transcribing…" FontSize="10" Foreground="{StaticResource TextDimmed}"/>
+                                                    </StackPanel>
                                                 </StackPanel>
-
-                                                <!-- Audio level bars (shown when no partial text) -->
-                                                <controls:AudioLevelBars
-                                                    Level="{Binding MicLevel}"
-                                                    BarColor="{StaticResource CandidateBubbleBars}"
-                                                    BarCount="6"
-                                                    Height="24"
-                                                    Visibility="{Binding CandidateLiveBubbleHasNoText, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                    HorizontalAlignment="Right"/>
-
-                                                <!-- InstantText: zero-flicker live partial transcript -->
-                                                <controls:InstantText
-                                                    Text="{Binding CandidatePartialTranscript}"
-                                                    FontSizeOverride="13"
-                                                    TextWeight="Medium"
-                                                    MultilineAlignment="Right"
-                                                    Foreground="{StaticResource TextPrimary}"
-                                                    Opacity="0.82"
-                                                    Visibility="{Binding CandidateLiveBubbleHasText, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                    HorizontalAlignment="Right"/>
-
-                                                <!-- Model loading indicator -->
-                                                <StackPanel Orientation="Horizontal" Spacing="6"
-                                                            Visibility="{Binding IsModelLoading, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                    <ProgressRing IsActive="True" Width="12" Height="12"
-                                                                  Foreground="#CCF6A50D"/>
-                                                    <TextBlock Text="Preparing speech engine…"
-                                                               FontSize="10"
-                                                               Foreground="{StaticResource AccentAmber}"/>
-                                                </StackPanel>
-
-                                                <!-- Mic‑cloud‑transcribing indicator -->
-                                                <StackPanel Orientation="Horizontal" Spacing="6"
-                                                            Visibility="{Binding IsMicCloudTranscribing, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                    <ProgressRing IsActive="True" Width="12" Height="12"
-                                                                  Foreground="{StaticResource CandidateBubbleLabel}"/>
-                                                    <TextBlock Text="Transcribing…"
-                                                               FontSize="10"
-                                                               Foreground="{StaticResource TextDimmed}"/>
-                                                </StackPanel>
-                                            </StackPanel>
+                                            </Grid>
                                         </Border>
+<ItemsRepeater ItemsSource="{Binding FilteredTranscriptItems}" ElementPrepared="TranscriptItem_Prepared">
+                                            <ItemsRepeater.Layout>
+                                                <StackLayout Spacing="4"/>
+                                            </ItemsRepeater.Layout>
+                                            <ItemsRepeater.ItemTemplate>
+                                                <DataTemplate                               >
+                                                    <Grid x:Name="TranscriptRowFrame" Padding="8,7" CornerRadius="8">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border x:Name="SpeakerRule" Width="2.5" CornerRadius="1"/>
+                                                        <StackPanel x:Name="TranscriptLane" Grid.Column="1" Spacing="3" HorizontalAlignment="Stretch">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                                <StackPanel x:Name="TranscriptIdentity" Orientation="Horizontal" Spacing="6">
+                                                                    <controls:AppIcon x:Name="TranscriptSpeakerIcon" Glyph="&#xE77B;" FontSize="9" VerticalAlignment="Center"/>
+                                                                    <TextBlock x:Name="SpeakerCaption" Text="{Binding SpeakerDisplayName}" FontSize="9" FontWeight="Bold" CharacterSpacing="50"/>
+                                                                </StackPanel>
+                                                                <TextBlock x:Name="TranscriptTimestamp" Grid.Column="1" Text="{Binding TimestampText}" FontSize="9" Opacity="0.5" Margin="8,0,0,0"/>
+                                                            </Grid>
+                                                            <Border x:Name="TranscriptBubble" Padding="12,9" CornerRadius="14">
+                                                                <TextBlock x:Name="TranscriptBody" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsRepeater.ItemTemplate>
+                                        </ItemsRepeater>
                                     </StackPanel>
                                 </ScrollViewer>
                             </Grid>
@@ -1720,7 +1698,7 @@
                                 Width="1"
                                 Opacity="0.12"
                                 Background="White"
-                                Margin="6,12"/>
+                                Margin="0,12"/>
 
                         <!-- ═══ RIGHT: AI RESPONSE PANEL ═══ -->
                         <Border Grid.Column="{Binding ResponsePanelColumn}"
@@ -1728,17 +1706,13 @@
                                 x:Name="ResponsePanel"
                                 Visibility="{Binding ShowResponsePanel, Converter={StaticResource BoolToVisibilityConverter}}"
                                 CornerRadius="{StaticResource CardRadius}"
-                                BorderThickness="1"
-                                Padding="12,10">
+                                BorderThickness="0.7"
+                                Margin="8,4,8,4" Padding="14,10">
                             <Border.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
+                                <SolidColorBrush Color="{ThemeResource ResponseReadingSurfaceColor}"/>
                             </Border.Background>
                             <Border.BorderBrush>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                    <GradientStop Color="#40FFFFFF" Offset="0"/>
-                                    <GradientStop Color="#1A4080FF" Offset="0.5"/>
-                                    <GradientStop Color="#19FFFFFF" Offset="1"/>
-                                </LinearGradientBrush>
+                                <SolidColorBrush Color="#387DD3FC"/>
                             </Border.BorderBrush>
 
                             <Grid RowSpacing="6">
@@ -1756,7 +1730,7 @@
                                      text/badge overflowing the panel. -->
                                 <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6"
                                             VerticalAlignment="Center">
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="10"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="10"
                                               Foreground="{StaticResource AccentBlue}"/>
                                     <TextBlock Text="AI RESPONSE"
                                                FontSize="10" FontWeight="Bold"
@@ -1773,7 +1747,7 @@
 
                                 <!-- Response body -->
                                 <ScrollViewer Grid.Row="1"
-                                              x:Name="ResponseScrollViewer"
+                                              x:Name="ResponseScrollViewer" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
                                               VerticalScrollBarVisibility="Auto">
                                     <Grid>
                                         <!-- Empty state -->
@@ -1783,7 +1757,7 @@
                                                     Spacing="8"
                                                     Margin="0,32">
                                             <!-- Breathing mic icon -->
-                                            <FontIcon x:Name="EmptyStateMicIcon"
+                                            <controls:AppIcon x:Name="EmptyStateMicIcon"
                                                       FontFamily="Segoe Fluent Icons"
                                                       Glyph="&#xE768;"
                                                       FontSize="28"
@@ -1800,7 +1774,7 @@
                                                        HorizontalAlignment="Center"
                                                        TextAlignment="Center"
                                                        MaxWidth="280"/>
-                                            <TextBlock Text="Use Ctrl+Shift+Space to show/hide"
+                                            <TextBlock Text="{Binding OverlayShortcutHint}"
                                                        Foreground="{StaticResource TextDimmed}"
                                                        FontSize="10"
                                                        Opacity="0.4"
@@ -1811,14 +1785,37 @@
                                         <!-- Content (streaming + completed) -->
                                         <StackPanel Spacing="8"
                                                     Visibility="{Binding HasResponse, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <!-- Streaming buffer — macOS: 13pt medium rounded.
+                                            <TextBlock Text="CURRENT ANSWER" FontSize="9" FontWeight="Bold" CharacterSpacing="120" Foreground="{StaticResource AccentBlue}"/>
+                                            <Border CornerRadius="14" Padding="12" BorderBrush="#387DD3FC" BorderThickness="0.7" Background="#0C7DD3FC">
+                                            <StackPanel x:Name="ActiveResponseContent" Spacing="8">
+                                            <StackPanel Visibility="{Binding IsThinking, Converter={StaticResource BoolToVisibilityConverter}}" Spacing="10">
+                                                <TextBlock x:Name="ThinkingLabel" Text="{Binding ThinkingPhaseText}" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                                <StackPanel x:Name="ThinkingSkeleton" Spacing="8" AutomationProperties.AccessibilityView="Raw">
+                                                    <Border Height="9" CornerRadius="4" Background="#15FFFFFF"/>
+                                                    <Border Height="9" CornerRadius="4" Background="#10FFFFFF" Margin="0,0,40,0"/>
+                                                    <Border Height="9" CornerRadius="4" Background="#0AFFFFFF" Margin="0,0,140,0"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <ItemsRepeater ItemsSource="{Binding LiveAssist.GlanceBullets}"
+                                           Visibility="{Binding ShowGlanceBullets, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Spacing="2"/>
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate                      >
+                                        <TextBlock Text="{Binding}" FontSize="13" TextWrapping="Wrap"
+                                                   Foreground="{StaticResource TextPrimary}"/>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>
+<!-- Streaming buffer — macOS: 13pt medium rounded.
                                                  The model answers in markdown, so a plain
                                                  TextBlock printed literal "**race condition**"
                                                  asterisks where macOS renders bold. -->
                                             <controls:FormattedResponseText
                                                 x:Name="StreamingText"
                                                 MarkdownText="{Binding ActiveStreamingBuffer}"
-                                                ResponseFontSize="13"
+                                                ResponseFontSize="{Binding AdjustedTranscriptFontSize}"
                                                 Visibility="{Binding IsGenerating, Converter={StaticResource BoolToVisibilityConverter}}"
                                                 HorizontalContentAlignment="Stretch"
                                                 Foreground="{StaticResource TextPrimary}"
@@ -1828,7 +1825,8 @@
                                             <controls:FormattedResponseText
                                                 x:Name="CompletedText"
                                                 MarkdownText="{Binding CompletedResponseText}"
-                                                ResponseFontSize="13"
+                                                 Visibility="{Binding ShowFullResponse, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                ResponseFontSize="{Binding AdjustedTranscriptFontSize}"
                                                 HorizontalContentAlignment="Stretch"
                                                 Foreground="{StaticResource TextPrimary}"
                                                 FontFamily="{StaticResource RoundedFont}"/>
@@ -1843,91 +1841,138 @@
                                                     <SolidColorBrush Color="#FF5500" Opacity="0.10"/>
                                                 </Border.Background>
                                                 <StackPanel Orientation="Horizontal" Spacing="4">
-                                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE769;" FontSize="10"
+                                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE769;" FontSize="10"
                                                               Foreground="{StaticResource AccentAmber}"/>
                                                     <TextBlock Text="Paused (Candidate Speaking)"
                                                                FontSize="10"
                                                                Foreground="{StaticResource AccentAmber}"/>
                                                 </StackPanel>
                                             </Border>
-                                        </StackPanel>
-                                    </Grid>
-                                </ScrollViewer>
+                    <!-- ═══ INTERACTION BUBBLES ═══ -->
+                    <!-- macOS InteractionBubblesView puts a "REFINE ANSWER" eyebrow above a
+                         LEFT-aligned row of pills (spacing 6). The Windows port centred the row
+                         and dropped the label, so the controls read as a floating toolbar
+                         belonging to nothing rather than as actions on the answer above them.
+                         The eyebrow is a sibling row so the pills keep their own StackPanel. -->
+                    <TextBlock
+                               Text="REFINE ANSWER"
+                               Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}"
+                               FontSize="9"
+                               FontWeight="Bold"
+                               CharacterSpacing="90"
+                               FontFamily="{StaticResource RoundedFont}"
+                               Foreground="{StaticResource TextDimmed}"
+                               Margin="0,10,0,0"
+                               HorizontalAlignment="Left"
+                               VerticalAlignment="Top"/>
+                    <controls:FlowLayoutPanel
+                                Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}"
+                                HorizontalSpacing="6" VerticalSpacing="6" Alignment="Left"
+                                Margin="0,0,0,2"
+                                HorizontalAlignment="Left">
+                        <!-- Shorter -->
+                        <Button CommandParameter="shorter"
+                            AutomationProperties.Name="Make the answer shorter"
+                                Command="{Binding RequestIntentResponseCommand}"
+                                CornerRadius="{StaticResource CardRadius}"
+                                Padding="10,6"
+                                BorderThickness="1">
+                            <Button.Background>
+                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
+                            </Button.Background>
+                            <Button.BorderBrush>
+                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
+                            </Button.BorderBrush>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8C1;" FontSize="11"
+                                          Foreground="{StaticResource AccentBlue}"/>
+                                <TextBlock Text="Shorter" FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                        </Button>
+                        <!-- Add example -->
+                        <Button CommandParameter="giveExample"
+                            AutomationProperties.Name="Add an example to the answer"
+                                Command="{Binding RequestIntentResponseCommand}"
+                                CornerRadius="{StaticResource CardRadius}"
+                                Padding="10,6"
+                                BorderThickness="1">
+                            <Button.Background>
+                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
+                            </Button.Background>
+                            <Button.BorderBrush>
+                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
+                            </Button.BorderBrush>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE946;" FontSize="11"
+                                          Foreground="{StaticResource AccentBlue}"/>
+                                <TextBlock Text="Add Example" FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                        </Button>
+                        <!-- More technical -->
+                        <Button CommandParameter="moreTechnical"
+                            AutomationProperties.Name="Make the answer more technical"
+                                Command="{Binding RequestIntentResponseCommand}"
+                                CornerRadius="{StaticResource CardRadius}"
+                                Padding="10,6"
+                                BorderThickness="1">
+                            <Button.Background>
+                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
+                            </Button.Background>
+                            <Button.BorderBrush>
+                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
+                            </Button.BorderBrush>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="11"
+                                          Foreground="{StaticResource AccentBlue}"/>
+                                <TextBlock Text="More Technical" FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                        </Button>
+                        <!-- Stronger result -->
+                        <Button CommandParameter="strongerResult"
+                            AutomationProperties.Name="Emphasise a stronger result"
+                                Command="{Binding RequestIntentResponseCommand}"
+                                CornerRadius="{StaticResource CardRadius}"
+                                Padding="10,6"
+                                BorderThickness="1">
+                            <Button.Background>
+                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
+                            </Button.Background>
+                            <Button.BorderBrush>
+                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
+                            </Button.BorderBrush>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8F1;" FontSize="11"
+                                          Foreground="{StaticResource AccentBlue}"/>
+                                <TextBlock Text="Stronger Result" FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                        </Button>
+                        <!-- Clarify -->
+                        <Button CommandParameter="clarify"
+                            AutomationProperties.Name="Ask the answer to clarify"
+                                Command="{Binding RequestIntentResponseCommand}"
+                                CornerRadius="{StaticResource CardRadius}"
+                                Padding="10,6"
+                                BorderThickness="1">
+                            <Button.Background>
+                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
+                            </Button.Background>
+                            <Button.BorderBrush>
+                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
+                            </Button.BorderBrush>
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE897;" FontSize="11"
+                                          Foreground="{StaticResource AccentBlue}"/>
+                                <TextBlock Text="Clarify" FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                        </Button>
+                    </controls:FlowLayoutPanel>
 
-                                <!-- Response navigation -->
-                                <StackPanel Grid.Row="2"
-                                            Orientation="Horizontal"
-                                            Spacing="8"
-                                            HorizontalAlignment="Center"
-                                            Visibility="{Binding HasMultipleResponses, Converter={StaticResource BoolToVisibilityConverter}}">
-                                    <Button Command="{Binding PrevResponseCommand}"
-                                            Padding="6,3"
-                                            CornerRadius="{StaticResource PillRadius}"
-                                            Background="{StaticResource CardBg}"
-                                            BorderThickness="0" AutomationProperties.Name="Previous response">
-                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76B;" FontSize="11"/>
-                                    </Button>
-                                    <TextBlock Text="{Binding ResponseIndexText}"
-                                               Foreground="{StaticResource TextSecondary}"
-                                               FontSize="11"
-                                               VerticalAlignment="Center"/>
-                                    <Button Command="{Binding NextResponseCommand}"
-                                            Padding="6,3"
-                                            CornerRadius="{StaticResource PillRadius}"
-                                            Background="{StaticResource CardBg}"
-                                            BorderThickness="0" AutomationProperties.Name="Next response">
-                                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="11"/>
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
-                        <!-- macOS empty state sits in the whole overlay, not inside one side panel -->
-                        <StackPanel Grid.Column="0"
-                                    Grid.ColumnSpan="3"
-                                    Visibility="{Binding ShowOverlayEmptyState, Converter={StaticResource BoolToVisibilityConverter}}"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"
-                                    Spacing="8"
-                                    Margin="0,16">
-                            <Border Width="54" Height="54"
-                                    CornerRadius="27"
-                                    Background="{StaticResource CardBg}"
-                                    HorizontalAlignment="Center">
-                                <FontIcon FontFamily="Segoe Fluent Icons"
-                                          Glyph="&#xE768;"
-                                          FontSize="28"
-                                          Foreground="{StaticResource TextDimmed}"
-                                          HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          Opacity="0.6"/>
-                            </Border>
-                            <TextBlock Text="{Binding EmptyStateTitle}"
-                                       Foreground="{StaticResource TextPrimary}"
-                                       FontSize="13"
-                                       FontWeight="SemiBold"
-                                       FontFamily="{StaticResource RoundedFont}"
-                                       Opacity="0.7"
-                                       HorizontalAlignment="Center"/>
-                            <TextBlock Text="{Binding EmptyStateSubtitle}"
-                                       Foreground="{StaticResource TextSecondary}"
-                                       FontSize="11"
-                                       HorizontalAlignment="Center"
-                                       TextAlignment="Center"
-                                       MaxWidth="360"
-                                       Opacity="0.6"/>
-                            <TextBlock Text="{Binding EmptyStateTip}"
-                                       Foreground="{StaticResource TextDimmed}"
-                                       FontSize="10"
-                                       FontFamily="{StaticResource RoundedFont}"
-                                       Opacity="0.4"
-                                       HorizontalAlignment="Center"
-                                       Margin="0,4,0,0"/>
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- ═══ REASONING HINTS (collapsible) ═══ -->
-                    <!-- ═══ LIVE ASSIST (shared deterministic guidance) ═══ -->
-                    <Border Grid.Row="5"
+                    <Border
                             Visibility="{Binding LiveAssist.HasContent, Converter={StaticResource BoolToVisibilityConverter}}"
                             CornerRadius="8"
                             Padding="10,7"
@@ -1937,7 +1982,7 @@
                         </Border.Background>
                         <StackPanel Spacing="5">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A7;" FontSize="10"
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A7;" FontSize="10"
                                           Foreground="{StaticResource AccentBlue}"/>
                                 <TextBlock Text="LIVE ASSIST" FontSize="9" FontWeight="Bold"
                                            CharacterSpacing="35" Foreground="{StaticResource AccentBlue}"/>
@@ -1945,31 +1990,8 @@
                                            Visibility="{Binding LiveAssist.HasUnseenAnswer, Converter={StaticResource BoolToVisibilityConverter}}"
                                            Foreground="{StaticResource AccentGreen}"/>
                             </StackPanel>
-                            <ItemsRepeater ItemsSource="{Binding LiveAssist.GlanceBullets}"
-                                           Visibility="{Binding LiveAssist.IsGlanceMode, Converter={StaticResource BoolToVisibilityConverter}}">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Spacing="2"/>
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate                      >
-                                        <TextBlock Text="{Binding}" FontSize="11" TextWrapping="Wrap"
-                                                   Foreground="{StaticResource TextPrimary}"/>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
-                            <ItemsRepeater ItemsSource="{Binding LiveAssist.LiveFacts}">
-                                <ItemsRepeater.Layout>
-                                    <StackLayout Orientation="Horizontal" Spacing="5"/>
-                                </ItemsRepeater.Layout>
-                                <ItemsRepeater.ItemTemplate>
-                                    <DataTemplate                                   >
-                                        <Border CornerRadius="8" Padding="6,2">
-                                            <TextBlock Text="{Binding Text}" FontSize="10"
-                                                       Foreground="{StaticResource TextSecondary}"/>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsRepeater.ItemTemplate>
-                            </ItemsRepeater>
+
+
                             <StackPanel Spacing="3" Visibility="{Binding LiveAssist.ClarificationPrompt, Converter={StaticResource StringToVisibilityConverter}}">
                                 <TextBlock Text="{Binding LiveAssist.ClarificationLabel}" FontSize="9" FontWeight="SemiBold" Foreground="{StaticResource AccentAmber}"/>
                                 <TextBlock Text="{Binding LiveAssist.ClarificationPrompt}" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextPrimary}"/>
@@ -1986,10 +2008,11 @@
                                 <ItemsRepeater ItemsSource="{Binding LiveAssist.CoverageItems}" AutomationProperties.Name="Answer coverage">
                                     <ItemsRepeater.ItemTemplate>
                                         <DataTemplate                                            >
-                                            <StackPanel Orientation="Horizontal" Spacing="5" AutomationProperties.Name="{Binding AccessibilityLabel}">
+                                            <Grid ColumnSpacing="5" AutomationProperties.Name="{Binding AccessibilityLabel}">
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding Marker}" FontSize="10" Foreground="{StaticResource AccentGreen}"/>
-                                                <TextBlock Text="{Binding Text}" FontSize="10" Foreground="{StaticResource TextSecondary}"/>
-                                            </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
+                                            </Grid>
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
@@ -2000,12 +2023,13 @@
                                 </ItemsRepeater.Layout>
                                 <ItemsRepeater.ItemTemplate>
                                     <DataTemplate                                            >
-                                        <StackPanel Orientation="Horizontal" Spacing="5" AutomationProperties.Name="{Binding AccessibilityLabel}">
+                                        <Grid ColumnSpacing="5" AutomationProperties.Name="{Binding AccessibilityLabel}">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Marker}" FontSize="10"
                                                        Foreground="{StaticResource AccentGreen}"/>
-                                            <TextBlock Text="{Binding Text}" FontSize="10"
+                                            <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="10"
                                                        TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
-                                        </StackPanel>
+                                        </Grid>
                                     </DataTemplate>
                                 </ItemsRepeater.ItemTemplate>
                             </ItemsRepeater>
@@ -2015,7 +2039,117 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Row="6"
+
+                                            </StackPanel>
+                                            </Border>
+                                            <StackPanel Spacing="6" Visibility="{Binding HasEarlierResponses, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,14,0,0">
+                                                <TextBlock Text="EARLIER ANSWERS" FontSize="9" FontWeight="Bold" CharacterSpacing="100" Foreground="{StaticResource TextDimmed}"/>
+                                                <ItemsRepeater ItemsSource="{Binding EarlierResponses}">
+                                                    <ItemsRepeater.Layout><StackLayout Spacing="6"/></ItemsRepeater.Layout>
+                                                    <ItemsRepeater.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border CornerRadius="10" Padding="10,8" Background="{StaticResource CardBg}">
+                                                                <controls:FormattedResponseText MarkdownText="{Binding Text}" ResponseFontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsRepeater.ItemTemplate>
+                                                </ItemsRepeater>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </ScrollViewer>
+
+                                <!-- Response navigation -->
+                                <StackPanel Grid.Row="2"
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            HorizontalAlignment="Center"
+                                            Visibility="Collapsed">
+                                    <Button Command="{Binding PrevResponseCommand}"
+                                            Padding="6,3"
+                                            CornerRadius="{StaticResource PillRadius}"
+                                            Background="{StaticResource CardBg}"
+                                            BorderThickness="0" AutomationProperties.Name="Previous response">
+                                        <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76B;" FontSize="11"/>
+                                    </Button>
+                                    <TextBlock Text="{Binding ResponseIndexText}"
+                                               Foreground="{StaticResource TextSecondary}"
+                                               FontSize="11"
+                                               VerticalAlignment="Center"/>
+                                    <Button Command="{Binding NextResponseCommand}"
+                                            Padding="6,3"
+                                            CornerRadius="{StaticResource PillRadius}"
+                                            Background="{StaticResource CardBg}"
+                                            BorderThickness="0" AutomationProperties.Name="Next response">
+                                        <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="11"/>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <!-- macOS empty state sits in the whole overlay, not inside one side panel -->
+                        <StackPanel Grid.Column="0"
+                                    Grid.ColumnSpan="3"
+                                    Visibility="{Binding ShowOverlayEmptyState, Converter={StaticResource BoolToVisibilityConverter}}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Spacing="8"
+                                    Margin="0,16">
+                            <Border x:Name="OverlayEmptyMicBackground" Width="54" Height="54"
+                                    CornerRadius="27"
+                                    Background="{StaticResource CardBg}"
+                                    HorizontalAlignment="Center">
+                                <controls:AppIcon x:Name="OverlayEmptyMic" FontFamily="Segoe Fluent Icons"
+                                          Glyph="waveform-mic"
+                                          FontSize="24"
+                                          Foreground="{StaticResource TextDimmed}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Opacity="0.85"/>
+                            </Border>
+                            <TextBlock Text="{Binding EmptyStateTitle}"
+                                       Foreground="{StaticResource TextPrimary}"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       FontFamily="{StaticResource RoundedFont}"
+                                       Opacity="1"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock Text="{Binding EmptyStateSubtitle}"
+                                       Foreground="{StaticResource TextSecondary}"
+                                       FontSize="11"
+                                       HorizontalAlignment="Center"
+                                       TextAlignment="Center"
+                                       MaxWidth="360"
+                                       Opacity="0.85"/>
+                            <TextBlock Text="{Binding EmptyStateTip}"
+                                       Foreground="{StaticResource TextDimmed}"
+                                       FontSize="10"
+                                       FontFamily="{StaticResource RoundedFont}"
+                                       Opacity="0.4"
+                                       HorizontalAlignment="Center"
+                                       Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- macOS LiveFactsStrip stays immediately above the footer area. -->
+                    <ScrollViewer Grid.Row="7" Margin="14,0,14,4" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                  Visibility="{Binding ShowLiveFacts, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <ItemsRepeater ItemsSource="{Binding LiveAssist.LiveFacts}">
+                                <ItemsRepeater.Layout>
+                                    <StackLayout Orientation="Horizontal" Spacing="5"/>
+                                </ItemsRepeater.Layout>
+                                <ItemsRepeater.ItemTemplate>
+                                    <DataTemplate                                   >
+                                        <Border CornerRadius="8" Padding="6,2">
+                                            <TextBlock Text="{Binding Text}" FontSize="10"
+                                                       Foreground="{StaticResource TextSecondary}"/>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsRepeater.ItemTemplate>
+                            </ItemsRepeater>                    </ScrollViewer>
+
+                    <!-- ═══ REASONING HINTS (collapsible) ═══ -->
+                    <!-- ═══ LIVE ASSIST (shared deterministic guidance) ═══ -->
+                    <Border Grid.Row="5"
                             x:Name="ReasoningSection"
                             Visibility="{Binding HasReasoningHints, Converter={StaticResource BoolToVisibilityConverter}}"
                             CornerRadius="{StaticResource SmallCardRadius}"
@@ -2038,13 +2172,13 @@
                                     BorderThickness="0"
                                     Padding="0" AutomationProperties.Name="Show or hide reasoning hints">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEA80;" FontSize="11"
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEA80;" FontSize="11"
                                               Foreground="{StaticResource AccentAmber}"/>
                                     <TextBlock Text="REASONING HINTS"
                                                FontSize="10" FontWeight="Bold"
                                                Foreground="{StaticResource AccentAmber}"
                                                CharacterSpacing="40"/>
-                                    <FontIcon x:Name="ReasoningChevron"
+                                    <controls:AppIcon x:Name="ReasoningChevron"
                                               FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE972;"
                                               FontSize="9"
@@ -2073,141 +2207,16 @@
                         </StackPanel>
                     </Border>
 
-                    <!-- ═══ INTERACTION BUBBLES ═══ -->
-                    <!-- macOS InteractionBubblesView puts a "REFINE ANSWER" eyebrow above a
-                         LEFT-aligned row of pills (spacing 6). The Windows port centred the row
-                         and dropped the label, so the controls read as a floating toolbar
-                         belonging to nothing rather than as actions on the answer above them.
-                         The eyebrow is a sibling row so the pills keep their own StackPanel. -->
-                    <TextBlock Grid.Row="7"
-                               Text="REFINE ANSWER"
-                               Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}"
-                               FontSize="9"
-                               FontWeight="Bold"
-                               CharacterSpacing="90"
-                               FontFamily="{StaticResource RoundedFont}"
-                               Foreground="{StaticResource TextDimmed}"
-                               Margin="14,6,14,0"
-                               HorizontalAlignment="Left"
-                               VerticalAlignment="Top"/>
-                    <StackPanel Grid.Row="7"
-                                Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}"
-                                Orientation="Horizontal"
-                                Spacing="6"
-                                Margin="14,20,14,2"
-                                HorizontalAlignment="Left">
-                        <!-- Shorter -->
-                        <Button CommandParameter="shorter"
-                            AutomationProperties.Name="Make the answer shorter"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8C1;" FontSize="11"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Shorter" FontSize="11"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                        <!-- Add example -->
-                        <Button CommandParameter="giveExample"
-                            AutomationProperties.Name="Add an example to the answer"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE946;" FontSize="11"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Add Example" FontSize="11"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                        <!-- More technical -->
-                        <Button CommandParameter="moreTechnical"
-                            AutomationProperties.Name="Make the answer more technical"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="11"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="More Technical" FontSize="11"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                        <!-- Stronger result -->
-                        <Button CommandParameter="strongerResult"
-                            AutomationProperties.Name="Emphasise a stronger result"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8F1;" FontSize="11"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Stronger Result" FontSize="11"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                        <!-- Clarify -->
-                        <Button CommandParameter="clarify"
-                            AutomationProperties.Name="Ask the answer to clarify"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE897;" FontSize="11"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Clarify" FontSize="11"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
-
                     <!-- ═══ CODE PANEL ═══ -->
-                    <Border Grid.Row="8"
+                    <Border Grid.Row="6"
                             Visibility="{Binding ShowCodePanel, Converter={StaticResource BoolToVisibilityConverter}}"
-                            Margin="0,4,0,0"
-                            Padding="0,4,0,6">
+                            Margin="12,4,12,6"
+                            Padding="0">
                         <controls:CodePanelView x:Name="CodePanel"/>
                     </Border>
 
                     <!-- ═══ FOLLOW-UP SUGGESTIONS (Silence Coach) ═══ -->
-                    <Border Grid.Row="9"
+                    <Border Grid.Row="8"
                             x:Name="FollowUpBorder"
                             Visibility="{Binding ShowFollowUpSection, Converter={StaticResource BoolToVisibilityConverter}}"
                             Margin="0,2"
@@ -2216,7 +2225,7 @@
                         <StackPanel Spacing="4">
                             <!-- Header -->
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE767;" FontSize="10"
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE767;" FontSize="10"
                                           Foreground="{StaticResource AccentPurple}"/>
                                 <TextBlock Text="{Binding SilenceCoachHeading}"
                                            FontSize="10" FontWeight="Bold"
@@ -2258,9 +2267,9 @@
                     </Border>
 
                     <!-- ═══ FOOTER BAR ═══ -->
-                    <Grid Grid.Row="10"
+                    <Grid Grid.Row="9"
                           Visibility="{Binding ShowFooter, Converter={StaticResource BoolToVisibilityConverter}}"
-                          Margin="0,4,0,0">
+                          Margin="14,4,18,10" MinHeight="24">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
@@ -2308,7 +2317,7 @@
                     <!-- ═══ MEETING REPORT PANEL (mutually exclusive with live content) ═══ -->
                     <controls:MeetingReportPanel
                         x:Name="ReportPanel"
-                        Grid.Row="1"
+                        Grid.Row="2"
                         Visibility="{Binding ShowMeetingReport, Converter={StaticResource BoolToVisibilityConverter}}"
                         Margin="12,0,12,12"
                         HorizontalAlignment="Stretch"

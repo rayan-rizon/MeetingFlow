@@ -56,6 +56,10 @@ public sealed class PlanCardModel
     public string UpgradeButtonText => Id == "free"
         ? "Switch to Free"
         : CanUpgrade ? $"Upgrade to {Name}" : $"Change to {Name}";
+    public bool CanChoosePlan => !IsCurrent;
+    public string PlanActionText => IsCurrent ? "Current plan" : UpgradeButtonText;
+    public Brush PlanActionBrush => new SolidColorBrush(CanUpgrade ? Color.FromArgb(255, 255, 85, 0) : Color.FromArgb(50, 128, 128, 128));
+    public Brush PlanSurfaceBrush => new SolidColorBrush(IsCurrent ? Color.FromArgb(30, 52, 211, 153) : Color.FromArgb(18, 128, 128, 128));
     public string CurrentLabel => "CURRENT PLAN";
     public Visibility ShowCurrentLabel => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
 
@@ -64,10 +68,10 @@ public sealed class PlanCardModel
     // pricing was retired 2026-09-27), models label, extra feature lines.
     private static readonly (string Id, string Name, int UsdCents, int BdtCents, int CreditLimitUsd, int CreditLimitBdt, string Models, string[] Extra)[] DefaultPlans =
     [
-        ("free",      "Free",      0,    0, 120,  120,  "Flash Lite",                 new[] { "Basic models (Flash Lite)" }),
-        ("starter",   "Starter",   999,  0, 1000, 1000, "Flash + Flash Lite",         new[] { "Credits refresh each billing cycle" }),
-        ("pro",       "Pro",       1499, 0, 2500, 2500, "All models (Flash, Pro)",    new[] { "Screen capture support", "Priority support" }),
-        ("unlimited", "Premium",   1999, 0, 5500, 5500, "All models incl. Gemini Pro", new[] { "Screen capture + code panel", "Early access to new features" }),
+        ("free",      "Free",      0,    0, 120,  120,  "2 AI models",                 new[] { "AI meeting assistance" }),
+        ("starter",   "Starter",   999,  0, 1000, 1000, "2 AI models",         new[] { "Credits refresh each billing cycle" }),
+        ("pro",       "Pro",       1499, 0, 2500, 2500, "All AI models",    new[] { "Screen capture support", "Priority support" }),
+        ("unlimited", "Premium",   1999, 0, 5500, 5500, "All AI models", new[] { "Screen capture + code panel", "Early access to new features" }),
     ];
 
     /// <summary>Build the ordered plan-card list from live plans, falling back to defaults.</summary>
@@ -155,7 +159,7 @@ public sealed class PlanCardModel
             BillingDetailText = BillingDetailFor(sub, d.UsdCents, d.BdtCents, isAnnualBilling),
             Tagline = PlanTagline(d.Id),
             CreditsText = FormatCreditsText(regionalCredits, perMonth: true),
-            ProfilesText = d.Id == "unlimited" ? "Unlimited profiles" : d.Id == "free" ? "1 saved profile" : d.Id == "starter" ? "3 saved profiles" : "5 saved profiles",
+            ProfilesText = d.Id == "unlimited" ? "Unlimited profiles" : d.Id == "free" ? "1 saved profile" : d.Id == "starter" ? "3 saved profiles" : "10 saved profiles",
             ModelsText = d.Models.Contains("All", StringComparison.OrdinalIgnoreCase) ? "All AI models" : d.Models,
             BadgeText = BadgeFor(d.Id),
             BadgeBackgroundColor = BadgeBackgroundColorFor(d.Id),
@@ -218,7 +222,7 @@ public sealed class PlanCardModel
 
         string models = modelsLabelOverride ?? (allowedModels is { Count: > 0 }
             ? (allowedModels.Count > 4 ? "All models" : $"{allowedModels.Count} model{(allowedModels.Count == 1 ? "" : "s")}")
-            : "Flash Lite");
+            : "2 AI models");
 
         return $"{credits} • {models}";
     }

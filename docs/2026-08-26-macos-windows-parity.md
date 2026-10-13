@@ -1,6 +1,8 @@
 # macOS ↔ Windows Platform Parity Audit
 
-**Updated:** 2026-09-16
+**Updated:** 2026-10-13
+
+The current audit and Windows-host verification are in [the October parity report](2026-10-13-macos-windows-parity.md). The dated sections below are historical findings, not the final state of the current implementation.
 **Source of truth:** `Sources/MeetingFlow/` (macOS)
 **Target:** `windows/MeetingFlow.WinUI/` (.NET 10 / WinUI 3)
 

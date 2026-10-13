@@ -1094,6 +1094,8 @@ static class _UniFFILib {
 
 
 
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -1578,6 +1580,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_has_follow_up_potential(RustBuffer @category,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern sbyte uniffi_meeting_flow_core_fn_func_has_profile_fact_conflict(RustBuffer @responseText,RustBuffer @question,RustBuffer @resumeText,RustBuffer @extraContext,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2206,6 +2212,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_has_follow_up_potential(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2965,6 +2975,12 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict();
+            if (checksum != 46790) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict` checksum `46790`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question();
             if (checksum != 23234) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question` checksum `23234`, library returned `{checksum}`");
@@ -3170,8 +3186,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_quality_retry_token_budget();
-            if (checksum != 12059) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_retry_token_budget` checksum `12059`, library returned `{checksum}`");
+            if (checksum != 26383) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_retry_token_budget` checksum `26383`, library returned `{checksum}`");
             }
         }
         {
@@ -10272,6 +10288,18 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
+    /// Only resume and additional profile context are authoritative; a job posting
+    /// must never ground a candidate's personal achievement.
+    /// </summary>
+    public static bool HasProfileFactConflict(string @responseText, string @question, string @resumeText, string @extraContext) {
+        return FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_has_profile_fact_conflict(FfiConverterString.INSTANCE.Lower(@responseText), FfiConverterString.INSTANCE.Lower(@question), FfiConverterString.INSTANCE.Lower(@resumeText), FfiConverterString.INSTANCE.Lower(@extraContext), ref _status)
+));
+    }
+
+
+    /// <summary>
     /// True for vague follow-ups that need grounding in the prior response.
     /// </summary>
     public static bool IsAmbiguousFollowUpQuestion(string @text) {
@@ -10661,7 +10689,8 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
-    /// Token budget for the retry: 70% of the live budget, floored at 96.
+    /// Preserve the live budget when repairing an incomplete answer. Reducing the
+    /// allowance on the repair attempt can reproduce the same truncation.
     /// </summary>
     public static uint QualityRetryTokenBudget(GeminiModel @primaryModel, AdaptiveResponsePolicy @policy, QuestionCategory @category) {
         return FfiConverterUInt32.INSTANCE.Lift(

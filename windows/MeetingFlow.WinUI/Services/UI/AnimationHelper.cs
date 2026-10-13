@@ -2,6 +2,7 @@ using System;
 using System.Numerics;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Input;
 
@@ -10,49 +11,39 @@ namespace MeetingFlow.WinUI.Services;
 /// <summary>
 /// WinUI 3 Composition-based animation helpers.
 /// Provides fade, slide, and spring animations using the Visual Layer (WinRT Composition).
-/// Respects prefers-reduced-motion via AppPreferences.ReduceMotion.
+/// Uses the Windows animation preference for reduced motion.
 /// </summary>
 public static class AnimationHelper
 {
     // ── Fade ──────────────────────────────────────────────────
 
     /// <summary>Fade element in (opacity 0 → 1) with optional slide-up offset.</summary>
-    public static void FadeIn(UIElement element, TimeSpan? duration = null, float slideUpPx = 0)
+    public static bool ReducedMotion => !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+
+    public static void Reveal(UIElement element, TimeSpan duration, int delayMs = 0, float rise = 8)
     {
         if (element is null) return;
-
-        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         var visual = ElementCompositionPreview.GetElementVisual(element);
-        var dur = duration ?? TimeSpan.FromMilliseconds(250);
-
-        // Opacity animation
-        var fadeAnim = compositor.CreateScalarKeyFrameAnimation();
-        fadeAnim.InsertKeyFrame(0f, 0f);
-        fadeAnim.InsertKeyFrame(1f, 1f);
-        fadeAnim.Duration = dur;
-        fadeAnim.Target = "Opacity";
-
-        if (slideUpPx > 0)
-        {
-            var slideAnim = compositor.CreateVector3KeyFrameAnimation();
-            var easing = compositor.CreateCubicBezierEasingFunction(
-                new System.Numerics.Vector2(0.16f, 1f),
-                new System.Numerics.Vector2(0.3f, 1f));
-            slideAnim.InsertKeyFrame(0f, new System.Numerics.Vector3(0, slideUpPx, 0));
-            slideAnim.InsertKeyFrame(1f, new System.Numerics.Vector3(0, 0, 0), easing);
-            slideAnim.Duration = dur;
-            slideAnim.Target = "Offset";
-
-            var group = compositor.CreateAnimationGroup();
-            group.Add(fadeAnim);
-            group.Add(slideAnim);
-            visual.StartAnimationGroup(group);
-        }
-        else
-        {
-            visual.StartAnimation("Opacity", fadeAnim);
-        }
+        visual.StopAnimation("Opacity");
+        visual.StopAnimation("Translation.Y");
+        visual.Properties.InsertVector3("Translation", Vector3.Zero);
+        visual.Opacity = 1;
+        if (ReducedMotion) return;
+        var compositor = visual.Compositor;
+        var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(.22f, 1), new Vector2(.36f, 1));
+        var opacity = compositor.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0, 0); opacity.InsertKeyFrame(1, 1, easing);
+        opacity.Duration = duration; opacity.DelayTime = TimeSpan.FromMilliseconds(delayMs);
+        var translation = compositor.CreateScalarKeyFrameAnimation();
+        translation.InsertKeyFrame(0, rise); translation.InsertKeyFrame(1, 0, easing);
+        translation.Duration = duration; translation.DelayTime = opacity.DelayTime;
+        visual.StartAnimation("Opacity", opacity);
+        visual.StartAnimation("Translation.Y", translation);
     }
+
+    public static void FadeIn(UIElement element, TimeSpan? duration = null, float slideUpPx = 0) =>
+        Reveal(element, duration ?? TimeSpan.FromMilliseconds(400), rise: slideUpPx);
 
     /// <summary>Fade element out (opacity 1 → 0).</summary>
     public static void FadeOut(UIElement element, TimeSpan? duration = null, Action? onComplete = null)
@@ -60,6 +51,7 @@ public static class AnimationHelper
         if (element is null) return;
         var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
         var visual = ElementCompositionPreview.GetElementVisual(element);
+        if (ReducedMotion) { visual.StopAnimation("Opacity"); visual.Opacity = 0; onComplete?.Invoke(); return; }
         var dur = duration ?? TimeSpan.FromMilliseconds(200);
 
         var fadeAnim = compositor.CreateScalarKeyFrameAnimation();
@@ -76,68 +68,14 @@ public static class AnimationHelper
     // ── Spring Scale ──────────────────────────────────────────
 
     /// <summary>Bounce-scale animation for pop-in effects (scale from 0.85 → 1).</summary>
-    public static void SpringIn(UIElement element, TimeSpan? duration = null)
-    {
-        if (element is null) return;
-        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
-        var visual = ElementCompositionPreview.GetElementVisual(element);
-        var dur = duration ?? TimeSpan.FromMilliseconds(350);
-
-        visual.CenterPoint = new System.Numerics.Vector3(
-            (float)(element.RenderSize.Width / 2),
-            (float)(element.RenderSize.Height / 2),
-            0);
-
-        var springAnim = compositor.CreateVector3KeyFrameAnimation();
-        var elastic = compositor.CreateCubicBezierEasingFunction(
-            new System.Numerics.Vector2(0.175f, 0.885f),
-            new System.Numerics.Vector2(0.32f, 1.275f));
-        springAnim.InsertKeyFrame(0f, new System.Numerics.Vector3(0.85f, 0.85f, 1f));
-        springAnim.InsertKeyFrame(1f, new System.Numerics.Vector3(1f, 1f, 1f), elastic);
-        springAnim.Duration = dur;
-
-        var fadeAnim = compositor.CreateScalarKeyFrameAnimation();
-        fadeAnim.InsertKeyFrame(0f, 0f);
-        fadeAnim.InsertKeyFrame(1f, 1f);
-        fadeAnim.Duration = TimeSpan.FromMilliseconds(200);
-
-        var group = compositor.CreateAnimationGroup();
-        group.Add(springAnim);
-        group.Add(fadeAnim);
-        visual.StartAnimationGroup(group);
-    }
+    public static void SpringIn(UIElement element, TimeSpan? duration = null) =>
+        Reveal(element, duration ?? TimeSpan.FromMilliseconds(350));
 
     // ── Slide ─────────────────────────────────────────────────
 
     /// <summary>Slide element in from right (x offset → 0).</summary>
-    public static void SlideInFromRight(UIElement element, float offsetPx = 40, TimeSpan? duration = null)
-    {
-        if (element is null) return;
-        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
-        var visual = ElementCompositionPreview.GetElementVisual(element);
-        var dur = duration ?? TimeSpan.FromMilliseconds(300);
-
-        var easing = compositor.CreateCubicBezierEasingFunction(
-            new System.Numerics.Vector2(0.25f, 0.46f),
-            new System.Numerics.Vector2(0.45f, 0.94f));
-
-        var slideAnim = compositor.CreateVector3KeyFrameAnimation();
-        slideAnim.InsertKeyFrame(0f, new System.Numerics.Vector3(offsetPx, 0, 0));
-        slideAnim.InsertKeyFrame(1f, new System.Numerics.Vector3(0, 0, 0), easing);
-        slideAnim.Duration = dur;
-        slideAnim.Target = "Offset";
-
-        var fadeAnim = compositor.CreateScalarKeyFrameAnimation();
-        fadeAnim.InsertKeyFrame(0f, 0f);
-        fadeAnim.InsertKeyFrame(0.4f, 1f);
-        fadeAnim.Duration = dur;
-        fadeAnim.Target = "Opacity";
-
-        var group = compositor.CreateAnimationGroup();
-        group.Add(slideAnim);
-        group.Add(fadeAnim);
-        visual.StartAnimationGroup(group);
-    }
+    public static void SlideInFromRight(UIElement element, float offsetPx = 40, TimeSpan? duration = null) =>
+        Reveal(element, duration ?? TimeSpan.FromMilliseconds(300), rise: ReducedMotion ? 0 : 8);
 
     // ── Pulse (indicator) ─────────────────────────────────────
 
@@ -145,9 +83,10 @@ public static class AnimationHelper
     /// Pulsing scale loop for live-indicator orbs.
     /// Creates a repeating 1.0 → 1.08 → 1.0 scale animation.
     /// </summary>
-    public static void StartPulse(UIElement element)
+    public static void StartPulse(UIElement element, float peakScale = 1.08f, double seconds = 1.5)
     {
         if (element is null) return;
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) { StopPulse(element); return; }
         var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
         var visual = ElementCompositionPreview.GetElementVisual(element);
 
@@ -158,9 +97,9 @@ public static class AnimationHelper
 
         var pulse = compositor.CreateVector3KeyFrameAnimation();
         pulse.InsertKeyFrame(0f, new System.Numerics.Vector3(1f, 1f, 1f));
-        pulse.InsertKeyFrame(0.5f, new System.Numerics.Vector3(1.08f, 1.08f, 1f));
+        pulse.InsertKeyFrame(0.5f, new System.Numerics.Vector3(peakScale, peakScale, 1f));
         pulse.InsertKeyFrame(1f, new System.Numerics.Vector3(1f, 1f, 1f));
-        pulse.Duration = TimeSpan.FromSeconds(1.5);
+        pulse.Duration = TimeSpan.FromSeconds(seconds);
         pulse.IterationBehavior = AnimationIterationBehavior.Forever;
 
         visual.StartAnimation("Scale", pulse);
@@ -187,6 +126,7 @@ public static class AnimationHelper
         var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
         var visual = ElementCompositionPreview.GetElementVisual(element);
 
+        if (ReducedMotion) { visual.StopAnimation("Opacity"); visual.Opacity = 1; return; }
         var opacityAnim = compositor.CreateScalarKeyFrameAnimation();
         opacityAnim.InsertKeyFrame(0f, 0.4f);
         opacityAnim.InsertKeyFrame(0.5f, 1f);
@@ -220,6 +160,12 @@ public static class AnimationHelper
 
         void AnimateScale(float target, int milliseconds)
         {
+            if (ReducedMotion || element is Control { IsEnabled: false })
+            {
+                visual.StopAnimation("Scale");
+                visual.Scale = Vector3.One;
+                return;
+            }
             var width = Math.Max(1, element.RenderSize.Width);
             var height = Math.Max(1, element.RenderSize.Height);
             visual.CenterPoint = new Vector3(
@@ -227,27 +173,25 @@ public static class AnimationHelper
                 (float)(height / 2),
                 0);
 
-            visual.StopAnimation("Scale");
-
-            var easing = compositor.CreateCubicBezierEasingFunction(
-                new Vector2(0.16f, 1f),
-                new Vector2(0.3f, 1f));
-            var scale = compositor.CreateVector3KeyFrameAnimation();
-            scale.InsertKeyFrame(1f, new Vector3(target, target, 1f), easing);
-            scale.Duration = TimeSpan.FromMilliseconds(milliseconds);
+            var scale = compositor.CreateSpringVector3Animation();
+            scale.FinalValue = new Vector3(target, target, 1f);
+            scale.DampingRatio = 1f;
+            scale.Period = TimeSpan.FromMilliseconds(milliseconds);
             visual.StartAnimation("Scale", scale);
         }
 
-        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 90);
-        element.PointerExited  += (_, _) => AnimateScale(1.0f, 90);
-        element.PointerPressed += (_, _) => AnimateScale(pressScale, 70);
+        element.PointerCanceled += (_, _) => AnimateScale(1f, 200);
+        element.PointerCaptureLost += (_, _) => AnimateScale(1f, 200);
+        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 250);
+        element.PointerExited  += (_, _) => AnimateScale(1.0f, 250);
+        element.PointerPressed += (_, _) => AnimateScale(pressScale, 200);
         element.PointerReleased += (_, e) =>
         {
             var pt = e.GetCurrentPoint(element);
             var inBounds = pt.Position.X >= 0 && pt.Position.Y >= 0
                            && pt.Position.X <= element.RenderSize.Width
                            && pt.Position.Y <= element.RenderSize.Height;
-            AnimateScale(inBounds ? hoverScale : 1.0f, 80);
+            AnimateScale(inBounds ? hoverScale : 1.0f, 200);
         };
     }
 
@@ -276,6 +220,7 @@ public static class AnimationHelper
         {
             from = brush.Color;
             to = target;
+            if (ReducedMotion) { timer?.Stop(); brush.Color = target; return; }
             clock.Restart();
             if (timer is null)
             {
@@ -303,49 +248,27 @@ public static class AnimationHelper
         border.PointerExited += (_, _) => StartTween(rest);
     }
 
-    // ── Hover Rotation + Scale (macOS settings gear parity) ───
-    /// <summary>
-    /// Attaches hover rotation + scale spring animations matching macOS settingsGearButton:
-    /// rotationEffect(.degrees(45)), scaleEffect(1.15), spring(response:0.35, dampingFraction:0.6).
-    /// </summary>
+    // Current macOS gear has a short scale highlight, without rotation.
     public static void ApplyGearHoverAnimation(UIElement element)
     {
         if (element is null) return;
         var visual = ElementCompositionPreview.GetElementVisual(element);
-        var compositor = visual.Compositor;
-
-        void Animate(float targetAngle, float targetScale)
+        void Animate(float scale)
         {
-            var width = Math.Max(1, element.RenderSize.Width);
-            var height = Math.Max(1, element.RenderSize.Height);
-            visual.CenterPoint = new Vector3(
-                (float)(width / 2),
-                (float)(height / 2),
-                0);
-            visual.IsPixelSnappingEnabled = false;
-
-            visual.StopAnimation("RotationAngleInDegrees");
-            visual.StopAnimation("Scale");
-
-            var easing = compositor.CreateCubicBezierEasingFunction(
-                new Vector2(0.16f, 1f),
-                new Vector2(0.3f, 1f));
-
-            var rotate = compositor.CreateScalarKeyFrameAnimation();
-            rotate.InsertKeyFrame(1f, targetAngle, easing);
-            rotate.Duration = TimeSpan.FromMilliseconds(110);
-            visual.StartAnimation("RotationAngleInDegrees", rotate);
-
-            var scale = compositor.CreateVector3KeyFrameAnimation();
-            scale.InsertKeyFrame(1f, new Vector3(targetScale, targetScale, 1f), easing);
-            scale.Duration = TimeSpan.FromMilliseconds(110);
-            visual.StartAnimation("Scale", scale);
+            visual.CenterPoint = new Vector3((float)element.RenderSize.Width / 2, (float)element.RenderSize.Height / 2, 0);
+            visual.StopAnimation("Scale"); visual.RotationAngleInDegrees = 0;
+            if (ReducedMotion) { visual.Scale = Vector3.One; return; }
+            var animation = visual.Compositor.CreateVector3KeyFrameAnimation();
+            animation.InsertKeyFrame(1, new Vector3(scale, scale, 1), visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(0, 0), new Vector2(.58f, 1)));
+            animation.Duration = TimeSpan.FromMilliseconds(120);
+            visual.StartAnimation("Scale", animation);
         }
-
-        element.PointerEntered  += (_, _) => Animate(45f, 1.0f);
-        element.PointerExited   += (_, _) => Animate(0f, 1.0f);
-        element.PointerPressed  += (_, _) => Animate(45f, 0.96f);
-        element.PointerReleased += (_, _) => Animate(45f, 1.0f);
+        element.PointerEntered += (_, _) => Animate(1.05f);
+        element.PointerExited += (_, _) => Animate(1f);
+        element.PointerPressed += (_, _) => Animate(.95f);
+        element.PointerReleased += (_, e) => { var p = e.GetCurrentPoint(element).Position; Animate(p.X >= 0 && p.Y >= 0 && p.X <= element.RenderSize.Width && p.Y <= element.RenderSize.Height ? 1.05f : 1f); };
+        element.PointerCanceled += (_, _) => Animate(1);
+        element.PointerCaptureLost += (_, _) => Animate(1);
     }
 
     // ── Slide from Top (macOS .move(edge: .top).combined(with: .opacity)) ─
@@ -354,32 +277,6 @@ public static class AnimationHelper
     /// Slide element in from top with opacity — matching macOS overlay expand transition:
     /// .move(edge: .top).combined(with: .opacity), spring response=0.4, damping=0.8.
     /// </summary>
-    public static void SlideInFromTop(UIElement element, float offsetPx = 16, TimeSpan? duration = null)
-    {
-        if (element is null) return;
-        var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
-        var visual = ElementCompositionPreview.GetElementVisual(element);
-        var dur = duration ?? TimeSpan.FromMilliseconds(400);
-
-        var easing = compositor.CreateCubicBezierEasingFunction(
-            new System.Numerics.Vector2(0.16f, 1f),
-            new System.Numerics.Vector2(0.3f, 1f));
-
-        var slideAnim = compositor.CreateVector3KeyFrameAnimation();
-        slideAnim.InsertKeyFrame(0f, new Vector3(0, -offsetPx, 0));
-        slideAnim.InsertKeyFrame(1f, new Vector3(0, 0, 0), easing);
-        slideAnim.Duration = dur;
-        slideAnim.Target = "Offset";
-
-        var fadeAnim = compositor.CreateScalarKeyFrameAnimation();
-        fadeAnim.InsertKeyFrame(0f, 0f);
-        fadeAnim.InsertKeyFrame(0.3f, 1f);
-        fadeAnim.Duration = dur;
-        fadeAnim.Target = "Opacity";
-
-        var group = compositor.CreateAnimationGroup();
-        group.Add(slideAnim);
-        group.Add(fadeAnim);
-        visual.StartAnimationGroup(group);
-    }
+    public static void SlideInFromTop(UIElement element, float offsetPx = 12, TimeSpan? duration = null) =>
+        Reveal(element, duration ?? TimeSpan.FromMilliseconds(280), rise: -offsetPx);
 }

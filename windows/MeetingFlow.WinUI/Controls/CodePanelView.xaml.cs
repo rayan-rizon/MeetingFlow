@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace MeetingFlow.WinUI.Controls;
@@ -20,19 +21,88 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     private string _solutionCode = "";
     private string _complexityText = "";
     private bool _showSolutionTab;
+    public string KindLabel { get; private set; } = "Screen insight";
+    public string Headline { get; private set; } = "";
+    public string KeyPointsText { get; private set; } = "";
+    public string Ask { get; private set; } = "";
+    public string WatchOut { get; private set; } = "";
+    public bool HasAsk => !string.IsNullOrWhiteSpace(Ask);
+    public bool HasWatchOut => !string.IsNullOrWhiteSpace(WatchOut);
+    public string ErrorText { get; private set; } = "";
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
+    public bool ShowProblemPanel => IsProblemTab && !HasError && !IsAnalyzing;
+    public string SolutionExplanation { get; private set; } = "";
+    public bool HasExplanation => !string.IsNullOrWhiteSpace(SolutionExplanation);
+    public bool HasProblem => !string.IsNullOrWhiteSpace(ProblemStatement);
+    public Microsoft.UI.Xaml.Media.SolidColorBrush KindBrush { get; private set; } = new(Microsoft.UI.Colors.SlateGray);
     public bool ShowSolutionTab { get => _showSolutionTab; private set { _showSolutionTab = value; OnPropertyChanged(); } }
+    private double _contentHeight = double.IsFinite(Services.AppPreferences.Shared.CodePanelHeight)
+        ? Math.Clamp(Services.AppPreferences.Shared.CodePanelHeight, 200, 700) : 340;
+    private bool _resizing;
+    private double _resizeStartY;
+    private double _resizeStartHeight;
+    public double PanelContentHeight => IsAnalyzing || HasError ? 80 : _contentHeight;
+
+    private void SetContentHeight(double value)
+    {
+        _contentHeight = Math.Clamp(value, 200, 700);
+        Services.AppPreferences.Shared.CodePanelHeight = _contentHeight;
+        OnPropertyChanged(nameof(PanelContentHeight));
+    }
+
+    private void ResizeGrip_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed) return;
+        _resizing = ResizeGrip.CapturePointer(e.Pointer);
+        _resizeStartY = e.GetCurrentPoint(null).Position.Y;
+        _resizeStartHeight = _contentHeight;
+        e.Handled = true;
+    }
+
+    private void ResizeGrip_PointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_resizing) return;
+        SetContentHeight(_resizeStartHeight - (e.GetCurrentPoint(null).Position.Y - _resizeStartY));
+        e.Handled = true;
+    }
+
+    private void ResizeGrip_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        _resizing = false;
+        ResizeGrip.ReleasePointerCapture(e.Pointer);
+    }
+
+    private void ResizeGrip_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key is not (Windows.System.VirtualKey.Up or Windows.System.VirtualKey.Down)) return;
+        SetContentHeight(_contentHeight + (e.Key == Windows.System.VirtualKey.Up ? 20 : -20));
+        e.Handled = true;
+    }
 
     public CodePanelView()
     {
         this.InitializeComponent();
+        ResizeGrip.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(ResizeGrip_PointerPressed), true);
+        ResizeGrip.AddHandler(UIElement.PointerMovedEvent, new PointerEventHandler(ResizeGrip_PointerMoved), true);
+        ResizeGrip.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(ResizeGrip_PointerReleased), true);
+        ResizeGrip.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(ResizeGrip_PointerReleased), true);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+    public event EventHandler? DismissRequested;
+    public event EventHandler? RetryRequested;
+    private void RetryButton_Click(object sender, RoutedEventArgs e) => RetryRequested?.Invoke(this, EventArgs.Empty);
+    public void SetError(string message)
+    {
+        ErrorText = message;
+        foreach (var name in new[] { nameof(ErrorText), nameof(HasError), nameof(ShowEmptyState), nameof(PanelContentHeight), nameof(CanCopy), nameof(ShowProblemPanel) }) OnPropertyChanged(name);
+    }
 
-    public bool IsProblemTab { get => _isProblemTab; set { _isProblemTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSolutionTab)); } }
+    public bool IsProblemTab { get => _isProblemTab; set { _isProblemTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSolutionTab)); OnPropertyChanged(nameof(ShowProblemPanel)); } }
     public bool IsSolutionTab => !_isProblemTab;
-    public bool IsAnalyzing { get => _isAnalyzing; set { _isAnalyzing = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); } }
-    public string AnalysisStatusText { get => _analysisStatusText; set { _analysisStatusText = value; OnPropertyChanged(); } }
+    public bool IsAnalyzing { get => _isAnalyzing; set { _isAnalyzing = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); OnPropertyChanged(nameof(PanelContentHeight)); OnPropertyChanged(nameof(CanCopy)); OnPropertyChanged(nameof(ShowProblemPanel)); } }
+    public string AnalysisStatusText { get => _analysisStatusText; set { _analysisStatusText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasStatusText)); } }
+    public bool HasStatusText => !string.IsNullOrWhiteSpace(AnalysisStatusText);
     public string ProblemStatement { get => _problemStatement; set { _problemStatement = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); } }
     public string ExtractedCode { get => _extractedCode; set { _extractedCode = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasExtractedCode)); } }
     public string Constraints { get => _constraints; set { _constraints = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasConstraints)); } }
@@ -45,20 +115,34 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool HasConstraints => !string.IsNullOrEmpty(_constraints);
     public bool HasSolutionCode => !string.IsNullOrEmpty(_solutionCode);
     public bool HasComplexity => !string.IsNullOrEmpty(_complexityText);
-    public bool ShowEmptyState => string.IsNullOrEmpty(_problemStatement) && !_isAnalyzing;
+    public bool ShowEmptyState => string.IsNullOrEmpty(_problemStatement) && string.IsNullOrEmpty(Headline) && string.IsNullOrEmpty(KeyPointsText) && !_isAnalyzing && !HasError;
+    public bool CanCopy => !IsAnalyzing && !HasError && (HasProblem || !ShowEmptyState || HasSolutionCode);
 
     public void SetAnalysis(Services.CodeAnalysisResult analysis)
     {
         Clear();
-        var sections = new System.Collections.Generic.List<string>();
-        if (!string.IsNullOrWhiteSpace(analysis.Headline)) sections.Add(analysis.Headline);
-        sections.AddRange(analysis.KeyPoints);
-        if (!string.IsNullOrWhiteSpace(analysis.Ask)) sections.Add("Ask: " + analysis.Ask);
-        if (!string.IsNullOrWhiteSpace(analysis.WatchOut)) sections.Add("Watch out: " + analysis.WatchOut);
-        if (!string.IsNullOrWhiteSpace(analysis.ProblemStatement)) sections.Add(analysis.ProblemStatement);
-        SetProblem(sections.Count > 0 ? string.Join("\n\n", sections) : analysis.ScreenContext,
+        KindLabel = string.IsNullOrWhiteSpace(analysis.ScreenKind) ? "Screen insight" : analysis.ScreenKind;
+        Headline = analysis.Headline;
+        KeyPointsText = string.Join("\n", System.Linq.Enumerable.Select(analysis.KeyPoints, point => "• " + point));
+        Ask = analysis.Ask;
+        WatchOut = analysis.WatchOut;
+        var color = analysis.ScreenKind.ToLowerInvariant() switch
+        {
+            "code" => Microsoft.UI.Colors.MediumSlateBlue,
+            "slide" => Microsoft.UI.Colors.CornflowerBlue,
+            "data" => Microsoft.UI.Colors.Teal,
+            "document" => Microsoft.UI.Colors.DodgerBlue,
+            "design" => Microsoft.UI.Colors.HotPink,
+            "dashboard" => Microsoft.UI.Colors.MediumAquamarine,
+            "diagnostic" => Microsoft.UI.Colors.Coral,
+            _ => Microsoft.UI.Colors.SlateGray
+        };
+        KindBrush = new(color);
+        foreach (var name in new[] { nameof(KindLabel), nameof(Headline), nameof(KeyPointsText), nameof(Ask), nameof(WatchOut), nameof(HasAsk), nameof(HasWatchOut), nameof(KindBrush) }) OnPropertyChanged(name);
+        SetProblem(analysis.ProblemStatement,
             analysis.ExtractedCode, analysis.Language, analysis.Constraints);
         ShowSolutionTab = analysis.WarrantsSolutionCall && analysis.ContainsCode;
+        OnPropertyChanged(nameof(CanCopy));
     }
 
     public void SetProblem(string statement, string code, string language, string constraints)
@@ -67,20 +151,29 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         ExtractedCode = code;
         DetectedLanguage = language;
         Constraints = constraints;
+        OnPropertyChanged(nameof(HasProblem));
         IsProblemTab = true;
     }
 
-    public void SetSolution(string approach, string code, string complexity)
+    public void SetSolution(string approach, string code, string complexity, string explanation = "")
     {
+        SolutionExplanation = explanation;
+        OnPropertyChanged(nameof(SolutionExplanation)); OnPropertyChanged(nameof(HasExplanation));
         SolutionApproach = approach;
         SolutionCode = code;
         ComplexityText = complexity;
         ShowSolutionTab = true;
         IsProblemTab = false;
+        OnPropertyChanged(nameof(CanCopy));
     }
 
     public void Clear()
     {
+        SetError("");
+        SolutionExplanation = "";
+        OnPropertyChanged(nameof(SolutionExplanation)); OnPropertyChanged(nameof(HasExplanation));
+        Headline = KeyPointsText = Ask = WatchOut = "";
+        foreach (var name in new[] { nameof(Headline), nameof(KeyPointsText), nameof(Ask), nameof(WatchOut), nameof(HasAsk), nameof(HasWatchOut), nameof(HasProblem) }) OnPropertyChanged(name);
         ProblemStatement = "";
         ExtractedCode = "";
         Constraints = "";
@@ -95,13 +188,15 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
 
     private void TabChanged(object sender, RoutedEventArgs e)
     {
-        IsProblemTab = ProblemTab?.IsChecked == true;
+        IsProblemTab = ReferenceEquals(sender, ProblemTab);
     }
+
+    private void DismissButton_Click(object sender, RoutedEventArgs e) => DismissRequested?.Invoke(this, EventArgs.Empty);
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)
     {
         var textToCopy = _isProblemTab
-            ? (string.IsNullOrEmpty(_extractedCode) ? _problemStatement : _extractedCode)
+            ? (string.IsNullOrEmpty(_extractedCode) ? string.Join("\n\n", new[] { Headline, KeyPointsText, Ask, WatchOut, _problemStatement }) : _extractedCode)
             : _solutionCode;
         if (string.IsNullOrEmpty(textToCopy)) return;
 

@@ -156,10 +156,11 @@ public sealed class ReportLayoutParityTests
     }
 
     [Theory]
-    [InlineData(900, 4)]
-    [InlineData(620, 4)]
-    [InlineData(619, 2)]
-    [InlineData(420, 2)]
+    [InlineData(900, 5)]
+    [InlineData(620, 5)]
+    [InlineData(619, 5)]
+    [InlineData(420, 3)]
+    [InlineData(112, 1)]
     public void MetricCards_UseWideOrCompactColumns(double width, int expectedColumns)
     {
         Assert.Equal(expectedColumns, MeetingReportPanel.ResolveMetricColumnCount(width));

@@ -90,13 +90,10 @@ public sealed class AdaptiveResponsePolicy
             category: category,
             intent: intent);
 
-        // Windows has no separate speech-language setting (macOS passes the
-        // Whisper language); the interview language is the closest signal and
-        // preserves the previous Windows token-cap behaviour.
         var corePolicy = CoreMethods.ResolveAdaptivePolicy(
             turn,
             profile.ToCoreProfile(),
-            profile.InterviewLanguage ?? "en");
+            WhisperService.GetCurrentLanguageCode());
 
         return new AdaptiveResponsePolicy(intent, corePolicy);
     }

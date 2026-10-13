@@ -12,8 +12,10 @@ namespace MeetingFlow.PolicyTests;
 /// </summary>
 public sealed class AuthWindowLayoutTests
 {
-    private static XDocument LoadAuthWindow() =>
-        XDocument.Load(Path.Combine(AppContext.BaseDirectory, "AuthWindow.xaml"));
+    private static XDocument LoadAuthWindow() => new(
+        new XElement("AuthSurface",
+            XDocument.Load(Path.Combine(AppContext.BaseDirectory, "AuthWindow.xaml")).Root,
+            XDocument.Load(Path.Combine(AppContext.BaseDirectory, "AuthFormView.xaml")).Root));
 
     private static string[] NamedElements(XDocument doc)
     {
@@ -36,7 +38,7 @@ public sealed class AuthWindowLayoutTests
         Assert.Contains("PillAnswers", names);
         Assert.Contains("PillInvisible", names);
 
-        string xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AuthWindow.xaml"));
+        string xaml = LoadAuthWindow().ToString();
         Assert.Contains("Live transcription", xaml, StringComparison.Ordinal);
         Assert.Contains("AI answers", xaml, StringComparison.Ordinal);
         Assert.Contains("Invisible", xaml, StringComparison.Ordinal);
@@ -55,7 +57,7 @@ public sealed class AuthWindowLayoutTests
         // Sign-up strength meter (macOS passwordStrengthBar).
         Assert.Contains("StrengthBar", names);
 
-        string xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AuthWindow.xaml"));
+        string xaml = LoadAuthWindow().ToString();
         Assert.Contains("controls:AuthTextField", xaml, StringComparison.Ordinal);
         Assert.Contains("controls:PasswordStrengthBar", xaml, StringComparison.Ordinal);
         // Real multi-colour Google mark, not a gradient-filled letter "G".
@@ -65,7 +67,7 @@ public sealed class AuthWindowLayoutTests
     [Fact]
     public void ForgotPasswordLinkIsBoundToANotifyingSignInFlag()
     {
-        string xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AuthWindow.xaml"));
+        string xaml = LoadAuthWindow().ToString();
 
         // Was bound to a non-notifying code-behind `IsNotSignUp` getter, which
         // the XAML compiler flagged as WMC1506 and which left the link visible
@@ -77,7 +79,7 @@ public sealed class AuthWindowLayoutTests
     [Fact]
     public void BackgroundKeepsOneWarmBrandGlowAndNoCoolBlobs()
     {
-        string xaml = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "AuthWindow.xaml"));
+        string xaml = LoadAuthWindow().ToString();
         var names = NamedElements(LoadAuthWindow());
 
         Assert.Contains("BrandGlow", names);

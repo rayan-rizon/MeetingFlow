@@ -19,7 +19,6 @@ public sealed class DeepgramFluxParityTests
         string Text,
         UtteranceIntent Intent,
         double Expected);
-    public readonly record struct BoundaryCase(char Previous, char Next, bool Expected);
     public readonly record struct SilenceCase(
         MeetingFlow.WinUI.ViewModels.OverlayViewModel.SilenceGateContext Context,
         bool Expected);
@@ -260,7 +259,9 @@ public sealed class DeepgramFluxParityTests
             category);
 
         Assert.InRange(live, 96u, (uint)policy.MaxOutputTokens);
-        Assert.Equal(Math.Max(96u, (uint)(live * 0.7)), retry);
+        // macOS ResponseQualityRetryCoordinator uses the shared live budget;
+        // shortening a repair request can reproduce the original truncation.
+        Assert.Equal(live, retry);
         // A reply that failed the quality checks is retried on the more accurate
         // model, never stepped down to the fallback.
         Assert.Equal(
@@ -301,22 +302,23 @@ public sealed class DeepgramFluxParityTests
         Assert.Empty(finalized);
     }
 
-    public static TheoryData<BoundaryCase> BoundaryCases => new()
+    public static TheoryData<string[], string> DeltaCases => new()
     {
-        new('e', 'r', true),
-        new(':', 'N', true),
-        new(')', 'N', false),
-        new(' ', 'N', false)
+        { new[] { "id", "empot", "ent" }, "idempotent" },
+        { new[] { " at", "-", "least", "-", "once" }, " at-least-once" },
+        { new[] { "**id", "empot", "ent**" }, "**idempotent**" },
+        { new[] { "你", "好", "世界" }, "你好世界" },
+        { new[] { "Hello", ",", " world", "!" }, "Hello, world!" },
+        { new[] { "## Plan\n", "- ", "Retry", "\n", "- ", "Commit" }, "## Plan\n- Retry\n- Commit" }
     };
 
     [Theory]
-    [MemberData(nameof(BoundaryCases))]
-    public void StreamTokenBoundaryRepair_MatchesMacConsumer(BoundaryCase testCase)
+    [MemberData(nameof(DeltaCases))]
+    public void StreamingDeltasPreserveExactProviderBytesLikeMacVerbatimMode(string[] deltas, string expected)
     {
-        Assert.Equal(
-            testCase.Expected,
-            WindowsResponseManager.ShouldInsertTokenBoundarySpace(
-                new(testCase.Previous, testCase.Next)));
+        var accumulated = new System.Text.StringBuilder();
+        foreach (var delta in deltas) Assert.Equal(delta, WindowsResponseManager.AppendStreamDelta(accumulated, delta));
+        Assert.Equal(expected, accumulated.ToString());
     }
 
     public static TheoryData<SilenceCase> SilenceGateCases => new()

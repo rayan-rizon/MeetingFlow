@@ -4,6 +4,8 @@ Prepared 14 October 2026 (Asia/Dhaka). Scope: the full native Mac UI, with prior
 
 Start with [the screenshot gallery](index.html), then [the screen guide](01-screen-guide.md), [controls and motion](02-controls-and-motion.md), [Windows gaps](03-windows-gaps.md), and [verification checklist](04-verification.md). [Evidence and limitations](05-evidence-and-limitations.md) explains how each state was captured.
 
+Windows implementation follow-up: [marked runtime checks and remaining gates](06-windows-verification.md). These results are separate from the original Mac capture evidence.
+
 ## Evidence levels
 
 - **Native running app:** screenshots 01–15 and later native shell captures. These use the current signed development bundle and existing account/history. The app builds successfully from the current source.

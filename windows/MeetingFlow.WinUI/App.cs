@@ -26,6 +26,7 @@ public sealed partial class App : Application
     private OverlayWindow? _overlayWindow;
     private SettingsWindow? _settingsWindow;
     private AuthWindow? _authWindow;
+    private OnboardingWindow? _onboardingWindow;
 
     // ── ViewModels ────────────────────────────────────────────
     private AuthViewModel? _authViewModel;
@@ -33,6 +34,7 @@ public sealed partial class App : Application
     // ── Services ──────────────────────────────────────────────
     private HotkeyService? _hotkeys;
     private TaskbarIcon? _trayIcon;
+    private System.Drawing.Icon? _trayNativeIcon;
     private DispatcherQueue? _dispatcherQueue;
     private MeetingSessionService? _session;
     private int _questionsAnswered;
@@ -43,6 +45,9 @@ public sealed partial class App : Application
     }
 
     public static new App? Current => (App?)Application.Current;
+    public bool IsMicrophoneCapturing => _session?.IsMicrophoneCapturing == true;
+    public bool IsSystemAudioCapturing => _session?.IsSystemAudioCapturing == true;
+    public bool IsSessionRunning => _session?.IsRunning == true;
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -167,20 +172,17 @@ public sealed partial class App : Application
         }
 
         // Show onboarding if first run
-        if (!AppPreferences.Shared.OnboardingComplete)
+        if (!AppPreferences.Shared.OnboardingComplete || RuntimeLaunchOptions.ShowOnboarding)
         {
             try
             {
-                var onboarding = new OnboardingWindow();
+                var onboarding = _onboardingWindow = new OnboardingWindow();
                 onboarding.Closed += (_, _) =>
                 {
-                    if (!onboarding.Completed)
-                    {
-                        ShutdownApplication();
-                        return;
-                    }
-
+                    _onboardingWindow = null;
                     StartPrimaryShell();
+                    if (!SupabaseService.Shared.IsAuthenticated && !RuntimeLaunchOptions.ReviewUI)
+                        ShowAuthWindow();
                 };
                 onboarding.Activate();
                 return;
@@ -192,12 +194,23 @@ public sealed partial class App : Application
         }
 
         StartPrimaryShell();
+        if (RuntimeLaunchOptions.ShowSettings)
+            _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow());
     }
 
     private void StartPrimaryShell()
     {
+        if (RuntimeLaunchOptions.ReviewUI)
+        {
+            DebugSettings.IsXamlResourceReferenceTracingEnabled = true;
+            DebugSettings.XamlResourceReferenceFailed += (_, args) => AppLogger.UI.Error(args.Message);
+        }
         try { ShowOverlay(); }
-        catch (Exception ex) { AppLogger.Core.Error("Failed to show overlay window", ex); }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to show overlay window", ex);
+            if (RuntimeLaunchOptions.ReviewUI) AppLogger.UI.Error(ex.ToString());
+        }
         try { SetupTray(); }
         catch (Exception ex) { AppLogger.Core.Error("Failed to set up tray icon", ex); }
 
@@ -325,6 +338,9 @@ public sealed partial class App : Application
             });
 
         // Wire manual screen capture (hotkey / overlay button) to the capture pipeline.
+        EventBus.Shared.OnMeetingPauseRequested += () =>
+            _dispatcherQueue?.TryEnqueue(() => { if (_session is not null) _ = _session.TogglePauseAsync(); });
+
         EventBus.Shared.OnScreenCaptureRequested += () =>
             _dispatcherQueue?.TryEnqueue(() => _ = ScreenCaptureViewModel.Shared.TriggerCaptureAsync());
 
@@ -416,19 +432,13 @@ public sealed partial class App : Application
     // ── System Tray ─────────────────────────────────────────
     private void SetupTray()
     {
+        _trayNativeIcon = new System.Drawing.Icon(System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
         _trayIcon = new TaskbarIcon
         {
             ToolTipText = "Meeting Flow",
-            IconSource = new H.NotifyIcon.GeneratedIconSource
-            {
-                Text = "M",
-                FontSize = 72,
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe UI Variable Display"),
-                Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 246, 165, 13)),
-                Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 17, 19, 24)),
-                CornerRadius = new CornerRadius(24)
-            }
+            // Load the native ICO directly. The ImageSource/OLE conversion of
+            // a PNG can throw asynchronously and leave the tray unavailable.
+            Icon = _trayNativeIcon
         };
 
         var menu = new MenuFlyout();
@@ -482,6 +492,8 @@ public sealed partial class App : Application
         _hotkeys = new HotkeyService();
         _hotkeys.Initialize(_overlayWindow);
         _hotkeys.OnToggleOverlay += ToggleOverlay;
+        _hotkeys.OnStopCapture += () =>
+            _dispatcherQueue?.TryEnqueue(() => _ = StopMeetingAsync());
         _hotkeys.OnMoveOverlay += dir =>
             _dispatcherQueue?.TryEnqueue(() => MoveOverlay(dir));
         _hotkeys.OnNextResponse += () =>
@@ -500,6 +512,9 @@ public sealed partial class App : Application
             _dispatcherQueue?.TryEnqueue(() =>
                 AppPreferences.Shared.ClickThrough = !AppPreferences.Shared.ClickThrough);
     }
+
+    public bool TryChangeOverlayShortcut(string id) =>
+        _hotkeys?.TryChangeOverlayShortcut(id) == true;
 
     private void MoveOverlay(int direction)
     {
@@ -808,6 +823,7 @@ public sealed partial class App : Application
         MemoryPressureHandler.Shared.Dispose();
         _hotkeys?.Dispose();
         _trayIcon?.Dispose();
+        _trayNativeIcon?.Dispose();
         _overlayWindow?.Close();
         _settingsWindow?.Close();
         _authWindow?.Close();

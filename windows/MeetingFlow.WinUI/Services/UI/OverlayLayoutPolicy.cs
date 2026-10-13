@@ -1,0 +1,53 @@
+namespace MeetingFlow.WinUI.Services;
+
+public static class OverlayLayoutPolicy
+{
+    public const int DefaultWidth = 920;
+    public const int MinWidth = 900;
+    public const int MaxWidth = 1200;
+    public const int DefaultHeight = 580;
+    public const int MinHeight = 260;
+    public const int MaxHeight = 1000;
+    public const int BarHeight = 44;
+    public const int MinimizedBarHeight = 36;
+    public const int MinimizedWidth = 96;
+    public const int MinimizedLiveWidth = 196;
+    public const int ExpandedRadius = 28;
+    public const int BannerHeight = 64;
+    public const int ScreenMargin = 20;
+    public const int IdleHeight = 240;
+    public const int TranscriptOnlyHeight = 360;
+    public const int TranscriptOnlyMaximumHeight = 520;
+    public const int CodeLoadingHeight = 320;
+    public const int CodeLoadingWithTranscriptHeight = 540;
+    public const int CodeExpandedHeight = 860;
+
+    public static int ContentHeight(double saved, bool hasTranscript, bool hasResponse,
+        bool hasScreenInsight, bool screenReady, double codeHeight)
+    {
+        var floor = hasScreenInsight
+            ? screenReady ? hasTranscript ? CodeExpandedHeight : (int)Math.Clamp(double.IsFinite(codeHeight) && codeHeight > 0 ? codeHeight : 340, 200, 700) + 180
+                : hasTranscript ? CodeLoadingWithTranscriptHeight : CodeLoadingHeight
+            : hasTranscript || hasResponse ? TranscriptOnlyHeight : IdleHeight;
+        return Math.Max(MinHeight, Math.Max(floor,
+            double.IsFinite(saved) && saved >= MinHeight && saved <= MaxHeight ? (int)Math.Round(saved) : 0));
+    }
+
+    public static int PreferredWidth(double saved) =>
+        double.IsFinite(saved) && saved >= MinWidth && saved <= MaxWidth
+            ? (int)Math.Round(saved) : DefaultWidth;
+
+    public static int PreferredHeight(double saved) =>
+        double.IsFinite(saved) && saved >= MinHeight && saved <= MaxHeight
+            ? (int)Math.Round(saved) : DefaultHeight;
+
+    public static int CollapsedHeight(bool minimized, bool hasBanner) =>
+        minimized ? MinimizedBarHeight : BarHeight + (hasBanner ? BannerHeight : 0);
+
+    public static (int Width, int Height) Fit(int width, int height, double availableWidth, double availableHeight) =>
+        (Math.Min(width, Math.Max(1, (int)Math.Floor(availableWidth - ScreenMargin * 2))),
+         Math.Min(height, Math.Max(1, (int)Math.Floor(Math.Min(availableHeight * 0.9, availableHeight - ScreenMargin * 2)))));
+
+    public static bool ShowGlance(bool enabled, bool muted, int bulletCount, bool generating) =>
+        enabled && !muted && bulletCount > 0 && !generating;
+}
