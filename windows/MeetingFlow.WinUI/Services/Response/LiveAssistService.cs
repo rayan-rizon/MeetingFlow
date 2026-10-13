@@ -43,6 +43,7 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         AppPreferences.Shared.PropertyChanged += HandlePreferencesChanged;
         ConversationContextManager.Shared.HistoryChanged += RebuildLiveFactsAndGuidance;
+        MicrophoneMuteMonitor.Shared.MuteChanged += HandleMuteChanged;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -58,6 +59,11 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         get => _glanceBullets;
         private set => SetField(ref _glanceBullets, value);
     }
+
+    public bool ShowGlanceBullets => OverlayLayoutPolicy.ShowGlance(
+        IsGlanceMode, MicrophoneMuteMonitor.Shared.IsMuted, GlanceBullets.Count, false);
+
+    private void HandleMuteChanged(bool _) => OnPropertyChanged(nameof(ShowGlanceBullets));
 
     public IReadOnlyList<LiveFactItem> LiveFacts
     {
@@ -166,6 +172,7 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
                 ? nameof(IsGlanceMode)
                 : nameof(HasUnseenAnswer));
             OnPropertyChanged(nameof(HasContent));
+            OnPropertyChanged(nameof(ShowGlanceBullets));
         }
     }
 
@@ -287,6 +294,7 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         field = value;
         OnPropertyChanged(propertyName);
         OnPropertyChanged(nameof(HasContent));
+        if (propertyName == nameof(GlanceBullets)) OnPropertyChanged(nameof(ShowGlanceBullets));
         return true;
     }
 
@@ -301,6 +309,7 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         AppPreferences.Shared.PropertyChanged -= HandlePreferencesChanged;
         ConversationContextManager.Shared.HistoryChanged -= RebuildLiveFactsAndGuidance;
+        MicrophoneMuteMonitor.Shared.MuteChanged -= HandleMuteChanged;
         _answerReadyPlayer.Dispose();
     }
 }

@@ -112,11 +112,13 @@ internal sealed partial class WindowsResponseManager
         RefinementContext refinement,
         CancellationToken cancellationToken)
     {
-        if (!quality.RequiresReplacement) return current;
+        bool factConflict = HasProfileFactConflict(current, refinement.Response);
+        if (!quality.RequiresReplacement && !factConflict) return current;
         var retry = await QualityRetryAsync(
             refinement.Response,
             refinement.Plan,
-            cancellationToken);
+            cancellationToken,
+            new RetryDirective(ForceRelevance: factConflict, ForceTextCleanup: factConflict));
         return retry?.Text ??
             throw new InvalidOperationException("The AI returned an unreliable answer. Try again.");
     }
@@ -395,6 +397,7 @@ internal sealed partial class WindowsResponseManager
             policy,
             context.DetectedLanguage);
         bool unusable = MeetingFlowCoreMethods.IsInvalidGeneratedOutput(finalized) ||
+            HasProfileFactConflict(finalized, context) ||
             ResponseQualityValidator.IsLikelyCutOff(
                 finalized,
                 Math.Max(4, policy.MinWords / 3),
@@ -408,6 +411,10 @@ internal sealed partial class WindowsResponseManager
         }
         return finalized;
     }
+
+    private static bool HasProfileFactConflict(string text, PrimaryResponseContext context) =>
+        MeetingFlowCoreMethods.HasProfileFactConflict(text, context.Question,
+            context.Profile.ResumeText, context.Profile.ExtraContext);
 
     private ResponseQualityScore ValidateWithSessionCoherence(
         string text,

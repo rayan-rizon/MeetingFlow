@@ -260,7 +260,9 @@ public sealed class DeepgramFluxParityTests
             category);
 
         Assert.InRange(live, 96u, (uint)policy.MaxOutputTokens);
-        Assert.Equal(Math.Max(96u, (uint)(live * 0.7)), retry);
+        // macOS ResponseQualityRetryCoordinator uses the shared live budget;
+        // shortening a repair request can reproduce the original truncation.
+        Assert.Equal(live, retry);
         // A reply that failed the quality checks is retried on the more accurate
         // model, never stepped down to the fallback.
         Assert.Equal(

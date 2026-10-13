@@ -27,28 +27,29 @@ dotnet build windows/MeetingFlow.sln --configuration Release
 
 ## Run the App
 
-### Using .NET CLI (Recommended for Dev)
-
-Open PowerShell in the repository root and run:
+### Build and launch the current executable
 
 ```powershell
-dotnet run --project "windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj"
+./windows/scripts/run-winui.ps1
 ```
 
-### From Build Output
+The script defaults to Release, builds the current project, restarts the running MeetingFlow process, and launches the exact output. Save any ongoing meeting before restarting.
 
-After building, run:
+To launch an already built app:
 
 ```powershell
-./windows/MeetingFlow.WinUI/bin/Debug/net10.0-windows10.0.19041.0/win-x64/MeetingFlow.WinUI.exe
+./windows/scripts/run-winui.ps1 -NoBuild
 ```
 
-Or for Release:
+To inspect all onboarding screens without changing the saved profile or onboarding completion, use:
 
 ```powershell
-./windows/MeetingFlow.WinUI/bin/Release/net10.0-windows10.0.19041.0/win-x64/MeetingFlow.WinUI.exe
+./windows/scripts/run-winui.ps1 -NoBuild -Onboarding -ReviewUI
 ```
 
+`-ReviewUI` is a process-local development option. It makes the overlay targetable by screenshot tools and does not change saved Stealth Mode preferences. Use the normal launch for meetings.
+
+The current default output is `windows/MeetingFlow.WinUI/bin/Release/net10.0-windows10.0.19041.0/MeetingFlow.WinUI.exe`. A `win-x64` subfolder can contain an older build; do not select it solely because it exists.
 
 ## Verify with Parity Tests
 

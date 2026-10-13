@@ -1,0 +1,40 @@
+namespace MeetingFlow.WinUI.ViewModels;
+
+public enum OnboardingStep { Permissions, Account, Personalize, Hotkey, Preview, Done }
+
+public sealed class OnboardingState
+{
+    public OnboardingStep Step { get; private set; }
+    public string Role { get; set; } = "";
+    public string CustomRole { get; set; } = "";
+    public string Experience { get; set; } = "";
+    public bool CheckingMicrophone { get; set; }
+    public bool MicrophoneGranted { get; set; }
+    public bool CanProceed => Step switch
+    {
+        OnboardingStep.Permissions => !CheckingMicrophone,
+        OnboardingStep.Personalize => !string.IsNullOrWhiteSpace(Experience)
+            && (Role == "Other" ? !string.IsNullOrWhiteSpace(CustomRole) : !string.IsNullOrWhiteSpace(Role)),
+        _ => true
+    };
+    public string PrimaryLabel => Step switch
+    {
+        OnboardingStep.Permissions => MicrophoneGranted ? "Continue" : "Continue anyway",
+        OnboardingStep.Preview => "Finish Setup",
+        OnboardingStep.Done => "Start Using",
+        _ => "Continue"
+    };
+    public bool Advance()
+    {
+        if (!CanProceed || Step == OnboardingStep.Done) return false;
+        Step++;
+        return true;
+    }
+    public bool Back()
+    {
+        if (Step is OnboardingStep.Permissions or OnboardingStep.Done) return false;
+        Step--;
+        return true;
+    }
+    public bool AdvancePastAccount(bool authenticated) => Step == OnboardingStep.Account && authenticated && Advance();
+}

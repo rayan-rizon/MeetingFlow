@@ -5,6 +5,7 @@
     <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
     <RootNamespace>MeetingFlow.WinUI</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <UseWinUI>true</UseWinUI>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -12,13 +13,28 @@
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
     <SelfContained>false</SelfContained>
     <WindowsPackageType>None</WindowsPackageType>
+    <Win2DWarnNoPlatform>false</Win2DWarnNoPlatform>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
     <WindowsAppSdkBootstrapInitialize>true</WindowsAppSdkBootstrapInitialize>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(ReleaseDistribution)' == 'true'">
+    <DefineConstants>$(DefineConstants);SELF_CONTAINED_DISTRIBUTION</DefineConstants>
+    <SelfContained>true</SelfContained>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize>
+    <WindowsAppSdkUndockedRegFreeWinRTInitialize>true</WindowsAppSdkUndockedRegFreeWinRTInitialize>
+    <PublishSingleFile>false</PublishSingleFile>
+    <PublishTrimmed>false</PublishTrimmed>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == ''">
+    <Content Include="$(NuGetPackageRoot)microsoft.graphics.win2d/1.4.0/runtimes/win-x64/native/Microsoft.Graphics.Canvas.dll"
+             Link="Microsoft.Graphics.Canvas.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- MVVM & UI Framework -->
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageReference Include="Microsoft.Graphics.Win2D" Version="1.4.0" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260804001" />
     <PackageReference Include="CommunityToolkit.WinUI.Controls.SettingsControls" Version="8.2.251219" />
 
@@ -46,6 +62,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="Assets\AppIcon.ico;Assets\AppLogoMark.svg;Assets\AppTrayMark.png" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Libraries\meeting_flow_core.dll">
       <Link>meeting_flow_core.dll</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
@@ -70,6 +87,18 @@
 
   <Target Name="EnsureRustCoreDll" BeforeTargets="Build">
     <Error Condition="!Exists('Libraries\meeting_flow_core.dll')" Text="Missing Libraries\meeting_flow_core.dll. Run windows\scripts\sync-rust-core.ps1 before building the WinUI release." />
+  </Target>
+
+  <!-- WinUI's unpackaged publish output group omits compiled XAML/PRI files.
+       Preserve the resource layout the running build uses, including custom
+       controls and theme dictionaries. A DLL-only publish cannot open views. -->
+  <Target Name="PublishCompiledXaml" AfterTargets="Publish" Condition="'$(ReleaseDistribution)' == 'true'">
+    <Error Condition="!Exists('$(TargetDir)$(TargetName).pri')" Text="Missing application PRI resource index after WinUI build." />
+    <ItemGroup>
+      <ReleaseXamlFiles Include="$(TargetDir)**\*.xbf" />
+    </ItemGroup>
+    <Copy SourceFiles="$(TargetDir)$(TargetName).pri" DestinationFolder="$(PublishDir)" />
+    <Copy SourceFiles="@(ReleaseXamlFiles)" DestinationFiles="@(ReleaseXamlFiles->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" />
   </Target>
 
 </Project>

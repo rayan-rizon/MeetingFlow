@@ -61,6 +61,8 @@ public sealed class MeetingSessionService : IDisposable
 
     public bool IsRunning => _speechPipeline.IsListening;
     public bool IsListening => _speechPipeline.IsListening;
+    public bool IsMicrophoneCapturing => _speechPipeline.IsMicrophoneCapturing;
+    public bool IsSystemAudioCapturing => _speechPipeline.IsSystemAudioCapturing;
     public bool IsSessionActive => IsRunning;
     public int QuestionsAnswered => _responseManager.QuestionsAnswered;
     public double SessionCost => _responseManager.SessionCost;

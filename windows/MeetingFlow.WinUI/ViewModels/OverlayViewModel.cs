@@ -55,6 +55,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _isMeetingTransitioning;
     private bool _isSpeechDetected;
     private bool _isGenerating;
+    private bool _hasShownTranscriptPane;
     private bool _isLoadingFollowUps;
     private bool _isOnline = true;
     private bool _isExpanded = AppPreferences.Shared.OverlayExpanded;
@@ -204,6 +205,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnMeetingReportReady += PresentReport;
         TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
         MicrophoneMuteMonitor.Shared.MuteChanged += HandleMicrophoneMuteChanged;
+        LiveAssist.PropertyChanged += HandleLiveAssistChanged;
 
         // Re-notify dependent properties when preferences (Settings panel) change so
         // the running overlay updates LIVE — e.g. TranscriptFontSize slider, FocusMode,
@@ -216,6 +218,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         switch (e.PropertyName)
         {
+            case nameof(AppPreferences.OverlayShortcutId):
+                OnPropertyChanged(nameof(OverlayShortcutHint));
+                OnPropertyChanged(nameof(EmptyStateTip));
+                break;
             case nameof(AppPreferences.TranscriptFontSize):
                 OnPropertyChanged(nameof(TranscriptFontSize));
                 OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
@@ -259,6 +265,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public ObservableCollection<TranscriptItem> TranscriptItems { get; } = [];
     public ObservableCollection<TranscriptItem> FilteredTranscriptItems { get; } = [];
+    public IReadOnlyList<ResponseHistoryItem> EarlierResponses =>
+        _responseHistory.Take(IsGenerating ? _responseHistory.Count : Math.Max(0, _currentResponseIndex))
+            .TakeLast(2).Reverse().ToArray();
+    public bool HasEarlierResponses => EarlierResponses.Count > 0;
     public ObservableCollection<string> FollowUpSuggestions { get; } = [];
 
     // ── Search & Filter ──────────────────────────────────────
@@ -272,7 +282,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool IsSearching
     {
         get => _isSearching;
-        set => SetField(ref _isSearching, value);
+        set { if (SetField(ref _isSearching, value)) UpdateFilteredTranscripts(); }
     }
 
     // ── Error ────────────────────────────────────────────────
@@ -280,9 +290,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string ErrorMessage
     {
         get => _errorMessage;
-        set { if (SetField(ref _errorMessage, value)) OnPropertyChanged(nameof(HasError)); }
+        set { if (SetField(ref _errorMessage, value)) { OnPropertyChanged(nameof(HasError)); NotifyBannerChanged(); } }
     }
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    private void NotifyBannerChanged()
+    {
+        OnPropertyChanged(nameof(ShowBanner));
+        OnPropertyChanged(nameof(ShowWarningBanner));
+    }
+
+    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning);
+    public bool ShowWarningBanner => ShowBanner && !HasError && HasWarning;
 
     private bool _canRetryLastResponse;
     public bool CanRetryLastResponse
@@ -294,7 +312,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string WarningMessage
     {
         get => _warningMessage;
-        set { if (SetField(ref _warningMessage, value)) OnPropertyChanged(nameof(HasWarning)); }
+        set { if (SetField(ref _warningMessage, value)) { OnPropertyChanged(nameof(HasWarning)); NotifyBannerChanged(); } }
     }
     public bool HasWarning => !string.IsNullOrEmpty(WarningMessage);
 
@@ -410,9 +428,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasCandidatePartialTranscript => !string.IsNullOrWhiteSpace(CandidatePartialTranscript);
     public bool HasSpeakerPartialTranscript => !string.IsNullOrWhiteSpace(SpeakerPartialTranscript);
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
-    public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript || IsListening;
-    public bool ShowEmptyState => !HasTranscriptContent && !HasResponse;
-    public bool ShowTranscriptPanel => HasTranscriptContent;
+    public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript;
+    public bool ShowEmptyState => !ShowTranscriptPanel && !HasResponse;
+    public bool ShowTranscriptPanel => HasTranscriptContent || _hasShownTranscriptPane;
     public bool ShowResponsePanel => HasResponse;
     public bool ShowContentDivider => ShowTranscriptPanel && ShowResponsePanel;
     public bool ShowOverlayEmptyState => ShowEmptyState && !ShowCodePanel;
@@ -530,7 +548,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         IsListening ? "Listening" :
         "Idle";
 
-    public bool HasResponse => _currentResponseIndex >= 0 || !string.IsNullOrWhiteSpace(_streamingBuffer) || IsGenerating;
+    public bool HasResponse => !string.IsNullOrWhiteSpace(CurrentResponseText) || IsGenerating;
     public bool HasMultipleResponses => _responseHistory.Count > 1;
     public bool HasFollowUps => FollowUpSuggestions.Count > 0;
     public bool ShowFollowUpSection =>
@@ -560,6 +578,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(OrbState));
             OnPropertyChanged(nameof(ActiveStreamingBuffer));
             OnPropertyChanged(nameof(CompletedResponseText));
+            NotifyGlancePresentationChanged();
             NotifyStatusPresentationChanged();
             OnPropertyChanged(nameof(ShowFollowUpSection));
         }
@@ -577,6 +596,23 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool TeleprompterEnabled => AppPreferences.Shared.TeleprompterMode;
     public bool MetronomeEnabled => AppPreferences.Shared.MetronomeEnabled;
     public LiveAssistService LiveAssist => LiveAssistService.Shared;
+    public bool ShowGlanceBullets => !IsGenerating && LiveAssist.ShowGlanceBullets;
+    public bool ShowFullResponse => !ShowGlanceBullets;
+    public string OverlayShortcutHint => $"Use {OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId).DisplayName} to show/hide";
+
+    private void NotifyGlancePresentationChanged()
+    {
+        OnPropertyChanged(nameof(ShowGlanceBullets));
+        OnPropertyChanged(nameof(ShowFullResponse));
+    }
+
+    private void HandleLiveAssistChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(LiveAssistService.LiveFacts)) OnPropertyChanged(nameof(ShowLiveFacts));
+        if (e.PropertyName is nameof(LiveAssistService.ShowGlanceBullets) or nameof(LiveAssistService.GlanceBullets))
+            NotifyGlancePresentationChanged();
+    }
+    public bool ShowLiveFacts => IsListening && LiveAssist.LiveFacts.Count > 0;
     public ScreenCaptureViewModel ScreenCapture => ScreenCaptureViewModel.Shared;
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
@@ -756,6 +792,43 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         IsExpanded = true;
     }
 
+    // Process-only visual fixtures. No recording, provider request or history write.
+    internal void LoadLayoutPreview(bool report)
+    {
+        if (!RuntimeLaunchOptions.ReviewUI) return;
+        TranscriptItems.Add(new TranscriptItem
+        {
+            Speaker = SpeakerLabel.Interviewer,
+            Text = "Layout preview: explain how you would design a reliable event-processing service. Include ordering, retries, duplicate delivery, and the tradeoffs you would discuss with the team.",
+            Timestamp = DateTime.Now.AddSeconds(-20)
+        });
+        TranscriptItems.Add(new TranscriptItem
+        {
+            Speaker = SpeakerLabel.Candidate,
+            Text = "I would begin with the delivery guarantees and an idempotent consumer, then describe the recovery path and observable failure states. This sample checks wrapping inside the transcript pane.",
+            Timestamp = DateTime.Now.AddSeconds(-10)
+        });
+        _responseHistory.Add(new ResponseHistoryItem
+        {
+            Text = "## Layout preview\n\nStart with **delivery guarantees** and explicit failure handling.\n\n- Use durable events and idempotent consumers.\n- Preserve ordering within the required scope.\n- Bound retries and expose failed work for recovery.\n\nDiscuss throughput, latency, and operating costs before choosing the final design.",
+            Category = "System design", LatencyMs = 800
+        });
+        _currentResponseIndex = _responseHistory.Count - 1;
+        NotifyResponseChanged();
+        OnPropertyChanged(nameof(CompletedResponseText));
+        OnPropertyChanged(nameof(ShowFullResponse));
+        IsExpanded = true;
+        if (report) PresentReport(new MeetingReportModel
+        {
+            ProfileName = "Layout preview — sample report", DurationSeconds = 1245,
+            TotalTurns = 24, InterviewerQuestions = 10, CandidateResponses = 14,
+            AiResponsesGenerated = 8, AvgResponseLatencyMs = 800, AvgConfidence = 0.86f,
+            AvgCandidateWordCount = 64, TopCategory = "system_design",
+            CategoryBreakdown = new() { ["system_design"] = 6, ["technical"] = 3, ["behavioral"] = 1 },
+            AiInsights = "This is a local visual fixture, not a saved meeting.\nExplain design tradeoffs with concrete examples.\nMake recovery and observability part of the initial design."
+        });
+    }
+
     public void DismissReport()
     {
         ShowMeetingReport = false;
@@ -791,7 +864,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     /// The shortcut hint must name a key this keyboard has. This read "\u2325Space" \u2014 the macOS
     /// Option glyph \u2014 which is not a Windows key and does not match what HotkeyService registers.
     /// </summary>
-    public string EmptyStateTip => "Tip: Use Ctrl+Shift+Space to show/hide this overlay";
+    public string EmptyStateTip => $"Tip: {OverlayShortcutHint}";
 
     public string StatusLabel =>
         IsGenerating ? "Generating response" :
@@ -947,6 +1020,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             if (!SetField(ref _isBarMinimized, value)) return;
             AppPreferences.Shared.ControlBarMinimized = value;
+            NotifyBannerChanged();
             OnPropertyChanged(nameof(ShowExpandedBar));
             BarMinimizedChanged?.Invoke(value);
         }
@@ -1205,6 +1279,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void ClearHistory()
     {
+        _hasShownTranscriptPane = false;
         TranscriptItems.Clear();
         _responseHistory.Clear();
         _currentResponseIndex = -1;
@@ -1485,6 +1560,15 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleResponseComplete(ResponseCompleteEvent evt)
     {
+        if (string.IsNullOrWhiteSpace(evt.FullText))
+        {
+            _streamingBuffer = string.Empty;
+            IsGenerating = false;
+            NotifyResponseChanged();
+            OnPropertyChanged(nameof(ActiveStreamingBuffer));
+            OnPropertyChanged(nameof(CompletedResponseText));
+            return;
+        }
         _activeResponseId = evt.ResponseId;
         var primaryResponse = new ResponseHistoryItem
         {
@@ -1497,6 +1581,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
         foreach (var alternative in evt.AlternativeTexts)
         {
+            if (string.IsNullOrWhiteSpace(alternative)) continue;
             _responseHistory.Add(new ResponseHistoryItem
             {
                 Text = alternative,
@@ -1587,6 +1672,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void HandleError(ErrorEvent evt)
     {
         IsGenerating = false;
+        _streamingBuffer = string.Empty;
+        NotifyResponseChanged();
+        OnPropertyChanged(nameof(ActiveStreamingBuffer));
+        OnPropertyChanged(nameof(CompletedResponseText));
         IsLoadingFollowUps = false;
         StatusText = $"Error: {evt.Message}";
         WarningMessage = string.Empty;
@@ -1675,12 +1764,15 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ResponsePanelColumn));
         OnPropertyChanged(nameof(ResponsePanelColumnSpan));
         OnPropertyChanged(nameof(HasMultipleResponses));
+        OnPropertyChanged(nameof(EarlierResponses));
+        OnPropertyChanged(nameof(HasEarlierResponses));
         OnPropertyChanged(nameof(ResponseIndexText));
         NotifyOverlayStateChanged();
     }
 
     private void NotifyOverlayStateChanged()
     {
+        if (HasTranscriptContent) _hasShownTranscriptPane = true;
         OnPropertyChanged(nameof(HasTranscriptContent));
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(ShowTranscriptPanel));
@@ -1714,7 +1806,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void UpdateFilteredTranscripts()
     {
         FilteredTranscriptItems.Clear();
-        foreach (var item in TranscriptItems)
+        // macOS's live timeline is newest first, aligned with the current AI
+        // answer. Search and pinned views remain chronological snapshots.
+        var items = IsSearching || IsShowingOnlyPinned
+            ? TranscriptItems.AsEnumerable() : TranscriptItems.Reverse();
+        foreach (var item in items)
         {
             if (IsShowingOnlyPinned && !item.IsPinned) continue;
             bool matchesSearch = string.IsNullOrWhiteSpace(SearchQuery) ||
@@ -1781,6 +1877,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         SupabaseService.Shared.PropertyChanged -= HandleAuthStateChanged;
         TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
         MicrophoneMuteMonitor.Shared.MuteChanged -= HandleMicrophoneMuteChanged;
+        LiveAssist.PropertyChanged -= HandleLiveAssistChanged;
     }
 
     private void HandleMicrophoneMuteChanged(bool muted)

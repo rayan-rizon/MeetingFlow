@@ -1,4 +1,4 @@
-﻿<!-- MeetingReportPanel.xaml — Post-meeting report panel, macOS MeetingReportView parity -->
+<!-- MeetingReportPanel.xaml — Post-meeting report panel, macOS MeetingReportView parity -->
 <UserControl
     x:Class="MeetingFlow.WinUI.Controls.MeetingReportPanel"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -57,7 +57,7 @@
                     </FontIcon>
                     <StackPanel Spacing="1">
                         <TextBlock Text="Session report"
-                                   FontSize="12" FontWeight="Bold"
+                                   FontSize="14" FontWeight="SemiBold"
                                    FontFamily="Segoe UI Variable Small"
                                    Foreground="{StaticResource TextPrimary}"/>
                         <TextBlock x:Name="ReportMetaText"
@@ -119,10 +119,10 @@
             <!-- ═══ BODY (scrollable) ═══ -->
             <ScrollViewer Grid.Row="1"
                           VerticalScrollBarVisibility="Visible"
-                          HorizontalScrollBarVisibility="Disabled">
+                          HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" HorizontalContentAlignment="Stretch">
                 <StackPanel x:Name="BodyPanel"
-                            Spacing="20"
-                            Margin="20,0,20,24">
+                            Spacing="14"
+                            Margin="14,4,14,16">
 
                     <InfoBar x:Name="ExportStatus"
                              IsOpen="False"

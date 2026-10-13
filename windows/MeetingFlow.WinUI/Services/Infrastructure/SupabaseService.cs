@@ -466,16 +466,31 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     private async Task RefreshSessionAsync(CancellationToken cancellationToken = default)
     {
-        if (_refreshToken is null)
-            throw new SupabaseException("No refresh token");
+        var observedAccess = _accessToken;
+        await _sessionRefreshGate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_accessToken != observedAccess && !SessionTokenPolicy.NeedsRefresh(_accessToken, DateTimeOffset.UtcNow)) return;
+            if (_refreshToken is null)
+                throw new SupabaseException("No refresh token");
 
-        var body = new { refresh_token = _refreshToken };
-        var result = await PostAsync<AuthResponse>("/auth/v1/token?grant_type=refresh_token", body, authenticated: false, cancellationToken: cancellationToken);
+            var body = new { refresh_token = _refreshToken };
+            var result = await PostAsync<AuthResponse>("/auth/v1/token?grant_type=refresh_token", body, authenticated: false, cancellationToken: cancellationToken);
 
-        if (result.AccessToken is null)
-            throw new SupabaseException("Refresh failed");
+            if (result.AccessToken is null)
+                throw new SupabaseException("Refresh failed");
 
-        SetSession(result.AccessToken, result.RefreshToken);
+            SetSession(result.AccessToken, result.RefreshToken);
+        }
+        finally { _sessionRefreshGate.Release(); }
+    }
+
+    private readonly SemaphoreSlim _sessionRefreshGate = new(1, 1);
+
+    private async Task EnsureFreshSessionAsync(CancellationToken cancellationToken = default)
+    {
+        if (_refreshToken is not null && SessionTokenPolicy.NeedsRefresh(_accessToken, DateTimeOffset.UtcNow))
+            await RefreshSessionAsync(cancellationToken);
     }
 
     private void SetSession(string? access, string? refresh)
@@ -637,6 +652,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     public async Task<string> GetAccessTokenAsync(bool forceRefresh = false)
     {
+        if (!forceRefresh) await EnsureFreshSessionAsync();
         if (forceRefresh)
         {
             await RefreshSessionAsync();
@@ -831,6 +847,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
     // ── Networking Helpers ────────────────────────────────
     private async Task<T> PostAsync<T>(string path, object body, bool authenticated, CancellationToken cancellationToken = default)
     {
+        if (authenticated) await EnsureFreshSessionAsync(cancellationToken);
         var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}{path}");
         request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         request.Headers.Add("apikey", AnonKey);
@@ -855,6 +872,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     private async Task<JsonElement> PostJsonAsync(string path, object body, bool authenticated, CancellationToken cancellationToken = default)
     {
+        if (authenticated) await EnsureFreshSessionAsync(cancellationToken);
         var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}{path}");
         request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         request.Headers.Add("apikey", AnonKey);
@@ -871,6 +889,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     private async Task<JsonElement> GetJsonAsync(string path, bool authenticated, CancellationToken cancellationToken = default)
     {
+        if (authenticated) await EnsureFreshSessionAsync(cancellationToken);
         var request = new HttpRequestMessage(HttpMethod.Get, $"{ProjectURL}{path}");
         request.Headers.Add("apikey", AnonKey);
         if (authenticated && _accessToken is not null)

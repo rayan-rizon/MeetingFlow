@@ -34,6 +34,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
         RefreshTargets();
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
+        SupabaseService.Shared.PropertyChanged += HandleAccessChanged;
+        SubscriptionService.Shared.PropertyChanged += HandleAccessChanged;
     }
 
     // ── State ─────────────────────────────────────────────────
@@ -127,7 +129,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     public Services.ScreenCaptureService.CaptureTarget? SelectedTarget
     {
         get => _selectedTarget;
-        set => SetField(ref _selectedTarget, value);
+        set { if (SetField(ref _selectedTarget, value)) NotifyCaptureAvailability(); }
     }
 
     // ── Derived ────────────────────────────────────────────────
@@ -137,13 +139,21 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         Services.SubscriptionService.Shared.CanUseVision &&
         Services.SubscriptionService.Shared.CanStartBillableRequest;
 
+    public bool IsMeetingActive => _isMeetingActive;
+    public bool CanCaptureSelectedTarget => _isMeetingActive && SelectedTarget is not null && !IsBusy && IsAvailableForUser;
+    public string CaptureAvailabilityText => !_isMeetingActive ? "Start a meeting before analyzing a window."
+        : !IsAvailableForUser ? "AI access or credits are unavailable. Refresh your subscription or sign in again."
+        : SelectedTarget is null ? "Choose the window to analyze."
+        : IsBusy ? StatusText : "Only the selected window is captured.";
+
     public void RefreshTargets()
     {
         try
         {
             var targets = Services.ScreenCaptureService.Shared.GetAvailableTargets();
+            var selectedId = SelectedTarget?.Id;
             AvailableTargets = targets;
-            SelectedTarget = targets.FirstOrDefault(target => target.Id == SelectedTarget?.Id);
+            SelectedTarget = targets.FirstOrDefault(target => target.Id == selectedId);
         }
         catch (Exception ex)
         {
@@ -223,7 +233,14 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             // ── Phase 1: Capture ──────────────────────────────
+            AnalysisResult = null;
+            CodeSolution = null;
+            HasScreenContext = false;
+            HasCodeResult = false;
+            ScreenContext = string.Empty;
+            PushScreenContextToResponseManager(string.Empty);
             IsCapturing = true;
+            IsCodePanelVisible = true;
             NotifyBusy();
             StatusText = "Capturing screen…";
 
@@ -316,10 +333,15 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public void DismissCodePanel()
     {
+        _cts?.Cancel();
         IsCodePanelVisible = false;
         CodeSolution = null;
         AnalysisResult = null;
         HasCodeResult = false;
+        HasScreenContext = false;
+        ScreenContext = string.Empty;
+        PushScreenContextToResponseManager(string.Empty);
+        Services.ScreenCaptureService.Shared.ResetDuplicateTracking();
         StatusText = string.Empty;
     }
 
@@ -329,6 +351,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     {
         _isMeetingActive = evt.Type == Models.SessionEventType.Started ||
             (_isMeetingActive && evt.Type == Models.SessionEventType.Cleared);
+        NotifyCaptureAvailability();
         if (evt.Type is Models.SessionEventType.Stopped or Models.SessionEventType.Cleared)
         {
             _cts?.Cancel();
@@ -349,7 +372,21 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         WinUIScreenContextBridge.SharedContext = context;
     }
 
-    private void NotifyBusy() => OnPropertyChanged(nameof(IsBusy));
+    private void NotifyBusy()
+    {
+        OnPropertyChanged(nameof(IsBusy));
+        NotifyCaptureAvailability();
+    }
+
+    private void NotifyCaptureAvailability()
+    {
+        OnPropertyChanged(nameof(IsAvailableForUser));
+        OnPropertyChanged(nameof(IsMeetingActive));
+        OnPropertyChanged(nameof(CanCaptureSelectedTarget));
+        OnPropertyChanged(nameof(CaptureAvailabilityText));
+    }
+
+    private void HandleAccessChanged(object? sender, PropertyChangedEventArgs e) => NotifyCaptureAvailability();
 
     /// <summary>
     /// Ensures the given action runs on the UI thread via DispatcherQueue.
@@ -391,6 +428,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
+        SupabaseService.Shared.PropertyChanged -= HandleAccessChanged;
+        SubscriptionService.Shared.PropertyChanged -= HandleAccessChanged;
         _cts?.Cancel();
         _cts?.Dispose();
     }

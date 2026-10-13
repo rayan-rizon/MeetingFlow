@@ -63,6 +63,12 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.OverlayWidth = value);
     }
 
+    public string OverlayShortcutId
+    {
+        get => OverlayShortcut.Resolve(_data.OverlayShortcutId).Id;
+        set => Update(d => d.OverlayShortcutId = OverlayShortcut.Resolve(value).Id);
+    }
+
     public double OverlayHeight
     {
         get => _data.OverlayHeight;
@@ -406,9 +412,10 @@ public sealed class AppPreferences : INotifyPropertyChanged
     private sealed class AppPreferencesData
     {
         public bool OnboardingComplete { get; set; }
-        public double OverlayWidth { get; set; } = 860;
-        public double OverlayHeight { get; set; } = 360;
-        public double CodePanelHeight { get; set; } = 350;
+        public double OverlayWidth { get; set; } = OverlayLayoutPolicy.DefaultWidth;
+        public double OverlayHeight { get; set; }
+        public string OverlayShortcutId { get; set; } = OverlayShortcut.DefaultId;
+        public double CodePanelHeight { get; set; } = 340;
         public bool OverlayExpanded { get; set; }
         public bool ControlBarMinimized { get; set; }
         public double OverlayOpacity { get; set; } = 0.95;

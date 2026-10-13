@@ -299,6 +299,8 @@ public sealed partial class MeetingReportPanel : UserControl
 
     private void PopulateInsights(MeetingReportModel report, bool isFreePlan, bool isLoadingInsights, string? insightsError)
     {
+        InsightsSection.Visibility = isFreePlan || isLoadingInsights || insightsError is not null || !string.IsNullOrWhiteSpace(report.AiInsights)
+            ? Visibility.Visible : Visibility.Collapsed;
         // Reset all insight states
         InsightsLoading.Visibility = Visibility.Collapsed;
         InsightsPaidGate.Visibility = Visibility.Collapsed;

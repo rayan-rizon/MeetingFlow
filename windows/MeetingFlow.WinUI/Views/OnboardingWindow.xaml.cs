@@ -1,307 +1,192 @@
 using System;
-using System.Runtime.CompilerServices;
-using System.Threading.Tasks;
+using System.ComponentModel;
+using System.Linq;
 using MeetingFlow.WinUI.Services;
+using MeetingFlow.WinUI.ViewModels;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.UI;
 
 namespace MeetingFlow.WinUI.Views;
 
 public sealed partial class OnboardingWindow : Window
 {
+    private readonly OnboardingState _state = new();
+    private FrameworkElement[] _pages = Array.Empty<FrameworkElement>();
+    private DispatcherTimer? _demoTimer;
+    private int _demoTick;
+    private bool _closed;
+    private readonly bool _animate = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
     public bool Completed { get; private set; }
+    private static readonly string[] Roles = { "Software Engineer", "Product Manager", "Data Scientist", "Data Analyst", "Product Designer", "UX Designer", "Business Analyst", "Consultant", "Finance / Investment Banking", "Marketing Manager", "Sales / Account Executive", "Engineering Manager", "Product Leader", "Digital Marketer", "Other" };
+    private static readonly string[] Experiences = { "0-1 years", "1-3 years", "3-5 years", "5-8 years", "8-12 years", "12+ years" };
+    private static readonly string[] Languages = { "English", "Spanish", "French", "German", "Japanese", "Chinese", "Hindi", "Portuguese" };
+    private const string DemoAnswer = "I have 4+ years of Swift experience, building production iOS apps with SwiftUI, Combine, and premium UI animations like this one.";
 
     public OnboardingWindow()
     {
-        this.InitializeComponent();
-
-        Title = "Welcome to Meeting Flow";
+        InitializeComponent();
         ExtendsContentIntoTitleBar = true;
-        WindowHelper.ApplyDarkWindowChrome(this);
-        WindowHelper.SetWindowSize(this, 580, 680);
-
-        // No minimize/maximize for onboarding (macOS parity)
-        var appWindow = this.AppWindow;
-        if (appWindow?.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        SetTitleBar(DragRegion);
+        WindowHelper.ApplyWindowChrome(this, true);
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
-            presenter.IsMinimizable = false;
-            presenter.IsMaximizable = false;
-            presenter.IsResizable = false;
+            presenter.IsMinimizable = false; presenter.IsMaximizable = false; presenter.IsResizable = false;
         }
-
-        if (appWindow is not null)
+        var scale = WindowHelper.GetRasterizationScale(this);
+        var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
+        AppWindow.ResizeClient(new Windows.Graphics.SizeInt32((int)Math.Min(480 * scale, area.Width - 40), (int)Math.Min(560 * scale, area.Height - 60)));
+        AppWindow.Move(new Windows.Graphics.PointInt32(area.X + (area.Width - AppWindow.Size.Width) / 2, area.Y + (area.Height - AppWindow.Size.Height) / 2));
+        AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
+        AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
+        AppWindow.TitleBar.ButtonForegroundColor = Colors.White;
+        _pages = new FrameworkElement[] { PermissionsPage, AccountPage, PersonalizePage, HotkeyPage, PreviewPage, DonePage };
+        OutputLanguageBox.ItemsSource = Languages; OutputLanguageBox.SelectedItem = "English";
+        AudioLanguageBox.ItemsSource = new[] { "Auto-detect", "English", "Spanish", "French", "German", "Japanese", "Chinese" };
+        AudioLanguageBox.SelectedItem = "English";
+        BuildChips(RoleChips, Roles, true); BuildChips(ExperienceChips, Experiences, false);
+        for (int i = 0; i < 5; i++) StepDots.Children.Add(new Border { Height = 5, CornerRadius = new CornerRadius(3) });
+        var shortcut = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId).DisplayName;
+        foreach (var key in shortcut.Split('+').Select((value, index) => (value, index)))
         {
-            var displayArea = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
-                appWindow.Id,
-                Microsoft.UI.Windowing.DisplayAreaFallback.Nearest);
-            var cx = displayArea.WorkArea.X + (displayArea.WorkArea.Width - 580) / 2;
-            var cy = displayArea.WorkArea.Y + (displayArea.WorkArea.Height - 680) / 2;
-            appWindow.Move(new Windows.Graphics.PointInt32(cx, cy));
+            if (key.index > 0) ShortcutKeys.Children.Add(new TextBlock { Text = "+", FontSize = 18, Foreground = Brush(Color.FromArgb(51, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center });
+            ShortcutKeys.Children.Add(new Border { CornerRadius = new CornerRadius(12), Background = Brush(Color.FromArgb(15, 255, 255, 255)), BorderBrush = Brush(Color.FromArgb(38, 255, 255, 255)), BorderThickness = new Thickness(1), Padding = new Thickness(16, 18, 16, 18), Child = new TextBlock { Text = key.value, FontSize = 23, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = Brush(Colors.White) } });
         }
-
-        BackBtn.Click += (_, _) => Logic.Back(this);
-        NextBtn.Click += (_, _) => Logic.Next(this);
-        PagesFlip.SelectionChanged += (_, _) => Logic.SelectionChanged(this);
-        MicPermissionBtn.Click += async (_, _) => await Logic.RequestMicAsync(this);
-        MtInterview.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtInterview);
-        MtTeam.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtTeam);
-        MtClient.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtClient);
-        MtPresentation.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtPresentation);
-        MtOneOnOne.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtOneOnOne);
-        MtBrainstorm.PointerPressed += (_, _) => Logic.SelectMeetingType(this, MtBrainstorm);
-        Closed += (_, _) => Logic.StopDemo(this);
-
-        Logic.Initialize(this);
+        ShortcutDescription.Text = $"Press {shortcut} anywhere — over Zoom, Google Meet, Teams, or any other app.";
+        DemoHintText.Text = $"3   Press {shortcut} to show/hide the overlay anytime";
+        DoneDescription.Text = $"Meeting Flow is in your system tray.\nPress {shortcut} whenever you need help.";
+        try { _state.MicrophoneGranted = Windows.Devices.Enumeration.DeviceAccessInformation.CreateFromDeviceClass(Windows.Devices.Enumeration.DeviceClass.AudioCapture).CurrentStatus == Windows.Devices.Enumeration.DeviceAccessStatus.Allowed; } catch { }
+        if (_state.MicrophoneGranted) { MicPermissionBtn.Visibility = Visibility.Collapsed; MicGrantedCheck.Visibility = Visibility.Visible; }
+        SupabaseService.Shared.PropertyChanged += AuthenticationChanged;
+        Closed += (_, _) => { _closed = true; StopDemo(); SupabaseService.Shared.PropertyChanged -= AuthenticationChanged; };
+        Render(false);
     }
 
-    private void BackBtn_Click(object sender, RoutedEventArgs e) { }
-    private void NextBtn_Click(object sender, RoutedEventArgs e) { }
-    private void PagesFlip_SelectionChanged(object sender, SelectionChangedEventArgs e) { }
-    private void MeetingType_Pressed(object sender, PointerRoutedEventArgs e) { }
-    private async void MicPermissionBtn_Click(object sender, RoutedEventArgs e) { await Task.CompletedTask; }
-
-    private static class Logic
+    private void AuthenticationChanged(object? sender, PropertyChangedEventArgs e)
     {
-        private const int TotalPages = 6;
-        private static readonly ConditionalWeakTable<OnboardingWindow, State> States = new();
+        if (e.PropertyName == nameof(SupabaseService.IsAuthenticated))
+            DispatcherQueue.TryEnqueue(() => { if (!_closed && _state.AdvancePastAccount(SupabaseService.Shared.IsAuthenticated)) Render(); });
+    }
 
-        private sealed class State
+    private void Next_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_state.CanProceed) return;
+        if (_state.Step == OnboardingStep.Done)
         {
-            public int CurrentPage;
-            public string SelectedMeetingType = "Interview";
-            public DispatcherTimer? DemoTimer;
-            public int DemoStep;
-        }
-
-        private static State GetState(OnboardingWindow window) => States.GetOrCreateValue(window);
-
-        public static void Initialize(OnboardingWindow window)
-        {
-            UpdateDots(window);
-            UpdateNavButtons(window);
-        }
-
-        public static void Next(OnboardingWindow window)
-        {
-            var state = GetState(window);
-            SaveCurrentPage(window, state);
-            if (state.CurrentPage < TotalPages - 1)
+            if (!RuntimeLaunchOptions.ReviewUI)
             {
-                window.PagesFlip.SelectedIndex = ++state.CurrentPage;
-            }
-            else
-            {
-                // Seed the active profile from the values collected during onboarding so
-                // they actually reach the AI runtime (which reads ProfileManager.ActiveProfile).
-                ProfileManager.Shared.SeedFromPreferences();
+                var profile = ProfileManager.Shared.ActiveProfile;
+                profile.Role = (_state.Role == "Other" ? _state.CustomRole : _state.Role).Trim();
+                profile.ExperienceLevel = _state.Experience;
+                profile.InterviewLanguage = LanguageCode(OutputLanguageBox.SelectedItem?.ToString());
+                ProfileManager.Shared.SaveProfile(profile);
+                AppPreferences.Shared.MeetingAudioLanguage = AudioLanguageBox.SelectedItem?.ToString() ?? "English";
+                ConversationContextManager.Shared.InvalidateSystemPromptCache();
                 AppPreferences.Shared.OnboardingComplete = true;
-                window.Completed = true;
-                window.Close();
             }
+            Completed = true; Close(); return;
         }
+        if (_state.Advance()) { _state.AdvancePastAccount(SupabaseService.Shared.IsAuthenticated); Render(); }
+    }
 
-        public static void Back(OnboardingWindow window)
+    private void Back_Click(object sender, RoutedEventArgs e) { if (_state.Back()) Render(); }
+    private void Render(bool animate = true)
+    {
+        StopDemo();
+        for (int i = 0; i < _pages.Length; i++) _pages[i].Visibility = i == (int)_state.Step ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var dot in StepDots.Children.OfType<Border>().Select((value, index) => (value, index)))
         {
-            var state = GetState(window);
-            if (state.CurrentPage > 0)
-                window.PagesFlip.SelectedIndex = --state.CurrentPage;
+            dot.value.Width = dot.index == (int)_state.Step ? 24 : 8;
+            dot.value.Background = Brush(dot.index <= (int)_state.Step ? Color.FromArgb(255, 255, 85, 0) : Color.FromArgb(46, 255, 255, 255));
         }
-
-        public static void SelectionChanged(OnboardingWindow window)
+        StepDots.Visibility = _state.Step == OnboardingStep.Done ? Visibility.Collapsed : Visibility.Visible;
+        BackBtn.Visibility = _state.Step is OnboardingStep.Permissions or OnboardingStep.Done ? Visibility.Collapsed : Visibility.Visible;
+        UpdatePrimary();
+        if (_state.Step == OnboardingStep.Preview) StartDemo();
+        if (animate && _animate)
         {
-            var state = GetState(window);
-            state.CurrentPage = window.PagesFlip.SelectedIndex;
-            UpdateDots(window);
-            UpdateNavButtons(window);
-
-            if (state.CurrentPage == 5)
-            {
-                PopulateRecap(window);
-                StartDemo(window, state);
-            }
-            else
-            {
-                StopDemo(state);
-            }
-        }
-
-        public static void SelectMeetingType(OnboardingWindow window, object sender)
-        {
-            if (sender is Border border && border.Tag is string tag)
-            {
-                var state = GetState(window);
-                state.SelectedMeetingType = tag;
-                HighlightMeetingTypeCard(window, tag);
-            }
-        }
-
-        public static async Task RequestMicAsync(OnboardingWindow window)
-        {
-            try
-            {
-                var capture = new Windows.Media.Capture.MediaCapture();
-                await capture.InitializeAsync(new Windows.Media.Capture.MediaCaptureInitializationSettings
-                {
-                    StreamingCaptureMode = Windows.Media.Capture.StreamingCaptureMode.Audio
-                });
-                capture.Dispose();
-                window.MicPermissionBtn.Content = "Microphone Access Granted \u2713";
-                window.MicPermissionBtn.IsEnabled = false;
-            }
-            catch
-            {
-                window.MicPermissionBtn.Content = "Permission Denied \u2014 Check Windows Settings";
-            }
-        }
-
-        private static void UpdateDots(OnboardingWindow window)
-        {
-            var state = GetState(window);
-            var active = new SolidColorBrush(Color.FromArgb(255, 246, 165, 13));
-            var inactive = new SolidColorBrush(Color.FromArgb(46, 255, 255, 255));
-
-            // macOS capsule dots: current = 24px wide, others = 8px wide
-            Border[] dots = { window.Dot0, window.Dot1, window.Dot2, window.Dot3, window.Dot4, window.Dot5 };
-            for (int i = 0; i < dots.Length; i++)
-            {
-                var dot = dots[i];
-                bool isCurrent = i == state.CurrentPage;
-                bool isCompleted = i <= state.CurrentPage;
-                dot.Background = isCompleted ? active : inactive;
-                dot.Width = isCurrent ? 24 : 8;
-            }
-        }
-
-        private static void UpdateNavButtons(OnboardingWindow window)
-        {
-            var state = GetState(window);
-            window.BackBtn.Visibility = state.CurrentPage > 0 ? Visibility.Visible : Visibility.Collapsed;
-            window.StepCountText.Text = $"{state.CurrentPage + 1} of {TotalPages}";
-            window.NextBtn.Content = state.CurrentPage == TotalPages - 1 ? "Start Using Meeting Flow" : "Continue";
-
-            if (state.CurrentPage == 0)
-                window.NextBtn.Content = "Get Started";
-        }
-
-        private static void SaveCurrentPage(OnboardingWindow window, State state)
-        {
-            switch (state.CurrentPage)
-            {
-                case 1:
-                    if (!string.IsNullOrWhiteSpace(window.NameBox?.Text))
-                        AppPreferences.Shared.UserName = window.NameBox.Text.Trim();
-                    if (!string.IsNullOrWhiteSpace(window.RoleBox?.Text))
-                        AppPreferences.Shared.JobRole = window.RoleBox.Text.Trim();
-                    if (window.IndustryBox?.SelectedItem is ComboBoxItem industryItem)
-                        AppPreferences.Shared.Industry = industryItem.Content?.ToString() ?? "Technology";
-                    if (window.ExperienceLevelBox?.SelectedItem is ComboBoxItem expItem)
-                        AppPreferences.Shared.ExperienceLevel = expItem.Content?.ToString() ?? "Mid-Level (3–5 years)";
-                    break;
-
-                case 2:
-                    AppPreferences.Shared.MeetingType = state.SelectedMeetingType;
-                    break;
-
-                case 3:
-                    AppPreferences.Shared.EnableSystemAudio = window.SystemAudioToggle?.IsOn ?? true;
-                    if (window.AudioLangBox?.SelectedItem is ComboBoxItem langItem)
-                    {
-                        var lang = langItem.Content?.ToString() ?? "Auto (Detect)";
-                        AppPreferences.Shared.MeetingAudioLanguage = lang == "Auto (Detect)" ? "Auto-detect" : lang;
-                    }
-                    break;
-
-                case 4:
-                    if (window.ToneBox?.SelectedItem is ComboBoxItem toneItem)
-                        AppPreferences.Shared.ResponseTone = toneItem.Content?.ToString() ?? "Professional";
-                    if (window.LengthBox?.SelectedItem is ComboBoxItem lengthItem)
-                    {
-                        var length = lengthItem.Content?.ToString() ?? "Medium";
-                        AppPreferences.Shared.ResponseLength = length.StartsWith("Short") ? "Short"
-                            : length.StartsWith("Long") ? "Long" : "Medium";
-                    }
-                    AppPreferences.Shared.UseBulletPoints = window.BulletPointsToggle?.IsOn ?? true;
-                    AppPreferences.Shared.SimpleLanguage = window.SimpleLangToggle?.IsOn ?? false;
-                    break;
-            }
-        }
-
-        /// <summary>
-        /// Copy the onboarding values from AppPreferences into the active UserProfile so
-        /// they shape AI responses. Delegates to ProfileManager.SeedFromPreferences.
-        /// </summary>
-        private static void SeedActiveProfileFromPreferences()
-            => ProfileManager.Shared.SeedFromPreferences();
-
-        private static void PopulateRecap(OnboardingWindow window)
-        {
-            var role = AppPreferences.Shared.JobRole;
-            var name = AppPreferences.Shared.UserName;
-            window.RecapRole.Text = string.IsNullOrWhiteSpace(name)
-                ? $"Role: {role}"
-                : $"Profile: {name} — {role}";
-            window.RecapMeetingType.Text = $"Meeting type: {AppPreferences.Shared.MeetingType}";
-            var audioState = AppPreferences.Shared.EnableSystemAudio ? "System + Mic" : "Microphone only";
-            window.RecapAudio.Text = $"Audio: {audioState}";
-        }
-
-        private static void StartDemo(OnboardingWindow window, State state)
-        {
-            StopDemo(state);
-            state.DemoStep = 0;
-            RenderDemo(window, state.DemoStep);
-            state.DemoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(950) };
-            state.DemoTimer.Tick += (_, _) =>
-            {
-                state.DemoStep = state.DemoStep >= 5 ? 0 : state.DemoStep + 1;
-                RenderDemo(window, state.DemoStep);
-            };
-            state.DemoTimer.Start();
-        }
-
-        public static void StopDemo(OnboardingWindow window) => StopDemo(GetState(window));
-
-        private static void StopDemo(State state)
-        {
-            state.DemoTimer?.Stop();
-            state.DemoTimer = null;
-        }
-
-        private static void RenderDemo(OnboardingWindow window, int step)
-        {
-            window.DemoTranscriptPanel.Opacity = step >= 1 ? 1 : 0;
-            window.DemoStatusDot.Fill = new SolidColorBrush(step >= 2 ? Color.FromArgb(255, 16, 185, 129) : Color.FromArgb(51, 255, 255, 255));
-            window.DemoStatusText.Text = step >= 2 ? "Listening…" : "Ready";
-            window.DemoCandidateText.Opacity = step >= 3 ? 1 : 0;
-            window.DemoResponseCard.Opacity = step >= 4 ? 1 : 0;
-            window.DemoResponseText.Text = step switch
-            {
-                4 => "Architecting answer…",
-                5 => "I have 4+ years of Swift experience, building production iOS apps with SwiftUI and Combine.",
-                _ => "Architecting answer…"
-            };
-            window.DemoHintText.Foreground = new SolidColorBrush(step >= 5 ? Color.FromArgb(255, 246, 165, 13) : Color.FromArgb(102, 255, 255, 255));
-        }
-
-        private static void HighlightMeetingTypeCard(OnboardingWindow window, string selected)
-        {
-            var cards = new[] { window.MtInterview, window.MtTeam, window.MtClient, window.MtPresentation, window.MtOneOnOne, window.MtBrainstorm };
-            var tags = new[] { "Interview", "Team Meeting", "Client Call", "Presentation", "One-on-One", "Brainstorm" };
-            var accentBrush = new SolidColorBrush(Color.FromArgb(255, 91, 155, 255));
-            var inactiveBrush = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255));
-
-            for (int i = 0; i < cards.Length; i++)
-            {
-                bool isSelected = tags[i] == selected;
-                cards[i].BorderThickness = new Thickness(isSelected ? 2 : 1);
-                cards[i].BorderBrush = isSelected ? accentBrush : inactiveBrush;
-                cards[i].Background = isSelected
-                    ? new SolidColorBrush(Color.FromArgb(26, 91, 155, 255))
-                    : new SolidColorBrush(Color.FromArgb(10, 255, 255, 255));
-            }
+            var page = _pages[(int)_state.Step];
+            var transform = new TranslateTransform(); page.RenderTransform = transform;
+            var story = new Storyboard();
+            var fade = new DoubleAnimation { From = 0, To = 1, Duration = TimeSpan.FromMilliseconds(300) };
+            Storyboard.SetTarget(fade, page); Storyboard.SetTargetProperty(fade, "Opacity"); story.Children.Add(fade);
+            var slide = new DoubleAnimation { From = 18, To = 0, Duration = TimeSpan.FromMilliseconds(350), EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            Storyboard.SetTarget(slide, transform); Storyboard.SetTargetProperty(slide, "X"); story.Children.Add(slide); story.Begin();
         }
     }
+
+    private void UpdatePrimary()
+    {
+        NextBtn.Content = _state.PrimaryLabel + (_state.Step == OnboardingStep.Done ? "" : "   →");
+        NextBtn.IsEnabled = _state.CanProceed;
+        AutomationProperties.SetName(NextBtn, _state.PrimaryLabel);
+        AutomationProperties.SetHelpText(NextBtn, $"Step {(int)_state.Step + 1} of 6");
+    }
+
+    private void BuildChips(Panel panel, string[] options, bool roles)
+    {
+        foreach (string option in options)
+        {
+            var chip = new ToggleButton { Style = (Style)RootGrid.Resources["OnboardingChip"], Content = option, Tag = option, FontSize = 13, CornerRadius = new CornerRadius(20), Padding = new Thickness(13, 8, 13, 8), MinWidth = 0, MinHeight = 0, Foreground = Brush(Color.FromArgb(217, 255, 255, 255)), Background = Brush(Color.FromArgb(13, 255, 255, 255)), BorderBrush = Brush(Color.FromArgb(38, 255, 255, 255)), BorderThickness = new Thickness(1) };
+            if (!roles) { Grid.SetColumn(chip, panel.Children.Count % 3); Grid.SetRow(chip, panel.Children.Count / 3); chip.HorizontalAlignment = HorizontalAlignment.Stretch; }
+            chip.Click += (_, _) =>
+            {
+                if (roles) { _state.Role = option; CustomRoleBox.Visibility = option == "Other" ? Visibility.Visible : Visibility.Collapsed; if (option != "Other") { _state.CustomRole = ""; CustomRoleBox.Text = ""; } }
+                else _state.Experience = option;
+                foreach (var item in panel.Children.OfType<ToggleButton>())
+                {
+                    bool selected = item == chip; item.IsChecked = selected;
+                    item.Background = Brush(selected ? Color.FromArgb(255, 255, 85, 0) : Color.FromArgb(13, 255, 255, 255));
+                    item.BorderBrush = Brush(selected ? Colors.Transparent : Color.FromArgb(38, 255, 255, 255));
+                }
+                UpdatePrimary();
+                if (roles && option == "Other") CustomRoleBox.Focus(FocusState.Programmatic);
+                else if (roles) DispatcherQueue.TryEnqueue(() => ExperienceSection.StartBringIntoView());
+            };
+            panel.Children.Add(chip);
+        }
+    }
+    private void CustomRole_Changed(object sender, TextChangedEventArgs e) { _state.CustomRole = CustomRoleBox.Text; UpdatePrimary(); }
+
+    private async void MicPermission_Click(object sender, RoutedEventArgs e)
+    {
+        _state.CheckingMicrophone = true; MicPermissionBtn.IsEnabled = false; MicPermissionBtn.Content = "Checking…"; UpdatePrimary();
+        try
+        {
+            using var capture = new Windows.Media.Capture.MediaCapture();
+            await capture.InitializeAsync(new Windows.Media.Capture.MediaCaptureInitializationSettings { StreamingCaptureMode = Windows.Media.Capture.StreamingCaptureMode.Audio });
+            _state.MicrophoneGranted = true;
+            if (!_closed) { MicPermissionBtn.Visibility = Visibility.Collapsed; MicGrantedCheck.Visibility = Visibility.Visible; PermissionHelp.Text = "Audio is ready. You can change your audio sources in Settings."; }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.UI.Warning($"Microphone setup failed: {ex.Message}");
+            if (!_closed) { MicPermissionBtn.Content = "Try again"; PermissionHelp.Text = "Microphone access is unavailable. You can continue and enable access in Windows Settings later."; }
+        }
+        finally { _state.CheckingMicrophone = false; if (!_closed) { MicPermissionBtn.IsEnabled = !_state.MicrophoneGranted; UpdatePrimary(); } }
+    }
+    private void StartDemo()
+    {
+        _demoTick = _animate ? 0 : 110; UpdateDemo();
+        if (!_animate) return;
+        _demoTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _demoTimer.Tick += (_, _) => { _demoTick++; UpdateDemo(); if (_demoTick >= 110) StopDemo(); }; _demoTimer.Start();
+    }
+    private void StopDemo() { _demoTimer?.Stop(); _demoTimer = null; }
+    private void UpdateDemo()
+    {
+        DemoTranscriptPanel.Opacity = _demoTick >= 8 ? 1 : 0;
+        DemoCandidatePanel.Opacity = _demoTick >= 30 ? 1 : 0;
+        DemoStatusText.Text = _demoTick >= 20 ? "Listening…" : "Ready";
+        DemoStatusDot.Fill = Brush(_demoTick >= 20 ? Color.FromArgb(255, 52, 211, 153) : Color.FromArgb(51, 255, 255, 255));
+        DemoResponseCard.Opacity = _demoTick >= 42 ? 1 : 0;
+        DemoResponseText.Text = _demoTick < 55 ? "Architecting answer…" : string.Join(" ", DemoAnswer.Split(' ').Take(Math.Max(1, _demoTick - 54)));
+    }
+    private static SolidColorBrush Brush(Color color) => new(color);
+    private static string LanguageCode(string? language) => language switch { "Spanish" => "es", "French" => "fr", "German" => "de", "Japanese" => "ja", "Chinese" => "zh", "Hindi" => "hi", "Portuguese" => "pt", _ => "en" };
 }

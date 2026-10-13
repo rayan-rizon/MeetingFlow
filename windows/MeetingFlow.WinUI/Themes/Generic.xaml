@@ -1,4 +1,4 @@
-﻿<!-- Generic.xaml â€” Default control templates for all custom WinUI 3 controls. -->
+<!-- Generic.xaml â€” Default control templates for all custom WinUI 3 controls. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -148,10 +148,10 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="controls:ModernSettingsSection">
-                    <StackPanel Spacing="6" HorizontalAlignment="Stretch">
+                    <StackPanel Spacing="10" HorizontalAlignment="Stretch">
                         <!-- Header row (sits above the card, macOS style) -->
-                        <StackPanel Orientation="Horizontal" Spacing="7" Padding="2,0,0,0">
-                            <FontIcon FontFamily="Segoe Fluent Icons"
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                       Glyph="{TemplateBinding IconGlyph}"
                                       FontSize="14"
                                       Foreground="{ThemeResource SectionIconBrush}"
@@ -169,7 +169,7 @@
                              Every colour here used to be a fixed white value, which is exactly
                              why the settings pages went blank in light theme: white titles on a
                              white page and a white-on-white card. Themed now. -->
-                        <Border CornerRadius="11" Padding="12" BorderThickness="1"
+                        <Border CornerRadius="12" Padding="16" BorderThickness="0.5"
                                 BorderBrush="{ThemeResource SectionCardBorderBrush}"
                                 Background="{ThemeResource SectionCardBrush}">
                             <ContentPresenter Content="{TemplateBinding Content}"

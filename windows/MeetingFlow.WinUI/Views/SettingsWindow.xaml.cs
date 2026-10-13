@@ -20,6 +20,23 @@ namespace MeetingFlow.WinUI.Views;
 /// </summary>
 public sealed partial class SettingsWindow : Window
 {
+    private void PlanAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: PlanCardModel plan })
+        {
+            if (!ViewModel.IsAuthenticated) ViewModel.SignInCommand.Execute(null);
+            else ViewModel.UpgradePlanCommand.Execute(plan.Id);
+        }
+    }
+
+    private void PackAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: CreditPackRow pack })
+        {
+            if (!ViewModel.IsAuthenticated) ViewModel.SignInCommand.Execute(null);
+            else if (ViewModel.CreditPackPurchaseAvailable) ViewModel.BuyCreditPackCommand.Execute(pack.Id);
+        }
+    }
     public SettingsViewModel ViewModel { get; }
 
 
@@ -61,11 +78,13 @@ public sealed partial class SettingsWindow : Window
         WindowHelper.ApplyAcrylicBackdrop(this, ThemeManager.IsDark);
         ApplyAdaptiveSettingsTheme();
 
-        // 900×700 — the conventional Windows settings-window size, and wide enough that the
-        // two-column rows (label left, control right) stop colliding. 800 truncated the
-        // "Active Profile" caption mid-word; 980 was wider than any stock Windows settings
-        // dialog and read as oversized rather than spacious.
-        appWindow.Resize(new Windows.Graphics.SizeInt32(900, 700));
+        var scale = WindowHelper.GetRasterizationScale(this);
+        var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(appWindow.Id,
+            Microsoft.UI.Windowing.DisplayAreaFallback.Nearest);
+        var workArea = display.WorkArea;
+        int width = (int)Math.Min(860 * scale, Math.Max(320, workArea.Width - 40));
+        int height = (int)Math.Min(640 * scale, Math.Max(320, workArea.Height - 40));
+        appWindow.Resize(new Windows.Graphics.SizeInt32(width, height));
 
         // Hide minimize/maximize, keep close (macOS settings window parity)
         if (appWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
@@ -76,17 +95,8 @@ public sealed partial class SettingsWindow : Window
         }
 
         // Center on screen
-        var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(
-            Microsoft.UI.Win32Interop.GetWindowIdFromWindow(
-                WinRT.Interop.WindowNative.GetWindowHandle(this)),
-            Microsoft.UI.Windowing.DisplayAreaFallback.Primary);
-        if (display is not null)
-        {
-            var workArea = display.WorkArea;
-            int x = (workArea.Width - 800) / 2 + workArea.X;
-            int y = (workArea.Height - 650) / 2 + workArea.Y;
-            appWindow.Move(new Windows.Graphics.PointInt32(x, y));
-        }
+        appWindow.Move(new Windows.Graphics.PointInt32(workArea.X + (workArea.Width - width) / 2,
+            workArea.Y + (workArea.Height - height) / 2));
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         this.Closed += Window_Closed;
@@ -114,6 +124,7 @@ public sealed partial class SettingsWindow : Window
             SelectComboValue(MeetingAudioLangBox, ViewModel.MeetingAudioLanguage);
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
+            OverlayShortcutBox.SelectedItem = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId);
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)
                 RoutingModeBox.SelectedIndex = ViewModel.SelectedTranscriptionRoutingIndex;
@@ -338,11 +349,35 @@ public sealed partial class SettingsWindow : Window
             ViewModel.SetMeetingAudioLanguage(value);
     }
 
+    private void OverlayShortcutBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections || OverlayShortcutBox.SelectedItem is not OverlayShortcut shortcut) return;
+        var changed = ((App)Application.Current).TryChangeOverlayShortcut(shortcut.Id);
+        OverlayShortcutError.Text = changed ? string.Empty : "This shortcut is used by another app. Choose a different one.";
+        OverlayShortcutError.Visibility = changed ? Visibility.Collapsed : Visibility.Visible;
+        if (changed) return;
+        _initializingSelections = true;
+        try { OverlayShortcutBox.SelectedItem = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId); }
+        finally { _initializingSelections = false; }
+    }
+
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializingSelections) return;
         if (ThemeBox?.SelectedItem is string value)
             ViewModel.SetTheme(value);
+    }
+
+    private void MonthlyBilling_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.IsAnnualBilling = false;
+        ((Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)sender).IsChecked = true;
+    }
+
+    private void AnnualBilling_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.IsAnnualBilling = true;
+        ((Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)sender).IsChecked = true;
     }
 
     public void SelectTab(int index)
@@ -482,7 +517,7 @@ public sealed partial class SettingsWindow : Window
         // Reset scroll position to top when switching tabs
         ContentScrollViewer?.ChangeView(null, 0, null, true);
         // Simple fade without slide to avoid layout offset issues
-        AnimationHelper.FadeIn(ContentGrid, TimeSpan.FromMilliseconds(200));
+        ContentGrid.Opacity = 1;
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -863,9 +898,9 @@ public sealed partial class SettingsWindow : Window
         bool isLight = RootGrid.ActualTheme == ElementTheme.Light;
         // Keep a little translucency in both palettes. The LiquidBackground sits below
         // this surface, giving settings the same quiet depth as the macOS material.
-        SetSettingsBrush("Bg", isLight ? Color.FromArgb(242, 240, 244, 250) : Color.FromArgb(242, 16, 17, 20));
-        SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(222, 230, 237, 247) : Color.FromArgb(176, 26, 27, 32));
-        SetSettingsBrush("CardBg", isLight ? Color.FromArgb(225, 255, 255, 255) : Color.FromArgb(115, 37, 41, 48));
+        SetSettingsBrush("Bg", isLight ? Color.FromArgb(70, 240, 244, 250) : Color.FromArgb(70, 16, 17, 20));
+        SetSettingsBrush("SidebarBg", isLight ? Color.FromArgb(100, 230, 237, 247) : Color.FromArgb(80, 26, 27, 32));
+        SetSettingsBrush("CardBg", isLight ? Color.FromArgb(145, 255, 255, 255) : Color.FromArgb(90, 37, 41, 48));
         SetSettingsBrush("CardBorder", isLight ? Color.FromArgb(20, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
         SetSettingsBrush("TextPrimary", isLight ? Color.FromArgb(255, 17, 24, 39) : Color.FromArgb(255, 241, 245, 249));
         SetSettingsBrush("TextSecondary", isLight ? Color.FromArgb(255, 75, 85, 99) : Color.FromArgb(179, 255, 255, 255));

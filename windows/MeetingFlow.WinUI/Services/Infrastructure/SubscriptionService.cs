@@ -142,6 +142,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     private bool _isLoading;
     private bool _hasLoadedInitialData;
     private double _pendingLocalMinutes;
+    private long _cachedAtUnix;
     private readonly object _featureCooldownLock = new();
     private readonly FeatureActionLimiter _featureActions = new();
     private DateTime _lastScreenCaptureAtUtc = DateTime.MinValue;
@@ -298,7 +299,11 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     {
         get
         {
-            if (CurrentPlan is null || UsageSummary is null)
+            if (IsCachedBalanceExpired)
+                return false;
+            // The credit-status RPC includes zero usage for new billing
+            // periods, where no usage_summaries row exists yet.
+            if (CurrentPlan is null || (UsageSummary is null && CreditStatus is null))
             {
                 return false;
             }
@@ -318,6 +323,15 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 || CanUseMeetingOverdraft;
         }
     }
+
+    public string BillableUnavailableReason => FreeTierRefusal is { } refusal
+        ? FreeTierRefusalMessage(refusal)
+        : (IsCachedBalanceExpired || CurrentPlan is null || (CreditStatus is null && UsageSummary is null)
+            ? "Credit balance is unavailable. Refresh your subscription, then try again."
+            : OutOfCreditsMessage);
+
+    private bool IsCachedBalanceExpired => IsUsingCachedData
+        && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - _cachedAtUnix > GracePeriodHours * 3600;
 
     /// <summary>
     /// A meeting that is already running is not cut off the moment credits hit
@@ -552,6 +566,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             }
             UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync(
                 CreditStatus?.PeriodStart is { Length: > 0 } windowStart ? windowStart : Subscription?.CurrentPeriodStart);
+            AppLogger.Net.Info($"Subscription readiness: plan={PlanId}, creditStatus={CreditStatus is not null}, usageSummary={UsageSummary is not null}");
             if (CreditStatus is { } status)
             {
                 PackCreditsAvailable = status.PackCredits;
@@ -610,6 +625,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 PackCreditsAvailable = PackCreditsAvailable,
                 Subscription = Subscription,
                 UsageSummary = UsageSummary,
+                CreditStatus = CreditStatus,
                 CachedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
             };
             var jsonBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(cache));
@@ -641,6 +657,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             PackCreditsAvailable = cache.PackCreditsAvailable;
             Subscription = cache.Subscription;
             UsageSummary = cache.UsageSummary;
+            CreditStatus = cache.CreditStatus;
+            _cachedAtUnix = cache.CachedAtUnix;
             CurrentPlan = AllPlans.Find(p => p.Id == PlanId);
             IsUsingCachedData = true;
 
@@ -660,6 +678,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         public double PackCreditsAvailable { get; set; }
         public UserSubscriptionRow? Subscription { get; set; }
         public UsageSummaryRow? UsageSummary { get; set; }
+        public CreditStatusRow? CreditStatus { get; set; }
         public long CachedAtUnix { get; set; }
     }
 

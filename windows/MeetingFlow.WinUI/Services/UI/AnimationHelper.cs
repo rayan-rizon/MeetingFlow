@@ -145,9 +145,10 @@ public static class AnimationHelper
     /// Pulsing scale loop for live-indicator orbs.
     /// Creates a repeating 1.0 → 1.08 → 1.0 scale animation.
     /// </summary>
-    public static void StartPulse(UIElement element)
+    public static void StartPulse(UIElement element, float peakScale = 1.08f, double seconds = 1.5)
     {
         if (element is null) return;
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) { StopPulse(element); return; }
         var compositor = ElementCompositionPreview.GetElementVisual(element).Compositor;
         var visual = ElementCompositionPreview.GetElementVisual(element);
 
@@ -158,9 +159,9 @@ public static class AnimationHelper
 
         var pulse = compositor.CreateVector3KeyFrameAnimation();
         pulse.InsertKeyFrame(0f, new System.Numerics.Vector3(1f, 1f, 1f));
-        pulse.InsertKeyFrame(0.5f, new System.Numerics.Vector3(1.08f, 1.08f, 1f));
+        pulse.InsertKeyFrame(0.5f, new System.Numerics.Vector3(peakScale, peakScale, 1f));
         pulse.InsertKeyFrame(1f, new System.Numerics.Vector3(1f, 1f, 1f));
-        pulse.Duration = TimeSpan.FromSeconds(1.5);
+        pulse.Duration = TimeSpan.FromSeconds(seconds);
         pulse.IterationBehavior = AnimationIterationBehavior.Forever;
 
         visual.StartAnimation("Scale", pulse);
@@ -220,6 +221,12 @@ public static class AnimationHelper
 
         void AnimateScale(float target, int milliseconds)
         {
+            if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+            {
+                visual.StopAnimation("Scale");
+                visual.Scale = Vector3.One;
+                return;
+            }
             var width = Math.Max(1, element.RenderSize.Width);
             var height = Math.Max(1, element.RenderSize.Height);
             visual.CenterPoint = new Vector3(
@@ -227,27 +234,23 @@ public static class AnimationHelper
                 (float)(height / 2),
                 0);
 
-            visual.StopAnimation("Scale");
-
-            var easing = compositor.CreateCubicBezierEasingFunction(
-                new Vector2(0.16f, 1f),
-                new Vector2(0.3f, 1f));
-            var scale = compositor.CreateVector3KeyFrameAnimation();
-            scale.InsertKeyFrame(1f, new Vector3(target, target, 1f), easing);
-            scale.Duration = TimeSpan.FromMilliseconds(milliseconds);
+            var scale = compositor.CreateSpringVector3Animation();
+            scale.FinalValue = new Vector3(target, target, 1f);
+            scale.DampingRatio = 1f;
+            scale.Period = TimeSpan.FromMilliseconds(milliseconds);
             visual.StartAnimation("Scale", scale);
         }
 
-        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 90);
-        element.PointerExited  += (_, _) => AnimateScale(1.0f, 90);
-        element.PointerPressed += (_, _) => AnimateScale(pressScale, 70);
+        element.PointerEntered += (_, _) => AnimateScale(hoverScale, 250);
+        element.PointerExited  += (_, _) => AnimateScale(1.0f, 250);
+        element.PointerPressed += (_, _) => AnimateScale(pressScale, 200);
         element.PointerReleased += (_, e) =>
         {
             var pt = e.GetCurrentPoint(element);
             var inBounds = pt.Position.X >= 0 && pt.Position.Y >= 0
                            && pt.Position.X <= element.RenderSize.Width
                            && pt.Position.Y <= element.RenderSize.Height;
-            AnimateScale(inBounds ? hoverScale : 1.0f, 80);
+            AnimateScale(inBounds ? hoverScale : 1.0f, 200);
         };
     }
 
@@ -316,6 +319,14 @@ public static class AnimationHelper
 
         void Animate(float targetAngle, float targetScale)
         {
+            if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+            {
+                visual.StopAnimation("RotationAngleInDegrees");
+                visual.StopAnimation("Scale");
+                visual.RotationAngleInDegrees = 0;
+                visual.Scale = Vector3.One;
+                return;
+            }
             var width = Math.Max(1, element.RenderSize.Width);
             var height = Math.Max(1, element.RenderSize.Height);
             visual.CenterPoint = new Vector3(
@@ -328,17 +339,17 @@ public static class AnimationHelper
             visual.StopAnimation("Scale");
 
             var easing = compositor.CreateCubicBezierEasingFunction(
-                new Vector2(0.16f, 1f),
-                new Vector2(0.3f, 1f));
+                new Vector2(0.22f, 1f),
+                new Vector2(0.36f, 1f));
 
             var rotate = compositor.CreateScalarKeyFrameAnimation();
             rotate.InsertKeyFrame(1f, targetAngle, easing);
-            rotate.Duration = TimeSpan.FromMilliseconds(110);
+            rotate.Duration = TimeSpan.FromMilliseconds(250);
             visual.StartAnimation("RotationAngleInDegrees", rotate);
 
             var scale = compositor.CreateVector3KeyFrameAnimation();
             scale.InsertKeyFrame(1f, new Vector3(targetScale, targetScale, 1f), easing);
-            scale.Duration = TimeSpan.FromMilliseconds(110);
+            scale.Duration = TimeSpan.FromMilliseconds(200);
             visual.StartAnimation("Scale", scale);
         }
 

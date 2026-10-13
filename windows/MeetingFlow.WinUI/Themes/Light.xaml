@@ -4,6 +4,11 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ═══ Background & Surface ═══ -->
+    <SolidColorBrush x:Key="CaptureTabGroupBackground" Color="#0D000000"/>
+    <SolidColorBrush x:Key="ScreenInsightBackground" Color="#FFF7F7F7"/>
+    <SolidColorBrush x:Key="CaptureTabSelectedBackground" Color="#CCFFFFFF"/>
+    <SolidColorBrush x:Key="TranscriptReadingSurface" Color="#9EFFFFFF"/>
+    <Color x:Key="ResponseReadingSurfaceColor">#B3FFFFFF</Color>
     <SolidColorBrush x:Key="AppBackground" Color="#FFF7F5F2"/>
     <SolidColorBrush x:Key="OverlayBackground" Color="#E6FFFCF9"/>
     <SolidColorBrush x:Key="CardBackground" Color="#80FFFFFF"/>

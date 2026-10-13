@@ -6,14 +6,14 @@ namespace MeetingFlow.Tests;
 public sealed class AdaptivePolicyParityTests
 {
     [Fact]
-    public void Resolve_MicroPrompt_ReturnsMicroBand()
+    public void Resolve_CheckIn_ReturnsMicroBand()
     {
         var profile = UserProfileModel.CreateDefault();
         profile.ResponseLength = "Detailed";
 
         var policy = AdaptiveResponsePolicy.Resolve(
             "Can you hear me?",
-            "Question",
+            "CheckIn",
             "Small Talk",
             profile);
 
@@ -24,11 +24,13 @@ public sealed class AdaptivePolicyParityTests
         Assert.Equal(1, policy.MaxSentences);
     }
 
-    [Fact]
-    public void Resolve_SystemDesignDetailed_ReturnsExpandedBand()
+    [Theory]
+    [InlineData("Detailed", AdaptiveResponseBand.Standard)]
+    [InlineData("Comprehensive", AdaptiveResponseBand.Expanded)]
+    public void Resolve_SystemDesign_HonorsSelectedInterviewStyle(string length, AdaptiveResponseBand expected)
     {
         var profile = UserProfileModel.CreateDefault();
-        profile.ResponseLength = "Detailed";
+        profile.ResponseLength = length;
 
         var policy = AdaptiveResponsePolicy.Resolve(
             "How would you design an eventually consistent order service with idempotency and retry safety?",
@@ -36,9 +38,9 @@ public sealed class AdaptivePolicyParityTests
             "System Design",
             profile);
 
-        Assert.Equal(AdaptiveResponseBand.Expanded, policy.Band);
-        Assert.True(policy.MaxSentences >= 4);
-        Assert.True(policy.MaxOutputTokens >= 400);
+        Assert.Equal(expected, policy.Band);
+        Assert.True(policy.MaxSentences >= 3);
+        Assert.True(policy.MaxOutputTokens >= 320);
     }
 
     [Fact]

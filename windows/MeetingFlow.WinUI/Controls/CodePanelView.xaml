@@ -1,59 +1,104 @@
-﻿<!-- CodePanelView.xaml — Code capture analysis and solution panel -->
+<!-- CodePanelView.xaml — Code capture analysis and solution panel -->
 <UserControl
     x:Class="MeetingFlow.WinUI.Controls.CodePanelView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:MeetingFlow.WinUI.Controls">
+    <UserControl.Resources>
+        <Style x:Key="CaptureTabStyle" TargetType="ToggleButton">
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="TabSurface" CornerRadius="14" Padding="{TemplateBinding Padding}" Background="Transparent" BorderThickness="0.5" BorderBrush="Transparent">
+                            <VisualStateManager.VisualStateGroups>
+                                <VisualStateGroup x:Name="CommonStates">
+                                    <VisualState x:Name="Normal"/>
+                                    <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="TabSurface.Opacity" Value="0.8"/></VisualState.Setters></VisualState>
+                                    <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="TabSurface.Opacity" Value="0.6"/></VisualState.Setters></VisualState>
+                                </VisualStateGroup>
+                                <VisualStateGroup x:Name="CheckStates">
+                                    <VisualState x:Name="Unchecked"/>
+                                    <VisualState x:Name="Checked"><VisualState.Setters>
+                                        <Setter Target="TabSurface.Background" Value="{ThemeResource CaptureTabSelectedBackground}"/>
+                                        <Setter Target="TabSurface.BorderBrush" Value="{ThemeResource CardBorder}"/>
+                                    </VisualState.Setters></VisualState>
+                                </VisualStateGroup>
+                            </VisualStateManager.VisualStateGroups>
+                            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
 
-    <Border Background="#CC1E2028"
-            BorderBrush="#3DFFFFFF"
+    <Border Background="{ThemeResource ScreenInsightBackground}"
+            BorderBrush="{ThemeResource CardBorder}"
             BorderThickness="1"
-            CornerRadius="12"
+            CornerRadius="14"
             Padding="14">
         <Grid RowSpacing="8">
             <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
             <!-- Header with tab switcher -->
-            <Grid Grid.Row="0">
+            <Button Grid.Row="0" x:Name="ResizeGrip" HorizontalAlignment="Stretch" Height="16" MinHeight="0"
+                    Padding="0" Background="Transparent" BorderThickness="0"
+                    AutomationProperties.Name="Resize Screen insight"
+                    AutomationProperties.HelpText="Drag upward to enlarge, or use the Up and Down arrow keys."
+                    KeyDown="ResizeGrip_KeyDown">
+                <Border Width="32" Height="3" CornerRadius="2" Background="{ThemeResource TextDimmed}"/>
+            </Button>
+            <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Orientation="Horizontal" Spacing="4">
-                    <RadioButton x:Name="ProblemTab" Content="Screen" GroupName="CodeTab"
-                                 IsChecked="True" Click="TabChanged"
-                                 FontSize="11" MinWidth="0" Padding="10,4"/>
-                    <RadioButton x:Name="SolutionTab" Content="Solution" GroupName="CodeTab"
+                <Border CornerRadius="16" Background="{ThemeResource CaptureTabGroupBackground}" HorizontalAlignment="Left" Padding="2">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <ToggleButton x:Name="ProblemTab" Content="Screen" IsChecked="{x:Bind IsProblemTab, Mode=OneWay}" Click="TabChanged"
+                                  Style="{StaticResource CaptureTabStyle}" AutomationProperties.Name="Screen insight tab"/>
+                    <ToggleButton x:Name="SolutionTab" Content="Solution" IsChecked="{x:Bind IsSolutionTab, Mode=OneWay}"
                                  Visibility="{x:Bind ShowSolutionTab, Mode=OneWay}"
-                                 Click="TabChanged"
-                                 FontSize="11" MinWidth="0" Padding="10,4"/>
+                                  Click="TabChanged" Style="{StaticResource CaptureTabStyle}" AutomationProperties.Name="Solution tab"/>
                 </StackPanel>
+                </Border>
 
                 <!-- Copy button -->
-                <Button Grid.Column="1" Click="CopyButton_Click"
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{x:Bind AnalysisStatusText, Mode=OneWay}" Visibility="{x:Bind HasStatusText, Mode=OneWay}" FontSize="10"
+                           Foreground="{ThemeResource TextSecondary}" MaxWidth="280" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <Button Click="CopyButton_Click"
                     AutomationProperties.Name="Copy code to clipboard"
                         Padding="6,4" CornerRadius="6"
                         ToolTipService.ToolTip="Copy to clipboard">
-                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8C8;" FontSize="12"/>
+                    <local:AppIcon Glyph="&#xE8C8;" FontSize="12"/>
                 </Button>
+                <Button Click="DismissButton_Click" Width="28" Height="28" Padding="0" CornerRadius="14" AutomationProperties.Name="Close capture panel">
+                    <local:AppIcon Glyph="&#xE711;" FontSize="10"/>
+                </Button>
+                </StackPanel>
             </Grid>
 
             <!-- Loading indicator -->
-            <StackPanel Grid.Row="1"
+            <StackPanel Grid.Row="2"
                         Visibility="{x:Bind IsAnalyzing, Mode=OneWay}"
                         Orientation="Horizontal" Spacing="8" Margin="0,4">
                 <ProgressRing IsActive="True" Width="14" Height="14"/>
                 <TextBlock Text="{x:Bind AnalysisStatusText, Mode=OneWay}"
-                           FontSize="12" Foreground="#99FFFFFF"/>
+                           FontSize="12" Foreground="{ThemeResource TextSecondary}"/>
             </StackPanel>
 
             <!-- Content area -->
-            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Grid.Row="3" Height="{x:Bind PanelContentHeight, Mode=OneWay}" VerticalScrollBarVisibility="Auto">
                 <Grid>
                     <!-- Problem view -->
                     <StackPanel x:Name="ProblemPanel" Spacing="12"
@@ -61,17 +106,17 @@
                         <!-- Problem statement -->
                         <StackPanel Spacing="4">
                             <TextBlock Text="SCREEN" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="#66FFFFFF"/>
+                                       Foreground="{ThemeResource TextDimmed}"/>
                             <TextBlock Text="{x:Bind ProblemStatement, Mode=OneWay}"
                                        TextWrapping="Wrap" FontSize="13"
-                                       Foreground="#F0F0F0"/>
+                                       Foreground="{ThemeResource TextPrimary}"/>
                         </StackPanel>
 
                         <!-- Extracted code -->
                         <StackPanel Spacing="4"
                                     Visibility="{x:Bind HasExtractedCode, Mode=OneWay}">
                             <TextBlock Text="CODE" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="#66FFFFFF"/>
+                                       Foreground="{ThemeResource TextDimmed}"/>
                             <Border Background="#20000000" CornerRadius="6" Padding="10">
                                 <local:SyntaxHighlightedCodeBlock
                                     CodeText="{x:Bind ExtractedCode, Mode=OneWay}"
@@ -83,10 +128,10 @@
                         <StackPanel Spacing="4"
                                     Visibility="{x:Bind HasConstraints, Mode=OneWay}">
                             <TextBlock Text="CONSTRAINTS" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="#66FFFFFF"/>
+                                       Foreground="{ThemeResource TextDimmed}"/>
                             <TextBlock Text="{x:Bind Constraints, Mode=OneWay}"
                                        TextWrapping="Wrap" FontSize="12"
-                                       Foreground="#CCFFFFFF"/>
+                                       Foreground="{ThemeResource TextSecondary}"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -96,17 +141,17 @@
                         <!-- Approach -->
                         <StackPanel Spacing="4">
                             <TextBlock Text="APPROACH" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="#66FFFFFF"/>
+                                       Foreground="{ThemeResource TextDimmed}"/>
                             <TextBlock Text="{x:Bind SolutionApproach, Mode=OneWay}"
                                        TextWrapping="Wrap" FontSize="13"
-                                       Foreground="#F0F0F0"/>
+                                       Foreground="{ThemeResource TextPrimary}"/>
                         </StackPanel>
 
                         <!-- Solution code -->
                         <StackPanel Spacing="4"
                                     Visibility="{x:Bind HasSolutionCode, Mode=OneWay}">
                             <TextBlock Text="SOLUTION" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="#66FFFFFF"/>
+                                       Foreground="{ThemeResource TextDimmed}"/>
                             <Border Background="#20000000" CornerRadius="6" Padding="10">
                                 <local:SyntaxHighlightedCodeBlock
                                     CodeText="{x:Bind SolutionCode, Mode=OneWay}"
@@ -118,9 +163,9 @@
                         <StackPanel Spacing="4"
                                     Visibility="{x:Bind HasComplexity, Mode=OneWay}">
                             <TextBlock Text="COMPLEXITY" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="#66FFFFFF"/>
+                                       Foreground="{ThemeResource TextDimmed}"/>
                             <TextBlock Text="{x:Bind ComplexityText, Mode=OneWay}"
-                                       FontSize="12" Foreground="#CCFFFFFF"/>
+                                       FontSize="12" Foreground="{ThemeResource TextSecondary}"/>
                         </StackPanel>
                     </StackPanel>
 
@@ -129,10 +174,10 @@
                                 HorizontalAlignment="Center" VerticalAlignment="Center"
                                 Spacing="8" Margin="0,32">
                         <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8B7;"
-                                  FontSize="28" Foreground="#44FFFFFF"
+                                  FontSize="28" Foreground="{ThemeResource TextDimmed}"
                                   HorizontalAlignment="Center"/>
                         <TextBlock Text="Press Ctrl+Alt+S to capture screen"
-                                   FontSize="12" Foreground="#66FFFFFF"
+                                   FontSize="12" Foreground="{ThemeResource TextDimmed}"
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Grid>

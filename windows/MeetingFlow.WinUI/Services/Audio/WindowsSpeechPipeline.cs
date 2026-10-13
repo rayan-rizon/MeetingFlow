@@ -109,6 +109,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     }
 
     public bool IsListening { get; private set; }
+    public bool IsMicrophoneCapturing => _microphone.IsCapturing;
+    public bool IsSystemAudioCapturing => _systemAudio.IsCapturing;
 
     private static bool UsesCloudTranscription =>
         UsesBatchNova || UsesFlux;

@@ -87,7 +87,17 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     private void HandleSessionStatsEvent(ResponseCompleteEvent _) => OnPropertyChanged(nameof(SessionStatsText));
-    private void HandleSessionStatsEvent(SessionEvent _) => OnPropertyChanged(nameof(SessionStatsText));
+    private void HandleSessionStatsEvent(SessionEvent _)
+    {
+        OnPropertyChanged(nameof(SessionStatsText));
+        OnPropertyChanged(nameof(MicrophoneStatus));
+        OnPropertyChanged(nameof(SystemAudioStatus));
+    }
+
+    public string MicrophoneStatus => App.Current?.IsMicrophoneCapturing == true ? "Listening"
+        : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
+    public string SystemAudioStatus => App.Current?.IsSystemAudioCapturing == true ? "Capturing"
+        : !EnableSystemAudio ? "Off" : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
 
     /// <summary>Load sessions from disk — call when the History tab becomes visible.</summary>
     public void LoadSessions()
@@ -260,6 +270,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(Tone));
         OnPropertyChanged(nameof(ResponseLength));
         OnPropertyChanged(nameof(MeetingType));
+        OnPropertyChanged(nameof(ShowResponseStyleOptions));
+        OnPropertyChanged(nameof(ShowClientCallStyleNote));
         OnPropertyChanged(nameof(InterviewLanguage));
         OnPropertyChanged(nameof(SelectedOutputLanguageOption));
         OnPropertyChanged(nameof(UseBulletPoints));
@@ -507,13 +519,26 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string MeetingType
     {
         get => ProfileManager.Shared.ActiveProfile.MeetingType;
-        set { if (value is not null) { UpdateActiveProfile(p => p.MeetingType = value); OnPropertyChanged(); } }
+        set
+        {
+            if (value is null) return;
+            UpdateActiveProfile(p => p.MeetingType = value);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ShowResponseStyleOptions));
+            OnPropertyChanged(nameof(ShowClientCallStyleNote));
+        }
     }
+
+    public bool ShowResponseStyleOptions => MeetingTypeNormalizer.ToKey(MeetingType) != "clientcall";
+    public bool ShowClientCallStyleNote => !ShowResponseStyleOptions;
 
     public void SetMeetingType(string? value)
     {
         if (string.IsNullOrEmpty(value) || value == ProfileManager.Shared.ActiveProfile.MeetingType) return;
         UpdateActiveProfile(p => p.MeetingType = value);
+        OnPropertyChanged(nameof(MeetingType));
+        OnPropertyChanged(nameof(ShowResponseStyleOptions));
+        OnPropertyChanged(nameof(ShowClientCallStyleNote));
     }
 
     // ── Output / Interview Language (macOS SupportedLanguage.all) ──
@@ -787,7 +812,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public bool EnableSystemAudio
     {
         get => AppPreferences.Shared.EnableSystemAudio;
-        set { AppPreferences.Shared.EnableSystemAudio = value; OnPropertyChanged(); }
+        set { AppPreferences.Shared.EnableSystemAudio = value; OnPropertyChanged(); OnPropertyChanged(nameof(SystemAudioStatus)); }
     }
 
     public bool TeleprompterMode
@@ -830,6 +855,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // ── Appearance ────────────────────────────────────────────
+    public IReadOnlyList<OverlayShortcut> OverlayShortcutOptions => OverlayShortcut.Options;
+
     public List<string> ThemeOptions { get; } = ["System", "Light", "Dark"];
 
     public string Theme
@@ -1372,7 +1399,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         {
             var url = await SubscriptionService.Shared.CreateCheckoutUrlAsync(
                 planId,
-                promoCode: string.IsNullOrWhiteSpace(PromoCode) ? null : PromoCode);
+                promoCode: string.IsNullOrWhiteSpace(PromoCode) ? null : PromoCode,
+                billingInterval: IsAnnualBilling ? "annual" : "monthly");
             Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
         }
         catch (Exception ex)

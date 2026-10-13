@@ -24,7 +24,6 @@ public sealed class ScreenCaptureService
 
     private const int MaxImageDimension = 1280;
     private const long JpegQuality = 60L;
-    private const uint PrintWindowRenderFullContent = 0x00000002;
     private static readonly TimeSpan SignatureCacheLifetime = TimeSpan.FromSeconds(90);
     private const int GwlExstyle = -20;
     private const long WsExToolWindow = 0x00000080L;
@@ -90,13 +89,20 @@ public sealed class ScreenCaptureService
         {
             LastCaptureWasDuplicate = false;
             if (target is null || target.IsMonitor) return null;
-            return await Task.Run(() =>
+            return await Task.Run(async () =>
             {
                 // Refresh bounds and process identity immediately before capture;
                 // moving, closing, or replacing the selected window must not
                 // change what the user authorized us to read.
                 var selected = GetAvailableTargets().FirstOrDefault(item => item.Id == target.Id);
-                return selected is null ? null : CaptureTargetImage(selected);
+                if (selected is null) return null;
+                using var snapshot = await GraphicsWindowCapture.CaptureAsync(selected.Handle);
+                if (snapshot is not null)
+                {
+                    if (!GetAvailableTargets().Any(item => item.Id == selected.Id)) return null;
+                    return EncodeCapturedWindow(selected, snapshot);
+                }
+                return null;
             });
         }
         catch (Exception ex)
@@ -114,59 +120,23 @@ public sealed class ScreenCaptureService
         return bytes is { Length: > 0 } ? ToBase64(bytes) : null;
     }
 
-    private byte[]? CaptureTargetImage(CaptureTarget target)
+    private byte[]? EncodeCapturedWindow(CaptureTarget target, Image snapshot)
     {
-        var bounds = target.Bounds;
-        if (bounds.Width <= 0 || bounds.Height <= 0)
-            return null;
-
-        var screenDc = GetDC(IntPtr.Zero);
-        if (screenDc == IntPtr.Zero)
-            return null;
-
-        var memoryDc = IntPtr.Zero;
-        var bitmap = IntPtr.Zero;
-        var previous = IntPtr.Zero;
-        try
+        var signature = ComputeCaptureSignature(snapshot);
+        lock (_signatureLock)
         {
-            memoryDc = CreateCompatibleDC(screenDc);
-            bitmap = CreateCompatibleBitmap(screenDc, bounds.Width, bounds.Height);
-            if (memoryDc == IntPtr.Zero || bitmap == IntPtr.Zero)
-                return null;
-
-            previous = SelectObject(memoryDc, bitmap);
-            var captured = PrintWindow(target.Handle, memoryDc, PrintWindowRenderFullContent);
-
-            if (!captured)
-                return null;
-
-            using var snapshot = Image.FromHbitmap(bitmap);
-            var signature = ComputeCaptureSignature(snapshot);
-            lock (_signatureLock)
+            if (_lastCaptureTargetId == target.Id && _lastCaptureSignature is not null &&
+                HammingDistance(_lastCaptureSignature, signature) <= 4 &&
+                DateTime.UtcNow - _lastSignatureAtUtc < SignatureCacheLifetime)
             {
-                if (_lastCaptureTargetId == target.Id && _lastCaptureSignature is not null && HammingDistance(_lastCaptureSignature, signature) <= 4 &&
-                    DateTime.UtcNow - _lastSignatureAtUtc < SignatureCacheLifetime)
-                {
-                    LastCaptureWasDuplicate = true;
-                    return null;
-                }
-
-                _lastCaptureSignature = signature;
-                _lastCaptureTargetId = target.Id;
-                _lastSignatureAtUtc = DateTime.UtcNow;
+                LastCaptureWasDuplicate = true;
+                return null;
             }
-            return EncodeDownscaledJpeg(snapshot);
+            _lastCaptureSignature = signature;
+            _lastCaptureTargetId = target.Id;
+            _lastSignatureAtUtc = DateTime.UtcNow;
         }
-        finally
-        {
-            if (previous != IntPtr.Zero && memoryDc != IntPtr.Zero)
-                SelectObject(memoryDc, previous);
-            if (bitmap != IntPtr.Zero)
-                DeleteObject(bitmap);
-            if (memoryDc != IntPtr.Zero)
-                DeleteDC(memoryDc);
-            ReleaseDC(IntPtr.Zero, screenDc);
-        }
+        return EncodeDownscaledJpeg(snapshot);
     }
 
     public void ResetDuplicateTracking()
@@ -296,14 +266,6 @@ public sealed class ScreenCaptureService
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out RECT rect);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr64(IntPtr window, int index);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong32(IntPtr window, int index);
-    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr window);
-    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr window, IntPtr dc);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleBitmap(IntPtr dc, int width, int height);
-    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr objectHandle);
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr objectHandle);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
-    [DllImport("user32.dll")] private static extern bool PrintWindow(IntPtr window, IntPtr dc, uint flags);
 
     private static IntPtr GetWindowLongPtr(IntPtr window, int index) =>
         IntPtr.Size == 8 ? GetWindowLongPtr64(window, index) : new IntPtr(GetWindowLong32(window, index));
