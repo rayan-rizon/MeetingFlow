@@ -737,7 +737,7 @@
                                                     <Border Height="0.5" Opacity="0.15">
                                                         <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                     </Border>
-                                                    <Button Command="{Binding OpenFullSettingsCommand}"
+                                                    <Button Command="{Binding OpenProfileSettingsCommand}"
                                                             HorizontalAlignment="Stretch"
                                                             HorizontalContentAlignment="Left"
                                                             Background="Transparent" BorderThickness="0"

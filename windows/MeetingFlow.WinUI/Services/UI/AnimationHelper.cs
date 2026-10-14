@@ -43,19 +43,19 @@ public static class AnimationHelper
     }
 
     /// <summary>
-    /// Subtle settings-page entrance matching the current Mac section treatment. Starts
-    /// readable at 65% opacity and 6 DIPs below its final position, then settles in place.
+    /// A shorter settings-page entrance, requested after comparing the Mac treatment. Starts
+    /// readable at 85% opacity and 3 DIPs below its final position, then settles in place.
     /// </summary>
-    public static void RevealSettingsSection(UIElement element, int delayMs = 0)
+    public static void RevealSettingsSection(UIElement element, int delayMs = 0, bool animate = true)
     {
         if (element is null) return;
         ElementCompositionPreview.SetIsTranslationEnabled(element, true);
         var visual = ElementCompositionPreview.GetElementVisual(element);
         visual.StopAnimation("Opacity");
         visual.StopAnimation("Translation.Y");
-        visual.Properties.InsertVector3("Translation", new Vector3(0, 6, 0));
-        visual.Opacity = ReducedMotion ? 1f : 0.65f;
-        if (ReducedMotion)
+        visual.Properties.InsertVector3("Translation", new Vector3(0, 3, 0));
+        visual.Opacity = ReducedMotion || !animate ? 1f : 0.85f;
+        if (ReducedMotion || !animate)
         {
             visual.Properties.InsertVector3("Translation", Vector3.Zero);
             return;
@@ -64,18 +64,35 @@ public static class AnimationHelper
         var compositor = visual.Compositor;
         var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(.23f, 1), new Vector2(.32f, 1));
         var opacity = compositor.CreateScalarKeyFrameAnimation();
-        opacity.InsertKeyFrame(0, 0.65f);
+        opacity.InsertKeyFrame(0, 0.85f);
         opacity.InsertKeyFrame(1, 1f, easing);
-        opacity.Duration = TimeSpan.FromMilliseconds(200);
-        opacity.DelayTime = TimeSpan.FromMilliseconds(Math.Clamp(delayMs, 0, 75));
+        opacity.Duration = TimeSpan.FromMilliseconds(160);
+        opacity.DelayTime = TimeSpan.FromMilliseconds(Math.Clamp(delayMs, 0, 30));
 
         var translation = compositor.CreateScalarKeyFrameAnimation();
-        translation.InsertKeyFrame(0, 6f);
+        translation.InsertKeyFrame(0, 3f);
         translation.InsertKeyFrame(1, 0f, easing);
         translation.Duration = opacity.Duration;
         translation.DelayTime = opacity.DelayTime;
         visual.StartAnimation("Opacity", opacity);
         visual.StartAnimation("Translation.Y", translation);
+    }
+
+    public static void MoveSettingsSelection(UIElement element, double offsetY)
+    {
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        visual.Properties.StopAnimation("Translation");
+        visual.Properties.InsertVector3("Translation", Vector3.Zero);
+        if (ReducedMotion || Math.Abs(offsetY) < 0.5) return;
+        // A shared pill avoids clipping at individual row bounds. Keep its movement
+        // bounded so rapid navigation never waits for a long spring to settle.
+        var motion = visual.Compositor.CreateVector3KeyFrameAnimation();
+        var easing = visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(.23f, 1), new Vector2(.32f, 1));
+        motion.InsertKeyFrame(0, new Vector3(0, (float)offsetY, 0));
+        motion.InsertKeyFrame(1, Vector3.Zero, easing);
+        motion.Duration = TimeSpan.FromMilliseconds(160);
+        visual.Properties.StartAnimation("Translation", motion);
     }
 
     public static void FadeIn(UIElement element, TimeSpan? duration = null, float slideUpPx = 0) =>

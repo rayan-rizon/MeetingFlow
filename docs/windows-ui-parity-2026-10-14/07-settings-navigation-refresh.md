@@ -1,6 +1,6 @@
 # Settings navigation and hover refresh
 
-Prepared 15 October 2026 (Asia/Dhaka). This update records the latest macOS Settings menu/sidebar and control-bar Settings flyout states, then translates their current source behavior into WinUI. The screenshots remain Mac evidence; Windows source changes have not been visually verified on a Windows device.
+Prepared 15 October 2026 (Asia/Dhaka). This update records the latest macOS Settings menu/sidebar and control-bar Settings flyout states, then translates their current source behavior into WinUI. The screenshots remain Mac evidence. The subsequent Windows device verification and user-requested variants are recorded in `06-windows-verification.md`.
 
 ## Current Mac contract
 
@@ -15,8 +15,8 @@ The control-bar Settings flyout rows keep their semantic text/icon color in ever
 ## WinUI implementation
 
 - `windows/MeetingFlow.WinUI/Views/SettingsWindow.xaml` adopts a full-height divided sidebar with a 244-DIP default column and 232–280 constraints, 12-point list padding, 40-point rows with 6-point spacing, capsule selection/hover surfaces, keyboard focus indication and pointer press scale.
-- `SettingsWindow.xaml.cs` adapts sidebar brushes/highlights for light and dark themes, gives hover/selection surface fades 160/140 ms timing (zero when Windows animations are disabled), captures pointer-vs-keyboard intent before dispatch, and resets detail scrolling for each destination.
-- `Services/UI/AnimationHelper.cs` provides the bounded .65-opacity/6-DIP/200-ms section entrance with a maximum 75-ms stagger and reduced-motion bypass.
+- `SettingsWindow.xaml.cs` adapts sidebar brushes/highlights for light and dark themes, uses a shared selection capsule, captures pointer-vs-keyboard intent before dispatch, discards stale queued entrances, and resets detail scrolling for each destination. Hover and capsule movement use 160 ms timing; keyboard selection is immediate.
+- `Services/UI/AnimationHelper.cs` provides a shorter .85-opacity/3-DIP/160-ms section entrance with a maximum 30-ms stagger and reduced-motion bypass, following the Windows user’s request for faster transitions.
 - `OverlayWindow.xaml` applies the neutral opacity-based 100-ms hover surface and a visible keyboard focus ring to Full Settings, Quit, Sign In and Sign Out rows. `OverlayWindow.xaml.cs` supplies adaptive light/dark fill, border and focus colors; it disables the hover interpolation when Windows animations are disabled.
 
 The Windows surfaces use opaque/themed WinUI brushes and Composition; they do not attempt to imitate Apple's glass blur. Selection remains apparent through a surface, outline and focus ring. The original native control and text geometry is the parity target.
@@ -40,4 +40,4 @@ The matching dimensions, refreshed-on marker, byte counts and SHA-256 hashes are
 
 - Mac: the normal app was built and launched from the refreshed SwiftUI source; the sidebar destinations and routing menu were visually checked. The billing selector was returned to Monthly after its annual reference capture. No recording, checkout, subscription change, sign-out or destructive history/data action was performed.
 - Source: SwiftUI and WinUI dimensions, colors, menu labels, pointer/keyboard intent, section motion and reduced-motion behavior were checked against their owning source declarations.
-- Windows: source build/test results, if available, are recorded in `evidence/verification-results.json`. No Windows device screenshot is part of this refresh, so WinUI visual parity still needs a Windows-host check.
+- Windows: the later native-device follow-up is recorded in `06-windows-verification.md`; its local screenshots are excluded from Git. The sidebar now remains visible at minimum width by explicit user request, rather than switching to the Mac compact picker. Native resize bounds match Mac’s 760 × 500 minimum and 1280 × 1000 maximum content points. This does not certify pixel identity across OS fonts and material renderers.

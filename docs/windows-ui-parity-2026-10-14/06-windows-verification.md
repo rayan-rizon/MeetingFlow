@@ -297,3 +297,53 @@ turns, so this fixture produces three entries including the early partial clip.
 This is not a claim of perfect transcription or model-answer accuracy. Native
 capture and regeneration were repeated; bounded complexity text wraps without
 horizontal loss. Test audio was stopped and system capture restored to Off.
+
+
+## Latest Settings navigation follow-up — 15 October 2026
+
+Pulled and compared macOS baseline `fa7b0575` (the refreshed Settings source and
+screenshots in this pack). The Windows follow-up corrects the following gaps:
+
+- Sidebar icon/label centers, 20-point icon columns, 40-point rows, six-point
+  separation, 244-point sidebar width, shared selection capsule and rounded
+  keyboard focus. The icon meanings match Profile, Audio & Models and Mobile Sync.
+- Native `WM_GETMINMAXINFO` tracking bounds enforce the Mac 760 × 500 minimum and
+  1280 × 1000 maximum client area, accounting for window borders and current DPI.
+  Preferred WinAppSDK bounds are also set; a XAML layout minimum alone is not used.
+- The user explicitly requested an always-visible side menu instead of the compact
+  picker. The user also requested faster motion: movement and entrances take
+  160 ms, with at most 30 ms of section stagger; stale queued entrances are ignored.
+  These two choices intentionally override the Mac compact-picker/spring treatment.
+- Narrow-width helper text, History search/filter controls, session metrics and
+  transcript legends wrap without losing labels. Credit boosts retain one row.
+- Active Profile uses the Mac label sizes, spacing, pill actions and conditional
+  delete visibility when more than one profile exists.
+- Full Settings reuses a live window without another WinUI `Activate()` call,
+  preserving its draft text, size and current destination. Explicit Manage Profiles
+  navigation still selects Interview Setup. Closed windows are created afresh;
+  obsolete close callbacks cannot restore the overlay over a newer Settings window.
+
+Verification: 346 Windows tests (including the opt-in real window-capture test),
+81 portable policy tests and the overlapping 143-test parity subset pass without
+skips. Native inspection covered all six destinations, pointer and keyboard
+selection, scrolling, minimum-width layouts, monthly/annual comparison and the
+three credit boosts. Resizing below the minimum clamped the captured client plus
+outline to 762 × 501 pixels at the current 100% display scale, with the side menu
+still present. Quick Settings retained neutral rounded hover and red Sign Out;
+no privacy switch, checkout, sign-out or destructive data action was activated.
+
+Local screenshots and receipts are under `artifacts/settings-navigation-refresh/`.
+Windows fonts/materials remain platform-specific. This scoped follow-up does not
+re-certify every DPI, live microphone, sharing application or financial checkout.
+Local CodeScene pre-commit review is unavailable because its token is expired;
+installation diagnostics confirm API 401. Hosted PR review is required before merge.
+
+Native lifecycle verification retained the same HWND through Full Settings and
+Manage Profiles, preserved a harmless local resume draft and the custom 762-pixel
+window width, and retained Audio & Models for generic Full Settings. Manage
+Profiles selected Interview Setup. The test draft was restored to empty. Closing
+Settings restored the control bar; reopening created a new usable window.
+
+Final package: `artifacts/windows/20261015-021051/MeetingFlow-win-x64.zip`.
+SHA-256: `178971EBBF4E62F9FF2E0DE1EE307B5A099E7B822DF1DB58A6C40C1DB3F8360C`.
+All 666 payload hashes and the archive checksum were verified; the package is unsigned.

@@ -13,6 +13,8 @@ public sealed class AppIcon : ContentControl
 {
     private static readonly Dictionary<string, string> Paths = new()
     {
+        ["profile-card"] = "M2 4H22V20H2Z M10 10A2 2 0 1 1 6 10A2 2 0 1 1 10 10 M4 17C4 13 12 13 12 17 M15 8H20 M15 12H20 M15 16H20",
+        ["phone-forward"] = "M4 2H14V22H4Z M7 5H11 M8 19H10 M11 12H23 M19 8L23 12L19 16",
         ["waveform"] = "M3 9V15 M7 5V19 M12 2V22 M17 5V19 M21 9V15",
         ["screen"] = "M3 4H21V17H3Z M8 21H16 M12 17V21",
         ["waveform-mic"] = "M2 10V14 M5 7V17 M8 3V21 M11 7V17 M14 10V14 M18 8A2 2 0 0 1 22 8V13A2 2 0 0 1 18 13Z M17 12V13A3 4 0 0 0 23 13V12 M20 17V21 M18 21H22",

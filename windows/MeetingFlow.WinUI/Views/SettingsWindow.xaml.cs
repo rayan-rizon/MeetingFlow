@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Linq;
 using System.Text;
 using UglyToad.PdfPig;
 using Windows.ApplicationModel.DataTransfer;
@@ -22,6 +23,9 @@ namespace MeetingFlow.WinUI.Views;
 public sealed partial class SettingsWindow : Window
 {
     private bool _animateNextSettingsTabChange;
+    private double? _lastNavigationY;
+    private int _settingsNavigationVersion;
+    private readonly WindowSizeConstraints _windowSizeConstraints;
 
     private void PromoCodeChanged(object sender, TextChangedEventArgs e)
     {
@@ -66,7 +70,15 @@ public sealed partial class SettingsWindow : Window
         WindowHelper.ApplyDarkWindowChrome(this);
         ThemeManager.Initialize(this);
         RootGrid.ActualThemeChanged += (_, _) => ApplyAdaptiveSettingsTheme();
-        SideNav.Loaded += (_, _) => ApplySettingsNavigationTransitions();
+        SideNav.Loaded += (_, _) =>
+        {
+            ApplySettingsNavigationTransitions();
+            MoveSettingsSelection(animate: false);
+        };
+        SideNav.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler(SideNav_PointerPressed), true);
+        SideNav.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(SideNav_PointerReleased), true);
+        SideNav.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(SideNav_KeyDown), true);
+        RootGrid.SizeChanged += (_, _) => MoveSettingsSelection(animate: false);
 
         // Current macOS reference: 980×740 logical points.
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
@@ -105,7 +117,16 @@ public sealed partial class SettingsWindow : Window
             presenter.IsMinimizable = false;
             presenter.IsMaximizable = false;
             presenter.IsResizable = true;
+            // Match DesktopWindowLayout.settingsMinimum/settingsMaximum in macOS.
+            int frameWidth = appWindow.Size.Width - appWindow.ClientSize.Width;
+            int frameHeight = appWindow.Size.Height - appWindow.ClientSize.Height;
+            presenter.PreferredMinimumWidth = (int)Math.Ceiling(760 * scale) + frameWidth;
+            presenter.PreferredMinimumHeight = (int)Math.Ceiling(500 * scale) + frameHeight;
+            presenter.PreferredMaximumWidth = (int)Math.Ceiling(1280 * scale) + frameWidth;
+            presenter.PreferredMaximumHeight = (int)Math.Ceiling(1000 * scale) + frameHeight;
         }
+
+        _windowSizeConstraints = new WindowSizeConstraints(this, 760, 500, 1280, 1000);
 
         // Center on screen
         appWindow.Move(new Windows.Graphics.PointInt32(workArea.X + (workArea.Width - width) / 2,
@@ -355,6 +376,19 @@ public sealed partial class SettingsWindow : Window
     private void SideNav_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         ContentScrollViewer?.ChangeView(null, 0, null, disableAnimation: true);
+        MoveSettingsSelection(_animateNextSettingsTabChange);
+    }
+
+    private void MoveSettingsSelection(bool animate)
+    {
+        if (SideNav.ContainerFromIndex(SideNav.SelectedIndex) is not ListBoxItem item) return;
+        var position = item.TransformToVisual(SettingsNavigationHost).TransformPoint(new Windows.Foundation.Point());
+        var offset = animate && _lastNavigationY is { } previous ? previous - position.Y : 0;
+        _lastNavigationY = position.Y;
+        NavigationSelectionCapsule.Margin = new Thickness(position.X, position.Y, 0, 0);
+        NavigationSelectionCapsule.Width = item.ActualWidth;
+        NavigationSelectionCapsule.Height = item.ActualHeight;
+        AnimationHelper.MoveSettingsSelection(NavigationSelectionCapsule, offset);
     }
 
     private void SideNav_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -392,7 +426,7 @@ public sealed partial class SettingsWindow : Window
                 double durationMs = group.Name switch
                 {
                     "CommonStates" => 160,
-                    "SelectionStates" => 140,
+                    "SelectionStates" => 0,
                     _ => 0
                 };
                 if (!animationsEnabled) durationMs = 0;
@@ -584,33 +618,16 @@ public sealed partial class SettingsWindow : Window
     private void AnimateTabChange(bool animatePointerSelection)
     {
         if (ContentGrid is null) return;
-        // Reset scroll position to top when switching tabs
         ContentScrollViewer?.ChangeView(null, 0, null, true);
-        if (!animatePointerSelection) return;
-
-        // Match the Mac's bounded section cascade while keeping form controls in place:
-        // 200 ms, 6-DIP rise, 25 ms stagger capped at three beats. Keyboard navigation
-        // stays immediate, and AnimationHelper honors the Windows reduced-motion setting.
-        for (int pageIndex = 0; pageIndex < ContentGrid.Children.Count; pageIndex++)
+        var page = ContentGrid.Children.OfType<FrameworkElement>()
+            .FirstOrDefault(element => element.Visibility == Visibility.Visible);
+        if (page is null) return;
+        var sections = page is Panel panel ? panel.Children.OfType<FrameworkElement>() : new[] { page };
+        int order = 0;
+        foreach (var section in sections.Where(element => element.Visibility == Visibility.Visible))
         {
-            if (ContentGrid.Children[pageIndex] is not FrameworkElement page || page.Visibility != Visibility.Visible)
-                continue;
-
-            if (page is Panel sections)
-            {
-                int order = 0;
-                foreach (UIElement child in sections.Children)
-                {
-                    if (child is not FrameworkElement section || section.Visibility != Visibility.Visible) continue;
-                    AnimationHelper.RevealSettingsSection(section, Math.Min(order, 3) * 25);
-                    order++;
-                }
-            }
-            else
-            {
-                AnimationHelper.RevealSettingsSection(page);
-            }
-            break;
+            AnimationHelper.RevealSettingsSection(section, Math.Min(order, 3) * 10, animatePointerSelection);
+            order++;
         }
     }
 
@@ -644,10 +661,12 @@ public sealed partial class SettingsWindow : Window
             // Capture input intent before dispatch. A pointer-up on the old item must
             // not turn a mouse selection into an immediate keyboard-style update.
             bool animatePointerSelection = _animateNextSettingsTabChange;
-            _animateNextSettingsTabChange = false;
-            DispatcherQueue.TryEnqueue(
-                Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
-                () => AnimateTabChange(animatePointerSelection));
+            int navigationVersion = ++_settingsNavigationVersion;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (navigationVersion == _settingsNavigationVersion)
+                    AnimateTabChange(animatePointerSelection);
+            });
 
             if (ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex)
             {
@@ -724,9 +743,9 @@ public sealed partial class SettingsWindow : Window
         UpdateHistoryTabs(false);
         DetailContentPanel.Children.Clear();
 
-        var legend = new StackPanel
+        var legend = new Controls.ChipFlowPanel
         {
-            Orientation = Orientation.Horizontal,
+            CenterRows = false,
             Spacing = 12,
             Margin = new Thickness(0, 0, 0, 4),
         };
@@ -1044,6 +1063,7 @@ public sealed partial class SettingsWindow : Window
     private void Window_Closed(object sender, WindowEventArgs args)
     {
         _resumeWindowClosed = true;
+        _windowSizeConstraints.Dispose();
         try
         {
             // Stop ThemeManager from touching this (now-closed) window later — accessing a
