@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { AudioBudget } from "./audio-budget.ts";
+import { closeQuietly } from "./ws-close.ts";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
@@ -225,7 +226,9 @@ Deno.serve(async (request) => {
 
   const leaseId: string = lease.lease_id;
   let upstream: WebSocket | null = null;
-  const audioBudget = new AudioBudget(Date.now());
+  // Count pre-roll from request arrival: the client keeps capturing while auth,
+  // admission and the lease are set up (seen taking 4s), then flushes it at once.
+  const audioBudget = new AudioBudget(startedAt);
   let relayClosed = false;
 
   const finalize = (): Promise<void> => {
@@ -275,10 +278,10 @@ Deno.serve(async (request) => {
     : null;
   const closeRelay = (code: number, reason: string) => {
     relayClosed = true;
-    if (client.readyState < WebSocket.CLOSING) client.close(code, reason);
-    if (upstream && upstream.readyState < WebSocket.CLOSING) {
-      upstream.close(code, reason);
-    }
+    closeQuietly(client, code, reason);
+    closeQuietly(upstream, code, reason);
+    // Settle the lease whichever way the close went; finalize is idempotent.
+    void finalize();
   };
 
   const recordHealth = async (status: "ok" | "error", errorCode?: string) => {
@@ -498,7 +501,7 @@ Deno.serve(async (request) => {
       }
       clearTimeout(lifetime);
       if (client.readyState === WebSocket.OPEN) {
-        client.close(1012, "Transcription stream ended");
+        closeQuietly(client, 1012, "Transcription stream ended");
       }
       void finalize();
     };

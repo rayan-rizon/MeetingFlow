@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { Webhook } from "npm:svix@1.76.1";
+import { isOwnEmail } from "./ownership.ts";
 Deno.serve(async (req) => {
   if (req.method !== "POST") {
     return new Response("Method not allowed", { status: 405 });
@@ -24,7 +25,7 @@ Deno.serve(async (req) => {
     }) as {
       type: string;
       created_at: string;
-      data: { email_id: string; to: string[] };
+      data: { email_id: string; from?: string; to: string[] };
     };
   } catch {
     return new Response("Invalid signature", { status: 400 });
@@ -34,6 +35,8 @@ Deno.serve(async (req) => {
     typeof event.data?.email_id !== "string" ||
     !Number.isFinite(Date.parse(event.created_at))
   ) return new Response("Invalid event", { status: 400 });
+  // Not our mail: acknowledge so Resend does not retry, but store nothing.
+  if (!isOwnEmail(event.data.from)) return new Response("OK", { status: 200 });
   const db = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,

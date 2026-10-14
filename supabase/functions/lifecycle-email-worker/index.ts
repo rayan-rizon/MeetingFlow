@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
 import { secretsMatch } from "../_shared/secret-compare.ts";
+import { recordWorkerHealth } from "./health.ts";
 import {
   renderLifecycleEmail,
   retryableEmailStatus,
@@ -26,11 +27,17 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
   const { error: scanError } = await db.rpc("queue_due_lifecycle_emails");
-  if (scanError) return new Response("Reminder scan failed", { status: 500 });
+  if (scanError) {
+    await recordWorkerHealth(db, "error", "REMINDER_SCAN_FAILED", true);
+    return new Response("Reminder scan failed", { status: 500 });
+  }
   const { data: jobs, error } = await db.rpc("claim_lifecycle_emails", {
     p_limit: 10,
   });
-  if (error) return new Response("Queue unavailable", { status: 500 });
+  if (error) {
+    await recordWorkerHealth(db, "error", "QUEUE_UNAVAILABLE", true);
+    return new Response("Queue unavailable", { status: 500 });
+  }
   let sent = 0, failed = 0, suppressed = 0;
   for (const job of jobs ?? []) {
     const update = async (values: Record<string, unknown>) => {
@@ -214,11 +221,11 @@ Deno.serve(async (req) => {
       } catch { /* lease recovery will retry */ }
     }
   }
-  await db.from("provider_health_events").insert({
-    component: "lifecycle-email-worker",
-    provider: "Resend",
-    status: failed ? "error" : "ok",
-    error_code: failed ? "EMAIL_PROCESSING_FAILED" : null,
-  });
+  await recordWorkerHealth(
+    db,
+    failed ? "error" : "ok",
+    failed ? "EMAIL_PROCESSING_FAILED" : null,
+    (jobs?.length ?? 0) > 0,
+  );
   return Response.json({ sent, failed, suppressed });
 });

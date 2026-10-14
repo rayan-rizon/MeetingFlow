@@ -20,3 +20,13 @@ Deno.test("real-time PCM, pre-roll and lease renewal remain admitted", () => {
   assert.equal(budget.accept(1, 110_000), false);
   assert.equal(budget.accept(32_000 * 30, 200_000), false);
 });
+Deno.test("pre-roll buffered during a slow handshake is admitted when counted from request start", () => {
+  const requestStart = 0;
+  const leaseCreated = 4_100; // auth + free-tier + lease took 4.1s in production
+  // Client captured audio the whole time and flushes ~5s at once on connect.
+  const fromRequest = new AudioBudget(requestStart);
+  assert.equal(fromRequest.accept(160_000, leaseCreated), true);
+  // Counting from lease creation (the old behaviour) rejected the same burst.
+  const fromLease = new AudioBudget(leaseCreated);
+  assert.equal(fromLease.accept(160_000, leaseCreated), false);
+});

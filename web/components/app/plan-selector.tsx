@@ -230,7 +230,7 @@ export function PlanSelector({
             id="billing-promo"
             value={promoCode}
             onChange={(event) => setPromoCode(event.target.value.toUpperCase())}
-            placeholder="WELCOME20"
+            placeholder="Enter code"
             autoComplete="off"
             maxLength={32}
             className="h-10 w-full rounded-xl border border-hairline bg-black/20 px-3 font-sans text-[13px] uppercase text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/60 sm:w-52"

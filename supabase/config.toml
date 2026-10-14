@@ -9,6 +9,13 @@ verify_jwt = false
 [functions.resend-webhook]
 verify_jwt = false
 
+# The relay authenticates each WebSocket itself (session token in the upgrade
+# request), and browsers/the desktop app cannot send an Authorization header on
+# a WebSocket. A plain `supabase functions deploy` would otherwise turn JWT
+# verification back on and refuse every connection.
+[functions.flux-relay]
+verify_jwt = false
+
 # Private scheduler secret is verified inside the worker.
 [functions.purchase-event-worker]
 verify_jwt = false
