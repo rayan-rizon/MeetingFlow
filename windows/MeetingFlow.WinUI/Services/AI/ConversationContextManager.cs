@@ -372,7 +372,12 @@ public sealed class ConversationContextManager
             var hasTerminal = cleanText.EndsWith('.') || cleanText.EndsWith('?') || cleanText.EndsWith('!');
             var punctuatedText = hasTerminal ? cleanText : cleanText + ".";
 
-            return $"{adaptiveSection}{historySection}\n{pinnedSection}{screenSection}\n{PromptLeadIn(turn)}: <user_speech>{EscapePromptData(punctuatedText)}</user_speech>\n{PromptReplyCue(turn)}";
+            // Names the language of THIS question (identical to the shared core's text).
+            var languageDirective = SpokenText.LanguageDirective(
+                turn.DetectedLanguage, ProfileManager.Shared.ActiveProfile.InterviewLanguage);
+            var languageSection = languageDirective is null ? string.Empty : $"\n\nLANGUAGE: {languageDirective}";
+
+            return $"{adaptiveSection}{historySection}\n{pinnedSection}{screenSection}\n{PromptLeadIn(turn)}: <user_speech>{EscapePromptData(punctuatedText)}</user_speech>\n{PromptReplyCue(turn)}{languageSection}";
         }
     }
 
@@ -508,7 +513,7 @@ public sealed class ConversationContextManager
 
         HARD RULES — follow these without exception:
         1. Always speak in first person: "I", "my", "we" for team contexts.
-        2. Respond in {(profile.InterviewLanguage == "en" ? "English" : $"the language with code: {profile.InterviewLanguage}")}. If the other person speaks {(_detectedLanguage != "en" ? _detectedLanguage : "another language")}, match it.
+        2. {SpokenText.LanguageRule(profile.InterviewLanguage)}
         3. If something is unclear, answer the most reasonable interpretation naturally and confidently.
         4. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.
         5. Never include internal reasoning, self-corrections, or meta-commentary. Output only your final answer — never "Self-correction:", "---" dividers, "Revised approach:", or any internal process text. Never say "My answer should be...", "Since I don't have context...", "I'll assume...", or "Based on what I think they're asking..." — these expose your internal process. Just respond naturally.

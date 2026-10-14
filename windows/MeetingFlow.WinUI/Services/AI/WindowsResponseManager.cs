@@ -642,7 +642,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     {
         var candidateTurns = turns.Where(t => t.Speaker == "candidate").ToList();
         if (candidateTurns.Count == 0) return 0;
-        int totalWords = candidateTurns.Sum(t => t.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length);
+        int totalWords = candidateTurns.Sum(t => SpokenText.WordCount(t.Text));
         return totalWords / candidateTurns.Count;
     }
 

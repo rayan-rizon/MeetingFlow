@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Services;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 
@@ -88,16 +89,70 @@ public sealed partial class MeetingTopUpBar : UserControl
 
     // ── Rendering ─────────────────────────────────────────
 
+    // "57 credits left" was a bare number with no scale. The bar now leads with
+    // the time the balance buys, keeps the exact credits as supporting detail,
+    // shows how much of the allowance is left, and names each pack by what it adds.
     private void RenderPicker()
     {
-        MessageText.Text = Sub.IsOutOfCredits
-            ? "Out of credits — this meeting is on reserve"
-            : RemainingCredits is { } left ? $"{left:N0} credits left" : "Running low on credits";
+        bool outOfCredits = Sub.IsOutOfCredits;
+        double? remaining = RemainingCredits;
+        bool urgent = outOfCredits ||
+            (remaining is { } r && MeetingTimeText.Minutes(r) < MeetingTimeText.UrgentMinutes);
+        var tint = (Brush)Application.Current.Resources[urgent ? "AccentRed" : "AccentOrange"];
+
+        if (outOfCredits)
+        {
+            MessageText.Text = "You're out of credits";
+        }
+        else if (remaining is { } left)
+        {
+            var phrase = MeetingTimeText.Describe(left);
+            MessageText.Text = $"{char.ToUpperInvariant(phrase[0])}{phrase[1..]} of meeting left";
+        }
+        else
+        {
+            MessageText.Text = "Running low on credits";
+        }
+
+        DetailRow.Visibility = Visibility.Visible;
+        CreditBar.Foreground = tint;
+        LeadIcon.Foreground = tint;
+        if (outOfCredits)
+        {
+            CreditBar.Visibility = Visibility.Collapsed;
+            DetailText.Text = "This meeting is running on a short reserve. Add credits to keep transcribing.";
+        }
+        else if (remaining is { } credits)
+        {
+            bool hasAllowance = Sub.CreditLimit > 0;
+            CreditBar.Visibility = hasAllowance ? Visibility.Visible : Visibility.Collapsed;
+            if (hasAllowance)
+            {
+                CreditBar.Value = Math.Clamp(credits / Math.Max(Sub.CreditLimit, credits), 0, 1);
+            }
+            DetailText.Text = hasAllowance
+                ? $"{credits:N0} of {Sub.CreditLimit:N0} credits left"
+                : $"{credits:N0} credits left";
+        }
+        else
+        {
+            CreditBar.Visibility = Visibility.Collapsed;
+            DetailText.Text = "Add credits to keep going.";
+        }
+
         ActionsPanel.Children.Clear();
+        ActionsPanel.Children.Add(new TextBlock
+        {
+            Text = "Add credits",
+            FontSize = 10.5,
+            Foreground = (Brush)Application.Current.Resources["TextDimmed"],
+            VerticalAlignment = VerticalAlignment.Center,
+        });
         foreach (var pack in Sub.CreditPacks.Take(3))
         {
-            var button = PillButton($"+{pack.Credits:N0} · {pack.PriceUsdText}", primary: false);
+            var button = PackButton(pack);
             ToolTipService.SetToolTip(button, $"Add {pack.Credits:N0} credits for {pack.PriceUsdText}");
+            AutomationProperties.SetName(button, $"Add {pack.Credits:N0} credits for {pack.PriceUsdText}");
             button.IsEnabled = _phase == Phase.Idle;
             button.Click += async (_, _) => await StartAsync(pack.Id);
             ActionsPanel.Children.Add(button);
@@ -105,9 +160,42 @@ public sealed partial class MeetingTopUpBar : UserControl
         DismissButton.Visibility = Visibility.Visible;
     }
 
+    /// <summary>A pack named by what it adds: "660 credits" over "$4.99 · ~2 h 27 min".</summary>
+    private Button PackButton(CreditPackRow pack)
+    {
+        var orange = (Brush)Application.Current.Resources["AccentOrange"];
+        var minutes = MeetingTimeText.Describe(pack.Credits).Replace("about ", "~", StringComparison.Ordinal);
+        var content = new StackPanel { Spacing = 1, HorizontalAlignment = HorizontalAlignment.Center };
+        content.Children.Add(new TextBlock
+        {
+            Text = $"{pack.Credits:N0} credits",
+            FontSize = 11,
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+        content.Children.Add(new TextBlock
+        {
+            Text = $"{pack.PriceUsdText} · {minutes}",
+            FontSize = 9.5,
+            Opacity = 0.8,
+            HorizontalAlignment = HorizontalAlignment.Center,
+        });
+        return new Button
+        {
+            Content = content,
+            Padding = new Thickness(10, 4, 10, 4),
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            BorderBrush = orange,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            Foreground = orange,
+        };
+    }
+
     private void RenderConfirm(QuickTopUpPreview preview)
     {
         MessageText.Text = $"Add {preview.Credits ?? 0:N0} credits for {Price(preview.AmountCents)} on {preview.CardLabel}?";
+        DetailRow.Visibility = Visibility.Collapsed;
         ActionsPanel.Children.Clear();
         var cancel = PillButton("Cancel", primary: false);
         cancel.Click += (_, _) => { _phase = Phase.Idle; Evaluate(); };
@@ -121,6 +209,7 @@ public sealed partial class MeetingTopUpBar : UserControl
     private void RenderMessage(string text, bool withOk)
     {
         MessageText.Text = text;
+        DetailRow.Visibility = Visibility.Collapsed;
         ActionsPanel.Children.Clear();
         if (withOk)
         {

@@ -553,8 +553,8 @@
                         <StackPanel Spacing="12">
 
                             <StackPanel Spacing="10">
-                                <TextBlock Text="Output Language" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                                <TextBlock Text="Language the AI uses to respond" FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                <TextBlock Text="Answer Language" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                <TextBlock Text="Default language for the AI's answers" FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 <controls:RoundedComboBox x:Name="OutputLangBox"
                                     AutomationProperties.Name="Output language"
                                           ItemsSource="{x:Bind ViewModel.OutputLanguageOptions}"
@@ -562,6 +562,9 @@
                                           HorizontalAlignment="Stretch"
                                           CornerRadius="14"
                                           Padding="10,4"/>
+                                <TextBlock Text="{x:Bind ViewModel.AnswerLanguageSupportText, Mode=OneWay}"
+                                           FontSize="11" TextWrapping="Wrap"
+                                           Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
 
                             <StackPanel Spacing="10">
@@ -574,6 +577,9 @@
                                           HorizontalAlignment="Stretch"
                                           CornerRadius="14"
                                           Padding="10,4"/>
+                                <TextBlock Text="{x:Bind ViewModel.MeetingAudioLanguageSupportText, Mode=OneWay}"
+                                           FontSize="11" TextWrapping="Wrap"
+                                           Foreground="{StaticResource TextMuted}"/>
                             </StackPanel>
                         </StackPanel>
                     </controls:ModernSettingsSection>

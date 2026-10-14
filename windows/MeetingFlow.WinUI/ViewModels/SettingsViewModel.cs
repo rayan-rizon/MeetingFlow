@@ -279,6 +279,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ShowResponseStyleOptions));
         OnPropertyChanged(nameof(ShowClientCallStyleNote));
         OnPropertyChanged(nameof(InterviewLanguage));
+        OnPropertyChanged(nameof(AnswerLanguageSupportText));
         OnPropertyChanged(nameof(SelectedOutputLanguageOption));
         OnPropertyChanged(nameof(UseBulletPoints));
         OnPropertyChanged(nameof(SimpleLanguage));
@@ -556,13 +557,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string InterviewLanguage
     {
         get => ProfileManager.Shared.ActiveProfile.InterviewLanguage;
-        set { if (value is not null) { UpdateActiveProfile(p => p.InterviewLanguage = value); OnPropertyChanged(); } }
+        set { if (value is not null) { UpdateActiveProfile(p => p.InterviewLanguage = value); OnPropertyChanged(); OnPropertyChanged(nameof(AnswerLanguageSupportText)); } }
     }
 
     public void SetInterviewLanguage(string? code)
     {
         if (string.IsNullOrEmpty(code) || code == ProfileManager.Shared.ActiveProfile.InterviewLanguage) return;
         UpdateActiveProfile(p => p.InterviewLanguage = code);
+        OnPropertyChanged(nameof(AnswerLanguageSupportText));
     }
 
     /// <summary>Two-way binding adapter mapping the language picker's selected option
@@ -612,6 +614,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         var value = available[index];
         if (value == AppPreferences.Shared.TranscriptionEngine) return;
         AppPreferences.Shared.TranscriptionEngine = value;
+        OnPropertyChanged(nameof(MeetingAudioLanguageSupportText));
         OnPropertyChanged(nameof(ShowWhisperModelSelector));
         OnPropertyChanged(nameof(SelectedSTTEngineDescription));
         OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
@@ -630,6 +633,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         if (string.IsNullOrEmpty(value) || value == AppPreferences.Shared.MeetingAudioLanguage) return;
         AppPreferences.Shared.MeetingAudioLanguage = value;
+        OnPropertyChanged(nameof(MeetingAudioLanguageSupportText));
     }
 
     public void SetTheme(string? value)
@@ -702,6 +706,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private void NotifyTranscriptionRoutingChanged()
     {
+        OnPropertyChanged(nameof(MeetingAudioLanguageSupportText));
         OnPropertyChanged(nameof(SelectedTranscriptionRoutingIndex));
         OnPropertyChanged(nameof(TranscriptionRoutingModeDescription));
         OnPropertyChanged(nameof(IsSmartSaverRouting));
@@ -864,6 +869,27 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         "Italian", "Dutch", "Russian", "Turkish", "Polish",
         "Swedish", "Danish", "Norwegian", "Finnish", "Bengali"
     ];
+
+    /// <summary>
+    /// Whether the transcription model this meeting will really use handles the
+    /// chosen language, so an unsupported pairing is visible before a meeting
+    /// starts. Follows the routing mode and engine picked in Audio &amp; Models.
+    /// </summary>
+    public string MeetingAudioLanguageSupportText
+    {
+        get
+        {
+            var note = TranscriptionLanguageSupport.Describe(
+                AppPreferences.Shared.TranscriptionRoutingMode,
+                AppPreferences.Shared.TranscriptionEngine,
+                AppPreferences.Shared.MeetingAudioLanguage);
+            return (note.Supported ? "✓ " : "⚠ ") + note.Message;
+        }
+    }
+
+    /// <summary>Names the answer model and how the answer language is chosen.</summary>
+    public string AnswerLanguageSupportText =>
+        TranscriptionLanguageSupport.AnswerCaption(ProfileManager.Shared.ActiveProfile.InterviewLanguage);
 
     public string MeetingAudioLanguage
     {

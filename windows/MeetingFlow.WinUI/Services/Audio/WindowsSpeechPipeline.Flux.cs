@@ -193,7 +193,10 @@ internal sealed partial class WindowsSpeechPipeline
 
     private void CommitFluxTurn(SpeakerLabel source, string text, float confidence)
     {
-        string language = WhisperService.GetCurrentLanguageCode();
+        // The live engines report no language, so identify it from the text: stamping
+        // the configured one made a question asked in another language reach the AI
+        // (and its answer-language checks) as the wrong language.
+        string language = SpokenText.DetectLanguage(text, WhisperService.GetCurrentLanguageCode());
         string normalized = ProcessFinalText(new(text));
         if (normalized.Length == 0)
         {

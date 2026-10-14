@@ -31,14 +31,27 @@
                       Foreground="{StaticResource AccentOrange}"
                       VerticalAlignment="Center"/>
 
-            <TextBlock Grid.Column="1"
-                       x:Name="MessageText"
-                       Foreground="{StaticResource TextPrimary}"
-                       FontSize="11"
-                       FontWeight="SemiBold"
-                       TextWrapping="Wrap"
-                       MaxLines="2"
-                       VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                <TextBlock x:Name="MessageText"
+                           Foreground="{StaticResource TextPrimary}"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           TextWrapping="Wrap"
+                           MaxLines="2"/>
+                <!-- Leads with minutes left; the exact credits are supporting detail. -->
+                <StackPanel x:Name="DetailRow" Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                    <ProgressBar x:Name="CreditBar"
+                                 Minimum="0" Maximum="1"
+                                 Width="64" Height="4"
+                                 VerticalAlignment="Center"
+                                 AutomationProperties.AccessibilityView="Raw"/>
+                    <TextBlock x:Name="DetailText"
+                               FontSize="10.5"
+                               Foreground="{StaticResource TextDimmed}"
+                               TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+            </StackPanel>
 
             <!-- Pack buttons, or Confirm / Cancel while confirming -->
             <StackPanel Grid.Column="2"
