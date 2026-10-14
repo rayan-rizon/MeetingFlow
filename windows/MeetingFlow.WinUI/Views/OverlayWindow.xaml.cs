@@ -775,66 +775,50 @@ public sealed partial class OverlayWindow : Window
 
     private void AnimateContentTransition(bool expanded)
     {
-        var initialOpacity = expanded && _contentTransition is null ? 0 : OverlayContentBorder.Opacity;
+        var transform = OverlayContentBorder.RenderTransform as TranslateTransform;
+        if (transform is null)
+        {
+            transform = new TranslateTransform { Y = -12 };
+            OverlayContentBorder.RenderTransform = transform;
+        }
+        // Snapshot animated values before stopping, so a reversed toggle starts
+        // at the visible frame rather than jumping to an old resting value.
+        var opacity = _contentTransition is null ? (expanded ? 0 : 1) : OverlayContentBorder.Opacity;
+        var offset = transform.Y;
         _contentTransition?.Stop();
+        OverlayContentBorder.Opacity = expanded ? 1 : 0;
+        transform.Y = expanded ? 0 : -12;
         _contentTransition = null;
-        OverlayContentBorder.Opacity = initialOpacity;
-        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
-        {
-            OverlayContentBorder.Opacity = expanded ? 1 : 0;
-            return;
-        }
-        // Animate via XAML Opacity (NOT Composition Visual). Composition Visual.Opacity
-        // had a stale-resting-value bug where the animation would "release" and the
-        // visual stayed at 0 if `visual.Opacity = 0f` was the last explicit set.
-        // XAML Opacity is reliable and behaves identically to macOS .opacity transition.
-        try
-        {
-            if (OverlayContentBorder is null) return;
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
 
-            if (expanded)
+        // macOS UnifiedView uses offset(y: -12) + opacity. Both properties use
+        // OverlayMotion.surface's curve and duration, matching the reveal mask.
+        var transition = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        AddContentTween(transition, OverlayContentBorder, "Opacity", (opacity, expanded ? 1 : 0));
+        AddContentTween(transition, transform, "Y", (offset, expanded ? 0 : -12));
+        _contentTransition = transition;
+        transition.Begin();
+    }
+
+    private static void AddContentTween(Microsoft.UI.Xaml.Media.Animation.Storyboard transition,
+        DependencyObject target, string property, (double From, double To) values)
+    {
+        var tween = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames();
+        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.DiscreteDoubleKeyFrame
+        {
+            KeyTime = TimeSpan.Zero, Value = values.From
+        });
+        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.SplineDoubleKeyFrame
+        {
+            KeyTime = TimeSpan.FromMilliseconds(280), Value = values.To,
+            KeySpline = new Microsoft.UI.Xaml.Media.Animation.KeySpline
             {
-                // Force visible. Brief XAML opacity tween (the window-height animation
-                // already provides the slide-in feel).
-                OverlayContentBorder.Opacity = 1.0;
-                var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
-                {
-                    From = initialOpacity,
-                    To = 1.0,
-                    Duration = TimeSpan.FromMilliseconds(280),
-                    EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
-                    {
-                        EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut
-                    }
-                };
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, OverlayContentBorder);
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
-                var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-                sb.Children.Add(fade);
-                _contentTransition = sb;
-                sb.Begin();
+                ControlPoint1 = new Point(.22, 1), ControlPoint2 = new Point(.36, 1)
             }
-            else
-            {
-                var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
-                {
-                    From = initialOpacity,
-                    To = 0.0,
-                    Duration = TimeSpan.FromMilliseconds(180),
-                    EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
-                    {
-                        EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut
-                    }
-                };
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, OverlayContentBorder);
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
-                var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-                sb.Children.Add(fade);
-                _contentTransition = sb;
-                sb.Begin();
-            }
-        }
-        catch { /* Animation is non-critical */ }
+        });
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(tween, target);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(tween, property);
+        transition.Children.Add(tween);
     }
 
     // ── Window-height animation (macOS layout-driven resize parity) ──

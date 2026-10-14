@@ -15,3 +15,7 @@ macOS ControlBarDensity uses full >=900, balanced >=840, compact >=680. These th
 - Minimize/restore retained horizontal center960; restored full bar920.
 - UI-only validation; no meeting, credit-consuming AI calls, privacy changes or checkout actions performed.
 - Local CodeScene token expired; hosted PR quality gates required before merge.
+
+## Motion refinement
+
+Matched macOS UnifiedView offset(y: -12) plus opacity, and OverlayMotion.surface timing curve (.22,1,.36,1) over280ms. Snapshot current animated values before reversing; honor Windows reduced motion.
