@@ -22,12 +22,13 @@ internal sealed class WindowSizeConstraints : IDisposable
         _maxWidth = maxWidth;
         _maxHeight = maxHeight;
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
-        _callback = HandleMessage;
+        // The native ABI supplies two subclass bookkeeping values that sizing does not use.
+        _callback = (hwnd, message, wParam, lParam, _, _) => HandleMessage(hwnd, message, wParam, lParam);
         if (!SetWindowSubclass(_hwnd, _callback, SubclassId, UIntPtr.Zero))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Could not enforce window size constraints.");
     }
 
-    private IntPtr HandleMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, UIntPtr id, UIntPtr data)
+    private IntPtr HandleMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam)
     {
         if (message == NonClientDestroy) Dispose();
         var result = DefSubclassProc(hwnd, message, wParam, lParam);

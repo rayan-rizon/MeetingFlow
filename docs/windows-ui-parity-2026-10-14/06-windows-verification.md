@@ -344,6 +344,12 @@ window width, and retained Audio & Models for generic Full Settings. Manage
 Profiles selected Interview Setup. The test draft was restored to empty. Closing
 Settings restored the control bar; reopening created a new usable window.
 
-Final package: `artifacts/windows/20261015-021051/MeetingFlow-win-x64.zip`.
-SHA-256: `178971EBBF4E62F9FF2E0DE1EE307B5A099E7B822DF1DB58A6C40C1DB3F8360C`.
+Final package: `artifacts/windows/20261015-022426/MeetingFlow-win-x64.zip`.
+SHA-256: `F9C7C8992A7E7A1939E1A07CFD2EDFDA654DDDB422C5F0819DE871C06C956A0F`.
 All 666 payload hashes and the archive checksum were verified; the package is unsigned.
+
+The first hosted review found one argument-count violation in the mandatory native
+callback. Its six-argument ABI is now isolated in a thin adapter; sizing logic
+receives only the four message values it uses. The full 346/81/143 checks were
+repeated successfully and the final package above rebuilt after that change.
+The corrected hosted review is recorded on PR #2.
