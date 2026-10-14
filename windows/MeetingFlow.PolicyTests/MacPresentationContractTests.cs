@@ -92,11 +92,18 @@ public class MacPresentationContractTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(860)]
+    [InlineData(639)]
     [InlineData(2000)]
     [InlineData(double.NaN)]
     public void InvalidSavedWidthUsesMacDefault(double saved) =>
         Assert.Equal(920, OverlayLayoutPolicy.PreferredWidth(saved));
+
+    [Theory]
+    [InlineData(640)]
+    [InlineData(860)]
+    [InlineData(900)]
+    public void ValidNarrowWidthsRemainRestorable(double saved) =>
+        Assert.Equal((int)saved, OverlayLayoutPolicy.PreferredWidth(saved));
 
     [Fact]
     public void SmallWorkAreaBoundsWindowWithoutLosingValidUserSizes()

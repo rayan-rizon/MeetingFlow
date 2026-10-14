@@ -69,9 +69,9 @@ public sealed partial class OverlayWindow : Window
     /// </remarks>
     private int ResolveExpandedHeight()
     {
-        return Math.Max(_automaticExpandedHeight, OverlayLayoutPolicy.ContentHeight(
+        return Math.Max(_screenCapture.IsBusy ? 0 : _automaticExpandedHeight, OverlayLayoutPolicy.ContentHeight(
             AppPreferences.Shared.OverlayHeight, ViewModel.HasTranscriptContent, ViewModel.HasResponse,
-            ViewModel.ShowCodePanel, _screenCapture.HasScreenContext || _screenCapture.HasCodeResult,
+            ViewModel.ShowCodePanel, !_screenCapture.IsBusy && (_screenCapture.HasScreenContext || _screenCapture.HasCodeResult),
             AppPreferences.Shared.CodePanelHeight))
             + (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
     }
@@ -301,6 +301,7 @@ public sealed partial class OverlayWindow : Window
         _screenCapture.TargetSelectionRequested += ShowCaptureTargetPicker;
         CodePanel.DismissRequested += (_, _) => _screenCapture.DismissCodePanel();
         CodePanel.RetryRequested += (_, _) => ShowCaptureTargetPicker();
+        CodePanel.RegenerateRequested += async (_, _) => await _screenCapture.RegenerateSolutionAsync();
 
         // ── Get compositor for animations ──
         _compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer).Compositor;
@@ -502,8 +503,22 @@ public sealed partial class OverlayWindow : Window
     public Visibility InverseVisibility(bool value) =>
         value ? Visibility.Collapsed : Visibility.Visible;
 
+    private void UpdateControlBarDensity()
+    {
+        if (NewSessionLabel is null) return;
+        var width = AppWindow.Size.Width / RasterizationScale;
+        var labels = width >= 840 ? Visibility.Visible : Visibility.Collapsed;
+        NewSessionLabel.Visibility = labels;
+        TranscriptButtonLabel.Visibility = labels;
+        PauseButtonLabel.Visibility = labels;
+        MeetingButtonLabel.Visibility = labels;
+        ProfileNameLabel.Visibility = width >= 900 ? Visibility.Visible : Visibility.Collapsed;
+        ExpandedElapsedLabel.Visibility = width >= 680 && ViewModel.ShowMeetingElapsed ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnSizeChanged(object sender, WindowSizeChangedEventArgs args)
     {
+        UpdateControlBarDensity();
         // Enforce minimum window size (macOS min 540×250 for overlay, 160×36 for minimized pill).
         // While the expand/collapse height animation is running we deliberately drive the
         // window between the bar height (56) and the expanded height — the floor must
@@ -945,6 +960,7 @@ public sealed partial class OverlayWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        UpdateControlBarDensity();
         switch (e.PropertyName)
         {
             case nameof(OverlayViewModel.ShowBanner):
@@ -1108,13 +1124,13 @@ public sealed partial class OverlayWindow : Window
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-                row.Children.Add(new FontIcon
+                row.Children.Add(new Controls.AppIcon
                 {
                     FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
                     Glyph = check.Title switch
                     {
                         "Microphone" => "\uE720", "Interview audio" => "\uE767",
-                        "Transcription" => "\uE9D9", "Internet" => "\uE701",
+                        "Transcription" => "waveform", "Internet" => "\uE701",
                         "AI response" => "\uE734", _ => "\uE7F4",
                     },
                     FontSize = 13,
@@ -1419,11 +1435,16 @@ public sealed partial class OverlayWindow : Window
             case nameof(ScreenCaptureViewModel.StatusText):
                 if (CodePanel is not null)
                 {
-                    CodePanel.IsAnalyzing = _screenCapture.IsCapturing || _screenCapture.IsAnalyzing;
+                    CodePanel.IsAnalyzing = _screenCapture.IsCapturing || _screenCapture.IsAnalyzing || _screenCapture.IsSolvingCode;
                     CodePanel.AnalysisStatusText = _screenCapture.StatusText;
+                    if (e.PropertyName != nameof(ScreenCaptureViewModel.StatusText) && ViewModel.IsExpanded && ViewModel.ShowCodePanel)
+                        AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
                 }
                 break;
 
+            case nameof(ScreenCaptureViewModel.CaptureThumbnailBase64):
+                CodePanel?.SetCaptureThumbnail(_screenCapture.CaptureThumbnailBase64);
+                break;
             case nameof(ScreenCaptureViewModel.ErrorMessage):
                 CodePanel?.SetError(_screenCapture.ErrorMessage);
                 break;

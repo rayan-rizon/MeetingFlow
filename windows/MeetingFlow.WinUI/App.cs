@@ -326,7 +326,6 @@ public sealed partial class App : Application
         EventBus.Shared.OnOverlayToggleRequested += ToggleOverlay;
         EventBus.Shared.OnNewSessionRequested += () => _dispatcherQueue?.TryEnqueue(() =>
         {
-            _session?.ClearHistory();
             _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null);
         });
 
@@ -398,6 +397,7 @@ public sealed partial class App : Application
         if (_overlayWindow is null)
         {
             _overlayWindow = new OverlayWindow();
+            _overlayWindow.ViewModel.ClearSessionWithUndo = () => _session?.ClearHistoryWithUndo();
             _overlayWindow.Closed += (_, _) =>
             {
                 _hotkeys?.Dispose();
@@ -563,7 +563,7 @@ public sealed partial class App : Application
     {
         await StopMeetingAsync();
         await SupabaseService.Shared.SignOutAsync();
-        _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null);
+        _overlayWindow?.ViewModel.ResetForAccountChange();
         ProfileManager.Shared.ReloadForUser(null);
         SessionStore.Shared.ReloadForUser(null);
         ConversationContextManager.Shared.Clear();
@@ -805,7 +805,7 @@ public sealed partial class App : Application
         else
         {
             await StopMeetingAsync();
-            _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null);
+            _overlayWindow?.ViewModel.ResetForAccountChange();
             ProfileManager.Shared.ReloadForUser(null);
             SessionStore.Shared.ReloadForUser(null);
             ConversationContextManager.Shared.Clear();

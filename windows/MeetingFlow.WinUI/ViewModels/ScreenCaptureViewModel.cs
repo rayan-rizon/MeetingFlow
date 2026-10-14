@@ -54,6 +54,14 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     private Services.ScreenCaptureService.CaptureTarget? _selectedTarget;
     private CancellationTokenSource? _cts;
     private bool _isMeetingActive;
+    private Models.ReportCapture? _latestReportCapture;
+    private long _latestCaptureGeneration;
+    private string? _captureThumbnailBase64;
+    public string? CaptureThumbnailBase64
+    {
+        get => _captureThumbnailBase64;
+        private set => SetField(ref _captureThumbnailBase64, value);
+    }
     public event Action? TargetSelectionRequested;
 
     // ── Bindable Properties ───────────────────────────────────
@@ -228,6 +236,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
 
         // Cancel any in-flight work
         _cts?.Cancel();
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         var captureGeneration = SessionCaptureStore.Shared.Generation;
@@ -239,6 +248,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             // ── Phase 1: Capture ──────────────────────────────
             AnalysisResult = null;
             CodeSolution = null;
+            CaptureThumbnailBase64 = null;
+            _latestReportCapture = null;
             HasScreenContext = false;
             HasCodeResult = false;
             ScreenContext = string.Empty;
@@ -259,6 +270,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
                 return;
             }
 
+            CaptureThumbnailBase64 = imageBase64;
             IsCapturing = false;
 
             // ── Phase 2: Analyze ──────────────────────────────
@@ -277,6 +289,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             HasCodeResult = analysis.ContainsCode;
             var reportCapture = new Models.ReportCapture(captureId, capturedAt, analysis.ScreenContext,
                 analysis.ProblemType.ToString(), analysis.Language, analysis.ProblemStatement, analysis.ContainsCode);
+            _latestReportCapture = reportCapture;
+            _latestCaptureGeneration = captureGeneration;
             SessionCaptureStore.Shared.Record(captureGeneration, reportCapture);
 
             // Push context so the AI response system prompt is aware of the screen content
@@ -333,6 +347,53 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public async Task RegenerateSolutionAsync()
+    {
+        // Invoked by the native panel on the UI thread. Reuse the analyzed
+        // problem rather than capturing/billing for a second vision request.
+        if (!_isMeetingActive || IsBusy || !IsAvailableForUser ||
+            AnalysisResult is not { WarrantsSolutionCall: true, ContainsCode: true } analysis ||
+            string.IsNullOrWhiteSpace(analysis.ProblemStatement)) return;
+        if (!SubscriptionService.Shared.TryBeginRegeneration())
+        {
+            EventBus.Shared.PublishError(new ErrorEvent("ScreenCapture",
+                "Solution regeneration is cooling down. Try again shortly."));
+            return;
+        }
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        var reportCapture = _latestReportCapture;
+        var generation = _latestCaptureGeneration;
+        ErrorMessage = string.Empty;
+        CodeSolution = null;
+        IsSolvingCode = true;
+        StatusText = $"Generating {analysis.Language} solution…";
+        NotifyBusy();
+        try
+        {
+            var solution = await CodeAnalysisService.Shared.GenerateSolutionAsync(analysis, ct);
+            ct.ThrowIfCancellationRequested();
+            CodeSolution = solution;
+            if (solution is not null && reportCapture is not null)
+                SessionCaptureStore.Shared.Record(generation, reportCapture with
+                { SolutionApproach = solution.Approach, SolutionCode = solution.Code });
+            StatusText = solution is null ? "Could not generate solution." : "Solution ready.";
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            EventBus.Shared.PublishError(new ErrorEvent("ScreenCapture", ex.Message, ex));
+        }
+        finally
+        {
+            IsSolvingCode = false;
+            NotifyBusy();
+        }
+    }
+
     /// <summary>
     /// Closes the code panel and clears code results.
     /// </summary>
@@ -340,6 +401,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     {
         _cts?.Cancel();
         IsCodePanelVisible = false;
+        CaptureThumbnailBase64 = null;
+        _latestReportCapture = null;
         CodeSolution = null;
         AnalysisResult = null;
         HasCodeResult = false;

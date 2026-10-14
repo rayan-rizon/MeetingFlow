@@ -13,6 +13,8 @@ public sealed class AppIcon : ContentControl
 {
     private static readonly Dictionary<string, string> Paths = new()
     {
+        ["waveform"] = "M3 9V15 M7 5V19 M12 2V22 M17 5V19 M21 9V15",
+        ["screen"] = "M3 4H21V17H3Z M8 21H16 M12 17V21",
         ["waveform-mic"] = "M2 10V14 M5 7V17 M8 3V21 M11 7V17 M14 10V14 M18 8A2 2 0 0 1 22 8V13A2 2 0 0 1 18 13Z M17 12V13A3 4 0 0 0 23 13V12 M20 17V21 M18 21H22",
         ["bolt"] = "M14 2L5 13H11L10 22L20 10H14Z",
         ["boost"] = "M12 2L3 13H9L8 22L18 8H12Z M23 19A4 4 0 1 1 15 19A4 4 0 1 1 23 19 M19 17V19L21 20",
@@ -42,11 +44,8 @@ public sealed class AppIcon : ContentControl
         ["\uE720"] = "M9 4A3 3 0 0 1 15 4V11A3 3 0 0 1 9 11Z M6 10V11A6 6 0 0 0 18 11V10 M12 17V21 M8 21H16",
         ["\uE8BD"] = "M3 4H21V17H9L5 21V17H3Z M7 8H17 M7 12H14",
         ["\uE722"] = "M3 7H7L9 4H15L17 7H21V20H3Z M16 13A4 4 0 1 1 8 13A4 4 0 1 1 16 13",
-        ["\uE7F4"] = "M3 4H21V17H3Z M8 21H16 M12 17V21",
-        ["\uE8B7"] = "M6 3H15L19 7V21H6Z M15 3V8H19 M9 12H16 M9 16H16",
         ["\uE898"] = "M12 16V3 M7 8L12 3L17 8 M4 15V21H20V15",
         ["\uE943"] = "M12 3L14 9L20 11L14 13L12 19L10 13L4 11L10 9Z M19 3V7 M17 5H21",
-        ["\uE7F4"] = "M9 4A3 3 0 0 1 15 4V11A3 3 0 0 1 9 11Z M6 10V11A6 6 0 0 0 18 11V10 M12 17V21 M8 21H16",
         ["\uE767"] = "M3 9H7L12 5V19L7 15H3Z M16 8C19 10 19 14 16 16 M19 5C24 9 24 15 19 19",
         ["\uE721"] = "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10 M15 15L21 21",
         ["\uE73E"] = "M5 12L10 17L20 6",

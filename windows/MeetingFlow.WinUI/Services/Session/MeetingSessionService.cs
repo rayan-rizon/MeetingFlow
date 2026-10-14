@@ -193,6 +193,13 @@ public sealed class MeetingSessionService : IDisposable
         finally { _lifecycleLock.Release(); }
     }
 
+    public Action ClearHistoryWithUndo()
+    {
+        var restore = _responseManager.CaptureHistoryUndo();
+        ClearHistory();
+        return restore;
+    }
+
     public void ClearHistory()
     {
         var profile = ProfileManager.Shared.ActiveProfile;
