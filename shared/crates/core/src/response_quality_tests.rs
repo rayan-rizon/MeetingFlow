@@ -454,3 +454,70 @@ fn is_role_play_helper() {
         assert_eq!(is_role_play(text.to_string()), expected);
     }
 }
+
+// ── Languages that do not end sentences with ASCII punctuation ────────────
+
+#[test]
+fn complete_answers_in_other_scripts_are_not_cut_off() {
+    for answer in [
+        "私はまず事実と目的を整理して、チームの意見の対立を解決しました。その後、全員が納得できる小さな実験を提案しました。",
+        "我先把事实和目标梳理清楚，再和团队一起解决分歧。之后我们提出了一个小实验，让大家都能接受结果。",
+        "मैंने पहले तथ्यों और लक्ष्यों को स्पष्ट किया और फिर टीम के साथ मतभेद सुलझाए। इसके बाद हमने एक छोटा प्रयोग किया।",
+        "قمت أولاً بتوضيح الحقائق والأهداف ثم حللت الخلاف مع الفريق. بعد ذلك اقترحنا تجربة صغيرة؟",
+    ] {
+        assert!(
+            !quality_is_likely_cut_off(answer.to_string(), 4, false, false, true),
+            "flagged as cut off: {answer}"
+        );
+    }
+}
+
+#[test]
+fn an_unfinished_answer_in_japanese_is_still_cut_off() {
+    // Ends mid-sentence after a complete one.
+    assert!(quality_is_likely_cut_off(
+        "私はまず事実を整理しました。その後、チームと一緒にさらに".to_string(),
+        4,
+        false,
+        false,
+        true
+    ));
+}
+
+#[test]
+fn truncation_keeps_whole_sentences_in_other_scripts() {
+    use crate::response_text_processor::truncate_to_last_complete_sentence;
+    assert_eq!(
+        truncate_to_last_complete_sentence("まず整理しました。次に提案しま".to_string()),
+        "まず整理しました。"
+    );
+    assert_eq!(
+        truncate_to_last_complete_sentence("यह पूरा है। यह अधूरा".to_string()),
+        "यह पूरा है।"
+    );
+    // ASCII still works exactly as before.
+    assert_eq!(
+        truncate_to_last_complete_sentence("Done. And then".to_string()),
+        "Done."
+    );
+}
+
+#[test]
+fn length_checks_see_a_japanese_answer_as_the_length_it_is() {
+    // ~120 characters is ~60 words, inside a 40-90 word band; as one "word"
+    // it scored 0.45 and failed every Japanese answer.
+    let answer = "私はまず事実と目的を整理して、チームの意見の対立を解決しました。その後、全員が納得できる小さな実験を提案し、結果を数字で確認しました。最後に、学んだことを共有して次の計画に反映しました。";
+    let score = validate_response_quality(
+        answer.to_string(),
+        "チームでの意見の対立をどのように解決しましたか。".to_string(),
+        40,
+        90,
+        ResponseBand::Standard,
+        false,
+        false,
+        Some("ja".to_string()),
+        Some("ja".to_string()),
+        0.85,
+    );
+    assert!(!score.requires_replacement(), "{score:?}");
+}

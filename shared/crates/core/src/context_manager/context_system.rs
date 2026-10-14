@@ -6,12 +6,43 @@ pub(super) fn build_system_prompt(profile: &UserProfile) -> String {
     build_full_system_prompt(profile)
 }
 
+/// Languages Meeting Flow can answer in, by code. Mirrors `SupportedLanguage.all`
+/// in the macOS app so both platforms name a language the same way in prompts.
+const LANGUAGE_NAMES: [(&str, &str); 20] = [
+    ("en", "English"),
+    ("es", "Spanish"),
+    ("fr", "French"),
+    ("de", "German"),
+    ("ja", "Japanese"),
+    ("zh", "Chinese (Simplified)"),
+    ("hi", "Hindi"),
+    ("pt", "Portuguese"),
+    ("ar", "Arabic"),
+    ("ko", "Korean"),
+    ("it", "Italian"),
+    ("nl", "Dutch"),
+    ("ru", "Russian"),
+    ("tr", "Turkish"),
+    ("pl", "Polish"),
+    ("sv", "Swedish"),
+    ("da", "Danish"),
+    ("no", "Norwegian"),
+    ("fi", "Finnish"),
+    ("bn", "Bengali"),
+];
+
+pub(super) fn language_name(code: &str) -> Option<&'static str> {
+    LANGUAGE_NAMES
+        .iter()
+        .find(|(candidate, _)| *candidate == code)
+        .map(|(_, name)| *name)
+}
+
 fn build_full_system_prompt(profile: &UserProfile) -> String {
-    let detected_language = "en";
     let pmt = prompt_meeting_type(profile);
 
     let mut prompt = build_critical_constraints(profile, pmt);
-    prompt.push_str(&build_hard_and_human_rules(profile, detected_language));
+    prompt.push_str(&build_hard_and_human_rules(profile));
     prompt.push_str(&build_experience_level_guidance(profile));
     prompt.push_str(&format!(
         "\n\n{}",
@@ -59,22 +90,15 @@ fn build_critical_constraints(profile: &UserProfile, pmt: PromptMeetingType) -> 
     prompt
 }
 
-fn build_hard_and_human_rules(profile: &UserProfile, detected_language: &str) -> String {
-    let respond_language = if profile.interview_language == "en" {
-        "English".to_string()
-    } else {
-        format!("the language with code: {}", profile.interview_language)
-    };
-    let other_language = if detected_language != "en" {
-        detected_language
-    } else {
-        "another language"
-    };
+fn build_hard_and_human_rules(profile: &UserProfile) -> String {
+    let respond_language = language_name(&profile.interview_language)
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("the language with code: {}", profile.interview_language));
 
     format!(
         "\n\nHARD RULES — follow these without exception:\n\
         1. Always speak in first person: \"I\", \"my\", \"we\" for team contexts.\n\
-        2. Respond in {respond_language}. If the other person speaks {other_language}, match it.\n\
+        2. Respond in {respond_language}. If the latest question is in another language, answer in that language.\n\
         3. If something is unclear, answer the most reasonable interpretation naturally and confidently.\n\
         4. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.\n\
         5. Never include internal reasoning, self-corrections, or meta-commentary. Output only your final answer — never \"Self-correction:\", \"---\" dividers, \"Revised approach:\", or any internal process text. Never say \"My answer should be...\", \"Since I don't have context...\", \"I'll assume...\", or \"Based on what I think they're asking...\" — these expose your internal process. Just respond naturally.\n\
@@ -92,7 +116,6 @@ fn build_hard_and_human_rules(profile: &UserProfile, detected_language: &str) ->
         • Avoid buzzwords: say \"use\" not \"leverage\", \"work together\" not \"synergize\", \"follow up\" not \"circle back\", \"look closely\" not \"deep dive\".\n\
         • Sound like you're talking, not writing: use incomplete thoughts occasionally — \"The biggest thing — and this surprised me — was...\" or \"Honestly? It came down to trust.\"",
         respond_language = respond_language,
-        other_language = other_language,
     )
 }
 

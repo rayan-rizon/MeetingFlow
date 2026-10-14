@@ -97,9 +97,16 @@ pub fn truncate_to_last_complete_sentence(text: String) -> String {
         return String::new();
     }
 
-    match trimmed.rfind(['.', '!', '?']) {
-        Some(index) => {
-            let subset = trimmed[..=index].trim();
+    // Non-ASCII terminators (。！？।؟۔) count too, or an answer in those
+    // languages could never be recognised as ending on a complete sentence.
+    let last_terminator = trimmed
+        .char_indices()
+        .rev()
+        .find(|&(_, c)| matches!(c, '.' | '!' | '?' | '。' | '！' | '？' | '．' | '।' | '॥' | '؟' | '۔'))
+        .map(|(index, c)| index + c.len_utf8());
+    match last_terminator {
+        Some(end) => {
+            let subset = trimmed[..end].trim();
             if subset.is_empty() {
                 trimmed.to_string()
             } else {

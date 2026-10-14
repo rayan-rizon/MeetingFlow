@@ -8858,6 +8858,20 @@ public func hasFollowUpPotential(category: QuestionCategory) -> Bool {
 })
 }
 /**
+ * Only resume and additional profile context are authoritative; a job posting
+ * must never ground a candidate's personal achievement.
+ */
+public func hasProfileFactConflict(responseText: String, question: String, resumeText: String, extraContext: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_has_profile_fact_conflict(
+        FfiConverterString.lower(responseText),
+        FfiConverterString.lower(question),
+        FfiConverterString.lower(resumeText),
+        FfiConverterString.lower(extraContext),$0
+    )
+})
+}
+/**
  * True for vague follow-ups that need grounding in the prior response.
  */
 public func isAmbiguousFollowUpQuestion(text: String) -> Bool {
@@ -9706,6 +9720,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_has_follow_up_potential() != 2885) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_has_profile_fact_conflict() != 46790) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_is_ambiguous_follow_up_question() != 23234) {

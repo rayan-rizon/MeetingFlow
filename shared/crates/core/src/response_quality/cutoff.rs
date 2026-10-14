@@ -1,5 +1,5 @@
 use super::constants::{NUMBERED_LIST_PREFIX, TRAILING_CONNECTOR_WORDS};
-use super::text::{trim_punctuation, trim_ws_nl, word_count, words};
+use super::text::{is_sentence_terminator, trim_punctuation, trim_ws_nl, word_count, words};
 
 /// `hasUnbalancedDelimiters`
 pub fn has_unbalanced_delimiters(text: &str) -> bool {
@@ -61,7 +61,7 @@ impl<'a> CutOffEvaluation<'a> {
         }
 
         let words = words(text);
-        let word_count = words.len() as i32;
+        let word_count = word_count(text) as i32;
         let last_character = text.chars().last()?;
 
         Some(Self {
@@ -125,7 +125,8 @@ fn has_suspicious_ending(character: char) -> bool {
 }
 
 fn has_hard_stop(character: char) -> bool {
-    ['.', '!', '?', ')', ']', '}', '"', '\''].contains(&character)
+    is_sentence_terminator(character)
+        || [')', ']', '}', '"', '\'', '」', '』', '）', '”'].contains(&character)
 }
 
 fn trailing_word(words: &[&str]) -> String {
@@ -136,7 +137,7 @@ fn trailing_word(words: &[&str]) -> String {
 }
 
 fn has_sentence_ending(text: &str) -> bool {
-    text.contains('.') || text.contains('!') || text.contains('?')
+    text.chars().any(is_sentence_terminator)
 }
 
 fn has_completed_list(text: &str) -> bool {
@@ -153,7 +154,7 @@ fn has_trailing_fragment_after_sentence_end(text: &str) -> bool {
     let Some(last_idx) = text
         .char_indices()
         .rev()
-        .find(|&(_, c)| c == '.' || c == '!' || c == '?')
+        .find(|&(_, c)| is_sentence_terminator(c))
         .map(|(i, c)| i + c.len_utf8())
     else {
         return false;

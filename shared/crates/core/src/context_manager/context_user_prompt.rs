@@ -21,7 +21,7 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
     let punctuated_text = punctuated_user_text(request.turn);
 
     format!(
-        "{adaptive}{history}\n{pinned}{screen}\n{lead}: <user_speech>{text}</user_speech>\n{cue}",
+        "{adaptive}{history}\n{pinned}{screen}\n{lead}: <user_speech>{text}</user_speech>\n{cue}{language}",
         adaptive = adaptive_section,
         history = history_section,
         pinned = pinned_section,
@@ -29,7 +29,25 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
         lead = prompt_lead_in(request.turn),
         text = escape_prompt_data(&punctuated_text),
         cue = prompt_reply_cue(request.turn),
+        language = build_language_directive(request.turn, request.profile),
     )
+}
+
+/// Names the language of *this* question when it is not the Output Language.
+///
+/// The language used to be inferred from shared state that lagged the question,
+/// so the first answer to each new language came back in the previous one.
+fn build_language_directive(turn: &ConversationTurn, profile: &UserProfile) -> String {
+    let spoken_code = turn.detected_language.as_str();
+    let output_code = profile.interview_language.as_str();
+    if spoken_code == output_code || spoken_code == "auto" {
+        return String::new();
+    }
+    let Some(spoken) = super::context_system::language_name(spoken_code) else {
+        return String::new();
+    };
+    let output = super::context_system::language_name(output_code).unwrap_or(output_code);
+    format!("\n\nLANGUAGE: The question above is in {spoken}. Answer in {spoken}, not {output}.")
 }
 
 fn build_adaptive_section(request: &UserPromptRequest<'_>) -> String {
