@@ -311,7 +311,7 @@ public sealed partial class App : Application
         EventBus.Shared.OnOpenAuthRequested += () => _dispatcherQueue?.TryEnqueue(ShowAuthWindow);
         EventBus.Shared.OnSettingsOpenRequested += tab =>
         {
-            var tabIndex = tab?.ToLowerInvariant() switch
+            int? tabIndex = tab?.ToLowerInvariant() switch
             {
                 "profile" or "general" or "interview" => 0,
                 "ai" or "model" or "audio" => 1,
@@ -319,7 +319,7 @@ public sealed partial class App : Application
                 "mobile" or "sync" => 3,
                 "history" or "privacy" or "data" => 4,
                 "subscription" or "billing" => 5,
-                _ => 0
+                _ => null
             };
             _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(tabIndex));
         };
@@ -645,12 +645,11 @@ public sealed partial class App : Application
     }
 
     // ── Settings ──────────────────────────────────────────────
-    public void ShowSettingsWindow(int tabIndex = 0)
+    public void ShowSettingsWindow(int? tabIndex = null)
     {
-        // Always create a FRESH window. Reusing a WinUI window across open/close is fragile —
-        // calling Activate() twice throws "operation identifier is not valid", and a closed
-        // window's reference may linger. Tearing down any existing window and building a new
-        // one each time makes "open → close → open again" reliable.
+        // Keep the live window's size, draft text and selected section, as Mac does.
+        // Activate only a newly-created window; use native foregrounding for reuse.
+        if (TryFocusSettingsWindow(tabIndex)) return;
         AppLogger.Core.Info($"ShowSettingsWindow(tab={tabIndex}); existingRef={_settingsWindow is not null}");
         try
         {
@@ -670,14 +669,14 @@ public sealed partial class App : Application
             window.Closed += (_, _) =>
             {
                 AppLogger.Core.Info("Settings window Closed");
-                if (ReferenceEquals(_settingsWindow, window))
-                    _settingsWindow = null;
+                if (!ReferenceEquals(_settingsWindow, window)) return;
+                _settingsWindow = null;
 
                 // Bring the control bar back exactly as it was before Settings opened.
                 RestoreOverlayAfterSettings();
             };
 
-            window.SelectTab(tabIndex);
+            if (tabIndex is { } requestedTab) window.SelectTab(requestedTab);
 
             // macOS hides the floating control bar while Settings is open: the bar is an
             // always-on-top panel, so leaving it up means it hovers over the very window the
@@ -696,6 +695,25 @@ public sealed partial class App : Application
         }
     }
 
+    private bool TryFocusSettingsWindow(int? tabIndex)
+    {
+        if (_settingsWindow is not { } window) return false;
+        try
+        {
+            // A closed WinUI window cannot be reactivated; its Content access throws.
+            if (window.Content is null) return false;
+            if (tabIndex is { } requestedTab) window.SelectTab(requestedTab);
+            HideOverlayForSettings();
+            WindowHelper.BringToFront(window);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Existing settings window could not be focused: {ex.Message}");
+            return false;
+        }
+    }
+
     /// <summary>Whether the control bar was on screen when Settings took over.</summary>
     private bool _overlayHiddenBySettings;
 
@@ -710,9 +728,10 @@ public sealed partial class App : Application
         try
         {
             var appWindow = _overlayWindow.AppWindow;
-            _overlayHiddenBySettings = appWindow?.IsVisible ?? false;
-            if (_overlayHiddenBySettings)
-                appWindow!.Hide();
+            // Refocusing Settings must not forget that it originally hid the bar.
+            if (appWindow?.IsVisible != true) return;
+            _overlayHiddenBySettings = true;
+            appWindow.Hide();
         }
         catch (Exception ex)
         {

@@ -197,7 +197,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(MeetingButtonIsListening));
         });
         OpenFullSettingsCommand = new WinUIRelayCommand(() =>
-            EventBus.Shared.PublishSettingsOpenRequested("general"));
+            EventBus.Shared.PublishSettingsOpenRequested());
+        OpenProfileSettingsCommand = new WinUIRelayCommand(() =>
+            EventBus.Shared.PublishSettingsOpenRequested("profile"));
         ShowAuthGateCommand = new WinUIRelayCommand(() =>
             EventBus.Shared.PublishOpenAuthRequested());
         QuitCommand = new WinUIRelayCommand(() =>
@@ -810,6 +812,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public WinUIRelayCommand<Guid> SetActiveProfileCommand { get; private set; } = null!;
     public WinUIRelayCommand SignOutCommand { get; private set; } = null!;
     public WinUIRelayCommand OpenFullSettingsCommand { get; private set; } = null!;
+    public WinUIRelayCommand OpenProfileSettingsCommand { get; private set; } = null!;
     public WinUIRelayCommand ShowAuthGateCommand { get; private set; } = null!;
     public WinUIRelayCommand QuitCommand { get; private set; } = null!;
 

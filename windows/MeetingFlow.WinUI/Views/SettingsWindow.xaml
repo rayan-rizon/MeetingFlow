@@ -8,10 +8,12 @@
     xmlns:vm="using:MeetingFlow.WinUI.ViewModels"
     xmlns:services="using:MeetingFlow.WinUI.Services"
     xmlns:controls="using:MeetingFlow.WinUI.Controls"
+    xmlns:converters="using:MeetingFlow.WinUI.Converters"
     Title="Settings — Meeting Flow">
 
     <Grid x:Name="RootGrid">
         <Grid.Resources>
+            <converters:InverseBooleanToVisibilityConverter x:Key="UnselectedHoverVisibility"/>
 
             <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#FF171719"/>
             <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#FF262629"/>
@@ -158,6 +160,7 @@
                 <Setter Property="FontSize" Value="14"/>
                 <Setter Property="FontWeight" Value="Medium"/>
                 <Setter Property="FontFamily" Value="Segoe UI Variable Small"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
                 <Setter Property="Foreground" Value="{StaticResource TextPrimary}"/>
             </Style>
 
@@ -180,7 +183,7 @@
 
         <Grid.ColumnDefinitions>
             <!-- Latest Mac Settings sidebar: 232 minimum, 244 preferred, 280 maximum. -->
-            <ColumnDefinition Width="244" MinWidth="232" MaxWidth="280"/>
+            <ColumnDefinition x:Name="SettingsSidebarColumn" Width="244" MinWidth="232" MaxWidth="280"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -190,7 +193,7 @@
         <Border Grid.Column="1" Background="{StaticResource Bg}"/>
 
         <!-- ═══ Sidebar ═══ -->
-        <Border Grid.Column="0"
+        <Border x:Name="SettingsSidebar" Grid.Column="0"
                 Background="{StaticResource SidebarBg}"
                 BorderBrush="{StaticResource CardBorder}"
                 BorderThickness="0,0,0.5,0"
@@ -209,16 +212,20 @@
                      "MEETING FLOW" eyebrow repeated it twice and pushed the first real row
                      nearly 90px down the panel. The spacer keeps the list clear of the close
                      button without reintroducing the duplicate labelling. -->
-                <Border Grid.Row="0" Height="12"/>
+                <Border Grid.Row="0" Height="28"/>
 
                 <!-- Nav items -->
+                <Grid x:Name="SettingsNavigationHost" Grid.Row="1">
+                    <Border x:Name="NavigationSelectionCapsule" Height="40" Width="220"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,12,0,0"
+                        CornerRadius="20" Background="{StaticResource SidebarSelected}"
+                        BorderBrush="{StaticResource SidebarSelectedStroke}" BorderThickness="0.5"
+                        IsHitTestVisible="False">
+                        <Border CornerRadius="20" Background="{StaticResource SidebarSelectedHighlight}"/>
+                    </Border>
                 <ListBox x:Name="SideNav"
-                         Grid.Row="1"
                          SelectedIndex="{x:Bind ViewModel.SelectedTabIndex, Mode=TwoWay}"
                          SelectionChanged="SideNav_SelectionChanged"
-                         PointerPressed="SideNav_PointerPressed"
-                         PointerReleased="SideNav_PointerReleased"
-                         KeyDown="SideNav_KeyDown"
                          Background="Transparent"
                          BorderThickness="0"
                          Margin="0"
@@ -226,14 +233,13 @@
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                         <Setter Property="UseSystemFocusVisuals" Value="False"/>
                          <Setter Property="MinHeight" Value="40"/>
-                         <Setter Property="Margin" Value="0,3"/>
+                         <Setter Property="Margin" Value="0,0,0,6"/>
                          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
                           <Grid x:Name="NavigationRow" Background="Transparent" RenderTransformOrigin="0.5,0.5">
                            <Grid.RenderTransform><ScaleTransform x:Name="NavigationPressTransform"/></Grid.RenderTransform>
-                           <Border x:Name="HoverSurface" CornerRadius="20" Background="{StaticResource SidebarHoverFill}" BorderBrush="{StaticResource SidebarHoverStroke}" BorderThickness="0.5" Opacity="0" IsHitTestVisible="False"/>
-                           <Border x:Name="SelectionSurface" CornerRadius="20" Background="{StaticResource SidebarSelected}" BorderBrush="{StaticResource SidebarSelectedStroke}" BorderThickness="0.5" Opacity="0" IsHitTestVisible="False"/>
-                           <Border x:Name="SelectionHighlight" CornerRadius="20" Background="{StaticResource SidebarSelectedHighlight}" Opacity="0" IsHitTestVisible="False"/>
+                           <Border x:Name="HoverSurface" Visibility="{Binding IsSelected, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource UnselectedHoverVisibility}}" CornerRadius="20" Background="{StaticResource SidebarHoverFill}" BorderBrush="{StaticResource SidebarHoverStroke}" BorderThickness="0.5" Opacity="0" IsHitTestVisible="False"/>
                            <ContentPresenter x:Name="NavigationContent" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch"/>
                            <Border x:Name="NavigationFocus" CornerRadius="20" Background="Transparent" BorderBrush="{StaticResource SidebarFocus}" BorderThickness="2" Opacity="0" IsHitTestVisible="False"/>
                            <VisualStateManager.VisualStateGroups>
@@ -254,22 +260,16 @@
                             </VisualStateGroup>
                             <VisualStateGroup x:Name="SelectionStates">
                              <VisualState x:Name="Unselected"><VisualState.Setters>
-                              <Setter Target="SelectionSurface.Opacity" Value="0"/>
-                              <Setter Target="SelectionHighlight.Opacity" Value="0"/>
                               <Setter Target="NavigationContent.Opacity" Value="0.76"/>
                              </VisualState.Setters></VisualState>
                              <VisualState x:Name="Selected"><VisualState.Setters>
-                              <Setter Target="SelectionSurface.Opacity" Value="1"/>
-                              <Setter Target="SelectionHighlight.Opacity" Value="1"/>
                               <Setter Target="NavigationContent.Opacity" Value="1"/>
                              </VisualState.Setters></VisualState>
                              <VisualState x:Name="SelectedUnfocused"><VisualState.Setters>
-                              <Setter Target="SelectionSurface.Opacity" Value="1"/>
-                              <Setter Target="SelectionHighlight.Opacity" Value="1"/>
                               <Setter Target="NavigationContent.Opacity" Value="1"/>
                              </VisualState.Setters></VisualState>
                              <VisualStateGroup.Transitions>
-                              <VisualTransition GeneratedDuration="0:0:0.14"/>
+                              <VisualTransition GeneratedDuration="0:0:0"/>
                              </VisualStateGroup.Transitions>
                             </VisualStateGroup>
                             <VisualStateGroup x:Name="FocusStates">
@@ -292,23 +292,23 @@
 
                     <!-- 0: Interview Setup -->
                     <ListBoxItem Padding="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
-                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="profile-card" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Interview Setup" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
                     <!-- 1: Audio &amp; Models -->
                     <ListBoxItem Padding="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
-                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE767;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="waveform-mic" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Audio &amp; Models" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
                     <!-- 2: Overlay &amp; Assistance (macOS tab name) -->
                     <ListBoxItem Padding="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE790;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Overlay &amp; Assistance" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
@@ -316,15 +316,15 @@
 
                     <!-- 3: Mobile Sync -->
                     <ListBoxItem Padding="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
-                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8CB;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="phone-forward" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Mobile Sync" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
                     <!-- 4: History &amp; Data -->
                     <ListBoxItem Padding="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="History &amp; Data" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
@@ -332,13 +332,14 @@
 
                     <!-- 5: Subscription -->
                     <ListBoxItem Padding="0">
-                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8EC;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Subscription" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
                 </ListBox>
+                </Grid>
 
                 <!-- Account chip at bottom — macOS-style cleaner -->
                 <Border Grid.Row="2" Visibility="Collapsed" Margin="10,8,10,14"
@@ -385,6 +386,7 @@
         <!-- ═══ Content Panels ═══ -->
         <ScrollViewer Grid.Column="1"
                       x:Name="ContentScrollViewer"
+                      Margin="0,28,0,0"
                       VerticalScrollBarVisibility="Auto"
                       Background="Transparent">
             <Grid x:Name="ContentGrid" Margin="32">
@@ -401,22 +403,22 @@
                     <!-- Active Profile — macOS ProfileHeaderView parity. The picker is
                          intentionally part of the setup page so changing profiles is
                          visible before the user edits any persona fields. -->
-                    <Border Padding="0" Background="Transparent">
+                    <Border Padding="4,0,4,4" Background="Transparent">
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                                <TextBlock Text="Active Profile" FontSize="13" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                                <TextBlock Text="Active Profile" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
                                 <!-- Wraps rather than truncating. At this width the single line was
                                      being cut mid-word ("…to customize se"), which reads as a
                                      rendering fault rather than a deliberate ellipsis. -->
                                 <TextBlock Text="Choose or create a profile to customize settings"
-                                           FontSize="11" Foreground="{StaticResource TextMuted}"
+                                           FontSize="12" Foreground="{StaticResource TextSecondary}"
                                            TextWrapping="Wrap"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <controls:RoundedComboBox x:Name="ProfileBox"
                                           ItemsSource="{x:Bind ViewModel.Profiles, Mode=OneWay}"
                                           SelectedItem="{x:Bind ViewModel.ActiveProfile, Mode=OneWay}"
@@ -429,18 +431,17 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </controls:RoundedComboBox>
-                                <Button x:Name="DeleteProfileBtn" Content="&#xE74D;"
-                                    AutomationProperties.Name="Delete active profile"
-                                        FontFamily="Segoe Fluent Icons" Width="32" Height="32" Padding="0"
-                                        ToolTipService.ToolTip="Delete active profile"
-                                        Click="DeleteProfileBtn_Click"
-                                        IsEnabled="{x:Bind ViewModel.CanDeleteActiveProfile, Mode=OneWay}"/>
-                                <Button Content="&#xE710;"
-                                    AutomationProperties.Name="Add new profile"
-                                        FontFamily="Segoe Fluent Icons" Width="32" Height="32" Padding="0"
-                                        ToolTipService.ToolTip="Add new profile"
-                                        Click="AddProfileBtn_Click"
-                                        IsEnabled="{x:Bind ViewModel.CanCreateProfile, Mode=OneWay}"/>
+                                <Button x:Name="DeleteProfileBtn" Width="38" Height="28" MinWidth="0" MinHeight="28" Padding="0" CornerRadius="14"
+                                        AutomationProperties.Name="Delete active profile" ToolTipService.ToolTip="Delete active profile"
+                                        Visibility="{x:Bind VisibilityFor(ViewModel.CanDeleteActiveProfile), Mode=OneWay}"
+                                        Click="DeleteProfileBtn_Click" IsEnabled="{x:Bind ViewModel.CanDeleteActiveProfile, Mode=OneWay}">
+                                    <controls:AppIcon Glyph="&#xE74D;" FontSize="13" Foreground="{StaticResource AccentRed}"/>
+                                </Button>
+                                <Button Width="38" Height="28" MinWidth="0" MinHeight="28" Padding="0" CornerRadius="14"
+                                        AutomationProperties.Name="Add new profile" ToolTipService.ToolTip="Add new profile"
+                                        Click="AddProfileBtn_Click" IsEnabled="{x:Bind ViewModel.CanCreateProfile, Mode=OneWay}">
+                                    <controls:AppIcon Glyph="plus-circle" FontSize="14"/>
+                                </Button>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -704,13 +705,13 @@
                                 </StackPanel>
                             </Grid>
 
-                            <!-- Info text -->
-                            <StackPanel Orientation="Horizontal" Spacing="8" Margin="4,12,4,0">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE946;" FontSize="11"
-                                          Foreground="{StaticResource AccentBlue}" VerticalAlignment="Top"/>
-                                <TextBlock Text="System audio captures the speaker's voice through your selected Windows playback device."
+                            <!-- Constrain the explanatory text so it wraps at minimum width. -->
+                            <Grid ColumnSpacing="8" Margin="4,12,4,0">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                <controls:AppIcon Glyph="&#xE946;" FontSize="11" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Top"/>
+                                <TextBlock Grid.Column="1" Text="System audio captures the speaker's voice through your selected Windows playback device."
                                            FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-                            </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
@@ -1141,39 +1142,33 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- Header row — macOS HistoryDataView / SessionHistoryView parity. -->
-                    <Grid Grid.Row="0" ColumnSpacing="12" Margin="0,0,0,16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
-                        <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Spacing="3" Margin="0,0,0,12">
+                    <!-- History controls wrap onto their own row when the fixed sidebar leaves less space. -->
+                    <StackPanel Grid.Row="0" Spacing="12" Margin="0,0,0,16">
+                        <StackPanel Spacing="3">
                             <TextBlock Text="History &amp; data" Style="{StaticResource PageTitle}"/>
                             <TextBlock Text="Browse your meetings, revisit the conversation, and keep useful reports close at hand."
                                        FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"
-                                       TextWrapping="Wrap" MaxLines="2"/>
+                                       TextWrapping="Wrap"/>
                         </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="0" Spacing="3">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" FontSize="14" Foreground="{StaticResource AccentOrange}"/>
-                                <TextBlock Text="Meeting history" Style="{StaticResource PageTitle}"/>
+                        <controls:AdaptiveCardPanel MinimumCardWidth="300" MaximumColumns="2" Spacing="12">
+                            <StackPanel Spacing="3">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <controls:AppIcon Glyph="&#xE81C;" FontSize="14" Foreground="{StaticResource AccentOrange}"/>
+                                    <TextBlock Text="Meeting history" Style="{StaticResource PageTitle}"/>
+                                </StackPanel>
+                                <TextBlock Text="{x:Bind ViewModel.HistorySummaryText, Mode=OneWay}"
+                                           FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <TextBlock Text="{x:Bind ViewModel.HistorySummaryText, Mode=OneWay}"
-                                       FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/>
-                        </StackPanel>
-                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <TextBox Width="150" PlaceholderText="Search profiles"
-                                     Text="{x:Bind ViewModel.HistorySearchQuery, Mode=TwoWay}"
-                                     AutomationProperties.Name="Search meeting profiles"/>
-                            <controls:RoundedComboBox Width="138" ItemsSource="{x:Bind ViewModel.HistoryFilterOptions}"
-                                      SelectedIndex="{x:Bind ViewModel.HistoryFilterIndex, Mode=TwoWay}"
-                                      AutomationProperties.Name="Filter meeting history"/>
-                        </StackPanel>
-                    </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                <TextBox Width="150" PlaceholderText="Search profiles"
+                                         Text="{x:Bind ViewModel.HistorySearchQuery, Mode=TwoWay}"
+                                         AutomationProperties.Name="Search meeting profiles"/>
+                                <controls:RoundedComboBox Width="138" ItemsSource="{x:Bind ViewModel.HistoryFilterOptions}"
+                                          SelectedIndex="{x:Bind ViewModel.HistoryFilterIndex, Mode=TwoWay}"
+                                          AutomationProperties.Name="Filter meeting history"/>
+                            </StackPanel>
+                        </controls:AdaptiveCardPanel>
+                    </StackPanel>
 
                     <!-- Two-pane layout: left = list, right = detail -->
                     <Grid Grid.Row="1" ColumnSpacing="0" Height="520" MinHeight="400">
@@ -1250,7 +1245,7 @@
                             <!-- Empty state -->
                             <TextBlock x:Name="SessionEmptyState"
                                        Text="Select a session to view the transcript."
-                                       FontSize="14" Foreground="{StaticResource TextMuted}"
+                                       FontSize="14" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" TextAlignment="Center" Margin="12"
                                        HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
                             <!-- Detail pane (shown when session is selected) -->
@@ -1289,38 +1284,32 @@
                                 </Grid>
 
                                 <!-- Detail metrics — macOS SessionDetailView parity. -->
-                                <Grid Grid.Row="1" ColumnSpacing="8" Margin="20,0,20,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <Border Grid.Column="0" Background="Transparent" Padding="0,6">
+                                <controls:AdaptiveCardPanel Grid.Row="1" MinimumCardWidth="80" MaximumColumns="4" Spacing="8" Margin="20,0,20,12">
+                                    <Border Background="Transparent" Padding="0,6">
                                         <StackPanel Spacing="1">
                                             <TextBlock Text="{x:Bind ViewModel.SelectedSessionStartedText, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                             <TextBlock Text="Started" FontSize="8" Foreground="{StaticResource TextMuted}"/>
                                         </StackPanel>
                                     </Border>
-                                    <Border Grid.Column="1" Background="Transparent" Padding="0,6">
+                                    <Border Background="Transparent" Padding="0,6">
                                         <StackPanel Spacing="1">
                                             <TextBlock Text="{x:Bind ViewModel.SelectedSessionTurnsText, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                             <TextBlock Text="Turns" FontSize="8" Foreground="{StaticResource TextMuted}"/>
                                         </StackPanel>
                                     </Border>
-                                    <Border Grid.Column="2" Background="Transparent" Padding="0,6">
+                                    <Border Background="Transparent" Padding="0,6">
                                         <StackPanel Spacing="1">
                                             <TextBlock Text="{x:Bind ViewModel.SelectedSessionQuestionsText, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                             <TextBlock Text="Questions" FontSize="8" Foreground="{StaticResource TextMuted}"/>
                                         </StackPanel>
                                     </Border>
-                                    <Border Grid.Column="3" Background="Transparent" Padding="0,6">
+                                    <Border Background="Transparent" Padding="0,6">
                                         <StackPanel Spacing="1">
                                             <TextBlock Text="{x:Bind ViewModel.SelectedSessionReportStatusText, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                             <TextBlock Text="Report" FontSize="8" Foreground="{StaticResource TextMuted}"/>
                                         </StackPanel>
                                     </Border>
-                                </Grid>
+                                </controls:AdaptiveCardPanel>
 
                                 <!-- Tab pills: Transcript | Report -->
                                 <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="0" Margin="12,0">
@@ -1523,7 +1512,7 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Every plan includes live assistance and instant meeting recaps."
+                                <TextBlock Text="Every plan includes live assistance and instant meeting recaps." TextWrapping="Wrap"
                                            FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/>
                                 <TextBlock Grid.Column="1" Text="Secure checkout" FontSize="9.5" FontWeight="SemiBold"
                                            Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right"/>
