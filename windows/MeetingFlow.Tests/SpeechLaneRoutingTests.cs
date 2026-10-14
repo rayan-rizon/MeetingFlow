@@ -1,3 +1,4 @@
+using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 using Xunit;
 namespace MeetingFlow.Tests;
@@ -16,4 +17,37 @@ public sealed class SpeechLaneRoutingTests
         Assert.Equal(expected, SpeechLaneRouting.Engine(mode, selected, interviewer));
         Assert.Equal(expected is "soniox" or "deepgram_flux", SpeechLaneRouting.IsStreaming(mode, selected, interviewer));
     }
+
+    [Fact]
+    public void SmartSaver_StreamsOnlyTheSpeakerLane_AndNeedsSystemAudioForIt()
+    {
+        Assert.Equal(
+            new[] { SpeakerLabel.Interviewer },
+            SpeechLaneRouting.StreamingLanes("smart_saver", "whisper", systemAudioEnabled: true));
+        Assert.Empty(SpeechLaneRouting.StreamingLanes("smart_saver", "whisper", systemAudioEnabled: false));
+    }
+
+    [Theory]
+    [InlineData("smart_saver", "nova_3")]
+    [InlineData("smart_saver", "soniox")]
+    [InlineData("local_privacy", "soniox")]
+    public void NonStreamingModes_NeverOpenTheMicrophoneSocket(string mode, string selected)
+    {
+        Assert.DoesNotContain(
+            SpeakerLabel.Candidate,
+            SpeechLaneRouting.StreamingLanes(mode, selected, systemAudioEnabled: true));
+    }
+
+    [Theory]
+    [InlineData("soniox", true, 2)]
+    [InlineData("deepgram_flux", false, 1)]
+    [InlineData("nova_3", true, 0)]
+    public void CloudQuality_StreamsBothLanes_WhenAStreamingEngineIsChosen(
+        string selected, bool systemAudio, int expectedLanes)
+    {
+        Assert.Equal(
+            expectedLanes,
+            SpeechLaneRouting.StreamingLanes("cloud_quality", selected, systemAudio).Count);
+    }
 }
+

@@ -11,52 +11,113 @@ internal sealed partial class WindowsSpeechPipeline
 {
     private async Task ConnectFluxLanesAsync()
     {
-        var lanes = new[] { SpeakerLabel.Candidate, SpeakerLabel.Interviewer }
-            .Where(lane => UsesFluxFor(lane) && (lane == SpeakerLabel.Candidate || _systemAudioEnabled)).ToArray();
+        string mode = AppPreferences.Shared.TranscriptionRoutingMode;
+        string selected = AppPreferences.Shared.TranscriptionEngine;
+        var lanes = SpeechLaneRouting.StreamingLanes(mode, selected, _systemAudioEnabled)
+            .Where(lane => !_fluxLanes.HasFallenBack(lane))
+            .ToArray();
         if (lanes.Length == 0) return;
 
-        lock (_fluxGate)
+        // A reconnect (including the 90s lease renewal) opens fresh sockets, so
+        // no lane is suspended and every lane's idle clock restarts.
+        _fluxLanes.Begin(lanes);
+
+        // Only the lanes that stream are subscribed; the other lane's engine
+        // stays untouched, so e.g. the Smart Saver microphone never sees Soniox.
+        foreach (var lane in lanes)
         {
-            _requiredFluxLanes.Clear();
-            _requiredFluxLanes.UnionWith(lanes);
-            _connectedFluxLanes.Clear();
-            _isFluxConnected = false;
-            _isFluxShutdownInProgress = false;
-            // A reconnect (including the 90s lease renewal) opens fresh sockets,
-            // so no lane is suspended and every lane's idle clock restarts.
-            _suspendedFluxLanes.Clear();
-            _resumingFluxLanes.Clear();
-            _fluxSuspendStartedAt.Clear();
-            _fluxLaneLastSpeechAt.Clear();
-            foreach (var lane in lanes)
-            {
-                _fluxLaneLastSpeechAt[lane] = DateTime.UtcNow;
-            }
+            var engine = FluxFor(lane);
+            engine.EventReceived -= FluxHandlerFor(lane);
+            engine.EventReceived += FluxHandlerFor(lane);
         }
 
-        _candidateFlux.EventReceived -= HandleCandidateFluxEvent;
-        _candidateFlux.EventReceived += HandleCandidateFluxEvent;
-        _speakerFlux.EventReceived -= HandleSpeakerFluxEvent;
-        if (_systemAudioEnabled)
-        {
-            _speakerFlux.EventReceived += HandleSpeakerFluxEvent;
-        }
-
+        string accessToken;
         try
         {
-            string accessToken = await SupabaseService.Shared.GetAccessTokenAsync()
+            accessToken = await SupabaseService.Shared.GetAccessTokenAsync()
                 .ConfigureAwait(false);
-            string language = WhisperService.GetCurrentLanguageCode();
-            var tasks = lanes.Select(lane => (lane == SpeakerLabel.Candidate ? _candidateFlux : _speakerFlux).ConnectAsync(
-                accessToken, language, engine: SpeechLaneRouting.Engine(AppPreferences.Shared.TranscriptionRoutingMode,
-                    AppPreferences.Shared.TranscriptionEngine, lane == SpeakerLabel.Interviewer))).ToList();
-            await Task.WhenAll(tasks).ConfigureAwait(false);
-            AppLogger.STT.Info($"Flux lanes connecting ({string.Join(", ", lanes)})");
         }
         catch (Exception ex)
         {
-            await DisconnectFluxLanesAsync(refreshUsage: false).ConfigureAwait(false);
-            PublishFluxFallbackWarning($"Live streaming transcription is unavailable; using batch Nova-3. {ex.Message}");
+            foreach (var lane in lanes)
+            {
+                await FallBackToBatchAsync(
+                    lane,
+                    $"Live streaming transcription is unavailable for {LaneName(lane)}; using batch transcription. {ex.Message}",
+                    refreshUsage: false).ConfigureAwait(false);
+            }
+            return;
+        }
+
+        string language = WhisperService.GetCurrentLanguageCode();
+        await Task.WhenAll(lanes.Select(lane => ConnectFluxLaneAsync(
+            lane,
+            accessToken,
+            language,
+            SpeechLaneRouting.Engine(mode, selected, lane == SpeakerLabel.Interviewer)))).ConfigureAwait(false);
+        AppLogger.STT.Info($"Flux lanes connecting ({string.Join(", ", lanes)})");
+    }
+
+    /// <summary>Open one lane. A failure moves only this lane to batch.</summary>
+    private async Task ConnectFluxLaneAsync(
+        SpeakerLabel lane,
+        string accessToken,
+        string language,
+        string engine)
+    {
+        try
+        {
+            await FluxFor(lane).ConnectAsync(accessToken, language, engine: engine)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            await FallBackToBatchAsync(
+                lane,
+                $"Live streaming transcription is unavailable for {LaneName(lane)}; using batch transcription. {ex.Message}",
+                refreshUsage: false).ConfigureAwait(false);
+        }
+    }
+
+    private static string LaneName(SpeakerLabel lane) =>
+        lane == SpeakerLabel.Candidate ? "your microphone" : "the speaker";
+
+    private Action<DeepgramFluxEvent> FluxHandlerFor(SpeakerLabel lane) =>
+        lane == SpeakerLabel.Candidate ? HandleCandidateFluxEvent : HandleSpeakerFluxEvent;
+
+    /// <summary>
+    /// Give one lane up for the rest of the meeting: its audio goes to the batch
+    /// engine and its socket is closed. The other lane keeps streaming. Safe to call
+    /// repeatedly — only the first call for a lane does anything.
+    /// </summary>
+    private async Task FallBackToBatchAsync(
+        SpeakerLabel lane,
+        string warning,
+        bool refreshUsage = true)
+    {
+        if (!_fluxLanes.Drop(lane)) return;
+
+        FluxFor(lane).EventReceived -= FluxHandlerFor(lane);
+        PublishFluxFallbackWarning(warning);
+        try
+        {
+            await FluxFor(lane).DisconnectAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.STT.Debug($"Flux lane close after fallback failed ({lane}): {ex.Message}");
+        }
+
+        if (!_fluxLanes.AnyLive)
+        {
+            // Nothing left to renew or to suspend; a retry would only repeat the
+            // failure. Lanes that fell back stay on batch for this meeting.
+            CancelFluxLeaseRenewal();
+            StopFluxIdleAudit();
+        }
+        if (refreshUsage)
+        {
+            await RefreshUsageAfterLaneCloseAsync().ConfigureAwait(false);
         }
     }
 
@@ -99,62 +160,37 @@ internal sealed partial class WindowsSpeechPipeline
 
     private void HandleFluxDisconnected(SpeakerLabel source)
     {
-        lock (_fluxGate)
-        {
-            if (_isFluxShutdownInProgress || !_requiredFluxLanes.Contains(source)) return;
-            _connectedFluxLanes.Remove(source);
-            _isFluxConnected = false;
-        }
-        PublishFluxFallbackWarning(
-            "Live streaming transcription dropped; using batch Nova-3 for this meeting.");
-        _ = DisconnectFluxLanesAsync(refreshUsage: true);
+        if (!_fluxLanes.IsRequired(source)) return;
+        _ = FallBackToBatchAsync(
+            source,
+            $"Live streaming transcription dropped for {LaneName(source)}; using batch transcription for it for this meeting.");
     }
 
     private void ActivateFluxLane(SpeakerLabel source)
     {
-        bool activated = false;
-        lock (_fluxGate)
-        {
-            if (_isFluxShutdownInProgress || !_requiredFluxLanes.Contains(source))
-            {
-                return;
-            }
-            _connectedFluxLanes.Add(source);
-            if (!_isFluxConnected && _connectedFluxLanes.IsSupersetOf(_requiredFluxLanes))
-            {
-                _isFluxConnected = true;
-                activated = true;
-            }
-        }
-        if (!activated)
-        {
-            return;
-        }
+        if (!_fluxLanes.MarkConnected(source)) return;
 
-        // Audio captured during the relay handshake belongs to the batch lane.
-        // Retire that incomplete work before switching ownership so it cannot be
-        // finalized as a duplicate when the meeting later stops.
-        if (UsesFluxFor(SpeakerLabel.Candidate)) Interlocked.Increment(ref _sessionGeneration);
+        // Audio captured during this lane's relay handshake belongs to the batch
+        // lane. Retire that incomplete work before switching ownership so it cannot
+        // be finalized as a duplicate when the meeting later stops. Only this lane's
+        // work is retired: the other lane may still be mid-turn on its own engine.
+        RetireGeneration(source);
         lock (_bufferLock)
         {
-            if (UsesFluxFor(SpeakerLabel.Candidate)) _micBuffer.Clear();
-            _systemBuffer.Clear();
-            if (UsesFluxFor(SpeakerLabel.Candidate)) _candidatePartialState.Reset();
-            _speakerPartialState.Reset();
+            (source == SpeakerLabel.Candidate ? _micBuffer : _systemBuffer).Clear();
+            PartialStateFor(source).Reset();
         }
-        if (UsesFluxFor(SpeakerLabel.Candidate)) _candidateTurn.Reset();
-        _speakerTurn.Reset();
-        if (UsesFluxFor(SpeakerLabel.Candidate)) EventBus.Shared.PublishPartialTranscription(
-            new PartialTranscriptionEvent(string.Empty, SpeakerLabel.Candidate, true));
-        if (_systemAudioEnabled)
-        {
-            EventBus.Shared.PublishPartialTranscription(
-                new PartialTranscriptionEvent(string.Empty, SpeakerLabel.Interviewer, true));
-        }
+        TurnFor(source).Reset();
+        // A retired final never reports completion, so clear the lane's
+        // "transcribing" indicator here or it would stay lit.
+        EventBus.Shared.PublishTranscriptionState(
+            new TranscriptionStateEvent(source, false, UsesCloudTranscriptionFor(source)));
+        EventBus.Shared.PublishPartialTranscription(
+            new PartialTranscriptionEvent(string.Empty, source, true));
         ScheduleFluxLeaseRenewal();
         StartFluxIdleAudit();
         _ = SubscriptionService.Shared.RefreshAsync();
-        AppLogger.STT.Info("Flux sockets live; model-owned turn detection active");
+        AppLogger.STT.Info($"Flux lane live ({source}); model-owned turn detection active");
     }
 
     private void BeginFluxTurn(SpeakerLabel source)
@@ -237,13 +273,13 @@ internal sealed partial class WindowsSpeechPipeline
                 // Free-tier Edge Function workers have a 150s wall-clock cap;
                 // renew before the relay's own 110s handoff boundary.
                 await Task.Delay(TimeSpan.FromSeconds(90), cts.Token).ConfigureAwait(false);
-                if (!IsListening || !UsesFlux)
+                if (!IsListening || !_fluxLanes.AnyLive)
                 {
                     return;
                 }
                 await DisconnectFluxLanesAsync(refreshUsage: true, cancelRenewal: false)
                     .ConfigureAwait(false);
-                if (IsListening && UsesFlux)
+                if (IsListening)
                 {
                     await ConnectFluxLanesAsync().ConfigureAwait(false);
                 }
@@ -254,22 +290,21 @@ internal sealed partial class WindowsSpeechPipeline
         }, cts.Token);
     }
 
+    private void CancelFluxLeaseRenewal()
+    {
+        _fluxRenewalCts?.Cancel();
+        _fluxRenewalCts?.Dispose();
+        _fluxRenewalCts = null;
+    }
+
     private async Task DisconnectFluxLanesAsync(
         bool refreshUsage,
         bool cancelRenewal = true)
     {
-        lock (_fluxGate)
-        {
-            _isFluxShutdownInProgress = true;
-            _isFluxConnected = false;
-            _connectedFluxLanes.Clear();
-            _requiredFluxLanes.Clear();
-        }
+        _fluxLanes.BeginShutdown();
         if (cancelRenewal)
         {
-            _fluxRenewalCts?.Cancel();
-            _fluxRenewalCts?.Dispose();
-            _fluxRenewalCts = null;
+            CancelFluxLeaseRenewal();
         }
 
         StopFluxIdleAudit();
@@ -280,21 +315,25 @@ internal sealed partial class WindowsSpeechPipeline
             _candidateFlux.DisconnectAsync(),
             _speakerFlux.DisconnectAsync()).ConfigureAwait(false);
 
-        lock (_fluxGate)
-        {
-            _isFluxShutdownInProgress = false;
-        }
+        _fluxLanes.EndShutdown();
         if (refreshUsage)
         {
-            try
-            {
-                await Task.Delay(750).ConfigureAwait(false);
-                await SubscriptionService.Shared.RefreshAsync().ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                AppLogger.STT.Debug($"Flux usage refresh skipped: {ex.Message}");
-            }
+            await RefreshUsageAfterLaneCloseAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>The relay finalizes a lease from server time, so give it a moment
+    /// before reading the balance back.</summary>
+    private static async Task RefreshUsageAfterLaneCloseAsync()
+    {
+        try
+        {
+            await Task.Delay(750).ConfigureAwait(false);
+            await SubscriptionService.Shared.RefreshAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.STT.Debug($"Flux usage refresh skipped: {ex.Message}");
         }
     }
 
@@ -304,10 +343,7 @@ internal sealed partial class WindowsSpeechPipeline
         speaker == SpeakerLabel.Candidate ? _candidateFlux : _speakerFlux;
 
     /// <summary>Total seconds Flux lanes spent suspended this session.</summary>
-    internal double FluxSuspendedSeconds
-    {
-        get { lock (_fluxGate) { return _fluxSuspendedSeconds; } }
-    }
+    internal double FluxSuspendedSeconds => _fluxLanes.SuspendedSeconds;
 
     /// <summary>
     /// Watches every live lane and closes the ones nobody is speaking into.
@@ -347,60 +383,25 @@ internal sealed partial class WindowsSpeechPipeline
 
     private void SuspendIdleFluxLanes()
     {
-        if (!IsListening || !UsesFlux) return;
+        if (!IsListening) return;
 
-        var now = DateTime.UtcNow;
-
-        // Collect candidates under the flux gate, then read turn state outside
-        // it. The turn coordinator takes its own lock and the commit path runs
-        // the other way round (coordinator, then flux state), so holding both at
-        // once here would invert the order and can deadlock.
-        var candidates = new List<SpeakerLabel>();
-        lock (_fluxGate)
-        {
-            if (!_isFluxConnected || _isFluxShutdownInProgress) return;
-            foreach (var lane in _requiredFluxLanes)
-            {
-                if (_suspendedFluxLanes.Contains(lane) || _resumingFluxLanes.Contains(lane))
-                {
-                    continue;
-                }
-
-                var lastSpeech = _fluxLaneLastSpeechAt.TryGetValue(lane, out var at) ? at : now;
-                if ((now - lastSpeech).TotalSeconds >= AppConfig.FluxIdleSuspendSeconds)
-                {
-                    candidates.Add(lane);
-                }
-            }
-        }
-
+        var threshold = TimeSpan.FromSeconds(AppConfig.FluxIdleSuspendSeconds);
         var toSuspend = new List<SpeakerLabel>();
-        foreach (var lane in candidates)
+        foreach (var lane in _fluxLanes.IdleCandidates(threshold))
         {
             // Never cut a lane mid-turn. Flux finalizes after 1.8s of silence,
             // so an open turn here means the speaker is still going and closing
-            // the socket would drop the tail of what they said.
+            // the socket would drop the tail of what they said. The turn state
+            // is read outside the tracker's lock: the turn coordinator takes its
+            // own lock and the commit path runs the other way round.
             if (TurnFor(lane).IsTurnOpen) continue;
 
-            lock (_fluxGate)
+            // Re-checks idleness under the lock: speech may have arrived, or the
+            // lanes been torn down, while the turn state was read.
+            if (_fluxLanes.TrySuspend(lane, threshold))
             {
-                // Re-check: speech may have arrived, or the lanes torn down,
-                // while the turn state was read outside the gate.
-                if (_isFluxShutdownInProgress ||
-                    _suspendedFluxLanes.Contains(lane) ||
-                    _resumingFluxLanes.Contains(lane))
-                {
-                    continue;
-                }
-                var lastSpeech = _fluxLaneLastSpeechAt.TryGetValue(lane, out var at) ? at : now;
-                if ((DateTime.UtcNow - lastSpeech).TotalSeconds < AppConfig.FluxIdleSuspendSeconds)
-                {
-                    continue;
-                }
-                _suspendedFluxLanes.Add(lane);
-                _fluxSuspendStartedAt[lane] = DateTime.UtcNow;
+                toSuspend.Add(lane);
             }
-            toSuspend.Add(lane);
         }
 
         foreach (var lane in toSuspend)
@@ -419,23 +420,10 @@ internal sealed partial class WindowsSpeechPipeline
     /// </summary>
     private void NoteFluxLaneSpeech(SpeakerLabel lane)
     {
-        lock (_fluxGate)
+        if (_fluxLanes.NoteSpeech(lane))
         {
-            _fluxLaneLastSpeechAt[lane] = DateTime.UtcNow;
-            if (!_suspendedFluxLanes.Contains(lane) ||
-                _resumingFluxLanes.Contains(lane) ||
-                _isFluxShutdownInProgress)
-            {
-                return;
-            }
-            _resumingFluxLanes.Add(lane);
-            if (_fluxSuspendStartedAt.Remove(lane, out var startedAt))
-            {
-                _fluxSuspendedSeconds += (DateTime.UtcNow - startedAt).TotalSeconds;
-            }
+            _ = ResumeFluxLaneAsync(lane);
         }
-
-        _ = ResumeFluxLaneAsync(lane);
     }
 
     private async Task ResumeFluxLaneAsync(SpeakerLabel lane)
@@ -445,26 +433,25 @@ internal sealed partial class WindowsSpeechPipeline
             string accessToken = await SupabaseService.Shared.GetAccessTokenAsync()
                 .ConfigureAwait(false);
             await FluxFor(lane).ResumeAsync(accessToken).ConfigureAwait(false);
-            lock (_fluxGate)
+            _fluxLanes.EndResume(lane);
+            if (!_fluxLanes.IsLive(lane))
             {
-                _suspendedFluxLanes.Remove(lane);
-                _resumingFluxLanes.Remove(lane);
+                // The lane fell back or the meeting ended while the socket was
+                // opening; nothing owns this socket any more.
+                await FluxFor(lane).DisconnectAsync().ConfigureAwait(false);
             }
         }
         catch (Exception ex)
         {
             // A lane that cannot reopen must not stay silently closed — that
-            // would look exactly like transcription being broken. Hand the whole
-            // path back to the batch engine instead.
+            // would look exactly like transcription being broken. Hand this
+            // lane back to the batch engine; the other lane is unaffected.
             AppLogger.STT.Error($"Flux lane resume failed ({lane}): {ex.Message}");
-            lock (_fluxGate)
-            {
-                _suspendedFluxLanes.Remove(lane);
-                _resumingFluxLanes.Remove(lane);
-            }
-            PublishFluxFallbackWarning(
-                "Live streaming transcription could not resume; using batch Nova-3 for this meeting.");
-            await DisconnectFluxLanesAsync(refreshUsage: true).ConfigureAwait(false);
+            _fluxLanes.EndResume(lane);
+            await FallBackToBatchAsync(
+                lane,
+                $"Live streaming transcription could not resume for {LaneName(lane)}; using batch transcription for it for this meeting.")
+                .ConfigureAwait(false);
         }
     }
 

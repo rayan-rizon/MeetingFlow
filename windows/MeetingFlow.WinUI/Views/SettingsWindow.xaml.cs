@@ -131,6 +131,8 @@ public sealed partial class SettingsWindow : Window
             SelectLanguageOption();
             SelectModelOption();
             SelectComboValue(MeetingAudioLangBox, ViewModel.MeetingAudioLanguage);
+            MeetingAudioLangBox.ItemEnabled = item => ViewModel.IsMeetingAudioLanguageSelectable(item as string);
+            MeetingAudioLangBox.ItemLabel = item => ViewModel.MeetingAudioLanguageLabel(item as string);
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
             OverlayShortcutBox.SelectedItem = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId);

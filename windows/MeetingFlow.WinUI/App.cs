@@ -25,6 +25,7 @@ public sealed partial class App : Application
     // ── Windows ──────────────────────────────────────────────
     private OverlayWindow? _overlayWindow;
     private SettingsWindow? _settingsWindow;
+    private bool? _lastObservedAuthentication;
     private AuthWindow? _authWindow;
     private OnboardingWindow? _onboardingWindow;
 
@@ -171,25 +172,24 @@ public sealed partial class App : Application
             AppLogger.Core.Warning($"Cold-start protocol check failed (non-fatal): {ex.Message}");
         }
 
-        // Show onboarding if first run
-        if (!AppPreferences.Shared.OnboardingComplete || RuntimeLaunchOptions.ShowOnboarding)
+        // Show onboarding if first run. A returning user (signed in, microphone already
+        // allowed) has nothing left to set up, so the decision waits for the stored
+        // session to be read. macOS parity: AppDelegate.routeFirstRunAfterSessionRestore.
+        if (RuntimeLaunchOptions.ShowOnboarding)
         {
-            try
+            if (TryShowOnboarding()) return;
+        }
+        else if (!AppPreferences.Shared.OnboardingComplete)
+        {
+            // UI review builds never restore a session, so they show the wizard directly.
+            if (RuntimeLaunchOptions.ReviewUI)
             {
-                var onboarding = _onboardingWindow = new OnboardingWindow();
-                onboarding.Closed += (_, _) =>
-                {
-                    _onboardingWindow = null;
-                    StartPrimaryShell();
-                    if (!SupabaseService.Shared.IsAuthenticated && !RuntimeLaunchOptions.ReviewUI)
-                        ShowAuthWindow();
-                };
-                onboarding.Activate();
-                return;
+                if (TryShowOnboarding()) return;
             }
-            catch (Exception ex)
+            else
             {
-                AppLogger.Core.Error("Failed to show onboarding window", ex);
+                RouteFirstRunAfterSessionRestore();
+                return;
             }
         }
 
@@ -378,6 +378,79 @@ public sealed partial class App : Application
     }
 
     // ── Auth Session Restore ───────────────────────────────────
+    private bool TryShowOnboarding()
+    {
+        try
+        {
+            var onboarding = _onboardingWindow = new OnboardingWindow();
+            onboarding.Closed += (_, _) =>
+            {
+                _onboardingWindow = null;
+                // Closing the wizard while signed in is a deliberate "skip". Leaving the
+                // flag unset brought it back on every launch.
+                if (!onboarding.Completed && SupabaseService.Shared.IsAuthenticated && !RuntimeLaunchOptions.ReviewUI)
+                    AppPreferences.Shared.OnboardingComplete = true;
+                StartPrimaryShell();
+                if (!SupabaseService.Shared.IsAuthenticated && !RuntimeLaunchOptions.ReviewUI)
+                    ShowAuthWindow();
+            };
+            onboarding.Activate();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to show onboarding window", ex);
+            return false;
+        }
+    }
+
+    /// <summary><c>IsLoading</c> is true for everyone until the stored session has been read, so it
+    /// cannot say who is returning. Decide once the restore has resolved.</summary>
+    private void RouteFirstRunAfterSessionRestore()
+    {
+        var decided = 0;
+        void Decide()
+        {
+            if (System.Threading.Interlocked.Exchange(ref decided, 1) == 1) return;
+            if (OnboardingState.IsReturningUser(SupabaseService.Shared.IsAuthenticated, IsMicrophoneAllowed()))
+            {
+                AppPreferences.Shared.OnboardingComplete = true;
+                AppLogger.Core.Info("Onboarding skipped: signed in with the microphone already allowed");
+                StartPrimaryShell();
+            }
+            else if (!TryShowOnboarding())
+            {
+                StartPrimaryShell();
+            }
+        }
+
+        System.ComponentModel.PropertyChangedEventHandler? handler = null;
+        handler = (_, e) =>
+        {
+            if (e.PropertyName != nameof(SupabaseService.IsLoading) || SupabaseService.Shared.IsLoading) return;
+            SupabaseService.Shared.PropertyChanged -= handler;
+            if (_dispatcherQueue is null || !_dispatcherQueue.TryEnqueue(Decide)) Decide();
+        };
+        SupabaseService.Shared.PropertyChanged += handler;
+        // The restore may have finished between the caller's check and the subscription.
+        if (!SupabaseService.Shared.IsLoading)
+        {
+            SupabaseService.Shared.PropertyChanged -= handler;
+            Decide();
+        }
+    }
+
+    private static bool IsMicrophoneAllowed()
+    {
+        try
+        {
+            return Windows.Devices.Enumeration.DeviceAccessInformation
+                .CreateFromDeviceClass(Windows.Devices.Enumeration.DeviceClass.AudioCapture)
+                .CurrentStatus == Windows.Devices.Enumeration.DeviceAccessStatus.Allowed;
+        }
+        catch { return false; }
+    }
+
     private async Task TryRestoreSessionAsync()
     {
         try
@@ -791,6 +864,9 @@ public sealed partial class App : Application
         if (e.PropertyName != nameof(SupabaseService.IsAuthenticated))
             return;
 
+        var previousAuthentication = _lastObservedAuthentication;
+        _lastObservedAuthentication = SupabaseService.Shared.IsAuthenticated;
+
         if (SupabaseService.Shared.IsAuthenticated)
         {
             var userId = SupabaseService.Shared.CurrentUser?.Id;
@@ -809,6 +885,18 @@ public sealed partial class App : Application
             ProfileManager.Shared.ReloadForUser(null);
             SessionStore.Shared.ReloadForUser(null);
             ConversationContextManager.Shared.Clear();
+
+            // A real sign-out clears persistent settings, as on macOS. A session restore
+            // also starts from "signed out" and must not.
+            if (AppPreferences.ShouldResetOnSignOut(previousAuthentication, false))
+            {
+                AppPreferences.Shared.ResetForSignOut();
+                _dispatcherQueue?.TryEnqueue(() =>
+                {
+                    _settingsWindow?.Close();
+                    _onboardingWindow?.Close();
+                });
+            }
         }
     }
 

@@ -36,9 +36,9 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private readonly TranscriptDraftStabilizer _speakerDraft = new();
     private readonly object _finalTasksGate = new();
     private readonly HashSet<Task> _finalTasks = [];
-    private readonly object _fluxGate = new();
-    private readonly HashSet<SpeakerLabel> _requiredFluxLanes = [];
-    private readonly HashSet<SpeakerLabel> _connectedFluxLanes = [];
+    // Routing is per lane: each lane is live, suspended, or on the batch engine
+    // independently of the other.
+    private readonly FluxLaneTracker _fluxLanes = new();
 
     // Idle lane suspension.
     //
@@ -52,22 +52,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     // meter stops. Speech onset reopens it and replays the pre-roll ring.
     // Mirrors STTService.swift's idle audit.
 
-    /// <summary>When each lane last carried speech, per the local VAD. The VAD
-    /// runs on every chunk regardless of engine, so this stays accurate while
-    /// the lane is suspended.</summary>
-    private readonly Dictionary<SpeakerLabel, DateTime> _fluxLaneLastSpeechAt = [];
-    /// <summary>Lanes currently closed to save cost. Deliberately separate from
-    /// <c>_connectedFluxLanes</c> so a suspension is never mistaken for a
-    /// failure.</summary>
-    private readonly HashSet<SpeakerLabel> _suspendedFluxLanes = [];
-    /// <summary>Guards against a second resume being launched while the first is
-    /// still opening its socket.</summary>
-    private readonly HashSet<SpeakerLabel> _resumingFluxLanes = [];
     private CancellationTokenSource? _fluxIdleAuditCts;
-    /// <summary>Session accounting, so the saving is visible rather than merely
-    /// claimed.</summary>
-    private double _fluxSuspendedSeconds;
-    private readonly Dictionary<SpeakerLabel, DateTime> _fluxSuspendStartedAt = [];
 
     private readonly List<float> _micBuffer = [];
     private readonly List<float> _systemBuffer = [];
@@ -78,7 +63,10 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private SerialAudioChunkQueue? _systemAudioChunks;
     private Task? _microphoneProcessor;
     private Task? _systemAudioProcessor;
-    private int _sessionGeneration;
+    // Per-lane so a lane taking over from batch retires only its own in-flight
+    // finals; the other lane's batch work must survive the handoff.
+    private int _candidateGeneration;
+    private int _speakerGeneration;
 
     private string _lastCandidatePartial = string.Empty;
     private string _lastSpeakerPartial = string.Empty;
@@ -93,8 +81,6 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private DateTime? _candidateTurnStartedAt;
     private DateTime? _speakerTurnStartedAt;
     private bool _candidateStartedDuringSystemAudio;
-    private bool _isFluxConnected;
-    private bool _isFluxShutdownInProgress;
     private volatile bool _isLocalDraftLaneAvailable = true;
     private CancellationTokenSource? _fluxRenewalCts;
 
@@ -134,7 +120,19 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             _ => false,
         };
 
-    private bool UsesFluxStreaming => UsesFlux && _isFluxConnected;
+    /// <summary>True while this lane's audio belongs to its live socket (including
+    /// while suspended); false when it connects, or after it fell back to batch.</summary>
+    private bool IsFluxLaneLive(SpeakerLabel speaker) => _fluxLanes.IsLive(speaker);
+
+    private int GenerationFor(SpeakerLabel speaker) => speaker == SpeakerLabel.Candidate
+        ? Volatile.Read(ref _candidateGeneration)
+        : Volatile.Read(ref _speakerGeneration);
+
+    private void RetireGeneration(SpeakerLabel speaker)
+    {
+        if (speaker == SpeakerLabel.Candidate) Interlocked.Increment(ref _candidateGeneration);
+        else Interlocked.Increment(ref _speakerGeneration);
+    }
 
     public async Task StartAsync(bool enableSystemAudio)
     {
@@ -145,6 +143,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
         _systemAudioEnabled = enableSystemAudio;
         _isLocalDraftLaneAvailable = true;
+        _fluxLanes.ResetSession();
 
         StartSourceProcessors();
 
@@ -332,7 +331,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     public void Reset()
     {
-        Interlocked.Increment(ref _sessionGeneration);
+        RetireGeneration(SpeakerLabel.Candidate);
+        RetireGeneration(SpeakerLabel.Interviewer);
         CancelCommitTimers();
 
         lock (_bufferLock)
@@ -343,12 +343,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
         _micVad.Reset();
         _systemVad.Reset();
-        lock (_fluxGate)
-        {
-            _fluxSuspendedSeconds = 0;
-            _fluxSuspendStartedAt.Clear();
-            _fluxLaneLastSpeechAt.Clear();
-        }
+        _fluxLanes.ResetAccounting();
         _lastCandidatePartial = string.Empty;
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
@@ -530,7 +525,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     {
         var turn = TurnFor(speaker);
         long sequence = turn.BeginFinal();
-        int generation = Volatile.Read(ref _sessionGeneration);
+        int generation = GenerationFor(speaker);
 
         if (turn.PendingFinalCount == 1)
         {
@@ -598,7 +593,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         int generation,
         FinalTranscriptResult result)
     {
-        if (generation != Volatile.Read(ref _sessionGeneration))
+        if (generation != GenerationFor(speaker))
         {
             // Reset establishes a new sequence space. Never feed an old final
             // into the new coordinator: a stale sequence zero could otherwise
@@ -664,7 +659,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             bool unresolvedSystemFinal = _isSpeakerSpeechActive || _speakerTurn.PendingFinalCount > 0;
             bool recentSystemActivity = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
             var (micLevel, systemLevel) = AttributionLevels(new(
-                UsesFluxStreaming,
+                _fluxLanes.AnyLive,
                 _lastMicLevel,
                 _systemAudioLevel,
                 _candidateTurnPeakRms,

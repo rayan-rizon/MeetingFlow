@@ -12,7 +12,7 @@ internal sealed partial class WindowsSpeechPipeline
         UtteranceIntent Intent);
     private readonly record struct FinalTextInput(string Text);
     private readonly record struct AttributionContext(
-        bool UsesFluxStreaming,
+        bool AnyLaneStreaming,
         float LastMicrophoneLevel,
         float LastSystemLevel,
         float CandidatePeakLevel,
@@ -58,7 +58,7 @@ internal sealed partial class WindowsSpeechPipeline
 
     private static (float Mic, float System) AttributionLevels(AttributionContext context)
     {
-        if (!context.UsesFluxStreaming)
+        if (!context.AnyLaneStreaming)
         {
             return (context.LastMicrophoneLevel, context.LastSystemLevel);
         }

@@ -173,11 +173,40 @@ final class LanguageHandlingTests: XCTestCase {
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation), .appleDictation)
     }
 
-    func testAnswerCaptionNamesBothAnswerModels() {
+    func testAnswerCaptionDoesNotNameModels() {
         let caption = AnswerLanguageSupport.caption(outputLanguageName: "Japanese")
-        XCTAssertTrue(caption.contains(AppConfig.primaryGeminiModel.displayName))
-        XCTAssertTrue(caption.contains(AppConfig.fallbackGeminiModel.displayName))
         XCTAssertTrue(caption.contains("Japanese"))
+        for model in GeminiModel.allCases {
+            XCTAssertFalse(caption.contains(model.displayName), caption)
+        }
+    }
+
+    func testSupportMessagesNameNoEngineExceptTheSuggestedOne() {
+        let supported = TranscriptionLanguageSupport.summary(for: .nova3, languageCode: "en").message
+        XCTAssertFalse(supported.contains("Deepgram"), supported)
+        XCTAssertFalse(supported.contains("Nova"), supported)
+        let unsupported = TranscriptionLanguageSupport.summary(for: .nova3, languageCode: "th").message
+        XCTAssertTrue(unsupported.contains("Soniox"), unsupported)
+        XCTAssertFalse(unsupported.contains("Deepgram"), unsupported)
+    }
+
+    func testUnsupportedRowsSayWhatToChoose() {
+        let level = TranscriptionLanguageSupport.level(for: .nova3, languageCode: "th")
+        XCTAssertEqual(
+            TranscriptionLanguageSupport.pickerTitle("Thai", level: level, engine: .nova3),
+            "Thai · needs Soniox"
+        )
+        XCTAssertEqual(
+            TranscriptionLanguageSupport.pickerTitle("English", level: .supported, engine: .nova3),
+            "English"
+        )
+    }
+
+    func testReturningUserSkipsOnboardingOnlyWhenNothingIsLeftToSetUp() {
+        XCTAssertTrue(AppDelegate.isReturningUser(signedIn: true, microphoneGranted: true, screenCaptureGranted: true))
+        XCTAssertFalse(AppDelegate.isReturningUser(signedIn: false, microphoneGranted: true, screenCaptureGranted: true))
+        XCTAssertFalse(AppDelegate.isReturningUser(signedIn: true, microphoneGranted: false, screenCaptureGranted: true))
+        XCTAssertFalse(AppDelegate.isReturningUser(signedIn: true, microphoneGranted: true, screenCaptureGranted: false))
     }
 }
 

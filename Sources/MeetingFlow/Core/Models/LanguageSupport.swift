@@ -59,6 +59,13 @@ enum TranscriptionLanguageSupport {
         let message: String
     }
 
+    /// The engine to point someone at when their current one can't stream a
+    /// language. Named in one place so the wording can change in one place when
+    /// engine names leave the UI.
+    static func suggestedEngine(replacing engine: TranscriptionEngine) -> TranscriptionEngine {
+        engine == .appleDictation ? .whisper : .soniox
+    }
+
     /// `code` is a `SupportedLanguage` code or `auto`.
     static func level(
         for engine: TranscriptionEngine,
@@ -67,6 +74,7 @@ enum TranscriptionLanguageSupport {
     ) -> Level {
         let isAuto = code == WhisperModelResolver.automaticLanguageCode
         let name = SupportedLanguage.all.first { $0.code == code }?.displayName ?? code
+        let better = suggestedEngine(replacing: engine).shortName
 
         switch engine {
         case .soniox:
@@ -74,11 +82,11 @@ enum TranscriptionLanguageSupport {
 
         case .nova3, .deepgramFlux:
             if isAuto {
-                return .supportedWithNote("Auto-detect on \(engine.shortName) works across 10 languages only.")
+                return .supportedWithNote("Auto-detect follows 10 of the 20 languages with this setting. Choose \(better) to follow all of them.")
             }
             return deepgramLiveLanguages.contains(code)
                 ? .supported
-                : .unsupported("\(engine.shortName) can't stream \(name) live. Switch the engine to Soniox for live captions in \(name).")
+                : .unsupported("\(name) isn't available with this setting. Choose \(better) as the speech engine to use it.")
 
         case .whisper:
             if isAuto { return .supported }
@@ -88,12 +96,24 @@ enum TranscriptionLanguageSupport {
 
         case .appleDictation:
             if isAuto {
-                return .unsupported("Apple Dictation stays on one language and can't follow a change. Choose a specific language.")
+                return .unsupported("This setting stays on one language and can't follow a change. Pick a specific language, or choose \(better).")
             }
             return hasAppleLocale(code)
                 ? .supported
-                : .unsupported("Apple Dictation has no recognizer for \(name) on this Mac. Use Soniox or Whisper for this language.")
+                : .unsupported("\(name) isn't installed on this Mac's dictation. Choose \(better) to use it.")
         }
+    }
+
+    /// The row title for a language in the picker: unsupported rows say what
+    /// to choose instead, so the grayed-out row explains itself.
+    static func pickerTitle(
+        _ displayName: String,
+        level: Level,
+        engine: TranscriptionEngine
+    ) -> String {
+        level.isSupported
+            ? displayName
+            : "\(displayName) · needs \(suggestedEngine(replacing: engine).shortName)"
     }
 
     static func summary(
@@ -108,7 +128,7 @@ enum TranscriptionLanguageSupport {
         let message: String
         switch level {
         case .supported:
-            message = "\(engine.shortName) transcribes \(name)\(engine.coverageSuffix)."
+            message = supportedMessage(for: engine, name: name, isAuto: code == WhisperModelResolver.automaticLanguageCode)
         case .supportedWithNote(let note):
             message = note
         case .unsupported(let reason):
@@ -116,44 +136,47 @@ enum TranscriptionLanguageSupport {
         }
         return Summary(engine: engine, level: level, message: message)
     }
+
+    private static func supportedMessage(for engine: TranscriptionEngine, name: String, isAuto: Bool) -> String {
+        switch engine {
+        case .soniox:
+            return isAuto
+                ? "Auto-detect follows every language on this list."
+                : "Live captions work in \(name), and in every other language on this list."
+        case .nova3, .deepgramFlux:
+            return "Live captions work in \(name). Grayed-out languages need \(suggestedEngine(replacing: engine).shortName)."
+        case .whisper:
+            return isAuto
+                ? "Auto-detect works on this Mac."
+                : "Live captions work in \(name), processed on this Mac."
+        case .appleDictation:
+            return "Live captions work in \(name) with the macOS recognizer."
+        }
+    }
 }
 
 extension TranscriptionEngine {
-    /// Short name for one-line captions.
+    /// Short name for the one place a suggestion has to name an engine.
     var shortName: String {
         switch self {
-        case .whisper: return "On-device Whisper"
+        case .whisper: return "Local Whisper"
         case .appleDictation: return "Apple Dictation"
-        case .nova3: return "Deepgram Nova-3"
-        case .deepgramFlux: return "Deepgram Flux"
+        case .nova3: return "Nova-3"
+        case .deepgramFlux: return "Flux"
         case .soniox: return "Soniox"
-        }
-    }
-
-    /// What the engine covers, appended to "X transcribes Y".
-    var coverageSuffix: String {
-        switch self {
-        case .soniox: return " live, one of 60 supported languages"
-        case .nova3, .deepgramFlux: return " live, one of 10 supported languages"
-        case .whisper: return " on this Mac"
-        case .appleDictation: return " with the macOS recognizer"
         }
     }
 }
 
 // MARK: - Answer language support
 
-/// Languages the AI writes answers in. The answer model is one setting for the
-/// whole app, so this names the model rather than rating each language.
+/// Languages the AI writes answers in. Every language Meeting Flow lists is
+/// supported, so the picker has nothing to gray out; the caption only says how
+/// a question in another language is handled.
 enum AnswerLanguageSupport {
 
-    static var primaryModelName: String { AppConfig.primaryGeminiModel.displayName }
-    static var fallbackModelName: String { AppConfig.fallbackGeminiModel.displayName }
-
-    /// Caption under the Output Language picker.
     static func caption(outputLanguageName: String) -> String {
-        "\(primaryModelName) writes answers in \(outputLanguageName)"
-            + " (\(fallbackModelName) only steps in if it is unavailable)."
-            + " If a question is asked in another language, the answer follows it."
+        "Answers are written in \(outputLanguageName)."
+            + " If someone asks in another language, the answer follows it."
     }
 }

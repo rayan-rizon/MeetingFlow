@@ -39,6 +39,10 @@ public static class TranscriptionLanguageSupport
         return "en";
     }
 
+    /// <summary>The engine to point someone at when the current one can't stream a language.
+    /// Named in one place so the wording can change in one place when engine names leave the UI.</summary>
+    public const string SuggestedEngineName = "Soniox";
+
     /// <param name="routingMode"><c>smart_saver</c>, <c>cloud_quality</c> or <c>local_privacy</c>.</param>
     /// <param name="engine"><c>soniox</c>, <c>nova_3</c>, <c>deepgram_flux</c> or <c>whisper</c>.</param>
     public static LanguageSupportNote Describe(string routingMode, string engine, string? audioLanguageDisplayName)
@@ -59,37 +63,45 @@ public static class TranscriptionLanguageSupport
         {
             case "soniox":
             {
-                string text = $"Soniox transcribes {name} live, one of 60 supported languages.";
-                if (routingMode == "smart_saver")
-                {
-                    text += NonLatin.Contains(code)
-                        ? $" Your microphone uses on-device Whisper, which needs its larger model for {name} and is slower."
-                        : " Your microphone uses on-device Whisper.";
-                }
+                string text = auto
+                    ? "Auto-detect follows every language on this list."
+                    : $"Live captions work in {name}, and in every other language on this list.";
+                if (routingMode == "smart_saver" && NonLatin.Contains(code))
+                    text += $" Your own microphone is processed on this PC, which is slower for {name}.";
                 return new LanguageSupportNote(true, text);
             }
             case "nova_3":
             case "deepgram_flux":
             {
-                string engineName = effective == "nova_3" ? "Deepgram Nova-3" : "Deepgram Flux";
                 if (auto)
-                    return new LanguageSupportNote(true, $"Auto-detect on {engineName} works across 10 languages only.");
+                    return new LanguageSupportNote(true, $"Auto-detect follows 10 of the 20 languages with this setting. Choose {SuggestedEngineName} to follow all of them.");
                 return DeepgramLiveLanguages.Contains(code)
-                    ? new LanguageSupportNote(true, $"{engineName} transcribes {name} live, one of 10 supported languages.")
-                    : new LanguageSupportNote(false, $"{engineName} can't stream {name} live. Switch the engine to Soniox for live captions in {name}.");
+                    ? new LanguageSupportNote(true, $"Live captions work in {name}. Grayed-out languages need {SuggestedEngineName}.")
+                    : new LanguageSupportNote(false, $"{name} isn't available with this setting. Choose {SuggestedEngineName} as the speech engine to use it.");
             }
             default:
                 return NonLatin.Contains(code)
                     ? new LanguageSupportNote(true, $"{name} uses the larger on-device model, so it's slower and uses more memory.")
-                    : new LanguageSupportNote(true, $"On-device Whisper transcribes {name} on this PC.");
+                    : new LanguageSupportNote(true, auto
+                        ? "Auto-detect works on this PC."
+                        : $"Live captions work in {name}, processed on this PC.");
         }
     }
 
-    /// <summary>Caption under the Output Language picker.</summary>
+    /// <summary>Whether the language can be picked with the current speech setting.</summary>
+    public static bool IsSupported(string routingMode, string engine, string? audioLanguageDisplayName) =>
+        Describe(routingMode, engine, audioLanguageDisplayName).Supported;
+
+    /// <summary>Dropdown row text: unsupported rows say what to choose instead, so a grayed-out row explains itself.</summary>
+    public static string PickerLabel(string displayName, string routingMode, string engine) =>
+        IsSupported(routingMode, engine, displayName)
+            ? displayName
+            : $"{displayName} · needs {SuggestedEngineName}";
+
+    /// <summary>Caption under the Output Language picker. Every listed language is supported, so nothing is grayed out.</summary>
     public static string AnswerCaption(string outputLanguageCode)
     {
         string name = SpokenText.LanguageName(outputLanguageCode) ?? outputLanguageCode;
-        return $"GPT-6 Luna writes answers in {name} (DeepSeek V4 Flash only steps in if it is unavailable)." +
-               " If a question is asked in another language, the answer follows it.";
+        return $"Answers are written in {name}. If someone asks in another language, the answer follows it.";
     }
 }

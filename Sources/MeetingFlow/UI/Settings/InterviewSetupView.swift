@@ -235,7 +235,8 @@ public struct InterviewSetupView: View {
                                     + SupportedLanguage.all.map(\.displayName),
                                 selection: meetingAudioLanguageBinding,
                                 title: audioLanguageTitle,
-                                accessibilityName: "Meeting Audio Language"
+                                accessibilityName: "Meeting Audio Language",
+                                isSelectable: isAudioLanguageSelectable
                             )
                         }
                         LanguageSupportNote(
@@ -309,16 +310,25 @@ public struct InterviewSetupView: View {
         )
     }
 
-    /// A language the active engine cannot stream says so in the list itself.
-    private func audioLanguageTitle(_ choice: String) -> String {
-        // The selected value stays plain: the pill is narrow and the note under
-        // it already explains the problem. Only the other rows carry the tag.
-        if choice == meetingAudioLanguageBinding.wrappedValue { return choice }
-        let level = TranscriptionLanguageSupport.level(
+    /// Languages the active engine cannot stream stay listed but grayed out, and
+    /// say what to choose instead. The current selection is always selectable so
+    /// the picker never traps a value that was valid when it was chosen.
+    private func audioLevel(_ choice: String) -> TranscriptionLanguageSupport.Level {
+        TranscriptionLanguageSupport.level(
             for: liveEngine,
             languageCode: languageCode(forAudioChoice: choice)
         )
-        return level.isSupported ? choice : "\(choice) · not supported by \(liveEngine.shortName)"
+    }
+
+    private func isAudioLanguageSelectable(_ choice: String) -> Bool {
+        choice == meetingAudioLanguageBinding.wrappedValue || audioLevel(choice).isSupported
+    }
+
+    private func audioLanguageTitle(_ choice: String) -> String {
+        // The selected value stays plain: the pill is narrow and the note under
+        // it already explains any problem.
+        if choice == meetingAudioLanguageBinding.wrappedValue { return choice }
+        return TranscriptionLanguageSupport.pickerTitle(choice, level: audioLevel(choice), engine: liveEngine)
     }
 
     private var outputLanguageName: String {

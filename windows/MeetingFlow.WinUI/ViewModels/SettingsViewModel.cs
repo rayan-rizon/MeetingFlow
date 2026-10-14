@@ -887,7 +887,26 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// <summary>Names the answer model and how the answer language is chosen.</summary>
+    /// <summary>The current selection is always selectable so the picker never traps a value that was valid when chosen.</summary>
+    public bool IsMeetingAudioLanguageSelectable(string? option) =>
+        option is null
+        || string.Equals(option, AppPreferences.Shared.MeetingAudioLanguage, StringComparison.OrdinalIgnoreCase)
+        || TranscriptionLanguageSupport.IsSupported(
+            AppPreferences.Shared.TranscriptionRoutingMode,
+            AppPreferences.Shared.TranscriptionEngine,
+            option);
+
+    /// <summary>Drop-down text: unsupported languages say what to choose instead.</summary>
+    public string MeetingAudioLanguageLabel(string? option) =>
+        option is null
+        || string.Equals(option, AppPreferences.Shared.MeetingAudioLanguage, StringComparison.OrdinalIgnoreCase)
+            ? option ?? string.Empty
+            : TranscriptionLanguageSupport.PickerLabel(
+                option,
+                AppPreferences.Shared.TranscriptionRoutingMode,
+                AppPreferences.Shared.TranscriptionEngine);
+
+    /// <summary>How the answer language is chosen.</summary>
     public string AnswerLanguageSupportText =>
         TranscriptionLanguageSupport.AnswerCaption(ProfileManager.Shared.ActiveProfile.InterviewLanguage);
 

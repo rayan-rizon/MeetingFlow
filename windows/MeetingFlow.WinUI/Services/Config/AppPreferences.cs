@@ -309,6 +309,49 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.ExperienceLevel = value);
     }
 
+    /// <summary>
+    /// Whether an authentication change is a real sign-out. The state starts false while a
+    /// stored session is restored, so a restore must not erase preferences. macOS parity:
+    /// <c>AppDelegate.shouldResetSettings</c>.
+    /// </summary>
+    public static bool ShouldResetOnSignOut(bool? previousAuthenticated, bool currentAuthenticated) =>
+        previousAuthenticated == true && !currentAuthenticated;
+
+    /// <summary>
+    /// Puts the same preferences back to their defaults that macOS resets on sign-out
+    /// (<c>SettingsResetUtility.resetAllSettings</c>): overlay and transcript appearance,
+    /// transcription engine, answer model, onboarding flag, audio language, mobile sync.
+    /// Routing mode, theme, shortcut and response style are left alone, as on macOS.
+    /// </summary>
+    public void ResetForSignOut()
+    {
+        lock (_lock)
+        {
+            var defaults = new AppPreferencesData();
+            _data.OverlayOpacity = defaults.OverlayOpacity;
+            _data.TranscriptFontSize = defaults.TranscriptFontSize;
+            _data.StealthMode = defaults.StealthMode;
+            _data.ClickThrough = defaults.ClickThrough;
+            _data.TeleprompterMode = defaults.TeleprompterMode;
+            _data.MetronomeEnabled = defaults.MetronomeEnabled;
+            _data.OverlayWidth = defaults.OverlayWidth;
+            _data.OverlayHeight = defaults.OverlayHeight;
+            _data.FocusMode = defaults.FocusMode;
+            _data.CodePanelHeight = defaults.CodePanelHeight;
+            _data.TranscriptionEngine = defaults.TranscriptionEngine;
+            _data.SelectedWhisperModel = defaults.SelectedWhisperModel;
+            _data.EnableSystemAudio = defaults.EnableSystemAudio;
+            _data.SelectedModel = defaults.SelectedModel;
+            _data.AdaptiveModelSelection = defaults.AdaptiveModelSelection;
+            _data.OnboardingComplete = false;
+            _data.MeetingAudioLanguage = defaults.MeetingAudioLanguage;
+            _data.CompanionModeEnabled = defaults.CompanionModeEnabled;
+            Persist();
+        }
+        ClearProfileMirrors();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+    }
+
     /// <summary>Alias for ResetAll — used by SettingsViewModel.</summary>
     public void Reset() => ResetAll();
 
@@ -382,7 +425,17 @@ public sealed class AppPreferences : INotifyPropertyChanged
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to load app preferences", ex);
-            _persistenceUnavailable = true;
+            // Keep the unreadable file for inspection, then start clean. Refusing to write at
+            // all meant every setting changed in this session was silently dropped.
+            try
+            {
+                File.Move(_settingsPath, _settingsPath + ".unreadable", overwrite: true);
+            }
+            catch (Exception moveEx)
+            {
+                AppLogger.Core.Error("Could not set aside unreadable app preferences", moveEx);
+                _persistenceUnavailable = true;
+            }
             return new AppPreferencesData();
         }
     }

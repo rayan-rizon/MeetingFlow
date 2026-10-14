@@ -1,3 +1,4 @@
+using MeetingFlow.WinUI.ViewModels;
 using MeetingFlow.WinUI.Services;
 using Xunit;
 
@@ -91,12 +92,42 @@ public sealed class LanguageHandlingTests
     }
 
     [Fact]
-    public void SmartSaverUsesSonioxForTheOtherPartyAndWhisperForTheMicrophone()
+    public void SmartSaverSupportsEveryLanguageAndNotesTheSlowerMicrophoneForNonLatinScripts()
     {
         var note = TranscriptionLanguageSupport.Describe("smart_saver", "whisper", "Korean");
         Assert.True(note.Supported);
-        Assert.Contains("Soniox", note.Message);
-        Assert.Contains("Whisper", note.Message);
+        Assert.Contains("microphone", note.Message);
+        Assert.DoesNotContain("Whisper", note.Message);
+    }
+
+    [Fact]
+    public void UnsupportedRowsStayListedButSayWhatToChoose()
+    {
+        Assert.False(TranscriptionLanguageSupport.IsSupported("cloud_quality", "nova_3", "Thai"));
+        Assert.Equal("Korean · needs Soniox", TranscriptionLanguageSupport.PickerLabel("Korean", "cloud_quality", "nova_3"));
+        Assert.Equal("English", TranscriptionLanguageSupport.PickerLabel("English", "cloud_quality", "nova_3"));
+        Assert.True(TranscriptionLanguageSupport.IsSupported("cloud_quality", "nova_3", "Auto-detect"));
+        Assert.True(TranscriptionLanguageSupport.IsSupported("cloud_quality", "soniox", "Korean"));
+    }
+
+    [Fact]
+    public void SupportMessagesNameNoEngineExceptTheSuggestedOne()
+    {
+        var supported = TranscriptionLanguageSupport.Describe("cloud_quality", "nova_3", "English").Message;
+        Assert.DoesNotContain("Deepgram", supported);
+        Assert.DoesNotContain("Nova", supported);
+        var caption = TranscriptionLanguageSupport.AnswerCaption("ja");
+        Assert.Contains("Japanese", caption);
+        Assert.DoesNotContain("GPT", caption);
+        Assert.DoesNotContain("DeepSeek", caption);
+    }
+
+    [Fact]
+    public void ReturningUserSkipsOnboardingOnlyWhenNothingIsLeftToSetUp()
+    {
+        Assert.True(OnboardingState.IsReturningUser(signedIn: true, microphoneGranted: true));
+        Assert.False(OnboardingState.IsReturningUser(signedIn: false, microphoneGranted: true));
+        Assert.False(OnboardingState.IsReturningUser(signedIn: true, microphoneGranted: false));
     }
 
     [Theory]
@@ -105,4 +136,13 @@ public sealed class LanguageHandlingTests
     [InlineData(3120, "about 11 h")]
     public void LowCreditTextReadsAsADuration(double credits, string expected) =>
         Assert.Equal(expected, MeetingTimeText.Describe(credits));
+
+    [Fact]
+    public void OnlyARealSignOutResetsPreferences()
+    {
+        Assert.False(AppPreferences.ShouldResetOnSignOut(null, false));
+        Assert.False(AppPreferences.ShouldResetOnSignOut(false, true));
+        Assert.False(AppPreferences.ShouldResetOnSignOut(false, false));
+        Assert.True(AppPreferences.ShouldResetOnSignOut(true, false));
+    }
 }
