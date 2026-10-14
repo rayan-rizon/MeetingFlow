@@ -20,6 +20,11 @@ namespace MeetingFlow.WinUI.Views;
 /// </summary>
 public sealed partial class SettingsWindow : Window
 {
+    private void PromoCodeChanged(object sender, TextChangedEventArgs e)
+    {
+        if (sender is TextBox input) ViewModel.PromoCode = input.Text;
+    }
+
     private void PlanAction_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: PlanCardModel plan })
@@ -375,13 +380,11 @@ public sealed partial class SettingsWindow : Window
     private void MonthlyBilling_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.IsAnnualBilling = false;
-        ((Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)sender).IsChecked = true;
     }
 
     private void AnnualBilling_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.IsAnnualBilling = true;
-        ((Microsoft.UI.Xaml.Controls.Primitives.ToggleButton)sender).IsChecked = true;
     }
 
     public void SelectTab(int index)
@@ -518,7 +521,7 @@ public sealed partial class SettingsWindow : Window
     private void AnimateBillingSelection()
     {
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(BillingSelection);
-        float target = ViewModel.IsAnnualBilling ? 81 : 0;
+        float target = ViewModel.IsAnnualBilling ? 78 : 0;
         visual.StopAnimation("Offset.X");
         if (AnimationHelper.ReducedMotion) { visual.Offset = new System.Numerics.Vector3(target, visual.Offset.Y, visual.Offset.Z); return; }
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();

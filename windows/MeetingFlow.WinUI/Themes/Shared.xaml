@@ -171,13 +171,17 @@
     <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="#54808080"/>
     <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#70808080"/>
     <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#20808080"/>
-    <Style x:Key="BillingSegmentStyle" TargetType="ToggleButton">
-      <Setter Property="CornerRadius" Value="7"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToggleButton">
-        <Grid Background="Transparent"><Border x:Name="Surface" CornerRadius="{TemplateBinding CornerRadius}" Background="Transparent"/><ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
-          <VisualStateManager.VisualStateGroups>
-            <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"/><VisualState x:Name="Pressed"/><VisualState x:Name="Disabled"/><VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Surface.Background" Value="Transparent"/></VisualState.Setters></VisualState><VisualState x:Name="CheckedPointerOver"><VisualState.Setters><Setter Target="Surface.Background" Value="Transparent"/></VisualState.Setters></VisualState><VisualState x:Name="CheckedPressed"><VisualState.Setters><Setter Target="Surface.Background" Value="Transparent"/></VisualState.Setters></VisualState></VisualStateGroup>
-          </VisualStateManager.VisualStateGroups>
-        </Grid>
-      </ControlTemplate></Setter.Value></Setter>
-    </Style></ResourceDictionary>
+    <Style x:Key="BillingSegmentStyle" TargetType="RadioButton">
+        <Setter Property="MinHeight" Value="0"/><Setter Property="MinWidth" Value="0"/>
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+            <Grid Background="Transparent">
+                <VisualStateManager.VisualStateGroups>
+                    <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="Surface.Background" Value="#10808080"/></VisualState.Setters></VisualState><VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="Surface.Opacity" Value="0.7"/></VisualState.Setters></VisualState><VisualState x:Name="Disabled"/></VisualStateGroup>
+                    <VisualStateGroup x:Name="CheckStates"><VisualState x:Name="Unchecked"/><VisualState x:Name="Checked"><VisualState.Setters><Setter Target="Caption.Foreground" Value="White"/></VisualState.Setters></VisualState></VisualStateGroup>
+                </VisualStateManager.VisualStateGroups>
+                <Border x:Name="Surface" CornerRadius="14" Background="Transparent"/>
+                <ContentPresenter x:Name="Caption" Content="{TemplateBinding Content}" Foreground="{ThemeResource TextPrimary}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"/>
+            </Grid>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+</ResourceDictionary>

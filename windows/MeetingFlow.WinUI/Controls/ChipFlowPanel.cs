@@ -9,6 +9,7 @@ namespace MeetingFlow.WinUI.Controls;
 public sealed class ChipFlowPanel : Panel
 {
     public double Spacing { get; set; } = 7;
+    public bool CenterRows { get; set; } = true;
     protected override Size MeasureOverride(Size available)
     {
         foreach (var child in Children) child.Measure(new Size(available.Width, double.PositiveInfinity));
@@ -26,7 +27,7 @@ public sealed class ChipFlowPanel : Panel
         void Flush()
         {
             if (row.Count == 0) return;
-            double x = double.IsFinite(width) ? Math.Max(0, (width - rowWidth) / 2) : 0;
+            double x = CenterRows && double.IsFinite(width) ? Math.Max(0, (width - rowWidth) / 2) : 0;
             foreach (var child in row)
             {
                 if (arrange) child.Arrange(new Rect(x, y, child.DesiredSize.Width, rowHeight));

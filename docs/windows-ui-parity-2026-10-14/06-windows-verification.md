@@ -182,3 +182,46 @@ SHA-256: `1826FE4952BAC2DFF2A13992077BBB85093142DB3190CA94872F84E64E562955`.
 All 666 payload manifest entries matched, zero mismatches, ZIP checksum matched.
 AST graph update completed; the existing 21 Swift parser warnings remain separate
 from successful Windows compilation and are not claimed as resolved.
+
+## Subscription visual follow-up — 14 October 2026
+
+Compared originals 13–15 and `SubscriptionView.swift`, including the actual
+`creditPackMiniCard` measurements rather than the pack's section labels alone.
+Left-aligned plan headers, pinned plan actions to matching grid rows, replaced text
+symbols with vector tier/feature/status icons, differentiated current/popular/value
+badges, moved savings outside the exclusive monthly/annual selector, and reduced
+page section spacing from 32 to 12. Free pricing now displays $0.00 without /mo.
+
+Boost cards follow the Mac mini-card contract: 12-DIP padding, 13-DIP corners,
+0.6-DIP border, 4.5% theme-aware primary fill, 10-DIP section spacing, a 30-DIP
+circle with a 13-DIP filled orange bolt, 12-DIP primary credit text, 10-DIP secondary
+label and 17-DIP price. The header has a bolt/clock icon; the green active-credit
+badge appears only for a positive balance. Three cards fit the standard window in
+one row; an explicit single-row layout retains the user's requested three-card
+row when the window is narrower than Mac's adaptive minimum. Buy credits remains
+full width.
+
+Promo and account cards now follow the Mac reading order. Promo gets a leading tag
+icon and immediate text-change availability; empty/busy input cannot submit twice.
+Account controls have consistent vector icons, padding, borders and accessible
+names. Existing plan, pack, portal, cancellation and sign-out commands are retained.
+
+Native inspection verified monthly/annual totals and aligned plan actions. The
+initial boost/promo inspection revealed black inner cards and delayed Apply
+availability; those were corrected in the final build. This UI pass does not
+certify Checkout or resolve the previously recorded backend catalogue permission
+error. CodeScene/signing release gates remain open as recorded above.
+
+Native final inspection confirmed the neutral translucent boost surfaces, aligned
+three-card row, all buy buttons and the cleared empty promo field. Entering a
+generic test code immediately enabled Apply, and clearing it immediately disabled
+Apply; no validation or financial request was submitted. Monthly/annual switching
+returned correct prices and left the active subscription hero unchanged.
+
+Final build: `artifacts/windows/20261014-160710/MeetingFlow-win-x64.zip`;
+SHA-256 `5C8B97884B0A751DD8949C6DEEB751C375DA7AC6360D3A8EB7557B1EE4344DD1`.
+All 666 manifest entries matched with zero mismatches. 288 Windows and 78 portable
+tests passed; the 143-test focused subset passed. The last single-row-only change
+was verified in the packaged native app and followed by another passing 78-test
+portable run. AST graph updated successfully. Final screenshots and UIA receipts
+are local under `artifacts/full-parity-evidence/subscription-*-polished*`.

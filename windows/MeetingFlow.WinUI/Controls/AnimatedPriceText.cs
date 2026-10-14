@@ -33,7 +33,7 @@ public sealed class AnimatedPriceText : ContentControl
         next.SetBinding(TextBlock.ForegroundProperty, new Microsoft.UI.Xaml.Data.Binding { Source = owner, Path = new PropertyPath("Foreground") });
         owner._digits.Children.Add(next);
         AutomationProperties.SetName(owner, (string)e.NewValue);
-        owner._suffix.Visibility = next.Text == "$0" ? Visibility.Collapsed : Visibility.Visible;
+        owner._suffix.Visibility = next.Text is "$0" or "$0.00" ? Visibility.Collapsed : Visibility.Visible;
         if (previous is not null && owner.IsLoaded && !AnimationHelper.ReducedMotion)
         {
             AnimationHelper.FadeOut(previous, System.TimeSpan.FromMilliseconds(180),

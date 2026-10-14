@@ -15,6 +15,17 @@ public sealed class AppIcon : ContentControl
     {
         ["waveform-mic"] = "M2 10V14 M5 7V17 M8 3V21 M11 7V17 M14 10V14 M18 8A2 2 0 0 1 22 8V13A2 2 0 0 1 18 13Z M17 12V13A3 4 0 0 0 23 13V12 M20 17V21 M18 21H22",
         ["bolt"] = "M14 2L5 13H11L10 22L20 10H14Z",
+        ["boost"] = "M12 2L3 13H9L8 22L18 8H12Z M23 19A4 4 0 1 1 15 19A4 4 0 1 1 23 19 M19 17V19L21 20",
+        ["bolt-fill"] = "M14 2L5 13H11L10 22L20 10H14Z",
+        ["crown"] = "M3 6L8 11L12 3L16 11L21 6L19 19H5Z M5 22H19",
+        ["star"] = "M12 2L15 8L22 9L17 14L18 22L12 18L6 22L7 14L2 9L9 8Z",
+        ["profiles"] = "M3 5H18V19H3Z M7 2H21V16 M12 10A2 2 0 1 1 8 10A2 2 0 1 1 12 10 M6 16C6 12 14 12 14 16",
+        ["tag"] = "M3 3H12L22 13L13 22L3 12Z M7 7H7.1",
+        ["shield"] = "M12 2L21 6V12C21 17 17 20 12 22C7 20 3 17 3 12V6Z M8 12L11 15L17 9",
+        ["refresh"] = "M20 7A9 9 0 1 0 21 15 M20 2V8H14",
+        ["plus-circle"] = "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M7 12H17 M12 7V17",
+        ["check-circle"] = "M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M7 12L10 15L17 8",
+        ["sign-out"] = "M10 3H3V21H10 M8 12H22 M17 7L22 12L17 17",
         ["\uE769"] = "M7 4H9V20H7Z M15 4H17V20H15Z",
         ["\uE768"] = "M6 3L21 12L6 21Z",
         ["\uE71A"] = "M5 5H19V19H5Z",
@@ -95,7 +106,7 @@ public sealed class AppIcon : ContentControl
                 _renderedData = data;
             }
             _vectorPath!.Stroke = Foreground;
-            _vectorPath.Fill = Glyph is "\uE768" or "\uE71A" ? Foreground : null;
+            _vectorPath.Fill = Glyph is "\uE768" or "\uE71A" or "bolt-fill" ? Foreground : null;
             _vectorHost!.Width = _vectorHost.Height = FontSize;
         }
         else Content = new TextBlock { Text = Glyph, FontFamily = new FontFamily("Segoe Fluent Icons"), FontSize = FontSize, Foreground = Foreground, IsTextScaleFactorEnabled = false };

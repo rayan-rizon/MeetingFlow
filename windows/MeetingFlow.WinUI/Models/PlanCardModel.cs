@@ -189,7 +189,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     }
 
     private static string FreePriceText(SubscriptionService sub) =>
-        "$0 / month";
+        "$0.00 / month";
 
     private static string PriceTextFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling)
     {
@@ -217,8 +217,8 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     private static string FormatCreditsText(int credits, bool perMonth)
     {
         if (credits < 0) return "Unlimited credits";
-        string period = perMonth ? "/mo" : string.Empty;
-        return $"{credits} cr{period} (≈ {MeetingTimeText.FromCredits(credits)})";
+        string period = perMonth ? " / month" : string.Empty;
+        return $"{credits:N0} credits{period}";
     }
 
     /// <summary>macOS planDescription parity: "{credits} credits/mo (≈ {time}) • {models}".</summary>

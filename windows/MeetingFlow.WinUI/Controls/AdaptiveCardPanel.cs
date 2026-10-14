@@ -10,6 +10,7 @@ public sealed class AdaptiveCardPanel : Panel
     public double MinimumCardWidth { get; set; } = 240;
     public double Spacing { get; set; } = 8;
     public int MaximumColumns { get; set; } = 2;
+    public bool KeepSingleRow { get; set; }
 
     protected override Size MeasureOverride(Size availableSize) => Layout(availableSize.Width, false);
     protected override Size ArrangeOverride(Size finalSize)
@@ -21,7 +22,8 @@ public sealed class AdaptiveCardPanel : Panel
     private Size Layout(double availableWidth, bool arrange)
     {
         double width = double.IsFinite(availableWidth) ? availableWidth : MinimumCardWidth;
-        int columns = ResolveColumnCount(width, MinimumCardWidth, Spacing, MaximumColumns);
+        int columns = KeepSingleRow ? Math.Max(1, Children.Count) :
+            ResolveColumnCount(width, MinimumCardWidth, Spacing, MaximumColumns);
         double cardWidth = Math.Max(0, (width - Spacing * (columns - 1)) / columns);
         double y = 0;
         for (int start = 0; start < Children.Count; start += columns)

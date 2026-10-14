@@ -1075,7 +1075,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string PromoCode
     {
         get => _promoCode;
-        set => SetField(ref _promoCode, value);
+        set { if (SetField(ref _promoCode, value)) OnPropertyChanged(nameof(CanApplyPromo)); }
     }
 
     public string PromoMessage
@@ -1093,8 +1093,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public bool IsApplyingPromo
     {
         get => _isApplyingPromo;
-        private set => SetField(ref _isApplyingPromo, value);
+        private set { if (SetField(ref _isApplyingPromo, value)) OnPropertyChanged(nameof(CanApplyPromo)); }
     }
+    public bool CanApplyPromo => IsAuthenticated && !IsApplyingPromo && !string.IsNullOrWhiteSpace(PromoCode);
 
     public bool CanParseProfile => !IsParsingProfile && !string.IsNullOrWhiteSpace(ResumeText);
 
@@ -1176,6 +1177,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string CreditAllowanceText => "Monthly Credit Allowance";
+    public string CreditsLeftText => Sub.CreditLimit < 0 ? "Credits left: unlimited" :
+        $"Credits left: {Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)):N0}";
     public string CreditUsageSummaryText
     {
         get
@@ -1192,15 +1195,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public bool ShowPackBoost => Sub.PackCreditsAvailable > 0;
     public string CurrentPlanTierGlyph => Sub.PlanId switch
     {
-        "starter" => "◆",
-        "pro" => "✦",
-        "unlimited" => "♛",
-        _ => "✧"
+        "starter" => "bolt",
+        "pro" => "\uE943",
+        "unlimited" => "crown",
+        _ => "\uE77B"
     };
 
     public List<CreditPackRow> CreditPacks => Sub.CreditPacks;
     public string PackCreditsAvailableText =>
-        $"{Sub.PackCreditsAvailable:0} non-expiring credits available";
+        $"{Sub.PackCreditsAvailable:0} active";
 
     public string CreditPackPriceText(CreditPackRow pack) =>
         $"{Sub.FormatPrice(pack.PriceUsdCents, pack.PriceBdtCents)} one time";
@@ -1288,6 +1291,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CurrentPlanStatusText));
         OnPropertyChanged(nameof(SubscriptionRenewalText));
         OnPropertyChanged(nameof(CreditUsageSummaryText));
+        OnPropertyChanged(nameof(CreditsLeftText));
         OnPropertyChanged(nameof(CreditUsagePercentBadgeText));
         OnPropertyChanged(nameof(PackBoostText));
         OnPropertyChanged(nameof(ShowPackBoost));
@@ -1386,7 +1390,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private async void ApplyPromoCode()
     {
-        if (!IsAuthenticated || string.IsNullOrWhiteSpace(PromoCode)) return;
+        if (!CanApplyPromo) return;
         IsApplyingPromo = true;
         PromoMessage = string.Empty;
         try
@@ -1480,6 +1484,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private void HandleSupabaseStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         OnPropertyChanged(nameof(IsAuthenticated));
+        OnPropertyChanged(nameof(CanApplyPromo));
         OnPropertyChanged(nameof(CurrentUserEmail));
         OnPropertyChanged(nameof(CurrentUserName));
         OnPropertyChanged(nameof(AccountStatusText));

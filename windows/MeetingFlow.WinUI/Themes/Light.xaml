@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ═══ Background & Surface ═══ -->
+    <SolidColorBrush x:Key="SubscriptionPackSurface" Color="#0B000000"/>
     <SolidColorBrush x:Key="CaptureTabGroupBackground" Color="#0D000000"/>
     <SolidColorBrush x:Key="ScreenInsightBackground" Color="#FFF7F7F7"/>
     <SolidColorBrush x:Key="CaptureTabSelectedBackground" Color="#CCFFFFFF"/>
