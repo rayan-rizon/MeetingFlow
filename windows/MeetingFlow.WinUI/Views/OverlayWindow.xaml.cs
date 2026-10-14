@@ -1433,13 +1433,7 @@ public sealed partial class OverlayWindow : Window
             case nameof(ScreenCaptureViewModel.IsAnalyzing):
             case nameof(ScreenCaptureViewModel.IsSolvingCode):
             case nameof(ScreenCaptureViewModel.StatusText):
-                if (CodePanel is not null)
-                {
-                    CodePanel.IsAnalyzing = _screenCapture.IsCapturing || _screenCapture.IsAnalyzing || _screenCapture.IsSolvingCode;
-                    CodePanel.AnalysisStatusText = _screenCapture.StatusText;
-                    if (e.PropertyName != nameof(ScreenCaptureViewModel.StatusText) && ViewModel.IsExpanded && ViewModel.ShowCodePanel)
-                        AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
-                }
+                UpdateCapturePhasePresentation(e.PropertyName);
                 break;
 
             case nameof(ScreenCaptureViewModel.CaptureThumbnailBase64):
@@ -1474,6 +1468,16 @@ public sealed partial class OverlayWindow : Window
                 if (!_screenCapture.IsCodePanelVisible) CodePanel?.Clear();
                 break;
         }
+    }
+
+    private void UpdateCapturePhasePresentation(string? propertyName)
+    {
+        if (CodePanel is null) return;
+        CodePanel.IsAnalyzing = _screenCapture.IsBusy;
+        CodePanel.AnalysisStatusText = _screenCapture.StatusText;
+        if (propertyName == nameof(ScreenCaptureViewModel.StatusText)) return;
+        if (!ViewModel.IsExpanded || !ViewModel.ShowCodePanel) return;
+        AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
     }
 
     private void CaptureFlyout_Opening(object sender, object e)
