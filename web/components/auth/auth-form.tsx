@@ -397,7 +397,7 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
           type="button"
           onClick={signInWithGoogle}
           disabled={busy}
-          className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-4 text-[14px] font-semibold text-ink shadow-btn-3d-dark transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
+          className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-[14px] font-semibold text-ink transition-[border-color,background-color] duration-200 hover:border-white/[0.2] hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <GoogleIcon className="size-[18px] shrink-0" />
           Continue with Google
@@ -574,7 +574,7 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
         <button
           type="submit"
           disabled={busy || !turnstileToken}
-          className="group mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+          className="group mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-400 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-[background-color,box-shadow] duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {busy ? (
             <Loader2 className="size-4 animate-spin" />

@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, CheckCircle2, Download } from "lucide-react";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
+import { downloadButtonClassName } from "@/components/site/download-button-styles";
 import type { PlatformId } from "@/lib/downloads";
 
 /**
@@ -27,19 +28,18 @@ export function DownloadButton({
 
   return (
     <div className="flex flex-col items-center">
-      <span data-magnetic className="inline-flex">
+      <span className="inline-flex w-full sm:w-auto">
         <a
           href={href}
           onClick={() => setStarted(true)}
-          className="group relative inline-flex h-14 items-center justify-center gap-3 overflow-hidden rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-9 text-[16px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
+          className={`${downloadButtonClassName} h-12 w-full gap-2.5 px-7 text-[14.5px] sm:w-auto`}
         >
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/35 to-transparent transition-transform duration-700 group-hover:translate-x-full"
+            className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-500 group-hover:translate-x-full"
           />
-          <Icon size={19} className="relative -mt-0.5" />
-          <span className="relative">Download for {name}</span>
-          <Download className="relative size-4 transition-transform duration-200 group-hover:translate-y-0.5" />
+          <Icon size={17} className="relative z-10 -mt-0.5 shrink-0" />
+          <span className="relative z-10">Download for {name} — free</span>
         </a>
       </span>
 
