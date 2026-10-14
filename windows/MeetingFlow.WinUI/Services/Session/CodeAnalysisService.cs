@@ -68,13 +68,45 @@ public sealed class CodeAnalysisService
     private const string VisionModel = AppConfig.PrimaryGeminiModel;
     private const string SolutionModel = AppConfig.PrimaryGeminiModel;
 
+    // What the model read off each screen this session (macOS `readingCache`):
+    // an unchanged window re-captured within the freshness window is answered
+    // from here without a billed vision request.
+    private readonly CaptureReadingCache<CodeAnalysisResult> _readingCache = new();
+
+    /// <summary>
+    /// Drops every cached reading of the user's screen. Separate from dismissing
+    /// the panel, which should not make the next capture of the same window pay
+    /// again; ending a meeting or memory pressure must leave nothing behind.
+    /// </summary>
+    public void ClearAnalysisCache() => _readingCache.RemoveAll();
+
+    internal int CachedReadingCount => _readingCache.Count;
+
     // ── Analysis ──────────────────────────────────────────────
 
     /// <summary>
     /// Sends a base64-encoded JPEG to Gemini Vision and returns structured analysis.
     /// </summary>
-    public async Task<CodeAnalysisResult> AnalyzeScreenshotAsync(string imageBase64, CancellationToken ct = default)
+    public Task<CodeAnalysisResult> AnalyzeScreenshotAsync(string imageBase64, CancellationToken ct = default) =>
+        AnalyzeScreenshotAsync(imageBase64, signature: null, ct);
+
+    /// <summary>
+    /// <paramref name="signature"/> is the fingerprint made from the capture before
+    /// encoding; when absent it is derived from the JPEG. A capture that cannot
+    /// be fingerprinted skips the cache rather than risk a wrong hit.
+    /// </summary>
+    public async Task<CodeAnalysisResult> AnalyzeScreenshotAsync(
+        string imageBase64,
+        CaptureSignature? signature,
+        CancellationToken ct = default)
     {
+        signature ??= CaptureSignature.FromBase64Jpeg(imageBase64);
+        if (signature is not null && _readingCache.Reading(signature) is { } cached)
+        {
+            AppLogger.AI.Info("Screen analysis served from session cache — no request made");
+            return cached;
+        }
+
         // The unified screen-insight contract is shared with macOS. It covers
         // code, documents, slides, data, diagnostics, and design surfaces; a
         // solution call is made only when the parsed result warrants it.
@@ -83,7 +115,9 @@ public sealed class CodeAnalysisService
         try
         {
             var raw = await CallVisionAsync(prompt, imageBase64, VisionModel, temperature: 0.1, maxTokens: 1024, ct);
-            return ParseAnalysisResponse(raw);
+            var result = ParseAnalysisResponse(raw);
+            if (signature is not null) _readingCache.Store(result, signature);
+            return result;
         }
         catch (Exception ex)
         {
@@ -108,7 +142,21 @@ public sealed class CodeAnalysisService
 
         try
         {
-            var raw = await CallGenerateAsync(prompt, system, SolutionModel, temperature: 0.2, maxTokens: 2048, ct);
+            // Plan-clamped like macOS `effectiveModel`, with one retry on the
+            // other provider for a withdrawn model or provider failure.
+            string model = SubscriptionService.Shared.EffectiveModel(SolutionModel);
+            string raw;
+            try
+            {
+                raw = await CallGenerateAsync(prompt, system, model, temperature: 0.2, maxTokens: 2048, ct);
+            }
+            catch (HttpRequestException ex) when (WindowsResponseManager.ShouldFallbackToConfiguredModel(ex, model)
+                                                  && WindowsResponseManager.AlternateModelFor(model) is not null)
+            {
+                string alternate = WindowsResponseManager.AlternateModelFor(model)!;
+                AppLogger.AI.Warning($"Solution request failed for {model}; retrying with {alternate}");
+                raw = await CallGenerateAsync(prompt, system, alternate, temperature: 0.2, maxTokens: 2048, ct);
+            }
             return ParseSolutionResponse(raw, analysis.Language);
         }
         catch (Exception ex)
@@ -130,7 +178,7 @@ public sealed class CodeAnalysisService
             temperature,
             max_output_tokens = maxTokens
         };
-        return SendProxyRequestAsync("openrouter_vision", model, JsonSerializer.Serialize(body), ct);
+        return SendProxyRequestAsync("openrouter_vision", model, JsonSerializer.Serialize(body), ct, requestedModel: false);
     }
 
     private static Task<string> CallGenerateAsync(string prompt, string system, string model, double temperature, int maxTokens, CancellationToken ct)
@@ -145,7 +193,12 @@ public sealed class CodeAnalysisService
         return SendProxyRequestAsync("openrouter_generate", model, JsonSerializer.Serialize(body), ct);
     }
 
-    private static async Task<string> SendProxyRequestAsync(string requestType, string model, string bodyJson, CancellationToken ct)
+    private static async Task<string> SendProxyRequestAsync(
+        string requestType,
+        string model,
+        string bodyJson,
+        CancellationToken ct,
+        bool requestedModel = true)
     {
         var token = await SupabaseService.Shared.GetAccessTokenAsync(forceRefresh: false);
         using var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
@@ -154,6 +207,11 @@ public sealed class CodeAnalysisService
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", requestType);
         request.Headers.Add("x-model", model);
+        // macOS sends the requested model on generate calls (not vision) and the
+        // active profile on both; without the profile the plan's saved-profile
+        // limit is not enforced per profile.
+        if (requestedModel) request.Headers.Add("x-requested-model", model);
+        if (ProxyProfileIdentifier.Current() is { } profileId) request.Headers.Add("x-profile-id", profileId);
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
         using var response = await Http.SendAsync(request, ct);

@@ -22,7 +22,17 @@ internal sealed partial class WindowsResponseManager
         // seven-day TTL, so an entry written by an earlier build is published by
         // this one. macOS revalidates every hit for exactly that reason, and a
         // cached answer that no longer passes is not worth showing.
-        string? cachedText = FinalizedResponseTextOrNull(cached.Text, context);
+        // macOS order: judge the stored text as stored (too shallow for this turn's
+        // budget, or not model output at all), then sanitize it before finalizing.
+        var cachePolicy = AdaptiveResponsePolicy.Resolve(
+            context.Question,
+            context.Analysis.Intent.ToString(),
+            context.Category,
+            context.Profile);
+        string? cachedText = NeedsMoreResponseDepth(cached.Text, cachePolicy) ||
+                             MeetingFlowCoreMethods.IsInvalidGeneratedOutput(cached.Text)
+            ? null
+            : FinalizedResponseTextOrNull(MeetingFlowCoreMethods.SanitizeResponseOutput(cached.Text), context);
         if (cachedText is null)
         {
             AppLogger.AI.Warning("Cache entry withheld because it was not valid model output.");
@@ -66,10 +76,29 @@ internal sealed partial class WindowsResponseManager
             return false;
         }
 
+        // macOS canReuseSpeculativeResponse: written for the same policy variant, not
+        // a fragment of this turn's budget, and not cut off.
+        if (!string.Equals(speculative.GeneratedPolicyKey, policy.CacheVariantKey, StringComparison.Ordinal) ||
+            NeedsMoreResponseDepth(speculative.Text, policy) ||
+            ResponseQualityValidator.IsLikelyCutOff(speculative.Text))
+        {
+            AppLogger.AI.Info("Speculative response not reusable for the final policy; generating normally");
+            return false;
+        }
+
+        // A speculative answer that is not model output is dropped as stored; the
+        // rest is sanitized before it is finalized (macOS deliverSpeculativeResponseIfAvailable).
+        if (MeetingFlowCoreMethods.IsInvalidGeneratedOutput(speculative.Text))
+        {
+            AppLogger.AI.Warning("Speculative output withheld because it was not valid model output.");
+            return false;
+        }
+
         string responseText;
         try
         {
-            responseText = FinalizeAndValidateResponseText(speculative.Text, context, policy);
+            responseText = FinalizeAndValidateResponseText(
+                MeetingFlowCoreMethods.SanitizeResponseOutput(speculative.Text), context, policy);
         }
         catch (InvalidOperationException)
         {
@@ -100,11 +129,20 @@ internal sealed partial class WindowsResponseManager
             outputTokens,
             alternativeTexts: [],
             followUpSuggestions: context.ShouldAwaitFollowUps ? [] : context.FallbackFollowUps,
-            billingModel: AppConfig.PrimaryGeminiModel);
+            billingModel: AppConfig.FallbackGeminiModel);
         ScheduleFollowUpSuggestionRefreshIfNeeded(context);
         AppLogger.AI.Info("Speculative HIT — response delivered from partial transcription");
         return true;
     }
+
+    /// <summary>
+    /// A stored or speculative answer that is a fragment relative to this turn's
+    /// budget (macOS <c>needsMoreResponseDepth</c>): below the short band nothing is
+    /// too short; otherwise fewer than half the minimum words (and under six) is.
+    /// </summary>
+    internal static bool NeedsMoreResponseDepth(string text, AdaptiveResponsePolicy policy) =>
+        policy.Band >= AdaptiveResponseBand.Short &&
+        SpokenText.WordCount(text) < Math.Max(6, policy.MinWords / 2);
 
     /// <summary>
     /// Run stored text through the same finalization the live path uses, and
@@ -140,7 +178,7 @@ internal sealed partial class WindowsResponseManager
             _speculativeCts = null;
             _speculativePartialText = null;
             _speculativeResult = null;
-
+            _lastPartialDecisionWordCount = 0;
         }
 
         if (string.IsNullOrWhiteSpace(partial) || result is null)
@@ -166,6 +204,7 @@ internal sealed partial class WindowsResponseManager
             _speculativeCts = null;
             _speculativePartialText = null;
             _speculativeResult = null;
+            _lastPartialDecisionWordCount = 0;
 
             _silenceSuggestionsCts?.Cancel();
             _silenceSuggestionsCts?.Dispose();
@@ -327,28 +366,95 @@ internal sealed partial class WindowsResponseManager
             HttpCompletionOption.ResponseHeadersRead,
             cancellationToken);
 
+        // macOS GeminiAPIClient: an open circuit routes straight to the other
+        // provider instead of waiting for another failure on the one that is down.
+        string? alternate = AlternateModelFor(plan.SelectedModelRaw);
+        if (alternate is not null && AppConfig.EnableModelFallback && !_circuitBreaker.ShouldAllowRequest())
+        {
+            AppLogger.AI.Info($"CircuitBreaker open: routing to fallback model {alternate}");
+            request = request with { Model = alternate, RequestType = RequestTypeForModel(alternate, streaming: true) };
+        }
+
         try
         {
-            return await StreamViaProxyAsync(request, context, plan.Policy);
+            ProxyGenerationResult result = await StreamViaProxyAsync(request, context, plan.Policy);
+            if (!StalledBeforeFirstToken(result))
+            {
+                _circuitBreaker.RecordSuccess();
+                return result;
+            }
+
+            // The stream opened but produced nothing inside the first-token budget:
+            // macOS treats this as a status-0 failure and retries on the other model.
+            _circuitBreaker.RecordFailure();
+            if (AlternateModelFor(request.Model) is not { } stalledAlternate || !AppConfig.EnableModelFallback)
+            {
+                return result;
+            }
+
+            AppLogger.AI.Warning($"Model {request.Model} produced no token in time, retrying with {stalledAlternate}");
+            return await StreamOnAlternateModelAsync(request, stalledAlternate, context, plan);
         }
-        catch (HttpRequestException ex) when (ShouldFallbackToConfiguredModel(ex, plan.SelectedModelRaw))
+        catch (HttpRequestException ex) when (ShouldFallbackToConfiguredModel(ex, request.Model))
         {
-            AppLogger.AI.Warning($"Primary model {plan.SelectedModelRaw} unavailable, falling back to {AppConfig.FallbackGeminiModel}");
-            return await StreamViaProxyAsync(request with {
-                Model = AppConfig.FallbackGeminiModel,
-                RequestType = RequestTypeForModel(AppConfig.FallbackGeminiModel, streaming: true)
-            }, context, plan.Policy);
+            _circuitBreaker.RecordFailure();
+            string fallback = AlternateModelFor(request.Model) ?? AppConfig.FallbackGeminiModel;
+            AppLogger.AI.Warning($"Primary model {request.Model} unavailable, falling back to {fallback}");
+            return await StreamOnAlternateModelAsync(request, fallback, context, plan);
+        }
+        catch (HttpRequestException)
+        {
+            _circuitBreaker.RecordFailure();
+            throw;
         }
     }
 
-    private static bool ShouldFallbackToConfiguredModel(HttpRequestException ex, string selectedModelRaw)
+    private async Task<ProxyGenerationResult> StreamOnAlternateModelAsync(
+        ProxyRequestOptions request,
+        string alternate,
+        PrimaryResponseContext context,
+        LiveGenerationPlan plan)
+    {
+        ProxyGenerationResult result = await StreamViaProxyAsync(request with
+        {
+            Model = alternate,
+            RequestType = RequestTypeForModel(alternate, streaming: true)
+        }, context, plan.Policy);
+
+        // A fallback that answers is still a successful request for the user;
+        // reset the breaker so a hidden primary failure cannot linger.
+        if (StalledBeforeFirstToken(result)) _circuitBreaker.RecordFailure();
+        else _circuitBreaker.RecordSuccess();
+        return result;
+    }
+
+    private static bool StalledBeforeFirstToken(ProxyGenerationResult result) =>
+        result.TimedOut && string.IsNullOrEmpty(result.Text);
+
+    /// <summary>
+    /// The other provider (shared rule <c>compatibility_fallback_model</c>), or
+    /// null when the model has no distinct alternate.
+    /// </summary>
+    internal static string? AlternateModelFor(string modelRaw)
+    {
+        string alternate = MeetingFlowCoreMethods
+            .CompatibilityFallbackModel(CoreMappings.ParseGeminiModel(modelRaw))
+            .ToModelId();
+        return string.Equals(alternate, CoreMappings.ParseGeminiModel(modelRaw).ToModelId(), StringComparison.Ordinal)
+            ? null
+            : alternate;
+    }
+
+    internal static bool ShouldFallbackToConfiguredModel(HttpRequestException ex, string selectedModelRaw)
     {
         if (!AppConfig.EnableModelFallback)
         {
             return false;
         }
 
-        if (selectedModelRaw == AppConfig.FallbackGeminiModel)
+        // Every model retries on the other provider (shared rule
+        // `compatibility_fallback_model`); only a model with no alternate cannot.
+        if (AlternateModelFor(selectedModelRaw) is null)
         {
             return false;
         }

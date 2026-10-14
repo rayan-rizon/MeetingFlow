@@ -41,11 +41,11 @@ internal sealed partial class WindowsResponseManager
             EventBus.Shared.PublishAlternativesUpdated(new(responseId, false, texts,
                 texts.Count == 0 ? "No distinct alternates were returned. Try again." : null));
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception ex)
         {
             if (!cancellation.IsCancellationRequested)
-                EventBus.Shared.PublishAlternativesUpdated(new(responseId, false, [], ex.Message));
+                EventBus.Shared.PublishAlternativesUpdated(new(responseId, false, [], ErrorPresentation.Message(ex)));
         }
         finally
         {

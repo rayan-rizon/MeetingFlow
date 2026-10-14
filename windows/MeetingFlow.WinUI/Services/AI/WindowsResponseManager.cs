@@ -50,7 +50,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
         UsageMetadata? Usage,
         bool FinishedCleanly = true,
         bool TimedOut = false,
-        bool Degenerate = false);
+        bool Degenerate = false,
+        string? GeneratedPolicyKey = null);
     private sealed record ProxyRequestOptions(
         string RequestType,
         string Prompt,
@@ -72,6 +73,12 @@ internal sealed partial class WindowsResponseManager : IDisposable
         /// Mirrors <c>GeminiAPIClient.RequestPriority</c> on macOS.
         /// </summary>
         public bool IsBackground { get; init; }
+
+        /// <summary>
+        /// Server-gated feature this request belongs to (<c>x-capability</c>),
+        /// for example <c>meeting_insights</c>, which the proxy limits to paid plans.
+        /// </summary>
+        public string? Capability { get; init; }
     }
     private sealed record ActiveGeneration(Guid ResponseId, int Sequence, CancellationToken Token);
     private sealed record TurnAnalysis(UtteranceIntent Intent, string Category);
@@ -262,6 +269,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private readonly object _sessionTurnsLock = new();
     private readonly HttpClient _httpClient = CreateOptimizedHttpClient();
     private readonly RateLimitManager _rateLimiter = RateLimitManager.Shared;
+    private readonly CircuitBreaker _circuitBreaker = new();
     private readonly object _requestLock = new();
 
     private CancellationTokenSource? _activeGenerationCts;
@@ -339,7 +347,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 Confidence = evt.Confidence,
                 DetectedLanguage = evt.DetectedLanguage,
                 Category = category,
-                UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)
+                UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
+                Source = evt.Source
             });
         }
 
@@ -353,7 +362,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
             DetectedLanguage = evt.DetectedLanguage,
             Category = category,
             UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
-            Timestamp = audioTimestamp
+            Timestamp = audioTimestamp,
+            Source = evt.Source
         });
 
         if (evt.Speaker != SpeakerLabel.Interviewer)
@@ -363,11 +373,35 @@ internal sealed partial class WindowsResponseManager : IDisposable
             return;
         }
 
+        // macOS generateResponse: unattributed microphone audio is kept in the
+        // transcript but never answered.
+        if (evt.Source == TranscriptSource.MicrophoneOnly) return;
+
+        if (string.IsNullOrWhiteSpace(evt.Text)) return;
+
+        // Final speech supersedes any still-running partial classification, but an
+        // already-generated speculative answer stays eligible for reuse.
+        lock (_requestLock) _lastPartialDecisionWordCount = 0;
+
+        // macOS decideRoute: acknowledgements, filler, narration and unfinished
+        // fragments neither start an answer nor clear the one already on screen.
+        RoutedTurn? routed = await DecideRouteAsync(evt.Text);
+        if (routed is not { } route) return;
+
+        AppLogger.AI.Info(
+            $"Turn routed {route.Decision.Route} by={route.Decision.Model} conf={route.Decision.Confidence:F2} intent={route.Analysis.Intent}");
+        if (route.Decision.Route is not (LiveTurnRoute.Answer or LiveTurnRoute.Brief))
+        {
+            DiscardSpeculativeResponse();
+            return;
+        }
+
+        TurnAnalysis routedAnalysis = AnalysisForRoute(route, category);
         await GenerateResponseAsync(
             evt.Text,
-            category,
+            routedAnalysis.Category,
             evt.DetectedLanguage,
-            analysis ?? AnalyzeTurn(evt.Text, category));
+            routedAnalysis);
     }
 
     public Action CaptureHistoryUndo()
@@ -457,6 +491,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
             SessionStore.Shared.Save(session);
             EventBus.Shared.PublishMeetingReportReady(report);
+            // Paid plans get personalized feedback for the transcript just saved.
+            BeginMeetingInsights(report, turns);
             _currentSessionSaved = true;
         }
 
@@ -514,11 +550,14 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (generation.Token.IsCancellationRequested)
         {
+            // Superseded by a newer turn or cleared by the user.
         }
         catch (Exception ex)
         {
+            // A cancellation the generation did not ask for is HttpClient's own
+            // timeout; it is a failed answer the user can retry, not a quiet stop.
             lock (_requestLock)
             {
                 if (generation.Sequence == _generationSequence)
@@ -526,7 +565,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
                     _lastFailedRequest = request;
                 }
             }
-            EventBus.Shared.PublishError(new ErrorEvent("AI", ex.Message, ex));
+            AppLogger.AI.Error($"Response generation failed: {ex.Message}", ex);
+            EventBus.Shared.PublishError(new ErrorEvent("AI", ErrorPresentation.Message(ex), ex));
         }
         finally
         {
@@ -979,6 +1019,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 Speaker = turn.Speaker,
                 Text = turn.Text,
                 Category = turn.Category,
+                Source = turn.Source,
                 AiResponse = turn.AiResponse
             })
             .ToList();
@@ -1110,6 +1151,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         });
 
         _latestCompletedResponseId = responseId;
+        if (billable) ScheduleUsageRefresh();
         EventBus.Shared.PublishResponseComplete(new ResponseCompleteEvent(
             responseId,
             responseText,
@@ -1467,6 +1509,7 @@ Recent Conversation:
                 DetectedLanguage = turn.DetectedLanguage,
                 Category = turn.Category,
                 UtteranceIntent = turn.UtteranceIntent,
+                Source = turn.Source,
                 AiResponse = turn.AiResponse,
             }).ToList();
         }
@@ -1891,7 +1934,35 @@ Recent Conversation:
     }
 
 
+    /// <summary>
+    /// Non-streaming request with the macOS <c>generateResponseDetailed</c>
+    /// resilience: a malformed reply or a provider failure (404, stalled 0,
+    /// 502/503/504) is retried once on the other provider.
+    /// </summary>
     private async Task<ProxyGenerationResult> GenerateViaProxyAsync(ProxyRequestOptions requestOptions)
+    {
+        string? alternate = AppConfig.EnableModelFallback ? AlternateModelFor(requestOptions.Model) : null;
+        if (alternate is null) return await GenerateViaProxyOnceAsync(requestOptions);
+
+        try
+        {
+            ProxyGenerationResult result = await GenerateViaProxyOnceAsync(requestOptions);
+            if (!string.IsNullOrWhiteSpace(result.Text)) return result;
+            AppLogger.AI.Warning($"Non-streaming request on {requestOptions.Model} returned no text; retrying with {alternate}");
+        }
+        catch (HttpRequestException ex) when (ShouldFallbackToConfiguredModel(ex, requestOptions.Model))
+        {
+            AppLogger.AI.Warning($"Non-streaming request failed for {requestOptions.Model}; retrying with {alternate}");
+        }
+
+        return await GenerateViaProxyOnceAsync(requestOptions with
+        {
+            Model = alternate,
+            RequestType = RequestTypeForModel(alternate, streaming: false),
+        });
+    }
+
+    private async Task<ProxyGenerationResult> GenerateViaProxyOnceAsync(ProxyRequestOptions requestOptions)
     {
         await _rateLimiter.ReserveRequestSlotAsync(requestOptions.CancellationToken);
 
@@ -2139,12 +2210,26 @@ Recent Conversation:
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
         request.Headers.Add("x-request-type", requestOptions.RequestType);
         request.Headers.Add("x-model", model);
+        request.Headers.Add("x-requested-model", requestOptions.Model);
         request.Headers.Add(DeviceIdentity.HeaderName, DeviceIdentity.Identifier);
         // The proxy treats a missing header as "interactive", so only the
         // background case needs sending — same contract as macOS.
         if (requestOptions.IsBackground)
         {
             request.Headers.Add("x-request-priority", "background");
+        }
+
+        // The server claims one saved-profile slot per distinct profile id and
+        // enforces the plan's profile limit on it; without the header every
+        // request used the shared legacy slot (macOS sends it on each request).
+        if (ProxyProfileIdentifier.Current() is { } profileId)
+        {
+            request.Headers.Add("x-profile-id", profileId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(requestOptions.Capability))
+        {
+            request.Headers.Add("x-capability", requestOptions.Capability);
         }
 
         if (requestOptions.RequestType.EndsWith("_stream", StringComparison.Ordinal))

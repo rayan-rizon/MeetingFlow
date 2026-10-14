@@ -20,7 +20,17 @@ public sealed class SystemAudioService : IDisposable
     public event Action<AudioChunk>? OnAudioChunk;
     public event Action<string>? OnError;
 
+    /// <summary>
+    /// Raised when capture ended without <see cref="Stop"/> being called: the render
+    /// endpoint was invalidated, or the user's default speaker changed (plugging in
+    /// headphones). The loopback tap is bound to one endpoint, so it must be rebuilt
+    /// to hear the new output. macOS recovers the same way in
+    /// <c>AppDelegate.handleUnexpectedSystemAudioStop</c>.
+    /// </summary>
+    public event Action<string>? OnUnexpectedStop;
+
     private IWaveIn? _loopback;
+    private DefaultRenderDeviceWatcher? _deviceWatcher;
     private const int TargetChunkSamples = AppConfig.AudioSampleRate * 3 / 10;
     private static readonly TimeSpan ChunkDuration = TimeSpan.FromMilliseconds(300);
     private static readonly TimeSpan IdleThreshold = TimeSpan.FromMilliseconds(250);
@@ -61,6 +71,7 @@ public sealed class SystemAudioService : IDisposable
             _lastRealDataAt = _lastChunkAt = DateTime.UtcNow;
             _silenceTimer = new System.Threading.Timer(
                 _ => EmitSilenceWhileIdle(), null, 100, 100);
+            StartDeviceWatcher();
             AppLogger.Audio.Info($"System audio capture started (format: {_loopback.WaveFormat})");
         }
         catch (Exception ex)
@@ -77,6 +88,7 @@ public sealed class SystemAudioService : IDisposable
     {
         if (!IsCapturing) return;
         IsCapturing = false;
+        StopDeviceWatcher();
         _silenceTimer?.Dispose();
         _silenceTimer = null;
         _loopback?.StopRecording();
@@ -84,11 +96,83 @@ public sealed class SystemAudioService : IDisposable
         AppLogger.Audio.Info("System audio capture stopped");
     }
 
+    // ── Default-device tracking ─────────────────────────────
+
+    private void StartDeviceWatcher()
+    {
+        StopDeviceWatcher();
+        try
+        {
+            _deviceWatcher = new DefaultRenderDeviceWatcher(HandleDefaultRenderDeviceChanged);
+        }
+        catch (Exception ex)
+        {
+            // Without the watcher capture still works; it just cannot follow a device switch.
+            AppLogger.Audio.Warning($"Default speaker change tracking unavailable: {ex.Message}");
+        }
+    }
+
+    private void StopDeviceWatcher()
+    {
+        _deviceWatcher?.Dispose();
+        _deviceWatcher = null;
+    }
+
+    private void HandleDefaultRenderDeviceChanged()
+    {
+        if (!IsCapturing) return;
+        AppLogger.Audio.Info("Default speaker changed; system audio capture needs to be rebuilt");
+        OnUnexpectedStop?.Invoke("The default speaker changed");
+    }
+
+    /// <summary>Notifies when Windows switches the default output device.</summary>
+    private sealed class DefaultRenderDeviceWatcher : NAudio.CoreAudioApi.Interfaces.IMMNotificationClient, IDisposable
+    {
+        private readonly NAudio.CoreAudioApi.MMDeviceEnumerator _enumerator = new();
+        private readonly Action _changed;
+        private DateTime _lastNotification = DateTime.MinValue;
+        private bool _disposed;
+
+        public DefaultRenderDeviceWatcher(Action changed)
+        {
+            _changed = changed;
+            _enumerator.RegisterEndpointNotificationCallback(this);
+        }
+
+        public void OnDefaultDeviceChanged(NAudio.CoreAudioApi.DataFlow flow, NAudio.CoreAudioApi.Role role, string defaultDeviceId)
+        {
+            if (_disposed || flow != NAudio.CoreAudioApi.DataFlow.Render || role != NAudio.CoreAudioApi.Role.Multimedia) return;
+
+            // Windows announces each role separately and sometimes repeats it.
+            var now = DateTime.UtcNow;
+            lock (this)
+            {
+                if (now - _lastNotification < TimeSpan.FromSeconds(1)) return;
+                _lastNotification = now;
+            }
+            _changed();
+        }
+
+        public void OnDeviceStateChanged(string deviceId, NAudio.CoreAudioApi.DeviceState newState) { }
+        public void OnDeviceAdded(string pwstrDeviceId) { }
+        public void OnDeviceRemoved(string deviceId) { }
+        public void OnPropertyValueChanged(string pwstrDeviceId, NAudio.CoreAudioApi.PropertyKey key) { }
+
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            try { _enumerator.UnregisterEndpointNotificationCallback(this); } catch { /* shutting down */ }
+            _enumerator.Dispose();
+        }
+    }
+
     // ── Private Helpers ─────────────────────────────────────
 
     private void OnDataAvailable(object? sender, WaveInEventArgs e)
     {
         if (!IsCapturing || e.BytesRecorded == 0 || _loopback is null) return;
+        if (sender is not null && !ReferenceEquals(sender, _loopback)) return;
 
         var wf = _loopback.WaveFormat;
         int channels = Math.Max(1, wf.Channels);
@@ -193,6 +277,21 @@ public sealed class SystemAudioService : IDisposable
 
     private void OnRecordingStopped(object? sender, StoppedEventArgs e)
     {
+        // A tap that was already replaced (a restart overlaps the old tap's
+        // shutdown) must not tear down its successor.
+        if (sender is not null && !ReferenceEquals(sender, _loopback))
+        {
+            if (sender is IWaveIn stale)
+            {
+                stale.DataAvailable -= OnDataAvailable;
+                stale.RecordingStopped -= OnRecordingStopped;
+                stale.Dispose();
+            }
+            return;
+        }
+
+        bool wasCapturing = IsCapturing;
+        StopDeviceWatcher();
         if (e.Exception is not null)
         {
             AppLogger.Audio.Error("System audio capture stopped", e.Exception);
@@ -211,6 +310,12 @@ public sealed class SystemAudioService : IDisposable
             _loopback.RecordingStopped -= OnRecordingStopped;
             _loopback.Dispose();
             _loopback = null;
+        }
+
+        // Capture ended on its own while the caller still wanted it.
+        if (wasCapturing)
+        {
+            OnUnexpectedStop?.Invoke(e.Exception?.Message ?? "The speaker stream stopped unexpectedly");
         }
     }
 

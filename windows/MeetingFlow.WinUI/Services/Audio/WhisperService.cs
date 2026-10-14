@@ -257,6 +257,38 @@ public sealed class WhisperService : IDisposable
         return output;
     }
 
+    /// <summary>
+    /// Releases the on-device model under critical memory pressure (macOS
+    /// <c>WhisperEngine.unload</c>). Waits for an in-flight transcription instead
+    /// of disposing the model under it. The next transcription re-initializes
+    /// lazily, so this costs a reload rather than the meeting.
+    /// </summary>
+    public async Task UnloadAsync()
+    {
+        if (_disposed) return;
+
+        await _initLock.WaitAsync();
+        try
+        {
+            if (_disposed || _processor is null) return;
+            await _transcriptionLock.WaitAsync();
+            try
+            {
+                ResetProcessor();
+                WhisperState.Shared.IsModelReady = false;
+                AppLogger.STT.Info("Whisper model unloaded");
+            }
+            finally
+            {
+                _transcriptionLock.Release();
+            }
+        }
+        finally
+        {
+            _initLock.Release();
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)

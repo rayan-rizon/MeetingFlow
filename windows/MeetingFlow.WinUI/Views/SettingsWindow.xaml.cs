@@ -804,19 +804,26 @@ public sealed partial class SettingsWindow : Window
         {
             bool isInterviewer = turn.Speaker == "interviewer";
             bool isAi = turn.Speaker is "ai" or "assistant";
+            // macOS: microphone audio captured without speaker capture is not proof
+            // the candidate spoke, so it keeps the speaker's side with its own label.
+            bool isUnattributed = !isInterviewer && !isAi && turn.IsUnattributedMicrophone;
 
-            string labelText = isInterviewer ? "INTERVIEWER" : isAi ? "AI ASSIST" : "YOU";
+            string labelText = isInterviewer ? "INTERVIEWER" : isAi ? "AI ASSIST" : isUnattributed ? "MIC · UNATTRIBUTED" : "YOU";
             Color labelColor = isInterviewer
                 ? Color.FromArgb(255, 91, 155, 255)
                 : isAi
                     ? Color.FromArgb(255, 168, 85, 247)
-                    : Color.FromArgb(255, 16, 185, 129);
+                    : isUnattributed
+                        ? Color.FromArgb(255, 245, 158, 11)
+                        : Color.FromArgb(255, 16, 185, 129);
             Color bubbleColor = isInterviewer
                 ? Color.FromArgb(26, 91, 155, 255)
                 : isAi
                     ? Color.FromArgb(20, 168, 85, 247)
-                    : Color.FromArgb(26, 16, 185, 129);
-            var hAlign = isInterviewer ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+                    : isUnattributed
+                        ? Color.FromArgb(26, 245, 158, 11)
+                        : Color.FromArgb(26, 16, 185, 129);
+            var hAlign = isInterviewer || isUnattributed ? HorizontalAlignment.Left : HorizontalAlignment.Right;
             string displayText = isAi ? StripMarkdown(turn.Text) : turn.Text;
 
             var label = new TextBlock

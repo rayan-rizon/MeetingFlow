@@ -24,17 +24,9 @@ public sealed class ScreenCaptureService
 
     private const int MaxImageDimension = 1280;
     private const long JpegQuality = 60L;
-    private static readonly TimeSpan SignatureCacheLifetime = TimeSpan.FromSeconds(90);
     private const int GwlExstyle = -20;
     private const long WsExToolWindow = 0x00000080L;
     private const long WsExAppWindow = 0x00040000L;
-    private readonly object _signatureLock = new();
-    private byte[]? _lastCaptureSignature;
-    private string? _lastCaptureTargetId;
-    private DateTime _lastSignatureAtUtc = DateTime.MinValue;
-
-    public bool LastCaptureWasDuplicate { get; private set; }
-
     public sealed record CaptureTarget(
         IntPtr Handle,
         string DisplayName,
@@ -83,14 +75,20 @@ public sealed class ScreenCaptureService
             .ToArray();
     }
 
-    /// <summary>Captures only the selected window. Missing or stale targets fail closed.</summary>
-    public async Task<byte[]?> CaptureScreenAsync(CaptureTarget? target = null)
+    /// <summary>A captured window as the JPEG that is uploaded, plus its fingerprint (null if it could not be reduced).</summary>
+    public sealed record ScreenCapturePayload(string Base64Jpeg, CaptureSignature? Signature);
+
+    /// <summary>
+    /// Captures and fingerprints the selected window in one pass. The signature is
+    /// made from the original image before JPEG encoding, as on macOS. Missing or
+    /// stale targets fail closed.
+    /// </summary>
+    public async Task<ScreenCapturePayload?> CaptureScreenPayloadAsync(CaptureTarget? target = null)
     {
         try
         {
-            LastCaptureWasDuplicate = false;
             if (target is null || target.IsMonitor) return null;
-            return await Task.Run(async () =>
+            return await Task.Run<ScreenCapturePayload?>(async () =>
             {
                 // Refresh bounds and process identity immediately before capture;
                 // moving, closing, or replacing the selected window must not
@@ -115,87 +113,19 @@ public sealed class ScreenCaptureService
 
     public static string ToBase64(byte[] bytes) => Convert.ToBase64String(bytes);
 
-    public async Task<string?> CaptureScreenBase64Async(CaptureTarget? target = null)
-    {
-        var bytes = await CaptureScreenAsync(target);
-        return bytes is { Length: > 0 } ? ToBase64(bytes) : null;
-    }
+    public async Task<string?> CaptureScreenBase64Async(CaptureTarget? target = null) =>
+        (await CaptureScreenPayloadAsync(target))?.Base64Jpeg;
 
-    private byte[]? EncodeCapturedWindow(CaptureTarget target, Image snapshot)
+    private static ScreenCapturePayload? EncodeCapturedWindow(CaptureTarget target, Image snapshot)
     {
-        var signature = ComputeCaptureSignature(snapshot);
-        lock (_signatureLock)
-        {
-            if (_lastCaptureTargetId == target.Id && _lastCaptureSignature is not null &&
-                HammingDistance(_lastCaptureSignature, signature) <= 4 &&
-                DateTime.UtcNow - _lastSignatureAtUtc < SignatureCacheLifetime)
-            {
-                LastCaptureWasDuplicate = true;
-                return null;
-            }
-            _lastCaptureSignature = signature;
-            _lastCaptureTargetId = target.Id;
-            _lastSignatureAtUtc = DateTime.UtcNow;
-        }
-        return EncodeDownscaledJpeg(snapshot);
-    }
-
-    public void ResetDuplicateTracking()
-    {
-        lock (_signatureLock)
-        {
-            _lastCaptureSignature = null;
-            _lastCaptureTargetId = null;
-            _lastSignatureAtUtc = DateTime.MinValue;
-            LastCaptureWasDuplicate = false;
-        }
+        var signature = CaptureSignature.FromImage(snapshot);
+        var jpeg = EncodeDownscaledJpeg(snapshot);
+        return jpeg.Length == 0 ? null : new ScreenCapturePayload(ToBase64(jpeg), signature);
     }
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(IntPtr window);
-
-    // 17x16 grayscale grid + 256 horizontal dHash bits, matching the macOS
-    // CaptureSignature contract closely enough to suppress unchanged reads
-    // without storing image pixels.
-    private static byte[] ComputeCaptureSignature(Image source)
-    {
-        using var grid = new Bitmap(17, 16);
-        using (var graphics = Graphics.FromImage(grid))
-            graphics.DrawImage(source, 0, 0, grid.Width, grid.Height);
-
-        var bits = new byte[32];
-        var bitIndex = 0;
-        for (var y = 0; y < 16; y++)
-        {
-            for (var x = 0; x < 16; x++)
-            {
-                var left = ToLuma(grid.GetPixel(x, y));
-                var right = ToLuma(grid.GetPixel(x + 1, y));
-                if (left > right)
-                    bits[bitIndex / 8] |= (byte)(1 << (7 - bitIndex % 8));
-                bitIndex++;
-            }
-        }
-        return bits;
-    }
-
-    private static int ToLuma(Color color) => (299 * color.R + 587 * color.G + 114 * color.B) / 1000;
-
-    private static int HammingDistance(byte[] left, byte[] right)
-    {
-        var distance = 0;
-        for (var index = 0; index < Math.Min(left.Length, right.Length); index++)
-        {
-            var bits = (byte)(left[index] ^ right[index]);
-            while (bits != 0)
-            {
-                distance += bits & 1;
-                bits >>= 1;
-            }
-        }
-        return distance + Math.Abs(left.Length - right.Length) * 8;
-    }
 
     private static byte[] EncodeDownscaledJpeg(Image source)
     {

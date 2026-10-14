@@ -113,13 +113,13 @@ internal sealed partial class WindowsResponseManager
                 billingModel: AppConfig.PrimaryGeminiModel, isRefinement: true);
             completed = true;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (generation.Token.IsCancellationRequested)
         {
         }
         catch (Exception ex)
         {
             AppLogger.AI.Warning($"Answer refinement failed: {ex.Message}");
-            EventBus.Shared.PublishError(new ErrorEvent("AI", ex.Message, ex));
+            EventBus.Shared.PublishError(new ErrorEvent("AI", ErrorPresentation.Message(ex), ex));
         }
         finally
         {

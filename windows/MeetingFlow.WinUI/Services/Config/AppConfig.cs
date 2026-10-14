@@ -244,6 +244,13 @@ public static class AppConfig
     public const double MetronomeMinWPM = 80.0;
     public const float MetronomeMonotoneThreshold = 0.02f;
     public const double MetronomeAnalysisWindow = 4.0;
+    // Pace judging (macOS AppConfig.metronomePace*): wait for a meaningful sample,
+    // measure over a recent window, and require sustained fast speech.
+    public const double MetronomePaceMinimumSeconds = 4.0;
+    public const int MetronomePaceMinimumWords = 12;
+    public const double MetronomePaceWindow = 8.0;
+    public const double MetronomePaceConfirmationSeconds = 1.0;
+    public const double MetronomePaceFreshness = 2.0;
 
     // Plan-indexed feature cooldowns (free, starter, pro, premium/unlimited).
     // Keep these aligned with macOS AppConfig cooldown arrays.

@@ -48,6 +48,7 @@ public sealed partial class App : Application
     public static new App? Current => (App?)Application.Current;
     public bool IsMicrophoneCapturing => _session?.IsMicrophoneCapturing == true;
     public bool IsSystemAudioCapturing => _session?.IsSystemAudioCapturing == true;
+    public bool IsSystemAudioReconnecting => _session?.IsSystemAudioReconnecting == true;
     public bool IsSessionRunning => _session?.IsRunning == true;
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -313,11 +314,13 @@ public sealed partial class App : Application
         {
             int? tabIndex = tab?.ToLowerInvariant() switch
             {
-                "profile" or "general" or "interview" => 0,
-                "ai" or "model" or "audio" => 1,
-                "appearance" => 2,
-                "mobile" or "sync" => 3,
-                "history" or "privacy" or "data" => 4,
+                // The first name in each group is the macOS SettingsTab raw value, so
+                // meetingflow://settings/<Tab> lands on the same destination.
+                "interview setup" or "profile" or "general" or "interview" => 0,
+                "audio & models" or "ai" or "model" or "audio" => 1,
+                "appearance" or "overlay & assistance" => 2,
+                "mobile sync" or "mobile" or "sync" => 3,
+                "history & data" or "history" or "privacy" or "data" => 4,
                 "subscription" or "billing" => 5,
                 _ => null
             };
@@ -374,6 +377,7 @@ public sealed partial class App : Application
 
         // Initialize memory pressure monitoring
         _ = MemoryPressureHandler.Shared;
+        MemoryPressureResponder.Shared.Start();
     }
 
     // ── Auth Session Restore ───────────────────────────────────
@@ -799,6 +803,15 @@ public sealed partial class App : Application
             || uri.Host.Equals("billing", StringComparison.OrdinalIgnoreCase))
         {
             AppLogger.Core.Info("URL activation: opening subscription settings");
+
+            // A cancelled checkout changed nothing: just return to the plans
+            // (macOS handleSubscriptionURL does not sync on /cancel).
+            if (uri.AbsolutePath.StartsWith("/cancel", StringComparison.OrdinalIgnoreCase))
+            {
+                _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(tabIndex: SettingsViewModel.SubscriptionTabIndex));
+                return;
+            }
+
             _dispatcherQueue?.TryEnqueue(async () =>
             {
                 try
@@ -825,7 +838,13 @@ public sealed partial class App : Application
 
         if (uri.Host.Equals("settings", StringComparison.OrdinalIgnoreCase))
         {
+            // macOS routes meetingflow://settings/<tab>; the query form stays supported.
             var tabParam = HttpUtility.ParseQueryString(uri.Query).Get("tab");
+            if (string.IsNullOrWhiteSpace(tabParam))
+            {
+                var pathTab = Uri.UnescapeDataString(uri.AbsolutePath).Replace("/", string.Empty).Trim();
+                tabParam = pathTab.Length == 0 ? null : pathTab;
+            }
             _dispatcherQueue?.TryEnqueue(async () =>
             {
                 EventBus.Shared.PublishSettingsOpenRequested(tabParam);
@@ -928,6 +947,7 @@ public sealed partial class App : Application
         _session?.Dispose();
         _session = null;
         try { LocalWebServer.Shared.Stop(); } catch { /* best-effort */ }
+        MemoryPressureResponder.Shared.Stop();
         MemoryPressureHandler.Shared.Dispose();
         _hotkeys?.Dispose();
         _trayIcon?.Dispose();

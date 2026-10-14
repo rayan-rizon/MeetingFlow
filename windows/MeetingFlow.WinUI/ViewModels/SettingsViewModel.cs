@@ -87,6 +87,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         LocalWebServer.Shared.PropertyChanged += HandleCompanionServerChanged;
         EventBus.Shared.OnResponseComplete += HandleSessionStatsEvent;
         EventBus.Shared.OnSessionEvent += HandleSessionStatsEvent;
+        EventBus.Shared.OnSystemAudioStateChanged += HandleSystemAudioStateChanged;
 
         RebuildPlanCards();
     }
@@ -102,7 +103,12 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string MicrophoneStatus => App.Current?.IsMicrophoneCapturing == true ? "Listening"
         : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
     public string SystemAudioStatus => App.Current?.IsSystemAudioCapturing == true ? "Capturing"
-        : !EnableSystemAudio ? "Off" : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
+        : !EnableSystemAudio ? "Off"
+        : App.Current?.IsSystemAudioReconnecting == true ? "Reconnecting…"
+        : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
+
+    // Interrupted, recovered or given up: re-read the pill.
+    private void HandleSystemAudioStateChanged() => OnPropertyChanged(nameof(SystemAudioStatus));
 
     /// <summary>Load sessions from disk — call when the History tab becomes visible.</summary>
     public void LoadSessions()
@@ -1545,6 +1551,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         LocalWebServer.Shared.PropertyChanged -= HandleCompanionServerChanged;
         EventBus.Shared.OnResponseComplete -= HandleSessionStatsEvent;
         EventBus.Shared.OnSessionEvent -= HandleSessionStatsEvent;
+        EventBus.Shared.OnSystemAudioStateChanged -= HandleSystemAudioStateChanged;
         _companionCopyTimer?.Stop();
     }
 

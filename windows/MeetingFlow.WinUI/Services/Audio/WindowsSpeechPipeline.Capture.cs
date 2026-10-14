@@ -30,6 +30,14 @@ internal sealed partial class WindowsSpeechPipeline
             return;
         }
 
+        // Tone feedback for the speaking metronome (macOS publishes a pitch reading
+        // per microphone buffer). Only the candidate's own speech is analysed.
+        if (vad.IsSpeech)
+        {
+            foreach (float pitch in VoiceDeliveryMonitor.PitchReadings(chunk.Samples))
+                EventBus.Shared.PublishAudioPitchReady(pitch);
+        }
+
         if (SendFluxChunk(SpeakerLabel.Candidate, chunk, vad)) return;
         ProcessBatchChunk(SpeakerLabel.Candidate, chunk, vad);
     }

@@ -11,6 +11,20 @@ namespace MeetingFlow.WinUI.Services;
 // ── Conversation Turn ─────────────────────────────────────────────────────────
 
 /// <summary>
+/// Where an utterance was captured. A microphone-only turn is never proof of who
+/// spoke: remote call audio can leak into a mic when direct system-audio capture
+/// is off. Mirrors macOS <c>TranscriptSource</c>.
+/// </summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter))]
+public enum TranscriptSource
+{
+    Microphone,
+    SystemAudio,
+    MicrophoneOnly,
+    Generated,
+}
+
+/// <summary>
 /// Represents a single turn in the conversation (interviewer, candidate, or AI).
 /// </summary>
 public sealed class ConversationTurn
@@ -21,6 +35,12 @@ public sealed class ConversationTurn
     public DateTime Timestamp { get; init; } = DateTime.UtcNow;
     public float Confidence { get; init; } = 1f;
     public string DetectedLanguage { get; init; } = "en";
+
+    /// <summary>Capture provenance. Sessions saved before this field existed read as <see cref="TranscriptSource.Microphone"/>.</summary>
+    public TranscriptSource Source { get; init; } = TranscriptSource.Microphone;
+
+    /// <summary>True for microphone audio captured while speaker capture was not running.</summary>
+    public bool IsUnattributedMicrophone => Source == TranscriptSource.MicrophoneOnly;
 
     /// <summary>Primary mutable category — set by WindowsResponseManager, ResponseAnalyzer, etc.</summary>
     public string? Category { get; set; } = "unknown";
@@ -306,15 +326,79 @@ public sealed class ConversationContextManager
                     _history.Select(ToCoreTurn).ToList(),
                     _historicalSummary);
 
-                return _core.BuildPromptForTurn(
+                var prompt = _core.BuildPromptForTurn(
                     ToCoreTurn(turn),
                     ProfileManager.Shared.ActiveProfile.ToCoreProfile(),
                     _history.Where(t => _pinnedTurnIds.Contains(t.Id)).Select(ToCoreTurn).ToList(),
                     _screenContext ?? string.Empty);
+
+                // The core prompt already ends with the per-question language line.
+                return prompt + BuildLiveRecoverySection(turn);
             }
         }
 
         return BuildPromptNative(turn, policy);
+    }
+
+    /// <summary>
+    /// Deterministic follow-up handling appended to both the shared-core and native
+    /// prompt paths (macOS <c>buildLiveRecoverySection</c>): when the question
+    /// continues, narrows, corrects or interrupts the previous exchange, the model
+    /// is told how to treat it. A fresh question adds nothing. Caller holds <c>_lock</c>.
+    /// </summary>
+    private string BuildLiveRecoverySection(ConversationTurn turn)
+    {
+        // The turn being answered is normally already the newest history entry. On
+        // Windows the manager builds the prompt from a copy of that turn (new id),
+        // so an identical interviewer line also counts as already present;
+        // appending it again would make a question its own "previous question".
+        bool alreadyLast = _history.Count > 0 && (_history[^1].Id == turn.Id ||
+            (IsSameInterviewerLine(_history[^1], turn)));
+        var guidanceHistory = alreadyLast ? _history : _history.Append(turn).ToList();
+        var instruction = FollowUpRecoveryInstruction(guidanceHistory);
+        return instruction is null ? string.Empty : $"\n\nFOLLOW-UP RECOVERY:\n{instruction}";
+    }
+
+    private static bool IsSameInterviewerLine(ConversationTurn a, ConversationTurn b) =>
+        string.Equals(a.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(b.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.Text.Trim(), b.Text.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The recovery instruction for the latest interviewer question, or null for a
+    /// fresh question or when there is no earlier question. Mirrors
+    /// <c>LiveInterviewGuidanceEngine.snapshot(for:).recovery</c>.
+    /// </summary>
+    internal static string? FollowUpRecoveryInstruction(IReadOnlyList<ConversationTurn> history)
+    {
+        static bool IsInterviewer(ConversationTurn t) => string.Equals(t.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase);
+        static bool IsCandidate(ConversationTurn t) => string.Equals(t.Speaker, "candidate", StringComparison.OrdinalIgnoreCase);
+
+        int currentIndex = -1;
+        for (int i = history.Count - 1; i >= 0; i--)
+        {
+            if (IsInterviewer(history[i])) { currentIndex = i; break; }
+        }
+        if (currentIndex < 0) return null;
+
+        int previousIndex = -1;
+        for (int i = currentIndex - 1; i >= 0; i--)
+        {
+            if (IsInterviewer(history[i])) { previousIndex = i; break; }
+        }
+        if (previousIndex < 0) return null;
+
+        string priorCandidateAnswer = string.Join(" ", history
+            .Skip(previousIndex + 1)
+            .Take(currentIndex - previousIndex - 1)
+            .Where(IsCandidate)
+            .Select(t => t.Text));
+
+        var suggestion = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ClassifyFollowUpRecovery(
+            history[previousIndex].Text, priorCandidateAnswer, history[currentIndex].Text);
+        return suggestion.mode == uniffi.meeting_flow_core.FollowUpRecoveryMode.FreshQuestion
+            ? null
+            : suggestion.promptInstruction;
     }
 
     /// <summary>Convert an app-local conversation turn to a shared-core turn.</summary>
@@ -377,7 +461,7 @@ public sealed class ConversationContextManager
                 turn.DetectedLanguage, ProfileManager.Shared.ActiveProfile.InterviewLanguage);
             var languageSection = languageDirective is null ? string.Empty : $"\n\nLANGUAGE: {languageDirective}";
 
-            return $"{adaptiveSection}{historySection}\n{pinnedSection}{screenSection}\n{PromptLeadIn(turn)}: <user_speech>{EscapePromptData(punctuatedText)}</user_speech>\n{PromptReplyCue(turn)}{languageSection}";
+            return $"{adaptiveSection}{historySection}\n{pinnedSection}{screenSection}\n{PromptLeadIn(turn)}: <user_speech>{EscapePromptData(punctuatedText)}</user_speech>\n{PromptReplyCue(turn)}{languageSection}{BuildLiveRecoverySection(turn)}";
         }
     }
 
@@ -1079,7 +1163,8 @@ public sealed class ConversationContextManager
                     Confidence = Math.Max(existing.Confidence, turn.Confidence),
                     DetectedLanguage = turn.DetectedLanguage,
                     Category = turn.Category,
-                    UtteranceIntent = turn.UtteranceIntent
+                    UtteranceIntent = turn.UtteranceIntent,
+                    Source = turn.Source
                 };
                 return new TurnDecision(TurnAction.Replace, i, replacement);
             }

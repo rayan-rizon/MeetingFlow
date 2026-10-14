@@ -1,0 +1,281 @@
+using System;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+using MeetingFlow.WinUI.Models;
+
+namespace MeetingFlow.WinUI.Services;
+
+/// <summary>What a finished or in-progress interviewer turn should trigger.</summary>
+public enum LiveTurnRoute
+{
+    Wait,
+    Ignore,
+    Brief,
+    Answer,
+}
+
+public enum LiveTurnPhase
+{
+    Partial,
+    Final,
+}
+
+/// <summary>
+/// Port of <c>LiveTurnDecision</c> (Services/Response/LiveTurnDecision.swift).
+/// </summary>
+public sealed record LiveTurnDecision(
+    LiveTurnRoute Route,
+    double Confidence,
+    QuestionCategory? Category,
+    double? CategoryConfidence,
+    string Model)
+{
+    public const string JevModel = "typesafe/jev-1.13";
+}
+
+/// <summary>
+/// Deterministic guardrails around the remote decision model (macOS
+/// <c>LiveTurnRoutingPolicy</c>). Obvious questions and conversational
+/// micro-turns are decided locally; the semantic model is only consulted for
+/// incomplete speech and declarative-looking indirect requests. Without this
+/// Windows answered every acknowledgement, filler and narration as if it were a
+/// question, spending credits and replacing a useful answer on screen.
+/// </summary>
+public static class LiveTurnRoutingPolicy
+{
+    public const double MinimumConfidence = 0.72;
+    /// <summary>The model's top choice among four routes; below this it is close to a guess.</summary>
+    public const double MinimumFinalReplyConfidence = 0.3;
+    public const double MinimumFinalBriefConfidence = 0.6;
+
+    /// <summary>Returns null only when the semantic decision model should be consulted.</summary>
+    public static LiveTurnDecision? LocalDecision(string text, LiveTurnPhase phase, TurnIntentAnalysis analysis)
+    {
+        string trimmed = (text ?? string.Empty).Trim();
+        if (trimmed.Length == 0) return Local(LiveTurnRoute.Ignore, analysis.Category);
+
+        switch (analysis.Intent)
+        {
+            case UtteranceIntent.Acknowledgement:
+            case UtteranceIntent.Filler:
+                return Local(LiveTurnRoute.Ignore, analysis.Category);
+
+            case UtteranceIntent.CheckIn:
+            case UtteranceIntent.Instruction:
+            case UtteranceIntent.Scheduling:
+                return phase == LiveTurnPhase.Final ? Local(LiveTurnRoute.Brief, analysis.Category) : null;
+
+            case UtteranceIntent.Question:
+                if (phase == LiveTurnPhase.Final || EndsWithQuestionMark(trimmed))
+                    return Local(LiveTurnRoute.Answer, analysis.Category);
+                // A question-shaped partial can be cut off in the middle of speech.
+                return null;
+
+            case UtteranceIntent.Statement:
+                if (phase == LiveTurnPhase.Partial) return Local(LiveTurnRoute.Ignore, analysis.Category);
+                // Whether a statement expects a reply is a question of meaning, not
+                // length. Only a lone word is settled locally. Counted per script so
+                // a whole Japanese or Chinese sentence is not one "word".
+                return SpokenText.WordCount(trimmed) < 2
+                    ? Local(LiveTurnRoute.Ignore, analysis.Category)
+                    : null;
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>"?", the fullwidth "？" used in Chinese and Japanese, and the Arabic "؟".</summary>
+    public static bool EndsWithQuestionMark(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return false;
+        char last = text[^1];
+        return last == '?' || last == '？' || last == '؟';
+    }
+
+    public static LiveTurnDecision Accepted(LiveTurnDecision decision, LiveTurnPhase phase, TurnIntentAnalysis originalAnalysis)
+    {
+        // A finished turn trusts the model's top choice when it says to reply: a
+        // missed reply leaves the candidate with nothing at the moment they are
+        // expected to speak, while an unneeded one is merely ignored. Speculative
+        // (partial) decisions keep the strict bar.
+        bool repliesOnFinal = phase == LiveTurnPhase.Final
+            && ((decision.Route == LiveTurnRoute.Answer && decision.Confidence >= MinimumFinalReplyConfidence)
+                || (decision.Route == LiveTurnRoute.Brief && decision.Confidence >= MinimumFinalBriefConfidence));
+        if (decision.Confidence < MinimumConfidence && !repliesOnFinal)
+            return Fallback(phase, originalAnalysis);
+
+        if (phase == LiveTurnPhase.Partial && decision.Route == LiveTurnRoute.Brief)
+        {
+            // Never start a speculative answer for a conversational fragment.
+            return Local(LiveTurnRoute.Wait, decision.Category ?? originalAnalysis.Category);
+        }
+
+        return decision;
+    }
+
+    public static LiveTurnDecision Fallback(LiveTurnPhase phase, TurnIntentAnalysis analysis)
+    {
+        if (phase == LiveTurnPhase.Partial) return Local(LiveTurnRoute.Wait, analysis.Category);
+
+        return analysis.Intent switch
+        {
+            UtteranceIntent.Question => Local(LiveTurnRoute.Answer, analysis.Category),
+            UtteranceIntent.CheckIn or UtteranceIntent.Instruction or UtteranceIntent.Scheduling
+                => Local(LiveTurnRoute.Brief, analysis.Category),
+            _ => Local(LiveTurnRoute.Ignore, analysis.Category),
+        };
+    }
+
+    private static LiveTurnDecision Local(LiveTurnRoute route, QuestionCategory category) =>
+        new(route, 1, category, 1, "local");
+
+    internal static string IntentRawValue(UtteranceIntent intent) => intent switch
+    {
+        UtteranceIntent.Question => "question",
+        UtteranceIntent.CheckIn => "checkIn",
+        UtteranceIntent.Acknowledgement => "acknowledgement",
+        UtteranceIntent.Instruction => "instruction",
+        UtteranceIntent.Scheduling => "scheduling",
+        UtteranceIntent.Statement => "statement",
+        UtteranceIntent.Filler => "filler",
+        _ => "unknown",
+    };
+
+    internal static QuestionCategory? CategoryFromRaw(string? raw) => raw switch
+    {
+        "behavioral" => QuestionCategory.Behavioral,
+        "technical" => QuestionCategory.Technical,
+        "situational" => QuestionCategory.Situational,
+        "competency" => QuestionCategory.Competency,
+        "roleplay" => QuestionCategory.RolePlay,
+        "small_talk" => QuestionCategory.SmallTalk,
+        "case_study" => QuestionCategory.CaseStudy,
+        "system_design" => QuestionCategory.SystemDesign,
+        "culture_fit" => QuestionCategory.CultureFit,
+        "unknown" => QuestionCategory.Unknown,
+        _ => null,
+    };
+}
+
+/// <summary>
+/// Port of <c>LiveTurnDecisionClient</c>: asks the ai-proxy's
+/// <c>openrouter_decision</c> route (Jev) whether a turn needs an answer.
+/// </summary>
+public sealed class LiveTurnDecisionClient
+{
+    public static readonly LiveTurnDecisionClient Shared = new();
+
+    private readonly HttpClient _http;
+
+    private LiveTurnDecisionClient()
+    {
+        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(7) };
+    }
+
+    public async Task<LiveTurnDecision> DecideAsync(
+        string text,
+        LiveTurnPhase phase,
+        TurnIntentAnalysis analysis,
+        CancellationToken cancellationToken = default)
+    {
+        string token = await SupabaseService.Shared.GetAccessTokenAsync(false);
+        using var request = new HttpRequestMessage(HttpMethod.Post, SupabaseService.ProxyUrl);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
+        request.Headers.Add("x-request-type", "openrouter_decision");
+        request.Headers.Add("x-model", LiveTurnDecision.JevModel);
+        request.Headers.Add(DeviceIdentity.HeaderName, DeviceIdentity.Identifier);
+        request.Headers.Add("x-request-priority", phase == LiveTurnPhase.Partial ? "background" : "interactive");
+        if (ProxyProfileIdentifier.Current() is { } profileId)
+            request.Headers.Add("x-profile-id", profileId);
+
+        string body = JsonSerializer.Serialize(new
+        {
+            text,
+            phase = phase == LiveTurnPhase.Partial ? "partial" : "final",
+            local_intent = LiveTurnRoutingPolicy.IntentRawValue(analysis.Intent),
+            local_category = analysis.Category.ToFirestoreString(),
+        });
+        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+
+        // A finished turn waits for the verdict rather than going silent (server
+        // deadline 5s, cold start measured 2.6s); a partial must not hold anything up.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(phase == LiveTurnPhase.Partial ? TimeSpan.FromSeconds(2.5) : TimeSpan.FromSeconds(6.5));
+
+        using var response = await _http.SendAsync(request, timeout.Token);
+        string payload = await response.Content.ReadAsStringAsync(timeout.Token);
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"Live turn decision failed ({(int)response.StatusCode}).", null, response.StatusCode);
+
+        return Decode(payload);
+    }
+
+    internal static LiveTurnDecision Decode(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        if (root.ValueKind != JsonValueKind.Object) throw new JsonException("Malformed decision");
+
+        LiveTurnRoute route = root.TryGetProperty("route", out var r) && r.ValueKind == JsonValueKind.String
+            ? r.GetString() switch
+            {
+                "wait" => LiveTurnRoute.Wait,
+                "ignore" => LiveTurnRoute.Ignore,
+                "brief" => LiveTurnRoute.Brief,
+                "answer" => LiveTurnRoute.Answer,
+                _ => throw new JsonException("Unknown route"),
+            }
+            : throw new JsonException("Missing route");
+
+        if (!root.TryGetProperty("confidence", out var c) || c.ValueKind != JsonValueKind.Number)
+            throw new JsonException("Missing confidence");
+        double confidence = c.GetDouble();
+        if (double.IsNaN(confidence) || double.IsInfinity(confidence) || confidence < 0 || confidence > 1)
+            throw new JsonException("Confidence out of range");
+
+        string? category = root.TryGetProperty("category", out var cat) && cat.ValueKind == JsonValueKind.String
+            ? cat.GetString() : null;
+        double? categoryConfidence = root.TryGetProperty("category_confidence", out var cc) && cc.ValueKind == JsonValueKind.Number
+            ? cc.GetDouble() : null;
+        string model = root.TryGetProperty("model", out var m) && m.ValueKind == JsonValueKind.String
+            ? m.GetString() ?? LiveTurnDecision.JevModel : LiveTurnDecision.JevModel;
+
+        return new LiveTurnDecision(route, confidence, LiveTurnRoutingPolicy.CategoryFromRaw(category), categoryConfidence, model);
+    }
+}
+
+/// <summary>
+/// The edge proxy accepts RFC 9562 UUID versions 1-8 for <c>x-profile-id</c>.
+/// Deterministic legacy ids (zero version nibble) are omitted so the proxy uses
+/// its legacy profile slot instead of rejecting an otherwise valid request.
+/// Mirrors <c>proxyCompatibleProfileIdentifier</c> on macOS. Without the header
+/// every Windows request landed in the single legacy slot, so the saved-profile
+/// limit of the plan was never enforced per profile.
+/// </summary>
+public static class ProxyProfileIdentifier
+{
+    public static string? Current()
+    {
+        try { return Format(ProfileManager.Shared.ActiveProfile.Id); }
+        catch { return null; }
+    }
+
+    public static string? Format(Guid id)
+    {
+        string value = id.ToString("D").ToLowerInvariant();
+        if (value.Length != 36) return null;
+        if (value[8] != '-' || value[13] != '-' || value[18] != '-' || value[23] != '-') return null;
+        if ("12345678".IndexOf(value[14]) < 0) return null;
+        if ("89ab".IndexOf(value[19]) < 0) return null;
+        foreach (char ch in value.Replace("-", string.Empty))
+            if (!Uri.IsHexDigit(ch)) return null;
+        return value;
+    }
+}

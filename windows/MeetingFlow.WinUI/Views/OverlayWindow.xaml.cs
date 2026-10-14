@@ -1002,7 +1002,11 @@ public sealed partial class OverlayWindow : Window
                 break;
             case nameof(OverlayViewModel.CurrentMeetingReport):
                 if (ReportPanel is not null && ViewModel.CurrentMeetingReport is { } report)
-                    ReportPanel.SetReport(report);
+                    ReportPanel.SetReport(
+                        report,
+                        SubscriptionService.Shared.IsFreePlan,
+                        ViewModel.IsLoadingInsights,
+                        ViewModel.InsightsError);
                 break;
             case nameof(OverlayViewModel.ShowMeetingReport):
                 UpdateContentMode(animate: true);
@@ -1119,7 +1123,7 @@ public sealed partial class OverlayWindow : Window
                     {
                         "Microphone" => "\uE720", "Interview audio" => "\uE767",
                         "Transcription" => "waveform", "Internet" => "\uE701",
-                        "AI response" => "\uE734", _ => "\uE7F4",
+                        "AI access" => "\uE734", _ => "\uE7F4",
                     },
                     FontSize = 13,
                     Width = 20,
@@ -1518,7 +1522,9 @@ public sealed partial class OverlayWindow : Window
     {
         if (element.DataContext is not TranscriptItem item) return;
         var light = element.ActualTheme == ElementTheme.Light;
-        var color = item.IsSpeaker
+        var color = item.IsUnattributedMicrophone
+            ? (light ? Color.FromArgb(255, 194, 94, 0) : Color.FromArgb(255, 255, 159, 64))
+            : item.IsSpeaker
             ? (light ? Color.FromArgb(255, 13, 89, 217) : Color.FromArgb(255, 115, 173, 255))
             : (light ? Color.FromArgb(255, 0, 122, 61) : Color.FromArgb(255, 92, 217, 140));
         if (element.FindName("TranscriptLane") is StackPanel lane)

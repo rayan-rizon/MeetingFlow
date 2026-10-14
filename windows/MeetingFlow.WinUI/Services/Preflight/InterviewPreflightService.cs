@@ -48,20 +48,17 @@ public static class InterviewPreflightService
 {
     public static InterviewPreflightSnapshot Current()
     {
+        var microphone = MicrophoneCheck();
+        var interviewAudio = InterviewAudioCheck();
+        bool online = NetworkMonitor.Shared.IsConnected;
+        int latencyMs = NetworkMonitor.Shared.LastLatencyMs;
+        bool aiReady = SupabaseService.Shared.IsAuthenticated && SubscriptionService.Shared.CanStartBillableRequest;
+        bool screenContext = ScreenContextAvailable();
+
         var checks = new List<InterviewPreflightCheck>
         {
-            new(
-                "Microphone",
-                "Default microphone is checked on start.",
-                InterviewPreflightState.Limited),
-            new(
-                "Interview audio",
-                AppPreferences.Shared.EnableSystemAudio
-                    ? "System audio enabled · device checked on start."
-                    : "System-audio capture is off; interviewer audio may be unavailable.",
-                AppPreferences.Shared.EnableSystemAudio
-                    ? InterviewPreflightState.Ready
-                    : InterviewPreflightState.Limited),
+            microphone,
+            interviewAudio,
             new(
                 "Transcription",
                 UsesLocalDraftLane()
@@ -76,31 +73,107 @@ public static class InterviewPreflightService
                 UsesLocalDraftLane() && WhisperState.Shared.IsModelReady
                     ? InterviewPreflightState.Ready
                     : InterviewPreflightState.Limited),
+            // macOS: a latency that has not been measured yet is the app's own
+            // outstanding work, not a limitation of the user's setup, so "Online"
+            // is Ready rather than an orange "limited" on every launch.
             new(
                 "Internet",
-                NetworkMonitor.Shared.IsConnected
-                    ? (NetworkMonitor.Shared.LastLatencyMs > 0
-                        ? $"Online · {NetworkMonitor.Shared.LastLatencyMs} ms."
-                        : "Online · latency not measured yet.")
-                    : "Reconnect before using cloud AI responses.",
-                NetworkMonitor.Shared.IsConnected
-                    ? (NetworkMonitor.Shared.LastLatencyMs >= 300 ? InterviewPreflightState.Limited : InterviewPreflightState.Ready)
-                    : InterviewPreflightState.NeedsAttention),
+                !online
+                    ? "Reconnect before using AI responses"
+                    : latencyMs > 0 ? $"Online · {latencyMs} ms" : "Online",
+                !online
+                    ? InterviewPreflightState.NeedsAttention
+                    : latencyMs >= 300 ? InterviewPreflightState.Limited : InterviewPreflightState.Ready),
+            // An account or credit problem limits the meeting but must not block
+            // starting it (macOS reports this as limited, not needs-attention).
             new(
-                "AI response",
-                SupabaseService.Shared.IsAuthenticated && SubscriptionService.Shared.CanStartBillableRequest
-                    ? "Account and available credits are ready."
-                    : "Sign in or resolve the current usage limit before starting.",
-                SupabaseService.Shared.IsAuthenticated && SubscriptionService.Shared.CanStartBillableRequest
-                    ? InterviewPreflightState.Ready
-                    : InterviewPreflightState.NeedsAttention),
+                "AI access",
+                aiReady
+                    ? "Account and credits ready · model checked when needed"
+                    : "Account or available credits need attention",
+                aiReady ? InterviewPreflightState.Ready : InterviewPreflightState.Limited),
             new(
                 "Screen context",
-                "Optional · use the capture control after starting if you need code context.",
-                InterviewPreflightState.Limited),
+                screenContext ? "Optional context capture ready" : "Optional · screen capture is unavailable on this device",
+                screenContext ? InterviewPreflightState.Ready : InterviewPreflightState.Limited),
         };
 
         return new InterviewPreflightSnapshot(checks);
+    }
+
+    /// <summary>
+    /// Mirrors the macOS permission check: a microphone that is switched off for
+    /// apps, or missing altogether, needs attention before the meeting starts.
+    /// Never opens a stream or shows a permission prompt.
+    /// </summary>
+    private static InterviewPreflightCheck MicrophoneCheck()
+    {
+        if (IsMicrophoneBlockedByPrivacySetting())
+        {
+            return new("Microphone", "Allow microphone access in Windows Settings › Privacy & security", InterviewPreflightState.NeedsAttention);
+        }
+
+        return ActiveEndpointCount(NAudio.CoreAudioApi.DataFlow.Capture) switch
+        {
+            0 => new("Microphone", "No microphone found. Connect or enable one in Windows Sound settings", InterviewPreflightState.NeedsAttention),
+            < 0 => new("Microphone", "Default microphone is checked on start", InterviewPreflightState.Limited),
+            _ => new("Microphone", "Microphone detected", InterviewPreflightState.Ready),
+        };
+    }
+
+    private static InterviewPreflightCheck InterviewAudioCheck()
+    {
+        if (!AppPreferences.Shared.EnableSystemAudio)
+        {
+            return new("Interview audio", "System-audio capture is off", InterviewPreflightState.Limited);
+        }
+
+        return ActiveEndpointCount(NAudio.CoreAudioApi.DataFlow.Render) == 0
+            ? new("Interview audio", "No speaker output is available to capture the other speaker", InterviewPreflightState.NeedsAttention)
+            : new("Interview audio", "System audio can be captured", InterviewPreflightState.Ready);
+    }
+
+    /// <summary>Active audio endpoints of one direction, or -1 when they cannot be listed.</summary>
+    internal static int ActiveEndpointCount(NAudio.CoreAudioApi.DataFlow flow)
+    {
+        try
+        {
+            using var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            return enumerator.EnumerateAudioEndPoints(flow, NAudio.CoreAudioApi.DeviceState.Active).Count;
+        }
+        catch
+        {
+            return -1;
+        }
+    }
+
+    /// <summary>Windows' "Let apps access your microphone" master switch (per user, then per device).</summary>
+    internal static bool IsMicrophoneBlockedByPrivacySetting()
+    {
+        const string path = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone";
+        try
+        {
+            foreach (var hive in new[] { Microsoft.Win32.Registry.CurrentUser, Microsoft.Win32.Registry.LocalMachine })
+            {
+                using var key = hive.OpenSubKey(path);
+                if (key?.GetValue("Value") is string value &&
+                    string.Equals(value, "Deny", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+        catch
+        {
+            // Unreadable policy: treat as not blocked and let the start report it.
+        }
+        return false;
+    }
+
+    private static bool ScreenContextAvailable()
+    {
+        try { return Windows.Graphics.Capture.GraphicsCaptureSession.IsSupported(); }
+        catch { return false; }
     }
 
     private static bool UsesLocalDraftLane() =>

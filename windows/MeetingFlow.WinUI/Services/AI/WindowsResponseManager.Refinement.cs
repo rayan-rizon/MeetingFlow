@@ -235,8 +235,13 @@ internal sealed partial class WindowsResponseManager
             plan,
             cancellationToken,
             new RetryDirective(ForceTextCleanup: true));
-        return retry is not null && !ResponseQualityValidator.HasTextIntegrityIssues(retry.Text)
-            ? retry.Text
+        if (retry is null) return current;
+
+        // macOS sanitizes the cleanup retry before judging it: the retry is the one
+        // place model reasoning/meta-commentary and spacing artifacts reappear.
+        string sanitizedRetry = MeetingFlowCoreMethods.SanitizeResponseOutput(retry.Text);
+        return !ResponseQualityValidator.HasTextIntegrityIssues(sanitizedRetry)
+            ? sanitizedRetry
             : current;
     }
 
@@ -269,7 +274,8 @@ internal sealed partial class WindowsResponseManager
             if (!string.IsNullOrWhiteSpace(recovered.Text) &&
                 !ResponseQualityValidator.IsLikelyCutOff(recovered.Text, minimumWordsForSignal: 8))
             {
-                return recovered;
+                // The bounded non-streaming fallback is sanitized like macOS before delivery.
+                return recovered with { Text = MeetingFlowCoreMethods.SanitizeResponseOutput(recovered.Text) };
             }
 
             return await QualityRetryAsync(context, plan, cancellationToken);
