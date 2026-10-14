@@ -39,10 +39,12 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool HasExplanation => !string.IsNullOrWhiteSpace(SolutionExplanation);
     public bool HasProblem => !string.IsNullOrWhiteSpace(ProblemStatement);
     public Microsoft.UI.Xaml.Media.SolidColorBrush KindBrush { get; private set; } = new(Microsoft.UI.Colors.SlateGray);
-    public bool ShowSolutionTab { get => _showSolutionTab; private set { _showSolutionTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowCodeTabs)); OnPropertyChanged(nameof(ShowInsightHeader)); } }
+    public bool ShowSolutionTab { get => _showSolutionTab; private set { _showSolutionTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowCodeTabs)); OnPropertyChanged(nameof(ShowInsightHeader)); OnPropertyChanged(nameof(CanRegenerate)); OnPropertyChanged(nameof(ShowRegenerate)); } }
     public bool ShowCodeTabs => ShowSolutionTab && !IsAnalyzing && !HasError;
     public bool ShowInsightHeader => !ShowCodeTabs;
     public string LoadingHeading => AnalysisStatusText.Contains("solution", StringComparison.OrdinalIgnoreCase) ? "Preparing the solution" : AnalysisStatusText.Contains("Captur", StringComparison.OrdinalIgnoreCase) ? "Capturing the window" : "Reading the window";
+    public string LoadingDetail => AnalysisStatusText.Contains("solution", StringComparison.OrdinalIgnoreCase) ? "Working through the problem…" : "Finding key points and useful follow-ups…";
+    public string LoadingSteps => AnalysisStatusText.Contains("solution", StringComparison.OrdinalIgnoreCase) ? "Read   ›   Solve" : "Capture   ›   Read";
     private double _contentHeight = double.IsFinite(Services.AppPreferences.Shared.CodePanelHeight)
         ? Math.Clamp(Services.AppPreferences.Shared.CodePanelHeight, 200, 700) : 340;
     private bool _resizing;
@@ -98,6 +100,39 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
     public event EventHandler? DismissRequested;
     public event EventHandler? RetryRequested;
+    public event EventHandler? RegenerateRequested;
+    private void RegenerateButton_Click(object sender, RoutedEventArgs e) => RegenerateRequested?.Invoke(this, EventArgs.Empty);
+    public bool ShowRegenerate => IsSolutionTab && HasSolutionCode;
+    public bool CanRegenerate => ShowRegenerate && !IsAnalyzing && !HasError;
+    public Microsoft.UI.Xaml.Media.Imaging.BitmapImage? CaptureThumbnail { get; private set; }
+    public bool HasCaptureThumbnail => CaptureThumbnail is not null;
+    private int _thumbnailVersion;
+    public async void SetCaptureThumbnail(string? base64)
+    {
+        var version = ++_thumbnailVersion;
+        CaptureThumbnail = null;
+        OnPropertyChanged(nameof(CaptureThumbnail));
+        OnPropertyChanged(nameof(HasCaptureThumbnail));
+        if (string.IsNullOrWhiteSpace(base64)) return;
+        try
+        {
+            using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+            using (var writer = new Windows.Storage.Streams.DataWriter(stream))
+            {
+                writer.WriteBytes(Convert.FromBase64String(base64));
+                await writer.StoreAsync();
+                writer.DetachStream();
+            }
+            stream.Seek(0);
+            var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage { DecodePixelWidth = 208 };
+            await image.SetSourceAsync(stream);
+            if (version != _thumbnailVersion) return;
+            CaptureThumbnail = image;
+            OnPropertyChanged(nameof(CaptureThumbnail));
+            OnPropertyChanged(nameof(HasCaptureThumbnail));
+        }
+        catch (Exception ex) { Services.AppLogger.Core.Error("Could not show capture thumbnail", ex); }
+    }
     private void RetryButton_Click(object sender, RoutedEventArgs e) => RetryRequested?.Invoke(this, EventArgs.Empty);
     public void SetError(string message)
     {
@@ -105,17 +140,17 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         foreach (var name in new[] { nameof(ErrorText), nameof(HasError), nameof(ShowEmptyState), nameof(PanelContentHeight), nameof(CanCopy), nameof(ShowProblemPanel), nameof(ShowCodeTabs), nameof(ShowInsightHeader) }) OnPropertyChanged(name);
     }
 
-    public bool IsProblemTab { get => _isProblemTab; set { if (_isProblemTab == value) return; _isProblemTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSolutionTab)); OnPropertyChanged(nameof(ShowProblemPanel)); OnPropertyChanged(nameof(ShowCodeTabs)); OnPropertyChanged(nameof(ShowInsightHeader)); } }
+    public bool IsProblemTab { get => _isProblemTab; set { if (_isProblemTab == value) return; _isProblemTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSolutionTab)); OnPropertyChanged(nameof(ShowProblemPanel)); OnPropertyChanged(nameof(ShowCodeTabs)); OnPropertyChanged(nameof(ShowInsightHeader)); OnPropertyChanged(nameof(CanRegenerate)); OnPropertyChanged(nameof(ShowRegenerate)); } }
     public bool IsSolutionTab => !_isProblemTab;
-    public bool IsAnalyzing { get => _isAnalyzing; set { _isAnalyzing = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); OnPropertyChanged(nameof(PanelContentHeight)); OnPropertyChanged(nameof(CanCopy)); OnPropertyChanged(nameof(ShowProblemPanel)); OnPropertyChanged(nameof(ShowCodeTabs)); OnPropertyChanged(nameof(ShowInsightHeader)); } }
-    public string AnalysisStatusText { get => _analysisStatusText; set { _analysisStatusText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasStatusText)); OnPropertyChanged(nameof(LoadingHeading)); } }
+    public bool IsAnalyzing { get => _isAnalyzing; set { _isAnalyzing = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); OnPropertyChanged(nameof(PanelContentHeight)); OnPropertyChanged(nameof(CanCopy)); OnPropertyChanged(nameof(ShowProblemPanel)); OnPropertyChanged(nameof(ShowCodeTabs)); OnPropertyChanged(nameof(ShowInsightHeader)); OnPropertyChanged(nameof(CanRegenerate)); OnPropertyChanged(nameof(ShowRegenerate)); } }
+    public string AnalysisStatusText { get => _analysisStatusText; set { _analysisStatusText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasStatusText)); OnPropertyChanged(nameof(LoadingHeading)); OnPropertyChanged(nameof(LoadingDetail)); OnPropertyChanged(nameof(LoadingSteps)); } }
     public bool HasStatusText => !string.IsNullOrWhiteSpace(AnalysisStatusText);
     public string ProblemStatement { get => _problemStatement; set { _problemStatement = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); } }
     public string ExtractedCode { get => _extractedCode; set { _extractedCode = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasExtractedCode)); } }
     public string Constraints { get => _constraints; set { _constraints = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasConstraints)); } }
     public string DetectedLanguage { get => _detectedLanguage; set { _detectedLanguage = value; OnPropertyChanged(); } }
     public string SolutionApproach { get => _solutionApproach; set { _solutionApproach = value; OnPropertyChanged(); } }
-    public string SolutionCode { get => _solutionCode; set { _solutionCode = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSolutionCode)); } }
+    public string SolutionCode { get => _solutionCode; set { _solutionCode = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasSolutionCode)); OnPropertyChanged(nameof(ShowRegenerate)); OnPropertyChanged(nameof(CanRegenerate)); } }
     public string ComplexityText { get => _complexityText; set { _complexityText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasComplexity)); } }
 
     public bool HasExtractedCode => !string.IsNullOrEmpty(_extractedCode);

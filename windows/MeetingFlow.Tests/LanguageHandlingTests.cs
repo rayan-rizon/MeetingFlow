@@ -110,6 +110,16 @@ public sealed class LanguageHandlingTests
         Assert.True(TranscriptionLanguageSupport.IsSupported("cloud_quality", "soniox", "Korean"));
     }
 
+    [Theory]
+    [InlineData("whisper")]
+    [InlineData("")]
+    public void CloudQualitySupportUsesTheActualFallbackEngine(string selected)
+    {
+        Assert.Equal("nova_3", SpeechLaneRouting.Engine("cloud_quality", selected, interviewer: true));
+        Assert.False(TranscriptionLanguageSupport.IsSupported("cloud_quality", selected, "Korean"));
+        Assert.Contains("Soniox", TranscriptionLanguageSupport.Describe("cloud_quality", selected, "Korean").Message);
+    }
+
     [Fact]
     public void SupportMessagesNameNoEngineExceptTheSuggestedOne()
     {

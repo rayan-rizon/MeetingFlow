@@ -3,7 +3,7 @@ namespace MeetingFlow.WinUI.Services;
 public static class OverlayLayoutPolicy
 {
     public const int DefaultWidth = 920;
-    public const int MinWidth = 900;
+    public const int MinWidth = 640;
     public const int MaxWidth = 1200;
     public const int DefaultHeight = 580;
     public const int MinHeight = 260;

@@ -370,6 +370,45 @@ internal sealed partial class WindowsResponseManager : IDisposable
             analysis ?? AnalyzeTurn(evt.Text, category));
     }
 
+    public Action CaptureHistoryUndo()
+    {
+        var turns = SnapshotSessionTurns();
+        var context = ConversationContextManager.Shared.History.ToList();
+        var answered = QuestionsAnswered;
+        var cost = SessionCost;
+        var primary = PrimaryRequestsThisSession;
+        var alternatives = AlternativeRequestsThisSession;
+        var hits = CacheHitsThisSession;
+        var input = _totalInputTokens;
+        var output = _totalOutputTokens;
+        var latency = _totalLatencyMs;
+        var latencyCount = _latencyCount;
+        var startedAt = _sessionStartedAtUtc;
+        return () =>
+        {
+            CancelPendingWork();
+            lock (_sessionTurnsLock)
+            {
+                _sessionTurns.Clear();
+                _sessionTurns.AddRange(turns);
+            }
+            _contextManager.SetHistorySnapshot(context.Select(ConversationContextManager.ToCoreTurn).ToList(), null);
+            ConversationContextManager.Shared.RestoreHistory(context);
+            QuestionsAnswered = answered;
+            // Undo restores history; it never refunds requests already billed.
+            SessionCost += cost;
+            PrimaryRequestsThisSession += primary;
+            AlternativeRequestsThisSession += alternatives;
+            CacheHitsThisSession += hits;
+            _totalInputTokens += input;
+            _totalOutputTokens += output;
+            _totalLatencyMs += latency;
+            _latencyCount += latencyCount;
+            _sessionStartedAtUtc = startedAt;
+            _currentSessionSaved = false;
+        };
+    }
+
     public void SaveAndReset(string profileName, string role, string industry)
     {
         var turns = SnapshotSessionTurns();

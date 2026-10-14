@@ -76,6 +76,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private bool _showUndoToast;
     private DispatcherTimer? _undoTimer;
     private (List<TranscriptItem> items, List<ResponseHistoryItem> responses, string question)? _undoSnapshot;
+    public Func<Action?>? ClearSessionWithUndo { get; set; }
+    private Action? _restoreSession;
+    private int _undoQuestionsAnswered;
     private string _meetingDuration = string.Empty;
     private DateTime _meetingStartTime;
     private DispatcherTimer? _thinkingTimer;
@@ -1334,6 +1337,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             responses: [.. _responseHistory],
             question: _streamingQuestion
         );
+        _undoQuestionsAnswered = _questionsAnswered;
+        _restoreSession = ClearSessionWithUndo?.Invoke();
         ClearHistory();
         ShowUndoToastImpl();
     }
@@ -1349,6 +1354,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             _undoTimer = null;
             ShowUndoToast = false;
             _undoSnapshot = null;
+            _restoreSession = null;
         };
         _undoTimer.Start();
     }
@@ -1362,6 +1368,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         ShowUndoToast = false;
         _undoSnapshot = null;
 
+        _restoreSession?.Invoke();
+        _restoreSession = null;
+        _questionsAnswered = _undoQuestionsAnswered;
+        OnPropertyChanged(nameof(QuestionsAnsweredText));
+        OnPropertyChanged(nameof(ShowFooter));
         TranscriptItems.Clear();
         foreach (var item in snapshot.items) TranscriptItems.Add(item);
 
@@ -1374,10 +1385,21 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         StreamingQuestion = snapshot.question;
         _streamingBuffer = _currentResponseIndex >= 0 ? string.Empty : _streamingBuffer;
 
+        ApplyHistoryItem();
         NotifyResponseChanged();
         UpdateFilteredTranscripts();
         OnPropertyChanged(nameof(PinnedCount));
         OnPropertyChanged(nameof(HasPinnedItems));
+    }
+
+    public void ResetForAccountChange()
+    {
+        _undoTimer?.Stop();
+        _undoTimer = null;
+        _undoSnapshot = null;
+        _restoreSession = null;
+        ShowUndoToast = false;
+        ClearHistory();
     }
 
     private void ClearHistory()
@@ -1975,6 +1997,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        _undoTimer?.Stop();
+        _restoreSession = null;
+        ClearSessionWithUndo = null;
         _thinkingTimer?.Stop();
         ResetTranscriptPresence();
         if (_presenceTimer is not null) _presenceTimer.Tick -= HandlePresenceTick;

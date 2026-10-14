@@ -373,6 +373,7 @@
                                          trailing cluster packed against Show/Hide with dead space
                                          to its right, instead of splitting the toolbar leading and
                                          trailing the way the Swift layout does. -->
+                                    <ColumnDefinition Width="Auto"/> <!-- Pause/resume -->
                                     <ColumnDefinition Width="*" MinWidth="12"/>
                                     <ColumnDefinition Width="Auto"/>  <!-- Profile chip -->
                                     <ColumnDefinition Width="Auto"/>  <!-- Settings gear -->
@@ -502,7 +503,7 @@
                                             VerticalAlignment="Center">
                                     <!-- macOS MeetingElapsedLabel: 12pt semibold monospaced,
                                          primary@0.7, visible in both bar states while listening. -->
-                                    <TextBlock Text="{Binding MeetingDuration}"
+                                    <TextBlock x:Name="ExpandedElapsedLabel" Text="{Binding MeetingDuration}"
                                                Visibility="{Binding ShowMeetingElapsed, Converter={StaticResource BoolToVisibilityConverter}}"
                                                FontSize="12" FontWeight="SemiBold"
                                                FontFamily="{StaticResource MonoFont}"
@@ -539,7 +540,7 @@
                                             <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                       Glyph="&#xE710;" FontSize="12"
                                                       Foreground="{StaticResource TextPrimary}"/>
-                                            <TextBlock Text="New Session" FontSize="12" FontWeight="SemiBold"
+                                            <TextBlock x:Name="NewSessionLabel" Text="New Session" FontSize="12" FontWeight="SemiBold"
                                                        FontFamily="{StaticResource RoundedFont}"
                                                        Foreground="{StaticResource TextPrimary}"/>
                                         </StackPanel>
@@ -569,7 +570,7 @@
                                                 <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                           Glyph="{Binding TranscriptButtonGlyph}" FontSize="12"
                                                           Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock Text="{Binding TranscriptButtonText}"
+                                                <TextBlock x:Name="TranscriptButtonLabel" Text="{Binding TranscriptButtonText}"
                                                            FontSize="12" FontWeight="SemiBold"
                                                            FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}"/>
@@ -596,27 +597,27 @@
                                         Style="{StaticResource ChromelessButtonStyle}" Command="{Binding TogglePauseCommand}" IsEnabled="{Binding CanPauseMeeting}"
                                         Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"
                                         AutomationProperties.Name="{Binding PauseButtonText}"
-                                        HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="8,0,8,0"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,8,0"
                                         Padding="0" BorderThickness="0" Background="Transparent" CornerRadius="18">
                                     <Border CornerRadius="18" Padding="9,6" BorderThickness="0.5"
                                             Background="{StaticResource GlassCapsuleFill}" BorderBrush="{StaticResource GlassCapsuleStroke}">
                                         <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
                                             <controls:AppIcon Glyph="{Binding PauseButtonGlyph}" FontSize="12" Foreground="{StaticResource TextPrimary}"/>
-                                            <TextBlock Text="{Binding PauseButtonText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            <TextBlock x:Name="PauseButtonLabel" Text="{Binding PauseButtonText}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                         </StackPanel>
                                     </Border>
                                 </Button>
                                 <!-- Flexible gap + trailing divider. macOS closes the leading
                                      cluster with a second Divider before the profile chip; without
                                      it the bar reads as one run of controls with a hole in it. -->
-                                <Border Grid.Column="5"
+                                <Border Grid.Column="6"
                                         Width="1" Height="20"
                                         HorizontalAlignment="Right"
                                         VerticalAlignment="Center"
                                         Background="{StaticResource ControlBarDivider}"/>
 
                                 <!-- Profile Chip — glass capsule + macOS ControlBarProfilePopover flyout -->
-                                <Button Grid.Column="6"
+                                <Button Grid.Column="7"
                                         x:Name="ProfileChipButton"
                                         Style="{StaticResource ChromelessButtonStyle}"
                                         AutomationProperties.Name="Choose active profile"
@@ -711,7 +712,7 @@
                                             <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                                       Glyph="&#xE77B;" FontSize="13"
                                                       Foreground="{StaticResource TextPrimary}"/>
-                                            <TextBlock Text="{Binding ActiveProfileName}"
+                                            <TextBlock x:Name="ProfileNameLabel" Text="{Binding ActiveProfileName}"
                                                        FontSize="13" FontWeight="SemiBold"
                                                        FontFamily="{StaticResource RoundedFont}"
                                                        Foreground="{StaticResource TextPrimary}"
@@ -725,7 +726,7 @@
 
                                 <!-- Settings Gear (macOS: gearshape.fill rotates 45° on hover, opens ControlBarSettingsPopover) -->
                                 <!-- macOS trailing HStack(spacing: 8): Profile, Settings, Minimize -->
-                                <Button Grid.Column="7"
+                                <Button Grid.Column="8"
                                         x:Name="SettingsGearButton"
                                         Style="{StaticResource CircleHoverButtonStyle}"
                                         AutomationProperties.Name="Settings"
@@ -909,7 +910,7 @@
 
                                 <!-- Collapse/Minimize Chevron (macOS: chevron.right, circular hover) -->
                                 <!-- macOS trailing HStack(spacing: 8) + .padding(.trailing, 8) -->
-                                <Button Grid.Column="8"
+                                <Button Grid.Column="9"
                                         x:Name="CollapseBarButton"
                                         Style="{StaticResource CircleHoverButtonStyle}"
                                         AutomationProperties.Name="Minimize control bar"

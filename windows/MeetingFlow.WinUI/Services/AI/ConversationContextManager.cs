@@ -318,7 +318,7 @@ public sealed class ConversationContextManager
     }
 
     /// <summary>Convert an app-local conversation turn to a shared-core turn.</summary>
-    private static CoreConversationTurn ToCoreTurn(ConversationTurn turn) =>
+    internal static CoreConversationTurn ToCoreTurn(ConversationTurn turn) =>
         new CoreConversationTurn(
             id: turn.Id.ToString(),
             speaker: ToCoreSpeaker(turn.Speaker),

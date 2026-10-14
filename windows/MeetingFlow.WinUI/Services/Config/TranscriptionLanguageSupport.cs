@@ -36,7 +36,7 @@ public static class TranscriptionLanguageSupport
         {
             if (string.Equals(SpokenText.LanguageName(code), displayName, StringComparison.OrdinalIgnoreCase)) return code;
         }
-        return "en";
+        return displayName.Trim();
     }
 
     /// <summary>The engine to point someone at when the current one can't stream a language.
@@ -52,12 +52,7 @@ public static class TranscriptionLanguageSupport
         string name = auto ? "any language" : SpokenText.LanguageName(code) ?? code;
 
         // Smart Saver: the other party's audio streams through Soniox, your microphone stays on Whisper.
-        string effective = routingMode switch
-        {
-            "smart_saver" => "soniox",
-            "local_privacy" => "whisper",
-            _ => string.IsNullOrWhiteSpace(engine) ? "nova_3" : engine,
-        };
+        string effective = SpeechLaneRouting.Engine(routingMode, engine, interviewer: true);
 
         switch (effective)
         {
