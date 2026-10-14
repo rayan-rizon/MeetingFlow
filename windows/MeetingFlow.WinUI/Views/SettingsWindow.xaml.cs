@@ -697,7 +697,7 @@ public sealed partial class SettingsWindow : Window
             return;
         }
 
-        foreach (var turn in item.Session.Turns)
+        foreach (var turn in Models.HistoryTranscript.Expand(item.Session.Turns))
         {
             bool isInterviewer = turn.Speaker == "interviewer";
             bool isAi = turn.Speaker is "ai" or "assistant";

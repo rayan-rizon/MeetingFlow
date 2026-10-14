@@ -264,7 +264,7 @@ internal sealed partial class WindowsResponseManager
         var responseText = refined.Text;
         var inputTokens = streamResult.Usage?.PromptTokens ?? EstimateTokens(plan.Prompt, context.DetectedLanguage);
         var outputTokens = streamResult.Usage?.CandidateTokens ?? EstimateTokens(responseText, context.DetectedLanguage);
-        var alternativeTexts = await GenerateAlternativesIfNeededAsync(context, plan, cancellationToken);
+        var alternativeTexts = await GenerateAlternativesIfNeededAsync(context, plan, responseText, cancellationToken);
 
         CacheGeneratedResponse(context, responseText, outputTokens, alternativeTexts);
         await PublishCompletedResponseAsync(
@@ -364,6 +364,7 @@ internal sealed partial class WindowsResponseManager
     private async Task<List<string>> GenerateAlternativesIfNeededAsync(
         PrimaryResponseContext context,
         LiveGenerationPlan plan,
+        string primary,
         CancellationToken cancellationToken)
     {
         if (!AppConfig.AutoGenerateAlternativesByDefault)
@@ -382,6 +383,7 @@ internal sealed partial class WindowsResponseManager
             plan.SelectedModelRaw,
             Math.Min(1.0, plan.BaseTemperature + 0.08),
             plan.MaxTokens,
+            primary,
             cancellationToken);
     }
 

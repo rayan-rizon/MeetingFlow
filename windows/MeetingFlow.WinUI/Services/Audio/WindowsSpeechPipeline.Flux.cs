@@ -11,9 +11,9 @@ internal sealed partial class WindowsSpeechPipeline
 {
     private async Task ConnectFluxLanesAsync()
     {
-        var lanes = _systemAudioEnabled
-            ? new[] { SpeakerLabel.Candidate, SpeakerLabel.Interviewer }
-            : new[] { SpeakerLabel.Candidate };
+        var lanes = new[] { SpeakerLabel.Candidate, SpeakerLabel.Interviewer }
+            .Where(lane => UsesFluxFor(lane) && (lane == SpeakerLabel.Candidate || _systemAudioEnabled)).ToArray();
+        if (lanes.Length == 0) return;
 
         lock (_fluxGate)
         {
@@ -47,14 +47,9 @@ internal sealed partial class WindowsSpeechPipeline
             string accessToken = await SupabaseService.Shared.GetAccessTokenAsync()
                 .ConfigureAwait(false);
             string language = WhisperService.GetCurrentLanguageCode();
-            var tasks = new List<Task>
-            {
-                _candidateFlux.ConnectAsync(accessToken, language)
-            };
-            if (_systemAudioEnabled)
-            {
-                tasks.Add(_speakerFlux.ConnectAsync(accessToken, language));
-            }
+            var tasks = lanes.Select(lane => (lane == SpeakerLabel.Candidate ? _candidateFlux : _speakerFlux).ConnectAsync(
+                accessToken, language, engine: SpeechLaneRouting.Engine(AppPreferences.Shared.TranscriptionRoutingMode,
+                    AppPreferences.Shared.TranscriptionEngine, lane == SpeakerLabel.Interviewer))).ToList();
             await Task.WhenAll(tasks).ConfigureAwait(false);
             AppLogger.STT.Info($"Flux lanes connecting ({string.Join(", ", lanes)})");
         }
@@ -139,17 +134,17 @@ internal sealed partial class WindowsSpeechPipeline
         // Audio captured during the relay handshake belongs to the batch lane.
         // Retire that incomplete work before switching ownership so it cannot be
         // finalized as a duplicate when the meeting later stops.
-        Interlocked.Increment(ref _sessionGeneration);
+        if (UsesFluxFor(SpeakerLabel.Candidate)) Interlocked.Increment(ref _sessionGeneration);
         lock (_bufferLock)
         {
-            _micBuffer.Clear();
+            if (UsesFluxFor(SpeakerLabel.Candidate)) _micBuffer.Clear();
             _systemBuffer.Clear();
-            _candidatePartialState.Reset();
+            if (UsesFluxFor(SpeakerLabel.Candidate)) _candidatePartialState.Reset();
             _speakerPartialState.Reset();
         }
-        _candidateTurn.Reset();
+        if (UsesFluxFor(SpeakerLabel.Candidate)) _candidateTurn.Reset();
         _speakerTurn.Reset();
-        EventBus.Shared.PublishPartialTranscription(
+        if (UsesFluxFor(SpeakerLabel.Candidate)) EventBus.Shared.PublishPartialTranscription(
             new PartialTranscriptionEvent(string.Empty, SpeakerLabel.Candidate, true));
         if (_systemAudioEnabled)
         {
@@ -470,8 +465,9 @@ internal sealed partial class WindowsSpeechPipeline
         }
     }
 
-    private static void PublishFluxFallbackWarning(string message)
+    private void PublishFluxFallbackWarning(string message)
     {
+        if (!IsListening || _isStopping) return;
         AppLogger.STT.Warning(message);
         EventBus.Shared.PublishWarning(new WarningEvent("STT", message));
     }

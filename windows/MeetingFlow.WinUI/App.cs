@@ -194,6 +194,7 @@ public sealed partial class App : Application
         }
 
         StartPrimaryShell();
+        if (RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(ShowAuthWindow);
         if (RuntimeLaunchOptions.ShowSettings)
             _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow());
     }
@@ -782,7 +783,7 @@ public sealed partial class App : Application
 
     private void HandleResponseComplete(ResponseCompleteEvent evt)
     {
-        _questionsAnswered++;
+        if (!evt.IsRefinement) _questionsAnswered++;
     }
 
     private async void HandleSupabaseStateChanged(object? sender, PropertyChangedEventArgs e)
@@ -799,7 +800,7 @@ public sealed partial class App : Application
             try { await SubscriptionService.Shared.RefreshAsync(); }
             catch (Exception ex) { AppLogger.Core.Error("Failed to refresh subscription", ex); }
 
-            _dispatcherQueue?.TryEnqueue(() => _authWindow?.Close());
+            if (!RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(() => _authWindow?.Close());
         }
         else
         {

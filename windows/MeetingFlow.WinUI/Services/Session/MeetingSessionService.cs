@@ -54,6 +54,7 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
         EventBus.Shared.OnRetryLastResponseRequested += HandleRetryLastResponseRequested;
         EventBus.Shared.OnIntentResponseRequested += HandleIntentResponseRequested;
+        EventBus.Shared.OnAlternativesRequested += HandleAlternativesRequested;
         EventBus.Shared.OnSilenceSuggestionsRequested += HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
@@ -209,6 +210,7 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
         EventBus.Shared.OnRetryLastResponseRequested -= HandleRetryLastResponseRequested;
         EventBus.Shared.OnIntentResponseRequested -= HandleIntentResponseRequested;
+        EventBus.Shared.OnAlternativesRequested -= HandleAlternativesRequested;
         EventBus.Shared.OnSilenceSuggestionsRequested -= HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
@@ -249,9 +251,11 @@ public sealed class MeetingSessionService : IDisposable
         _responseManager.RetryLastFailedResponse();
     }
 
-    private void HandleIntentResponseRequested(string intent)
+    private void HandleAlternativesRequested(Guid responseId) => _responseManager.GenerateAlternatives(responseId);
+
+    private void HandleIntentResponseRequested(IntentResponseRequest request)
     {
-        _responseManager.GenerateIntentResponse(intent);
+        _responseManager.GenerateIntentResponse(request.Intent, request.DisplayedAnswer, request.ResponseId);
     }
 
     private void HandleSilenceSuggestionsRequested()

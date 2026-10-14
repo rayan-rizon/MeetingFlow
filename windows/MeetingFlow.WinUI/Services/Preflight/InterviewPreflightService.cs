@@ -67,7 +67,7 @@ public static class InterviewPreflightService
                 UsesLocalDraftLane()
                     ? (UsesCloudInterviewerLane()
                         ? (WhisperState.Shared.IsModelReady
-                            ? "Local microphone · Nova-3 speaker credits."
+                            ? "Local microphone · Soniox speaker credits."
                             : "Smart Saver is selected; local Whisper is still loading.")
                         : (WhisperState.Shared.IsModelReady
                             ? "On-device Whisper is ready · no credits."

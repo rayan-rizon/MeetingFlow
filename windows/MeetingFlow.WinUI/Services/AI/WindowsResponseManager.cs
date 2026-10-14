@@ -611,6 +611,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
     {
         lock (_requestLock)
         {
+            _alternativesCts?.Cancel();
+            _latestCompletedResponseId = Guid.Empty;
             _followUpRefreshCts?.Cancel();
             _followUpRefreshCts = null;
 
@@ -660,6 +662,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
             _activeGenerationCts?.Cancel();
             _activeGenerationCts = null;
 
+            _alternativesCts?.Cancel();
+            _latestCompletedResponseId = Guid.Empty;
             _followUpRefreshCts?.Cancel();
             _followUpRefreshCts = null;
 
@@ -992,44 +996,21 @@ internal sealed partial class WindowsResponseManager : IDisposable
         };
     }
 
-    private async Task<List<string>> GenerateAlternativesAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens, CancellationToken cancellationToken)
+    private async Task<List<string>> GenerateAlternativesAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens, string primary, CancellationToken cancellationToken)
     {
         if (!CanGenerateBillableAlternative() || !SubscriptionService.Shared.TryBeginAlternatives())
-        {
-            return [];
-        }
-
-        try
-        {
-            AlternativeRequestsThisSession += 1;
-            var altPrompt = prompt + "\n\nWrite two different responses to the above — each taking a slightly different angle, emphasis, or approach, but both equally genuine and strong. Separate them with exactly three dashes on their own line: ---\nDo not number them, label them, or add any preamble. Just the two responses separated by ---.";
-            var alternateResult = await GenerateViaProxyAsync(new ProxyRequestOptions(
-                RequestTypeForModel(model, streaming: false),
-                altPrompt,
-                systemPrompt,
-                model,
-                temperature,
-                maxTokens,
-                HttpCompletionOption.ResponseContentRead,
-                cancellationToken)
-            {
-                // An extra angle on an answer the user already has — it yields
-                // to the answer they are waiting for.
-                IsBackground = true,
-            });
-            var alternate = alternateResult.Text;
-
-            if (string.IsNullOrWhiteSpace(alternate))
-            {
-                return [];
-            }
-
-            return MeetingFlowCoreMethods.ParseResponseAlternatives(alternate, minimumLength: 20);
-        }
-        catch
-        {
-            return [];
-        }
+            throw new InvalidOperationException("Alternates are temporarily unavailable. Check your connection or credits and try again shortly.");
+        AlternativeRequestsThisSession += 1;
+        var result = await GenerateViaProxyAsync(new ProxyRequestOptions(
+            RequestTypeForModel(model, streaming: false),
+            prompt + "\n\nWrite two distinct grounded responses, taking different approaches. Separate them with exactly --- on its own line. No labels or preamble.",
+            systemPrompt, model, temperature, maxTokens, HttpCompletionOption.ResponseContentRead, cancellationToken)
+            { IsBackground = true });
+        cancellationToken.ThrowIfCancellationRequested();
+        var seed = primary.Trim();
+        var parsed = MeetingFlowCoreMethods.ParseResponseAlternatives(
+            seed.Length >= 20 ? seed + "\n---\n" + result.Text : result.Text, minimumLength: 20);
+        return parsed.Where(text => !string.Equals(text.Trim(), seed, StringComparison.Ordinal)).Take(2).ToList();
     }
 
     private bool CanGenerateBillableAlternative()
@@ -1058,9 +1039,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
         IReadOnlyList<string>? followUpSuggestions = null,
         bool isTemplate = false,
         bool billable = true,
-        string? billingModel = null)
+        string? billingModel = null,
+        bool isRefinement = false)
     {
-        QuestionsAnswered += 1;
+        if (!isRefinement) QuestionsAnswered += 1;
         if (billable)
         {
             SessionCost += EstimateCost(inputTokens, outputTokens, ResolveBillingModel(billingModel ?? _preferences.SelectedModel));
@@ -1088,6 +1070,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
             Timestamp = DateTime.UtcNow
         });
 
+        _latestCompletedResponseId = responseId;
         EventBus.Shared.PublishResponseComplete(new ResponseCompleteEvent(
             responseId,
             responseText,
@@ -1096,7 +1079,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
             inputTokens,
             outputTokens,
             alternativeTexts ?? [],
-            followUpSuggestions ?? []));
+            followUpSuggestions ?? [], IsRefinement: isRefinement));
 
         await Task.CompletedTask;
         AppLogger.AI.Info($"{(isTemplate ? "Template" : "Live")} response ready in {latencyMs}ms");
@@ -2155,6 +2138,7 @@ Recent Conversation:
 
     public void Dispose()
     {
+        CancelPendingWork();
         _contextManager.Dispose();
         _httpClient.Dispose();
     }

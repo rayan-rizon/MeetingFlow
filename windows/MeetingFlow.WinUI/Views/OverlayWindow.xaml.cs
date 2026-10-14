@@ -341,10 +341,23 @@ public sealed partial class OverlayWindow : Window
 
         UpdateOrbVisuals();
 
-        if (RuntimeLaunchOptions.LayoutPreview || RuntimeLaunchOptions.ReportPreview)
+        if (RuntimeLaunchOptions.LayoutPreview || RuntimeLaunchOptions.ReportPreview || RuntimeLaunchOptions.CapturePreview)
         {
             Title = "Meeting Flow — layout preview";
-            MainContainer.Loaded += (_, _) => DispatcherQueue.TryEnqueue(() => ViewModel.LoadLayoutPreview(RuntimeLaunchOptions.ReportPreview));
+            MainContainer.Loaded += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                ViewModel.LoadLayoutPreview(RuntimeLaunchOptions.ReportPreview);
+                if (!RuntimeLaunchOptions.CapturePreview) return;
+                CodePanel.SetAnalysis(new CodeAnalysisResult
+                {
+                    ContainsCode = true, WarrantsSolutionCall = true, ScreenKind = "code",
+                    Headline = "Linear search", ProblemStatement = "Find the first matching item.",
+                    Language = "Python", ExtractedCode = "items = [3, 5, 8]\ntarget = 5",
+                });
+                CodePanel.SetSolution("Linear search", "def find(items, target):\n    for index, item in enumerate(items):\n        if item == target:\n            return index\n    return -1", "Time: O(n)   Space: O(1)",
+                    "Scan from left to right and return the first matching index. If no item matches, return -1.", "O(n)", "O(1)");
+                ViewModel.ShowCodePanel = true;
+            });
         }
 
         // ── Set initial pill shape, no border ──
@@ -999,8 +1012,8 @@ public sealed partial class OverlayWindow : Window
                 if (ViewModel.IsThinking) AnimationHelper.Reveal(ThinkingLabel, TimeSpan.FromMilliseconds(150), rise: 4);
                 break;
             case nameof(OverlayViewModel.IsGenerating):
-                if (ViewModel.IsGenerating && ViewModel.TeleprompterEnabled)
-                    ResponseScrollViewer?.ChangeView(null, 0, null);
+                if (ViewModel.IsGenerating)
+                    ResponseScrollViewer?.ChangeView(null, 0, null, true);
                 break;
             case nameof(OverlayViewModel.IsListening):
                 // The collapsed pill gains a clock and a stop button during a meeting, so it
@@ -1429,7 +1442,7 @@ public sealed partial class OverlayWindow : Window
                     var complexity = string.IsNullOrWhiteSpace(solution.TimeComplexity)
                         ? string.Empty
                         : $"Time: {solution.TimeComplexity}   Space: {solution.SpaceComplexity}";
-                    CodePanel?.SetSolution(solution.Approach, solution.Code, complexity, solution.Explanation);
+                    CodePanel?.SetSolution(solution.Approach, solution.Code, complexity, solution.Explanation, solution.TimeComplexity, solution.SpaceComplexity);
                     ViewModel.ShowCodePanel = true;
                     ViewModel.IsExpanded = true;
                 }

@@ -11,5 +11,7 @@ internal static class RuntimeLaunchOptions
     // It never changes the user's saved discretion preferences.
     public static bool ReviewUI => Environment.GetCommandLineArgs().Contains("--ui-review", StringComparer.OrdinalIgnoreCase);
     public static bool LayoutPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-layout", StringComparer.OrdinalIgnoreCase);
+    public static bool CapturePreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-capture", StringComparer.OrdinalIgnoreCase);
+    public static bool AuthPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-auth", StringComparer.OrdinalIgnoreCase);
     public static bool ReportPreview => ReviewUI && Environment.GetCommandLineArgs().Contains("--preview-report", StringComparer.OrdinalIgnoreCase);
 }

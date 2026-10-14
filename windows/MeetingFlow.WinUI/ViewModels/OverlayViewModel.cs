@@ -35,6 +35,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private const int ResponseHistoryLimit = 200;
     private readonly List<ResponseHistoryItem> _responseHistory = [];
     private int _currentResponseIndex = -1;
+    private readonly ResponseVariants _variants = new();
+    private bool _alternativesLoading;
+    private string? _alternativesError;
     private string _streamingBuffer = string.Empty;
     private string _candidatePartialTranscript = string.Empty;
     private string _speakerPartialTranscript = string.Empty;
@@ -130,6 +133,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         UndoClearCommand = new WinUIRelayCommand(UndoClear);
         NextResponseCommand = new WinUIRelayCommand(NextResponse);
         PrevResponseCommand = new WinUIRelayCommand(PrevResponse);
+        GenerateAlternatesCommand = new WinUIRelayCommand(() => { if (CanGenerateAlternates) EventBus.Shared.PublishAlternativesRequested(_variants.ResponseId); });
+        CycleAlternatesCommand = new WinUIRelayCommand(() => { _variants.Cycle(); NotifyResponseChanged(); OnPropertyChanged(nameof(CompletedResponseText)); });
         ToggleExpandedCommand = new WinUIRelayCommand(ToggleOverlayExpanded);
         ToggleBarMinimizedCommand = new WinUIRelayCommand(ToggleBarMinimized);
         CopyResponseCommand = new WinUIRelayCommand(CopyCurrentResponse);
@@ -164,7 +169,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         RequestIntentResponseCommand = new WinUIRelayCommand<string>(intent =>
         {
             if (!string.IsNullOrWhiteSpace(intent))
-                EventBus.Shared.PublishIntentResponseRequested(intent);
+                EventBus.Shared.PublishIntentResponseRequested(intent, CurrentResponseText, _variants.ResponseId);
         });
         SendFollowUpCommand = new WinUIRelayCommand<string>(text =>
         {
@@ -204,6 +209,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnTranscriptionState += HandleTranscriptionState;
         EventBus.Shared.OnResponseToken += HandleResponseToken;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
+        EventBus.Shared.OnAlternativesUpdated += HandleAlternativesUpdated;
+        EventBus.Shared.OnIntentGenerationStateChanged += HandleIntentGenerationState;
         EventBus.Shared.OnFollowUpSuggestionsUpdated += HandleFollowUpSuggestionsUpdated;
         EventBus.Shared.OnSilenceSuggestionsUpdated += HandleSilenceSuggestionsUpdated;
         EventBus.Shared.OnResponseGenerationStarted += HandleResponseStarted;
@@ -538,7 +545,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         get
         {
             if (_currentResponseIndex >= 0 && _currentResponseIndex < _responseHistory.Count)
-                return _responseHistory[_currentResponseIndex].Text;
+                return _currentResponseIndex == _responseHistory.Count - 1 && _variants.ResponseId != Guid.Empty ? _variants.Displayed : _responseHistory[_currentResponseIndex].Text;
             return _streamingBuffer;
         }
     }
@@ -547,7 +554,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public string CompletedResponseText =>
         !IsGenerating && _currentResponseIndex >= 0 && _currentResponseIndex < _responseHistory.Count
-            ? _responseHistory[_currentResponseIndex].Text
+            ? CurrentResponseText
             : string.Empty;
 
     /// <summary>Maps overlay state to orb visual state string.</summary>
@@ -598,7 +605,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public bool IsThinking => IsGenerating && string.IsNullOrWhiteSpace(ActiveStreamingBuffer);
-    public string ThinkingPhaseText => _thinkingPhase switch { 0 => "Reading the question…", 1 => "Drafting your answer…", _ => "Picking the key points…" };
+    public string ThinkingPhaseText => IsGeneratingIntent ? "Refining answer…" : _thinkingPhase switch { 0 => "Reading the question…", 1 => "Drafting your answer…", _ => "Picking the key points…" };
     private void UpdateThinking(bool running)
     {
         _thinkingTimer?.Stop();
@@ -876,6 +883,30 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // ── Session Status ───────────────────────────────────────
+
+    public ICommand GenerateAlternatesCommand { get; private set; } = null!;
+    public ICommand CycleAlternatesCommand { get; private set; } = null!;
+    private bool IsLatestAnswer => _currentResponseIndex == _responseHistory.Count - 1 && _variants.ResponseId != Guid.Empty;
+    public bool ShowMoreResponses => IsLatestAnswer && _variants.Alternatives.Count > 0 && !IsGenerating && !IsGeneratingIntent;
+    public bool ShowAlternatesLoading => IsLatestAnswer && _alternativesLoading;
+    public bool ShowGenerateAlternates => IsLatestAnswer && !IsGenerating && !IsGeneratingIntent && !_alternativesLoading && _variants.Alternatives.Count == 0;
+    public bool CanGenerateAlternates => ShowGenerateAlternates && IsOnline && SubscriptionService.Shared.CanStartBillableRequest;
+    public string AlternateIndexText => $"{_variants.SelectedIndex + 1}/{_variants.Alternatives.Count + 1}";
+    public string? AlternativesError => _alternativesError;
+    private void HandleAlternativesUpdated(AlternativesEvent state)
+    {
+        if (state.ResponseId != _variants.ResponseId) return;
+        _alternativesLoading = state.IsLoading;
+        _alternativesError = state.Error;
+        if (!state.IsLoading) _variants.Apply(state.ResponseId, state.Texts);
+        NotifyAlternatives();
+    }
+    private void NotifyAlternatives()
+    {
+        OnPropertyChanged(nameof(ShowMoreResponses)); OnPropertyChanged(nameof(ShowAlternatesLoading));
+        OnPropertyChanged(nameof(ShowGenerateAlternates)); OnPropertyChanged(nameof(CanGenerateAlternates));
+        OnPropertyChanged(nameof(AlternateIndexText)); OnPropertyChanged(nameof(AlternativesError));
+    }
 
     public bool ShowFooter => !ShowMeetingReport && HasResponse;
     public string TranscriptToggleText => IsExpanded ? "Hide" : "Show/Hide";
@@ -1227,9 +1258,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Interaction Bubbles ───────────────────────────────────
 
-    private void HandleRefinementCreditsChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(ShowInteractionBubbles));
+    private void HandleRefinementCreditsChanged(object? sender, PropertyChangedEventArgs e) { OnPropertyChanged(nameof(ShowInteractionBubbles)); NotifyAlternatives(); }
 
-    public bool ShowInteractionBubbles => HasResponse && !IsGenerating && !IsLoadingFollowUps && !IsGeneratingIntent && SubscriptionService.Shared.CanStartBillableRequest;
+    public bool ShowInteractionBubbles => _currentResponseIndex == _responseHistory.Count - 1 && HasResponse && !IsGenerating && !IsLoadingFollowUps && !IsGeneratingIntent && SubscriptionService.Shared.CanStartBillableRequest;
+
+    private void HandleIntentGenerationState(bool running) => IsGeneratingIntent = running;
 
     public bool IsGeneratingIntent
     {
@@ -1237,7 +1270,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (!SetField(ref _isGeneratingIntent, value)) return;
+            OnPropertyChanged(nameof(ThinkingPhaseText));
             OnPropertyChanged(nameof(ShowInteractionBubbles));
+            NotifyAlternatives();
         }
     }
 
@@ -1330,6 +1365,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         TranscriptItems.Clear();
         foreach (var item in snapshot.items) TranscriptItems.Add(item);
 
+        _variants.Reset(Guid.Empty, "");
+        _alternativesLoading = false; _alternativesError = null; NotifyAlternatives();
         _responseHistory.Clear();
         _responseHistory.AddRange(snapshot.responses);
         TrimResponseHistory();
@@ -1347,6 +1384,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         _hasShownTranscriptPane = false;
         TranscriptItems.Clear();
+        _variants.Reset(Guid.Empty, "");
+        _alternativesLoading = false; _alternativesError = null; NotifyAlternatives();
         _responseHistory.Clear();
         _currentResponseIndex = -1;
         _streamingBuffer = string.Empty;
@@ -1604,6 +1643,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleResponseStarted(Guid responseId)
     {
+        _variants.Reset(Guid.Empty, ""); _alternativesLoading = false; _alternativesError = null; NotifyAlternatives();
         _activeResponseId = responseId;
         _streamingBuffer = string.Empty;
         ReplaceFollowUpSuggestions([]);
@@ -1643,19 +1683,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             LatencyMs = evt.LatencyMs,
             EstimatedTokens = evt.EstimatedOutputTokens
         };
+        if (evt.IsRefinement && _responseHistory.Count > 0) _responseHistory.RemoveAt(_responseHistory.Count - 1);
         _responseHistory.Add(primaryResponse);
 
-        foreach (var alternative in evt.AlternativeTexts)
-        {
-            if (string.IsNullOrWhiteSpace(alternative)) continue;
-            _responseHistory.Add(new ResponseHistoryItem
-            {
-                Text = alternative,
-                Category = evt.QuestionCategory,
-                LatencyMs = evt.LatencyMs,
-                EstimatedTokens = Math.Max(1, alternative.Length / 4)
-            });
-        }
+        _variants.Reset(evt.ResponseId, evt.FullText, evt.AlternativeTexts);
+        _alternativesLoading = false; _alternativesError = null;
+        NotifyAlternatives();
 
         TrimResponseHistory();
         _currentResponseIndex = _responseHistory.IndexOf(primaryResponse);
@@ -1669,7 +1702,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         TokenCountText = $"{evt.EstimatedOutputTokens} tokens";
         ModelName = AppPreferences.Shared.SelectedModel;
         StatusText = "Listening...";
-        _questionsAnswered++;
+        if (!evt.IsRefinement) _questionsAnswered++;
         IsLoadingFollowUps = false;
 
         NotifyResponseChanged();
@@ -1816,6 +1849,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void HandleNetworkStatusChanged(bool isOnline)
     {
         _isOnline = isOnline;
+        NotifyAlternatives();
         OnPropertyChanged(nameof(IsOnline));
         OnPropertyChanged(nameof(StatusHeadline));
         OnPropertyChanged(nameof(StatusSupportingText));
@@ -1834,6 +1868,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void NotifyResponseChanged()
     {
+        NotifyAlternatives();
         LiveAssist.UpdateDisplayedResponse(CurrentResponseText);
         OnPropertyChanged(nameof(CurrentResponseText));
         OnPropertyChanged(nameof(HasResponse));
@@ -1950,6 +1985,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnTranscriptionState -= HandleTranscriptionState;
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
+        EventBus.Shared.OnAlternativesUpdated -= HandleAlternativesUpdated;
+        EventBus.Shared.OnIntentGenerationStateChanged -= HandleIntentGenerationState;
         EventBus.Shared.OnFollowUpSuggestionsUpdated -= HandleFollowUpSuggestionsUpdated;
         EventBus.Shared.OnSilenceSuggestionsUpdated -= HandleSilenceSuggestionsUpdated;
         EventBus.Shared.OnResponseGenerationStarted -= HandleResponseStarted;

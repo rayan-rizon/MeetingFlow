@@ -20,6 +20,10 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     private string _solutionApproach = "";
     private string _solutionCode = "";
     private string _complexityText = "";
+    public string TimeComplexity { get; private set; } = "";
+    public string SpaceComplexity { get; private set; } = "";
+    public bool HasTimeComplexity => !string.IsNullOrWhiteSpace(TimeComplexity);
+    public bool HasSpaceComplexity => !string.IsNullOrWhiteSpace(SpaceComplexity);
     private bool _showSolutionTab;
     public string KindLabel { get; private set; } = "Screen insight";
     public string Headline { get; private set; } = "";
@@ -35,13 +39,16 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public bool HasExplanation => !string.IsNullOrWhiteSpace(SolutionExplanation);
     public bool HasProblem => !string.IsNullOrWhiteSpace(ProblemStatement);
     public Microsoft.UI.Xaml.Media.SolidColorBrush KindBrush { get; private set; } = new(Microsoft.UI.Colors.SlateGray);
-    public bool ShowSolutionTab { get => _showSolutionTab; private set { _showSolutionTab = value; OnPropertyChanged(); } }
+    public bool ShowSolutionTab { get => _showSolutionTab; private set { _showSolutionTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowCodeTabs)); OnPropertyChanged(nameof(ShowInsightHeader)); } }
+    public bool ShowCodeTabs => ShowSolutionTab && !IsAnalyzing && !HasError;
+    public bool ShowInsightHeader => !ShowCodeTabs;
+    public string LoadingHeading => AnalysisStatusText.Contains("solution", StringComparison.OrdinalIgnoreCase) ? "Preparing the solution" : AnalysisStatusText.Contains("Captur", StringComparison.OrdinalIgnoreCase) ? "Capturing the window" : "Reading the window";
     private double _contentHeight = double.IsFinite(Services.AppPreferences.Shared.CodePanelHeight)
         ? Math.Clamp(Services.AppPreferences.Shared.CodePanelHeight, 200, 700) : 340;
     private bool _resizing;
     private double _resizeStartY;
     private double _resizeStartHeight;
-    public double PanelContentHeight => IsAnalyzing || HasError ? 80 : _contentHeight;
+    public double PanelContentHeight => IsAnalyzing ? 0 : HasError ? 120 : _contentHeight;
 
     private void SetContentHeight(double value)
     {
@@ -95,13 +102,13 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     public void SetError(string message)
     {
         ErrorText = message;
-        foreach (var name in new[] { nameof(ErrorText), nameof(HasError), nameof(ShowEmptyState), nameof(PanelContentHeight), nameof(CanCopy), nameof(ShowProblemPanel) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(ErrorText), nameof(HasError), nameof(ShowEmptyState), nameof(PanelContentHeight), nameof(CanCopy), nameof(ShowProblemPanel), nameof(ShowCodeTabs), nameof(ShowInsightHeader) }) OnPropertyChanged(name);
     }
 
-    public bool IsProblemTab { get => _isProblemTab; set { _isProblemTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSolutionTab)); OnPropertyChanged(nameof(ShowProblemPanel)); } }
+    public bool IsProblemTab { get => _isProblemTab; set { if (_isProblemTab == value) return; _isProblemTab = value; OnPropertyChanged(); OnPropertyChanged(nameof(IsSolutionTab)); OnPropertyChanged(nameof(ShowProblemPanel)); OnPropertyChanged(nameof(ShowCodeTabs)); OnPropertyChanged(nameof(ShowInsightHeader)); } }
     public bool IsSolutionTab => !_isProblemTab;
-    public bool IsAnalyzing { get => _isAnalyzing; set { _isAnalyzing = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); OnPropertyChanged(nameof(PanelContentHeight)); OnPropertyChanged(nameof(CanCopy)); OnPropertyChanged(nameof(ShowProblemPanel)); } }
-    public string AnalysisStatusText { get => _analysisStatusText; set { _analysisStatusText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasStatusText)); } }
+    public bool IsAnalyzing { get => _isAnalyzing; set { _isAnalyzing = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); OnPropertyChanged(nameof(PanelContentHeight)); OnPropertyChanged(nameof(CanCopy)); OnPropertyChanged(nameof(ShowProblemPanel)); OnPropertyChanged(nameof(ShowCodeTabs)); OnPropertyChanged(nameof(ShowInsightHeader)); } }
+    public string AnalysisStatusText { get => _analysisStatusText; set { _analysisStatusText = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasStatusText)); OnPropertyChanged(nameof(LoadingHeading)); } }
     public bool HasStatusText => !string.IsNullOrWhiteSpace(AnalysisStatusText);
     public string ProblemStatement { get => _problemStatement; set { _problemStatement = value; OnPropertyChanged(); OnPropertyChanged(nameof(ShowEmptyState)); } }
     public string ExtractedCode { get => _extractedCode; set { _extractedCode = value; OnPropertyChanged(); OnPropertyChanged(nameof(HasExtractedCode)); } }
@@ -155,8 +162,11 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         IsProblemTab = true;
     }
 
-    public void SetSolution(string approach, string code, string complexity, string explanation = "")
+    public void SetSolution(string approach, string code, string complexity, string explanation = "", string timeComplexity = "", string spaceComplexity = "")
     {
+        TimeComplexity = timeComplexity;
+        SpaceComplexity = spaceComplexity;
+        foreach (var property in new[] { nameof(TimeComplexity), nameof(SpaceComplexity), nameof(HasTimeComplexity), nameof(HasSpaceComplexity) }) OnPropertyChanged(property);
         SolutionExplanation = explanation;
         OnPropertyChanged(nameof(SolutionExplanation)); OnPropertyChanged(nameof(HasExplanation));
         SolutionApproach = approach;
@@ -189,6 +199,12 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
     private void TabChanged(object sender, RoutedEventArgs e)
     {
         IsProblemTab = ReferenceEquals(sender, ProblemTab);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (CaptureContentScroll is null) return;
+            CaptureContentScroll.ChangeView(null, 0, null, true);
+            Services.AnimationHelper.Reveal(IsProblemTab ? ProblemPanel : SolutionPanel, TimeSpan.FromMilliseconds(180), rise: 0);
+        });
     }
 
     private void DismissButton_Click(object sender, RoutedEventArgs e) => DismissRequested?.Invoke(this, EventArgs.Empty);

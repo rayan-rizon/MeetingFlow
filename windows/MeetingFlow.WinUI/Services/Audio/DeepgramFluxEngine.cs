@@ -39,6 +39,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     /// round trip through the caller.
     /// </summary>
     private string _lastLanguageHint = "en";
+    private string _engine = "deepgram_flux";
 
     /// <summary>
     /// Audio captured while suspended, replayed on resume so the first syllable
@@ -96,8 +97,11 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     internal Task ConnectAsync(
         string accessToken,
         string languageHint,
-        CancellationToken cancellationToken = default) =>
-        ConnectAsync(accessToken, languageHint, preservePreRoll: false, cancellationToken);
+        CancellationToken cancellationToken = default, string? engine = null)
+    {
+        _engine = engine ?? AppPreferences.Shared.TranscriptionEngine;
+        return ConnectAsync(accessToken, languageHint, preservePreRoll: false, cancellationToken);
+    }
 
     private async Task ConnectAsync(
         string accessToken,
@@ -140,7 +144,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
 
         try
         {
-            await socket.ConnectAsync(RelayUri(_lane, languageHint, AppPreferences.Shared.TranscriptionEngine), lifetime.Token)
+            await socket.ConnectAsync(RelayUri(_lane, languageHint, _engine), lifetime.Token)
                 .ConfigureAwait(false);
             _sendTask = SendLoopAsync(socket, queue.Reader, lifetime.Token);
             _receiveTask = ReceiveLoopAsync(socket, lifetime.Token);

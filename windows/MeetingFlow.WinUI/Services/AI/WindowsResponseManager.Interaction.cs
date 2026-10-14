@@ -11,7 +11,7 @@ internal sealed partial class WindowsResponseManager
     /// macOS. This replaces the displayed answer; it is not a second interviewer
     /// turn and must never be routed through the silence/follow-up suggestion path.
     /// </summary>
-    public void GenerateIntentResponse(string intent)
+    public void GenerateIntentResponse(string intent, string? displayedAnswer = null, Guid responseId = default)
     {
         if (!SupabaseService.Shared.IsAuthenticated ||
             !_networkMonitor.IsConnected ||
@@ -22,7 +22,7 @@ internal sealed partial class WindowsResponseManager
 
         lock (_requestLock)
         {
-            if (_activeGenerationCts is not null)
+            if (_activeGenerationCts is not null || (responseId != Guid.Empty && responseId != _latestCompletedResponseId))
             {
                 return;
             }
@@ -34,15 +34,15 @@ internal sealed partial class WindowsResponseManager
             return;
         }
 
-        _ = GenerateIntentResponseAsync(intent);
+        _ = GenerateIntentResponseAsync(intent, displayedAnswer, responseId);
     }
 
-    private async Task GenerateIntentResponseAsync(string intent)
+    private async Task GenerateIntentResponseAsync(string intent, string? displayedAnswer, Guid expectedResponseId)
     {
         ConversationTurn? latestTurn;
         lock (_requestLock)
         {
-            if (_activeGenerationCts is not null)
+            if (_activeGenerationCts is not null || (expectedResponseId != Guid.Empty && expectedResponseId != _latestCompletedResponseId))
             {
                 return;
             }
@@ -64,8 +64,9 @@ internal sealed partial class WindowsResponseManager
         var responseId = Guid.NewGuid();
         var generation = BeginPrimaryGeneration();
         var startedAt = DateTime.UtcNow;
+        var completed = false;
 
-        EventBus.Shared.PublishResponseStarted(responseId);
+        EventBus.Shared.PublishIntentGenerationState(true);
 
         try
         {
@@ -77,7 +78,7 @@ internal sealed partial class WindowsResponseManager
                 Original question: {latestTurn.Text}
 
                 Previous response:
-                {latestTurn.AiResponse}
+                {(string.IsNullOrWhiteSpace(displayedAnswer) ? latestTurn.AiResponse : displayedAnswer)}
 
                 {instruction}
                 """;
@@ -109,7 +110,8 @@ internal sealed partial class WindowsResponseManager
                 outputTokens,
                 alternativeTexts: [],
                 followUpSuggestions: [],
-                billingModel: AppConfig.PrimaryGeminiModel);
+                billingModel: AppConfig.PrimaryGeminiModel, isRefinement: true);
+            completed = true;
         }
         catch (OperationCanceledException)
         {
@@ -121,7 +123,13 @@ internal sealed partial class WindowsResponseManager
         }
         finally
         {
+            lock (_requestLock)
+            {
+                if (!completed && generation.Sequence == _generationSequence)
+                    _latestCompletedResponseId = expectedResponseId;
+            }
             CompletePrimaryGeneration(generation.Sequence);
+            EventBus.Shared.PublishIntentGenerationState(false);
         }
     }
 

@@ -309,7 +309,7 @@
                 <!-- ══════════════════════════════════════════════ -->
                 <!-- 0: Interview Setup (macOS parity)             -->
                 <!-- ══════════════════════════════════════════════ -->
-                <StackPanel Spacing="32"
+                <StackPanel Spacing="20"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 0), Mode=OneWay}">
                     <!-- Header with icon -->
@@ -363,7 +363,7 @@
                     </Border>
 
                     <!-- SMART PROFILE FILL -->
-                    <controls:ModernSettingsSection Title="Smart Profile Fill" IconGlyph="&#xE8D4;">
+                    <controls:ModernSettingsSection Title="Smart Profile Fill" IconGlyph="&#xE9D9;">
                         <StackPanel Spacing="12">
                             <TextBlock Text="Upload your resume or LinkedIn profile. We'll extract your details automatically."
                                        FontSize="13"
@@ -437,14 +437,7 @@
                     <controls:ModernSettingsSection Title="Target Job Details" IconGlyph="&#xE821;">
                         <StackPanel Spacing="12">
 
-                            <StackPanel Spacing="10">
-                                <TextBlock Text="Job Post URL (Optional)" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                                <TextBox Text="{x:Bind ViewModel.JobPostURL, Mode=TwoWay}"
-                                         PlaceholderText="Paste URL here..."
-                                         CornerRadius="8"
-                                         Background="{StaticResource CardBg}"
-                                         BorderBrush="{StaticResource CardBorder}"/>
-                            </StackPanel>
+
 
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Company Name" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
@@ -476,6 +469,17 @@
                                           Padding="10,4"/></Grid>
                         </StackPanel>
                     </controls:ModernSettingsSection>
+
+                    <Expander Header="Optional job link" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Job Post URL (Optional)" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                <TextBox Text="{x:Bind ViewModel.JobPostURL, Mode=TwoWay}"
+                                         PlaceholderText="Paste URL here..."
+                                         CornerRadius="8"
+                                         Background="{StaticResource CardBg}"
+                                         BorderBrush="{StaticResource CardBorder}"/>
+                            </StackPanel>
+                    </Expander>
 
                     <!-- AI RESPONSE PERSONA -->
                     <controls:ModernSettingsSection Title="AI Response Persona" IconGlyph="&#xE734;">
@@ -623,11 +627,10 @@
 
                     <controls:ModernSettingsSection Title="Speech Recognition" IconGlyph="&#xE720;">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="Mode" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
-                            <controls:RoundedComboBox x:Name="RoutingModeBox" ItemsSource="{x:Bind ViewModel.TranscriptionRoutingModeOptions}"
-                                AutomationProperties.Name="Transcription routing mode"
-                                      SelectionChanged="RoutingModeBox_SelectionChanged"
-                                      HorizontalAlignment="Stretch"/>
+                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Mode" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                <controls:RoundedComboBox x:Name="RoutingModeBox" Grid.Column="1" Width="220" ItemsSource="{x:Bind ViewModel.TranscriptionRoutingModeOptions}" AutomationProperties.Name="Transcription routing mode" SelectionChanged="RoutingModeBox_SelectionChanged"/>
+                            </Grid>
                             <TextBlock Text="{x:Bind ViewModel.TranscriptionRoutingModeDescription, Mode=OneWay}"
                                        Foreground="{StaticResource TextMuted}"
                                        FontSize="12" TextWrapping="Wrap"/>
@@ -639,41 +642,30 @@
                                 <StackPanel Orientation="Horizontal" Spacing="10">
                                     <TextBlock Text="Candidate: Local Whisper" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
                                     <TextBlock Text="•" FontSize="11" Foreground="{StaticResource TextMuted}"/>
-                                    <TextBlock Text="Interviewer: Nova-3" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
+                                    <TextBlock Text="Interviewer: Soniox" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}"/>
                                 </StackPanel>
                             </Border>
 
                             <StackPanel Spacing="12" Visibility="{x:Bind VisibilityFor(ViewModel.ShowSTTEnginePicker), Mode=OneWay}">
-                            <controls:RoundedComboBox x:Name="STTEngineBox" ItemsSource="{x:Bind ViewModel.AvailableSTTEngineDisplayOptions, Mode=OneWay}"
-                                AutomationProperties.Name="Interviewer transcription engine"
-                                      SelectionChanged="STTEngineBox_SelectionChanged"
-                                      HorizontalAlignment="Stretch"/>
+                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Engine" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <controls:RoundedComboBox x:Name="STTEngineBox" Grid.Column="1" Width="220" ItemsSource="{x:Bind ViewModel.AvailableSTTEngineDisplayOptions, Mode=OneWay}" AutomationProperties.Name="Interviewer transcription engine" SelectionChanged="STTEngineBox_SelectionChanged"/>
+                            </Grid>
                             <TextBlock Text="{x:Bind ViewModel.SelectedSTTEngineDescription, Mode=OneWay}"
                                        Foreground="{StaticResource TextMuted}"
                                        FontSize="12"
                                        TextWrapping="Wrap"/>
 
-                            <!-- Accuracy / Latency indicators -->
-                            <Grid ColumnSpacing="8" HorizontalAlignment="Left">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Background="#1A22C55E" CornerRadius="8" Padding="10,6">
-                                    <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                        <TextBlock Text="Accuracy" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="{x:Bind ViewModel.SelectedSTTEngineAccuracy, Mode=OneWay}"
-                                                   FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                </Border>
-                                <Border Grid.Column="1" Background="#1A3B82F6" CornerRadius="8" Padding="10,6">
-                                    <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                        <TextBlock Text="Latency" FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Center"/>
-                                        <TextBlock Text="{x:Bind ViewModel.SelectedSTTEngineLatency, Mode=OneWay}"
-                                                   FontSize="16" FontWeight="Bold" Foreground="{StaticResource AccentBlue}" HorizontalAlignment="Center"/>
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
+                            <Border Background="#0A808080" CornerRadius="8" Padding="12">
+                                <StackPanel Spacing="10">
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedSTTCostSummary, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                                    <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="2"><TextBlock Text="Accuracy" FontSize="10" Foreground="{StaticResource TextMuted}"/><TextBlock Text="High" FontSize="11"/></StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="2"><TextBlock Text="Speed" FontSize="10" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind ViewModel.SelectedSTTEngineLatency, Mode=OneWay}" FontSize="11"/></StackPanel>
+                                        <StackPanel Grid.Column="2" Spacing="2"><TextBlock Text="Audio" FontSize="10" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind ViewModel.SelectedSTTAudioLocation, Mode=OneWay}" FontSize="11"/></StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
 
                             <StackPanel Visibility="{x:Bind ViewModel.ShowWhisperModelSelector, Mode=OneWay}"
                                         Spacing="8">
@@ -798,7 +790,7 @@
                                               FontSize="20" Foreground="{StaticResource AccentOrange}" VerticalAlignment="Center"/>
                                     <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                         <TextBlock Text="Adaptive Routing" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                        <TextBlock Text="Auto-select best model by question complexity" FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                        <TextBlock Text="Automatic for the selected answer model" FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                     </StackPanel>
                                     <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AdaptiveModelSelection, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanChangeAdaptiveRouting, Mode=OneWay}"
                                         AutomationProperties.Name="Adaptive model selection"
@@ -954,7 +946,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Stealth Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Hides overlay from screen sharing and recordings." FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Requests Windows capture exclusion; protection depends on the sharing app." FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.StealthMode, Mode=TwoWay}"
                                     AutomationProperties.Name="Stealth mode"
@@ -1110,7 +1102,7 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="RECENT SESSIONS" Style="{StaticResource SectionHeader}"/>
+                                        <TextBlock Text="RECENT SESSIONS" FontSize="9" FontWeight="SemiBold" CharacterSpacing="90" Foreground="{StaticResource TextMuted}"/>
                                         <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.VisibleSessionCountText, Mode=OneWay}"
                                                    FontSize="10" Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right"/>
                                     </Grid>
@@ -1140,20 +1132,20 @@
                                         </ListView.ItemContainerStyle>
                                         <ListView.ItemTemplate>
                                             <DataTemplate x:DataType="vm:SessionHistoryItem">
-                                                <Border CornerRadius="10" Padding="12,10">
+                                                <Border CornerRadius="10" Padding="8,7">
                                                     <StackPanel Spacing="3">
                                                         <TextBlock Text="{x:Bind ProfileName}"
-                                                                   FontSize="13" FontWeight="SemiBold"
+                                                                   FontSize="11" FontWeight="SemiBold"
                                                                    Foreground="{StaticResource TextPrimary}"/>
                                                         <StackPanel Orientation="Horizontal" Spacing="4">
                                                             <TextBlock Text="{x:Bind DateText}"
-                                                                       FontSize="10" Foreground="{StaticResource TextSecondary}"/>
-                                                            <TextBlock Text="·" FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                                                       FontSize="9" Foreground="{StaticResource TextSecondary}"/>
+                                                            <TextBlock Text="·" FontSize="9" Foreground="{StaticResource TextMuted}"/>
                                                             <TextBlock Text="{x:Bind QuestionCountText}"
-                                                                       FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                                                       FontSize="9" Foreground="{StaticResource TextSecondary}"/>
                                                         </StackPanel>
                                                         <TextBlock Text="{x:Bind TimeText}"
-                                                                   FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                                                   FontSize="9" Foreground="{StaticResource TextMuted}"/>
                                                     </StackPanel>
                                                 </Border>
                                             </DataTemplate>
@@ -1189,10 +1181,10 @@
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Grid.Column="0" Spacing="2">
                                         <TextBlock Text="{x:Bind ViewModel.SelectedSessionProfile, Mode=OneWay}"
-                                                   FontSize="18" FontWeight="Bold"
+                                                   FontSize="14" FontWeight="Bold"
                                                    Foreground="{StaticResource TextPrimary}"/>
                                         <TextBlock Text="{x:Bind ViewModel.SelectedSessionDateLine, Mode=OneWay}"
-                                                   FontSize="13" Foreground="{StaticResource TextSecondary}"/>
+                                                   FontSize="11" Foreground="{StaticResource TextSecondary}"/>
                                     </StackPanel>
                                     <!-- Delete button -->
                                     <Button Grid.Column="1"
@@ -1619,7 +1611,7 @@
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 3), Mode=OneWay}">
                     <StackPanel Spacing="4"><TextBlock Text="Mobile Sync" Style="{StaticResource PageTitle}"/><TextBlock Text="Mirror live guidance privately to a phone on your local network." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
-                    <controls:ModernSettingsSection Title="Mobile Sync" IconGlyph="">
+                    <controls:ModernSettingsSection Title="Stealth Mirroring" IconGlyph="&#xE8CB;">
                         <StackPanel Spacing="12">
 
                             <!-- Enable toggle -->
@@ -1629,11 +1621,11 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Stealth Mirroring" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Move AI solutions to your phone for total discretion." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Enable Phone Companion" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Mirror AI answers privately on your phone over the same local network." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0"
-                                    AutomationProperties.Name="Stealth mirroring"
+                                    AutomationProperties.Name="Enable Phone Companion"
                                               OnContent="" OffContent=""
                                               IsOn="{x:Bind ViewModel.CompanionModeEnabled, Mode=TwoWay}"/>
                             </Grid>
@@ -1649,7 +1641,7 @@
                                 <Border Background="White" CornerRadius="12" Padding="12"
                                         HorizontalAlignment="Center">
                                     <Image Source="{x:Bind ViewModel.CompanionQrImage, Mode=OneWay}"
-                                           Width="160" Height="160" Stretch="Uniform"/>
+                                           Width="170" Height="170" Stretch="Uniform"/>
                                 </Border>
 
                                 <TextBlock Text="{x:Bind ViewModel.CompanionUrlText, Mode=OneWay}"
@@ -1657,11 +1649,13 @@
                                            HorizontalAlignment="Center" TextWrapping="Wrap"
                                            TextAlignment="Center"/>
 
-                                <Button Content="Copy Connection Link"
+                                <Button Content="{x:Bind ViewModel.CompanionCopyLabel, Mode=OneWay}"
                                         Command="{x:Bind ViewModel.CopyConnectionLinkCommand}"
                                         HorizontalAlignment="Center"
                                         Padding="14,8"/>
 
+                                <Button Content="Open in Browser" Command="{x:Bind ViewModel.OpenCompanionBrowserCommand}" HorizontalAlignment="Center" Padding="14,6" AutomationProperties.Name="Open phone companion in browser"/>
+                                <TextBlock Text="Use a trusted Wi-Fi network. Anyone with this temporary link can see live answers." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}" TextAlignment="Center"/>
                                 <Border Background="#1AFFFFFF" CornerRadius="12" Padding="12,5"
                                         HorizontalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -1676,14 +1670,22 @@
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
+                    <controls:ModernSettingsSection Title="Security &amp; Privacy" IconGlyph="&#xE72E;">
+                        <controls:AdaptiveCardPanel MaximumColumns="3" MinimumCardWidth="170" Spacing="12">
+                            <StackPanel Spacing="4"><TextBlock Text="100% Local Network" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Answers stay on your trusted local network; no public sharing link." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
+                            <StackPanel Spacing="4"><TextBlock Text="Authenticated Pairing" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="A temporary pairing token protects access. Turning off invalidates the link." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
+                            <StackPanel Spacing="4"><TextBlock Text="Zero Log Footprint" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="The companion shows live answers without saving a browser transcript." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
+                        </controls:AdaptiveCardPanel>
+                    </controls:ModernSettingsSection>
+
                     <!-- Quick Start Guide -->
-                    <controls:ModernSettingsSection Title="Quick Start Guide" IconGlyph="">
+                    <controls:ModernSettingsSection Title="Quick Start Guide" IconGlyph="&#xE8A5;">
                         <StackPanel Spacing="12">
                             <StackPanel Orientation="Horizontal" Spacing="12">
                                 <Border Width="18" Height="18" CornerRadius="9" Background="{StaticResource AccentOrange}" VerticalAlignment="Top">
                                     <TextBlock Text="1" FontSize="10" FontWeight="Bold" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
-                                <TextBlock Text="Enable Stealth Mirroring above." FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                <TextBlock Text="Turn on Phone Companion above." FontSize="12" Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Spacing="12">
                                 <Border Width="18" Height="18" CornerRadius="9" Background="{StaticResource AccentOrange}" VerticalAlignment="Top">

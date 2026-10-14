@@ -52,7 +52,7 @@ internal sealed partial class WindowsSpeechPipeline
 
     private bool SendFluxChunk(SpeakerLabel speaker, AudioChunk chunk, VADResult vad)
     {
-        if (!UsesFluxStreaming) return false;
+        if (!UsesFluxStreaming || !UsesFluxFor(speaker)) return false;
 
         // The local VAD runs on every chunk regardless of which engine owns the
         // lane, so it stays accurate while a lane is suspended. Speech both

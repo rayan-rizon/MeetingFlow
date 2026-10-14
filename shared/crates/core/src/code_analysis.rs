@@ -273,7 +273,7 @@ fn extract_multiline_value(text: &str, start_key: &str, end_key: &str) -> String
     for line in text.lines() {
         let trimmed = line.trim();
         let upper = trimmed.to_uppercase();
-        if upper.starts_with(&end_prefix) {
+        if upper.starts_with(&end_prefix) || upper.starts_with(&format!("```{end_prefix}")) {
             break;
         }
         if capturing {
@@ -298,7 +298,7 @@ fn start_line_remainder(trimmed_line: &str, prefix_len: usize) -> Option<String>
 }
 
 static CODE_BLOCK_RE: Lazy<Regex> =
-    Lazy::new(|| Regex::new(r"```[a-zA-Z]*\n([\s\S]*?)```").expect("static regex"));
+    Lazy::new(|| Regex::new(r"```(?:[a-zA-Z0-9_+#.-]*|CODE:)\r?\n([\s\S]*?)```").expect("static regex"));
 
 /// First fenced code block; falls back to the CODE: section with fences stripped.
 fn extract_code_block(text: &str) -> String {
@@ -442,6 +442,21 @@ def two_sum(nums, target):
         let response = "APPROACH: Sort first.\nCODE:\nsorted(nums)[0]";
         let solution = parse_code_solution_response(response.to_string(), "Python".to_string());
         assert_eq!(solution.code, "sorted(nums)[0]");
+    }
+
+    #[test]
+    fn solution_accepts_code_label_inside_fence_without_leaking_into_explanation() {
+        let response = "EXPLANATION: Keep claim and update atomic.\r\n```CODE:\r\ndef apply_event(event):\r\n    return event.id\r\n```";
+        let solution = parse_code_solution_response(response.to_string(), "Python".to_string());
+        assert_eq!(solution.explanation, "Keep claim and update atomic.");
+        assert_eq!(solution.code, "def apply_event(event):\r\n    return event.id");
+    }
+
+    #[test]
+    fn solution_accepts_cpp_fence_with_windows_line_endings() {
+        let response = "CODE:\r\n```c++\r\nint main() { return 0; }\r\n```";
+        let solution = parse_code_solution_response(response.to_string(), "C++".to_string());
+        assert_eq!(solution.code, "int main() { return 0; }");
     }
 
     #[test]

@@ -60,7 +60,9 @@ public class OverlayColumnOwnershipTests
         foreach (var (name, state) in new[] { ("ProblemTab", "IsProblemTab"), ("SolutionTab", "IsSolutionTab") })
         {
             var tab = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == name);
-            Assert.Equal("ToggleButton", tab.Name.LocalName);
+            Assert.Equal("RadioButton", tab.Name.LocalName);
+            Assert.Equal("CapturePanelTabs", tab.Attribute("GroupName")?.Value);
+            Assert.Equal("TabChanged", tab.Attribute("Checked")?.Value);
             Assert.Equal($"{{x:Bind {state}, Mode=OneWay}}", tab.Attribute("IsChecked")?.Value);
         }
     }

@@ -77,7 +77,10 @@ public sealed class EventBus
     public event Action<string>? OnFollowUpRequested;
 
     /// <summary>User requested a focused rewrite of the current AI response.</summary>
-    public event Action<string>? OnIntentResponseRequested;
+    public event Action<IntentResponseRequest>? OnIntentResponseRequested;
+    public event Action<bool>? OnIntentGenerationStateChanged;
+    public event Action<Guid>? OnAlternativesRequested;
+    public event Action<AlternativesEvent>? OnAlternativesUpdated;
 
     /// <summary>Screen context text updated after a successful capture analysis.</summary>
     public event Action<string>? OnScreenContextUpdated;
@@ -207,8 +210,13 @@ public sealed class EventBus
     public void PublishFollowUpRequested(string text)
         => DispatchUI(() => OnFollowUpRequested?.Invoke(text));
 
-    public void PublishIntentResponseRequested(string intent)
-        => DispatchUI(() => OnIntentResponseRequested?.Invoke(intent));
+    public void PublishAlternativesRequested(Guid responseId) => DispatchUI(() => OnAlternativesRequested?.Invoke(responseId));
+    public void PublishAlternativesUpdated(AlternativesEvent state) => DispatchUI(() => OnAlternativesUpdated?.Invoke(state));
+
+    public void PublishIntentGenerationState(bool running) => DispatchUI(() => OnIntentGenerationStateChanged?.Invoke(running));
+
+    public void PublishIntentResponseRequested(string intent, string? displayedAnswer = null, Guid responseId = default)
+        => DispatchUI(() => OnIntentResponseRequested?.Invoke(new(intent, displayedAnswer, responseId)));
 
     /// <summary>Publishes extracted screen context text from OCR/Vision.</summary>
     public void PublishScreenContextUpdated(string context)
@@ -362,7 +370,8 @@ public record ResponseCompleteEvent(
     int EstimatedOutputTokens,
     IReadOnlyList<string> AlternativeTexts,
     IReadOnlyList<string> FollowUpSuggestions,
-    IReadOnlyList<string>? ReasoningHints = null);
+    IReadOnlyList<string>? ReasoningHints = null,
+    bool IsRefinement = false);
 
 /// <summary>Follow-up suggestions refreshed after the main response completes.</summary>
 public record FollowUpSuggestionsEvent(
@@ -398,3 +407,7 @@ public enum MemoryPressureLevel
     Warning,
     Critical
 }
+
+public record AlternativesEvent(Guid ResponseId, bool IsLoading, IReadOnlyList<string> Texts, string? Error = null);
+
+public record IntentResponseRequest(string Intent, string? DisplayedAnswer, Guid ResponseId);

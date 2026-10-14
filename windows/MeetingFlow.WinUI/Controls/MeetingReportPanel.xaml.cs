@@ -54,7 +54,7 @@ public sealed partial class MeetingReportPanel : UserControl
         BodyPanel.Children.Add(BuildHero(report));
         BodyPanel.Children.Add(BuildStats(report));
         if (report.HasPaceAssessment) BodyPanel.Children.Add(BuildDelivery(report));
-        if (report.CategoryBreakdown.Count > 1) BodyPanel.Children.Add(BuildCategories(report));
+        if (report.SortedCategories.Count > 1) BodyPanel.Children.Add(BuildCategories(report));
         if (!isFreePlan && (isLoadingInsights || insightsError != null || !string.IsNullOrWhiteSpace(report.AiInsights)))
             BodyPanel.Children.Add(BuildFeedback(report));
         if (report.QuestionsAsked.Count > 0) BodyPanel.Children.Add(BuildQuestions(report));

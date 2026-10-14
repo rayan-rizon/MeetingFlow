@@ -61,13 +61,17 @@ public sealed partial class AuthFormView : UserControl
     private void SignInTab_Click(object sender, RoutedEventArgs e) => ViewModel.IsSignUp = false;
     private void SignUpTab_Click(object sender, RoutedEventArgs e) => ViewModel.IsSignUp = true;
 
+    private static bool IsResetEmailValid(string value) =>
+        System.Net.Mail.MailAddress.TryCreate(value.Trim(), out var email) && email.Address == value.Trim() && email.Host.Contains('.');
+
     private async void ForgotPassword_Click(object sender, RoutedEventArgs e)
     {
         var field = new AuthTextField { Placeholder = "Email address", Text = ViewModel.Email };
         var body = new StackPanel { Spacing = 16 };
         body.Children.Add(new TextBlock { Text = "We'll email a secure reset link to your address.", TextWrapping = TextWrapping.Wrap });
         body.Children.Add(field);
-        var dialog = new ContentDialog { Title = "Reset password", Content = body, PrimaryButtonText = "Send link", CloseButtonText = "Cancel", XamlRoot = XamlRoot, RequestedTheme = ElementTheme.Dark };
+        var dialog = new ContentDialog { Title = "Reset password", Content = body, PrimaryButtonText = "Send link", CloseButtonText = "Cancel", XamlRoot = XamlRoot, RequestedTheme = ActualTheme, IsPrimaryButtonEnabled = IsResetEmailValid(field.Text) };
+        field.RegisterPropertyChangedCallback(AuthTextField.TextProperty, (_, _) => dialog.IsPrimaryButtonEnabled = IsResetEmailValid(field.Text));
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
             ViewModel.Email = field.Text.Trim();

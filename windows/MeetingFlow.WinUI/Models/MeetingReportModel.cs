@@ -78,14 +78,15 @@ public sealed class MeetingReportModel
     /// <summary>Sorted (displayName, rawValue, count) descending by count.</summary>
     public IReadOnlyList<(string DisplayName, string RawValue, int Count)> SortedCategories =>
         CategoryBreakdown
-            .OrderByDescending(kv => kv.Value)
-            .Select(kv => (CategoryDisplayName(kv.Key), kv.Key, kv.Value))
+            .GroupBy(kv => CategoryDisplayName(kv.Key), StringComparer.OrdinalIgnoreCase)
+            .Select(group => (DisplayName: group.Key, RawValue: group.First().Key, Count: group.Sum(kv => kv.Value)))
+            .OrderByDescending(category => category.Count)
             .ToList();
 
     /// <summary>Bar fraction (0.0–1.0) relative to the most-common category.</summary>
     public double CategoryFraction(int count)
     {
-        var max = CategoryBreakdown.Values.DefaultIfEmpty(0).Max();
+        var max = SortedCategories.Select(category => category.Count).DefaultIfEmpty(0).Max();
         return max > 0 ? (double)count / max : 0;
     }
 

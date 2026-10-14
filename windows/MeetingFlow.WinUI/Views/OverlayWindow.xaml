@@ -1854,6 +1854,12 @@
                                                                Foreground="{StaticResource AccentAmber}"/>
                                                 </StackPanel>
                                             </Border>
+                    <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,10,0,0"
+                                Visibility="{Binding IsGeneratingIntent, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ProgressRing Width="14" Height="14" IsActive="{Binding IsGeneratingIntent}"/>
+                        <TextBlock Text="Refining answer…" FontSize="11"
+                                   Foreground="{StaticResource TextDimmed}" VerticalAlignment="Center"/>
+                    </StackPanel>
                     <!-- ═══ INTERACTION BUBBLES ═══ -->
                     <!-- macOS InteractionBubblesView puts a "REFINE ANSWER" eyebrow above a
                          LEFT-aligned row of pills (spacing 6). The Windows port centred the row
@@ -2295,6 +2301,16 @@
 
                         </StackPanel>
 
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Button Command="{Binding CycleAlternatesCommand}" Visibility="{Binding ShowMoreResponses, Converter={StaticResource BoolToVisibilityConverter}}" CornerRadius="14" Padding="6,4" MinHeight="26" AutomationProperties.Name="View alternative AI responses">
+                                <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Glyph="&#xE8B7;" FontSize="10" Foreground="{StaticResource AccentBlue}"/><TextBlock Text="More responses" FontSize="10"/><TextBlock Text="{Binding AlternateIndexText}" FontSize="9" Foreground="{StaticResource AccentBlue}"/></StackPanel>
+                            </Button>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding ShowAlternatesLoading, Converter={StaticResource BoolToVisibilityConverter}}"><ProgressRing Width="12" Height="12" IsActive="{Binding ShowAlternatesLoading}"/><TextBlock Text="Exploring variants…" FontSize="9" VerticalAlignment="Center" Foreground="{StaticResource TextSecondary}"/></StackPanel>
+                            <Button Command="{Binding GenerateAlternatesCommand}" IsEnabled="{Binding CanGenerateAlternates}" Visibility="{Binding ShowGenerateAlternates, Converter={StaticResource BoolToVisibilityConverter}}" CornerRadius="14" Padding="10,5" MinHeight="26" AutomationProperties.Name="Generate alternative answers">
+                                <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Glyph="&#xE734;" FontSize="10" Foreground="{StaticResource AccentBlue}"/><TextBlock Text="Generate alternates" FontSize="10"/></StackPanel>
+                            </Button>
+                            <TextBlock Text="{Binding AlternativesError}" Visibility="{Binding AlternativesError, Converter={StaticResource StringToVisibilityConverter}}" FontSize="10" Foreground="{StaticResource AccentOrange}" TextWrapping="Wrap" MaxWidth="250" AutomationProperties.LiveSetting="Polite"/>
+                        </StackPanel>
                     </Grid>
                 </Grid>
                     </Border> <!-- /Grid.Row="1" overlay content wrapper -->

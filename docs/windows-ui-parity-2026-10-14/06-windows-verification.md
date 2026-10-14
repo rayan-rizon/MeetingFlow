@@ -128,3 +128,57 @@ verified, then the session was stopped and system audio restored Off. This pass 
 not repeat speech/provider generation; earlier actual audio/AI/capture receipts above
 remain distinct from these fixture/layout checks. Multi-display, reduced-motion OS
 runtime, clean-machine install and microphone-lane acceptance remain open.
+
+## Full Windows comparison and live feature pass — 14 October 2026
+
+Compared the four reference contact sheets, individual capture/report/overlay
+specimens and the current owning Swift implementations. All 46 reference PNGs
+and the 55 normalized Mac source fingerprints matched the supplied inventory.
+The current Mac executable routing is authoritative: Smart Saver uses local
+Whisper for the microphone and Soniox for interviewer audio. The earlier Nova
+description in the pack is superseded by that source behavior.
+
+| Area | Result and evidence |
+|---|---|
+| Settings | All six destinations inspected natively. Reduced Interview Setup section spacing to 20, compact audio picker/details, optional Windows job URL collapsed, corrected Smart Saver explanation. Mac pause width is intentionally flexible and retained. |
+| Onboarding | Actual permission, personalize, hotkey, demo and completion views inspected. Continue remained disabled until both role and experience were entered. Review mode did not save sample profile data. |
+| Auth | Actual sign-in/sign-up layouts inspected in a review-only host. Fixed reset-sheet theme and disabled Send until a valid email; cancelled without submitting an account or email request. |
+| Transcript/AI | Real system-loopback audio, real transcription and real AI service. Final 06:48 host-time session recognized one complete atomic-idempotency question, generated an answer in 3165ms, and stopped with one question/one AI assist. Speaker-only 0% candidate talk share is truthful for the unavailable microphone. |
+| Follow-up/pause | Earlier 06:34 session paused while follow-up audio played without adding a turn; resume preserved context. Worker-crash/redelivery follow-up generated a grounded answer in 3588ms, including previously captured payment-code context. Initial TTS with a pause produced a provider turn split; this is not represented as one turn. |
+| Alternatives/refine | Generate alternates showed loading, then distinct variants; cycling changed the displayed answer without adding questions. Shorter rewrote the selected variant and replaced the existing answer. Fixed pending refinement to retain the completed answer and show a small progress strip, following Mac's separate intent-generation state. |
+| Footer | Exact Mac dark/light HSV category palette; compact fixed-height rounded badge. Mac footer alternatives generation/loading/cycling/error states implemented. Five Mac refinement intents stay in one horizontal scrolling row. |
+| Capture | Selected only the disposable 720×460 `Meeting Flow Full Parity Test` window. Actual Windows.Graphics.Capture and real vision/solution calls recognized the non-atomic payment handler; captured context persisted in the report. Compact loading/header/error hierarchy and animated tab changes implemented. |
+| Captured solution | Live provider output revealed a fenced `CODE:` label that prevented extraction and disabled Solution. Shared parser now accepts that format, CRLF and C++ fences without leaking code into explanation; two regression tests added. Solution layout now places separate time/space badges before framed code and labeled explanation, matching specimen 36. |
+| History/report | One-question report persisted with captured-screen context and correct Technical category. Fixed duplicate General grouping. Fixed the actual programmatic history reader to expand older attached AI-response fields as display-only AI turns; persisted sessions are not migrated or rewritten. |
+| Mobile | Actual QR/copy feedback and local browser companion checked; native status reached one connected device. Own browser tab closed and companion restored Off. |
+| Subscription | Prior native annual/monthly price and one-row boost checks remain valid. Live catalogue request returns `permission denied for function is_admin`; fallback catalogue is not proof of successful backend catalogue or Checkout. No financial transaction submitted. |
+| Cancellation | Suppressed streaming fallback warnings during normal Stop; final one-question stop displayed a report without the previous false cancellation banner. |
+
+Automated verification: 288 Windows tests + 78 portable tests passed (366 unique);
+the 143-test focused subset passed. All 408 shared-core tests passed after the
+captured-solution parser change. Review-only UI flags do not replace provider tests.
+Native evidence and provider/test logs remain local under `artifacts/full-parity-evidence`
+and `artifacts/windows-full-parity-*`; account/QR captures are not committed.
+
+Acceptance is **partial, not full parity or public-release certification**. Open:
+working microphone/concurrent live lanes; multi-monitor/DPI/high contrast and OS
+reduced-motion/transparency runtime; clean-machine install; payment/catalogue;
+signed distribution; CodeScene authentication (existing API 401). Mac-only system
+effects require Windows composition equivalents. Capture solution regeneration,
+capture-preview thumbnail and exhaustive accessibility/clear-Undo state coverage
+are not marked complete in this pass. No backend permission grants were applied.
+
+Final Screen/Solution selector correction: replaced independent toggles with a
+shared radio group, selected border/fill and brighter text, inactive dimmed text,
+and no inherited 120-DIP minimum width. Native switching Screen → Screen → Solution
+verified that one selection stays active and the correct content is displayed.
+An existing policy assertion was updated from ToggleButton to the exclusive radio
+group contract; the final full run passed 288 Windows / 78 portable / 143 focused
+tests, with capture tests enabled. Final saved-history reader natively displayed
+both the interviewer question and its refined AI response in separate bubbles.
+
+Final package: `artifacts/windows/20261014-152501/MeetingFlow-win-x64.zip`.
+SHA-256: `1826FE4952BAC2DFF2A13992077BBB85093142DB3190CA94872F84E64E562955`.
+All 666 payload manifest entries matched, zero mismatches, ZIP checksum matched.
+AST graph update completed; the existing 21 Swift parser warnings remain separate
+from successful Windows compilation and are not claimed as resolved.

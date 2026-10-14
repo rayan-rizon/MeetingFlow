@@ -74,6 +74,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         });
 
         CopyConnectionLinkCommand = new WinUIRelayCommand(CopyConnectionLink);
+        OpenCompanionBrowserCommand = new WinUIRelayCommand(async () =>
+        {
+            if (LocalWebServer.Shared.IsRunning && LocalWebServer.Shared.LocalUrl is { } url)
+                await Windows.System.Launcher.LaunchUriAsync(url);
+        });
 
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
         SubscriptionService.Shared.PropertyChanged += HandleSubscriptionChanged;
@@ -221,7 +226,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedSessionTurnsText => _selectedSession is { } s ? s.Session.Turns.Count.ToString() : "—";
     public string SelectedSessionQuestionsText => _selectedSession?.QuestionCount.ToString() ?? "—";
     public string SelectedSessionReportStatusText => _selectedSession?.HasReport == true ? "Ready" : "Not ready";
-    public IReadOnlyList<ConversationTurn> SelectedTranscriptTurns => _selectedSession?.Session.Turns ?? [];
+    public IReadOnlyList<ConversationTurn> SelectedTranscriptTurns => HistoryTranscript.Expand(_selectedSession?.Session.Turns ?? []);
     public MeetingReportModel? SelectedReport => _selectedSession?.Report;
     public bool SelectedReportAvailable => _selectedSession?.Report is not null;
 
@@ -611,6 +616,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SelectedSTTEngineDescription));
         OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
         OnPropertyChanged(nameof(SelectedSTTEngineLatency));
+        OnPropertyChanged(nameof(SelectedSTTCostSummary));
+        OnPropertyChanged(nameof(SelectedSTTAudioLocation));
     }
 
     public void SetSelectedWhisperModel(string? value)
@@ -658,7 +665,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         "cloud_quality" => "Both audio lanes use the selected cloud engine and consume cloud credits.",
         "local_privacy" => "Both audio lanes stay on this PC and use no transcription credits.",
-        _ => "Your microphone uses local Whisper; interviewer audio uses Nova-3 cloud accuracy."
+        _ => "Your microphone uses local Whisper; interviewer audio uses live Soniox."
     };
 
     public bool IsSmartSaverRouting => AppPreferences.Shared.TranscriptionRoutingMode == "smart_saver";
@@ -683,7 +690,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
         AppPreferences.Shared.TranscriptionRoutingMode = value;
         if (value == "smart_saver")
-            AppPreferences.Shared.TranscriptionEngine = "nova_3";
+            AppPreferences.Shared.TranscriptionEngine = "whisper";
         else if (value == "cloud_quality" &&
                  AppPreferences.Shared.TranscriptionEngine is not ("nova_3" or "deepgram_flux" or "soniox"))
             AppPreferences.Shared.TranscriptionEngine = "nova_3";
@@ -706,6 +713,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SelectedSTTEngineDescription));
         OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
         OnPropertyChanged(nameof(SelectedSTTEngineLatency));
+        OnPropertyChanged(nameof(SelectedSTTCostSummary));
+        OnPropertyChanged(nameof(SelectedSTTAudioLocation));
     }
 
     public List<string> STTEngineOptions { get; } =
@@ -751,6 +760,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(SelectedSTTEngineDescription));
             OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
             OnPropertyChanged(nameof(SelectedSTTEngineLatency));
+        OnPropertyChanged(nameof(SelectedSTTCostSummary));
+        OnPropertyChanged(nameof(SelectedSTTAudioLocation));
         }
     }
 
@@ -771,6 +782,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         _ => "94%"
     };
 
+    public string SelectedSTTCostSummary => SelectedSTTEngine == "whisper" ? "Free · on-device transcription" : "Metered cloud credits per audio lane";
+    public string SelectedSTTAudioLocation => SelectedSTTEngine == "whisper" ? "On this PC" : "Cloud processing";
     public string SelectedSTTEngineLatency => SelectedSTTEngine switch
     {
         "nova_3" => "300 ms",
@@ -935,6 +948,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Mobile Sync / Companion (macOS MobileSyncView parity) ──
     public ICommand CopyConnectionLinkCommand { get; }
+    public ICommand OpenCompanionBrowserCommand { get; }
+    private bool _companionLinkCopied;
+    private Microsoft.UI.Xaml.DispatcherTimer? _companionCopyTimer;
+    public string CompanionCopyLabel => _companionLinkCopied ? "Copied!" : "Copy Link";
 
     public bool CompanionModeEnabled
     {
@@ -1014,7 +1031,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
             var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
             await image.SetSourceAsync(stream);
-            CompanionQrImage = image;
+            if (url == LocalWebServer.Shared.LocalUrl?.ToString() && CompanionModeEnabled) CompanionQrImage = image;
         }
         catch (Exception ex)
         {
@@ -1033,6 +1050,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
             package.SetText(url);
             Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            _companionLinkCopied = true; OnPropertyChanged(nameof(CompanionCopyLabel));
+            _companionCopyTimer?.Stop();
+            _companionCopyTimer = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _companionCopyTimer.Tick += (_, _) => { _companionCopyTimer.Stop(); _companionLinkCopied = false; OnPropertyChanged(nameof(CompanionCopyLabel)); };
+            _companionCopyTimer.Start();
         }
         catch (Exception ex)
         {
@@ -1473,6 +1495,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         LocalWebServer.Shared.PropertyChanged -= HandleCompanionServerChanged;
         EventBus.Shared.OnResponseComplete -= HandleSessionStatsEvent;
         EventBus.Shared.OnSessionEvent -= HandleSessionStatsEvent;
+        _companionCopyTimer?.Stop();
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)

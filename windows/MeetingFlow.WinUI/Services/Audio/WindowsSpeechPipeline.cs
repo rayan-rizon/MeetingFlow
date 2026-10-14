@@ -109,6 +109,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     }
 
     public bool IsListening { get; private set; }
+    private volatile bool _isStopping;
     public bool IsMicrophoneCapturing => _microphone.IsCapturing;
     public bool IsSystemAudioCapturing => _systemAudio.IsCapturing;
 
@@ -118,9 +119,9 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private static bool UsesBatchNova =>
         UsesBatchNovaFor(SpeakerLabel.Candidate) || UsesBatchNovaFor(SpeakerLabel.Interviewer);
 
-    private static bool UsesFlux =>
-        string.Equals(AppPreferences.Shared.TranscriptionRoutingMode, "cloud_quality", StringComparison.OrdinalIgnoreCase) &&
-        AppPreferences.Shared.TranscriptionEngine.ToLowerInvariant() is "deepgram_flux" or "soniox";
+    private static bool UsesFluxFor(SpeakerLabel speaker) => SpeechLaneRouting.IsStreaming(
+        AppPreferences.Shared.TranscriptionRoutingMode, AppPreferences.Shared.TranscriptionEngine, speaker == SpeakerLabel.Interviewer);
+    private static bool UsesFlux => UsesFluxFor(SpeakerLabel.Candidate) || UsesFluxFor(SpeakerLabel.Interviewer);
 
     private static bool UsesCloudTranscriptionFor(SpeakerLabel speaker) =>
         CoreMethods.TranscriptionUsesCloud(AppPreferences.Shared.TranscriptionRoutingMode, speaker == SpeakerLabel.Interviewer);
@@ -128,7 +129,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     private static bool UsesBatchNovaFor(SpeakerLabel speaker) =>
         AppPreferences.Shared.TranscriptionRoutingMode switch
         {
-            "smart_saver" => speaker == SpeakerLabel.Interviewer,
+            "smart_saver" => false,
             "cloud_quality" => string.Equals(AppPreferences.Shared.TranscriptionEngine, "nova_3", StringComparison.OrdinalIgnoreCase),
             _ => false,
         };
@@ -279,6 +280,9 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             return;
         }
 
+        _isStopping = true;
+        try
+        {
         _microphone.OnAudioChunk -= EnqueueMicrophoneChunk;
         _systemAudio.OnAudioChunk -= EnqueueSystemAudioChunk;
 
@@ -320,6 +324,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _candidateDraft.Reset();
         _speakerDraft.Reset();
         IsListening = false;
+        }
+        finally { _isStopping = false; }
     }
 
     public void Stop() => StopAsync().GetAwaiter().GetResult();
