@@ -525,7 +525,7 @@ public sealed partial class OverlayWindow : Window
         // follow the same logic or we'd clamp the animation back up to MinExpandedHeight.
         int minW = ViewModel.IsBarMinimized
             ? MinimizedBarWidth
-            : ViewModel.IsExpanded ? MinExpandedWidth : CompactBarWidth;
+            : MinExpandedWidth;
         int minH;
         if (ViewModel.IsBarMinimized)
             minH = MinimizedBarHeight;
@@ -614,10 +614,13 @@ public sealed partial class OverlayWindow : Window
 
         if (expanded)
         {
-            // Expanding: grow to saved overlay width (user may have resized previously)
+            // Transcript visibility changes height only. Report presentation
+            // explicitly owns its width; normal expansion preserves the bar.
             var expandW = ViewModel.ShowMeetingReport && _reportTargetFrame is { } reportFrame
                 ? (int)Math.Round(reportFrame.Width)
-                : OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+                : AppWindow.Size.Width / RasterizationScale >= MinExpandedWidth
+                    ? (int)Math.Round(AppWindow.Size.Width / RasterizationScale)
+                    : OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
             var currentW = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
             if (currentW != expandW)
             {
@@ -635,13 +638,8 @@ public sealed partial class OverlayWindow : Window
         }
         else
         {
-            // Collapsing: snap width back to compact pill width (680px)
-            var currentW2 = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
-            if (currentW2 != CompactBarWidth)
-            {
-                var currentH2 = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
-                SetLogicalWindowSize(CompactBarWidth, currentH2);
-            }
+            // Keep the existing width: hiding content must not move the bar's
+            // ends or cross density thresholds and replace its visible labels.
             AnimateContentTransition(false);
             AnimateWindowHeight(OverlayLayoutPolicy.CollapsedHeight(ViewModel.IsBarMinimized, ViewModel.ShowBanner), TimeSpan.FromMilliseconds(280),
                 onCompleted: () => OverlayContentBorder.Visibility = Visibility.Collapsed);
@@ -747,8 +745,6 @@ public sealed partial class OverlayWindow : Window
         (width, height) = OverlayLayoutPolicy.Fit(width, height, area.Width, area.Height);
         var pw = ToPhysicalPixels(width);
         var ph = ToPhysicalPixels(height);
-        if (AppWindow.Size.Width != pw || AppWindow.Size.Height != ph)
-            WindowHelper.SetWindowSize(this, pw, ph);
         _horizontalCenterPhysical ??= (previousFrame.X + previousFrame.Width / 2) * RasterizationScale;
         // Report state must not disable centering when its surface is hidden/minimized.
         // Only an explicit resize gesture keeps the left edge anchored.
@@ -758,7 +754,15 @@ public sealed partial class OverlayWindow : Window
         var margin = OverlayLayoutPolicy.ScreenMargin;
         var x = Math.Clamp(proposedX, area.X + margin, Math.Max(area.X + margin, area.X + area.Width - width - margin));
         var y = Math.Clamp(previousFrame.Y, area.Y + margin, Math.Max(area.Y + margin, area.Y + area.Height - height - margin));
-        MoveLogicalWindow(AppWindow, new WindowGeometry(x, y, width, height));
+        var px = ToPhysicalPosition(x);
+        var py = ToPhysicalPosition(y);
+        if (AppWindow.Size.Width != pw || AppWindow.Size.Height != ph ||
+            AppWindow.Position.X != px || AppWindow.Position.Y != py)
+        {
+            // Commit bounds together so WM_SIZE never paints a frame at the
+            // old position before a separate Move re-centers the surface.
+            AppWindow.MoveAndResize(new RectInt32(px, py, pw, ph));
+        }
 
         // Re-shape against the size we just set, NOT AppWindow.Size — the latter is stale
         // until WM_SIZE pumps, which is what used to leave a region clipping the old bounds.
@@ -771,66 +775,50 @@ public sealed partial class OverlayWindow : Window
 
     private void AnimateContentTransition(bool expanded)
     {
-        var initialOpacity = expanded && _contentTransition is null ? 0 : OverlayContentBorder.Opacity;
+        var transform = OverlayContentBorder.RenderTransform as TranslateTransform;
+        if (transform is null)
+        {
+            transform = new TranslateTransform { Y = -12 };
+            OverlayContentBorder.RenderTransform = transform;
+        }
+        // Snapshot animated values before stopping, so a reversed toggle starts
+        // at the visible frame rather than jumping to an old resting value.
+        var opacity = _contentTransition is null ? (expanded ? 0 : 1) : OverlayContentBorder.Opacity;
+        var offset = transform.Y;
         _contentTransition?.Stop();
+        OverlayContentBorder.Opacity = expanded ? 1 : 0;
+        transform.Y = expanded ? 0 : -12;
         _contentTransition = null;
-        OverlayContentBorder.Opacity = initialOpacity;
-        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
-        {
-            OverlayContentBorder.Opacity = expanded ? 1 : 0;
-            return;
-        }
-        // Animate via XAML Opacity (NOT Composition Visual). Composition Visual.Opacity
-        // had a stale-resting-value bug where the animation would "release" and the
-        // visual stayed at 0 if `visual.Opacity = 0f` was the last explicit set.
-        // XAML Opacity is reliable and behaves identically to macOS .opacity transition.
-        try
-        {
-            if (OverlayContentBorder is null) return;
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) return;
 
-            if (expanded)
+        // macOS UnifiedView uses offset(y: -12) + opacity. Both properties use
+        // OverlayMotion.surface's curve and duration, matching the reveal mask.
+        var transition = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        AddContentTween(transition, OverlayContentBorder, "Opacity", (opacity, expanded ? 1 : 0));
+        AddContentTween(transition, transform, "Y", (offset, expanded ? 0 : -12));
+        _contentTransition = transition;
+        transition.Begin();
+    }
+
+    private static void AddContentTween(Microsoft.UI.Xaml.Media.Animation.Storyboard transition,
+        DependencyObject target, string property, (double From, double To) values)
+    {
+        var tween = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimationUsingKeyFrames();
+        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.DiscreteDoubleKeyFrame
+        {
+            KeyTime = TimeSpan.Zero, Value = values.From
+        });
+        tween.KeyFrames.Add(new Microsoft.UI.Xaml.Media.Animation.SplineDoubleKeyFrame
+        {
+            KeyTime = TimeSpan.FromMilliseconds(280), Value = values.To,
+            KeySpline = new Microsoft.UI.Xaml.Media.Animation.KeySpline
             {
-                // Force visible. Brief XAML opacity tween (the window-height animation
-                // already provides the slide-in feel).
-                OverlayContentBorder.Opacity = 1.0;
-                var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
-                {
-                    From = initialOpacity,
-                    To = 1.0,
-                    Duration = TimeSpan.FromMilliseconds(280),
-                    EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
-                    {
-                        EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut
-                    }
-                };
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, OverlayContentBorder);
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
-                var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-                sb.Children.Add(fade);
-                _contentTransition = sb;
-                sb.Begin();
+                ControlPoint1 = new Point(.22, 1), ControlPoint2 = new Point(.36, 1)
             }
-            else
-            {
-                var fade = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
-                {
-                    From = initialOpacity,
-                    To = 0.0,
-                    Duration = TimeSpan.FromMilliseconds(180),
-                    EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
-                    {
-                        EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut
-                    }
-                };
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(fade, OverlayContentBorder);
-                Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(fade, "Opacity");
-                var sb = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
-                sb.Children.Add(fade);
-                _contentTransition = sb;
-                sb.Begin();
-            }
-        }
-        catch { /* Animation is non-critical */ }
+        });
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(tween, target);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(tween, property);
+        transition.Children.Add(tween);
     }
 
     // ── Window-height animation (macOS layout-driven resize parity) ──
