@@ -223,6 +223,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnWarning += HandleWarning;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
+        EventBus.Shared.OnSystemAudioStateChanged += NotifyPopoverRowsChanged;
         EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady += PresentReport;
         EventBus.Shared.OnMeetingInsightsChanged += ApplyInsightsUpdate;
@@ -706,6 +707,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged();
             OnPropertyChanged(nameof(SystemAudioEnabled));
             NotifyStatusPresentationChanged();
+            NotifyPopoverRowsChanged();
+            // macOS starts or stops speaker capture the moment the switch moves.
+            _ = ApplySystemAudioSwitchAsync(value);
         }
     }
 
@@ -717,7 +721,86 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             AppPreferences.Shared.StealthMode = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(StealthEnabled));
+            NotifyPopoverRowsChanged();
         }
+    }
+
+    // macOS ControlBarSettingsPopover.toggleRow: an icon column, a title with a
+    // status subtitle, and the switch. The system-audio subtitle follows
+    // SystemAudioStatus; when capture needs attention the row gains a retry
+    // action and the subtitle turns brand orange.
+
+    /// <summary>Speaker capture was requested but is not running while a meeting is.</summary>
+    public bool PopoverSystemAudioNeedsAttention =>
+        AppPreferences.Shared.EnableSystemAudio
+        && App.Current?.IsSessionRunning == true
+        && !IsUserPaused
+        && App.Current?.IsSystemAudioCapturing != true;
+
+    private async Task ApplySystemAudioSwitchAsync(bool enabled)
+    {
+        try
+        {
+            if (App.Current is { } app) await app.SetSystemAudioEnabledAsync(enabled);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Audio.Warning($"Applying the System Audio switch failed: {ex.Message}");
+        }
+        finally
+        {
+            NotifyPopoverRowsChanged();
+        }
+    }
+
+    /// <summary>Retry speaker capture from the popover's attention row.</summary>
+    public void RetrySpeakerCapture() => _ = ApplySystemAudioSwitchAsync(true);
+
+    public string PopoverSystemAudioSubtitle
+    {
+        get
+        {
+            var app = App.Current;
+            if (!AppPreferences.Shared.EnableSystemAudio) return "Off";
+            if (app?.IsSystemAudioCapturing == true) return "Capturing speaker";
+            if (app?.IsSystemAudioReconnecting == true) return "Reconnecting…";
+            if (PopoverSystemAudioNeedsAttention) return "Capture failed";
+            return "Speaker's voice";
+        }
+    }
+
+    public string PopoverSystemAudioActionLabel =>
+        App.Current?.IsSystemAudioReconnecting == true ? "Reconnecting speaker audio…" : "Retry speaker capture";
+
+    // E767 Volume / E74F Mute ≈ speaker.wave.2.fill / speaker.slash.fill
+    public string PopoverSystemAudioGlyph => PopoverSystemAudioNeedsAttention ? "" : "";
+
+    public SolidColorBrush PopoverSystemAudioSubtitleBrush =>
+        PopoverSystemAudioNeedsAttention
+            ? Brush(0xFF, 0xFF, 0x55, 0x00)
+            : Brush(0xFF, 0x9A, 0x9A, 0x9A);
+
+    public string PopoverStealthSubtitle =>
+        AppPreferences.Shared.StealthMode ? "Hidden from screen sharing" : "Visible to screen sharing";
+
+    // ED1A Hide / E7B3 RedEye ≈ eye.slash.fill / eye.fill
+    public string PopoverStealthGlyph => AppPreferences.Shared.StealthMode ? "" : "";
+
+    public SolidColorBrush PopoverStealthSubtitleBrush =>
+        AppPreferences.Shared.StealthMode
+            ? Brush(0xFF, 0x62, 0xCF, 0x91)
+            : Brush(0xFF, 0x9A, 0x9A, 0x9A);
+
+    public void NotifyPopoverRowsChanged()
+    {
+        OnPropertyChanged(nameof(PopoverSystemAudioNeedsAttention));
+        OnPropertyChanged(nameof(PopoverSystemAudioSubtitle));
+        OnPropertyChanged(nameof(PopoverSystemAudioActionLabel));
+        OnPropertyChanged(nameof(PopoverSystemAudioGlyph));
+        OnPropertyChanged(nameof(PopoverSystemAudioSubtitleBrush));
+        OnPropertyChanged(nameof(PopoverStealthSubtitle));
+        OnPropertyChanged(nameof(PopoverStealthGlyph));
+        OnPropertyChanged(nameof(PopoverStealthSubtitleBrush));
     }
 
     public bool IsSettingsPopupOpen
@@ -776,7 +859,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string TranscriptButtonText => IsExpanded ? "Hide Transcript" : "Show Transcript";
 
     /// <summary>Segoe Fluent equivalents of SF Symbols text.bubble.fill / text.bubble.</summary>
-    public string TranscriptButtonGlyph => IsExpanded ? "\uE8BD" : "\uE90A";
+    public string TranscriptButtonGlyph => IsExpanded ? "\uE90A-fill" : "\uE90A"; // text.bubble.fill ↔ text.bubble
 
     /// <summary>
     /// macOS shows a brand-orange dot on the transcript button when an answer landed while
@@ -966,15 +1049,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         !IsOnline ? "Check network" :
         "CTRL+SHIFT+SPACE";
 
-    public string EmptyStateTitle => IsUserPaused ? "Listening paused" : IsListening ? "Listening for your question..." : "Ready to start";
-    public string EmptyStateSubtitle => IsUserPaused ? "Resume to continue transcription" : IsListening
+    // macOS OverlayView.emptyState copy, verbatim.
+    public string EmptyStateTitle => IsUserPaused ? "Paused" : IsListening ? "Listening for your question…" : "Ready to start";
+    public string EmptyStateSubtitle => IsUserPaused ? "Not listening and not using credits. Click Resume to continue." : IsListening
         ? "Speak naturally to generate real-time AI answers"
-        : "Click 'Start Meeting' to begin transcription";
+        : "Click 'Start Meeting' above to begin transcription";
     /// <summary>
     /// The shortcut hint must name a key this keyboard has. This read "\u2325Space" \u2014 the macOS
     /// Option glyph \u2014 which is not a Windows key and does not match what HotkeyService registers.
     /// </summary>
-    public string EmptyStateTip => $"Tip: {OverlayShortcutHint}";
+    public string EmptyStateTip =>
+        $"Tip: Use {OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId).DisplayName} to show or hide the transcript panel";
 
     public string StatusLabel =>
         IsUserPaused ? "Listening paused" :
@@ -2020,6 +2105,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(StatusGlyph));
         OnPropertyChanged(nameof(StatusAccentBrush));
         OnPropertyChanged(nameof(StatusTextBrush));
+        NotifyPopoverRowsChanged();
     }
 
     public void RefreshThemePresentation() => NotifyStatusPresentationChanged();
@@ -2111,6 +2197,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnWarning -= HandleWarning;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
+        EventBus.Shared.OnSystemAudioStateChanged -= NotifyPopoverRowsChanged;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady -= PresentReport;
         EventBus.Shared.OnMeetingInsightsChanged -= ApplyInsightsUpdate;

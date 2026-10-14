@@ -31,7 +31,7 @@ if (-not $crtDir) { throw 'Install the Visual C++ x64 redistributable developmen
 # App-local redistribution from Visual Studio's redistributable directory;
 # do not rely on whichever VC runtime is installed on the developer's machine.
 Get-ChildItem $crtDir.FullName -Filter '*.dll' | Copy-Item -Destination $publishDir
-foreach ($relative in @('MeetingFlow.WinUI.exe','MeetingFlow.WinUI.pri','App.xbf','Views/OverlayWindow.xbf','Controls/CodePanelView.xbf','Themes/Dark.xbf','meeting_flow_core.dll','coreclr.dll','hostfxr.dll','Microsoft.UI.Xaml.dll','Microsoft.Graphics.Canvas.dll','Assets/AppIcon.ico','Assets/AppLogoMark.svg','companion.html')) {
+foreach ($relative in @('MeetingFlow.WinUI.exe','MeetingFlow.WinUI.pri','App.xbf','Views/OverlayWindow.xbf','Controls/CodePanelView.xbf','Themes/Dark.xbf','meeting_flow_core.dll','coreclr.dll','hostfxr.dll','Microsoft.UI.Xaml.dll','Microsoft.Graphics.Canvas.dll','Assets/AppIcon.ico','Assets/AppLogoMark.svg','Assets/AppLogoMarkCream.png','companion.html')) {
     if (-not (Test-Path (Join-Path $publishDir $relative))) { throw "Publish payload is missing $relative" }
 }
 foreach ($relative in @('runtimes/win-x64/whisper.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll')) {

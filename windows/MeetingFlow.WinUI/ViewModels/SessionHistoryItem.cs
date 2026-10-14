@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Microsoft.UI.Xaml;
 using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 
@@ -29,4 +30,10 @@ public sealed class SessionHistoryItem
     public int    QuestionCount => Session.Turns.Count(t => t.Speaker == "interviewer");
     public string QuestionCountText => $"{QuestionCount} Qs";
     public bool   HasReport     => Report is not null;
+
+    // macOS SessionRow: "Oct 14 at 7:03 PM", then question and turn counts with their own icons.
+    public string DateTimeText => Date.ToString("MMM d 'at' h:mm tt");
+    public string QuestionCountPlain => QuestionCount.ToString();
+    public string TurnCountPlain => Session.Turns.Count.ToString();
+    public Visibility ReportIconVisibility => HasReport ? Visibility.Visible : Visibility.Collapsed;
 }

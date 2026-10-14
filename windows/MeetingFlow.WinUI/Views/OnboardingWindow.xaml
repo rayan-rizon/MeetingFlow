@@ -52,19 +52,19 @@
        <StackPanel Spacing="10">
         <Border Background="#0AFFFFFF" CornerRadius="18" Padding="20">
          <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Border CornerRadius="20" Width="40" Height="40" Background="#0DFFFFFF"><FontIcon Glyph="&#xE720;" FontSize="17"/></Border>
+          <Border x:Name="MicIconBacking" CornerRadius="20" Width="40" Height="40" Background="#0DFFFFFF"><FontIcon x:Name="MicIconGlyph" Glyph="&#xE720;" FontSize="17"/></Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="Microphone" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
            <TextBlock Text="Hears your side of the conversation." FontSize="12" Foreground="{StaticResource OnboardingSecondary}" TextWrapping="Wrap"/></StackPanel>
           <Button x:Name="MicPermissionBtn" Grid.Column="2" Content="Grant Access" Style="{StaticResource OnboardingPill}" Click="MicPermission_Click"/>
-          <FontIcon x:Name="MicGrantedCheck" Grid.Column="2" Glyph="&#xE73E;" Foreground="#34D399" FontSize="22" Visibility="Collapsed" AutomationProperties.Name="Microphone access granted"/>
+          <Grid x:Name="MicGrantedCheck" Grid.Column="2" Width="26" Height="26" VerticalAlignment="Center" Visibility="Collapsed" AutomationProperties.Name="Microphone access granted"><Ellipse Fill="#34D399"/><FontIcon Glyph="&#xE73E;" FontSize="13" FontWeight="Bold" Foreground="#0A2018"/></Grid>
          </Grid>
         </Border>
         <Border Background="#0AFFFFFF" CornerRadius="18" Padding="20">
          <Grid ColumnSpacing="14"><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <Border CornerRadius="20" Width="40" Height="40" Background="#0DFFFFFF"><FontIcon Glyph="&#xE7F4;" FontSize="17"/></Border>
+          <Border CornerRadius="20" Width="40" Height="40" Background="#2234D399"><FontIcon Glyph="&#xE7F4;" FontSize="17" Foreground="#34D399"/></Border>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2"><TextBlock Text="System audio" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
            <TextBlock Text="Hears the other side, through your speakers." FontSize="12" Foreground="{StaticResource OnboardingSecondary}" TextWrapping="Wrap"/></StackPanel>
-          <FontIcon Grid.Column="2" Glyph="&#xE73E;" Foreground="#34D399" FontSize="22" VerticalAlignment="Center" AutomationProperties.Name="System audio available"/>
+          <Grid Grid.Column="2" Width="26" Height="26" VerticalAlignment="Center" AutomationProperties.Name="System audio available"><Ellipse Fill="#34D399"/><FontIcon Glyph="&#xE73E;" FontSize="13" FontWeight="Bold" Foreground="#0A2018"/></Grid>
          </Grid>
         </Border>
        </StackPanel>

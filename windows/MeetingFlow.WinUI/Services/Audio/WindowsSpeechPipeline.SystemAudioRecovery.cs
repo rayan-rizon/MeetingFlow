@@ -42,6 +42,52 @@ internal sealed partial class WindowsSpeechPipeline
         cts?.Dispose();
     }
 
+    /// <summary>
+    /// Start or stop speaker capture while a meeting is running (the Settings
+    /// popover switch; macOS <c>startSystemAudioCapture</c> /
+    /// <c>stopSystemAudioCapture</c>). Streaming lanes depend on whether the
+    /// speaker lane exists, so they are reopened the same way a lease renewal
+    /// reopens them.
+    /// </summary>
+    internal async Task SetSystemAudioEnabledAsync(bool enabled)
+    {
+        if (!IsListening || _isStopping) return;
+
+        CancellationTokenSource? pending = Interlocked.Exchange(ref _systemAudioRecoveryCts, null);
+        pending?.Cancel();
+        pending?.Dispose();
+        _systemAudioRestartAttempt = 0;
+
+        if (enabled)
+        {
+            if (_systemAudio.IsCapturing) return;
+            bool started = await TryStartSystemAudioAsync().ConfigureAwait(false);
+            _systemAudioWanted = started;
+            _systemAudioEnabled = started;
+            if (!started)
+            {
+                EventBus.Shared.PublishWarning(new WarningEvent("SystemAudio", "Speaker audio could not start. Check the selected playback device."));
+                EventBus.Shared.PublishSystemAudioStateChanged();
+                return;
+            }
+            AppLogger.Audio.Info("System audio capture started mid-meeting");
+        }
+        else
+        {
+            _systemAudioWanted = false;
+            _systemAudioEnabled = false;
+            _systemAudio.Stop();
+            AppLogger.Audio.Info("System audio capture stopped mid-meeting");
+        }
+
+        EventBus.Shared.PublishSystemAudioStateChanged();
+        if (UsesFlux)
+        {
+            await DisconnectFluxLanesAsync(refreshUsage: false).ConfigureAwait(false);
+            if (IsListening && !_isStopping) await ConnectFluxLanesAsync().ConfigureAwait(false);
+        }
+    }
+
     private void HandleUnexpectedSystemAudioStop(string reason)
     {
         if (!IsListening || _isStopping || !_systemAudioWanted) return;

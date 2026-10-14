@@ -79,6 +79,10 @@ public sealed class MeetingSessionService : IDisposable
     public bool IsSystemAudioCapturing => _speechPipeline.IsSystemAudioCapturing;
     public bool IsSystemAudioReconnecting => _speechPipeline.IsSystemAudioReconnecting;
     public bool IsSessionActive => IsRunning;
+
+    /// <summary>Apply the System Audio switch to a meeting that is already running.</summary>
+    public Task SetSystemAudioEnabledAsync(bool enabled) =>
+        IsPaused ? Task.CompletedTask : _speechPipeline.SetSystemAudioEnabledAsync(enabled);
     public int QuestionsAnswered => _responseManager.QuestionsAnswered;
     public double SessionCost => _responseManager.SessionCost;
 

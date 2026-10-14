@@ -121,12 +121,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             var report = s.Report is not null ? MeetingReportModel.Build(s) : null;
             Sessions.Add(new SessionHistoryItem(s, report));
         }
+        // Publish the new list before choosing a row: the ListView drops its selection whenever its
+        // items are replaced, which used to leave the detail pane on "Select a session" after loading.
+        NotifyHistoryChanged();
+        var visible = VisibleSessions;
         SelectedSession = selectedId is { } id
-            ? Sessions.FirstOrDefault(item => item.Session.Id == id) ?? Sessions.FirstOrDefault()
-            : Sessions.FirstOrDefault();
+            ? visible.FirstOrDefault(item => item.Session.Id == id) ?? visible.FirstOrDefault()
+            : visible.FirstOrDefault();
         OnPropertyChanged(nameof(SessionCountText));
         OnPropertyChanged(nameof(HasAnySessions));
-        NotifyHistoryChanged();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -171,6 +174,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (!SetField(ref _historyFilterIndex, value)) return;
+            OnPropertyChanged(nameof(IsHistoryFilterActive));
             NotifyHistoryChanged();
         }
     }
@@ -207,6 +211,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(SelectedReportAvailable));
                 OnPropertyChanged(nameof(SelectedSessionProfile));
                 OnPropertyChanged(nameof(SelectedSessionDateLine));
+                OnPropertyChanged(nameof(SelectedSessionDateText));
                 OnPropertyChanged(nameof(SelectedSessionStartedText));
                 OnPropertyChanged(nameof(SelectedSessionTurnsText));
                 OnPropertyChanged(nameof(SelectedSessionQuestionsText));
@@ -228,6 +233,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedSessionProfile => _selectedSession?.ProfileName ?? string.Empty;
     public string SelectedSessionDateLine => _selectedSession is { } s
         ? $"{s.DateText} · {s.QuestionCountText}" : string.Empty;
+    public string SelectedSessionDateText => _selectedSession?.Date.ToString("MMM d, yyyy") ?? string.Empty;
+    public bool IsHistoryFilterActive => HistoryFilterIndex != 0;
     public string SelectedSessionStartedText => _selectedSession?.TimeText ?? "—";
     public string SelectedSessionTurnsText => _selectedSession is { } s ? s.Session.Turns.Count.ToString() : "—";
     public string SelectedSessionQuestionsText => _selectedSession?.QuestionCount.ToString() ?? "—";
@@ -1228,6 +1235,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string CreditAllowanceText => "Monthly Credit Allowance";
+    public string RequestsThisPeriodText => $"{Sub.UsageSummary?.TotalRequests ?? 0} requests this period";
     public string CreditsLeftText => Sub.CreditLimit < 0 ? "Credits left: unlimited" :
         $"Credits left: {Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)):N0}";
     public string CreditUsageSummaryText
@@ -1248,7 +1256,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         "starter" => "bolt",
         "pro" => "\uE943",
-        "unlimited" => "crown",
+        "unlimited" => "crown-fill",
         _ => "\uE77B"
     };
 
@@ -1343,6 +1351,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SubscriptionRenewalText));
         OnPropertyChanged(nameof(CreditUsageSummaryText));
         OnPropertyChanged(nameof(CreditsLeftText));
+        OnPropertyChanged(nameof(RequestsThisPeriodText));
         OnPropertyChanged(nameof(CreditUsagePercentBadgeText));
         OnPropertyChanged(nameof(PackBoostText));
         OnPropertyChanged(nameof(ShowPackBoost));

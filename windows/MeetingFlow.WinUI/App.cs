@@ -51,6 +51,9 @@ public sealed partial class App : Application
     public bool IsSystemAudioReconnecting => _session?.IsSystemAudioReconnecting == true;
     public bool IsSessionRunning => _session?.IsRunning == true;
 
+    public Task SetSystemAudioEnabledAsync(bool enabled) =>
+        _session?.SetSystemAudioEnabledAsync(enabled) ?? Task.CompletedTask;
+
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         try { OnLaunchedCore(args); }
