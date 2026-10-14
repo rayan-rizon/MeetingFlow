@@ -61,77 +61,98 @@ struct SettingsView: View {
     }
 
     @State private var selectedTab: SettingsTab
+    @State private var isCompact = false
+    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     init(initialTab: SettingsTab = .interviewSetup) {
         _selectedTab = State(initialValue: initialTab)
     }
 
     var body: some View {
-        NavigationSplitView {
-            // Sidebar
-            // `List(selection:)` can expose a selected row to Accessibility
-            // while dropping the actual mouse activation in a borderless
-            // NavigationSplitView hosted by an LSUIElement app. Keep the
-            // selection state explicit so click, keyboard, and VoiceOver all
-            // use the same action path.
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 2) {
+        VStack(spacing: 0) {
+            if isCompact {
+                Picker("Settings section", selection: $selectedTab) {
                     ForEach(SettingsTab.allCases, id: \.self) { tab in
-                        Button {
-                            selectTab(tab)
-                        } label: {
-                            HStack(spacing: 8) {
-                                Label(tab.displayName, systemImage: tab.icon)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(tab == selectedTab ? .primary : .secondary)
-                                Spacer(minLength: 0)
+                        Label(tab.displayName, systemImage: tab.icon).tag(tab)
+                    }
+                }
+                .pickerStyle(.menu)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(nsColor: .windowBackgroundColor))
+            }
+            NavigationSplitView(columnVisibility: $columnVisibility) {
+                // Sidebar
+                // `List(selection:)` can expose a selected row to Accessibility
+                // while dropping the actual mouse activation in a borderless
+                // NavigationSplitView hosted by an LSUIElement app. Keep the
+                // selection state explicit so click, keyboard, and VoiceOver all
+                // use the same action path.
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(SettingsTab.allCases, id: \.self) { tab in
+                            Button {
+                                selectTab(tab)
+                            } label: {
+                                HStack(spacing: 8) {
+                                    Label(tab.displayName, systemImage: tab.icon)
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(tab == selectedTab ? .primary : .secondary)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                        .fill(tab == selectedTab
+                                              ? Color.primary.opacity(0.14)
+                                              : Color.clear)
+                                )
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
+                            .buttonStyle(.plain)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(tab == selectedTab
-                                          ? Color.primary.opacity(0.14)
-                                          : Color.clear)
-                            )
+                            .contentShape(Rectangle())
+                            .accessibilityLabel(tab.displayName)
+                            .accessibilityValue(tab == selectedTab ? "Selected" : "Not selected")
+                            .accessibilityHint("Shows \(tab.displayName) settings")
                         }
-                        .buttonStyle(.plain)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .accessibilityLabel(tab.displayName)
-                        .accessibilityValue(tab == selectedTab ? "Selected" : "Not selected")
-                        .accessibilityHint("Shows \(tab.displayName) settings")
                     }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .scrollIndicators(.visible)
-            .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
-        } detail: {
-            // Content
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 24) {
-                    if !selectedTab.rendersOwnHeader {
-                        settingsPageHeader(for: selectedTab)
-                    }
+                .scrollIndicators(.visible)
+                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
+            } detail: {
+                // Content
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 24) {
+                        if !selectedTab.rendersOwnHeader {
+                            settingsPageHeader(for: selectedTab)
+                        }
 
-                    liquidGlassContent(for: selectedTab)
+                        liquidGlassContent(for: selectedTab)
+                    }
+                    .padding(isCompact ? 16 : 32)
+                    .frame(maxWidth: 1064, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
-                .padding(32)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // Recreate only the detail scroll surface for a new tab. This resets
+                // the scroll position synchronously without ScrollViewReader's second
+                // layout pass or an animated jump from the previous page.
+                .id(selectedTab)
+                .scrollIndicators(.visible)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .navigationTitle("")
             }
-            // Recreate only the detail scroll surface for a new tab. This resets
-            // the scroll position synchronously without ScrollViewReader's second
-            // layout pass or an animated jump from the previous page.
-            .id(selectedTab)
-            .scrollIndicators(.visible)
-            .background(Color(nsColor: .windowBackgroundColor))
-            .navigationTitle("")
         }
-        .frame(minWidth: 860, idealWidth: 980, maxWidth: 1200,
-               minHeight: 560, idealHeight: 740, maxHeight: 1000)
+        .frame(minWidth: DesktopWindowLayout.settingsMinimum.width, idealWidth: 980, maxWidth: DesktopWindowLayout.settingsMaximum.width,
+               minHeight: DesktopWindowLayout.settingsMinimum.height, idealHeight: 740, maxHeight: DesktopWindowLayout.settingsMaximum.height)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 820 } action: { compact in
+            isCompact = compact
+            columnVisibility = compact ? .detailOnly : .all
+        }
         .onReceive(NotificationCenter.default.publisher(for: .settingsTabChange)) { note in
             if let tabRaw = note.object as? String,
                let tab = SettingsTab(rawValue: tabRaw) {

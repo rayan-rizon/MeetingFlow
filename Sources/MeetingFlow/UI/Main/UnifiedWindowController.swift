@@ -715,7 +715,18 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 
     // MARK: - Subscriptions
 
+    public func windowDidChangeScreen(_ notification: Notification) {
+        guard notification.object as? NSPanel === panel, !isApplyingFrame else { return }
+        reconcilePanelFrame()
+    }
+
     private func subscribeToEvents() {
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.reconcilePanelFrame() }
+            }
+            .store(in: &cancellables)
         EventBus.shared.subscribe(filter: {
             switch $0 {
             case .overlayToggleRequested, .overlayShowRequested, .overlayHideRequested,
@@ -1139,8 +1150,7 @@ enum OverlayWindowLayout {
     static let bannerHeight: CGFloat = 64
     /// The full labelled toolbar needs room for the active Meeting state (the
     /// stop action and elapsed time are wider than its idle state). This is a
-    /// native minimum, rather than a SwiftUI compact/icon fallback, so a resize
-    /// never cuts a button or changes its meaning.
+    /// comfortable default; smaller windows adapt their toolbar and columns.
     static let defaultWidth: CGFloat = 920
     static let barOnlyWidth: CGFloat = defaultWidth
     static let defaultHeight: CGFloat = 580
@@ -1163,9 +1173,9 @@ enum OverlayWindowLayout {
             : CodePanelResizeBehavior.defaultHeight
         return CodePanelResizeBehavior.clamped(preferred) + 180
     }
-    /// Small enough to remain adjustable, but still wide enough for every
-    /// labelled toolbar control in the active-meeting state.
-    static let minWidth: CGFloat = 900
+    /// Below 900pt the toolbar keeps the primary action labelled and renders
+    /// secondary actions as accessible icons. Content columns stack below 760pt.
+    static let minWidth: CGFloat = 640
     static let maxWidth: CGFloat = 1_200
     /// Smallest safe expanded surface: 44pt control bar + 200pt overlay body
     /// + 16pt breathing room. Keeping this below the actual SwiftUI content
@@ -1307,7 +1317,7 @@ enum OverlayWindowLayout {
     }
 
     static func expandedFrame(from barFrame: NSRect, within visibleFrame: NSRect, width: CGFloat = defaultWidth, height: CGFloat) -> NSRect {
-        let maximumHeight = max(minHeight, maximumHeight(within: visibleFrame))
+        let maximumHeight = maximumHeight(within: visibleFrame)
         let fittedHeight = min(max(height, minHeight), maximumHeight)
         let width = min(max(width, minWidth), min(maxWidth, availableWidth(within: visibleFrame)))
         let top = min(barFrame.maxY, visibleFrame.maxY - screenMargin)

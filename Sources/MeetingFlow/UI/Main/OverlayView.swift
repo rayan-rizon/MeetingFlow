@@ -140,7 +140,11 @@ struct OverlayView: View {
         return "YOU MIGHT EXPLORE"
     }
 
+    @State private var usesStackedColumns = false
+    @State private var maximumInsightContentHeight: CGFloat = 340
+
     var body: some View {
+        let insightReservedHeight: CGFloat = (hasAnyContent || hasShownTranscriptPane) ? 340 : 180
         VStack(alignment: .leading, spacing: 0) {
             headerBar
                     .padding(.horizontal, 14)
@@ -210,7 +214,10 @@ struct OverlayView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 // ── Main Content Area (Side-by-Side) ──────────
                                 if hasAnyContent || hasShownTranscriptPane {
-                                    HStack(alignment: .top, spacing: 0) {
+                                    let columns = usesStackedColumns
+                                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                                        : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+                                    columns {
                                         // ── Live Transcript Panel ─────────────
                                         if showsTranscriptPane {
                                             TranscriptPanelView(
@@ -262,7 +269,7 @@ struct OverlayView: View {
 
                     // ── Screen insight ───────────────────────────────
                     if captureVM.showCodePanel {
-                        CodePanelView(viewModel: captureVM)
+                        CodePanelView(viewModel: captureVM, maximumContentHeight: maximumInsightContentHeight)
                             .fixedSize(horizontal: false, vertical: true)
                             .layoutPriority(2)
                             .padding(.top, 4)
@@ -301,6 +308,10 @@ struct OverlayView: View {
             }
         // The window controller owns the panel's size; the overlay only asks not
         // to be squeezed below a readable minimum inside it.
+        .onGeometryChange(for: Bool.self) { $0.size.width < 760 } action: { usesStackedColumns = $0 }
+        .onGeometryChange(for: CGFloat.self) { geometry in
+            max(130, geometry.size.height - insightReservedHeight)
+        } action: { maximumInsightContentHeight = $0 }
         .frame(minHeight: 200, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }

@@ -432,8 +432,8 @@ struct SubscriptionView: View {
                 }
                 .frame(height: 7)
 
-                // Mini Stat Chips
-                HStack(spacing: 12) {
+                // Wrap usage facts when the detail pane is narrow.
+                FlowLayout(spacing: 12) {
                     let remaining = subscriptionService.creditLimit == -1
                         ? "Unlimited"
                         : "\(max(0, subscriptionService.creditLimit - Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)))"
@@ -466,7 +466,6 @@ struct SubscriptionView: View {
                         .foregroundColor(.brandOrange)
                     }
 
-                    Spacer()
                 }
                 .padding(.top, 1)
             }

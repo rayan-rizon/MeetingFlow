@@ -10,6 +10,7 @@ struct SessionHistoryView: View {
     /// so a slow read for an earlier click must not overwrite a later one.
     @State private var pendingSelectionID: UUID?
     @State private var searchQuery = ""
+    @State private var isCompact = false
     @State private var filter: HistoryFilter = .all
     @Environment(\.colorScheme) private var colorScheme
 
@@ -60,7 +61,10 @@ struct SessionHistoryView: View {
                     message: "Try a different profile name or clear the current filter."
                 )
             } else {
-                HStack(spacing: 0) {
+                let layout = isCompact
+                    ? AnyLayout(VStackLayout(spacing: 0))
+                    : AnyLayout(HStackLayout(spacing: 0))
+                layout {
                     sessionList
                     Divider()
                     selectedSessionDetail
@@ -69,6 +73,7 @@ struct SessionHistoryView: View {
         }
         .background(Color.settingsInset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onGeometryChange(for: Bool.self) { $0.size.width < 700 } action: { isCompact = $0 }
         .task {
             store.loadSessions()
             selectFirstSessionIfNeeded()
@@ -200,8 +205,10 @@ struct SessionHistoryView: View {
         // Keep the archive rail intentionally compact. The transcript is the
         // primary reading surface and should take the majority of the split
         // view at both the default and enlarged settings-window sizes.
-        .frame(width: 210)
-        .frame(maxHeight: .infinity)
+        .frame(width: isCompact ? nil : 210)
+        .frame(maxWidth: isCompact ? .infinity : nil)
+        .frame(height: isCompact ? 160 : nil)
+        .frame(maxHeight: isCompact ? nil : .infinity)
         .layoutPriority(-1)
         .background(Color.settingsSurface.opacity(0.44))
     }

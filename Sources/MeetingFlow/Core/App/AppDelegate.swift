@@ -33,6 +33,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - applicationDidFinishLaunching
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        NotificationCenter.default.addObserver(self, selector: #selector(fitWindowsToDesktop),
+            name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(fitMovedWindow(_:)),
+            name: NSWindow.didChangeScreenNotification, object: nil)
         configureSentry()
         UpdateService.shared.start()
         // Starts watching for meeting start so the AI path is warmed up then.
@@ -254,9 +258,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.backgroundColor = .black
         // Sized to the content. The old 580×820 floor left a large empty band
         // under the card, which read as the card being lost in the window.
-        window.minSize = NSSize(width: 420, height: 560)
+        window.contentMinSize = NSSize(width: 420, height: 400)
         window.setContentSize(NSSize(width: 460, height: 620))
         window.center()
+        DesktopWindowLayout.fit(window)
 
         // 1. Activate the app FIRST (LSUIElement apps don't auto-activate)
         NSApp.activate(ignoringOtherApps: true)
@@ -1103,6 +1108,18 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         AppLogger.audio.info("System audio capture stopped — dual-source mode OFF")
     }
 
+    @objc private func fitWindowsToDesktop() {
+        for window in [settingsWindow, onboardingWindow, authWindow].compactMap({ $0 }) {
+            DesktopWindowLayout.fit(window)
+        }
+    }
+
+    @objc private func fitMovedWindow(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow,
+              window === settingsWindow || window === onboardingWindow || window === authWindow else { return }
+        DesktopWindowLayout.fit(window)
+    }
+
     // MARK: - Window Presentation
 
     public func showOnboarding() {
@@ -1120,17 +1137,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let hosting = NSHostingController(rootView: OnboardingView())
         let window = NSWindow(contentViewController: hosting)
         window.title = "Welcome to Meeting Flow"
-        window.styleMask = [.titled, .closable, .fullSizeContentView]
+        window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
+        window.contentMinSize = NSSize(width: 420, height: 400)
         window.setContentSize(OnboardingView.windowContentSize)
         
         // Center against AppKit's active screen. Computing a top offset from
         // `NSScreen.main.visibleFrame` can produce an off-screen window when
         // the status-bar app is launched from a different display/space.
         window.center()
+        DesktopWindowLayout.fit(window)
         
         // Now show window and make it key
         window.makeKeyAndOrderFront(nil)
@@ -1210,6 +1229,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Settings window and makes the settings look trapped under the overlay.
         UnifiedWindowController.shared.setInteractionEnabled(false)
         let hosting = NSHostingController(rootView: SettingsView(initialTab: initialTab))
+        hosting.sizingOptions = []
         let window = SettingsWindow(contentViewController: hosting)
         window.title = "Meeting Flow Settings"
         window.styleMask = Self.settingsWindowStyleMask
@@ -1234,20 +1254,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.isMovable = true
         window.collectionBehavior = [.managed, .participatesInCycle]
         
-        // Set a comfortable minimum so long settings sections do not feel
-        // trapped below the fold on the default frame.
-        window.minSize = NSSize(width: 860, height: 560)
-
-        // Position at top middle of the main screen
-        if let screen = NSScreen.main {
-            let width: CGFloat = 980
-            let height: CGFloat = 740
-            let x = (screen.visibleFrame.width - width) / 2 + screen.visibleFrame.minX
-            let y = screen.visibleFrame.maxY - height - 80 // 80pt margin from the top
-            window.setFrame(NSRect(x: x, y: y, width: width, height: height), display: true)
-        } else {
-            window.center()
-        }
+        window.contentMinSize = DesktopWindowLayout.settingsMinimum
+        window.contentMaxSize = DesktopWindowLayout.settingsMaximum
+        window.setContentSize(DesktopWindowLayout.settingsPreferred)
+        window.center()
+        window.setFrameAutosaveName("MeetingFlowSettings")
+        window.setFrameUsingName("MeetingFlowSettings")
+        DesktopWindowLayout.fit(window)
 
         // 1. Temporarily become a regular app before activation. An accessory
         // app may render the window but remain non-frontmost, making visible

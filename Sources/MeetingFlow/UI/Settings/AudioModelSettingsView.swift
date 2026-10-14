@@ -306,7 +306,7 @@ public struct AudioModelSettingsView: View {
                                 }
 
                                 if let size = WhisperModelSize(rawValue: selectedWhisper) {
-                                    HStack(spacing: 12) {
+                                    FlowLayout(spacing: 12) {
                                         Label(size.rawValue.hasSuffix(".en") ? "English optimized" : "Multilingual", systemImage: "character.bubble")
                                             .foregroundStyle(.statusSuccess)
                                             .help("Language coverage")
@@ -316,8 +316,7 @@ public struct AudioModelSettingsView: View {
                                             .help("Relative on-device workload; actual speed depends on the Mac and utterance length")
                                     }
                                     .font(.system(size: 11, weight: .semibold))
-                                    .lineLimit(1)
-                                    .fixedSize()
+                                    .fixedSize(horizontal: false, vertical: true)
                                 }
 
                                 if whisperState.isDownloading {

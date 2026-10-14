@@ -6,6 +6,8 @@ import AppKit
 @MainActor
 struct ControlBarView: View {
     let isTranscriptVisible: Bool
+    @State private var isCompact = false
+    @State private var showsElapsedTime = true
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
@@ -31,6 +33,12 @@ struct ControlBarView: View {
             } else {
                 expandedBar
             }
+        }
+        .onGeometryChange(for: Int.self) { geometry in
+            geometry.size.width < 680 ? 0 : (geometry.size.width < 900 ? 1 : 2)
+        } action: { tier in
+            isCompact = tier < 2
+            showsElapsedTime = tier > 0
         }
         .animation(Self.minimizeAnimation, value: isMinimized)
     }
@@ -252,7 +260,7 @@ struct ControlBarView: View {
                                     .font(.system(size: 15, weight: .bold))
                                     .symbolEffect(.bounce, value: isHoveringStart && !reduceMotion)
                             }
-                            Text(isStartingMeeting ? "Starting…" : (sttService.isListening ? "Stop Meeting" : "Start Meeting"))
+                            Text(meetingActionTitle)
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
                         .padding(.horizontal, 16)
@@ -313,7 +321,7 @@ struct ControlBarView: View {
             // Elapsed meeting time. Read from STTService rather than local view
             // state so it is correct however the session was started (control bar,
             // menu bar, or hotkey) and survives the view being rebuilt.
-            if sttService.isListening, let startedAt = sttService.listeningStartedAt {
+            if sttService.isListening, showsElapsedTime, let startedAt = sttService.listeningStartedAt {
                 MeetingElapsedLabel(startedAt: startedAt)
                     .transition(.opacity.combined(with: .move(edge: .leading)))
             }
@@ -382,7 +390,8 @@ struct ControlBarView: View {
                     title: sttService.isPaused ? "Resume" : "Pause",
                     titleVariants: ["Pause", "Resume"],
                     icon: sttService.isPaused ? "play.fill" : "pause.fill",
-                    fillsWidth: true
+                    fillsWidth: true,
+                    showsTitle: !isCompact
                 ) {
                     if sttService.isPaused {
                         sttService.resumeListening()
@@ -472,6 +481,12 @@ struct ControlBarView: View {
         )
     }
     
+    private var meetingActionTitle: String {
+        if isStartingMeeting { return "Starting…" }
+        if sttService.isListening { return isCompact ? "Stop" : "Stop Meeting" }
+        return isCompact ? "Start" : "Start Meeting"
+    }
+
     private func toggleMeeting() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
         guard !isStartingMeeting else { return }
@@ -514,7 +529,7 @@ struct ControlBarView: View {
         helpText: String,
         action: @escaping () -> Void
     ) -> some View {
-        ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, action: action)
+        ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, showsTitle: !isCompact, action: action)
             .help(helpText)
             .accessibilityLabel(title)
             .accessibilityHint(helpText)
@@ -527,17 +542,19 @@ struct ControlBarView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.85))
 
-                Text(profileManager.activeProfile.profileName)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.95))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    // Cap, don't fix. A hard 140pt frame still reserved the full
-                    // width for a short name like "Default Profile", padding the
-                    // chip with dead space and widening the gap in the middle of
-                    // the bar. The cap is what actually keeps an unusually long
-                    // name from pushing the trailing controls off the panel.
-                    .frame(maxWidth: 140, alignment: .leading)
+                if !isCompact {
+                    Text(profileManager.activeProfile.profileName)
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.95))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        // Cap, don't fix. A hard 140pt frame still reserved the full
+                        // width for a short name like "Default Profile", padding the
+                        // chip with dead space and widening the gap in the middle of
+                        // the bar. The cap is what actually keeps an unusually long
+                        // name from pushing the trailing controls off the panel.
+                        .frame(maxWidth: 140, alignment: .leading)
+                }
 
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .bold))
@@ -775,6 +792,7 @@ struct ControlActionButton: View {
     let icon: String
     /// Stretch to the room the bar has instead of hugging the label.
     var fillsWidth: Bool = false
+    var showsTitle: Bool = true
     let action: () -> Void
     
     @State private var isHovered = false
@@ -786,9 +804,11 @@ struct ControlActionButton: View {
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.78))
 
-                label
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.88))
+                if showsTitle {
+                    label
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.88))
+                }
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 6)

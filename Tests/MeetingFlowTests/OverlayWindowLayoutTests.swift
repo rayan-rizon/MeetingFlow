@@ -111,9 +111,9 @@ final class OverlayWindowLayoutTests: XCTestCase {
         )
     }
 
-    func testMinimumWidthPreservesCompleteControlBar() {
+    func testMinimumWidthSupportsCompactToolbar() {
         XCTAssertLessThan(OverlayWindowLayout.minWidth, OverlayWindowLayout.defaultWidth)
-        XCTAssertGreaterThanOrEqual(OverlayWindowLayout.minWidth, 900)
+        XCTAssertGreaterThanOrEqual(OverlayWindowLayout.minWidth, 560)
     }
 
     func testCollapsedPanelResizesHorizontallyButKeepsItsAuthoredHeight() {
@@ -382,7 +382,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
 
     @MainActor
     func testBarOnlyWidthLeavesRoomForTheFullToolbarContent() {
-        // The bar must never be resized into an icon-only fallback.
+        // The default bar retains its full labels; narrower windows use compact controls.
         XCTAssertEqual(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.defaultWidth)
         XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minWidth)
         XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minimizedWidth * 4)
@@ -423,7 +423,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
 
     func testExpandedResizeNeverUndercutsTheControlBarAndOverlayBody() {
         let clamped = OverlayWindowLayout.constrainedExpandedSize(
-            NSSize(width: 800, height: 120),
+            NSSize(width: OverlayWindowLayout.minWidth - 100, height: 120),
             within: visible
         )
         XCTAssertEqual(clamped.width, OverlayWindowLayout.minWidth)

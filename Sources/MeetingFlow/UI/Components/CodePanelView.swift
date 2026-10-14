@@ -8,6 +8,11 @@ enum CodePanelResizeBehavior {
     // chosen height after the first adjustment.
     static let defaultHeight: CGFloat = 340
 
+    /// A display change may reduce the viewport without changing the saved preference.
+    static func viewportHeight(preferred: CGFloat, available: CGFloat) -> CGFloat {
+        min(preferred, max(130, available))
+    }
+
     static func clamped(_ height: CGFloat) -> CGFloat {
         min(max(height, minimumHeight), maximumHeight)
     }
@@ -25,6 +30,7 @@ enum CodePanelResizeBehavior {
 /// Shows extracted problem + AI-generated solution with syntax highlighting.
 struct CodePanelView: View {
     @ObservedObject var viewModel: ScreenCaptureViewModel
+    var maximumContentHeight: CGFloat = .infinity
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -113,7 +119,10 @@ struct CodePanelView: View {
     /// (a detected problem or a generated solution). Drives the panel height:
     /// transient/empty states stay compact, real content gets the resizable area.
     private var displayedContentHeight: CGFloat {
-        hasScrollableContent ? codePanelHeight : 150
+        CodePanelResizeBehavior.viewportHeight(
+            preferred: hasScrollableContent ? codePanelHeight : 150,
+            available: maximumContentHeight
+        )
     }
 
     private var hasScrollableContent: Bool {

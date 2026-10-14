@@ -60,8 +60,10 @@ struct OnboardingView: View {
                     .padding(.top, 30)
 
                 // Sliding step content
-                ZStack {
+                ScrollView(.vertical) {
                     stepView(for: step)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 440)
                         .id(step.rawValue)
                         .transition(reduceMotion ? .opacity : .asymmetric(
                             insertion: .offset(x: CGFloat(slideDirection) * 400).combined(with: .opacity),
@@ -89,7 +91,8 @@ struct OnboardingView: View {
                 .frame(height: 60)
             }
         }
-        .frame(width: Self.windowContentSize.width, height: Self.windowContentSize.height)
+        .frame(minWidth: 420, idealWidth: Self.windowContentSize.width, maxWidth: .infinity,
+               minHeight: 400, idealHeight: Self.windowContentSize.height, maxHeight: .infinity)
         .preferredColorScheme(.dark)
         .onAppear {
             checkPermissionsSilently()
