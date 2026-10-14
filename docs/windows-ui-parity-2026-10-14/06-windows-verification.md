@@ -268,8 +268,8 @@ The credit-pack migration is deployed, and the same public catalogue read used b
 the app returns HTTP 200 with all three active packs. No checkout, subscription
 change, auth submission, or backend permission modification was performed.
 
-Final integrated package: `artifacts/windows/20261015-000922/MeetingFlow-win-x64.zip`.
-SHA-256: `84A750CB68A9B587B44D92AF50AB656672154D7A3A0FA8045BBD5B06AF1F1F81`.
+Final integrated package: `artifacts/windows/20261015-002232/MeetingFlow-win-x64.zip`.
+SHA-256: `4DABC200F45DD36FF5ACDC2F02A1CC29BD120A79EBE7A7E4598CE1BC8E445153`.
 All 666 manifest payload hashes match, with zero mismatches; the ZIP checksum matches.
 Local screenshots and UIA receipts remain under `artifacts/full-parity-evidence/`.
 
@@ -278,3 +278,22 @@ across OS renderers, unavailable live microphone capture, every DPI/sharing-app
 combination, financial checkout, or signing. The candidate is unsigned. CodeScene's
 pre-commit check could not run because its configured token is expired; installation
 diagnostics confirmed API 401. No passing Code Health verdict is claimed.
+
+
+Hosted PR review became available independently of the expired local CodeScene
+credential. Its first run found a new Bumpy Road Ahead rule violation in
+`OnScreenCapturePropertyChanged`. Capture phase painting and resizing were moved
+into a short helper with guard clauses. The full 346/81/143 verification was
+repeated successfully and the final package above was rebuilt after that refactor.
+The hosted review is rerun on the corrected PR; its final result is recorded by
+GitHub rather than inferred from the local token failure.
+
+An additional integrated-package audio smoke test confirms that final provider
+turns and AI answers still arrive after the latest main changes. An audio clip
+started before the app reached its listening-ready state was incomplete. Replaying
+it while listening produced two provider-final fragments around a spoken pause;
+the AI used the prior fragment as context. As on Mac, the report counts interviewer
+turns, so this fixture produces three entries including the early partial clip.
+This is not a claim of perfect transcription or model-answer accuracy. Native
+capture and regeneration were repeated; bounded complexity text wraps without
+horizontal loss. Test audio was stopped and system capture restored to Off.
