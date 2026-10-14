@@ -329,6 +329,13 @@ Deno.serve(async (request) => {
     if (relayClosed || client.readyState !== WebSocket.OPEN) return;
     const bytes = frame?.byteLength ?? -1;
     if (!frame || bytes > MAX_AUDIO_FRAME_BYTES || !audioBudget.accept(bytes, Date.now())) {
+      // Say why. A socket that dies a second after opening was silent in the
+      // logs, which is how this went unexplained for weeks.
+      console.warn(
+        `REJECTED flux-relay audio lane=${lane} engine=${engine} bytes=${bytes} ` +
+          `accepted=${audioBudget.acceptedSeconds.toFixed(2)}s ` +
+          `sinceStart=${Date.now() - startedAt}ms`,
+      );
       closeRelay(1008, "Invalid or excessive audio frame");
       return;
     }
