@@ -14,6 +14,10 @@ public struct InterviewSetupView: View {
     
     // Language Settings (from AppStorage)
     @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English"
+    // Read here so the language-support notes follow the engine the meeting will
+    // actually use when the user changes it in Audio & Models.
+    @AppStorage("transcriptionRoutingMode") private var routingModeRaw: String = TranscriptionRoutingMode.smartSaver.rawValue
+    @AppStorage("transcriptionEngine") private var selectedEngineRaw: String = TranscriptionEngine.whisper.rawValue
 
     public init() {}
     
@@ -198,8 +202,8 @@ public struct InterviewSetupView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                label("Output Language")
-                                Text("Language the AI uses to respond")
+                                label("Answer Language")
+                                Text("Default language for the AI's answers")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
@@ -213,6 +217,10 @@ public struct InterviewSetupView: View {
                                 accessibilityName: "Output Language"
                             )
                         }
+                        LanguageSupportNote(
+                            level: .supported,
+                            text: AnswerLanguageSupport.caption(outputLanguageName: outputLanguageName)
+                        )
                         
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -226,10 +234,14 @@ public struct InterviewSetupView: View {
                                 options: [WhisperModelResolver.automaticLanguageDisplayName]
                                     + SupportedLanguage.all.map(\.displayName),
                                 selection: meetingAudioLanguageBinding,
-                                title: { $0 },
+                                title: audioLanguageTitle,
                                 accessibilityName: "Meeting Audio Language"
                             )
                         }
+                        LanguageSupportNote(
+                            level: audioSupport.level,
+                            text: audioSupport.message
+                        )
                     }
                 }
             }
@@ -272,6 +284,46 @@ public struct InterviewSetupView: View {
             },
             set: { meetingAudioLanguage = $0 }
         )
+    }
+
+    // MARK: - Language support
+
+    private var liveEngine: TranscriptionEngine {
+        TranscriptionRoutingMode.liveEngine(
+            routing: TranscriptionRoutingMode(rawValue: routingModeRaw) ?? .smartSaver,
+            selected: TranscriptionEngine(rawValue: selectedEngineRaw) ?? .whisper
+        )
+    }
+
+    private func languageCode(forAudioChoice choice: String) -> String {
+        if choice == WhisperModelResolver.automaticLanguageDisplayName {
+            return WhisperModelResolver.automaticLanguageCode
+        }
+        return SupportedLanguage.all.first { $0.displayName == choice }?.code ?? "en"
+    }
+
+    private var audioSupport: TranscriptionLanguageSupport.Summary {
+        TranscriptionLanguageSupport.summary(
+            for: liveEngine,
+            languageCode: languageCode(forAudioChoice: meetingAudioLanguageBinding.wrappedValue)
+        )
+    }
+
+    /// A language the active engine cannot stream says so in the list itself.
+    private func audioLanguageTitle(_ choice: String) -> String {
+        // The selected value stays plain: the pill is narrow and the note under
+        // it already explains the problem. Only the other rows carry the tag.
+        if choice == meetingAudioLanguageBinding.wrappedValue { return choice }
+        let level = TranscriptionLanguageSupport.level(
+            for: liveEngine,
+            languageCode: languageCode(forAudioChoice: choice)
+        )
+        return level.isSupported ? choice : "\(choice) · not supported by \(liveEngine.shortName)"
+    }
+
+    private var outputLanguageName: String {
+        let code = profileManager.activeProfile.interviewLanguage
+        return SupportedLanguage.all.first { $0.code == code }?.displayName ?? code
     }
 
     private var canParseResume: Bool {
@@ -445,5 +497,46 @@ public struct InterviewSetupView: View {
         } catch {
             self.parseError = ErrorPresentation.message(for: error, fallback: "Couldn't read that file. Check it isn't open elsewhere and try again.")
         }
+    }
+}
+
+
+// MARK: - LanguageSupportNote
+
+/// One line under a language picker saying which model handles the choice and
+/// whether it is supported, so an unsupported pairing is visible before a
+/// meeting starts and not discovered as missing captions during one.
+private struct LanguageSupportNote: View {
+    let level: TranscriptionLanguageSupport.Level
+    let text: String
+
+    private var icon: String {
+        switch level {
+        case .supported: return "checkmark.circle.fill"
+        case .supportedWithNote: return "info.circle.fill"
+        case .unsupported: return "exclamationmark.triangle.fill"
+        }
+    }
+
+    private var tint: Color {
+        switch level {
+        case .supported: return .green
+        case .supportedWithNote: return .secondary
+        case .unsupported: return .orange
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(tint)
+            Text(text)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

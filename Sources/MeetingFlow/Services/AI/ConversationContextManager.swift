@@ -170,6 +170,7 @@ public final class ConversationContextManager: ObservableObject {
                 pinnedTurns: pinnedTurns.map { $0.toRust() },
                 screenContext: screenContext
             )
+            // The Rust prompt already ends with the per-question language line.
             return prompt + buildLiveRecoverySection(for: turn)
         }
         #endif
@@ -184,7 +185,7 @@ public final class ConversationContextManager: ObservableObject {
         \(pinnedSection)\(screenSection)
         \(promptLeadIn(for: turn)): <user_speech>\(Self.escapePromptData(punctuatedText))</user_speech>
         \(promptReplyCue(for: turn))
-        """ + buildLiveRecoverySection(for: turn)
+        """ + buildLanguageDirective(for: turn) + buildLiveRecoverySection(for: turn)
     }
 
     /// Adds deterministic follow-up handling to both native and shared-core prompt paths.
@@ -530,18 +531,48 @@ public final class ConversationContextManager: ObservableObject {
         return prompt
     }
 
+    /// The language rule for the answer, in the system instruction.
+    ///
+    /// The configured Output Language is the default; the answer follows the
+    /// question when it is asked in another language. Which language the
+    /// question is in is stated per turn (`languageDirective`), not here: it
+    /// used to be inferred from shared state that lagged the question, so the
+    /// first attempt for each new language came back in the previous one.
+    nonisolated static func languageRule(outputLanguage: String) -> String {
+        let outputName = SupportedLanguage.all.first { $0.code == outputLanguage }?.displayName
+            ?? "the language with code: \(outputLanguage)"
+        return "Respond in \(outputName). If the latest question is in another language, answer in that language."
+    }
+
+    /// Per-turn instruction naming the language of *this* question, or nil when
+    /// it is already the Output Language (or not known to be anything else).
+    nonisolated static func languageDirective(turnLanguage: String, outputLanguage: String) -> String? {
+        guard turnLanguage != outputLanguage,
+              turnLanguage != WhisperModelResolver.automaticLanguageCode,
+              let spoken = SupportedLanguage.all.first(where: { $0.code == turnLanguage }) else {
+            return nil
+        }
+        let outputName = SupportedLanguage.all.first { $0.code == outputLanguage }?.displayName ?? outputLanguage
+        return "The question above is in \(spoken.displayName). Answer in \(spoken.displayName), not \(outputName)."
+    }
+
+    private func buildLanguageDirective(for turn: ConversationTurn) -> String {
+        guard let directive = Self.languageDirective(
+            turnLanguage: turn.detectedLanguage,
+            outputLanguage: ProfileManager.shared.activeProfile.interviewLanguage
+        ) else { return "" }
+        return "\n\nLANGUAGE: \(directive)"
+    }
+
     /// Hard behavioral rules — language matching, response variety, and meta-commentary ban.
     private func buildHardRules(for profile: UserProfile) -> String {
-        let languageInstruction = profile.interviewLanguage == "en"
-            ? "English"
-            : "the language with code: \(profile.interviewLanguage)"
-        let matchLanguage = detectedLanguage != "en" ? detectedLanguage : "another language"
+        let languageRule = Self.languageRule(outputLanguage: profile.interviewLanguage)
         return """
 
 
         HARD RULES — follow these without exception:
         1. Always speak in first person: "I", "my", "we" for team contexts.
-        2. Respond in \(languageInstruction). If the other person speaks \(matchLanguage), match it.
+        2. \(languageRule)
         3. If something is unclear, answer the most reasonable interpretation naturally and confidently.
         4. Vary how you open answers — start sometimes mid-thought, sometimes with a brief reflection, sometimes with the direct point. Never start the same way twice in a row.
         5. Never include internal reasoning, self-corrections, or meta-commentary. Output only your final answer — never "Self-correction:", "---" dividers, "Revised approach:", or any internal process text. Never say "My answer should be...", "Since I don't have context...", "I'll assume...", or "Based on what I think they're asking..." — these expose your internal process. Just respond naturally.

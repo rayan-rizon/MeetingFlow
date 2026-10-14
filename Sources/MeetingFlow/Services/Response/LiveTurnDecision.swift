@@ -53,7 +53,7 @@ enum LiveTurnRoutingPolicy {
                 : nil
 
         case .question:
-            if phase == .final || trimmed.hasSuffix("?") {
+            if phase == .final || Self.endsWithQuestionMark(trimmed) {
                 return local(.answer, category: analysis.category)
             }
             // A question-shaped partial can be cut off in the middle of speech.
@@ -68,12 +68,21 @@ enum LiveTurnRoutingPolicy {
             // "Your design ignores latency." are all short. Only a lone word is
             // settled locally; everything else is Jev's call. (Acknowledgements
             // and filler never reach this branch.)
-            let wordCount = trimmed.split(whereSeparator: { $0.isWhitespace }).count
+            // Counted per script: a whole Japanese or Chinese sentence has no
+            // spaces and used to count as one word, so every question in those
+            // languages was ignored here.
+            let wordCount = SpokenWordCount.count(trimmed)
             return wordCount < 2 ? local(.ignore, category: analysis.category) : nil
 
         case .unknown:
             return nil
         }
+    }
+
+    /// `?`, the fullwidth `？` used in Chinese and Japanese, and the Arabic `؟`.
+    static func endsWithQuestionMark(_ text: String) -> Bool {
+        guard let last = text.last else { return false }
+        return last == "?" || last == "？" || last == "؟"
     }
 
     static func accepted(

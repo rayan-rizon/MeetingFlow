@@ -933,7 +933,14 @@ public final class STTService: ObservableObject {
                 result: TranscriptionResult(
                     text: text,
                     confidence: confidence,
-                    detectedLanguage: WhisperModelResolver.currentLanguageCode(),
+                    // The live engines report no language. Stamping the
+                    // configured one made a question asked in another language
+                    // arrive at the AI (and its answer-language checks) as the
+                    // wrong language, so identify it from the text itself.
+                    detectedLanguage: SpokenLanguageDetector.detect(
+                        text,
+                        fallback: WhisperModelResolver.currentLanguageCode()
+                    ),
                     isFinal: true
                 ),
                 engine: streamingEngine
@@ -1968,7 +1975,10 @@ public final class STTService: ObservableObject {
         return TranscriptionEnvelope(
             text: text,
             confidence: 0.60,
-            detectedLanguage: WhisperModelResolver.currentLanguageCode(),
+            detectedLanguage: SpokenLanguageDetector.detect(
+                text,
+                fallback: WhisperModelResolver.currentLanguageCode()
+            ),
             engine: partialExecutionEngine(for: source),
             isFinal: true,
             failureReason: "final_recovered_from_live_hypothesis"

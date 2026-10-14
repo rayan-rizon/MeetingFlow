@@ -57,11 +57,17 @@ struct AppLogoMarkView: View {
     }
 
     /// Loaded once and cached — avoids re-decoding the PNG on every render.
+    ///
+    /// The compiled-in copy comes first: it cannot be missing. The resource
+    /// bundle is only a fallback, and the generic waveform symbol is the last
+    /// resort rather than something users can actually see.
     private static let markImage: NSImage? = {
+        if let data = AppLogoMarkData.data, let image = NSImage(data: data) {
+            return image
+        }
         if let url = Bundle.safeModule.url(forResource: "AppLogoMark", withExtension: "png") {
             return NSImage(contentsOf: url)
         }
-        // Fall back to the full logo if the cropped mark isn't bundled.
         if let url = Bundle.safeModule.url(forResource: "AppLogo", withExtension: "png") {
             return NSImage(contentsOf: url)
         }

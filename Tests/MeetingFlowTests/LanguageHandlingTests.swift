@@ -1,0 +1,291 @@
+import Foundation
+import XCTest
+@testable import MeetingFlow
+
+/// Regression tests for the multilingual meeting fixes found in the live
+/// language test (2026-10-14): Japanese and Chinese questions were dropped as
+/// "one word", streamed turns were stamped with the configured language rather
+/// than the spoken one, and Settings never said which engine supports a language.
+final class LanguageHandlingTests: XCTestCase {
+
+    // MARK: - Word counting
+
+    func testSpacedLanguagesCountWhitespaceSeparatedWords() {
+        XCTAssertEqual(SpokenWordCount.count("What is your biggest strength"), 5)
+        XCTAssertEqual(SpokenWordCount.count("Was ist Ihre größte Stärke als Ingenieur"), 7)
+        // Korean uses spaces between words and must not be treated as unspaced.
+        XCTAssertEqual(SpokenWordCount.count("당신의 가장 큰 강점은 무엇입니까"), 5)
+    }
+
+    func testUnspacedLanguagesAreNotCountedAsOneWord() {
+        // The whole sentence has no spaces; it used to count as 1.
+        XCTAssertGreaterThanOrEqual(SpokenWordCount.count("エンジニアとしてのあなたの最大の強みは何ですか"), 5)
+        XCTAssertGreaterThanOrEqual(SpokenWordCount.count("你最大的优势是什么"), 4)
+        XCTAssertGreaterThanOrEqual(SpokenWordCount.count("คุณมีจุดแข็งอะไรบ้าง"), 3)
+    }
+
+    func testSingleCharacterReplyStillCountsAsOneWord() {
+        XCTAssertEqual(SpokenWordCount.count("好"), 1)
+        XCTAssertEqual(SpokenWordCount.count(""), 0)
+    }
+
+    func testMixedScriptTokensAddBothParts() {
+        // "Swift" is one word; the Japanese remainder adds its own.
+        XCTAssertGreaterThanOrEqual(SpokenWordCount.count("Swiftでの経験について教えてください"), 4)
+    }
+
+    // MARK: - Live routing
+
+    func testJapaneseAndChineseStatementsAreNotIgnoredLocally() {
+        for text in ["エンジニアとしてのあなたの最大の強みは何ですか", "你最大的优势是什么"] {
+            let analysis = QuestionClassifier.shared.analyze(text)
+            let decision = LiveTurnRoutingPolicy.localDecision(text: text, phase: .final, analysis: analysis)
+            // nil means "ask the semantic model", never a local ignore.
+            XCTAssertNotEqual(decision?.route, .ignore, "\(text) was dropped locally")
+        }
+    }
+
+    func testALoneWordIsStillIgnoredLocally() {
+        let analysis = QuestionClassifier.shared.analyze("Interesting")
+        if analysis.intent == .statement {
+            XCTAssertEqual(
+                LiveTurnRoutingPolicy.localDecision(text: "Interesting", phase: .final, analysis: analysis)?.route,
+                .ignore
+            )
+        }
+    }
+
+    func testFullwidthAndArabicQuestionMarksEndAQuestion() {
+        XCTAssertTrue(LiveTurnRoutingPolicy.endsWithQuestionMark("何ですか？"))
+        XCTAssertTrue(LiveTurnRoutingPolicy.endsWithQuestionMark("ما هي نقاط قوتك؟"))
+        XCTAssertTrue(LiveTurnRoutingPolicy.endsWithQuestionMark("Why?"))
+        XCTAssertFalse(LiveTurnRoutingPolicy.endsWithQuestionMark("Why."))
+    }
+
+    // MARK: - Spoken language detection
+
+    func testTheSpokenLanguageIsIdentifiedNotTheConfiguredOne() {
+        let cases: [(String, String)] = [
+            ("¿Cuál es tu mayor fortaleza como ingeniero de software?", "es"),
+            ("Was ist Ihre größte Stärke als Ingenieur in unserem Team?", "de"),
+            ("Quelle est votre plus grande force en tant qu'ingénieur logiciel ?", "fr"),
+            ("What is your biggest strength as a software engineer on this team?", "en"),
+            ("エンジニアとしてのあなたの最大の強みは何ですか", "ja"),
+            ("你最大的优势是什么", "zh"),
+            ("Какая у вас самая сильная сторона как инженера", "ru"),
+        ]
+        for (text, expected) in cases {
+            // The meeting is configured for German; the speaker is not using it.
+            XCTAssertEqual(SpokenLanguageDetector.detect(text, fallback: "de"), expected, text)
+        }
+    }
+
+    func testShortOrAmbiguousTextFallsBackToTheConfiguredLanguage() {
+        XCTAssertEqual(SpokenLanguageDetector.detect("Yes", fallback: "de"), "de")
+        XCTAssertEqual(SpokenLanguageDetector.detect("Okay, thanks", fallback: "fr"), "fr")
+    }
+
+    func testAutoDetectFallsBackToEnglishNotTheLiteralAuto() {
+        XCTAssertEqual(SpokenLanguageDetector.detect("Hmm", fallback: WhisperModelResolver.automaticLanguageCode), "en")
+    }
+
+    // MARK: - Answer language rule
+
+    func testSystemRuleDefaultsToTheOutputLanguageAndFollowsTheQuestion() {
+        let rule = ConversationContextManager.languageRule(outputLanguage: "de")
+        XCTAssertTrue(rule.hasPrefix("Respond in German"), rule)
+        XCTAssertTrue(rule.contains("another language"), rule)
+    }
+
+    func testEachQuestionNamesItsOwnLanguage() {
+        let directive = ConversationContextManager.languageDirective(turnLanguage: "es", outputLanguage: "en")
+        XCTAssertEqual(directive, "The question above is in Spanish. Answer in Spanish, not English.")
+    }
+
+    func testNoDirectiveWhenTheQuestionIsInTheOutputLanguage() {
+        XCTAssertNil(ConversationContextManager.languageDirective(turnLanguage: "en", outputLanguage: "en"))
+        XCTAssertNil(ConversationContextManager.languageDirective(turnLanguage: "de", outputLanguage: "de"))
+    }
+
+    func testNoDirectiveForAutoOrUnknownLanguages() {
+        XCTAssertNil(ConversationContextManager.languageDirective(
+            turnLanguage: WhisperModelResolver.automaticLanguageCode, outputLanguage: "fr"))
+        XCTAssertNil(ConversationContextManager.languageDirective(turnLanguage: "xx", outputLanguage: "fr"))
+    }
+
+    func testDirectiveWorksForNonLatinLanguages() {
+        let directive = ConversationContextManager.languageDirective(turnLanguage: "ja", outputLanguage: "en")
+        XCTAssertEqual(directive, "The question above is in Japanese. Answer in Japanese, not English.")
+    }
+
+    // MARK: - Language support by model
+
+    func testSonioxSupportsEveryListedLanguage() {
+        for language in SupportedLanguage.all {
+            XCTAssertEqual(
+                TranscriptionLanguageSupport.level(for: .soniox, languageCode: language.code),
+                .supported,
+                language.displayName
+            )
+        }
+        XCTAssertEqual(TranscriptionLanguageSupport.level(for: .soniox, languageCode: "auto"), .supported)
+    }
+
+    func testDeepgramStreamingCoversExactlyTheDocumentedTenLanguages() {
+        XCTAssertEqual(TranscriptionLanguageSupport.deepgramLiveLanguages.count, 10)
+        for engine in [TranscriptionEngine.nova3, .deepgramFlux] {
+            for language in SupportedLanguage.all {
+                let level = TranscriptionLanguageSupport.level(for: engine, languageCode: language.code)
+                XCTAssertEqual(
+                    level.isSupported,
+                    TranscriptionLanguageSupport.deepgramLiveLanguages.contains(language.code),
+                    "\(engine) \(language.displayName)"
+                )
+            }
+        }
+    }
+
+    func testUnsupportedPairingNamesTheFix() {
+        let summary = TranscriptionLanguageSupport.summary(for: .deepgramFlux, languageCode: "ko")
+        XCTAssertFalse(summary.level.isSupported)
+        XCTAssertTrue(summary.message.contains("Korean"), summary.message)
+        XCTAssertTrue(summary.message.contains("Soniox"), summary.message)
+    }
+
+    func testAppleDictationUsesInstalledLocalesAndCannotAutoDetect() {
+        XCTAssertTrue(TranscriptionLanguageSupport.level(for: .appleDictation, languageCode: "en", hasAppleLocale: { _ in true }).isSupported)
+        XCTAssertFalse(TranscriptionLanguageSupport.level(for: .appleDictation, languageCode: "bn", hasAppleLocale: { $0 == "en" }).isSupported)
+        XCTAssertFalse(TranscriptionLanguageSupport.level(for: .appleDictation, languageCode: "auto", hasAppleLocale: { _ in true }).isSupported)
+    }
+
+    func testWhisperNotesTheHeavierModelForNonLatinScripts() {
+        if case .supportedWithNote = TranscriptionLanguageSupport.level(for: .whisper, languageCode: "ja") {} else {
+            XCTFail("Japanese on Whisper should carry the larger-model note")
+        }
+        XCTAssertEqual(TranscriptionLanguageSupport.level(for: .whisper, languageCode: "de"), .supported)
+    }
+
+    func testSettingsAndTheMeetingAgreeOnTheEngine() {
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .smartSaver, selected: .whisper), .soniox)
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .deepgramFlux), .deepgramFlux)
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .whisper), .nova3)
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .soniox), .whisper)
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation), .appleDictation)
+    }
+
+    func testAnswerCaptionNamesBothAnswerModels() {
+        let caption = AnswerLanguageSupport.caption(outputLanguageName: "Japanese")
+        XCTAssertTrue(caption.contains(AppConfig.primaryGeminiModel.displayName))
+        XCTAssertTrue(caption.contains(AppConfig.fallbackGeminiModel.displayName))
+        XCTAssertTrue(caption.contains("Japanese"))
+    }
+}
+
+/// The overlay's low-credit strip turns a bare balance into minutes of meeting.
+final class MeetingCreditEstimateTests: XCTestCase {
+
+    func testDefaultSetupUsesTheDocumentedMixedMinuteCost() {
+        XCTAssertEqual(
+            MeetingCreditEstimate.creditsPerMinute(engine: .soniox),
+            AppConfig.estimatedMixedCreditsPerMinute
+        )
+        // 57 credits, the figure from the confusing screenshot.
+        let minutes = MeetingCreditEstimate.minutes(credits: 57, engine: .soniox)
+        XCTAssertEqual(minutes ?? 0, 57 / AppConfig.estimatedMixedCreditsPerMinute, accuracy: 0.001)
+        XCTAssertEqual(MeetingCreditEstimate.describe(minutes: minutes ?? 0), "about 13 min")
+    }
+
+    func testTwoFluxLanesCostAboutSeventeenCreditsAMinute() {
+        let perMinute = MeetingCreditEstimate.creditsPerMinute(engine: .deepgramFlux, lanes: 2) ?? 0
+        XCTAssertEqual(perMinute, 17, accuracy: 1.5)
+    }
+
+    func testOnDeviceEnginesHaveNoMinuteEstimate() {
+        XCTAssertNil(MeetingCreditEstimate.minutes(credits: 100, engine: .whisper))
+        XCTAssertNil(MeetingCreditEstimate.minutes(credits: 100, engine: .appleDictation))
+    }
+
+    func testNegativeBalanceHasNoEstimate() {
+        XCTAssertNil(MeetingCreditEstimate.minutes(credits: -1, engine: .soniox))
+    }
+
+    func testDescriptionsReadAsDurations() {
+        XCTAssertEqual(MeetingCreditEstimate.describe(minutes: 0.4), "under a minute")
+        XCTAssertEqual(MeetingCreditEstimate.describe(minutes: 12.4), "about 12 min")
+        XCTAssertEqual(MeetingCreditEstimate.describe(minutes: 59.6), "about 1 h")
+        XCTAssertEqual(MeetingCreditEstimate.describe(minutes: 145), "about 2 h 25 min")
+        XCTAssertEqual(MeetingCreditEstimate.describe(minutes: 700), "about 11 h")
+    }
+
+    func testLargestPackIsHoursNotAnOpaqueNumber() {
+        let minutes = MeetingCreditEstimate.minutes(credits: 3120, engine: .soniox) ?? 0
+        XCTAssertTrue(MeetingCreditEstimate.describe(minutes: minutes).contains(" h"))
+    }
+}
+
+/// The control bar gives things up one at a time instead of flipping between two
+/// different-looking layouts at one cut-off.
+final class ControlBarDensityTests: XCTestCase {
+
+    func testTheDefaultPanelWidthShowsEverything() {
+        XCTAssertEqual(ControlBarDensity(width: OverlayWindowLayout.defaultWidth), .full)
+    }
+
+    func testLabelsSurviveUntilTheyReallyDoNotFit() {
+        XCTAssertEqual(ControlBarDensity(width: 899), .balanced)
+        XCTAssertEqual(ControlBarDensity(width: 840), .balanced)
+        XCTAssertTrue(ControlBarDensity(width: 850).showsActionLabels)
+        XCTAssertFalse(ControlBarDensity(width: 850).showsProfileName)
+    }
+
+    func testIconsOnlyBelowTheLabelledMinimum() {
+        XCTAssertEqual(ControlBarDensity(width: 839), .compact)
+        XCTAssertFalse(ControlBarDensity(width: 820).showsActionLabels)
+        XCTAssertTrue(ControlBarDensity(width: 820).showsElapsedTime)
+    }
+
+    func testTheNarrowestBarDropsTheTimerToo() {
+        XCTAssertEqual(ControlBarDensity(width: 679), .minimal)
+        XCTAssertFalse(ControlBarDensity(width: 640).showsElapsedTime)
+    }
+
+    func testDensityOnlyEverShrinksAsTheBarNarrows() {
+        // Walking from wide to narrow, a feature that has gone never returns,
+        // and the profile name always goes before the action labels do.
+        var seenNoName = false, seenNoLabels = false, seenNoTimer = false
+        for width in stride(from: 1200.0, through: 600.0, by: -5.0) {
+            let d = ControlBarDensity(width: CGFloat(width))
+            if seenNoName { XCTAssertFalse(d.showsProfileName, "\(width)") }
+            if seenNoLabels { XCTAssertFalse(d.showsActionLabels, "\(width)") }
+            if seenNoTimer { XCTAssertFalse(d.showsElapsedTime, "\(width)") }
+            if !d.showsActionLabels { XCTAssertFalse(d.showsProfileName, "\(width)") }
+            seenNoName = seenNoName || !d.showsProfileName
+            seenNoLabels = seenNoLabels || !d.showsActionLabels
+            seenNoTimer = seenNoTimer || !d.showsElapsedTime
+        }
+        XCTAssertTrue(seenNoName && seenNoLabels && seenNoTimer)
+    }
+}
+
+final class OverlayWidthDefaultsTests: XCTestCase {
+
+    func testResetWritesTheSameWidthAFreshInstallUses() {
+        let suite = UserDefaults(suiteName: "overlay-width-\(UUID().uuidString)")!
+        // Mirror what resetAllSettings writes for the overlay width.
+        suite.set(Double(OverlayWindowLayout.defaultWidth), forKey: "overlayWidth")
+        XCTAssertEqual(
+            OverlayWindowLayout.preferredWidth(saved: suite.double(forKey: "overlayWidth")),
+            OverlayWindowLayout.defaultWidth
+        )
+        XCTAssertEqual(ControlBarDensity(width: OverlayWindowLayout.defaultWidth), .full)
+    }
+
+    func testTheLegacyResetWidthIsTreatedAsUnset() {
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 820), OverlayWindowLayout.defaultWidth)
+    }
+
+    func testARealUserChosenWidthIsKept() {
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1000), 1000)
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 700), 700)
+    }
+}

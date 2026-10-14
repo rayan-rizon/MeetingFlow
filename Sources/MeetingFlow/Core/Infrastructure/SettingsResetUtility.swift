@@ -43,7 +43,11 @@ public enum SettingsResetUtility {
         defaults.set(false, forKey: "isClickThrough")
         defaults.set(false, forKey: "isTeleprompterMode")
         defaults.set(true, forKey: "isMetronomeEnabled")
-        defaults.set(820.0, forKey: "overlayWidth")
+        // The same width a fresh install opens at. This used to be a hard-coded
+        // 820, which is narrower than the fully labelled bar needs, so after a
+        // reset the bar showed icon-only buttons where a normal launch showed
+        // "Start Meeting", "New Session" and the profile name.
+        defaults.set(Double(OverlayWindowLayout.defaultWidth), forKey: "overlayWidth")
         defaults.set(280.0, forKey: "overlayHeight")
         defaults.set(false, forKey: "isFocusMode")
         defaults.set(340.0, forKey: "codePanelHeight")

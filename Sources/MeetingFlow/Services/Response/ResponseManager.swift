@@ -260,8 +260,8 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func handlePartialTranscription(_ text: String) {
-        let words = text.split(whereSeparator: { $0.isWhitespace })
-        guard words.count >= AppConfig.speculativeMinWords else { return }
+        let wordCount = SpokenWordCount.count(text)
+        guard wordCount >= AppConfig.speculativeMinWords else { return }
         guard !isGenerating else { return }
         guard isOnline else { return }
 
@@ -277,8 +277,8 @@ public final class ResponseManager: ObservableObject {
         } else {
             // Partial transcripts commonly arrive one word at a time. Four new
             // words is enough context to justify another semantic decision.
-            guard words.count >= lastPartialDecisionWordCount + 4 else { return }
-            lastPartialDecisionWordCount = words.count
+            guard wordCount >= lastPartialDecisionWordCount + 4 else { return }
+            lastPartialDecisionWordCount = wordCount
         }
 
         // This is only an eligibility check. It must never replace the handle
@@ -343,6 +343,7 @@ public final class ResponseManager: ObservableObject {
                 speaker: .interviewer,
                 text: text,
                 confidence: 0.6,
+                detectedLanguage: SpokenLanguageDetector.detect(text, fallback: profile.interviewLanguage),
                 questionCategory: decision.category ?? .unknown,
                 utteranceIntent: .question
             )
@@ -621,7 +622,7 @@ public final class ResponseManager: ObservableObject {
 
         guard let (decision, analysis) = await decideRoute(for: turn) else { return }
 
-        AppLogger.ai.info("Turn routed \(String(describing: decision.route), privacy: .public) by=\(decision.model, privacy: .public) conf=\(decision.confidence, privacy: .public) intent=\(String(describing: analysis.intent), privacy: .public) words=\(turn.text.split(separator: " ").count, privacy: .public)")
+        AppLogger.ai.info("Turn routed \(String(describing: decision.route), privacy: .public) by=\(decision.model, privacy: .public) conf=\(decision.confidence, privacy: .public) intent=\(String(describing: analysis.intent), privacy: .public) words=\(SpokenWordCount.count(turn.text), privacy: .public)")
         guard decision.route == .answer || decision.route == .brief else {
             // Do not clear the useful answer already on screen for narration,
             // acknowledgements, silence, or an unfinished fragment.
@@ -1240,16 +1241,16 @@ public final class ResponseManager: ObservableObject {
     ) async -> StreamRecoveryOutcome {
         var state = initialState
         state.fullText = ResponseTextProcessor.truncateToLastCompleteSentence(ResponseText(state.fullText))
-        let words = state.fullText.split(whereSeparator: { $0.isWhitespace })
+        let wordCount = SpokenWordCount.count(state.fullText)
 
-        guard words.count < 40 else {
+        guard wordCount < 40 else {
             state.finishedCleanly = true
             state.streamTimedOut = true
-            AppLogger.ai.info("Degenerate stream: delivering partial (\(words.count) words)")
+            AppLogger.ai.info("Degenerate stream: delivering partial (\(wordCount) words)")
             return .ready(state)
         }
 
-        AppLogger.ai.info("Degenerate stream: insufficient content (\(words.count) words), attempting quality retry")
+        AppLogger.ai.info("Degenerate stream: insufficient content (\(wordCount) words), attempting quality retry")
         guard let retried = await qualityRetry(
             prompt: request.prompt,
             systemInstruction: request.systemInstruction,
@@ -1345,7 +1346,7 @@ public final class ResponseManager: ObservableObject {
         _ text: String,
         request: StreamingGenerationRequest
     ) -> Bool {
-        let words = text.split(whereSeparator: { $0.isWhitespace }).count
+        let words = SpokenWordCount.count(text)
         if request.profile.meetingType == .clientCall,
            request.turn.utteranceIntent == .question,
            request.policy.band >= .standard {
@@ -1504,7 +1505,7 @@ public final class ResponseManager: ObservableObject {
         }
 
         if ResponseTextProcessor.isAmbiguousFollowUpQuestion(ResponseText(request.turn.text)),
-           fullText.split(whereSeparator: { $0.isWhitespace }).count < 18 {
+           SpokenWordCount.count(fullText) < 18 {
             AppLogger.ai.warning("Ambiguous follow-up produced a too-short reply. Attempting continuation retry.")
             if let retried = await qualityRetry(request: request, forceRelevance: true, forceContinuation: true) {
                 fullText = retried

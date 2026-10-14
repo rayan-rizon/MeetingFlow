@@ -6,8 +6,10 @@ import AppKit
 @MainActor
 struct ControlBarView: View {
     let isTranscriptVisible: Bool
-    @State private var isCompact = false
-    @State private var showsElapsedTime = true
+    @State private var density: ControlBarDensity = .full
+    /// Icon-only buttons (the labels no longer fit).
+    private var isCompact: Bool { !density.showsActionLabels }
+    private var showsElapsedTime: Bool { density.showsElapsedTime }
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var authService = SupabaseService.shared
     @ObservedObject private var profileManager = ProfileManager.shared
@@ -34,11 +36,10 @@ struct ControlBarView: View {
                 expandedBar
             }
         }
-        .onGeometryChange(for: Int.self) { geometry in
-            geometry.size.width < 680 ? 0 : (geometry.size.width < 900 ? 1 : 2)
-        } action: { tier in
-            isCompact = tier < 2
-            showsElapsedTime = tier > 0
+        .onGeometryChange(for: ControlBarDensity.self) { geometry in
+            ControlBarDensity(width: geometry.size.width)
+        } action: { newDensity in
+            density = newDensity
         }
         .animation(Self.minimizeAnimation, value: isMinimized)
     }
@@ -542,7 +543,7 @@ struct ControlBarView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.85))
 
-                if !isCompact {
+                if density.showsProfileName {
                     Text(profileManager.activeProfile.profileName)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
                         .foregroundStyle(.primary.opacity(isHoveringProfile ? 1.0 : 0.95))
@@ -1261,4 +1262,45 @@ struct SettingsActionRow: View {
 #Preview {
     ControlBarView(isTranscriptVisible: false)
         .padding()
+}
+
+
+// MARK: - ControlBarDensity
+
+/// How much of the bar fits at a given width.
+///
+/// The bar used to switch from fully labelled to icon-only at a single 900pt
+/// cut-off, so a window only slightly narrower than its 920pt default looked
+/// like a different app: "Start" instead of "Start Meeting", icons with no text,
+/// no profile name. It now gives things up one at a time, cheapest first:
+/// the profile name (the widest optional item), then the action labels, then
+/// the elapsed time. The widths come from measuring the bar in a running
+/// meeting, where its widest state (Stop, timer, Pause) needs about 920pt with
+/// everything and about 830pt without the profile name.
+enum ControlBarDensity: Hashable, Sendable {
+    /// Everything: labels, profile name, elapsed time.
+    case full
+    /// Labels and elapsed time stay; the profile shows as an icon.
+    case balanced
+    /// Icon-only buttons, elapsed time kept.
+    case compact
+    /// The narrowest bar: icon-only and no elapsed time.
+    case minimal
+
+    static let fullMinimumWidth: CGFloat = 900
+    static let balancedMinimumWidth: CGFloat = 840
+    static let compactMinimumWidth: CGFloat = 680
+
+    init(width: CGFloat) {
+        switch width {
+        case Self.fullMinimumWidth...: self = .full
+        case Self.balancedMinimumWidth...: self = .balanced
+        case Self.compactMinimumWidth...: self = .compact
+        default: self = .minimal
+        }
+    }
+
+    var showsProfileName: Bool { self == .full }
+    var showsActionLabels: Bool { self == .full || self == .balanced }
+    var showsElapsedTime: Bool { self != .minimal }
 }

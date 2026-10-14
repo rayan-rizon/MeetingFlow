@@ -1279,9 +1279,14 @@ enum OverlayWindowLayout {
         transcriptVisible
     }
 
+    /// The width older builds wrote when settings were reset. It was never a
+    /// choice the user made, so it is read as "no saved width" instead of
+    /// pinning the bar to a size too narrow for its labels.
+    static let legacyResetWidth: CGFloat = 820
+
     static func preferredWidth(saved: Double) -> CGFloat {
         let width = CGFloat(saved)
-        guard width >= minWidth, width <= maxWidth else { return defaultWidth }
+        guard width >= minWidth, width <= maxWidth, width != legacyResetWidth else { return defaultWidth }
         return width
     }
 

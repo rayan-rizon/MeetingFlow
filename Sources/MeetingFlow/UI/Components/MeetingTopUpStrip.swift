@@ -96,56 +96,181 @@ struct MeetingTopUpStrip: View {
         }
     }
 
+    // MARK: - Low-credit presentation
+    //
+    // "57 credits left" was a bare number: no scale, no unit anyone plans in.
+    // The strip now leads with the time the balance buys, keeps the exact
+    // credits as supporting detail, shows how much of the allowance is left,
+    // and names each pack by what it adds.
+
+    private var engine: TranscriptionEngine { STTService.shared.currentTranscriptionEngine() }
+
+    private var remainingCredits: Double? { subscription.creditsRemainingIncludingPacks }
+
+    private var minutesLeft: Double? {
+        remainingCredits.flatMap { MeetingCreditEstimate.minutes(credits: $0, engine: engine) }
+    }
+
+    private var isUrgent: Bool {
+        if subscription.isOutOfCredits { return true }
+        guard let minutesLeft else { return false }
+        return minutesLeft < MeetingCreditEstimate.urgentMinutes
+    }
+
+    private var tint: Color { isUrgent ? Color.statusDanger : Color.brandOrange }
+
     private var headline: String {
-        if subscription.isOutOfCredits {
-            return "Out of credits — this meeting is on reserve"
+        if subscription.isOutOfCredits { return "You're out of credits" }
+        if let minutesLeft {
+            return "\(MeetingCreditEstimate.describe(minutes: minutesLeft).capitalizedFirst) of meeting left"
         }
-        if let remaining = subscription.creditsRemainingIncludingPacks {
-            return "\(Int(remaining).formatted()) credits left"
+        if let remaining = remainingCredits {
+            return "\(Int(remaining).formatted()) credits remaining"
         }
         return "Running low on credits"
     }
 
+    private var detail: String {
+        if subscription.isOutOfCredits {
+            return "This meeting is running on a short reserve. Add credits to keep transcribing."
+        }
+        guard let remaining = remainingCredits else { return "Add credits to keep going." }
+        let credits = Int(remaining).formatted()
+        if subscription.creditLimit > 0 {
+            return "\(credits) of \(subscription.creditLimit.formatted()) credits left"
+        }
+        return "\(credits) credits left"
+    }
+
+    /// 0...1 share of the allowance still available; nil when it is not meaningful.
+    private var fractionRemaining: Double? {
+        guard let remaining = remainingCredits, subscription.creditLimit > 0 else { return nil }
+        let total = max(Double(subscription.creditLimit), remaining)
+        return min(1, max(0, remaining / total))
+    }
+
+    private func packMinutes(_ pack: CreditPackRow) -> String? {
+        MeetingCreditEstimate.minutes(credits: Double(pack.credits), engine: engine)
+            .map { MeetingCreditEstimate.describe(minutes: $0).replacingOccurrences(of: "about ", with: "~") }
+    }
+
     private var packPicker: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "bolt.fill")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.brandOrange)
-            Text(headline)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            ForEach(subscription.creditPacks.prefix(3)) { pack in
-                Button {
-                    Task { await start(pack) }
-                } label: {
-                    HStack(spacing: 4) {
-                        if case .loading(let id) = phase, id == pack.id {
-                            ProgressView().controlSize(.mini)
-                        }
-                        Text("+\(pack.credits.formatted()) · \(price(pack.price_usd_cents))")
-                            .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                    }
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.brandOrange.opacity(0.16)))
-                    .overlay(Capsule().stroke(Color.brandOrange.opacity(0.45), lineWidth: 0.5))
-                    .foregroundStyle(Color.brandOrange)
-                }
-                .buttonStyle(.plain)
-                .disabled(phase != .idle)
-                .help("Add \(pack.credits.formatted()) credits for \(price(pack.price_usd_cents))")
+        HStack(spacing: 12) {
+            ZStack {
+                Circle().fill(tint.opacity(0.16))
+                Image(systemName: subscription.isOutOfCredits ? "bolt.slash.fill" : "bolt.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(tint)
             }
+            .frame(width: 30, height: 30)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(headline)
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+                HStack(spacing: 8) {
+                    if let fraction = fractionRemaining, !subscription.isOutOfCredits {
+                        creditBar(fraction)
+                    }
+                    Text(detail)
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+
+            Spacer(minLength: 8)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Text("Add credits")
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                    ForEach(subscription.creditPacks.prefix(3)) { pack in
+                        packButton(pack)
+                    }
+                }
+                addCreditsMenu
+            }
+
             Button {
                 dismissed = true
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(.secondary)
+                    .frame(width: 18, height: 18)
             }
             .buttonStyle(.plain)
             .help("Hide for this meeting")
+            .accessibilityLabel("Hide low credit notice for this meeting")
         }
+    }
+
+    private func creditBar(_ fraction: Double) -> some View {
+        Capsule()
+            .fill(Color.primary.opacity(0.10))
+            .frame(width: 64, height: 4)
+            .overlay(alignment: .leading) {
+                Capsule()
+                    .fill(tint)
+                    .frame(width: max(4, 64 * fraction), height: 4)
+            }
+            .accessibilityHidden(true)
+    }
+
+    private func packButton(_ pack: CreditPackRow) -> some View {
+        Button {
+            Task { await start(pack) }
+        } label: {
+            VStack(spacing: 1) {
+                HStack(spacing: 4) {
+                    if case .loading(let id) = phase, id == pack.id {
+                        ProgressView().controlSize(.mini)
+                    }
+                    Text("\(pack.credits.formatted()) credits")
+                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                }
+                Text([price(pack.price_usd_cents), packMinutes(pack)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(Color.brandOrange.opacity(0.8))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.brandOrange.opacity(0.14)))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.brandOrange.opacity(0.45), lineWidth: 0.5))
+            .foregroundStyle(Color.brandOrange)
+        }
+        .buttonStyle(.plain)
+        .disabled(phase != .idle)
+        .help("Add \(pack.credits.formatted()) credits for \(price(pack.price_usd_cents))")
+        .accessibilityLabel("Add \(pack.credits.formatted()) credits for \(price(pack.price_usd_cents))")
+    }
+
+    /// The narrow layout: one button, packs in a menu.
+    private var addCreditsMenu: some View {
+        Menu {
+            ForEach(subscription.creditPacks.prefix(3)) { pack in
+                Button {
+                    Task { await start(pack) }
+                } label: {
+                    Text("\(pack.credits.formatted()) credits — \(price(pack.price_usd_cents))")
+                }
+            }
+        } label: {
+            Text("Add credits")
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(Color.brandOrange.opacity(0.16)))
+                .overlay(Capsule().stroke(Color.brandOrange.opacity(0.45), lineWidth: 0.5))
+                .foregroundStyle(Color.brandOrange)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(phase != .idle)
     }
 
     private func confirmation(_ preview: QuickTopUpPreview, requestID: UUID) -> some View {
@@ -249,4 +374,10 @@ struct MeetingTopUpStrip: View {
         let value = Double(cents ?? 0) / 100
         return value.formatted(.currency(code: "USD"))
     }
+}
+
+
+private extension String {
+    /// Upper-cases only the first character ("about 12 min" -> "About 12 min").
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

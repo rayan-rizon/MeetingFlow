@@ -58,16 +58,10 @@ extension STTService {
     }
 
     func currentTranscriptionEngine() -> TranscriptionEngine {
-        switch currentTranscriptionRoutingMode() {
-        case .smartSaver:
-            return .soniox
-        case .cloudQuality:
-            let selected = selectedTranscriptionEngine()
-            return selected.runsOnDevice ? .nova3 : selected
-        case .localPrivacy:
-            let selected = selectedTranscriptionEngine()
-            return selected.runsOnDevice ? selected : .whisper
-        }
+        TranscriptionRoutingMode.liveEngine(
+            routing: currentTranscriptionRoutingMode(),
+            selected: selectedTranscriptionEngine()
+        )
     }
 
     func currentTranscriptionEngine(for source: AudioSource) -> TranscriptionEngine {
