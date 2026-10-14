@@ -9,6 +9,7 @@ using MeetingFlow.WinUI.Services;
 using MeetingFlow.WinUI.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.UI;
@@ -20,6 +21,8 @@ namespace MeetingFlow.WinUI.Views;
 /// </summary>
 public sealed partial class SettingsWindow : Window
 {
+    private bool _animateNextSettingsTabChange;
+
     private void PromoCodeChanged(object sender, TextChangedEventArgs e)
     {
         if (sender is TextBox input) ViewModel.PromoCode = input.Text;
@@ -63,6 +66,7 @@ public sealed partial class SettingsWindow : Window
         WindowHelper.ApplyDarkWindowChrome(this);
         ThemeManager.Initialize(this);
         RootGrid.ActualThemeChanged += (_, _) => ApplyAdaptiveSettingsTheme();
+        SideNav.Loaded += (_, _) => ApplySettingsNavigationTransitions();
 
         // Current macOS reference: 980×740 logical points.
         var appWindow = Microsoft.UI.Windowing.AppWindow.GetFromWindowId(
@@ -353,6 +357,51 @@ public sealed partial class SettingsWindow : Window
         ContentScrollViewer?.ChangeView(null, 0, null, disableAnimation: true);
     }
 
+    private void SideNav_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        _animateNextSettingsTabChange = true;
+    }
+
+    private void SideNav_PointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        // A press on the already-selected destination produces no property change.
+        // Defer cleanup until this routed input event finishes so a selection committed
+        // on pointer-up can capture its pointer intent before a later keyboard action.
+        DispatcherQueue.TryEnqueue(() => { _animateNextSettingsTabChange = false; });
+    }
+
+    private void SideNav_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        _animateNextSettingsTabChange = false;
+    }
+
+    private void ApplySettingsNavigationTransitions()
+    {
+        if (SideNav is null) return;
+
+        bool animationsEnabled = !AnimationHelper.ReducedMotion;
+        foreach (var item in SideNav.Items)
+        {
+            if (SideNav.ContainerFromItem(item) is not ListBoxItem container) continue;
+            container.ApplyTemplate();
+            if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(container, 0) is not FrameworkElement templateRoot)
+                continue;
+
+            foreach (var group in VisualStateManager.GetVisualStateGroups(templateRoot))
+            {
+                double durationMs = group.Name switch
+                {
+                    "CommonStates" => 160,
+                    "SelectionStates" => 140,
+                    _ => 0
+                };
+                if (!animationsEnabled) durationMs = 0;
+                foreach (var transition in group.Transitions)
+                    transition.GeneratedDuration = new Duration(TimeSpan.FromMilliseconds(durationMs));
+            }
+        }
+    }
+
     private void MeetingAudioLangBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializingSelections) return;
@@ -532,12 +581,37 @@ public sealed partial class SettingsWindow : Window
         visual.StartAnimation("Offset.X", animation);
     }
 
-    private void AnimateTabChange()
+    private void AnimateTabChange(bool animatePointerSelection)
     {
         if (ContentGrid is null) return;
         // Reset scroll position to top when switching tabs
         ContentScrollViewer?.ChangeView(null, 0, null, true);
-        AnimationHelper.Reveal(ContentGrid, TimeSpan.FromMilliseconds(280), rise: 4);
+        if (!animatePointerSelection) return;
+
+        // Match the Mac's bounded section cascade while keeping form controls in place:
+        // 200 ms, 6-DIP rise, 25 ms stagger capped at three beats. Keyboard navigation
+        // stays immediate, and AnimationHelper honors the Windows reduced-motion setting.
+        for (int pageIndex = 0; pageIndex < ContentGrid.Children.Count; pageIndex++)
+        {
+            if (ContentGrid.Children[pageIndex] is not FrameworkElement page || page.Visibility != Visibility.Visible)
+                continue;
+
+            if (page is Panel sections)
+            {
+                int order = 0;
+                foreach (UIElement child in sections.Children)
+                {
+                    if (child is not FrameworkElement section || section.Visibility != Visibility.Visible) continue;
+                    AnimationHelper.RevealSettingsSection(section, Math.Min(order, 3) * 25);
+                    order++;
+                }
+            }
+            else
+            {
+                AnimationHelper.RevealSettingsSection(page);
+            }
+            break;
+        }
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -567,8 +641,13 @@ public sealed partial class SettingsWindow : Window
 
         if (e.PropertyName == nameof(SettingsViewModel.SelectedTabIndex))
         {
-            // Liquid tab transition animation
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, AnimateTabChange);
+            // Capture input intent before dispatch. A pointer-up on the old item must
+            // not turn a mouse selection into an immediate keyboard-style update.
+            bool animatePointerSelection = _animateNextSettingsTabChange;
+            _animateNextSettingsTabChange = false;
+            DispatcherQueue.TryEnqueue(
+                Microsoft.UI.Dispatching.DispatcherQueuePriority.Low,
+                () => AnimateTabChange(animatePointerSelection));
 
             if (ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex)
             {
@@ -877,6 +956,16 @@ public sealed partial class SettingsWindow : Window
         SetSettingsBrush("TextDimmed", isLight ? Color.FromArgb(255, 107, 114, 128) : Color.FromArgb(102, 255, 255, 255));
         SetSettingsBrush("Divider", isLight ? Color.FromArgb(18, 17, 24, 39) : Color.FromArgb(31, 255, 255, 255));
         SetSettingsBrush("SidebarSelected", isLight ? Color.FromArgb(24, 17, 24, 39) : Color.FromArgb(45, 255, 255, 255));
+        SetSettingsBrush("SidebarSelectedStroke", isLight ? Color.FromArgb(10, 17, 24, 39) : Color.FromArgb(10, 255, 255, 255));
+        SetSettingsBrush("SidebarHoverFill", isLight ? Color.FromArgb(11, 17, 24, 39) : Color.FromArgb(11, 255, 255, 255));
+        SetSettingsBrush("SidebarHoverStroke", isLight ? Color.FromArgb(18, 17, 24, 39) : Color.FromArgb(18, 255, 255, 255));
+        SetSettingsBrush("SidebarFocus", isLight ? Color.FromArgb(255, 3, 105, 161) : Color.FromArgb(255, 125, 211, 252));
+        if (RootGrid.Resources["SidebarSelectedHighlight"] is LinearGradientBrush selectedHighlight
+            && selectedHighlight.GradientStops.Count >= 2)
+        {
+            selectedHighlight.GradientStops[0].Color = Color.FromArgb(isLight ? (byte)51 : (byte)18, 255, 255, 255);
+            selectedHighlight.GradientStops[1].Color = Color.FromArgb(3, 255, 255, 255);
+        }
         SetSettingsBrush("SidebarAccent", isLight ? Color.FromArgb(32, 14, 116, 144) : Color.FromArgb(22, 125, 211, 252));
         SetSettingsBrush("GlassHighlight", isLight ? Color.FromArgb(85, 255, 255, 255) : Color.FromArgb(38, 255, 255, 255));
         // Both of these were added as fixed white values and so disappeared in light theme:

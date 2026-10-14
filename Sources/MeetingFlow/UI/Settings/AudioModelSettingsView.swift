@@ -28,7 +28,7 @@ public struct AudioModelSettingsView: View {
     public init() {}
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
+        SettingsPageSections(spacing: 32) {
             
             // --- SECTION 1: AUDIO SOURCES ---
             ModernSettingsSection("Audio Sources", icon: "waveform.badge.mic") {

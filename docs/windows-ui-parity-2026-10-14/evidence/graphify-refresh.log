@@ -1,0 +1,16 @@
+Re-extracting code files in . (no LLM needed)...
+[graphify watch] 39 file(s) not classified (no supported extension or shebang), skipped: .env.example, .gitattributes, .gitignore, AppIcon.icns, AppIcon.ico, Info.plist (+33 more)
+  AST extraction: 100/282 uncached files (35%) [8 workers]
+  AST extraction: 200/282 uncached files (70%) [8 workers]
+  AST extraction: 282/282 uncached files (100%) [8 workers]
+  warning: 1 source file(s) produced zero nodes and are absent from the graph: Cargo.toml. A re-run will retry them (empties are no longer cached); if it persists, please report the file(s) (#1666).
+  warning: 5 file(s) had syntax errors and may be partially extracted: Sources/MeetingFlow/Services/Response/ResponseManager.swift (first error at line 996, 125 symbol(s) extracted), Sources/MeetingFlow/Services/STT/OpenAITranscriptionEngine.swift (first error at line 108, 9 symbol(s) extracted), Sources/MeetingFlow/Services/STT/STTService.swift (first error at line 1841, 149 symbol(s) extracted), shared/bindings/swift/MeetingFlowCore/MeetingFlowCoreFFI.xcframework/macos-arm64/Headers/meeting_flow_coreFFI.h (first error at line 29, no symbols extracted), shared/bindings/swift/MeetingFlowCore/Sources/MeetingFlowCore/meeting_flow_coreFFI.h (first error at line 29, no symbols extracted)
+[graphify watch] community set changed since labeling (757 saved labels, 762 communities now; renamed 285 community(ies) by their hub). Run `graphify label` to refresh names with the LLM.
+[graphify] backed up curated graph (5 files) -> 2026-10-15/
+Graph has 20775 nodes (above 5000 limit). Building aggregated community view...
+graph.html written (aggregated: 762 community nodes, 2449 cross-community edges)
+Tip: run with --obsidian for full node-level detail.
+[graphify watch] Rebuilt: 20775 nodes, 48213 edges, 762 communities
+[graphify watch] graph.json, graph.html and GRAPH_REPORT.md updated in graphify-out
+Code graph updated. For doc/paper/image changes run /graphify --update in your AI assistant.
+Tip: set GEMINI_API_KEY or GOOGLE_API_KEY to use Gemini for semantic extraction.

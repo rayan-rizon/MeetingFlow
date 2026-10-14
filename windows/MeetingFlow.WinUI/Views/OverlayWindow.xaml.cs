@@ -2058,6 +2058,23 @@ public sealed partial class OverlayWindow : Window
     private CompositionRoundedRectangleGeometry? _panelClipGeometry;
     private RectangleGeometry? _revealClipGeometry;
 
+    private void SettingsActionRow_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        button.ApplyTemplate();
+        if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(button, 0) is not FrameworkElement templateRoot)
+            return;
+
+        var duration = new Duration(AnimationHelper.ReducedMotion
+            ? TimeSpan.Zero
+            : TimeSpan.FromMilliseconds(100));
+        foreach (var group in VisualStateManager.GetVisualStateGroups(templateRoot))
+        {
+            foreach (var transition in group.Transitions)
+                transition.GeneratedDuration = duration;
+        }
+    }
+
     private void ApplyAdaptiveThemeResources()
     {
         bool isDark = ThemeManager.IsDark;
@@ -2077,6 +2094,9 @@ public sealed partial class OverlayWindow : Window
         SetLocalBrush("ControlBarKeycapFill", isDark ? Color.FromArgb(13, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
         SetLocalBrush("ControlBarKeycapBorder", isDark ? Color.FromArgb(51, 255, 255, 255) : Color.FromArgb(45, 17, 24, 39));
         SetLocalBrush("ControlBarHover", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(18, 17, 24, 39));
+        SetLocalBrush("SettingsActionHoverFill", isDark ? Color.FromArgb(20, 255, 255, 255) : Color.FromArgb(11, 17, 24, 39));
+        SetLocalBrush("SettingsActionHoverStroke", isDark ? Color.FromArgb(15, 255, 255, 255) : Color.FromArgb(15, 17, 24, 39));
+        SetLocalBrush("SettingsActionFocus", isDark ? Color.FromArgb(255, 125, 211, 252) : Color.FromArgb(255, 3, 105, 161));
         // macOS popovers are white@0.4 / black@0.3 over .ultraThinMaterial — clearly glass.
         // A near-opaque plate (alpha 242/248) is what made these read as a big flat menu.
         // Flyout.SystemBackdrop supplies real desktop blur; the tint is the source's

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 // MARK: - SettingsView
@@ -60,7 +61,11 @@ struct SettingsView: View {
         }
     }
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var selectionNamespace
+
     @State private var selectedTab: SettingsTab
+    @State private var animateTabChanges = true
     @State private var isCompact = false
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
@@ -71,7 +76,10 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             if isCompact {
-                Picker("Settings section", selection: $selectedTab) {
+                Picker("Settings section", selection: Binding(
+                    get: { selectedTab },
+                    set: { selectTab($0) }
+                )) {
                     ForEach(SettingsTab.allCases, id: \.self) { tab in
                         Label(tab.displayName, systemImage: tab.icon).tag(tab)
                     }
@@ -90,46 +98,50 @@ struct SettingsView: View {
                 // selection state explicit so click, keyboard, and VoiceOver all
                 // use the same action path.
                 ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 6) {
                         ForEach(SettingsTab.allCases, id: \.self) { tab in
                             Button {
                                 selectTab(tab)
                             } label: {
-                                HStack(spacing: 8) {
-                                    Label(tab.displayName, systemImage: tab.icon)
+                                HStack(spacing: 10) {
+                                    Image(systemName: tab.icon)
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(tab == selectedTab ? Color.primary : .secondary)
+                                        .frame(width: 20)
+                                    Text(tab.displayName)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.9)
                                         .font(.system(size: 14, weight: .medium))
                                         .foregroundStyle(tab == selectedTab ? .primary : .secondary)
                                     Spacer(minLength: 0)
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
+                                .padding(.horizontal, 14)
+                                .frame(minHeight: 40)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                        .fill(tab == selectedTab
-                                              ? Color.primary.opacity(0.14)
-                                              : Color.clear)
-                                )
                             }
-                            .buttonStyle(.plain)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                            .buttonStyle(SettingsNavigationButtonStyle(
+                                isSelected: tab == selectedTab,
+                                selectionNamespace: selectionNamespace
+                            ))
                             .accessibilityLabel(tab.displayName)
                             .accessibilityValue(tab == selectedTab ? "Selected" : "Not selected")
+                            .accessibilityAddTraits(tab == selectedTab ? [.isSelected] : [])
                             .accessibilityHint("Shows \(tab.displayName) settings")
                         }
                     }
-                    .padding(10)
+                    .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .animation(reduceMotion || !animateTabChanges ? nil : SettingsMotion.selection, value: selectedTab)
                 }
                 .scrollIndicators(.visible)
-                .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 260)
+                .navigationSplitViewColumnWidth(min: 232, ideal: 244, max: 280)
             } detail: {
                 // Content
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 24) {
                         if !selectedTab.rendersOwnHeader {
                             settingsPageHeader(for: selectedTab)
+                                .modifier(SettingsSectionEntrance(order: 0))
                         }
 
                         liquidGlassContent(for: selectedTab)
@@ -147,6 +159,7 @@ struct SettingsView: View {
                 .navigationTitle("")
             }
         }
+        .environment(\.settingsEntranceEnabled, animateTabChanges)
         .frame(minWidth: DesktopWindowLayout.settingsMinimum.width, idealWidth: 980, maxWidth: DesktopWindowLayout.settingsMaximum.width,
                minHeight: DesktopWindowLayout.settingsMinimum.height, idealHeight: 740, maxHeight: DesktopWindowLayout.settingsMaximum.height)
         .onGeometryChange(for: Bool.self) { $0.size.width < 820 } action: { compact in
@@ -156,10 +169,6 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: .settingsTabChange)) { note in
             if let tabRaw = note.object as? String,
                let tab = SettingsTab(rawValue: tabRaw) {
-                // Settings content is a replacement surface, not a stack of
-                // cards. An animated swap can briefly paint the previous tab
-                // over the new one when a deep link or rapid sidebar change
-                // arrives, so change the selection atomically.
                 selectTab(tab)
             }
         }
@@ -170,8 +179,11 @@ struct SettingsView: View {
 
         var transaction = Transaction()
         transaction.animation = nil
-        transaction.disablesAnimations = true
+        // Replace the detail atomically; only the sidebar pill and the new
+        // page animate locally, so outgoing forms never overlap incoming ones.
         withTransaction(transaction) {
+            let eventType = NSApp.currentEvent?.type
+            animateTabChanges = eventType != .keyDown && eventType != .keyUp
             selectedTab = tab
         }
     }
@@ -228,4 +240,161 @@ struct SettingsView: View {
 
 #Preview {
     SettingsView()
+}
+
+// MARK: - Settings navigation surfaces
+
+/// A quiet glass-like pill with a shared selection surface. The material is
+/// decorative; contrast stays legible when transparency is disabled.
+private struct SettingsNavigationButtonStyle: ButtonStyle {
+    let isSelected: Bool
+    let selectionNamespace: Namespace.ID
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isHovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                Capsule(style: .continuous)
+                    .fill(Color.primary.opacity(isHovered && !isSelected ? 0.045 : 0))
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(Color.primary.opacity(isHovered && !isSelected ? 0.07 : 0), lineWidth: 0.5)
+                    }
+                if isSelected {
+                    selectionSurface
+                        .matchedGeometryEffect(id: "settingsSelection", in: selectionNamespace)
+                }
+            }
+            .contentShape(Capsule(style: .continuous))
+            .scaleEffect(configuration.isPressed && pointerMotionEnabled ? 0.992 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isHovered)
+            .animation(pointerMotionEnabled ? .smooth(duration: 0.14, extraBounce: 0) : nil, value: configuration.isPressed)
+            .onHover { isHovered = $0 }
+    }
+
+    private var pointerMotionEnabled: Bool {
+        let eventType = NSApp.currentEvent?.type
+        return !reduceMotion && eventType != .keyDown && eventType != .keyUp
+    }
+
+    private var selectionSurface: some View {
+        selectionMaterial
+            .overlay {
+                Capsule(style: .continuous)
+                    .fill(LinearGradient(
+                        colors: [.white.opacity(colorScheme == .dark ? 0.07 : 0.20),
+                                 .white.opacity(0.01)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ))
+            }
+            .overlay {
+                Capsule(style: .continuous)
+                    .strokeBorder(LinearGradient(
+                        colors: [.white.opacity(colorScheme == .dark ? 0.22 : 0.50),
+                                 Color.primary.opacity(0.04),
+                                 .white.opacity(0.08)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ), lineWidth: 0.5)
+            }
+            .shadow(color: .black.opacity(reduceTransparency ? 0 : 0.06), radius: 5, y: 2)
+            .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var selectionMaterial: some View {
+        if reduceTransparency {
+            Capsule(style: .continuous).fill(Color.settingsSurface)
+        } else if #available(macOS 26.0, *) {
+            // Untinted native glass supplies refraction without a colored wash.
+            Capsule(style: .continuous)
+                .fill(.clear)
+                .glassEffect(.regular, in: Capsule(style: .continuous))
+        } else {
+            Capsule(style: .continuous).fill(.ultraThinMaterial)
+        }
+    }
+
+}
+
+// MARK: - Settings page choreography
+
+private enum SettingsMotion {
+    // A critically damped spring can retarget midway through a fast tab change.
+    static let selection = Animation.interpolatingSpring(mass: 1, stiffness: 500, damping: 44)
+    static let entrance = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.20)
+    static let stagger = 0.025
+}
+
+private struct SettingsEntranceEnabledKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private extension EnvironmentValues {
+    var settingsEntranceEnabled: Bool {
+        get { self[SettingsEntranceEnabledKey.self] }
+        set { self[SettingsEntranceEnabledKey.self] = newValue }
+    }
+}
+
+/// Keep the original stack geometry and stable subview identities. Only each
+/// section's opacity and position animate; form controls remain usable throughout.
+struct SettingsPageSections<Content: View>: View {
+    var spacing: CGFloat
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if #available(macOS 15.0, *) {
+            Group(subviews: content) { sections in
+                VStack(alignment: .leading, spacing: spacing) {
+                    ForEach(sections) { section in
+                        section.modifier(SettingsSectionEntrance(
+                            order: (sections.firstIndex { $0.id == section.id } ?? 0) + 1
+                        ))
+                    }
+                }
+            }
+        } else {
+            VStack(alignment: .leading, spacing: spacing) {
+                content
+            }
+            .modifier(SettingsSectionEntrance(order: 0))
+        }
+    }
+}
+
+/// New tabs get a short, bounded cascade, never an outgoing form layered over
+/// an incoming one. Removing a tab also removes all pending local animations.
+private struct SettingsSectionEntrance: ViewModifier {
+    var order: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.settingsEntranceEnabled) private var entranceEnabled
+    @State private var hasAppeared = false
+
+    private var isSettled: Bool { hasAppeared || reduceMotion || !entranceEnabled }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isSettled ? 1 : 0.65)
+            .offset(y: isSettled ? 0 : 6)
+            .onAppear {
+                // Cap at three beats: the entire page settles within 275 ms,
+                // even when it contains many sections below the viewport.
+                let delay = Double(min(order, 3)) * SettingsMotion.stagger
+                withAnimation(reduceMotion || !entranceEnabled ? nil : SettingsMotion.entrance.delay(delay)) {
+                    hasAppeared = true
+                }
+            }
+    }
+}
+
+extension View {
+    func settingsSectionEntrance(order: Int) -> some View {
+        modifier(SettingsSectionEntrance(order: order))
+    }
 }

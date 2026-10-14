@@ -1,0 +1,6 @@
+Command: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj -p:EnableWindowsTargeting=true --no-restore
+Host: macOS
+Result: not run
+Reason: `dotnet` is not installed on this host (shell reported: command not found: dotnet).
+
+The two edited XAML documents were parsed as well-formed XML, and all 27 VisualState target names resolve to named elements in their control templates. This is static source validation, not a WinUI build or Windows runtime test.

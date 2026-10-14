@@ -24,8 +24,9 @@ public struct InterviewSetupView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             ProfileHeaderView()
+                .settingsSectionEntrance(order: 0)
             
-            VStack(alignment: .leading, spacing: 18) {
+            SettingsPageSections(spacing: 18) {
                 
                 // --- SECTION 1: YOUR PROFILE ---
                 ModernSettingsSection("Smart Profile Fill", icon: "wand.and.stars") {

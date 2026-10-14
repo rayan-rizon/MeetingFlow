@@ -22,7 +22,7 @@ The primary surface is a single borderless floating panel containing ControlBarV
 | Screen margins | 20 |
 | Report | expands downward, retains top edge, normally 640 high; does not shrink an already tall surface |
 | Settings | 980 × 740 initial window; minimum 860 × 560; detail view ideal 740, maximum 1000 height |
-| Settings sidebar | min 200, ideal 220, max 260; full-height left column, 10 padding, rows separated by 2 |
+| Settings sidebar | min 232, ideal 244, max 280; full-height left column, 12 padding, six 40-point rows with 6-point spacing |
 | Auth | 460 × 620, resizable/scrollable; form max-width 380 |
 | Onboarding | fixed content 500 × 600; bottom navigation 60 |
 
@@ -112,9 +112,11 @@ Report Copy gives temporary success feedback; export gives success or failure ic
 
 References 04–15; `UI/Settings/SettingsView.swift`, `ModernSettingsSection.swift`, `PillControls.swift`.
 
-Six sidebar rows in order: Interview Setup, Audio & Models, Overlay & Assistance, Mobile Sync, History & Data, Subscription. The internal identifier for Overlay & Assistance is Appearance; deep links use the identifier, not the displayed name. Rows use 14 medium text, 10 horizontal/8 vertical padding, radius 7 and selected primary fill .14. Selected/unselected accessibility values must update with content.
+Six sidebar rows in order: Interview Setup, Audio & Models, Overlay & Assistance, Mobile Sync, History & Data, Subscription. The internal identifier for Overlay & Assistance is Appearance; deep links use the identifier, not the displayed name. Rows use 14 medium text, a 20-point icon column, 10-point icon/text gap, 14-point horizontal inset and 40-point minimum height. The selected row is a shared capsule surface: macOS 26+ regular glass, ultra-thin material on earlier macOS, and an opaque adaptive surface when Reduce Transparency is enabled. A subtle top highlight and hairline border preserve shape without tinting the selected label.
 
-Detail pane uses vertical scroll, 32 outer padding, 24 page-group spacing; settings subpages generally use 32 section spacing. A tab switch is atomic with no transition and resets the detail scroll to top. Header is title + subtitle except History and Subscription, which render their own richer header. Preserve the sidebar's hit-test geometry below native title chrome.
+Unselected hover uses primary-color fill at 4.5% and stroke at 7% with a 0.5-point line, easing in/out over 160 ms; selected remains a glass pill. Pointer press compresses to 0.992 over 140 ms. Selection moves with a critically damped spring (mass 1, stiffness 500, damping 44). Keyboard/VoiceOver selection does not add pointer press motion. Keep the row's full capsule as the hit target and update selected accessibility value/trait with content.
+
+Detail pane uses vertical scroll, 32 outer padding, 24 page-group spacing; settings subpages generally use 32 section spacing. A tab switch atomically replaces the detail content and resets scroll to top; the outgoing form never animates over the new page. On pointer selection, visible page sections enter from 6 points below at 65% opacity to full opacity over 200 ms with cubic-bezier(.23,1,.32,1); a 25 ms stagger is capped at three beats (75 ms). Keyboard navigation and Reduce Motion skip this entrance. Header is title + subtitle except History and Subscription, which render their own richer header. Preserve the sidebar's hit-test geometry below native title chrome.
 
 Section label is prominent, beside a neutral glyph; card content has 16 inset. macOS 26+ card radius 12 and system interactive glass; older fallback uses opaque control background, radius 8 and .5 separator stroke. Subscription cards are independent glass containers so adjacent cards do not merge. Windows should preserve separation/legibility with its supported material, especially under high contrast or reduced transparency.
 

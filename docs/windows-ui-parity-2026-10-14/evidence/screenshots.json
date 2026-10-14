@@ -22,81 +22,90 @@
     "title": "Quick Settings",
     "evidence": "Native running app \u00b7 partial popover",
     "width": 1840,
-    "height": 520,
-    "sha256": "b55f48610a263e084bf2709ba24091fd1a204cd601a6773600ac080c8beec364",
-    "bytes": 89798
+    "height": 560,
+    "sha256": "6fc56e88f74749538296a38b8a313ebc164d770e23dcd79de9a006c11e254d3c",
+    "bytes": 85870,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/04-interview-setup-top.png",
     "title": "Interview Setup Top",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "5bc1d4f0372c52c23c8762beba3a801674dcd1d7f6bdd24152629501e1337128",
-    "bytes": 203473
+    "width": 2148,
+    "height": 1574,
+    "sha256": "99a1d95eb4598d7512fa3286c00925f1bb525aa257809c1046cb231f8ee328c4",
+    "bytes": 227989,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/05-interview-setup-bottom.png",
     "title": "Interview Setup Bottom",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "9f63c4334dda3b370ca17691c61020f346c3a1c87ec8ee07c5869c63adb659fc",
-    "bytes": 204001
+    "width": 2148,
+    "height": 1574,
+    "sha256": "997eca0f49a924329272aa7d8df1ec1225fdcaf57f3afde662aa68273e2ba579",
+    "bytes": 241813,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/06-audio-models.png",
     "title": "Audio Models",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "a782879d14ed8930709a7a6997ab636c11411eb7ac9e542a35ca8badcf870099",
-    "bytes": 220076
+    "width": 2148,
+    "height": 1574,
+    "sha256": "081b6f51b06eeabc105ee08935fb9b0298ea69a281c3e6d2da54571019cd721c",
+    "bytes": 240816,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/07-routing-menu.png",
     "title": "Routing Menu",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "88cf06df132dfeb7cca06ef17169c6aa2b941f31996aa91969ce20422f9b08fe",
-    "bytes": 226000
+    "width": 2148,
+    "height": 1574,
+    "sha256": "600239224148ed4ffc390552eadeda9ef20fd1a346816c2844140b1e74655235",
+    "bytes": 245481,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/08-overlay-assistance-top.png",
     "title": "Overlay Assistance Top",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "34dba35e1b8416ec46e955b0aaa7b8e800f37dae7ff5624cf68a136c7fc959c9",
-    "bytes": 206458
+    "width": 2148,
+    "height": 1574,
+    "sha256": "08a45f59dca091411659d4ec7666417d5ca6277b8cc6cc54c4bf46cd4b08cb0c",
+    "bytes": 230912,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/09-overlay-assistance-bottom.png",
     "title": "Overlay Assistance Bottom",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "5a723c7560fdf6999cae2accb53599af04475f794ae0c21d22c6a3c41838348d",
-    "bytes": 212803
+    "width": 2148,
+    "height": 1574,
+    "sha256": "302fdfa57f968b976ad2d4962cd7625aff67d7eb5dc19545a142c2e37388c892",
+    "bytes": 234706,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/10-mobile-sync-off.png",
     "title": "Mobile Sync Off",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "67c9de800957aa7efcc2146201f879d21554d11f5ba0f8847a997b8433557e35",
-    "bytes": 214059
+    "width": 2148,
+    "height": 1574,
+    "sha256": "736d1a9191ecc7ca24d19acebf80fc745be4d9897a78e9de4e8589e97c0547cf",
+    "bytes": 228613,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/11-history-transcript.png",
     "title": "History Transcript",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "40b6a0b3eb942005b274568214f838b19d069ecff80f932800bf65aadd842793",
-    "bytes": 301451
+    "width": 2148,
+    "height": 1574,
+    "sha256": "d0798cd32addc2be9ab1de6c2bf7d4eb36b3edaa6a30842dcf7625c9f13678ca",
+    "bytes": 332942,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/12-history-report-top.png",
@@ -111,28 +120,31 @@
     "file": "screenshots/13-subscription-monthly-top.png",
     "title": "Subscription Monthly Top",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "62faf952425d3139ef5b79a1ce5fa91509c0279504c019ed8bca4600557549dd",
-    "bytes": 274503
+    "width": 2148,
+    "height": 1574,
+    "sha256": "6cc93b000c619b8bcc1c622d46d192f21cf2576433ea54c6f91ba25b8a70d744",
+    "bytes": 298258,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/14-subscription-boosts-account.png",
     "title": "Subscription Boosts Account",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "5914223dc042e10926f3f1f6f5350a341259c66026dd5006bcfdb03d5c456a16",
-    "bytes": 234090
+    "width": 2148,
+    "height": 1574,
+    "sha256": "273d2892c03a2e1347537312b6c3ffebf059c37724e85809c630bd44ec538111",
+    "bytes": 294883,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/15-subscription-annual.png",
     "title": "Subscription Annual",
     "evidence": "Native running app",
-    "width": 1960,
-    "height": 1480,
-    "sha256": "ffa1bace75af18752f3a252c337b796571ef764ceaae20536e8205a1bfc10689",
-    "bytes": 247166
+    "width": 2148,
+    "height": 1574,
+    "sha256": "5a5599d7771b65073846348946f48464e39a7b4f13b959a35eb13a9289ace4d3",
+    "bytes": 294133,
+    "updated_on": "2026-10-15"
   },
   {
     "file": "screenshots/16-sample-auth-dark.png",

@@ -14,7 +14,7 @@ public struct MobileSyncView: View {
     public init() {}
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
+        SettingsPageSections(spacing: 32) {
             // MARK: - Stealth Mirroring Control
             ModernSettingsSection("Stealth Mirroring", icon: "iphone.and.arrow.forward") {
                 VStack(alignment: .leading, spacing: 16) {

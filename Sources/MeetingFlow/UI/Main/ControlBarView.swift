@@ -1226,6 +1226,8 @@ struct SettingsActionRow: View {
     let color: Color
     let action: () -> Void
     
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
     
     var body: some View {
@@ -1240,12 +1242,17 @@ struct SettingsActionRow: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .foregroundColor(isHovered ? .white : (color == .primary ? .primary : color))
+            .foregroundStyle(color)
             .background(
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(isHovered ? Color.statusInfo.opacity(0.9) : Color.clear)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.primary.opacity(isHovered ? (colorScheme == .dark ? 0.08 : 0.045) : 0))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(isHovered ? 0.06 : 0), lineWidth: 0.5)
+                    }
             )
             .contentShape(Rectangle())
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: isHovered)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

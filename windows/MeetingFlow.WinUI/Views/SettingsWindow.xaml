@@ -43,6 +43,14 @@
             <SolidColorBrush x:Key="TextDimmed" Color="#66FFFFFF"/>
             <SolidColorBrush x:Key="Divider" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="SidebarSelected" Color="#2DFFFFFF"/>
+            <SolidColorBrush x:Key="SidebarSelectedStroke" Color="#0AFFFFFF"/>
+            <SolidColorBrush x:Key="SidebarHoverFill" Color="#0BFFFFFF"/>
+            <SolidColorBrush x:Key="SidebarHoverStroke" Color="#12FFFFFF"/>
+            <SolidColorBrush x:Key="SidebarFocus" Color="#FF7DD3FC"/>
+            <LinearGradientBrush x:Key="SidebarSelectedHighlight" StartPoint="0,0" EndPoint="0,1">
+                <GradientStop Color="#12FFFFFF" Offset="0"/>
+                <GradientStop Color="#03FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="SidebarAccent" Color="#167DD3FC"/>
             <SolidColorBrush x:Key="GlassHighlight" Color="#26FFFFFF"/>
             <SolidColorBrush x:Key="ProBadge" Color="#7DD3FC"/>
@@ -171,10 +179,8 @@
         </Grid.Resources>
 
         <Grid.ColumnDefinitions>
-            <!-- 224, not 200: the card inset (10 + 4) plus its 1px border and the row's own
-                 12px padding eat into the usable text width, and at 200 the longest label,
-                 "Overlay &amp; Assistance", was clipped mid-word. -->
-            <ColumnDefinition Width="220"/>
+            <!-- Latest Mac Settings sidebar: 232 minimum, 244 preferred, 280 maximum. -->
+            <ColumnDefinition Width="244" MinWidth="232" MaxWidth="280"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -203,81 +209,132 @@
                      "MEETING FLOW" eyebrow repeated it twice and pushed the first real row
                      nearly 90px down the panel. The spacer keeps the list clear of the close
                      button without reintroducing the duplicate labelling. -->
-                <Border Grid.Row="0" Height="30"/>
+                <Border Grid.Row="0" Height="12"/>
 
                 <!-- Nav items -->
                 <ListBox x:Name="SideNav"
                          Grid.Row="1"
                          SelectedIndex="{x:Bind ViewModel.SelectedTabIndex, Mode=TwoWay}"
                          SelectionChanged="SideNav_SelectionChanged"
+                         PointerPressed="SideNav_PointerPressed"
+                         PointerReleased="SideNav_PointerReleased"
+                         KeyDown="SideNav_KeyDown"
                          Background="Transparent"
                          BorderThickness="0"
-                         Margin="10,0">
+                         Margin="0"
+                         Padding="12">
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                          <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                         <Setter Property="MinHeight" Value="40"/>
+                         <Setter Property="Margin" Value="0,3"/>
                          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
-                          <Grid Background="Transparent"><Border x:Name="SelectionSurface" CornerRadius="7" Background="Transparent"/>
-                           <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch"/>
+                          <Grid x:Name="NavigationRow" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                           <Grid.RenderTransform><ScaleTransform x:Name="NavigationPressTransform"/></Grid.RenderTransform>
+                           <Border x:Name="HoverSurface" CornerRadius="20" Background="{StaticResource SidebarHoverFill}" BorderBrush="{StaticResource SidebarHoverStroke}" BorderThickness="0.5" Opacity="0" IsHitTestVisible="False"/>
+                           <Border x:Name="SelectionSurface" CornerRadius="20" Background="{StaticResource SidebarSelected}" BorderBrush="{StaticResource SidebarSelectedStroke}" BorderThickness="0.5" Opacity="0" IsHitTestVisible="False"/>
+                           <Border x:Name="SelectionHighlight" CornerRadius="20" Background="{StaticResource SidebarSelectedHighlight}" Opacity="0" IsHitTestVisible="False"/>
+                           <ContentPresenter x:Name="NavigationContent" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch"/>
+                           <Border x:Name="NavigationFocus" CornerRadius="20" Background="Transparent" BorderBrush="{StaticResource SidebarFocus}" BorderThickness="2" Opacity="0" IsHitTestVisible="False"/>
                            <VisualStateManager.VisualStateGroups>
-                            <VisualStateGroup x:Name="CommonStates"><VisualState x:Name="Normal"/><VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="SelectionSurface.Background" Value="{ThemeResource HoverBackground}"/></VisualState.Setters></VisualState><VisualState x:Name="Disabled"/></VisualStateGroup>
-                            <VisualStateGroup x:Name="SelectionStates"><VisualState x:Name="Unselected"/><VisualState x:Name="Selected"><VisualState.Setters><Setter Target="SelectionSurface.Background" Value="{StaticResource SidebarSelected}"/></VisualState.Setters></VisualState><VisualState x:Name="SelectedUnfocused"><VisualState.Setters><Setter Target="SelectionSurface.Background" Value="{StaticResource SidebarSelected}"/></VisualState.Setters></VisualState></VisualStateGroup>
+                            <VisualStateGroup x:Name="CommonStates">
+                             <VisualState x:Name="Normal"/>
+                             <VisualState x:Name="PointerOver"><VisualState.Setters>
+                              <Setter Target="HoverSurface.Opacity" Value="1"/>
+                             </VisualState.Setters></VisualState>
+                             <VisualState x:Name="Pressed"><VisualState.Setters>
+                              <Setter Target="HoverSurface.Opacity" Value="1"/>
+                              <Setter Target="NavigationPressTransform.ScaleX" Value="0.992"/>
+                              <Setter Target="NavigationPressTransform.ScaleY" Value="0.992"/>
+                             </VisualState.Setters></VisualState>
+                             <VisualState x:Name="Disabled"/>
+                             <VisualStateGroup.Transitions>
+                              <VisualTransition GeneratedDuration="0:0:0.16"/>
+                             </VisualStateGroup.Transitions>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="SelectionStates">
+                             <VisualState x:Name="Unselected"><VisualState.Setters>
+                              <Setter Target="SelectionSurface.Opacity" Value="0"/>
+                              <Setter Target="SelectionHighlight.Opacity" Value="0"/>
+                              <Setter Target="NavigationContent.Opacity" Value="0.76"/>
+                             </VisualState.Setters></VisualState>
+                             <VisualState x:Name="Selected"><VisualState.Setters>
+                              <Setter Target="SelectionSurface.Opacity" Value="1"/>
+                              <Setter Target="SelectionHighlight.Opacity" Value="1"/>
+                              <Setter Target="NavigationContent.Opacity" Value="1"/>
+                             </VisualState.Setters></VisualState>
+                             <VisualState x:Name="SelectedUnfocused"><VisualState.Setters>
+                              <Setter Target="SelectionSurface.Opacity" Value="1"/>
+                              <Setter Target="SelectionHighlight.Opacity" Value="1"/>
+                              <Setter Target="NavigationContent.Opacity" Value="1"/>
+                             </VisualState.Setters></VisualState>
+                             <VisualStateGroup.Transitions>
+                              <VisualTransition GeneratedDuration="0:0:0.14"/>
+                             </VisualStateGroup.Transitions>
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="FocusStates">
+                             <VisualState x:Name="Unfocused"/>
+                             <VisualState x:Name="PointerFocused"/>
+                             <VisualState x:Name="Focused"><VisualState.Setters>
+                              <Setter Target="NavigationFocus.Opacity" Value="1"/>
+                             </VisualState.Setters></VisualState>
+                            </VisualStateGroup>
                            </VisualStateManager.VisualStateGroups>
                           </Grid>
                          </ControlTemplate></Setter.Value></Setter>
                         </Style>
                     </ListBox.ItemContainerStyle>
                     <ListBox.Resources>
-                        <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#3DFFFFFF"/>
-                        <SolidColorBrush x:Key="ListBoxItemBackgroundPointerOver" Color="#1AFFFFFF"/>
-                        <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#4DFFFFFF"/>
+                        <SolidColorBrush x:Key="ListBoxItemBackgroundSelected" Color="#2DFFFFFF"/>
+                        <SolidColorBrush x:Key="ListBoxItemBackgroundPointerOver" Color="#14FFFFFF"/>
+                        <SolidColorBrush x:Key="ListBoxItemBackgroundSelectedPointerOver" Color="#2DFFFFFF"/>
                     </ListBox.Resources>
 
                     <!-- 0: Interview Setup -->
-                    <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Padding="10,8">
-                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="14" Foreground="{StaticResource NavIcon}"/>
-                            <TextBlock Text="Interview Setup" Style="{StaticResource NavText}"/>
+                    <ListBoxItem Padding="0">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE77B;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                            <TextBlock Text="Interview Setup" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
                     <!-- 1: Audio &amp; Models -->
-                    <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Padding="10,8">
-                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE767;" FontSize="14" Foreground="{StaticResource NavIcon}"/>
-                            <TextBlock Text="Audio &amp; Models" Style="{StaticResource NavText}"/>
+                    <ListBoxItem Padding="0">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE767;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                            <TextBlock Text="Audio &amp; Models" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
                     <!-- 2: Overlay &amp; Assistance (macOS tab name) -->
-                    <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Padding="10,8">
-                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE790;" FontSize="14" Foreground="{StaticResource NavIcon}"/>
-                            <TextBlock Text="Overlay &amp; Assistance" Style="{StaticResource NavText}"/>
+                    <ListBoxItem Padding="0">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE790;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                            <TextBlock Text="Overlay &amp; Assistance" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
                     <!-- 3: Mobile Sync -->
-                    <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Padding="10,8">
-                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8CB;" FontSize="14" Foreground="{StaticResource NavIcon}"/>
-                            <TextBlock Text="Mobile Sync" Style="{StaticResource NavText}"/>
+                    <ListBoxItem Padding="0">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8CB;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                            <TextBlock Text="Mobile Sync" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
                     <!-- 4: History &amp; Data -->
-                    <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Padding="10,8">
-                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" FontSize="14" Foreground="{StaticResource NavIcon}"/>
-                            <TextBlock Text="History &amp; Data" Style="{StaticResource NavText}"/>
+                    <ListBoxItem Padding="0">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                            <TextBlock Text="History &amp; Data" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
                     <!-- 5: Subscription -->
-                    <ListBoxItem Margin="0,1" Padding="0" CornerRadius="8">
-                        <StackPanel Orientation="Horizontal" Spacing="8" Padding="10,8">
-                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8EC;" FontSize="14" Foreground="{StaticResource NavIcon}"/>
-                            <TextBlock Text="Subscription" Style="{StaticResource NavText}"/>
+                    <ListBoxItem Padding="0">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,6" MinHeight="40">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8EC;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                            <TextBlock Text="Subscription" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 

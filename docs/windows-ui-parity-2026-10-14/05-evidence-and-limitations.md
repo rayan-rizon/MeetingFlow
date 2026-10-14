@@ -4,7 +4,7 @@
 
 The repository is `/Users/rayanrizon/Desktop/New Project/Meeting Flow`. The app is `.build/MeetingFlow.app`, built by `./script/build_and_run.sh --verify`. Production native captures were obtained through the authorized computer-use app API. PNGs are original tool outputs, saved locally without cropping, recoloring or recreating the UI. Screenshot dimensions and SHA-256 hashes are in `evidence/screenshots.json`.
 
-Native screenshots 01–15 show the existing signed-in app/account/history. The initially saved 14 screenshot was replaced after a rebuild interrupted the first attempt; the final 14 was recaptured and visually confirmed as the subscription credit-boost/account surface. Sample captures render the actual component types in a standard review NSWindow. That window chrome/title is not the original non-activating panel or hidden-title auth/onboarding chrome.
+Native screenshots 01–15 show the existing signed-in app/account/history. References 03–11 and 13–15 were recaptured on 15 October to show the current Settings navigation; the final 14 remains the subscription credit-boost/account surface. Sample captures render the actual component types in a standard review NSWindow. That window chrome/title is not the original non-activating panel or hidden-title auth/onboarding chrome.
 
 ## Temporary review launcher
 
@@ -25,14 +25,14 @@ They establish actual rendered appearance, visible controls, conditional layout 
 ## Remaining coverage limitations
 
 - Real continuous recording, live provider streaming timing, reconnect/fallback and Windows device behavior were not tested.
-- Windows source was inspected; Windows runtime was not launched and no Windows screenshots were taken.
+- Windows XAML/C# for Settings navigation and the control-bar Settings action rows was updated and source-reviewed; Windows runtime was not launched and no Windows screenshots were taken for this refresh.
 - Mobile companion enabled/QR/connected/error and every paid subscription lifecycle state were not captured; source state contracts and acceptance tests are supplied.
 - No checkout, purchase, billing cancellation, account creation, reset email, sign-out, OS permission grant, cache wipe or permanent session deletion was performed.
 - No video/trace measured frame rate, hover latency or duration. Exact timing values come from source. Screenshots cannot prove motion performance.
 - Full display-wide light-theme, high-contrast, reduced-motion and older-macOS material variants were not all captured. Light auth/report specimens are included; Windows must run the complete accessibility matrix.
 - OS file/permission/update panels and browser handoff screens remain platform-native dependencies, specified as handoff tests rather than cloned screens.
 - The review overlay specimens seed completed turns/answer phase, not a true live active audio pipeline. Normal control bar/status for a live meeting is source specified.
-- The snapshot captures show the host's formatted times; user-facing audit date is 14 October 2026 in Asia/Dhaka. Time-zone display parity should be validated as an independent setting/environment concern.
+- Some retained sample/native captures are from 14 October; the refreshed settings references are from 15 October 2026 in Asia/Dhaka. Snapshot timestamps show the host's formatted times; time-zone display parity should be validated as an independent setting/environment concern.
 
 ## Source discrepancies to avoid copying blindly
 
@@ -42,8 +42,8 @@ Some report category ties are emitted in differing order across specimen builds.
 
 ## Preservation
 
-The pre-existing dirty files were the flux-relay backend changes and website download button. This audit does not alter them. Temporary source changes are restored; the final deliverable lives under this dated folder. No commit, push or deployment is part of this task. Graph updates are expected generated artifacts if graphify reports changes.
+The parity source refresh and evidence are committed with this folder, and the sibling ZIP is the portable handoff copy; its entry count and CRC validation are recorded in `evidence/verification-results.json`. The Windows runtime still needs a Windows host for visual/device confirmation. Temporary review launcher hooks remain archived as text/patch only. Graph updates are expected generated artifacts if graphify reports changes.
 
 ## Final checks
 
-The normal bundle built and launched after review-hook removal. All 75 selected tests passed with zero failures. All 46 PNG files decoded successfully; contact-sheet review checked that each file contains its named state, with the capture-bound exceptions above. The 55 production UI source files and 484 control/motion declarations have a hashed reference inventory. Graphify completed an AST-only update; it reported parser warnings for some Swift/FFI files, while the native Swift compiler succeeded.
+The current native build-and-verify command succeeded, and all 75 selected tests passed with zero failures on the refresh date. All 46 PNG files decoded successfully; regenerated contact sheets were reviewed for each named state, with the capture-bound exceptions above. The 55 production UI source files and 498 control/motion declarations have a refreshed reference inventory. Graphify completed an AST-only update; it reported parser warnings for some Swift/FFI files, while the native Swift compiler succeeded. Windows XAML parsed as XML, but .NET/WinUI compilation and Windows runtime rendering could not be run on this Mac host because the .NET SDK is unavailable.

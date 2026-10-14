@@ -30,7 +30,7 @@ struct SubscriptionView: View {
     @Namespace private var billingNamespace
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        SettingsPageSections(spacing: 12) {
             // Success banner after checkout
             if showSuccessBanner {
                 successBanner

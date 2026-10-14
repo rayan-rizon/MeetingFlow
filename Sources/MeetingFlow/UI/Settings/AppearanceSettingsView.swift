@@ -25,7 +25,7 @@ public struct AppearanceSettingsView: View {
     public init() {}
     
     public var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
+        SettingsPageSections(spacing: 32) {
             
             // --- SECTION 0: SHORTCUTS ---
             ModernSettingsSection("Shortcuts", icon: "command") {

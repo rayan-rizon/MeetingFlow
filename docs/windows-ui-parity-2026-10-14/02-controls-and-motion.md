@@ -41,6 +41,7 @@ SwiftUI response/damping values are not literal Windows animation Duration. A Wi
 | Start/Stop Meeting | orange Start, red Stop, white label, capsule | scale 1.02 while not Starting; .25 response critical spring; play/stop symbol uses hover-triggered bounce unless reduced motion | shared bar press scale .95, .20 response | Starting… progress, repeat input disabled; timer/Pause only live |
 | Bar Sign in | primary action with brand fill | scale 1.03 | bar press style when applied | auth restore loading vs signed out distinctly |
 | Settings gear | circular glass, neutral icon | scale 1.05, ease-out 120 ms | shared bar press style | popover anchored to gear; Mac has no decorative gear spin |
+| Control-bar Settings action rows | 13 medium semantic-color label; 16-point icon column; 10 × 5 padding; continuous radius 8 | primary-color wash: dark .08 / light .045 fill plus .06 stroke at .5 point; neutral label/icon color remains unchanged | no scale or color inversion | 100 ms ease-out; Reduce Motion disables the hover interpolation; full row stays clickable |
 | New Session / Show-Hide / Profile | neutral glass capsules with explicit text | paint/reflective change; retain stable hit target | shared bar press .95 | selected/visible/profile label reflects real state |
 | Minimize/Expand | small circular affordance | uses source-defined highlight/spring | shared press behavior | collapse native window; no hidden oversized hit rectangle |
 | Transcript actions | circular readable icon; active uses semantic tint | **no scaling**; paint only: 150 ms surface entering, 280 ms ease-out leaving | scale .92, .20 critical spring | disabled Copy/Search/Clear dim to .4; lock capture remains explained |
@@ -49,7 +50,7 @@ SwiftUI response/damping values are not literal Windows animation Duration. A Wi
 | Neutral settings pill | 13 medium, 12 horizontal/6 vertical, about 28 high | no bespoke hover animation in PillButtonStyle; platform Menu has native feedback | opacity .70 | disabled .45; destructive text red |
 | Prominent settings pill | direct #FF5500 fill, white label, same geometry | no bespoke hover in style | opacity .78 | disabled .45; preserve one clear primary action per form area |
 | PillPicker | selected text + trailing paired chevrons, capsule; width usually 200 | native menu handling, not an invented spring | opens native menu | checked selected option; locked options listed/disabled; keyboard focus and accessibility value |
-| Sidebar row | neutral icon/text, selected fill primary .14, radius 7 | no custom hover animation declared; platform feedback applies | atomic destination replacement | selected accessibility value; scroll resets on tab change |
+| Settings sidebar row | 14 medium text, 20-point icon column, 40-point minimum, 12-point list inset; selected glass capsule | primary .045 fill + .07 stroke, .5 point, 160 ms ease-out; selection uses a shared pill surface | pointer press .992 over 140 ms; matched selection spring mass 1/stiffness 500/damping 44 | full-row hit target; keyboard/focus state visible; atomic detail replacement + top reset; section reveal 200 ms, 6-point rise, .65→1 opacity, 25 ms stagger capped at 3; no pointer motion under keyboard/Reduce Motion |
 | History row | radius 12, 10 horizontal/9 vertical padding | primary .06 fill | selects async session | selected blue .18 dark/.12 light + 3-wide leading accent; 160 ms ease-in-out selection |
 | History Delete | 34 round target, secondary outline trash | red fill .15, red filled trash icon | opens confirmation | cancel preserves session; delete irreversible |
 | Auth field | flat inset surface, icon, secure/show control | field focus uses orange stroke/icon, not hover glow | standard field focus | keyboard ordering, explicit secure toggle, strength feedback only with text |
@@ -76,7 +77,7 @@ Pill fill: white .12 / black .07 in dark/light; stroke white .14 / black .12, .8
 | Report category bars | 700 ms surface, 250 ms + row stagger delay; min rendered width 8 |
 | Report expanded questions | 350 ms surface + revealRise for rows |
 | Report reduced motion | sections plain 200 ms fade; counters/ring/bars directly final; no offsets/blur |
-| Settings destination | no animation; detail recreation resets scroll position |
+| Settings destination | outgoing detail is replaced atomically; pointer-selected visible sections enter over 200 ms (6-point rise, .65→1 opacity, max 75 ms stagger); keyboard/reduced motion skips the entrance |
 | History Transcript/Report tab | spring response .3/damping .8, selected underline blue |
 | Billing interval | matched capsule selection, smooth 320 ms; card prices numericText and smooth 280 ms; annual line enters top/fade |
 | Usage progress | 400 ms ease-in-out; cap fraction 0–1 |

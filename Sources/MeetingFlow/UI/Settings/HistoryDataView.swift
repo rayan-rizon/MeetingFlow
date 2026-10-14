@@ -21,7 +21,7 @@ public struct HistoryDataView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                VStack(alignment: .leading, spacing: 24) {
+                SettingsPageSections(spacing: 24) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("History & data")
                             .font(.system(size: 22, weight: .bold, design: .rounded))

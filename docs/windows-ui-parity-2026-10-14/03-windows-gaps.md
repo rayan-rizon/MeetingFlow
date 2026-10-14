@@ -15,25 +15,25 @@ These findings compare the present Mac source/screenshots with the present Windo
 
 ## Priority 2 — Settings surface/layout
 
-Windows Settings currently has an inset rounded sidebar with its own border at `Views/SettingsWindow.xaml:163`, while Mac uses a full-height NavigationSplitView column with a divider (screenshots 04–15; `SettingsView.swift:91`). Replace the inset-card treatment if exact current-Mac parity is the goal. Sidebar 224 is close to Mac ideal 220, but tune available text width after insets rather than clipping the long Overlay & Assistance label.
+**Addressed in the 15 October refresh:** Windows Settings now uses a full-height divided sidebar, 232/244/280 minimum/preferred/maximum width, 12-point list inset, six 40-point navigation rows with 6-point spacing, capsule selection/hover/press/focus states and current Mac destination names. Pointer selection reveals visible page sections; keyboard selection remains immediate. Source: `windows/MeetingFlow.WinUI/Views/SettingsWindow.xaml` and `.xaml.cs`. Windows runtime appearance remains unverified.
 
-Windows has animated LiquidBackground beneath translucent settings at `SettingsWindow.xaml:151`. Current Mac settings window is opaque system windowBackground with adaptive detail surfaces (`AppDelegate.swift:1227`) and no corresponding animated decorative background in SettingsView. Keep the Windows main settings surface quiet/opaque, reserving glass for the actual section surfaces.
+Windows has animated LiquidBackground beneath translucent settings in `Views/SettingsWindow.xaml`. Current Mac settings window uses opaque system windowBackground with adaptive detail surfaces (`AppDelegate.swift:1227`) and no corresponding animated decorative background in SettingsView. Keep the Windows main settings surface quiet/opaque, reserving glass for the actual section surfaces.
 
-Windows generic ComboBox remains radius 8 at `SettingsWindow.xaml:111`; Mac uses capsules through PillPicker and PillButtonStyle. Align dropdown/button chrome, chevrons, font 13, 28-point height, empty/disabled opacity and menu selection checkmark. Do not globally apply hover scales to plain settings pills when the Mac style has none.
+Windows generic ComboBox in `Views/SettingsWindow.xaml` remains radius 8; Mac uses capsules through PillPicker and PillButtonStyle. Align dropdown/button chrome, chevrons, font 13, 28-point height, empty/disabled opacity and menu selection checkmark. Do not globally apply hover scales to plain settings pills when the Mac style has none.
 
-Windows History metadata uses boxed mini metrics (`SettingsWindow.xaml:1290`); Mac has a flatter metric row plus underlined Transcript/Report tabs. Current screenshots are the reference for detail spacing/reading surface. Confirm 210-DIP archive rail and majority width for transcript/report.
+Windows History metadata uses boxed mini metrics (`Views/SettingsWindow.xaml`); Mac has a flatter metric row plus underlined Transcript/Report tabs. Current screenshots are the reference for detail spacing/reading surface. Confirm 210-DIP archive rail and majority width for transcript/report.
 
-Windows Subscription has an extra Billing History placeholder at `SettingsWindow.xaml:1690`, absent from the current Mac SubscriptionView. For strict parity, remove/move it or record the deliberate Windows product difference. Match current dynamic plan/pack layout and account actions, not older screenshot-era pricing.
+Windows Subscription has an extra Billing History placeholder in `Views/SettingsWindow.xaml`, absent from the current Mac SubscriptionView. For strict parity, remove/move it or record the deliberate Windows product difference. Match current dynamic plan/pack layout and account actions, not older screenshot-era pricing.
 
 ## Priority 3 — motion and control details
 
 | Windows source | Current behavior | Mac target |
 |---|---|---|
-| `OverlayWindow.xaml.cs:1447` | Start hover 1.04, press .96 | hover 1.02, shared bar press .95 |
-| `OverlayWindow.xaml.cs:1481` / `AnimationHelper.cs` | decorative gear rotation + larger scale helper | gear 1.05, 120 ms ease-out, no gear rotation in current Mac |
-| `AnimationHelper.cs:241` | generic hover 90 ms, press 70 ms | source-specific critical .25/.20 response springs; transcript paint-only hover 150/280 ms |
-| `OverlayWindow.xaml.cs:822` | cubic polynomial height easing | match surface cubic-bezier(.22,1,.36,1), including restarts and shared native/content timing |
-| `AnimationHelper.cs:31` / :89 | generic curves (.16,1,.3,1) / overshooting pop-in | use Mac surface/critical controls where required; avoid bounce on each ordinary click |
+| `OverlayWindow.xaml.cs` | Start hover 1.04, press .96 | hover 1.02, shared bar press .95 |
+| `OverlayWindow.xaml.cs` / `AnimationHelper.cs` | decorative gear rotation + larger scale helper | gear 1.05, 120 ms ease-out, no gear rotation in current Mac |
+| `AnimationHelper.cs` | generic hover 90 ms, press 70 ms | source-specific critical .25/.20 response springs; transcript paint-only hover 150/280 ms |
+| `OverlayWindow.xaml.cs` | cubic polynomial height easing | match surface cubic-bezier(.22,1,.36,1), including restarts and shared native/content timing |
+| `AnimationHelper.cs` | generic curves (.16,1,.3,1) / overshooting pop-in | use Mac surface/critical controls where required; avoid bounce on each ordinary click |
 
 Motion policy is described as respecting reduced motion in the AnimationHelper summary, but basic FadeIn/FadeOut/SpringIn/ApplyHoverScale inspected here do not show a preference guard. Audit both callers and helper methods before calling this a runtime accessibility failure. Put the guarantee in a shared helper policy and verify OS/app settings affect it.
 
@@ -49,10 +49,10 @@ Overlay toolbar preserves Focus/Glance/Search/Clear/Copy/Capture meanings, lock/
 
 1. Establish screenshot baselines at equal DIPs in Windows before edits; preserve current settings/data for repeatability.
 2. Bring report structure and metric semantics into parity, including embedded presentation.
-3. Align settings shell/sidebar/cards/pills and history reader.
+3. Align remaining settings cards, pills, history reader and subscription details; the navigation shell is now updated.
 4. Build shared motion tokens and button state styles; remove inappropriate generic animations.
 5. Verify live streaming, resize anchoring, independent scrolling, click-through recovery and capture state transitions.
 6. Complete auth/onboarding/payment/companion handoffs and error states.
 7. Run the acceptance matrix in both themes, Windows scaling levels and supported sharing apps; record intentional platform differences explicitly.
 
-No Windows files were changed by this audit.
+The 15 October refresh changes the Settings navigation/page entrance and the control-bar Settings flyout action-row hover. Other priorities above remain source-review findings; the Mac-to-Windows screenshots are not Windows runtime proof.

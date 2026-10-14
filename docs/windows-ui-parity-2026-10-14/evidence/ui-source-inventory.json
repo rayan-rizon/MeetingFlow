@@ -1,48 +1,48 @@
 [
   {
     "path": "Sources/MeetingFlow/UI/Onboarding.swift",
-    "lines": 1209,
-    "sha256": "a72fa7560f298d26ca14b498f5449f0536b9d672b3fd958c6b75fd291b6a9926"
+    "lines": 1212,
+    "sha256": "3c0b65c9be31518d951f43ece2d5d16614d4905c999578b50b56e7ee63603e75"
   },
   {
     "path": "Sources/MeetingFlow/UI/Settings/SettingsView.swift",
-    "lines": 210,
-    "sha256": "b25a7ae1aaf8d28754bb83f3393189a10a458e3e7758632a2af731e8078a01fb"
+    "lines": 400,
+    "sha256": "a8a02c71cc8f3fdfd41140870b77389342b0d78881667593fb66fe6d32933a85"
   },
   {
     "path": "Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift",
-    "lines": 820,
-    "sha256": "7310fa053bb0936893d6d584c320a94e921cf2c99e1f8b40ff1cba1cfeb14c85"
+    "lines": 819,
+    "sha256": "7c6e1fa39b6cd564c8c73d7d0d5e71d47e413eebcda121424d980aa5916a2810"
   },
   {
     "path": "Sources/MeetingFlow/UI/Settings/SessionHistoryView.swift",
-    "lines": 616,
-    "sha256": "353edb3b5ee69985fc5b593f0384aa495a142a4e9e5bfba9ff9e7f5061beb883"
+    "lines": 623,
+    "sha256": "8b622b0c86a3424ec3fece2554ad6fa2b86faeaff3187a90a9205922f79d3187"
   },
   {
     "path": "Sources/MeetingFlow/UI/Settings/SubscriptionView.swift",
-    "lines": 1248,
-    "sha256": "c817315f525876a1cbf079522e5e0e98da04813b5cd650f282861746fd2e0bb4"
+    "lines": 1247,
+    "sha256": "3317278a30a3f6fae60384d436e428c464505d79c51b0f12f92785dde90a88f1"
   },
   {
     "path": "Sources/MeetingFlow/UI/Settings/MobileSyncView.swift",
     "lines": 302,
-    "sha256": "3ea17ed0093c60b46d322d1f5a7cb0525f290b839a11b0a97250a85b283aa0a5"
+    "sha256": "ec59d6fdcb43804f85a5f7e01411c4a2e4353aefb9220958c7705671933d0e62"
   },
   {
     "path": "Sources/MeetingFlow/UI/Settings/HistoryDataView.swift",
     "lines": 112,
-    "sha256": "188d7a42a3822f32612673a7ba4679d4bdeb17866664b4c9c85aedbeba4e1d70"
+    "sha256": "98865ce3ac984d200e2cb7dfa2e0a646be28c287e8619e43ebaa1a4bc399a574"
   },
   {
     "path": "Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift",
     "lines": 220,
-    "sha256": "282f1a1a031910ce819bef6a9b4daa87088f8e605f8a56c509d38626b24517f5"
+    "sha256": "87d357c86066aabb9610f2df754e346f08275d7c9535e0647e410e653d25b3c9"
   },
   {
     "path": "Sources/MeetingFlow/UI/Settings/InterviewSetupView.swift",
-    "lines": 449,
-    "sha256": "7bdc92cd80a7f90fc808865ff1e2f025257cee9d815db65909b791e672715644"
+    "lines": 553,
+    "sha256": "06125e356a5df225075372f0a4b89b0159851aae0ef54a5a3de70a7b09b637a0"
   },
   {
     "path": "Sources/MeetingFlow/UI/ViewModels/ScreenCaptureViewModel.swift",
@@ -116,8 +116,8 @@
   },
   {
     "path": "Sources/MeetingFlow/UI/Components/CodePanelView.swift",
-    "lines": 1150,
-    "sha256": "b2eed6c01abdc53b80f35273342e08a76185fa515ff20bb3e4b7fa9ed823176c"
+    "lines": 1159,
+    "sha256": "e6ffc1ea0221e88b99ec8f9647295c76089173fdaf99e930be6d1f41eee36441"
   },
   {
     "path": "Sources/MeetingFlow/UI/Components/ConfidenceCoachView.swift",
@@ -196,8 +196,8 @@
   },
   {
     "path": "Sources/MeetingFlow/UI/Components/AppLogoMarkView.swift",
-    "lines": 81,
-    "sha256": "b777b0ed9da005bd80858fc0fd59d1d26613a1a528983717aeca2fb4f50d97ed"
+    "lines": 87,
+    "sha256": "f695c40c0aa1b84d80d27194f9fa90793e8c2a888fab896837e99ac061f80aea"
   },
   {
     "path": "Sources/MeetingFlow/UI/Components/LiquidGlassSupport.swift",
@@ -236,8 +236,8 @@
   },
   {
     "path": "Sources/MeetingFlow/UI/Components/MeetingTopUpStrip.swift",
-    "lines": 252,
-    "sha256": "8300e9f27dcf5757c358ace83c0a55ad5538188e3139d06a58affa71f70bbba9"
+    "lines": 383,
+    "sha256": "50ea9a28a7a3d351500a9edf1c1883f2155558ba93284acaa189bd1fd1fea784"
   },
   {
     "path": "Sources/MeetingFlow/UI/Report/MeetingReportView.swift",
@@ -246,8 +246,8 @@
   },
   {
     "path": "Sources/MeetingFlow/UI/Main/OverlayView.swift",
-    "lines": 2132,
-    "sha256": "ed559acdb7211772b421e0ced645a8c4b0ad4ff290b480243b8269bf6aeba5c2"
+    "lines": 2143,
+    "sha256": "9af58e09b4376274ba1f41504737ebe23426b99c094f90caf005ddc9f3ff6e7f"
   },
   {
     "path": "Sources/MeetingFlow/UI/Main/UnifiedView.swift",
@@ -261,8 +261,8 @@
   },
   {
     "path": "Sources/MeetingFlow/UI/Main/UnifiedWindowController.swift",
-    "lines": 1395,
-    "sha256": "02c34cb1a221fd5bdf3cbd39463c6b4a1cc60f4af3bc06f16289d2e288a5448f"
+    "lines": 1410,
+    "sha256": "9f03e38be61eda44230f0770a369d268507c7b280f6dd360164c038f75113b10"
   },
   {
     "path": "Sources/MeetingFlow/UI/Main/WarningBannerView.swift",
@@ -271,7 +271,7 @@
   },
   {
     "path": "Sources/MeetingFlow/UI/Main/ControlBarView.swift",
-    "lines": 1244,
-    "sha256": "13efcb3c3dfd2d324ff6f60cfdffb219c88c4002958e39aee407684e3c9fea2b"
+    "lines": 1313,
+    "sha256": "d6202324da7c29b08e911b1e59f84d7f5637a360af015ec93895dddb622ddfa0"
   }
 ]
