@@ -525,7 +525,7 @@ public sealed partial class OverlayWindow : Window
         // follow the same logic or we'd clamp the animation back up to MinExpandedHeight.
         int minW = ViewModel.IsBarMinimized
             ? MinimizedBarWidth
-            : ViewModel.IsExpanded ? MinExpandedWidth : CompactBarWidth;
+            : MinExpandedWidth;
         int minH;
         if (ViewModel.IsBarMinimized)
             minH = MinimizedBarHeight;
@@ -614,10 +614,13 @@ public sealed partial class OverlayWindow : Window
 
         if (expanded)
         {
-            // Expanding: grow to saved overlay width (user may have resized previously)
+            // Transcript visibility changes height only. Report presentation
+            // explicitly owns its width; normal expansion preserves the bar.
             var expandW = ViewModel.ShowMeetingReport && _reportTargetFrame is { } reportFrame
                 ? (int)Math.Round(reportFrame.Width)
-                : OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+                : AppWindow.Size.Width / RasterizationScale >= MinExpandedWidth
+                    ? (int)Math.Round(AppWindow.Size.Width / RasterizationScale)
+                    : OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
             var currentW = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
             if (currentW != expandW)
             {
@@ -635,13 +638,8 @@ public sealed partial class OverlayWindow : Window
         }
         else
         {
-            // Collapsing: snap width back to compact pill width (680px)
-            var currentW2 = (int)Math.Round(AppWindow.Size.Width / RasterizationScale);
-            if (currentW2 != CompactBarWidth)
-            {
-                var currentH2 = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
-                SetLogicalWindowSize(CompactBarWidth, currentH2);
-            }
+            // Keep the existing width: hiding content must not move the bar's
+            // ends or cross density thresholds and replace its visible labels.
             AnimateContentTransition(false);
             AnimateWindowHeight(OverlayLayoutPolicy.CollapsedHeight(ViewModel.IsBarMinimized, ViewModel.ShowBanner), TimeSpan.FromMilliseconds(280),
                 onCompleted: () => OverlayContentBorder.Visibility = Visibility.Collapsed);
@@ -747,8 +745,6 @@ public sealed partial class OverlayWindow : Window
         (width, height) = OverlayLayoutPolicy.Fit(width, height, area.Width, area.Height);
         var pw = ToPhysicalPixels(width);
         var ph = ToPhysicalPixels(height);
-        if (AppWindow.Size.Width != pw || AppWindow.Size.Height != ph)
-            WindowHelper.SetWindowSize(this, pw, ph);
         _horizontalCenterPhysical ??= (previousFrame.X + previousFrame.Width / 2) * RasterizationScale;
         // Report state must not disable centering when its surface is hidden/minimized.
         // Only an explicit resize gesture keeps the left edge anchored.
@@ -758,7 +754,15 @@ public sealed partial class OverlayWindow : Window
         var margin = OverlayLayoutPolicy.ScreenMargin;
         var x = Math.Clamp(proposedX, area.X + margin, Math.Max(area.X + margin, area.X + area.Width - width - margin));
         var y = Math.Clamp(previousFrame.Y, area.Y + margin, Math.Max(area.Y + margin, area.Y + area.Height - height - margin));
-        MoveLogicalWindow(AppWindow, new WindowGeometry(x, y, width, height));
+        var px = ToPhysicalPosition(x);
+        var py = ToPhysicalPosition(y);
+        if (AppWindow.Size.Width != pw || AppWindow.Size.Height != ph ||
+            AppWindow.Position.X != px || AppWindow.Position.Y != py)
+        {
+            // Commit bounds together so WM_SIZE never paints a frame at the
+            // old position before a separate Move re-centers the surface.
+            AppWindow.MoveAndResize(new RectInt32(px, py, pw, ph));
+        }
 
         // Re-shape against the size we just set, NOT AppWindow.Size — the latter is stale
         // until WM_SIZE pumps, which is what used to leave a region clipping the old bounds.

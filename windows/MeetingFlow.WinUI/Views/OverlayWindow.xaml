@@ -624,6 +624,7 @@
                                                           Glyph="{Binding TranscriptButtonGlyph}" FontSize="12"
                                                           Foreground="{StaticResource TextPrimary}"/>
                                                 <TextBlock x:Name="TranscriptButtonLabel" Text="{Binding TranscriptButtonText}"
+                                                           Width="92" TextAlignment="Center"
                                                            FontSize="12" FontWeight="SemiBold"
                                                            FontFamily="{StaticResource RoundedFont}"
                                                            Foreground="{StaticResource TextPrimary}"/>
