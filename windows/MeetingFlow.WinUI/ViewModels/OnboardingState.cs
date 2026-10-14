@@ -36,5 +36,7 @@ public sealed class OnboardingState
         Step--;
         return true;
     }
+    /// <summary>Whether first-run setup can be skipped because there is nothing left to do (macOS parity: <c>isReturningUser</c>).</summary>
+    public static bool IsReturningUser(bool signedIn, bool microphoneGranted) => signedIn && microphoneGranted;
     public bool AdvancePastAccount(bool authenticated) => Step == OnboardingStep.Account && authenticated && Advance();
 }

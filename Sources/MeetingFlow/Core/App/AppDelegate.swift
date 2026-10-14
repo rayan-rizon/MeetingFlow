@@ -274,6 +274,43 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         AppLogger.app.info("Auth gate presented — waiting for sign-in")
     }
 
+    /// Whether first-run setup can be skipped because there is nothing left to do.
+    nonisolated static func isReturningUser(
+        signedIn: Bool,
+        microphoneGranted: Bool,
+        screenCaptureGranted: Bool
+    ) -> Bool {
+        signedIn && microphoneGranted && screenCaptureGranted
+    }
+
+    /// `isLoading` is true for everyone until the stored session has been read,
+    /// so it cannot say who is returning. Decide once the restore has resolved.
+    ///
+    /// A returning user — signed in, with both permissions already granted — has
+    /// nothing left to set up. The wizard only flagged itself done from its last
+    /// step, so anyone who dismissed it was walked through it on every launch.
+    private func routeFirstRunAfterSessionRestore() {
+        SupabaseService.shared.$isLoading
+            .filter { !$0 }
+            .first()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                if Self.isReturningUser(
+                    signedIn: SupabaseService.shared.isAuthenticated,
+                    microphoneGranted: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+                    screenCaptureGranted: CGPreflightScreenCaptureAccess()
+                ) {
+                    UserDefaults.standard.set(true, forKey: "onboardingComplete")
+                    AppLogger.app.info("Onboarding skipped: signed in with permissions already granted")
+                    UnifiedWindowController.shared.show()
+                } else {
+                    self.showOnboarding()
+                }
+            }
+            .store(in: &cancellables)
+    }
+
     private func launchMainApp() {
         guard !hasLaunchedMainApp else { return }
         hasLaunchedMainApp = true
@@ -285,14 +322,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let onboardingComplete = UserDefaults.standard.bool(forKey: "onboardingComplete")
         AppLogger.app.info("First-run route: onboardingComplete=\(onboardingComplete, privacy: .public)")
-        if !onboardingComplete {
+        if onboardingComplete {
+            UnifiedWindowController.shared.show()
+        } else {
             // Keep the floating panel out of the first-run setup flow. The
             // onboarding window close handler reveals it after setup ends.
-            DispatchQueue.main.async { [weak self] in
-                self?.showOnboarding()
-            }
-        } else {
-            UnifiedWindowController.shared.show()
+            routeFirstRunAfterSessionRestore()
         }
         AppLogger.app.info("Meeting Flow main app launched ✓")
     }
@@ -1170,6 +1205,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                // Closing the wizard while signed in is a deliberate "skip".
+                // Leaving the flag unset brought it back on every launch.
+                if SupabaseService.shared.isAuthenticated {
+                    UserDefaults.standard.set(true, forKey: "onboardingComplete")
+                }
                 AppLogger.app.info("Onboarding window closed: completed=\(UserDefaults.standard.bool(forKey: "onboardingComplete"), privacy: .public)")
                 self.onboardingWindow = nil
                 UnifiedWindowController.shared.show()
