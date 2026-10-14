@@ -1105,7 +1105,10 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (!SetField(ref _isAnnualBilling, value)) return;
-            RebuildPlanCards();
+            var updated = PlanCardModel.Build(Sub, value);
+            if (PlanCards.Count == updated.Count && PlanCards.Select(c => c.Id).SequenceEqual(updated.Select(c => c.Id)))
+                for (int i = 0; i < updated.Count; i++) PlanCards[i].UpdateBilling(updated[i]);
+            else RebuildPlanCards();
             OnPropertyChanged(nameof(IsMonthlyBilling));
         }
     }
@@ -1186,9 +1189,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private void RebuildPlanCards()
     {
+        var updated = PlanCardModel.Build(Sub, IsAnnualBilling);
+        if (PlanCards.Count == updated.Count && PlanCards.Zip(updated).All(pair => pair.First.HasSamePlanDetails(pair.Second)))
+        {
+            for (int i = 0; i < updated.Count; i++) PlanCards[i].UpdateBilling(updated[i]);
+            return;
+        }
         PlanCards.Clear();
-        foreach (var card in PlanCardModel.Build(Sub, IsAnnualBilling))
-            PlanCards.Add(card);
+        foreach (var card in updated) PlanCards.Add(card);
     }
 
     public string PlanBadgeText => Sub.PlanId switch

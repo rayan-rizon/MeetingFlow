@@ -515,12 +515,24 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private void AnimateBillingSelection()
+    {
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(BillingSelection);
+        float target = ViewModel.IsAnnualBilling ? 81 : 0;
+        visual.StopAnimation("Offset.X");
+        if (AnimationHelper.ReducedMotion) { visual.Offset = new System.Numerics.Vector3(target, visual.Offset.Y, visual.Offset.Z); return; }
+        var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
+        animation.InsertKeyFrame(1, target, visual.Compositor.CreateCubicBezierEasingFunction(new(.22f, 1), new(.36f, 1)));
+        animation.Duration = TimeSpan.FromMilliseconds(280);
+        visual.StartAnimation("Offset.X", animation);
+    }
+
     private void AnimateTabChange()
     {
         if (ContentGrid is null) return;
         // Reset scroll position to top when switching tabs
         ContentScrollViewer?.ChangeView(null, 0, null, true);
-        AnimationHelper.Reveal(ContentGrid, TimeSpan.FromMilliseconds(200), rise: 0);
+        AnimationHelper.Reveal(ContentGrid, TimeSpan.FromMilliseconds(280), rise: 4);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -545,10 +557,13 @@ public sealed partial class SettingsWindow : Window
             UpdateNoSessionsLabel();
         }
 
+        if (e.PropertyName == nameof(SettingsViewModel.IsAnnualBilling))
+            DispatcherQueue.TryEnqueue(AnimateBillingSelection);
+
         if (e.PropertyName == nameof(SettingsViewModel.SelectedTabIndex))
         {
             // Liquid tab transition animation
-            AnimateTabChange();
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, AnimateTabChange);
 
             if (ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex)
             {

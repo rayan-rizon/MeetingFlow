@@ -19,12 +19,28 @@ namespace MeetingFlow.WinUI.Services;
 /// during XAML binding on the UI thread. This keeps the model constructible off the UI
 /// thread (e.g. in unit tests) without throwing COMException from eager brush creation.
 /// </summary>
-public sealed class PlanCardModel
+public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
 {
     public string Id { get; init; } = "";
     public string Name { get; init; } = "";
-    public string PriceText { get; init; } = "";
-    public string BillingDetailText { get; init; } = "";
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    public string PriceText { get; private set; } = "";
+    public string BillingDetailText { get; private set; } = "";
+    public bool HasSamePlanDetails(PlanCardModel other) =>
+        Id == other.Id && Name == other.Name && IsCurrent == other.IsCurrent && CanUpgrade == other.CanUpgrade &&
+        CreditsText == other.CreditsText && ProfilesText == other.ProfilesText && ModelsText == other.ModelsText &&
+        Tagline == other.Tagline && BadgeText == other.BadgeText && PopularText == other.PopularText &&
+        AccentColor.Equals(other.AccentColor) && BadgeBackgroundColor.Equals(other.BadgeBackgroundColor) &&
+        BadgeForegroundColor.Equals(other.BadgeForegroundColor) && Features.SequenceEqual(other.Features);
+    public void UpdateBilling(PlanCardModel next)
+    {
+        if (PriceText == next.PriceText && BillingDetailText == next.BillingDetailText) return;
+        PriceText = next.PriceText;
+        BillingDetailText = next.BillingDetailText;
+        PropertyChanged?.Invoke(this, new(nameof(PriceText)));
+        PropertyChanged?.Invoke(this, new(nameof(BillingDetailText)));
+        PropertyChanged?.Invoke(this, new(nameof(ShowBillingDetail)));
+    }
     public Visibility ShowBillingDetail => string.IsNullOrEmpty(BillingDetailText) ? Visibility.Collapsed : Visibility.Visible;
     public string Tagline { get; init; } = "";
     public string CreditsText { get; init; } = "";

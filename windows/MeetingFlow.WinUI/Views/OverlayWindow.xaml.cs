@@ -1041,7 +1041,7 @@ public sealed partial class OverlayWindow : Window
                 _ => (Color.FromArgb(255, 0xF8, 0x71, 0x71), "\uE783"),
             };
 
-            var body = new StackPanel { Spacing = 10 };
+            var body = new StackPanel { Spacing = 8 };
 
             // ── Header: state badge + label + subtitle ──
             var header = new Grid();
@@ -1098,19 +1098,17 @@ public sealed partial class OverlayWindow : Window
                 row.Children.Add(new FontIcon
                 {
                     FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
-                    Glyph = check.State switch
+                    Glyph = check.Title switch
                     {
-                        InterviewPreflightState.Ready => "\uE73E",       // checkmark
-                        InterviewPreflightState.Limited => "\uE7BA",    // warning
-                        _ => "\uE783",                                  // error
+                        "Microphone" => "\uE720", "Interview audio" => "\uE767",
+                        "Transcription" => "\uE9D9", "Internet" => "\uE701",
+                        "AI response" => "\uE734", _ => "\uE7F4",
                     },
                     FontSize = 13,
                     Width = 20,
                     VerticalAlignment = VerticalAlignment.Top,
                     Margin = new Thickness(0, 2, 0, 0),
-                    Foreground = new SolidColorBrush(check.State == InterviewPreflightState.Ready
-                        ? Color.FromArgb(255, 0x34, 0xD3, 0x99)
-                        : badgeColor),
+                    Foreground = OverlayBrush("TextSecondary"),
                 });
 
                 var rowText = new StackPanel { Spacing = 2, Margin = new Thickness(10, 0, 0, 0) };
@@ -1137,8 +1135,11 @@ public sealed partial class OverlayWindow : Window
                 row.Children.Add(rowText);
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 var status = new TextBlock { Text = check.State == InterviewPreflightState.Ready ? "Ready" : check.State == InterviewPreflightState.Limited ? "Limited" : "Check", FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Foreground = new SolidColorBrush(check.State == InterviewPreflightState.Ready ? Color.FromArgb(255, 0x34, 0xD3, 0x99) : badgeColor) };
-                Grid.SetColumn(status, 2); row.Children.Add(status);
-                checks.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 6, 10, 6), Background = OverlayBrush("CardBg"), BorderBrush = OverlayBrush("CardBorder"), BorderThickness = new Thickness(.5), Child = row });
+                var statePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+                statePanel.Children.Add(new FontIcon { Glyph = check.State == InterviewPreflightState.Ready ? "\uE73E" : "\uE7BA", FontSize = 9, Foreground = status.Foreground });
+                status.Margin = new Thickness(0); statePanel.Children.Add(status);
+                Grid.SetColumn(statePanel, 2); row.Children.Add(statePanel);
+                checks.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Background = OverlayBrush("CardBg"), BorderBrush = OverlayBrush("CardBorder"), BorderThickness = new Thickness(.5), Child = row });
             }
             }
             RenderChecks(snapshot);
@@ -1165,7 +1166,7 @@ public sealed partial class OverlayWindow : Window
             actions.Children.Add(refresh);
             Grid.SetColumn(cancel, 1); cancel.HorizontalAlignment = HorizontalAlignment.Right;
             cancel.FontSize = 12; cancel.MinHeight = 28;
-            actions.Children.Add(cancel);
+            // Escape and outside-click still cancel without an extra action in the compact Mac layout.
 
             var start = new Button
             {
@@ -1220,7 +1221,13 @@ public sealed partial class OverlayWindow : Window
                 completion.TrySetResult(started);
             };
 
-            flyout.ShowAt(MeetingButton);
+            var anchor = MeetingButton.TransformToVisual(ControlBarDragArea).TransformPoint(new Point(0, 0));
+            flyout.ShowAt(ControlBarDragArea, new FlyoutShowOptions
+            {
+                Placement = FlyoutPlacementMode.BottomEdgeAlignedLeft,
+                Position = new Point(anchor.X, ControlBarDragArea.ActualHeight + 12),
+                ExclusionRect = new Rect(0, -12, ControlBarDragArea.ActualWidth, ControlBarDragArea.ActualHeight + 24)
+            });
             AppLogger.UI.Info($"Interview preflight shown ({snapshot.Checks.Count} checks)");
         }
         catch (Exception ex)

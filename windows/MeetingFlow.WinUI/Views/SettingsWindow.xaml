@@ -12,6 +12,11 @@
 
     <Grid x:Name="RootGrid">
         <Grid.Resources>
+            <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#FF171719"/>
+            <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#FF262629"/>
+            <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#FF303034"/>
+            <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#FF171719"/>
+
             <CornerRadius x:Key="TextControlCornerRadius">8</CornerRadius>
             <Thickness x:Key="TextControlBorderThemeThicknessFocused">1</Thickness>
             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#FF5500"/>
@@ -1340,6 +1345,8 @@
                                 BorderThickness="1"
                                 CornerRadius="18"
                                 VerticalAlignment="Bottom">
+                            <Grid>
+                                <Border x:Name="BillingSelection" Width="76" Height="28" CornerRadius="14" Background="{StaticResource AccentOrange}" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False"/>
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <ToggleButton Content="Monthly" Click="MonthlyBilling_Click" IsChecked="{x:Bind ViewModel.IsMonthlyBilling, Mode=OneWay}"
                                               Style="{StaticResource BillingSegmentStyle}" Width="76" Padding="8,6" FontSize="12" FontWeight="SemiBold" CornerRadius="14"/>
@@ -1349,6 +1356,7 @@
                                     <TextBlock Text="Save 16%" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/>
                                 </Border>
                             </StackPanel>
+                            </Grid>
                         </Border>
                     </Grid>
 
@@ -1477,9 +1485,9 @@
                                                 </controls:ChipFlowPanel>
 
                                                 <StackPanel Spacing="1">
-                                                    <TextBlock Text="{x:Bind PriceText}" FontSize="21" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
-                                                    <TextBlock Text="{x:Bind BillingDetailText}" FontSize="10" Foreground="{StaticResource TextSecondary}"
-                                                               Visibility="{x:Bind ShowBillingDetail}"/>
+                                                    <controls:AnimatedPriceText Text="{x:Bind PriceText, Mode=OneWay}" Foreground="{StaticResource TextPrimary}"/>
+                                                    <TextBlock Text="{x:Bind BillingDetailText, Mode=OneWay}" FontSize="10" Foreground="{StaticResource TextSecondary}"
+                                                               Visibility="{x:Bind ShowBillingDetail, Mode=OneWay}"/>
                                                 </StackPanel>
                                                 <TextBlock Text="{x:Bind Tagline}" FontSize="10" FontWeight="Medium"
                                                            Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/>

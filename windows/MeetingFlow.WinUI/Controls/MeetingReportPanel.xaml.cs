@@ -211,20 +211,55 @@ public sealed partial class MeetingReportPanel : UserControl
 
     private Border BuildQuestions(MeetingReportModel r)
     {
-        var p = Section($"Questions · {r.QuestionsAsked.Count}");
+        var p = new StackPanel { Spacing = 12 };
+        var heading = new Grid { ColumnSpacing = 7 };
+        heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        heading.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        title.Children.Add(new FontIcon { Glyph = "\uE8F2", FontSize = 13, Foreground = new SolidColorBrush(YouColor) });
+        title.Children.Add(Text("Questions", 13, bold: true));
+        heading.Children.Add(title);
+        var count = Text(r.QuestionsAsked.Count.ToString(), 10, "TextSecondary");
+        count.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(count, 1); heading.Children.Add(count); p.Children.Add(heading);
         bool collapse = r.QuestionsAsked.Count > 6;
         if (collapse)
         {
             var toggle = new Button { Content = _showAllQuestions ? "Show less" : $"Show all {r.QuestionsAsked.Count}", FontSize = 10, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(12) };
             toggle.Click += (_, _) => { double offset = ReportScroll.VerticalOffset; _showAllQuestions = !_showAllQuestions; SetReport(r, _isFreePlan, _isLoadingInsights, _insightsError); ReportScroll.ChangeView(null, offset, null, true); };
-            p.Children.Add(toggle);
+            Grid.SetColumn(toggle, 3); heading.Children.Add(toggle);
         }
-        foreach (var q in r.QuestionsAsked.Take(collapse && !_showAllQuestions ? 5 : r.QuestionsAsked.Count))
+        var questions = r.QuestionsAsked.Take(collapse && !_showAllQuestions ? 5 : r.QuestionsAsked.Count).ToArray();
+        var timeline = new StackPanel { Spacing = 0 };
+        for (int i = 0; i < questions.Length; i++)
         {
-            var row = new StackPanel { Spacing = 5, Padding = new Thickness(0, 3, 0, 7) };
-            row.Children.Add(Text(q.Text, 12, bold: true));
-            row.Children.Add(Text($"{q.TimeText} · {q.Category} · {q.Status}", 10, "TextSecondary")); p.Children.Add(row);
+            var q = questions[i];
+            bool last = i == questions.Length - 1;
+            var color = q.AnswerWordCount > 0 ? Color.FromArgb(255, 52, 211, 153)
+                : q.AiAnswerWordCount > 0 ? Color.FromArgb(255, 125, 211, 252) : Color.FromArgb(255, 128, 128, 138);
+            string glyph = q.AnswerWordCount > 0 ? "\uE73E" : q.AiAnswerWordCount > 0 ? "\uE734" : "\uE738";
+            var row = new Grid { ColumnSpacing = 12 };
+            row.ColumnDefinitions.Add(new() { Width = new GridLength(20) });
+            row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            var rail = new Grid();
+            if (!last) rail.Children.Add(new Border { Width = 1, Margin = new Thickness(0, 20, 0, 0), Background = ReportBrush("ReportBorder") });
+            var node = new Grid { Width = 20, Height = 20, VerticalAlignment = VerticalAlignment.Top };
+            node.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Fill = new SolidColorBrush(Color.FromArgb(41, color.R, color.G, color.B)), Stroke = new SolidColorBrush(Color.FromArgb(115, color.R, color.G, color.B)), StrokeThickness = .8 });
+            node.Children.Add(new FontIcon { Glyph = glyph, FontSize = 8, Foreground = new SolidColorBrush(color) });
+            rail.Children.Add(node); row.Children.Add(rail);
+            var content = new StackPanel { Spacing = 6, Padding = new Thickness(0, 0, 0, last ? 0 : 14) };
+            content.Children.Add(Text(q.Text, 11.5));
+            var metadata = new FlowLayoutPanel { HorizontalSpacing = 8, VerticalSpacing = 4, Alignment = FlowAlignment.Left };
+            var time = Text(q.TimeText, 9.5, "TextDimmed"); time.FontFamily = new FontFamily("Cascadia Mono"); metadata.Children.Add(time);
+            metadata.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 2, 6, 2), Background = new SolidColorBrush(Color.FromArgb(15, 128, 128, 128)), Child = Text(q.Category, 9.5, "TextSecondary") });
+            var status = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+            status.Children.Add(new FontIcon { Glyph = glyph, FontSize = 9, Foreground = new SolidColorBrush(color) });
+            status.Children.Add(Text(q.Status, 9.5, "TextSecondary")); metadata.Children.Add(status);
+            content.Children.Add(metadata); Grid.SetColumn(content, 1); row.Children.Add(content); timeline.Children.Add(row);
         }
+        p.Children.Add(timeline);
         return Surface(p);
     }
 

@@ -17,6 +17,11 @@
          to cut, and what makes the panel translucent the way macOS's material is. -->
     <Grid x:Name="RootGrid" Background="Transparent">
         <Grid.Resources>
+            <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#FF171719"/>
+            <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#FF262629"/>
+            <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#FF303034"/>
+            <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#FF171719"/>
+
             <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
             <converters:InverseBooleanToVisibilityConverter x:Key="BoolToInverseVisibilityConverter"/>
             <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter"/>
@@ -1310,26 +1315,27 @@
                                             ShouldConstrainToRootBounds="False"
                                             FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
                                             <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
-                                        <Border Width="390" CornerRadius="16" Padding="16" BorderThickness="0.75"
+                                        <Border Width="360" CornerRadius="16" Padding="14" BorderThickness="0.75"
                                                 Background="{StaticResource GlassPopoverBg}" BorderBrush="{StaticResource CardBorder}">
                                             <StackPanel Spacing="10">
                                                 <Grid ColumnSpacing="8">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                    <TextBlock Text="Capture a window" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                                    <Button Grid.Column="1" Content="Refresh" Click="RefreshCaptureTargets_Click" Padding="8,3" FontSize="10" CornerRadius="12" AutomationProperties.Name="Refresh capture windows"/>
+                                                    <TextBlock Text="Choose a window" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="1" Click="RefreshCaptureTargets_Click" Padding="8,3" FontSize="10" CornerRadius="12" AutomationProperties.Name="Refresh capture windows"><controls:AppIcon Glyph="&#xE72C;" FontSize="12"/></Button>
                                                 </Grid>
+                                                <TextBlock Text="Only this window will be sent for analysis." FontSize="10.5" Foreground="{StaticResource TextSecondary}"/>
                                                 <StackPanel Visibility="{Binding ScreenCapture.NoTargetsAvailable, Converter={StaticResource BoolToVisibilityConverter}}" Spacing="6" Margin="0,20">
                                                     <TextBlock Text="No windows available" FontWeight="SemiBold" HorizontalAlignment="Center"/>
                                                     <TextBlock Text="Open the meeting or coding window, then refresh." FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondary}"/>
                                                 </StackPanel>
                                                 <ListView ItemsSource="{Binding ScreenCapture.AvailableTargets}"
                                                           SelectedItem="{Binding ScreenCapture.SelectedTarget, Mode=TwoWay}"
-                                                          SelectionMode="Single" MinHeight="100" MaxHeight="220"
+                                                          SelectionMode="Single" MinHeight="0" MaxHeight="176"
                                                           HorizontalContentAlignment="Stretch" AutomationProperties.Name="Window to analyze">
                                                     <ListView.ItemContainerStyle>
                                                         <Style TargetType="ListViewItem">
                                                             <Setter Property="CornerRadius" Value="8"/>
-                                                            <Setter Property="Padding" Value="10,8"/>
+                                                            <Setter Property="Padding" Value="8,5"/>
                                                             <Setter Property="MinHeight" Value="0"/>
                                                             <Setter Property="Margin" Value="0,0,0,2"/>
                                                         </Style>
@@ -1343,7 +1349,7 @@
                                                         </DataTemplate>
                                                     </ListView.ItemTemplate>
                                                 </ListView>
-                                                <TextBlock Text="{Binding ScreenCapture.CaptureAvailabilityText}" TextWrapping="Wrap" FontSize="10" Foreground="{StaticResource TextSecondary}"/>
+
                                                 <Grid ColumnSpacing="8">
                                                     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                     <TextBlock Text="No full-screen fallback" FontSize="10" VerticalAlignment="Center" Foreground="{StaticResource TextDimmed}"/>
@@ -1865,18 +1871,19 @@
                                Margin="0,10,0,0"
                                HorizontalAlignment="Left"
                                VerticalAlignment="Top"/>
-                    <controls:FlowLayoutPanel
+                    <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel Orientation="Horizontal" Spacing="6"
                                 Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}"
-                                HorizontalSpacing="6" VerticalSpacing="6" Alignment="Left"
+
                                 Margin="0,0,0,2"
                                 HorizontalAlignment="Left">
                         <!-- Shorter -->
                         <Button CommandParameter="shorter"
                             AutomationProperties.Name="Make the answer shorter"
                                 Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
+                                CornerRadius="14"
+                                Padding="10,5"
+                                BorderThickness="0.5">
                             <Button.Background>
                                 <SolidColorBrush Color="#000000" Opacity="0.32"/>
                             </Button.Background>
@@ -1884,9 +1891,9 @@
                                 <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
                             </Button.BorderBrush>
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8C1;" FontSize="11"
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8C1;" FontSize="10"
                                           Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Shorter" FontSize="11"
+                                <TextBlock Text="Shorter" FontSize="10"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                         </Button>
@@ -1894,9 +1901,9 @@
                         <Button CommandParameter="giveExample"
                             AutomationProperties.Name="Add an example to the answer"
                                 Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
+                                CornerRadius="14"
+                                Padding="10,5"
+                                BorderThickness="0.5">
                             <Button.Background>
                                 <SolidColorBrush Color="#000000" Opacity="0.32"/>
                             </Button.Background>
@@ -1904,9 +1911,9 @@
                                 <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
                             </Button.BorderBrush>
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE946;" FontSize="11"
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE946;" FontSize="10"
                                           Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Add Example" FontSize="11"
+                                <TextBlock Text="Add Example" FontSize="10"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                         </Button>
@@ -1914,9 +1921,9 @@
                         <Button CommandParameter="moreTechnical"
                             AutomationProperties.Name="Make the answer more technical"
                                 Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
+                                CornerRadius="14"
+                                Padding="10,5"
+                                BorderThickness="0.5">
                             <Button.Background>
                                 <SolidColorBrush Color="#000000" Opacity="0.32"/>
                             </Button.Background>
@@ -1924,9 +1931,9 @@
                                 <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
                             </Button.BorderBrush>
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="11"
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="10"
                                           Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="More Technical" FontSize="11"
+                                <TextBlock Text="More Technical" FontSize="10"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                         </Button>
@@ -1934,9 +1941,9 @@
                         <Button CommandParameter="strongerResult"
                             AutomationProperties.Name="Emphasise a stronger result"
                                 Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
+                                CornerRadius="14"
+                                Padding="10,5"
+                                BorderThickness="0.5">
                             <Button.Background>
                                 <SolidColorBrush Color="#000000" Opacity="0.32"/>
                             </Button.Background>
@@ -1944,9 +1951,9 @@
                                 <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
                             </Button.BorderBrush>
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8F1;" FontSize="11"
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8F1;" FontSize="10"
                                           Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Stronger Result" FontSize="11"
+                                <TextBlock Text="Stronger Result" FontSize="10"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                         </Button>
@@ -1954,9 +1961,9 @@
                         <Button CommandParameter="clarify"
                             AutomationProperties.Name="Ask the answer to clarify"
                                 Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="{StaticResource CardRadius}"
-                                Padding="10,6"
-                                BorderThickness="1">
+                                CornerRadius="14"
+                                Padding="10,5"
+                                BorderThickness="0.5">
                             <Button.Background>
                                 <SolidColorBrush Color="#000000" Opacity="0.32"/>
                             </Button.Background>
@@ -1964,13 +1971,14 @@
                                 <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
                             </Button.BorderBrush>
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE897;" FontSize="11"
+                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE897;" FontSize="10"
                                           Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Clarify" FontSize="11"
+                                <TextBlock Text="Clarify" FontSize="10"
                                            Foreground="{StaticResource TextSecondary}"/>
                             </StackPanel>
                         </Button>
-                    </controls:FlowLayoutPanel>
+                    </StackPanel>
+                    </ScrollViewer>
 
                     <Border
                             Visibility="{Binding LiveAssist.HasContent, Converter={StaticResource BoolToVisibilityConverter}}"
@@ -2285,31 +2293,8 @@
                                                     VerticalAlignment="Center"
                                                     Margin="0,0,4,0"/>
 
-                            <!-- Diagnostics as quiet inline metadata, not as chips.
-                                 macOS has no latency/token/model row in the overlay at all; the
-                                 Windows port wrapped each value in its own rounded pill, so four
-                                 ovals sat under the answer competing with the category badge and
-                                 with the refine actions. Keeping the numbers but demoting them to
-                                 dot-separated text is the closest honest translation — still
-                                 available at a glance, no longer shouting. -->
-                            <TextBlock Foreground="{StaticResource TextDimmed}"
-                                       FontSize="10"
-                                       VerticalAlignment="Center"
-                                       Margin="4,0,0,0">
-                                <Run Text="{Binding LatencyText}"/>
-                                <Run Text="·"/>
-                                <Run Text="{Binding TokenCountText}"/>
-                                <Run Text="·"/>
-                                <Run Text="{Binding ModelName}"/>
-                            </TextBlock>
                         </StackPanel>
 
-                        <!-- Right: Questions answered -->
-                        <TextBlock Grid.Column="1"
-                                   Text="{Binding QuestionsAnsweredText}"
-                                   Foreground="{StaticResource TextDimmed}"
-                                   FontSize="10"
-                                   VerticalAlignment="Center"/>
                     </Grid>
                 </Grid>
                     </Border> <!-- /Grid.Row="1" overlay content wrapper -->
@@ -2352,4 +2337,3 @@
         </Canvas>
     </Grid>
 </Window>
-

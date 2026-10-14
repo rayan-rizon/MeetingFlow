@@ -216,6 +216,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
         MicrophoneMuteMonitor.Shared.MuteChanged += HandleMicrophoneMuteChanged;
         LiveAssist.PropertyChanged += HandleLiveAssistChanged;
+        SubscriptionService.Shared.PropertyChanged += HandleRefinementCreditsChanged;
 
         // Re-notify dependent properties when preferences (Settings panel) change so
         // the running overlay updates LIVE — e.g. TranscriptFontSize slider, FocusMode,
@@ -847,6 +848,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             Category = "System design", LatencyMs = 800
         });
         _currentResponseIndex = _responseHistory.Count - 1;
+        QuestionCategory = "System design";
         NotifyResponseChanged();
         OnPropertyChanged(nameof(CompletedResponseText));
         OnPropertyChanged(nameof(ShowFullResponse));
@@ -875,7 +877,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Session Status ───────────────────────────────────────
 
-    public bool ShowFooter => !ShowMeetingReport && (HasResponse || _questionsAnswered > 0);
+    public bool ShowFooter => !ShowMeetingReport && HasResponse;
     public string TranscriptToggleText => IsExpanded ? "Hide" : "Show/Hide";
     public string ToggleButtonText => IsListening ? "Stop Meeting" : "Start Meeting";
     public string ToggleButtonIcon => IsListening ? "Pause" : "Play";
@@ -1225,7 +1227,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Interaction Bubbles ───────────────────────────────────
 
-    public bool ShowInteractionBubbles => HasResponse && !IsGenerating && !IsLoadingFollowUps && !IsGeneratingIntent;
+    private void HandleRefinementCreditsChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(ShowInteractionBubbles));
+
+    public bool ShowInteractionBubbles => HasResponse && !IsGenerating && !IsLoadingFollowUps && !IsGeneratingIntent && SubscriptionService.Shared.CanStartBillableRequest;
 
     public bool IsGeneratingIntent
     {
@@ -1833,6 +1837,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         LiveAssist.UpdateDisplayedResponse(CurrentResponseText);
         OnPropertyChanged(nameof(CurrentResponseText));
         OnPropertyChanged(nameof(HasResponse));
+        OnPropertyChanged(nameof(ShowFooter));
         OnPropertyChanged(nameof(ShowResponsePanel));
         OnPropertyChanged(nameof(ShowContentDivider));
         OnPropertyChanged(nameof(ShowOverlayEmptyState));
@@ -1959,6 +1964,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
         MicrophoneMuteMonitor.Shared.MuteChanged -= HandleMicrophoneMuteChanged;
         LiveAssist.PropertyChanged -= HandleLiveAssistChanged;
+        SubscriptionService.Shared.PropertyChanged -= HandleRefinementCreditsChanged;
     }
 
     private void HandleMicrophoneMuteChanged(bool muted)

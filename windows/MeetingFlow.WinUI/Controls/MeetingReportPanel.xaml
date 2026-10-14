@@ -2,6 +2,11 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:controls="using:MeetingFlow.WinUI.Controls">
  <UserControl.Resources>
+            <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#FF171719"/>
+            <SolidColorBrush x:Key="ScrollBarThumbFillPointerOver" Color="#FF262629"/>
+            <SolidColorBrush x:Key="ScrollBarThumbFillPressed" Color="#FF303034"/>
+            <SolidColorBrush x:Key="ScrollBarPanningThumbBackground" Color="#FF171719"/>
+
   <SolidColorBrush x:Key="ReportCardBg" Color="#B8000000"/>
   <SolidColorBrush x:Key="ReportBorder" Color="#1FFFFFFF"/>
   <SolidColorBrush x:Key="TextPrimary" Color="#F5F5F7"/>

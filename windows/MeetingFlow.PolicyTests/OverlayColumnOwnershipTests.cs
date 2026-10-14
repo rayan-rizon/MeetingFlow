@@ -37,7 +37,8 @@ public class OverlayColumnOwnershipTests
             && e.Attribute("Command")?.Value.Contains("RequestIntentResponse") == true).ToArray();
         Assert.Equal(5, actions.Length);
         Assert.All(actions, e => Assert.Contains(e.Ancestors(), a => a.Attribute(X + "Name")?.Value == "ResponseScrollViewer"));
-        Assert.All(actions, e => Assert.Contains(e.Ancestors(), a => a.Name.LocalName == "FlowLayoutPanel"));
+        Assert.All(actions, e => Assert.Contains(e.Ancestors(), a => a.Name.LocalName == "StackPanel" && a.Attribute("Orientation")?.Value == "Horizontal"));
+        Assert.All(actions, e => Assert.Contains(e.Ancestors(), a => a.Name.LocalName == "ScrollViewer" && a.Attribute("HorizontalScrollMode")?.Value == "Enabled" && a.Attribute("VerticalScrollMode")?.Value == "Disabled"));
         var history = document.Descendants().Single(e => e.Attribute("ItemsSource")?.Value == "{Binding EarlierResponses}");
         Assert.DoesNotContain(history.Ancestors(), e => e.Attribute(X + "Name")?.Value == "ActiveResponseContent");
     }

@@ -77,3 +77,54 @@ Pass marks distinguish actual runtime observations from fixtures and source-only
 - Final process restarted from `051929` with no review, report-preview or onboarding flags; temporary system audio remained Off. Normal startup observation recorded separately from the sample report layout pass.
 
 Normal-mode limitation: the overlay deliberately becomes a non-activating tool window (`SetToolWindow`, skipped only for UI review), so the desktop QA launcher does not list it as targetable. The normal process remained running with no review flags and logged successful surface setup; normal-mode screen-sharing exclusion is still an open acceptance check. UI review exercised the production views and real providers, not a mocked audio/AI pipeline.
+
+
+## Follow-up screenshot corrections — 14 October 2026
+
+Compared CategoryBadge.swift, InteractionBubblesView.swift, OverlayView.footerBar,
+SubscriptionView billing/price transitions, and MeetingReportView.questionRow with
+original reference screenshots 25, 27, 32 and 38.
+
+- Category badges now have a fixed 18-DIP height, 8-DIP corners, centered contents,
+  and Mac category colors. Native preview verified clearance from the bottom edge.
+- Removed the Windows-only latency/token/model and answered-count footer text.
+  Mac's footer also has conditional alternative generation/cycling; that complete
+  alternative workflow is not marked as parity-complete in this pass.
+- Mac retains all five refinement intents. Windows now uses one compact horizontal
+  scrolling row, with credit eligibility, rather than wrapping into two rows.
+  Native scrolling verified the final Clarify action is reachable.
+- Plan cards retain identity during billing switches and unchanged subscription
+  refreshes. Prices crossfade/rise over 280ms, with a separate small /mo suffix;
+  billing selection slides between segments. Reduced-motion uses immediate updates.
+  Native rapid Monthly/Annual switching returned to correct final values without
+  crashes. Annual values: $8.33/$99.99, $12.49/$149.99, $16.66/$199.99.
+  This is a Windows composition translation, not SwiftUI's identical digit morph.
+- Settings navigation animates after bindings update; dark scrollbar resources are
+  overridden locally, including WinUI's actual PanningThumbBackground resource.
+  Native settings and answer scrollbars verified dark; credit boosts remain one row.
+- Preflight keeps neutral domain icons and colored state icons, compact status rows,
+  and Refresh/Start actions. Escape/outside click cancel. Explicit bar exclusion keeps
+  it below the bar, including when the overlay is expanded.
+- Capture picker reduced to 360-DIP width, 14-DIP padding, compact rows, a bounded
+  176-DIP list, explanatory subtitle and icon-only Refresh. In a real system-audio
+  session it opened below the bar with three targets and disabled capture until
+  selection. No unrelated window was captured in this follow-up check.
+- Report questions now use connected status nodes, category chips, monospace time,
+  and separate answer status. Native report fixture verified all seven rows after
+  Show all, including the final blue AI-assist row, without clipping.
+
+Verification: 276 Windows tests and 78 portable tests passed (354 unique); the
+143-test focused subset also passed. The new billing test verifies annual/monthly
+round trips, notifications, unchanged current-plan state and free-plan behavior.
+Release x64 build passed. Final payload: `artifacts/windows/20261014-054452/MeetingFlow-win-x64.zip`;
+666 manifest files matched, zero mismatches, ZIP checksum matched:
+`D7DE08A325CEE937D626FFF55FA30D2006A1BD7F12B9A99D0A4DDC72D9F8D80E`.
+Graph updated with AST extraction. Existing CodeScene token/API 401 and unsigned
+package gates remain open; no maintainability gate success is claimed.
+
+Live start with system audio Off reproduced the known unavailable default microphone
+(0x80070490). With system audio enabled, session started and the capture picker was
+verified, then the session was stopped and system audio restored Off. This pass did
+not repeat speech/provider generation; earlier actual audio/AI/capture receipts above
+remain distinct from these fixture/layout checks. Multi-display, reduced-motion OS
+runtime, clean-machine install and microphone-lane acceptance remain open.
