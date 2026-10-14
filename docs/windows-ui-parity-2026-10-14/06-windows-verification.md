@@ -225,3 +225,56 @@ tests passed; the 143-test focused subset passed. The last single-row-only chang
 was verified in the packaged native app and followed by another passing 78-test
 portable run. AST graph updated successfully. Final screenshots and UIA receipts
 are local under `artifacts/full-parity-evidence/subscription-*-polished*`.
+
+
+## Integrated parity follow-up — 15 October 2026
+
+Comparison baseline: current macOS source through `c29c73d1`, with the original
+46-image parity pack retained as visual evidence. The earlier 55-file hash receipt
+applies only to its original snapshot, not to the subsequently updated Mac source.
+
+Closed additional Windows gaps:
+
+- Capture shows a 104 × 78 thumbnail of the explicitly selected window during
+  reading and in Screen insight. It stays in memory and clears on dismissal or
+  session reset. Solution regeneration reuses the analyzed problem, checks credits
+  and cooldown, cancels safely, and replaces the same report capture entry.
+- Screen/Solution selection remains exclusive. Regenerate appears only for a
+  completed solution. Long time/space complexity descriptions wrap in bounded
+  chips, and pending capture/solution phases use the compact loading height.
+- Toolbar clear now resets the actual conversation pipeline after confirmation.
+  Undo restores human context, report answers and question counts, with pending
+  generation cancelled. Account changes invalidate Undo rather than exposing an
+  earlier account's history. A regression test exercises clear/restore grounding.
+- The overlay accepts the Mac 640-DIP minimum. Toolbar density follows the Mac
+  900/840/680 thresholds; Pause has its own column instead of stretching across
+  the spacer. Duplicate icon mappings were removed and preflight uses vector art.
+- Language support uses the same effective engine as the audio pipeline. Unknown
+  languages no longer silently become English in support checks. This resolves
+  the failing regression found while integrating the latest `main` changes.
+
+Verification: 346 Windows tests, 81 portable policy tests, and the 143-test focused
+subset pass. The shared Rust library passes 416 tests. Native device inspection
+confirmed annual totals, compact three-card boosts, profile placement below the
+selector, clean settled bar edges, and uncut minimized icons. Real loopback audio
+produced the payment question and AI answer. Pause suppressed a second audio clip;
+Resume preserved context. A real selected-window capture produced screen insight,
+a thumbnail and transactional Python code. Regeneration replaced the solution, and
+an audible follow-up used both prior conversation and screen context. Its report
+contained two questions, two AI assists, and one capture with the regenerated code.
+Soniox misrecognized “redelivery” in that clip; the AI correctly interpreted it.
+
+The credit-pack migration is deployed, and the same public catalogue read used by
+the app returns HTTP 200 with all three active packs. No checkout, subscription
+change, auth submission, or backend permission modification was performed.
+
+Final integrated package: `artifacts/windows/20261015-000922/MeetingFlow-win-x64.zip`.
+SHA-256: `84A750CB68A9B587B44D92AF50AB656672154D7A3A0FA8045BBD5B06AF1F1F81`.
+All 666 manifest payload hashes match, with zero mismatches; the ZIP checksum matches.
+Local screenshots and UIA receipts remain under `artifacts/full-parity-evidence/`.
+
+Release status remains qualified: this does not certify literal pixel identity
+across OS renderers, unavailable live microphone capture, every DPI/sharing-app
+combination, financial checkout, or signing. The candidate is unsigned. CodeScene's
+pre-commit check could not run because its configured token is expired; installation
+diagnostics confirmed API 401. No passing Code Health verdict is claimed.
