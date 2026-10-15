@@ -7,3 +7,10 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
 license = "Proprietary"
+
+# Xcode 27's `strip` corrupts proc-macro dylibs built with an explicit
+# MACOSX_DEPLOYMENT_TARGET (.cargo/config.toml sets one): rustc then fails to
+# load them ("mis-aligned LINKEDIT string pool"). Build-time code only; the
+# shipped library is unaffected.
+[profile.release.build-override]
+strip = "none"

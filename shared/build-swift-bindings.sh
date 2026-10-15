@@ -34,8 +34,11 @@ echo "→ [1/4] cargo build --release -p meeting-flow-core"
 cargo build --release -p meeting-flow-core --manifest-path "$MANIFEST"
 
 echo "→ [2/4] uniffi-bindgen generate (swift, library mode)"
+# --no-format: uniffi runs swiftformat when it happens to be on PATH, so the
+# glue came out formatted on some machines (CI) and raw on others, and the
+# checked-in copy looked stale. Raw output is what is committed.
 cargo run --release --bin uniffi-bindgen --manifest-path "$MANIFEST" -- \
-    generate --library "$CORE_LIB.dylib" --language swift --out-dir "$GEN_DIR"
+    generate --library "$CORE_LIB.dylib" --language swift --out-dir "$GEN_DIR" --no-format
 
 echo "→ [3/4] update xcframework slice (static lib + FFI headers)"
 cp "$CORE_LIB.a"                              "$XCF_SLICE/libmeeting_flow_core.a"
