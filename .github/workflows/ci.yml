@@ -243,10 +243,21 @@ jobs:
       # stalls instead of losing the whole job to it.
       - name: Test shared Windows logic
         timeout-minutes: 15
+        # Installing the runtime alone did not stop discovery hanging, so the
+        # test build also leaves out the WinUI bootstrap module initializer:
+        # these are logic tests and never start the XAML runtime.
         run: >-
           dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj --configuration Release
+          -p:WindowsAppSdkBootstrapInitialize=false
           --logger "console;verbosity=normal"
           --blame-hang-timeout 3m --blame-hang-dump-type none
+          --diag "${{ runner.temp }}/vstest-diag/log.txt"
+      - name: Upload test host diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-vstest-diagnostics
+          path: ${{ runner.temp }}/vstest-diag
       - name: Build WinUI x64
         run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-x64
       - name: Build Rust core (arm64)
