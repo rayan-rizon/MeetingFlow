@@ -56,16 +56,21 @@ export async function freeTierRefusal(
   if (data === null) return null;
   if (typeof data !== "string" || !data) return { status: 503, body: { error: "Free credit eligibility is temporarily unavailable.", upgrade_required: false } };
 
-  const message = MESSAGES[data] ?? { status: 403, error: "Free credits are unavailable for this account." };
   console.warn(`REFUSED free tier user=${userId} reason=${data}`);
+  return freeTierRefusalForReason(data);
+}
+
+/** Shared response contract for the combined AI admission RPC and the relay. */
+export function freeTierRefusalForReason(reason: string): FreeTierRefusal {
+  const message = MESSAGES[reason] ?? { status: 403, error: "Free credits are unavailable for this account." };
   return {
     status: message.status,
     body: {
       error: message.error,
       code: "free_tier_refused",
-      reason: data,
+      reason,
       plan_id: "free",
-      upgrade_required: data !== "device_required",
+      upgrade_required: reason !== "device_required",
     },
   };
 }

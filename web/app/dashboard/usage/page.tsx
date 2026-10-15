@@ -31,7 +31,6 @@ export const metadata: Metadata = {
 };
 
 const WINDOW_DAYS = 30;
-const USAGE_PAGE_SIZE = 1_000;
 
 type UsageLog = {
   id: string;
@@ -105,7 +104,7 @@ export default async function UsagePage() {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard/usage");
 
-  const { user, plan, usage, packCredits } = snapshot;
+  const { plan, usage, packCredits } = snapshot;
   const creditLimit =
     plan?.credit_limit ?? 0;
 
@@ -115,56 +114,39 @@ export default async function UsagePage() {
   const until = new Date();
 
   const supabase = await createClient();
-  // PostgREST responses are capped (1,000 rows in production). Fetch the
-  // complete window explicitly so every total and breakdown below is based on
-  // the same authoritative set instead of silently truncating busy accounts.
-  const logs: UsageLog[] = [];
-  for (let from = 0; ; from += USAGE_PAGE_SIZE) {
-    const result = await supabase
-      .from("usage_logs")
-      .select(
-        "id,request_type,credit_cost,duration_seconds,tokens_in,tokens_out,created_at",
-      )
-      .eq("user_id", user.id)
-      .gte("created_at", since.toISOString())
-      .lte("created_at", until.toISOString())
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .range(from, from + USAGE_PAGE_SIZE - 1);
-
-    const page = (requireSupabaseData(result, "load usage history") ??
-      []) as UsageLog[];
-    logs.push(...page);
-    if (page.length < USAGE_PAGE_SIZE) break;
-  }
-
-  /* ── Aggregate once: by day, by hour, and by capability. ─────────────── */
+  const result = await supabase.rpc("get_my_usage_dashboard", {
+    p_since: since.toISOString(), p_until: until.toISOString(),
+  });
+  const dashboard = requireSupabaseData(result, "load usage dashboard") as {
+    groups: Array<{ day: string; request_type: string; requests: number; credits: number;
+      duration_seconds: number; tokens_out: number; last_at: string }>;
+    latest: UsageLog[];
+  };
+  const logs = dashboard.latest;
   const buckets = buildDayBuckets(WINDOW_DAYS);
   const byCapability = new Map<
     string,
     { count: number; credits: number; tone: SignalTone; last: string | null }
   >();
-  for (const log of logs) {
-    if (!log.created_at) continue;
-    const at = new Date(log.created_at);
-
-    const bucket = buckets.get(at.toISOString().slice(0, 10));
+  let requestCount = 0, windowCredits = 0, windowMinutes = 0, tokensOut = 0;
+  for (const group of dashboard.groups) {
+    requestCount += group.requests;
+    windowCredits += group.credits;
+    windowMinutes += group.duration_seconds / 60;
+    tokensOut += group.tokens_out;
+    const bucket = buckets.get(group.day);
     if (bucket) {
-      bucket.credits += log.credit_cost ?? 0;
-      bucket.minutes += (log.duration_seconds ?? 0) / 60;
-      bucket.requests += 1;
+      bucket.credits += group.credits;
+      bucket.minutes += group.duration_seconds / 60;
+      bucket.requests += group.requests;
     }
-
-    const capability = capabilityOf(log.request_type);
+    const capability = capabilityOf(group.request_type);
     const entry = byCapability.get(capability.label) ?? {
-      count: 0,
-      credits: 0,
-      tone: capability.tone,
-      last: null,
+      count: 0, credits: 0, tone: capability.tone, last: null,
     };
-    entry.count += 1;
-    entry.credits += log.credit_cost ?? 0;
-    if (!entry.last || log.created_at > entry.last) entry.last = log.created_at;
+    entry.count += group.requests;
+    entry.credits += group.credits;
+    if (!entry.last || group.last_at > entry.last) entry.last = group.last_at;
     byCapability.set(capability.label, entry);
   }
 
@@ -182,10 +164,6 @@ export default async function UsagePage() {
     secondary: Math.round(value.minutes * 10) / 10,
   }));
 
-  const windowCredits = logs.reduce((sum, l) => sum + (l.credit_cost ?? 0), 0);
-  const windowMinutes =
-    logs.reduce((sum, l) => sum + (l.duration_seconds ?? 0), 0) / 60;
-  const tokensOut = logs.reduce((sum, l) => sum + (l.tokens_out ?? 0), 0);
   const activeDays = [...buckets.values()].filter((b) => b.requests > 0).length;
 
   const periodUsed = usage?.total_credits ?? 0;
@@ -203,7 +181,7 @@ export default async function UsagePage() {
         <RailCell
           label={`Credits spent · ${WINDOW_DAYS}d`}
           value={num(windowCredits, 1)}
-          sub={`${compact(logs.length)} requests recorded`}
+          sub={`${compact(requestCount)} requests recorded`}
           tip="Credits follow provider cost across transcription, answers, screen understanding, and retries."
         />
         <RailCell
@@ -238,10 +216,10 @@ export default async function UsagePage() {
 
         <RailCell
           label="Requests"
-          value={compact(logs.length)}
+          value={compact(requestCount)}
           sub={
             activeDays
-              ? `Avg ${num(logs.length / activeDays, 1)} / active day`
+              ? `Avg ${num(requestCount / activeDays, 1)} / active day`
               : "No activity in window"
           }
         />

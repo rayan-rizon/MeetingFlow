@@ -3,13 +3,14 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
 import { OPENROUTER_MAX_PRICE, reportedCostUSD } from "./openrouter-cost.ts";
 import {
-  ANSWER_MODELS,
   PRIMARY_ANSWER_MODEL,
   resolveAnswerRoute,
   VISION_MODEL,
 } from "./answer-models.ts";
 import { annotateResponseWithBudget } from "./response-budget.ts";
-import { DEVICE_ID_HEADER, freeTierRefusal } from "../_shared/free-tier.ts";
+import { DEVICE_ID_HEADER } from "../_shared/free-tier.ts";
+import { admitAIRequest } from "./admission.ts";
+import { UsageAccounting } from "./usage-accounting.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
   buildJevDecisionRequest,
@@ -88,21 +89,6 @@ const OPENROUTER_STT_LANGUAGE_CODES = new Set([
   "ar", "bn", "da", "de", "en", "es", "fi", "fr", "hi", "it",
   "ja", "ko", "nl", "no", "pl", "pt", "ru", "sv", "tr", "zh",
 ]);
-
-// Multimodal access is a paid feature. There is one vision route and one model
-// (GPT-6 Luna) since the Gemini path was retired, so `basic` and `advanced`
-// reach the same thing; the tiers stay because they are plan data, and `none`
-// (Free) is still refused.
-type VisionTier = "none" | "basic" | "advanced";
-const VISION_TIER_ALLOWS: Record<VisionTier, Set<string>> = {
-  none: new Set(),
-  basic: new Set(["openrouter_vision"]),
-  advanced: new Set(["openrouter_vision"]),
-};
-
-// Background work — speculative pre-answers, follow-up prefetch, alternatives —
-// is shed before anything the user is watching. See `consume_request_budget`.
-const BACKGROUND_PRIORITY = "background";
 
 /**
  * Turn a provider failure into a code an operator can act on.
@@ -213,33 +199,6 @@ const LEGACY_PROFILE_ID = "00000000-0000-0000-0000-000000000000";
 // increasingly common and PostgreSQL's `uuid` type accepts their canonical
 // form, so do not reject a valid saved-profile identifier at the edge.
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-async function claimSavedProfileSlot(
-  supabase: any,
-  userId: string,
-  requestedProfileId: string | null,
-): Promise<Response | null> {
-  const profileId = requestedProfileId?.trim() || LEGACY_PROFILE_ID;
-  if (!UUID_PATTERN.test(profileId) && profileId !== LEGACY_PROFILE_ID) {
-    return jsonResponse({ error: "Invalid profile identifier" }, 400);
-  }
-
-  const { error } = await supabase.from("saved_profile_slots").upsert({
-    user_id: userId,
-    profile_id: profileId.toLowerCase(),
-  }, { onConflict: "user_id,profile_id", ignoreDuplicates: true });
-
-  if (!error) return null;
-  if (error.code === "P0003" || /profile limit/i.test(error.message ?? "")) {
-    return jsonResponse({
-      error: "Saved profile limit reached for your current plan.",
-      upgrade_required: true,
-    }, 403);
-  }
-
-  console.error("saved profile slot claim failed:", error.message, error.code);
-  return jsonResponse({ error: "Profile entitlement check unavailable" }, 503);
-}
 
 function openRouterContentText(value: unknown): string {
   if (typeof value === "string") return value;
@@ -450,20 +409,6 @@ function tokenCountsTimeout(ms: number): Promise<TokenCounts> {
   });
 }
 
-/** The `sub` claim of a bearer token, decoded WITHOUT verification. */
-function unverifiedTokenSubject(authorization: string | null): string | null {
-  const token = authorization?.replace("Bearer ", "") ?? "";
-  const payload = token.split(".")[1];
-  if (!payload) return null;
-  try {
-    const json = atob(payload.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(payload.length / 4) * 4, "="));
-    const sub = JSON.parse(json)?.sub;
-    return typeof sub === "string" && UUID_PATTERN.test(sub) ? sub : null;
-  } catch {
-    return null;
-  }
-}
-
 async function authenticateUser(req: Request): Promise<{ user: any; token: string } | Response> {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) {
@@ -480,114 +425,6 @@ async function authenticateUser(req: Request): Promise<{ user: any; token: strin
     });
   }
   return { user, token };
-}
-
-interface PlanState {
-  allowed: boolean;
-  planId: string;
-  maxRpm: number;
-  allowedModels: string[];
-  creditsUsed: number;
-  creditsLimit: number;
-  visionTier: VisionTier;
-  isVerified: boolean;
-  degraded: boolean;
-  error?: string;
-}
-
-async function checkPlanAndUsage(userId: string): Promise<PlanState> {
-  const supabase = createClient(supabaseUrl, supabaseServiceKey);
-  const { data, error } = await supabase.rpc("check_usage_limit_v2", { p_user_id: userId });
-
-  if (error) {
-    // RPC failure — degrade to the cheapest model rather than block outright.
-    // Spend still fails closed: `reserve_usage_credits_v2` runs against the same
-    // database and returns 503 if it is genuinely down, so this path cannot
-    // hand out free usage. `degraded` is surfaced in telemetry because a silent
-    // fail-open is how an outage turns into a bill nobody noticed.
-    console.error("DEGRADED check_usage_limit_v2 RPC error:", error.message, error.code);
-    return {
-      allowed: true,
-      planId: "free", maxRpm: 3,
-      allowedModels: [...ANSWER_MODELS],
-      creditsUsed: 0, creditsLimit: 10,
-      visionTier: "none", isVerified: false, degraded: true,
-      error: error.message,
-    };
-  }
-
-  if (!data || data.length === 0) {
-    // No rows = no subscription record yet = free plan. Verification is still
-    // enforced at reservation, so an unverified account gets no further.
-    return {
-      allowed: true,
-      planId: "free", maxRpm: 8,
-      allowedModels: [...ANSWER_MODELS],
-      creditsUsed: 0, creditsLimit: 100,
-      visionTier: "none", isVerified: false, degraded: false,
-    };
-  }
-
-  const row = data[0];
-  return {
-    allowed: row.allowed,
-    planId: row.plan_id,
-    maxRpm: row.max_rpm,
-    allowedModels: row.allowed_models || [...ANSWER_MODELS],
-    creditsUsed: row.credits_used,
-    creditsLimit: row.credit_limit,
-    visionTier: (row.vision_tier ?? "none") as VisionTier,
-    isVerified: row.is_verified === true,
-    degraded: false,
-  };
-}
-
-interface BudgetVerdict {
-  allowed: boolean;
-  scope: string;
-  burstRemaining: number;
-  retryAfterSeconds: number;
-  shedBackground: boolean;
-}
-
-/**
- * Durable, cross-isolate request budget.
- *
- * Replaces an in-memory `Map` that reset on every cold start and was never
- * shared between Edge Function instances, so the real ceiling was `max_rpm ×
- * however many isolates happened to be warm`.
- *
- * The shape matters as much as the enforcement. A live meeting produces bursts
- * — three questions inside twenty seconds is an ordinary exchange — so this is
- * a token bucket whose capacity exceeds its refill rate, not a fixed window.
- * A quiet stretch restores headroom; a runaway loop drains it and stays drained.
- */
-async function consumeRequestBudget(
-  supabase: any,
-  userId: string,
-  priority: string,
-): Promise<BudgetVerdict> {
-  const { data, error } = await supabase.rpc("consume_request_budget", {
-    p_user_id: userId,
-    p_priority: priority,
-    p_cost: 1.0,
-  });
-
-  if (error) {
-    // Fail closed: a broken limiter must not turn a provider outage or bot loop
-    // into unbounded AI spend. The client can retry after the short backoff.
-    console.error("BLOCKED consume_request_budget RPC error:", error.message, error.code);
-    return { allowed: false, scope: "limiter_unavailable", burstRemaining: 0, retryAfterSeconds: 3, shedBackground: true };
-  }
-
-  const row = data?.[0];
-  return {
-    allowed: row?.allowed === true,
-    scope: row?.scope ?? "unknown",
-    burstRemaining: row?.burst_remaining ?? 0,
-    retryAfterSeconds: row?.retry_after_seconds ?? 1,
-    shedBackground: row?.shed_background === true,
-  };
 }
 
 interface UsageReservation {
@@ -792,14 +629,11 @@ function calculateReservationCredits(
 }
 
 async function reserveUsageCredits(
-  supabase: any,
-  userId: string,
+  accounting: UsageAccounting,
   creditsCost: number,
 ): Promise<UsageReservation | Response> {
-  const { data, error } = await supabase.rpc("reserve_usage_credits_v2", {
-    p_user_id: userId,
-    p_credits_cost: creditsCost,
-  });
+  const userId = accounting.userId;
+  const { data, error } = await accounting.reserve(creditsCost);
 
   if (error) {
     // P0002 is the reservation function's explicit "email not verified" signal.
@@ -812,7 +646,7 @@ async function reserveUsageCredits(
         verification_required: true,
       }, 403);
     }
-    console.error("reserve_usage_credits_v2 RPC error:", error.message, error.code);
+    console.error("reserve_ai_usage RPC error:", error.message, error.code);
     return jsonResponse({ error: "Usage accounting unavailable" }, 503);
   }
 
@@ -822,7 +656,7 @@ async function reserveUsageCredits(
     // useful, which made a refused request impossible to attribute from the
     // outside: three different gates, one indistinguishable response.
     console.warn(
-      `REFUSED reserve_usage_credits_v2 user=${userId} cost=${creditsCost} ` +
+      `REFUSED reserve_ai_usage user=${userId} cost=${creditsCost} ` +
       `used=${row?.credits_used ?? "?"} limit=${row?.credit_limit ?? "?"} plan=${row?.plan_id ?? "?"}`,
     );
     return jsonResponse({
@@ -849,48 +683,6 @@ async function reserveUsageCredits(
  */
 const CREDITS_EXHAUSTED = "credits_exhausted";
 
-async function refundReservedCredits(supabase: any, userId: string, creditsCost: number): Promise<void> {
-  const { error } = await supabase.rpc("refund_usage_credits_v2", {
-    p_user_id: userId,
-    p_credits_cost: creditsCost,
-  });
-  if (error) {
-    console.error("refund_usage_credits_v2 RPC error:", error.message, error.code);
-  }
-}
-
-/**
- * Reconcile a reservation against what the provider actually charged, in
- * whichever direction the difference falls.
- *
- * This used to be `Math.min(reserved, measured)`, so an under-estimate was
- * simply absorbed — and the input estimate under-counts hardest on non-Latin
- * scripts, which is the opposite of where the product wants to be lenient.
- * Settling both ways is also what lets the reservation stay a cheap estimate
- * instead of needing to be a worst case.
- */
-async function settleReservedCredits(
-  supabase: any,
-  userId: string,
-  reserved: number,
-  measured: number,
-): Promise<number> {
-  const { data, error } = await supabase.rpc("settle_reserved_usage", {
-    p_user_id: userId,
-    p_reserved: reserved,
-    p_measured: measured,
-  });
-  if (error) {
-    console.error("settle_reserved_usage RPC error:", error.message, error.code);
-    return reserved;
-  }
-  const row = data?.[0];
-  const delta = row?.delta ?? 0;
-  if (Math.abs(delta) >= 1) {
-    console.info(`Reservation settled ${delta > 0 ? "up" : "down"} by ${Math.abs(delta).toFixed(2)} credits`);
-  }
-  return row?.settled ?? measured;
-}
 
 function tokenCountsFromUsage(data: any): TokenCounts {
   const usage = data?.usageMetadata;
@@ -1214,15 +1006,6 @@ Deno.serve(async (req: Request) => {
   const timingMarks: string[] = [];
   const mark = (stage: string) => timingMarks.push(`${stage};dur=${Math.round(performance.now() - timingStart)}`);
 
-  // The plan check is read-only, so it starts alongside authentication using
-  // the token's (not yet verified) subject. Its result is used only when
-  // authentication confirms that same user; otherwise it is discarded and the
-  // check runs again for the verified identity.
-  const claimedUserId = unverifiedTokenSubject(req.headers.get("Authorization"));
-  const earlyPlan = claimedUserId
-    ? checkPlanAndUsage(claimedUserId).catch(() => null)
-    : null;
-
   // 1. AUTHENTICATE
   const authResult = await authenticateUser(req);
   mark("auth");
@@ -1254,139 +1037,21 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Unsupported decision model" }, 403);
   }
 
-  // 2. CHECK PLAN & USAGE
-  const earlyPlanState = earlyPlan && claimedUserId === user.id ? await earlyPlan : null;
-  const plan = earlyPlanState ?? await checkPlanAndUsage(user.id);
-  mark("plan");
-  if (!plan.allowed) {
-    console.warn(
-      `REFUSED check_usage_limit_v2 user=${user.id} type=${requestType} ` +
-      `used=${plan.creditsUsed} limit=${plan.creditsLimit} plan=${plan.planId}`,
-    );
-    return jsonResponse({
-      error: "Usage limit exceeded",
-      code: CREDITS_EXHAUSTED,
-      credits_used: plan.creditsUsed,
-      credits_limit: plan.creditsLimit,
-      plan_id: plan.planId,
-      upgrade_required: true,
-    }, 429);
-  }
-
-  if (!plan.isVerified && !plan.degraded) {
-    return jsonResponse({
-      error: "Confirm your email address to start using AI features.",
-      verification_required: true,
-    }, 403);
-  }
-
-  if (plan.planId === "free" && !plan.degraded) {
-    const refusal = await freeTierRefusal(
-      createClient(supabaseUrl, supabaseServiceKey),
-      user.id,
-      req.headers.get(DEVICE_ID_HEADER),
-    );
-    mark("free-tier");
-    if (refusal) return jsonResponse(refusal.body, refusal.status);
-  }
-
-  // Multimodal is a paid feature: Free has no vision tier.
-  if (VISION_REQUEST_TYPES.has(requestType) &&
-      !VISION_TIER_ALLOWS[plan.visionTier].has(requestType)) {
-    return jsonResponse({
-      error: plan.visionTier === "none"
-        ? "Screen capture and multimodal analysis are available on Starter and above."
-        : "This vision model is available on Pro and above.",
-      plan_id: plan.planId,
-      vision_tier: plan.visionTier,
-      upgrade_required: true,
-    }, 403);
-  }
-
-  // Answer models are a server contract (answer-models.ts), identical for
-  // every plan; `resolveAnswerRoute` has already mapped anything else onto them.
-  if (!STT_REQUEST_TYPES.has(requestType) && requestType !== "openrouter_decision" &&
-      !ANSWER_MODELS.has(requestedModel)) {
-    return jsonResponse({
-      error: "Model not allowed for current plan",
-      model: requestedModel,
-      allowed_models: plan.allowedModels,
-      plan_id: plan.planId,
-      upgrade_required: true,
-    }, 403);
-  }
-
-  if (requestedCapability === "meeting_insights" &&
-      plan.planId !== "pro" && plan.planId !== "unlimited") {
-    return jsonResponse({
-      error: "AI meeting insights are available on Pro and Premium.",
-      plan_id: plan.planId,
-      upgrade_required: true,
-    }, 403);
-  }
-
-  const startTime = Date.now();
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
-
-  // 3. RATE LIMIT — durable token bucket, priority-aware.
-  //
-  // Live transcription is metered by its own reservation/lease path. Charging
-  // it against the answer bucket would reject a live session after answer
-  // traffic has consumed that unrelated bucket.
-  let requestBudget: BudgetVerdict | null = null;
-  let profileClaim: Promise<Response | null> | null = null;
-  if (!STT_REQUEST_TYPES.has(requestType)) {
-    // Interactive answers may drain the bucket to empty; background work is
-    // shed while a reserve remains, which keeps a runaway prefetch loop from
-    // starving an answer the user is watching.
-    const priority = req.headers.get("x-request-priority") === BACKGROUND_PRIORITY
-      ? BACKGROUND_PRIORITY
-      : "interactive";
-    requestBudget = await consumeRequestBudget(supabase, user.id, priority);
-    mark("budget");
-    if (!requestBudget.allowed) {
-      console.warn(
-        `REFUSED consume_request_budget user=${user.id} type=${requestType} ` +
-        `priority=${priority} scope=${requestBudget.scope} ` +
-        `burst=${requestBudget.burstRemaining} retry=${requestBudget.retryAfterSeconds}`,
-      );
-      const isShed = requestBudget.scope === "background_shed";
-      return new Response(JSON.stringify({
-        error: isShed
-          ? "Background suggestions paused to keep live answers responsive."
-          : "You're sending requests faster than this plan allows. Live answers resume shortly.",
-        scope: requestBudget.scope,
-        retry_after: requestBudget.retryAfterSeconds,
-        // A shed background request is a normal operating state, not a problem
-        // the user needs to act on.
-        upgrade_required: requestBudget.scope === "hourly",
-      }), {
-        status: 429,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "application/json",
-          "Retry-After": String(Math.max(1, requestBudget.retryAfterSeconds)),
-          "x-shed-background": "1",
-        },
-      });
-    }
-
-    // Claim only after the request has been admitted.  Otherwise a denied
-    // request could consume a saved-profile slot without doing any work.
-    const claim = claimSavedProfileSlot(
-      supabase,
-      user.id,
-      req.headers.get("x-profile-id"),
-    ).catch(() => jsonResponse({ error: "Profile entitlement check unavailable" }, 503));
-    if (requestType === "openrouter_stream") {
-      // Parsing and safety may overlap this write; paid dispatch must await it.
-      profileClaim = claim;
-    } else {
-      const profileError = await claim;
-      if (profileError) return profileError;
-      mark("profile");
-    }
+  const profileId = req.headers.get("x-profile-id")?.trim() || LEGACY_PROFILE_ID;
+  if (!STT_REQUEST_TYPES.has(requestType) && profileId !== LEGACY_PROFILE_ID && !UUID_PATTERN.test(profileId)) {
+    return jsonResponse({ error: "Invalid profile identifier" }, 400);
   }
+  const admission = await admitAIRequest(supabase, user.id, requestType,
+    req.headers.get("x-request-priority") === "background" ? "background" : "interactive",
+    STT_REQUEST_TYPES.has(requestType) ? null : profileId.toLowerCase(),
+    req.headers.get(DEVICE_ID_HEADER), requestedCapability, corsHeaders);
+  mark("admission");
+  if (admission instanceof Response) return admission;
+  const { plan, budget: requestBudget } = admission;
+  const startTime = Date.now();
+  const accounting = new UsageAccounting(supabase, user.id,
+    requestType === "openrouter_warmup" ? "openrouter_generate" : requestType, requestedModel);
 
   // Warmups are paid provider work and use the same atomic credit boundary.
   if (requestType === "openrouter_warmup") {
@@ -1404,12 +1069,16 @@ Deno.serve(async (req: Request) => {
     if (openRouterApiKey && systemInstruction) {
       const options = { prompt: "Reply with OK.", systemInstruction, temperature: 0, topP: 1, topK: 1, maxOutputTokens: 1 };
       const reserved = calculateReservationCredits("openrouter_generate", PRIMARY_ANSWER_MODEL, null, options);
-      const admission = await reserveUsageCredits(supabase, user.id, reserved);
+      const admission = await reserveUsageCredits(accounting, reserved);
       if (admission instanceof Response) return admission;
       let charge = reserved;
+      let outcome: "settled" | "refunded" | "unknown" = "unknown";
+      let warmDispatched = false;
       let counts: TokenCounts = { tokensIn: 0, tokensOut: 0 };
       const modelStart = performance.now();
       try {
+        await accounting.dispatch();
+        warmDispatched = true;
         const warm = await fetchWithDeadline("https://openrouter.ai/api/v1/chat/completions", {
           method: "POST",
           headers: { "Authorization": `Bearer ${openRouterApiKey}`, "Content-Type": "application/json" },
@@ -1417,27 +1086,24 @@ Deno.serve(async (req: Request) => {
         }, WARMUP_DEADLINE_MS);
         if (!warm.ok) {
           await warm.body?.cancel();
-          await refundReservedCredits(supabase, user.id, reserved);
           charge = 0;
+          outcome = "refunded";
         } else {
           const result = await warm.json();
           counts = { tokensIn: result.usage?.prompt_tokens ?? 0, tokensOut: result.usage?.completion_tokens ?? 0, costUSD: reportedCostUSD(result.usage) };
           if (counts.tokensIn > 0 || counts.tokensOut > 0 || counts.costUSD !== undefined) {
-            charge = await settleReservedCredits(supabase, user.id, reserved, measuredCredits(PRIMARY_ANSWER_MODEL, counts));
+            charge = measuredCredits(PRIMARY_ANSWER_MODEL, counts);
           }
+          outcome = "settled";
           modelMs = Math.round(performance.now() - modelStart);
         }
       } catch {
         // Dispatch may have incurred input cost even if transport/usage failed.
         // Keep the admitted hold; no caller-controlled retry gets a free warmup.
+        if (!warmDispatched) outcome = "refunded";
       }
-      const { error } = await supabase.rpc("record_reserved_usage_v2", {
-        p_user_id: user.id, p_request_type: "openrouter_generate", p_model: PRIMARY_ANSWER_MODEL,
-        p_tokens_in: counts.tokensIn, p_tokens_out: counts.tokensOut,
-        p_duration_seconds: (performance.now() - modelStart) / 1000,
-        p_credits_cost: charge, p_idempotency_key: crypto.randomUUID(),
-      });
-      if (error) console.error("Warmup usage recording failed:", error.message);
+      await accounting.complete({ outcome, model: PRIMARY_ANSWER_MODEL, credits: charge,
+        tokensIn: counts.tokensIn, tokensOut: counts.tokensOut, durationSeconds: (performance.now() - modelStart) / 1000 });
     }
     mark("warmup");
     const { data: pack } = await supabase.from("credit_pack_balances")
@@ -1463,10 +1129,6 @@ Deno.serve(async (req: Request) => {
     (globalThis as any).EdgeRuntime?.waitUntil?.(write);
   };
 
-  // A fail-open is a real operating state, not a footnote. Recording it here
-  // puts it on the same health dashboard as a provider outage, so "the limit
-  // check has been down for an hour" is visible rather than buried in logs.
-  if (plan.degraded) recordHealth("error", "PLAN_CHECK_DEGRADED");
   let reservation: UsageReservation | null = null;
   let generationDispatched = false;
   let reservedCreditsCost = 1;
@@ -1498,9 +1160,10 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: "Audio clip too long" }, 413);
       }
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, trustedAudioDurationSeconds);
-      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
+      await accounting.dispatch();
       generationDispatched = true;
       if (requestType === "openrouter_stt") {
         const stt = await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"));
@@ -1522,12 +1185,7 @@ Deno.serve(async (req: Request) => {
         if (servedModel !== requestedModel) {
           // The fallback is dearer than the model the hold was sized for, so
           // settle up. STT rows are otherwise logged at the reserved figure.
-          reservedCreditsCost = await settleReservedCredits(
-            supabase,
-            user.id,
-            reservedCreditsCost,
-            calculateReservationCredits(requestType, servedModel, trustedAudioDurationSeconds),
-          );
+          reservedCreditsCost = calculateReservationCredits(requestType, servedModel, trustedAudioDurationSeconds);
         }
       } else {
         response = await proxyOpenAISTT(audioData, requestedModel);
@@ -1537,14 +1195,15 @@ Deno.serve(async (req: Request) => {
       const payloadError = validateLiveTurnDecisionPayload(body);
       if (payloadError) return jsonResponse({ error: payloadError }, 400);
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
       mark("reserve");
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
       if (!openRouterApiKey) {
         response = jsonResponse({ error: "OpenRouter not configured" }, 503);
       } else {
-        generationDispatched = true;
+        await accounting.dispatch();
+      generationDispatched = true;
         const upstream = await fetchWithDeadline("https://openrouter.ai/api/alpha/decisions", {
           method: "POST",
           headers: {
@@ -1588,7 +1247,7 @@ Deno.serve(async (req: Request) => {
       }).catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
       if (safetyError) return safetyError;
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
       const topP = body.topP ?? 0.95;
@@ -1603,6 +1262,7 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
+      await accounting.dispatch();
       generationDispatched = true;
       const result = await proxyOpenRouterVision(VISION_MODEL, visionOptions);
       response = result.response;
@@ -1628,9 +1288,10 @@ Deno.serve(async (req: Request) => {
         .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
       if (safetyError) return safetyError;
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
+      await accounting.dispatch();
       generationDispatched = true;
       const result = await fetchOpenRouter(requestedModel, options);
       response = result.response;
@@ -1656,16 +1317,14 @@ Deno.serve(async (req: Request) => {
       // Admission, profile authorization and input safety all precede paid work.
       const inputSafety = moderateOpenRouterInput(options)
         .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
-      const profileError = profileClaim ? await profileClaim : null;
-      if (profileError) return profileError;
-      mark("profile");
       const safetyError = await inputSafety;
       if (safetyError) return safetyError;
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(supabase, user.id, reservedCreditsCost);
+      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
       mark("reserve");
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
+      await accounting.dispatch();
       generationDispatched = true;
       const result = await proxyOpenRouterStream(requestedModel, options, undefined, {
         onFirstText: () => mark("first_text"),
@@ -1693,7 +1352,7 @@ Deno.serve(async (req: Request) => {
         // Loud, because this one does not resolve on its own.
         console.error(`PROVIDER INCIDENT ${code} — ${health.provider} / ${requestedModel}`);
       }
-      await refundReservedCredits(supabase, user.id, reservedCreditsCost);
+      await accounting.complete({ outcome: "refunded", model: servedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
       reservation = null;
 
       // Never hand the provider's own response back to the client.
@@ -1735,63 +1394,22 @@ Deno.serve(async (req: Request) => {
     const durationSeconds = STT_REQUEST_TYPES.has(requestType)
       ? Math.max(1, trustedAudioDurationSeconds ?? elapsedSeconds)
       : elapsedSeconds;
-    // This key belongs to one provider request, not one logging attempt.  Keep
-    // it outside `doLog` so an ambiguous RPC failure can safely retry.
-    const usageLogIdempotencyKey = crypto.randomUUID();
-
-    const logUsage = (tokensIn: number, tokensOut: number, creditsCost: number) =>
-      supabase.rpc("record_reserved_usage_v2", {
-        p_user_id: user.id,
-        p_request_type: requestType,
-        p_model: servedModel,
-        p_tokens_in: tokensIn,
-        p_tokens_out: tokensOut,
-        p_duration_seconds: durationSeconds,
-        p_credits_cost: creditsCost,
-        p_idempotency_key: usageLogIdempotencyKey,
-      });
-
-    // For streaming: wait for token counts to resolve, then log.
-    // For non-streaming: counts are already available synchronously.
     const doLog = async () => {
       let counts: TokenCounts;
       try {
         counts = tokenCountsPromise
-          ? await Promise.race([
-            tokenCountsPromise,
-            tokenCountsTimeout(STREAM_DEADLINE_MS + 5_000),
-          ])
+          ? await Promise.race([tokenCountsPromise, tokenCountsTimeout(STREAM_DEADLINE_MS + 5_000)])
           : finalTokenCounts;
       } catch (error) {
-        // Missing final usage after dispatch is not proof of zero cost. Keep
-        // and record the conservative hold, including client cancellation.
-        const { error: accountingError } = await logUsage(0, 0, reservedCreditsCost);
-        if (accountingError) console.error("Incomplete stream usage log failed:", accountingError.message);
-        recordHealth(
-          "error",
-          isOutboundRequestTimeout(error) ? "PROVIDER_TIMEOUT" : "PROVIDER_STREAM_FAILED",
-        );
-        throw error;
+        await accounting.complete({ outcome: "unknown", model: servedModel, credits: reservedCreditsCost,
+          tokensIn: 0, tokensOut: 0, durationSeconds });
+        recordHealth("error", isOutboundRequestTimeout(error) ? "PROVIDER_TIMEOUT" : "PROVIDER_STREAM_FAILED");
+        return;
       }
-
-      let actualCreditsCost = reservedCreditsCost;
-      if (!STT_REQUEST_TYPES.has(requestType) && (counts.tokensIn > 0 || counts.tokensOut > 0)) {
-        // Settle to what the provider actually reported, in either direction.
-        // Capping at the reservation used to make every under-estimate free,
-        // and the estimate under-counts most on non-Latin scripts.
-        const measured = measuredCredits(requestedModel, counts);
-        actualCreditsCost = await settleReservedCredits(
-          supabase, user.id, reservedCreditsCost, measured,
-        );
-      }
-
-      const { error: logErr } = await logUsage(counts.tokensIn, counts.tokensOut, actualCreditsCost);
-      if (logErr) {
-        console.error("Usage log failed, retrying:", logErr.message);
-        await Promise.resolve(logUsage(counts.tokensIn, counts.tokensOut, actualCreditsCost)).catch(
-          (err: Error) => console.error("Usage log retry failed:", err),
-        );
-      }
+      const credits = !STT_REQUEST_TYPES.has(requestType) && (counts.tokensIn > 0 || counts.tokensOut > 0 || counts.costUSD !== undefined)
+        ? measuredCredits(requestedModel, counts) : reservedCreditsCost;
+      await accounting.complete({ outcome: "settled", model: servedModel, credits,
+        tokensIn: counts.tokensIn, tokensOut: counts.tokensOut, durationSeconds });
     };
     const logPromise = doLog().catch((err: Error) => console.error("Usage log error:", err));
     (globalThis as any).EdgeRuntime?.waitUntil?.(logPromise);
@@ -1808,15 +1426,10 @@ Deno.serve(async (req: Request) => {
         : err instanceof Error ? err.name : "PROXY_ERROR",
     );
     if (reservation && !generationDispatched) {
-      await refundReservedCredits(supabase, user.id, reservedCreditsCost);
+      await accounting.complete({ outcome: "refunded", model: servedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
     } else if (reservation) {
-      const { error: accountingError } = await supabase.rpc("record_reserved_usage_v2", {
-        p_user_id: user.id, p_request_type: requestType, p_model: servedModel,
-        p_tokens_in: 0, p_tokens_out: 0,
-        p_duration_seconds: trustedAudioDurationSeconds ?? (Date.now() - startTime) / 1000,
-        p_credits_cost: reservedCreditsCost, p_idempotency_key: crypto.randomUUID(),
-      });
-      if (accountingError) console.error("Unknown provider outcome accounting failed:", accountingError.message);
+      await accounting.complete({ outcome: "unknown", model: servedModel, credits: reservedCreditsCost,
+        tokensIn: 0, tokensOut: 0, durationSeconds: trustedAudioDurationSeconds ?? (Date.now() - startTime) / 1000 });
     }
     console.error("Proxy error:", err);
     return new Response(JSON.stringify({

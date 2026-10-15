@@ -29,10 +29,12 @@ function reset() {
     auth: { getUser: () => Promise.resolve({ data: { user: { id: user } }, error: null }) },
     rpc: (name: string, args: Record<string, unknown>) => {
       calls.push(name); writes.push({ name, args });
-      const data = name === "check_usage_limit_v2" ? [{ allowed: true, plan_id: "pro", vision_tier: "advanced", is_verified: true, credit_limit: 1000, credits_used: 0 }]
-        : name === "consume_request_budget" ? [{ allowed: true, burst_remaining: 20 }]
-        : name === "reserve_usage_credits_v2" ? [{ allowed: reserveAllowed, credits_used: 1, credit_limit: 1000, plan_id: "pro" }]
-        : name === "settle_reserved_usage" ? [{ settled: args.p_measured }]
+      if (name === "admit_ai_request" && !profileAllowed) return Promise.resolve({ data: null, error: { code: "P0003", message: "profile limit" } });
+      const data = name === "admit_ai_request" ? { allowed: true,
+        plan: { allowed: true, plan_id: "pro", vision_tier: "advanced", is_verified: true, credit_limit: 1000, credits_used: 0 },
+        budget: args.p_request_type === "openai_stt" || args.p_request_type === "openrouter_stt" ? null : { allowed: true, burst_remaining: 20 } }
+        : name === "reserve_ai_usage" ? [{ allowed: reserveAllowed, credits_used: 1, credit_limit: 1000, plan_id: "pro" }]
+        : name === "complete_ai_usage" ? { state: args.p_outcome, pending: false }
         : true;
       return Promise.resolve({ data, error: null });
     },
@@ -78,8 +80,8 @@ Deno.test("flagged input has no paid dispatch; flagged paid vision output is sti
   const response = await ai(request("openrouter_vision", { prompt: "Analyze screenshot", image_base64: "aGVsbG8=", image_mime_type: "image/png" }));
   assert.equal(response.status, 502);
   await settle();
-  assert.equal(calls.includes("refund_usage_credits_v2"), false);
-  assert.equal(writes.find(x => x.name === "record_reserved_usage_v2")?.args.p_tokens_in, 100);
+  assert.equal(writes.some(x => x.name === "complete_ai_usage" && x.args.p_outcome === "refunded"), false);
+  assert.equal(writes.find(x => x.name === "complete_ai_usage")?.args.p_tokens_in, 100);
 });
 
 let admissionAllowed = true;
@@ -193,9 +195,9 @@ Deno.test("normal stream settles measured usage after prior admission", async ()
   assert.equal(response.status, 200);
   assert.match(await response.text(), /Ordinary answer/);
   await settle();
-  assert.ok(calls.indexOf("reserve_usage_credits_v2") < calls.indexOf("provider"));
-  assert.ok(calls.includes("settle_reserved_usage"));
-  assert.ok(calls.includes("record_reserved_usage_v2"));
+  assert.ok(calls.indexOf("reserve_ai_usage") < calls.indexOf("provider"));
+  assert.ok(writes.some(x => x.name === "complete_ai_usage" && x.args.p_outcome === "settled"));
+  assert.ok(calls.includes("complete_ai_usage"));
 });
 Deno.test("canceling after delivered text retains and records the hold", async () => {
   reset();
@@ -207,21 +209,21 @@ Deno.test("canceling after delivered text retains and records the hold", async (
   assert.match(new TextDecoder().decode((await reader.read()).value), /Delivered answer/);
   await reader.cancel();
   await settle();
-  assert.equal(calls.includes("refund_usage_credits_v2"), false);
-  const held = writes.find(x => x.name === "reserve_usage_credits_v2")!.args.p_credits_cost;
-  assert.equal(writes.find(x => x.name === "record_reserved_usage_v2")!.args.p_credits_cost, held);
+  assert.equal(writes.some(x => x.name === "complete_ai_usage" && x.args.p_outcome === "refunded"), false);
+  const held = writes.find(x => x.name === "reserve_ai_usage")!.args.p_credits;
+  assert.equal(writes.find(x => x.name === "complete_ai_usage")!.args.p_credits, held);
 });
 Deno.test("provider rejection refunds a no-value request", async () => {
   reset(); provider = () => new Response("rejected", { status: 503 });
   assert.equal((await ai(request("openrouter_stream"))).status, 503);
-  assert.ok(calls.includes("refund_usage_credits_v2"));
+  assert.ok(writes.some(x => x.name === "complete_ai_usage" && x.args.p_outcome === "refunded"));
   await settle();
 });
 Deno.test("post-dispatch transport exceptions keep and record admitted usage", async () => {
   reset(); provider = () => { throw new Error("Indeterminate provider transport"); };
   assert.equal((await ai(request("openrouter_generate"))).status, 502);
-  assert.equal(calls.includes("refund_usage_credits_v2"), false);
-  assert.ok(calls.includes("record_reserved_usage_v2"));
+  assert.equal(writes.some(x => x.name === "complete_ai_usage" && x.args.p_outcome === "refunded"), false);
+  assert.ok(calls.includes("complete_ai_usage"));
   await settle();
 });
 Deno.test("warmup admission, paid accounting and readiness shape", async () => {
@@ -231,9 +233,9 @@ Deno.test("warmup admission, paid accounting and readiness shape", async () => {
   reset(); provider = () => Response.json({ usage: { prompt_tokens: 30, completion_tokens: 1, cost: 0.0001 } });
   const result = await ai(request("openrouter_warmup", { system_instruction: "Profile" }));
   assert.equal((await result.json()).ready, true);
-  assert.ok(calls.indexOf("reserve_usage_credits_v2") < calls.indexOf("provider"));
-  assert.ok(calls.includes("settle_reserved_usage"));
-  assert.ok(calls.includes("record_reserved_usage_v2"));
+  assert.ok(calls.indexOf("reserve_ai_usage") < calls.indexOf("provider"));
+  assert.ok(writes.some(x => x.name === "complete_ai_usage" && x.args.p_outcome === "settled"));
+  assert.ok(calls.includes("complete_ai_usage"));
   reset(); assert.equal((await ai(request("openrouter_warmup", { system_instruction: "x".repeat(60001) }))).status, 400);
   assert.equal(calls.includes("provider"), false);
   await settle();

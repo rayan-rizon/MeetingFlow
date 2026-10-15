@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { type ModerationVerdict, ScreenedInstructionCache } from "./instruction-screen.ts";
 
-const assertEquals = assert.equal;
+const assertEquals: typeof assert.equal = assert.equal;
 
 function counter(verdicts: ModerationVerdict[]) {
   let calls = 0;

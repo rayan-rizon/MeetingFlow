@@ -107,6 +107,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - name: Usage dashboard render regressions
+        run: node --test ../Tests/security/usage-dashboard-render.test.mjs
       - name: Build Next.js and Cloudflare Worker
         run: npm run cf:build
 
@@ -115,13 +117,36 @@ jobs:
     needs: changes
     if: github.ref == 'refs/heads/main' || needs.changes.outputs.edge == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 5s
+          --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - run: deno check supabase/functions/ai-proxy/index.ts
+      - name: Edge and billing contract regressions
+        run: deno test --allow-env --allow-read=supabase/functions/flux-relay --import-map=Tests/security/deno.import-map.json Tests/security/edge-boundaries.test.ts Tests/security/lifecycle-email-edge.test.ts supabase/functions/ai-proxy supabase/functions/flux-relay supabase/functions/_shared
+      - name: PostgreSQL billing, recovery and dashboard regressions
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PSQL: psql
+        run: |
+          python3 Tests/security/ai-usage-database.py
+          python3 Tests/security/billing-database.py
+          python3 Tests/security/lifecycle-email-database.py
 
   windows:
     name: Windows CI (.NET)

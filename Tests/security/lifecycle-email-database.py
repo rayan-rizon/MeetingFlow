@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import uuid
-PSQL='/opt/homebrew/opt/postgresql@16/bin/psql'
+PSQL=os.environ.get('PSQL','/opt/homebrew/opt/postgresql@16/bin/psql')
 DB='mf_email_'+uuid.uuid4().hex[:10]
 ROOT=Path(__file__).resolve().parents[2]
 def sql(q,db=DB,fail=False):
@@ -32,7 +32,7 @@ try:
  create function billing_entitlement(uuid) returns table(credit_limit integer,period_start timestamptz,period_end timestamptz)
  language sql as $$ select 200,date_trunc('month',now()),date_trunc('month',now())+interval '1 month' $$;
  ''')
- sql((ROOT/'supabase/migrations/20261009005505_lifecycle_email_outbox.sql').read_text())
+ sql((ROOT/'supabase/migrations/20261009005959_lifecycle_email_outbox.sql').read_text())
  sql(f"insert into auth.users values('{u}');")
  # Deduplication is atomic under concurrent deliveries.
  with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
