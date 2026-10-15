@@ -103,7 +103,7 @@ public sealed class FormattedResponseText : ContentControl
             // Add text before the match
             if (match.Index > lastIndex)
             {
-                paragraph.Inlines.Add(new Run { Text = text[lastIndex..match.Index] });
+                AddPlainRuns(paragraph, text[lastIndex..match.Index]);
             }
 
             if (match.Groups[2].Success)
@@ -141,7 +141,36 @@ public sealed class FormattedResponseText : ContentControl
         // Add remaining text
         if (lastIndex < text.Length)
         {
-            paragraph.Inlines.Add(new Run { Text = text[lastIndex..] });
+            AddPlainRuns(paragraph, text[lastIndex..]);
         }
+    }
+
+    private static readonly Regex FillInCue = new("«[^»\\n]+»", RegexOptions.Compiled);
+
+    /// <summary>
+    /// A «your name» cue marks a fact the app does not know: the speaker says the real
+    /// answer in its place. Coloured so it cannot be read out by mistake (macOS parity:
+    /// FormattedResponseText.highlightFillInCues). A Run has no background, so the
+    /// orange foreground and semibold weight carry the highlight.
+    /// </summary>
+    private static void AddPlainRuns(Paragraph paragraph, string text)
+    {
+        int last = 0;
+        foreach (Match cue in FillInCue.Matches(text))
+        {
+            if (cue.Index > last)
+                paragraph.Inlines.Add(new Run { Text = text[last..cue.Index] });
+            paragraph.Inlines.Add(new Run
+            {
+                Text = cue.Value,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = Application.Current.Resources.TryGetValue("AccentOrange", out var orange) && orange is Brush brush
+                    ? brush
+                    : new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x55, 0x00)),
+            });
+            last = cue.Index + cue.Length;
+        }
+        if (last < text.Length)
+            paragraph.Inlines.Add(new Run { Text = text[last..] });
     }
 }
