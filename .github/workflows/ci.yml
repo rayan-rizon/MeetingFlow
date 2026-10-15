@@ -73,7 +73,7 @@ jobs:
     # macos-15/macos-26 top out at Xcode 26 (Swift 6.2); `xcode-27` is the
     # runner image that carries it.
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Toolchain
@@ -109,7 +109,22 @@ jobs:
           key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
           restore-keys: |
             ${{ runner.os }}-spm-
+      # LocalDataProtection stores its device key in the Keychain on first use.
+      # On a headless runner a write to the default keychain can wait forever
+      # on an unlock prompt (the suite went silent for 16 minutes), so tests
+      # get their own unlocked keychain.
+      - name: Unlocked keychain for tests
+        run: |
+          security create-keychain -p ci "$RUNNER_TEMP/ci.keychain-db"
+          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/ci.keychain-db"
+          security unlock-keychain -p ci "$RUNNER_TEMP/ci.keychain-db"
+          security list-keychains -d user -s "$RUNNER_TEMP/ci.keychain-db"
+          security default-keychain -d user -s "$RUNNER_TEMP/ci.keychain-db"
       - name: Swift deterministic tests
+        timeout-minutes: 12
+        # Unbuffered, so a hang names the test it is stuck in.
+        env:
+          NSUnbufferedIO: "YES"
         run: make test-unit
       - name: Swift release build (main branch only)
         if: github.ref == 'refs/heads/main'
