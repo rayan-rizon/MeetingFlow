@@ -94,7 +94,28 @@ public sealed partial class MeetingReportPanel : UserControl
         BorderBrush = accent ? new SolidColorBrush(Color.FromArgb(64, 255, 85, 0)) : ReportBrush("ReportBorder"),
         Background = new SolidColorBrush(ActualTheme == ElementTheme.Light ? Color.FromArgb(220, 255, 255, 255) : Color.FromArgb(225, 11, 11, 16))
     };
-    private StackPanel Section(string title) { var p = new StackPanel { Spacing = 12 }; p.Children.Add(Text(title, 13, "TextPrimary", true)); return p; }
+    private StackPanel Section(string title, string? glyph = null, string? trailing = null)
+    {
+        var p = new StackPanel { Spacing = 12 };
+        if (glyph is null) { p.Children.Add(Text(title, 13, "TextPrimary", true)); return p; }
+        // macOS card headers: an orange symbol before the title, and an optional status on the right.
+        var heading = new Grid { ColumnSpacing = 8 };
+        heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        heading.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        heading.Children.Add(new AppIcon { Glyph = glyph, FontSize = 13, Foreground = ReportBrush("AccentOrange"), VerticalAlignment = VerticalAlignment.Center });
+        var label = Text(title, 13, "TextPrimary", true); Grid.SetColumn(label, 1); heading.Children.Add(label);
+        if (trailing is not null)
+        {
+            var status = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
+            var tint = new SolidColorBrush(Color.FromArgb(255, 52, 211, 153));
+            status.Children.Add(new AppIcon { Glyph = "check-circle", FontSize = 11, Foreground = tint });
+            var text = Text(trailing, 10, bold: true); text.Foreground = tint; status.Children.Add(text);
+            Grid.SetColumn(status, 2); heading.Children.Add(status);
+        }
+        p.Children.Add(heading);
+        return p;
+    }
 
     private Border BuildHero(MeetingReportModel r)
     {
@@ -108,16 +129,19 @@ public sealed partial class MeetingReportPanel : UserControl
         if (r.QuestionsAsked.Count > 0)
         {
             int answered = r.QuestionsAsked.Count(q => q.AnswerWordCount > 0);
-            var pills = new FlowLayoutPanel { HorizontalSpacing = 6, VerticalSpacing = 6 };
-            void AddPill(string title, Color color)
+            var pills = new FlowLayoutPanel { HorizontalSpacing = 6, VerticalSpacing = 6, HorizontalAlignment = HorizontalAlignment.Left };
+            void AddPill(string title, Color color, string glyph)
             {
                 var label = Text(title, 10, bold: true); label.Foreground = new SolidColorBrush(color);
-                pills.Children.Add(new Border { Child = label, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Color.FromArgb(28, color.R, color.G, color.B)) });
+                var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+                row.Children.Add(new AppIcon { Glyph = glyph, FontSize = 10, Foreground = new SolidColorBrush(color), VerticalAlignment = VerticalAlignment.Center });
+                row.Children.Add(label);
+                pills.Children.Add(new Border { Child = row, Padding = new Thickness(8, 4, 8, 4), CornerRadius = new CornerRadius(12), Background = new SolidColorBrush(Color.FromArgb(28, color.R, color.G, color.B)) });
             }
-            if (answered > 0) AddPill($"{answered} of {r.QuestionsAsked.Count} answered", Color.FromArgb(255, 52, 211, 153));
+            if (answered > 0) AddPill($"{answered} of {r.QuestionsAsked.Count} answered", Color.FromArgb(255, 52, 211, 153), "check-circle");
             int assists = r.QuestionsAsked.Count(q => q.AiAnswerWordCount > 0);
-            if (assists > 0) AddPill($"{assists} AI assist{(assists == 1 ? "" : "s")}", SpeakerColor);
-            if (r.HasPaceAssessment) AddPill($"{r.PaceLabel} pace", Color.FromArgb(255, 52, 211, 153));
+            if (assists > 0) AddPill($"{assists} AI assist{(assists == 1 ? "" : "s")}", SpeakerColor, "ph:sparkle");
+            if (r.HasPaceAssessment) AddPill($"{r.PaceLabel} pace", Color.FromArgb(255, 52, 211, 153), "ph:clock");
             content.Children.Add(pills);
         }
         grid.Children.Add(content);
@@ -154,28 +178,43 @@ public sealed partial class MeetingReportPanel : UserControl
     private AdaptiveCardPanel BuildStats(MeetingReportModel r)
     {
         var panel = new AdaptiveCardPanel { MinimumCardWidth = 112, MaximumColumns = 5, Spacing = 8 };
-        void Add(string label, string value) {
-            var p = new StackPanel { Spacing = 6 }; p.Children.Add(Text(label, 10, "TextSecondary")); p.Children.Add(Text(value, 19, bold: true));
+        void Add(string label, string value, string glyph) {
+            var p = new StackPanel { Spacing = 6 };
+            var caption = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+            caption.Children.Add(new AppIcon { Glyph = glyph, FontSize = 10, Foreground = ReportBrush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+            caption.Children.Add(Text(label, 10, "TextSecondary"));
+            p.Children.Add(caption); p.Children.Add(Text(value, 19, bold: true));
             var card = Surface(p); card.Background = new SolidColorBrush(ActualTheme == ElementTheme.Light ? Color.FromArgb(15, 0, 0, 0) : Color.FromArgb(14, 255, 255, 255)); panel.Children.Add(card);
         }
-        Add("Duration", r.FormattedDuration);
-        if (r.InterviewerQuestions > 0) Add("Questions", r.InterviewerQuestions.ToString());
-        if (r.CandidateResponses > 0) Add("Your answers", r.CandidateResponses.ToString());
-        if (r.HasPaceAssessment) Add("Words / min", r.CandidateWordsPerMinute.ToString());
-        if (r.AvgCandidateWordCount > 0) Add("Words / answer", r.AvgCandidateWordCount.ToString());
+        Add("Duration", r.FormattedDuration, "ph:clock");
+        if (r.InterviewerQuestions > 0) Add("Questions", r.InterviewerQuestions.ToString(), "ph:chat-circle-dots");
+        if (r.CandidateResponses > 0) Add("Your answers", r.CandidateResponses.ToString(), "ph:user-circle");
+        if (r.HasPaceAssessment) Add("Words / min", r.CandidateWordsPerMinute.ToString(), "ph:lightning");
+        if (r.AvgCandidateWordCount > 0) Add("Words / answer", r.AvgCandidateWordCount.ToString(), "ph:list-bullets");
         return panel;
     }
 
     private Border BuildDelivery(MeetingReportModel r)
     {
-        var p = Section($"Delivery · {r.PaceLabel} · {r.CandidateWordsPerMinute} wpm");
+        var p = Section("Delivery", "ph:waveform", $"{r.PaceLabel} " + "\u00B7" + $" {r.CandidateWordsPerMinute} wpm");
         var gauge = new Grid { Height = 12 };
         gauge.Children.Add(new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = ReportBrush("ReportBorder") });
         var zone = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = new SolidColorBrush(Color.FromArgb(65, 52, 211, 153)), HorizontalAlignment = HorizontalAlignment.Left };
         var dot = new Ellipse { Width = 10, Height = 10, Fill = new SolidColorBrush(YouColor), HorizontalAlignment = HorizontalAlignment.Left };
         gauge.Children.Add(zone); gauge.Children.Add(dot);
         gauge.SizeChanged += (_, e) => { zone.Width = e.NewSize.Width * .25; zone.Margin = new Thickness(e.NewSize.Width * .35, 0, 0, 0); dot.Margin = new Thickness(Math.Max(0, e.NewSize.Width * Math.Clamp(r.CandidateWordsPerMinute / 280.0, 0, 1) - 5), 0, 0, 0); };
-        p.Children.Add(gauge); p.Children.Add(Text("Slow                         Natural · 110–170                         Rushed", 9, "TextSecondary"));
+        p.Children.Add(gauge); {
+            // macOS: Slow at the left edge, the natural band label centred, Rushed at the right edge.
+            var scale = new Grid();
+            scale.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            scale.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            scale.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+            var slow = Text("Slow", 9, "TextSecondary");
+            var natural = Text("Natural \u00B7 110\u2013170", 9, "TextSecondary"); natural.HorizontalAlignment = HorizontalAlignment.Center; Grid.SetColumn(natural, 1);
+            var rushed = Text("Rushed", 9, "TextSecondary"); rushed.HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(rushed, 2);
+            scale.Children.Add(slow); scale.Children.Add(natural); scale.Children.Add(rushed);
+            p.Children.Add(scale);
+        }
         p.Children.Add(Text(r.PaceLabel == "Natural" ? "Comfortable conversational speed — easy to follow without sounding rushed." : r.PaceLabel == "Slow" ? "Lead with the point first, then the detail, to lift the pace naturally." : "A short pause after each key point helps listeners follow.", 11, "TextSecondary"));
         if (r.CandidateResponses > 1) p.Children.Add(Text($"{r.ShortestAnswerWords}–{r.LongestAnswerWords} words, shortest to longest answer", 10, "TextSecondary"));
         return Surface(p);
@@ -183,7 +222,7 @@ public sealed partial class MeetingReportPanel : UserControl
 
     private Border BuildCategories(MeetingReportModel r)
     {
-        var p = Section("Question mix");
+        var p = Section("Question mix", "ph:list-bullets");
         foreach (var (name, _, count) in r.SortedCategories)
         {
             var row = new Grid { ColumnSpacing = 10 };
@@ -218,7 +257,7 @@ public sealed partial class MeetingReportPanel : UserControl
         heading.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
         heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        title.Children.Add(new FontIcon { Glyph = "\uE8F2", FontSize = 13, Foreground = new SolidColorBrush(YouColor) });
+        title.Children.Add(new AppIcon { Glyph = "\uE90A", FontSize = 13, Foreground = ReportBrush("AccentOrange"), VerticalAlignment = VerticalAlignment.Center });
         title.Children.Add(Text("Questions", 13, bold: true));
         heading.Children.Add(title);
         var count = Text(r.QuestionsAsked.Count.ToString(), 10, "TextSecondary");

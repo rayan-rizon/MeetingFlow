@@ -395,17 +395,16 @@
                                         Style="{StaticResource CircleHoverButtonStyle}"
                                         AutomationProperties.Name="Expand control bar"
                                         Command="{Binding ToggleBarMinimizedCommand}"
-                                        Width="28" Height="28" Padding="0"
-                                        CornerRadius="14"
+                                        Width="24" Height="24" Padding="0"
+                                        CornerRadius="12"
+                                        Background="#0FFFFFFF"
                                         VerticalAlignment="Center"
-
-
-                                        ToolTipService.ToolTip="Expand control bar">
+                                        ToolTipService.ToolTip="Expand Meeting Flow">
                                     <!-- chevron.LEFT: the arrow points the way the bar will grow.
                                          Sharing E76C with the collapse button meant two opposite
                                          actions advertised the same direction. -->
-                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76B;"
-                                              FontSize="12" Foreground="{StaticResource TextDimmed}"/>
+                                    <controls:AppIcon Glyph="ph:arrows-out-simple"
+                                              FontSize="10" Foreground="{StaticResource TextSecondary}"/>
                                 </Button>
                             </StackPanel>
                         </Border>

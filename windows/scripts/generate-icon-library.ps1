@@ -12,7 +12,7 @@ $ErrorActionPreference = 'Stop'
 
 $names = @(
     'address-book', 'app-window', 'brain', 'ear', 'chart-bar', 'chat-circle-dots', 'clock', 'file-magnifying-glass', 'funnel', 'arrow-clockwise', 'arrow-right', 'arrow-square-out', 'arrows-clockwise',
-    'arrows-in-simple', 'books', 'briefcase', 'browsers', 'camera', 'caret-down', 'caret-left', 'caret-right',
+    'arrows-in-simple', 'arrows-out-simple', 'books', 'briefcase', 'browsers', 'camera', 'caret-down', 'caret-left', 'caret-right',
     'chat-circle', 'chat-text', 'chats-circle', 'check', 'check-circle', 'circle', 'clock-counter-clockwise', 'cloud',
     'copy', 'cpu', 'credit-card', 'crown', 'desktop', 'device-mobile', 'download-simple', 'envelope-simple',
     'eye', 'eye-slash', 'file', 'file-arrow-up', 'file-text', 'folder', 'gear-six', 'globe', 'identification-card',

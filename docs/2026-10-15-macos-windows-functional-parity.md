@@ -52,3 +52,15 @@ Tests: `windows/MeetingFlow.Tests/MacBehaviorParityRound2Tests.cs` (provenance, 
 ## Verification
 
 The Debug build and the test suites pass with zero failures: 426 Windows application tests (one opt-in native-capture test skipped) and 81 portable policy tests. Release configuration was not rebuilt. No live meeting, provider call, headphone switch or paid-plan insight was exercised in this session; those behaviors are verified by unit tests and code review only. The new network calls (`openrouter_decision`, `openrouter_warmup`, `meeting_insights`) follow the macOS request shape and the deployed `ai-proxy` function's contract but were not run against it.
+
+## UI/UX pass (same day)
+
+Compared the Windows app with the macOS reference screenshots and source, then changed:
+
+- **Brand:** control-bar logo (orange disc, cream mark from the shipped art, drop shadow), app `.ico` rebuilt from the macOS icon (16–256 px), auth logo with brand glow.
+- **Icons:** one family, Phosphor Icons 2.1.1 (MIT, `Assets/ThirdParty`), generated into `AppIconLibrary` by `windows/scripts/generate-icon-library.ps1`; existing glyph codes map onto it, with filled variants where macOS uses `.fill` symbols.
+- **Controls:** Start Meeting button size/type/halo/hover highlight; settings popover rows with status subtitles and the retry pill (System Audio switch now applies during a meeting); profile popover (320 wide, active row only, closes on pick); minimized pill expand button.
+- **Pages:** History as macOS's single card (auto-selected first session, mac rows, transcript bubbles, filter menu, delete confirmation); Subscription hero (tier tile, badge, small "/mo", usage-coloured bar); plan labels Upgrade/Downgrade/Get Started; report icons.
+- **Motion:** Settings page entrance and sidebar pill use the macOS values (65 %/6 pt/200 ms, 25/50/75 ms stagger; spring ratio ≈ 0.98); plan prices roll per character; annual caption slides in from the top; billing pill 320 ms; auth entrance (logo scale, 8/12 pt rises on springs).
+
+Not covered: SwiftUI blur transitions and the word-by-word text resolve (WinUI has no per-element blur), frame-timing certification, and screens not reachable without live data (capture error states, paid-plan insights).

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -107,6 +107,8 @@ public sealed class AuthTextField : ContentControl
         _revealButton.BorderThickness = new Thickness(0);
         _revealButton.Padding = new Thickness(4, 0, 0, 0);
         _revealButton.MinWidth = 0;
+        _revealButton.MinHeight = 0;   // the default 32 DIP button made the password row taller than the email row
+        _revealButton.Height = 20;
         _revealButton.VerticalAlignment = VerticalAlignment.Center;
         _revealButton.Click += OnRevealClick;
         AutomationProperties.SetName(_revealButton, "Show password");
