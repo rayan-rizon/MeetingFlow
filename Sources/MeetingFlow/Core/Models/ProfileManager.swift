@@ -66,6 +66,23 @@ public final class ProfileManager: ObservableObject {
         ))
     }
     
+    #if DEBUG
+    private var debugStashedProfile: UserProfile?
+
+    /// QA only (`meetingflow://debug/profile`): swaps the active profile in memory
+    /// and never writes it, so a live check can run against an empty profile
+    /// without touching the saved ones. `nil` restores the real one.
+    public func debugOverrideActiveProfile(_ profile: UserProfile?) {
+        if let profile {
+            if debugStashedProfile == nil { debugStashedProfile = activeProfile }
+            activeProfile = profile
+        } else if let original = debugStashedProfile {
+            activeProfile = original
+            debugStashedProfile = nil
+        }
+    }
+    #endif
+
     // MARK: - Actions
     
     public func setActiveProfile(id: UUID) {

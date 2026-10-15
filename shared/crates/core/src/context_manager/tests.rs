@@ -580,11 +580,77 @@ fn golden_matches() {
 
 #[test]
 fn test_system_prompt_contains_profile_info() {
-    let profile = UserProfile::default();
+    let profile = UserProfile {
+        role: "Product Manager".to_string(),
+        industry: "Fintech".to_string(),
+        experience_level: "Senior".to_string(),
+        ..UserProfile::default()
+    };
     let prompt = build_system_prompt(&profile);
-    assert!(prompt.contains("Software Engineer"));
-    assert!(prompt.contains("Tech"));
-    assert!(prompt.contains("Mid-Level"));
+    assert!(prompt.contains("You are Senior Product Manager in the Fintech industry"));
+}
+
+#[test]
+fn factory_role_is_not_presented_as_the_users_job() {
+    // Role, industry and level the user never chose are a settings-screen
+    // placeholder; stating them as fact made the model answer "I'm a software
+    // engineer" for people who had set nothing up.
+    let prompt = build_system_prompt(&UserProfile::default());
+    assert!(prompt.contains("Your job title and industry are not specified."));
+    assert!(!prompt.contains("Software Engineer"), "factory role leaked into the prompt");
+    assert!(!prompt.contains("ROLE OPENING LENS"));
+}
+
+#[test]
+fn factory_role_is_neutral_even_when_other_context_is_set() {
+    // A nurse who typed notes but never touched the role must not be told they
+    // are a software engineer.
+    let prompt = build_system_prompt(&UserProfile {
+        extra_context: "My name is Rafi. I work as a registered nurse.".to_string(),
+        ..UserProfile::default()
+    });
+    assert!(!prompt.contains("Software Engineer"));
+    assert!(prompt.contains("registered nurse"));
+}
+
+#[test]
+fn unknown_personal_facts_rule_is_general_and_always_present() {
+    for profile in [
+        UserProfile::default(),
+        UserProfile {
+            resume_text: "Amina Rahman. Backend engineer.".to_string(),
+            ..UserProfile::default()
+        },
+    ] {
+        let prompt = build_system_prompt(&profile);
+        assert!(prompt.contains("About yourself you know only your role above and the profile sections below"));
+        assert!(prompt.contains("this rule outranks any length or detail guidance"));
+        // A rule, not a list of questions: new kinds of question need no new text.
+        assert!(!prompt.contains("What's your name"));
+    }
+}
+
+#[test]
+fn no_background_clause_only_when_neither_cv_nor_notes_exist() {
+    let bare = build_system_prompt(&UserProfile::default());
+    assert!(bare.contains("NO PERSONAL BACKGROUND WAS PROVIDED"));
+    // It is the final clause so it outranks the career-story guidance before it.
+    assert!(bare.trim_end().ends_with("never a story told as if it happened."));
+    assert!(bare.contains("«your name»"));
+
+    for profile in [
+        UserProfile { resume_text: "Amina Rahman".to_string(), ..UserProfile::default() },
+        UserProfile { extra_context: "Call me Sam".to_string(), ..UserProfile::default() },
+    ] {
+        assert!(!build_system_prompt(&profile).contains("NO PERSONAL BACKGROUND WAS PROVIDED"));
+    }
+}
+
+#[test]
+fn placeholder_ban_names_the_unknown_marker_variants_models_actually_emit() {
+    let prompt = build_system_prompt(&UserProfile::default());
+    assert!(prompt.contains("[unknown], [not provided]"));
+    assert!(prompt.contains("\"****\""));
 }
 
 #[test]

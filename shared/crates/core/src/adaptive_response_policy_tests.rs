@@ -586,3 +586,60 @@ fn short_prompt_what_prefix_rule() {
     );
     assert!(matches!(policy.band, ResponseBand::Short | ResponseBand::Standard));
 }
+
+#[test]
+fn closed_questions_about_the_user_are_not_padded_to_interview_depth() {
+    // The interview style gives every question Standard depth, so "What's your
+    // name?" demanded 50-115 words; an unknown fact was then invented to fill it.
+    for q in [
+        "what's your name",
+        "how old are you",
+        "what do you do for a living",
+        "where do you live now",
+        "which university did you graduate from",
+        "what is your current salary",
+        "can i get your phone number",
+    ] {
+        let policy = resolve(q, UtteranceIntent::Question, QuestionCategory::Unknown, profile());
+        assert_eq!(policy.band, ResponseBand::Micro, "{q}");
+    }
+}
+
+#[test]
+fn open_questions_that_mention_the_user_keep_interview_depth() {
+    for q in [
+        "what are your strengths",
+        "why do you want this job",
+        "what do you do when a deadline slips",
+        "how many years of experience do you have with kubernetes",
+        "where do you see yourself in five years",
+    ] {
+        let policy = resolve(q, UtteranceIntent::Question, QuestionCategory::Competency, profile());
+        assert_eq!(policy.band, ResponseBand::Standard, "{q}");
+    }
+}
+
+#[test]
+fn paraphrased_questions_about_the_user_are_still_closed_lookups() {
+    for q in [
+        "pleasure to meet you, who am i speaking with",
+        "and what is it you do for work",
+        "which neighbourhood do you live in",
+        "may i ask how old you are",
+        "what was your last job",
+    ] {
+        let policy = resolve(q, UtteranceIntent::Question, QuestionCategory::Unknown, profile());
+        assert_eq!(policy.band, ResponseBand::Micro, "{q}");
+    }
+}
+
+#[test]
+fn intro_prompt_is_a_one_line_frame_only_when_there_is_no_background_to_draw_on() {
+    let bare = resolve("tell me about yourself", UtteranceIntent::Question, QuestionCategory::Competency, profile());
+    assert_eq!(bare.band, ResponseBand::Micro);
+
+    let mut with_cv = profile();
+    with_cv.resume_text = "Amina Rahman, backend engineer.".to_string();
+    let grounded = resolve("tell me about yourself", UtteranceIntent::Question, QuestionCategory::Competency, with_cv);
+    assert_eq!(grounded.band, ResponseBand::Standard);
+}

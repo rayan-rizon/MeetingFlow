@@ -183,7 +183,7 @@ async function runOne({ built, model, args, judgeModel }) {
   // Grade what the user would actually see, i.e. after the app's sanitizer.
   const answer = args["no-sanitize"]
     ? result.text
-    : runQaPrompt("sanitize", { texts: [result.text] }).texts[0];
+    : runQaPrompt("sanitize", { texts: [result.text], scenarios: [built.scenario] }).texts[0];
 
   const graded = gradeAnswer({
     answer,

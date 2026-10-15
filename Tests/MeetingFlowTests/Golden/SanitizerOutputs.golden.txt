@@ -42,7 +42,7 @@ Final line.
 --- INPUT ---
 Use [mention a specific metric] and [Insert Company Name] in your reply.
 --- OUTPUT ---
-Use  and  in your reply.
+
 
 ==================== CASE 7 ====================
 --- INPUT ---

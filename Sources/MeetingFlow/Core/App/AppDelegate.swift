@@ -572,6 +572,20 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 questionCategory: analysis.category,
                 utteranceIntent: analysis.intent
             )))
+        case "/profile":
+            // `?mode=empty` runs with factory settings (optionally `&extra=<notes>`
+            // as personal notes), `?mode=restore` returns to the saved profile.
+            // In memory only; the saved profiles are never touched.
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let manager = ProfileManager.shared
+            if items.first(where: { $0.name == "mode" })?.value == "restore" {
+                manager.debugOverrideActiveProfile(nil)
+            } else {
+                var profile = UserProfile(id: manager.activeProfile.id, profileName: "QA empty")
+                profile.extraContext = items.first(where: { $0.name == "extra" })?.value ?? ""
+                manager.debugOverrideActiveProfile(profile)
+            }
+            AppLogger.app.info("Debug profile: role=\(manager.activeProfile.role, privacy: .public) extra=\(manager.activeProfile.extraContext.count, privacy: .public) chars")
         case "/pin":
             // Toggles the pin on the newest transcript line, as its pin button does.
             let context = ConversationContextManager.shared

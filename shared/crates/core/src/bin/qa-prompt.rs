@@ -24,6 +24,7 @@ use meeting_flow_core::response_quality::{
     validate_response_quality, ResponseBand, ResponseQualityScore,
 };
 use meeting_flow_core::response_sanitizer::sanitize_response_output;
+use meeting_flow_core::response_text_processor::finalize_response_text;
 use meeting_flow_core::resolve_adaptive_policy;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -32,7 +33,7 @@ use serde_json::Value;
 // MARK: - Scenario schema (authored by hand in scripts/qa-eval/suites)
 // ─────────────────────────────────────────────
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct Scenario {
     id: String,
     #[serde(default)]
@@ -63,7 +64,7 @@ struct Scenario {
     judge: Value,
 }
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 struct ProfileSpec {
     #[serde(default)]
     meeting_type: Option<String>,
@@ -93,7 +94,7 @@ struct ProfileSpec {
     interview_language: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct TurnSpec {
     speaker: String,
     text: String,
@@ -131,6 +132,8 @@ struct BuiltPrompt {
     turn_classified: TurnOut,
     expect: Value,
     judge: Value,
+    /// The scenario itself, so the finalize step can rebuild profile and turn.
+    scenario: Scenario,
 }
 
 #[derive(Debug, Serialize)]
@@ -430,6 +433,7 @@ fn build_one(scenario: &Scenario) -> BuiltPrompt {
         },
         history_after: history_after.iter().map(turn_out).collect(),
         turn_classified: turn_out(&live_turn),
+        scenario: scenario.clone(),
         expect: scenario.expect.clone(),
         judge: scenario.judge.clone(),
     }
@@ -442,6 +446,10 @@ fn build_one(scenario: &Scenario) -> BuiltPrompt {
 #[derive(Debug, Deserialize)]
 struct SanitizeRequest {
     texts: Vec<String>,
+    /// Optional, parallel to `texts`: run the app's full finalize step (sanitizer
+    /// plus the unknown-facts backstop) instead of the sanitizer alone.
+    #[serde(default)]
+    scenarios: Vec<Scenario>,
 }
 
 #[derive(Debug, Serialize)]
@@ -552,7 +560,16 @@ fn main() {
                 texts: request
                     .texts
                     .into_iter()
-                    .map(sanitize_response_output)
+                    .enumerate()
+                    .map(|(i, text)| match request.scenarios.get(i) {
+                        Some(sc) => finalize_response_text(
+                            text,
+                            build_turn(&sc.turn, sc.history.len()),
+                            build_profile(&sc.profile),
+                            None,
+                        ),
+                        None => sanitize_response_output(text),
+                    })
                     .collect(),
             };
             serde_json::to_string_pretty(&response).expect("qa-prompt: serialize failed")

@@ -32,10 +32,27 @@ struct FormattedResponseText: View {
     /// middle of a line ("…customers. • Being a role model…") is moved onto its
     /// own line. Bold and italics still render.
     static func attributedAnswer(_ text: String) -> AttributedString? {
-        try? AttributedString(
+        guard var attributed = try? AttributedString(
             markdown: displayLines(text),
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-        )
+        ) else { return nil }
+        highlightFillInCues(in: &attributed)
+        return attributed
+    }
+
+    /// A «your name» cue marks a fact the app does not know: the speaker says the
+    /// real answer in its place. Colour it so it cannot be read out by mistake.
+    static func highlightFillInCues(in attributed: inout AttributedString) {
+        let plain = String(attributed.characters)
+        guard plain.contains("«"),
+              let cue = try? NSRegularExpression(pattern: "«[^»\\n]+»") else { return }
+        for match in cue.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
+            guard let range = Range(match.range, in: plain),
+                  let lower = AttributedString.Index(range.lowerBound, within: attributed),
+                  let upper = AttributedString.Index(range.upperBound, within: attributed) else { continue }
+            attributed[lower..<upper].foregroundColor = Color.brandOrange
+            attributed[lower..<upper].backgroundColor = Color.brandOrange.opacity(0.16)
+        }
     }
 
     static func displayLines(_ text: String) -> String {
