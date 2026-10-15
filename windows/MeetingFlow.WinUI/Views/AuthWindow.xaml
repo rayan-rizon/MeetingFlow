@@ -109,7 +109,11 @@
                          the login screen is the first thing a new user sees, so it is the last
                          place that should show a different logo. LogoSize 44 gives the 56pt
                          footprint macOS uses (size + 12). -->
-                    <controls:AppLogoMarkView LogoSize="44" HorizontalAlignment="Center"/>
+                    <!-- macOS AuthLogoView(size: 56): the full-colour logo itself with a soft brand-orange glow. -->
+                    <Grid x:Name="AuthLogoHost" Width="56" Height="56" HorizontalAlignment="Center">
+                        <Image x:Name="AuthLogo" Source="ms-appx:///Assets/AppLogo.png" Width="56" Height="56" Stretch="Uniform"
+                               AutomationProperties.Name="Meeting Flow"/>
+                    </Grid>
 
                     <StackPanel Spacing="5" HorizontalAlignment="Center">
                         <TextBlock Text="Meeting Flow"
@@ -128,9 +132,9 @@
                     <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                         <Border x:Name="PillTranscription" Background="{StaticResource PillBg}"
                                 BorderBrush="{StaticResource Hairline}" BorderThickness="1"
-                                CornerRadius="10" Padding="8,4">
+                                CornerRadius="14" Padding="8,4">
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="9"
+                                <controls:AppIcon Glyph="ph:waveform" FontSize="10"
                                           Foreground="{StaticResource AccentOrange}"/>
                                 <TextBlock Text="Live transcription" FontSize="10" FontWeight="Medium"
                                            Foreground="{StaticResource TextDim}"/>
@@ -138,9 +142,9 @@
                         </Border>
                         <Border x:Name="PillAnswers" Background="{StaticResource PillBg}"
                                 BorderBrush="{StaticResource Hairline}" BorderThickness="1"
-                                CornerRadius="10" Padding="8,4">
+                                CornerRadius="14" Padding="8,4">
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE945;" FontSize="9"
+                                <controls:AppIcon Glyph="ph:sparkle" FontSize="10"
                                           Foreground="{StaticResource AccentOrange}"/>
                                 <TextBlock Text="AI answers" FontSize="10" FontWeight="Medium"
                                            Foreground="{StaticResource TextDim}"/>
@@ -148,9 +152,9 @@
                         </Border>
                         <Border x:Name="PillInvisible" Background="{StaticResource PillBg}"
                                 BorderBrush="{StaticResource Hairline}" BorderThickness="1"
-                                CornerRadius="10" Padding="8,4">
+                                CornerRadius="14" Padding="8,4">
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xED1A;" FontSize="9"
+                                <controls:AppIcon Glyph="ph:eye-slash" FontSize="10"
                                           Foreground="{StaticResource AccentOrange}"/>
                                 <TextBlock Text="Invisible" FontSize="10" FontWeight="Medium"
                                            Foreground="{StaticResource TextDim}"/>

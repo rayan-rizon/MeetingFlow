@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Net;
@@ -24,6 +25,10 @@ internal sealed partial class WindowsResponseManager
         internal bool TimedOut;
         internal bool Degenerate;
         internal int LastHealthCheckLength;
+
+        /// <summary>Characters of <see cref="Text"/> already handed to the UI.</summary>
+        internal int PublishedLength;
+        internal long LastFlushTimestamp;
     }
 
     private readonly record struct StreamLineRead(string? Line, bool TimedOut);
@@ -31,6 +36,7 @@ internal sealed partial class WindowsResponseManager
         StreamReader Reader,
         ProxyRequestOptions Request,
         PrimaryResponseContext Response,
+        AdaptiveResponsePolicy Policy,
         DateTime AbortDeadline);
     private readonly record struct StreamConnectionContext(
         HttpResponseMessage Response,
@@ -40,6 +46,12 @@ internal sealed partial class WindowsResponseManager
         // No reasoning-tier model remains; both answer models use the short
         // timeouts (macOS ResponseManager.streamIdleTimeout parity).
         internal bool UsesLongTimeout => false;
+
+        // First-token (TTFT) budget per model, from the shared core
+        // (`first_token_timeout_seconds`): a stalled provider is abandoned for
+        // the other one sooner than the generic 6s ceiling.
+        internal double FirstTokenTimeoutSeconds =>
+            MeetingFlowCoreMethods.FirstTokenTimeoutSeconds(CoreMappings.ParseGeminiModel(Id));
 
         // macOS streamTimingProfile parity: DeepSeek 4, GPT-6 Luna 6.
         internal int MinimumCharactersBeforeIdleTimeout => Id switch
@@ -69,11 +81,14 @@ internal sealed partial class WindowsResponseManager
             reader,
             requestOptions,
             context,
+            policy,
             abortDeadline);
 
         while (await ConsumeNextStreamLineAsync(state, consumption))
         {
         }
+
+        FlushRemainingStreamText(state, consumption);
 
         return new ProxyGenerationResult(
             state.Text.ToString().Trim(),
@@ -121,7 +136,72 @@ internal sealed partial class WindowsResponseManager
             return false;
         }
 
-        return CheckStreamHealth(state, context.Response);
+        if (!CheckStreamHealth(state, context.Response)) return false;
+
+        PublishStreamPreviewIfDisplayable(state, context);
+        return true;
+    }
+
+    /// <summary>
+    /// Hands newly streamed text to the UI only once it is worth showing (macOS
+    /// <c>ResponseStreamConsumer.handleToken</c>): throttled to one flush per
+    /// 16 ms, and held back while it is an empty-quote artifact, a fragment of a
+    /// micro/short reply, or a generic acknowledgement of a long question.
+    /// </summary>
+    private static void PublishStreamPreviewIfDisplayable(StreamAccumulator state, StreamConsumptionContext context)
+    {
+        if (state.Text.Length <= state.PublishedLength) return;
+
+        long now = Stopwatch.GetTimestamp();
+        if (state.LastFlushTimestamp != 0 &&
+            Stopwatch.GetElapsedTime(state.LastFlushTimestamp, now).TotalMilliseconds < 16)
+        {
+            return;
+        }
+
+        string full = state.Text.ToString();
+        string preview = ResponseStreamingPreview.NormalizedStreamingPreviewText(full);
+        if (!ResponseStreamingPreview.ShouldDisplayStreamingPreview(
+                preview,
+                context.Response.Question,
+                context.Response.DetectedLanguage,
+                context.Policy))
+        {
+            return;
+        }
+
+        PublishPendingStreamText(state, full, preview, now);
+    }
+
+    /// <summary>Delivers whatever tokens are still held back when the stream ends.</summary>
+    private static void FlushRemainingStreamText(StreamAccumulator state, StreamConsumptionContext context)
+    {
+        if (state.Text.Length <= state.PublishedLength) return;
+
+        string full = state.Text.ToString();
+        string preview = ResponseStreamingPreview.NormalizedStreamingPreviewText(full);
+        bool willAccept = !state.TimedOut && !state.Degenerate &&
+            ResponseStreamingPreview.ShouldAcceptCompletedStream(full, state.FinishedCleanly);
+
+        if (willAccept || ResponseStreamingPreview.ShouldDisplayStreamingPreview(
+                preview,
+                context.Response.Question,
+                context.Response.DetectedLanguage,
+                context.Policy))
+        {
+            PublishPendingStreamText(state, full, preview, Stopwatch.GetTimestamp());
+        }
+    }
+
+    private static void PublishPendingStreamText(StreamAccumulator state, string full, string preview, long timestamp)
+    {
+        string pending = full[state.PublishedLength..];
+        state.PublishedLength = full.Length;
+        state.LastFlushTimestamp = timestamp;
+        // The overlay shows the normalized full text; the raw delta still feeds
+        // mobile sync, as on macOS.
+        EventBus.Shared.PublishResponseStreamText(preview);
+        EventBus.Shared.PublishResponseToken(pending);
     }
 
     private async Task<StreamLineRead> ReadStreamLineAsync(
@@ -155,7 +235,7 @@ internal sealed partial class WindowsResponseManager
     {
         if (!state.FirstTokenReceived)
         {
-            readCts.CancelAfter(TimeSpan.FromSeconds(AppConfig.SseFirstTokenTimeoutSeconds));
+            readCts.CancelAfter(TimeSpan.FromSeconds(model.FirstTokenTimeoutSeconds));
             return;
         }
         if (!ShouldArmStreamTimeout(state, model)) return;
@@ -253,14 +333,15 @@ internal sealed partial class WindowsResponseManager
             return StreamLineAction.ContinueStreaming;
         }
 
-        string displayedToken = AppendStreamDelta(streamBuilder, tokenText);
+        AppendStreamDelta(streamBuilder, tokenText);
         if (streamBuilder.Length > AppConfig.MaxStreamedResponseCharacters)
         {
             AppLogger.AI.Warning("Streamed response exceeded max size cap; truncating.");
             return StreamLineAction.StopStreaming;
         }
 
-        EventBus.Shared.PublishResponseToken(displayedToken);
+        // Publishing is decided by PublishStreamPreviewIfDisplayable so held-back
+        // text is delivered in order once it is worth showing.
         return StreamLineAction.ContinueStreaming;
     }
 

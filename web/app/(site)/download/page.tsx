@@ -17,9 +17,9 @@ import { SectionHeading } from "@/components/landing-primary/SectionHeading";
 import { detectPlatform, getReleases, type PlatformId } from "@/lib/downloads";
 
 export const metadata: Metadata = pageMetadata({
-  title: "Download Personal AI Assistant for Mac",
+  title: "Download Meeting Flow for Desktop",
   description:
-    "Download Meeting Flow for Mac to get live AI answers, context-aware guidance and meeting transcription. Runs on macOS 14+ with Apple silicon. Start free.",
+    "Download Meeting Flow for your desktop. Check macOS and Windows availability, system requirements and installation instructions.",
   path: "/download",
   keywords: keywordsFor("download"),
 });
@@ -39,22 +39,22 @@ const platformRequirements: Record<PlatformId, { label: string; value: string }[
     { label: "Permissions", value: "Microphone and system audio" },
   ],
   windows: [
-    { label: "System", value: "Windows 11" },
-    { label: "Processor", value: "x64 or ARM64" },
+    { label: "System", value: "Windows 10 (2004) or later; Windows 11 recommended" },
+    { label: "Processor", value: "x64" },
     { label: "Memory", value: "8 GB, 16 GB recommended" },
     { label: "Disk space", value: "About 1.5 GB" },
     { label: "Permissions", value: "Microphone and system audio" },
   ],
 };
 
-const faqs = [
+const faqs = (windowsAvailable: boolean) => [
   {
     q: "Is Meeting Flow free to download?",
     a: "Yes. The app is free to install, and a free account includes enough credits to run a couple of real meetings. Paid plans only add more monthly AI credits and saved profiles — screen-share stealth is on every plan.",
   },
   {
     q: "Is it safe to install?",
-    a: "Yes. Meeting Flow installs and opens like any other Mac app, with no security settings to change. It only asks for the microphone and system-audio permissions it needs to hear your calls.",
+    a: "Download Meeting Flow from this page. On Windows, open the installer; on macOS, move the app into Applications. Allow the audio permissions needed for the capture features you use.",
   },
   {
     q: "Does it run on Intel Macs?",
@@ -62,19 +62,21 @@ const faqs = [
   },
   {
     q: "How do updates work?",
-    a: "The app checks for new versions and installs them in the background, so you only download it once. You can see what changed in each release on the changelog.",
+    a: "Installed apps check for updates automatically. On Windows, updates download in the background and apply when you quit, so they do not interrupt a meeting. You can see release changes on the changelog.",
   },
   {
     q: "What leaves my computer?",
-    a: "Transcription can run fully on your device, and raw call audio is never stored. Only the transcript text and the profile you choose are sent to generate an answer.",
+    a: "Cloud transcription sends audio to a speech provider; on-device transcription keeps audio local. Relevant transcript text, your selected profile and any window image you choose to capture are sent to AI providers. Read our privacy policy for details.",
   },
   {
-    q: "When is the Windows app coming?",
-    a: "It is in development. The Windows card on this page switches to a live download the day it ships, and the same account and plan will work on both.",
+    q: "How do I download the Windows app?",
+    a: windowsAvailable
+      ? "Choose Download for Windows on this page, then open the installer. Sign in with your Meeting Flow account; the same account and plan work on both platforms."
+      : "The Windows download is being prepared. It will appear on this page when it is available, and the same account and plan will work on both platforms.",
   },
   {
     q: "How do I uninstall it?",
-    a: "Quit Meeting Flow, then drag it from Applications to the Trash. Your account and plan stay intact if you reinstall later.",
+    a: "Quit Meeting Flow. On Windows, uninstall it from Settings → Apps. On macOS, drag it from Applications to the Trash. Your account and plan stay intact if you reinstall later.",
   },
 ];
 
@@ -105,6 +107,13 @@ const installSteps = [
   },
 ];
 
+const windowsInstallSteps = [
+  { title: "Open the installer", body: "Open MeetingFlow-win-x64-Setup.exe from Downloads.", image: null },
+  { title: "Install Meeting Flow", body: "The installer sets up the app and opens it for you.", image: null },
+  { title: "Sign in", body: "Use your Meeting Flow account to access your plan and credits.", image: null },
+  { title: "Choose your audio", body: "Select microphone or system audio, then start your session.", image: null },
+];
+
 /* ────────────────────────────────────────────────────────────────────────────
    Page
    ──────────────────────────────────────────────────────────────────────────── */
@@ -124,6 +133,8 @@ export default async function DownloadPage() {
       ? yours
       : (releases.find((release) => release.status === "live") ?? null);
   const unavailable = releases.filter((release) => release.status !== "live");
+  const windowsAvailable = releases.some((release) => release.id === "windows" && release.status === "live");
+  const steps = primary?.id === "windows" ? windowsInstallSteps : installSteps;
 
   return (
     <LandingScrollReveal>
@@ -171,9 +182,8 @@ export default async function DownloadPage() {
             className="animate-rise mx-auto mt-5 max-w-[52ch] text-[16px] leading-[1.65] text-pretty text-ink-secondary md:text-[17px]"
             style={{ animationDelay: "200ms" }}
           >
-            An AI meeting assistant for Mac with real-time answers, live transcription
-            and guidance grounded in your documents and screen. Download for
-            macOS 14+ on Apple silicon; Windows is coming soon.
+            Real-time answers, live transcription and guidance grounded in your
+            documents and screen. Choose your platform below to download Meeting Flow.
           </p>
 
           <div className="animate-rise mt-9" style={{ animationDelay: "280ms" }}>
@@ -242,10 +252,10 @@ export default async function DownloadPage() {
           />
 
           <ol data-cascade className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {installSteps.map((step, i) => (
+            {steps.map((step, i) => (
               <li key={step.title} className="flex">
                 <article className="flex w-full flex-col overflow-hidden rounded-[24px] border border-white/[0.07] bg-[#101010]">
-                  <div aria-hidden="true" className="relative aspect-[3/2] overflow-hidden border-b border-white/[0.04] bg-[#202020]">
+                  {step.image ? <div aria-hidden="true" className="relative aspect-[3/2] overflow-hidden border-b border-white/[0.04] bg-[#202020]">
                     <Image
                       src={step.image}
                       alt=""
@@ -265,7 +275,7 @@ export default async function DownloadPage() {
                         className="absolute top-[24%] left-[12%] w-[30%] -rotate-[8deg] drop-shadow-[0_12px_10px_rgba(0,0,0,0.25)]"
                       />
                     ) : null}
-                  </div>
+                  </div> : null}
                   <div className="flex flex-1 flex-col px-5 py-6 xl:px-6">
                     <p className="text-[11px] font-semibold tracking-[0.08em] text-brand-300 uppercase">
                       Step {i + 1}
@@ -361,7 +371,7 @@ export default async function DownloadPage() {
                     ) : (
                       <span className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.02] text-[13.5px] font-semibold text-ink-tertiary">
                         <Clock className="size-3.5" />
-                        In development
+                        Coming soon
                       </span>
                     )}
                   </div>
@@ -394,7 +404,7 @@ export default async function DownloadPage() {
           </div>
 
           <div data-cascade className="space-y-3">
-            {faqs.map((item) => (
+            {faqs(windowsAvailable).map((item) => (
               <details
                 key={item.q}
                 name="download-faq"

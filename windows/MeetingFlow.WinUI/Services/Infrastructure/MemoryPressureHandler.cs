@@ -58,8 +58,16 @@ public sealed class MemoryPressureHandler : IDisposable
                 AppLogger.Core.Info($"Memory pressure: {newLevel} (working set: {workingSet / 1024 / 1024}MB)");
                 EventBus.Shared.PublishMemoryPressureChanged(newLevel);
 
-                if (newLevel == MemoryPressureLevel.Critical)
+                if (newLevel == MemoryPressureLevel.Warning)
                 {
+                    // macOS: trim the response cache to the reduced budget.
+                    ResponseCache.Shared.TrimToSize(AppConfig.ReducedMemoryBudgetBytes);
+                }
+                else if (newLevel == MemoryPressureLevel.Critical)
+                {
+                    // macOS: clear the response cache entirely. The speech model is
+                    // released by its owner on the same event.
+                    ResponseCache.Shared.Clear();
                     GC.Collect(2, GCCollectionMode.Aggressive, true, true);
                     GC.WaitForPendingFinalizers();
                 }

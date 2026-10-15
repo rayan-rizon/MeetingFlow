@@ -33,6 +33,10 @@
     <string>https://www.meetingflowapp.com/appcast.xml</string>
     <key>SUEnableAutomaticChecks</key>
     <true/>
+    <key>SUAutomaticallyUpdate</key>
+    <true/>
+    <key>SUScheduledCheckInterval</key>
+    <integer>14400</integer>
     <!-- Required for Sparkle to install updates from a sandboxed app. -->
     <key>SUEnableInstallerLauncherService</key>
     <true/>

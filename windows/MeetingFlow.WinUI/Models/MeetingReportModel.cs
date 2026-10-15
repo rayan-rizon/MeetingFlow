@@ -47,7 +47,8 @@ public sealed class MeetingReportModel
     public int TotalMeasuredWords => CandidateWordTotal + SpeakerWordTotal;
     public double CandidateTalkFraction => TotalMeasuredWords > 0 ? (double)CandidateWordTotal / TotalMeasuredWords : 0;
     public bool HasPaceAssessment => CandidateWordsPerMinute > 0 && CandidateWordTotal >= 40;
-    public string PaceLabel => CandidateWordsPerMinute < 110 ? "Slow" : CandidateWordsPerMinute <= 170 ? "Natural" : "Fast";
+    // macOS MeetingReport.paceAssessment: <110 Slow, 110..<170 Natural, otherwise Rushed.
+    public string PaceLabel => CandidateWordsPerMinute < 110 ? "Slow" : CandidateWordsPerMinute < 170 ? "Natural" : "Rushed";
     public string OverviewTitle => InterviewerQuestions > 0 && CandidateResponses > 0
         ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")}, {CandidateResponses} recorded answer{(CandidateResponses == 1 ? "" : "s")}"
         : InterviewerQuestions > 0 ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")} captured"

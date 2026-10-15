@@ -28,17 +28,9 @@ public sealed class PrefetchManager
     private int _totalPrefetched;
     private int _prefetchHits;
 
-    private PrefetchManager()
-    {
-        // Listen for memory pressure to pause/resume
-        EventBus.Shared.OnMemoryPressureChanged += level =>
-        {
-            if (level == MemoryPressureLevel.Warning || level == MemoryPressureLevel.Critical)
-                Pause();
-            else
-                Resume();
-        };
-    }
+    // Pause/resume under memory pressure is driven by MemoryPressureResponder
+    // (the macOS policy owner), which also decides when the suggestion caches go.
+    private PrefetchManager() { }
 
     /// <summary>
     /// Prefetch likely follow-up answers after a question has been answered.
@@ -129,6 +121,22 @@ public sealed class PrefetchManager
         }
         _suggestionCache.Clear();
         CancelAll();
+    }
+
+    /// <summary>
+    /// Drop the follow-up suggestion caches. Deliberately not part of <see cref="Pause"/>:
+    /// each entry costs an API call to rebuild, so only critical memory pressure
+    /// (where the alternative is being killed) justifies it. Mirrors macOS
+    /// <c>clearSuggestionCaches</c>.
+    /// </summary>
+    public void ClearSuggestionCaches()
+    {
+        lock (_lock)
+        {
+            _latestSuggestions.Clear();
+        }
+        _suggestionCache.Clear();
+        AppLogger.Core.Info("PrefetchManager: suggestion caches cleared");
     }
 
     /// <summary>Invalidate current suggestions (new question arrived).</summary>

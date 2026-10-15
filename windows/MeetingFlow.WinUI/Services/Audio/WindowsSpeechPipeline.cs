@@ -99,6 +99,12 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     public bool IsMicrophoneCapturing => _microphone.IsCapturing;
     public bool IsSystemAudioCapturing => _systemAudio.IsCapturing;
 
+    /// <summary>
+    /// Speaker capture was running and is being rebuilt after an interruption
+    /// (macOS <c>SystemAudioStatus.degraded</c>, shown as "Reconnecting…").
+    /// </summary>
+    public bool IsSystemAudioReconnecting => IsListening && _systemAudioWanted && !_systemAudio.IsCapturing;
+
     private static bool UsesCloudTranscription =>
         UsesBatchNova || UsesFlux;
 
@@ -149,12 +155,14 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
         _microphone.OnAudioChunk += EnqueueMicrophoneChunk;
         _systemAudio.OnAudioChunk += EnqueueSystemAudioChunk;
+        AttachSystemAudioRecovery();
 
         try
         {
             var capture = await StartCaptureSourcesAsync();
             EnsureCaptureAvailable(capture);
             LogDegradedCaptureMode(capture);
+            _systemAudioWanted = capture.SystemAudioStarted;
             IsListening = true;
             if (UsesFlux)
             {
@@ -242,6 +250,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private void CleanupFailedStart()
     {
+        DetachSystemAudioRecovery();
         _microphone.OnAudioChunk -= EnqueueMicrophoneChunk;
         _systemAudio.OnAudioChunk -= EnqueueSystemAudioChunk;
         _microphone.Stop();
@@ -282,6 +291,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _isStopping = true;
         try
         {
+        DetachSystemAudioRecovery();
         _microphone.OnAudioChunk -= EnqueueMicrophoneChunk;
         _systemAudio.OnAudioChunk -= EnqueueSystemAudioChunk;
 
@@ -756,10 +766,25 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             speaker,
             attempt.Confidence,
             attempt.Language,
-            audioStartedAt ?? DateTime.UtcNow);
+            audioStartedAt ?? DateTime.UtcNow,
+            CommittedTurnSource(sourceSpeaker));
         _lastCommittedTurn = (attempt.Text, speaker, sourceSpeaker, DateTime.UtcNow);
         EventBus.Shared.PublishTranscription(evt);
     }
+
+    /// <summary>
+    /// macOS <c>STTService</c> provenance: loopback audio is system audio; a
+    /// microphone turn is only a plain microphone turn while speaker capture is
+    /// running. Without it the mic may be hearing the call, so the turn is
+    /// unattributed.
+    /// </summary>
+    internal static TranscriptSource ResolveTranscriptSource(SpeakerLabel sourceSpeaker, bool systemAudioRunning) =>
+        sourceSpeaker == SpeakerLabel.Interviewer
+            ? TranscriptSource.SystemAudio
+            : systemAudioRunning ? TranscriptSource.Microphone : TranscriptSource.MicrophoneOnly;
+
+    private TranscriptSource CommittedTurnSource(SpeakerLabel sourceSpeaker) =>
+        ResolveTranscriptSource(sourceSpeaker, _systemAudioEnabled);
 
     private TranscriptTurnCoordinator TurnFor(SpeakerLabel speaker) =>
         speaker == SpeakerLabel.Candidate ? _candidateTurn : _speakerTurn;

@@ -61,7 +61,7 @@ public sealed partial class OnboardingWindow : Window
         DemoHintText.Text = $"3   Press {shortcut} to show/hide the overlay anytime";
         DoneDescription.Text = $"Meeting Flow is in your system tray.\nPress {shortcut} whenever you need help.";
         try { _state.MicrophoneGranted = Windows.Devices.Enumeration.DeviceAccessInformation.CreateFromDeviceClass(Windows.Devices.Enumeration.DeviceClass.AudioCapture).CurrentStatus == Windows.Devices.Enumeration.DeviceAccessStatus.Allowed; } catch { }
-        if (_state.MicrophoneGranted) { MicPermissionBtn.Visibility = Visibility.Collapsed; MicGrantedCheck.Visibility = Visibility.Visible; }
+        if (_state.MicrophoneGranted) { MicPermissionBtn.Visibility = Visibility.Collapsed; MicGrantedCheck.Visibility = Visibility.Visible; ShowMicrophoneGrantedTint(); }
         SupabaseService.Shared.PropertyChanged += AuthenticationChanged;
         Closed += (_, _) => { _closed = true; StopDemo(); SupabaseService.Shared.PropertyChanged -= AuthenticationChanged; };
         Render(false);
@@ -153,6 +153,13 @@ public sealed partial class OnboardingWindow : Window
     }
     private void CustomRole_Changed(object sender, TextChangedEventArgs e) { _state.CustomRole = CustomRoleBox.Text; UpdatePrimary(); }
 
+    // macOS tints the microphone badge green once access is granted, like the system-audio row.
+    private void ShowMicrophoneGrantedTint()
+    {
+        MicIconBacking.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0x22, 0x34, 0xD3, 0x99));
+        MicIconGlyph.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x34, 0xD3, 0x99));
+    }
+
     private async void MicPermission_Click(object sender, RoutedEventArgs e)
     {
         _state.CheckingMicrophone = true; MicPermissionBtn.IsEnabled = false; MicPermissionBtn.Content = "Checking…"; UpdatePrimary();
@@ -161,7 +168,7 @@ public sealed partial class OnboardingWindow : Window
             using var capture = new Windows.Media.Capture.MediaCapture();
             await capture.InitializeAsync(new Windows.Media.Capture.MediaCaptureInitializationSettings { StreamingCaptureMode = Windows.Media.Capture.StreamingCaptureMode.Audio });
             _state.MicrophoneGranted = true;
-            if (!_closed) { MicPermissionBtn.Visibility = Visibility.Collapsed; MicGrantedCheck.Visibility = Visibility.Visible; PermissionHelp.Text = "Audio is ready. You can change your audio sources in Settings."; }
+            if (!_closed) { MicPermissionBtn.Visibility = Visibility.Collapsed; MicGrantedCheck.Visibility = Visibility.Visible; ShowMicrophoneGrantedTint(); PermissionHelp.Text = "Audio is ready. You can change your audio sources in Settings."; }
         }
         catch (Exception ex)
         {

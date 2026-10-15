@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Microsoft.UI.Xaml;
 using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 
@@ -87,6 +88,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         LocalWebServer.Shared.PropertyChanged += HandleCompanionServerChanged;
         EventBus.Shared.OnResponseComplete += HandleSessionStatsEvent;
         EventBus.Shared.OnSessionEvent += HandleSessionStatsEvent;
+        EventBus.Shared.OnSystemAudioStateChanged += HandleSystemAudioStateChanged;
 
         RebuildPlanCards();
     }
@@ -102,25 +104,35 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string MicrophoneStatus => App.Current?.IsMicrophoneCapturing == true ? "Listening"
         : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
     public string SystemAudioStatus => App.Current?.IsSystemAudioCapturing == true ? "Capturing"
-        : !EnableSystemAudio ? "Off" : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
+        : !EnableSystemAudio ? "Off"
+        : App.Current?.IsSystemAudioReconnecting == true ? "Reconnecting…"
+        : App.Current?.IsSessionRunning == true ? "Unavailable" : "Idle";
+
+    // Interrupted, recovered or given up: re-read the pill.
+    private void HandleSystemAudioStateChanged() => OnPropertyChanged(nameof(SystemAudioStatus));
 
     /// <summary>Load sessions from disk — call when the History tab becomes visible.</summary>
     public void LoadSessions()
     {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
         var selectedId = SelectedSession?.Session.Id;
         Sessions.Clear();
         var all = SessionStore.Shared.LoadAll();
+        AppLogger.Core.Info($"History: loaded {all.Count} sessions from disk in {timer.ElapsedMilliseconds} ms");
         foreach (var s in all)
         {
-            var report = s.Report is not null ? MeetingReportModel.Build(s) : null;
-            Sessions.Add(new SessionHistoryItem(s, report));
+            Sessions.Add(new SessionHistoryItem(s));
         }
+        // Publish the new list before choosing a row: the ListView drops its selection whenever its
+        // items are replaced, which used to leave the detail pane on "Select a session" after loading.
+        NotifyHistoryChanged();
+        var visible = VisibleSessions;
         SelectedSession = selectedId is { } id
-            ? Sessions.FirstOrDefault(item => item.Session.Id == id) ?? Sessions.FirstOrDefault()
-            : Sessions.FirstOrDefault();
+            ? visible.FirstOrDefault(item => item.Session.Id == id) ?? visible.FirstOrDefault()
+            : visible.FirstOrDefault();
         OnPropertyChanged(nameof(SessionCountText));
         OnPropertyChanged(nameof(HasAnySessions));
-        NotifyHistoryChanged();
+        AppLogger.Core.Info($"History: list ready in {timer.ElapsedMilliseconds} ms");
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -165,6 +177,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set
         {
             if (!SetField(ref _historyFilterIndex, value)) return;
+            OnPropertyChanged(nameof(IsHistoryFilterActive));
             NotifyHistoryChanged();
         }
     }
@@ -201,6 +214,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(SelectedReportAvailable));
                 OnPropertyChanged(nameof(SelectedSessionProfile));
                 OnPropertyChanged(nameof(SelectedSessionDateLine));
+                OnPropertyChanged(nameof(SelectedSessionDateText));
                 OnPropertyChanged(nameof(SelectedSessionStartedText));
                 OnPropertyChanged(nameof(SelectedSessionTurnsText));
                 OnPropertyChanged(nameof(SelectedSessionQuestionsText));
@@ -222,6 +236,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedSessionProfile => _selectedSession?.ProfileName ?? string.Empty;
     public string SelectedSessionDateLine => _selectedSession is { } s
         ? $"{s.DateText} · {s.QuestionCountText}" : string.Empty;
+    public string SelectedSessionDateText => _selectedSession?.Date.ToString("MMM d, yyyy") ?? string.Empty;
+    public bool IsHistoryFilterActive => HistoryFilterIndex != 0;
     public string SelectedSessionStartedText => _selectedSession?.TimeText ?? "—";
     public string SelectedSessionTurnsText => _selectedSession is { } s ? s.Session.Turns.Count.ToString() : "—";
     public string SelectedSessionQuestionsText => _selectedSession?.QuestionCount.ToString() ?? "—";
@@ -1204,6 +1220,35 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private Windows.UI.Color CurrentPlanAccent => Sub.PlanId switch
+    {
+        "starter" => Windows.UI.Color.FromArgb(255, 91, 155, 255),
+        "pro" => Windows.UI.Color.FromArgb(255, 0xFF, 0x9D, 0x5C),
+        "unlimited" => Windows.UI.Color.FromArgb(255, 0xF2, 0xBF, 0x40),
+        _ => Windows.UI.Color.FromArgb(255, 0x9A, 0x9A, 0x9A),
+    };
+
+    private static Microsoft.UI.Xaml.Media.SolidColorBrush AccentBrush(Windows.UI.Color c, byte alpha = 255) =>
+        new(Windows.UI.Color.FromArgb(alpha, c.R, c.G, c.B));
+
+    public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanAccentBrush => AccentBrush(CurrentPlanAccent);
+    public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanTileBrush => AccentBrush(CurrentPlanAccent, 38);
+    public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanBadgeFill => AccentBrush(CurrentPlanAccent, 36);
+    public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanBadgeStroke => AccentBrush(CurrentPlanAccent, 77);
+    public Visibility CurrentPlanBadgeVisibility => Sub.PlanId is "starter" or "pro" or "unlimited" ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>"$19.99" — the suffix is its own, smaller run, like the Mac's baseline-aligned "/mo".</summary>
+    public string CurrentPlanPriceValueText
+    {
+        get
+        {
+            if (Sub.IsFreePlan) return "Free Tier";
+            var plan = Sub.CurrentPlan;
+            return plan is null ? "Plan access" : Sub.FormatPrice(plan.PriceUsdCents, plan.PriceBdtCents);
+        }
+    }
+    public Visibility CurrentPlanPriceSuffixVisibility => !Sub.IsFreePlan && Sub.CurrentPlan is not null ? Visibility.Visible : Visibility.Collapsed;
+
     public string CurrentPlanStatusText => Sub.IsFreePlan
         ? "Upgrade for full access"
         : Sub.Subscription is null ? "Plan access" : "Active subscription";
@@ -1222,6 +1267,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string CreditAllowanceText => "Monthly Credit Allowance";
+    public string RequestsThisPeriodText => $"{Sub.UsageSummary?.TotalRequests ?? 0} requests this period";
     public string CreditsLeftText => Sub.CreditLimit < 0 ? "Credits left: unlimited" :
         $"Credits left: {Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)):N0}";
     public string CreditUsageSummaryText
@@ -1238,12 +1284,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string CreditUsagePercentBadgeText => Sub.CreditLimit > 0 ? $"{(int)Math.Round(Sub.UsagePercent * 100)}% used" : string.Empty;
     public string PackBoostText => $"{Sub.PackCreditsAvailable:0} pack credits";
     public bool ShowPackBoost => Sub.PackCreditsAvailable > 0;
+    // macOS tierIconName / tierAccentColor / planBadge.
     public string CurrentPlanTierGlyph => Sub.PlanId switch
     {
-        "starter" => "bolt",
-        "pro" => "\uE943",
-        "unlimited" => "crown",
-        _ => "\uE77B"
+        "starter" => "bolt-fill",
+        "pro" => "star-fill",
+        "unlimited" => "crown-fill",
+        _ => "ph:user-fill"
     };
 
     public List<CreditPackRow> CreditPacks => Sub.CreditPacks;
@@ -1318,6 +1365,31 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string UsagePercentText => $"{(int)Math.Round(Sub.UsagePercent * 100)}%";
+    // macOS usageColor / usageGradientColors: green until 70 %, orange until 90 %, then red.
+    public Microsoft.UI.Xaml.Media.Brush UsageGradientBrush
+    {
+        get
+        {
+            var (a, b) = Sub.UsagePercent > 0.9 ? (Windows.UI.Color.FromArgb(255, 0xF8, 0x71, 0x71), Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x00))
+                : Sub.UsagePercent > 0.7 ? (Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x00), Windows.UI.Color.FromArgb(255, 0xFF, 0x9D, 0x5C))
+                : (Windows.UI.Color.FromArgb(255, 0x34, 0xD3, 0x99), Windows.UI.Color.FromArgb(255, 0x4D, 0xD9, 0x80));
+            return new Microsoft.UI.Xaml.Media.LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0.5),
+                EndPoint = new Windows.Foundation.Point(1, 0.5),
+                GradientStops = { new() { Color = a, Offset = 0 }, new() { Color = b, Offset = 1 } },
+            };
+        }
+    }
+
+    public Microsoft.UI.Xaml.Media.SolidColorBrush UsageAccentBrush => new(
+        Sub.UsagePercent > 0.9 ? Windows.UI.Color.FromArgb(255, 0xF8, 0x71, 0x71)
+        : Sub.UsagePercent > 0.7 ? Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x00)
+        : Windows.UI.Color.FromArgb(255, 0x34, 0xD3, 0x99));
+    public Microsoft.UI.Xaml.Media.SolidColorBrush UsageBadgeFill => new(
+        Sub.UsagePercent > 0.9 ? Windows.UI.Color.FromArgb(46, 0xF8, 0x71, 0x71)
+        : Sub.UsagePercent > 0.7 ? Windows.UI.Color.FromArgb(46, 0xFF, 0x55, 0x00)
+        : Windows.UI.Color.FromArgb(46, 0x34, 0xD3, 0x99));
     public double UsageProgressBarValue => Math.Clamp(Sub.UsagePercent * 100, 0, 100);
 
     private void HandleSubscriptionChanged(object? sender, PropertyChangedEventArgs e)
@@ -1331,16 +1403,27 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ResetDateText));
         OnPropertyChanged(nameof(UsagePercentText));
         OnPropertyChanged(nameof(UsageProgressBarValue));
+        OnPropertyChanged(nameof(UsageGradientBrush));
+        OnPropertyChanged(nameof(UsageAccentBrush));
+        OnPropertyChanged(nameof(UsageBadgeFill));
         OnPropertyChanged(nameof(SubscriptionPageSubtitle));
         OnPropertyChanged(nameof(CurrentPlanPriceText));
         OnPropertyChanged(nameof(CurrentPlanStatusText));
         OnPropertyChanged(nameof(SubscriptionRenewalText));
         OnPropertyChanged(nameof(CreditUsageSummaryText));
         OnPropertyChanged(nameof(CreditsLeftText));
+        OnPropertyChanged(nameof(RequestsThisPeriodText));
         OnPropertyChanged(nameof(CreditUsagePercentBadgeText));
         OnPropertyChanged(nameof(PackBoostText));
         OnPropertyChanged(nameof(ShowPackBoost));
         OnPropertyChanged(nameof(CurrentPlanTierGlyph));
+        OnPropertyChanged(nameof(CurrentPlanAccentBrush));
+        OnPropertyChanged(nameof(CurrentPlanTileBrush));
+        OnPropertyChanged(nameof(CurrentPlanBadgeFill));
+        OnPropertyChanged(nameof(CurrentPlanBadgeStroke));
+        OnPropertyChanged(nameof(CurrentPlanBadgeVisibility));
+        OnPropertyChanged(nameof(CurrentPlanPriceValueText));
+        OnPropertyChanged(nameof(CurrentPlanPriceSuffixVisibility));
         OnPropertyChanged(nameof(CanCreateProfile));
         OnPropertyChanged(nameof(ProfileLimitDescription));
         OnPropertyChanged(nameof(CreditPackPurchaseAvailable));
@@ -1545,6 +1628,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         LocalWebServer.Shared.PropertyChanged -= HandleCompanionServerChanged;
         EventBus.Shared.OnResponseComplete -= HandleSessionStatsEvent;
         EventBus.Shared.OnSessionEvent -= HandleSessionStatsEvent;
+        EventBus.Shared.OnSystemAudioStateChanged -= HandleSystemAudioStateChanged;
         _companionCopyTimer?.Stop();
     }
 

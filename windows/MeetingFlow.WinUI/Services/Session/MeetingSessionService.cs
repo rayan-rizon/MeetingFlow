@@ -58,6 +58,18 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnSilenceSuggestionsRequested += HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
+        EventBus.Shared.OnMemoryPressureChanged += HandleMemoryPressure;
+    }
+
+    /// <summary>macOS: critical pressure releases the on-device speech model; the next turn reloads it lazily.</summary>
+    private void HandleMemoryPressure(MemoryPressureLevel level)
+    {
+        if (level != MemoryPressureLevel.Critical) return;
+        _ = Task.Run(async () =>
+        {
+            try { await _whisper.UnloadAsync(); }
+            catch (Exception ex) { AppLogger.STT.Warning($"Whisper unload under memory pressure failed: {ex.Message}"); }
+        });
     }
 
     public bool IsPaused { get; private set; }
@@ -65,7 +77,12 @@ public sealed class MeetingSessionService : IDisposable
     public bool IsListening => IsRunning;
     public bool IsMicrophoneCapturing => _speechPipeline.IsMicrophoneCapturing;
     public bool IsSystemAudioCapturing => _speechPipeline.IsSystemAudioCapturing;
+    public bool IsSystemAudioReconnecting => _speechPipeline.IsSystemAudioReconnecting;
     public bool IsSessionActive => IsRunning;
+
+    /// <summary>Apply the System Audio switch to a meeting that is already running.</summary>
+    public Task SetSystemAudioEnabledAsync(bool enabled) =>
+        IsPaused ? Task.CompletedTask : _speechPipeline.SetSystemAudioEnabledAsync(enabled);
     public int QuestionsAnswered => _responseManager.QuestionsAnswered;
     public double SessionCost => _responseManager.SessionCost;
 
@@ -111,6 +128,11 @@ public sealed class MeetingSessionService : IDisposable
                 SubscriptionService.Shared.IsLiveMeetingActive = true;
                 MicrophoneMuteMonitor.Shared.Start(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
                 EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Started));
+                // macOS MeetingWarmupService: run the server's admission checks and prime
+                // the prompt cache now, so an account problem shows at the start of the
+                // meeting instead of as a failed first answer.
+                MeetingWarmupService.Shared.Start(
+                    () => ConversationContextManager.Shared.BuildSystemInstruction(ProfileManager.Shared.ActiveProfile));
             }
             catch (Exception ex)
             {
@@ -135,6 +157,7 @@ public sealed class MeetingSessionService : IDisposable
 
             await _speechPipeline.StopAsync().ConfigureAwait(false);
             IsPaused = false;
+            MeetingWarmupService.Shared.Reset();
             SubscriptionService.Shared.IsLiveMeetingActive = false;
             await EventBus.DispatchUIAsync(() =>
             {
@@ -221,6 +244,7 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnSilenceSuggestionsRequested -= HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
+        EventBus.Shared.OnMemoryPressureChanged -= HandleMemoryPressure;
 
         _speechPipeline.Dispose();
         MicrophoneMuteMonitor.Shared.Stop();

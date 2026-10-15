@@ -177,7 +177,7 @@ public sealed partial class OverlayWindow : Window
         this.InitializeComponent();
         MainContainer.SizeChanged += (_, _) =>
         {
-            if (!_isAnimatingHeight && Math.Abs(MainContainer.ActualHeight - AppWindow.Size.Height / RasterizationScale) < 1)
+            if (!_isAnimatingHeight && Math.Abs(MainContainer.ActualHeight - AppWindow.Size.Height / RasterizationScale) < SurfaceSettleTolerance)
                 _animatedSurfaceHeight = null;
             ApplyPanelCornerRadius(CurrentCornerRadius);
         };
@@ -826,6 +826,11 @@ public sealed partial class OverlayWindow : Window
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? _contentTransition;
     private double? _animatedSurfaceHeight;
 
+    // MainContainer lays out exactly 1px shorter than the window (43 vs 44, 35 vs 36). A
+    // "< 1" settle test therefore never passed, so the pill's 36px override stayed
+    // latched after restoring the bar and clipped the bottom of the 44px capsule.
+    private const double SurfaceSettleTolerance = 2;
+
     private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null)
     {
         if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
@@ -894,7 +899,7 @@ public sealed partial class OverlayWindow : Window
         {
             SetLogicalWindowSize(_heightAnimWidth, (int)Math.Round(_heightAnimTarget));
             StopHeightAnimation(invokeCompleted: true);
-            if (Math.Abs(MainContainer.ActualHeight - _heightAnimTarget) < 1)
+            if (Math.Abs(MainContainer.ActualHeight - _heightAnimTarget) < SurfaceSettleTolerance)
                 _animatedSurfaceHeight = null;
         }
     }
@@ -951,6 +956,10 @@ public sealed partial class OverlayWindow : Window
         UpdateControlBarDensity();
         switch (e.PropertyName)
         {
+            case nameof(OverlayViewModel.ShowMeetingButton):
+            case nameof(OverlayViewModel.CanToggleMeeting):
+                UpdateMeetingButtonHalo();
+                break;
             case nameof(OverlayViewModel.ShowBanner):
                 if (!ViewModel.IsBarMinimized)
                     AnimateWindowHeight(ViewModel.IsExpanded ? ResolveExpandedHeight()
@@ -1002,7 +1011,11 @@ public sealed partial class OverlayWindow : Window
                 break;
             case nameof(OverlayViewModel.CurrentMeetingReport):
                 if (ReportPanel is not null && ViewModel.CurrentMeetingReport is { } report)
-                    ReportPanel.SetReport(report);
+                    ReportPanel.SetReport(
+                        report,
+                        SubscriptionService.Shared.IsFreePlan,
+                        ViewModel.IsLoadingInsights,
+                        ViewModel.InsightsError);
                 break;
             case nameof(OverlayViewModel.ShowMeetingReport):
                 UpdateContentMode(animate: true);
@@ -1119,7 +1132,7 @@ public sealed partial class OverlayWindow : Window
                     {
                         "Microphone" => "\uE720", "Interview audio" => "\uE767",
                         "Transcription" => "waveform", "Internet" => "\uE701",
-                        "AI response" => "\uE734", _ => "\uE7F4",
+                        "AI access" => "\uE734", _ => "\uE7F4",
                     },
                     FontSize = 13,
                     Width = 20,
@@ -1151,10 +1164,39 @@ public sealed partial class OverlayWindow : Window
                 Grid.SetColumn(rowText, 1);
                 row.Children.Add(rowText);
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                var status = new TextBlock { Text = check.State == InterviewPreflightState.Ready ? "Ready" : check.State == InterviewPreflightState.Limited ? "Limited" : "Check", FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), Foreground = new SolidColorBrush(check.State == InterviewPreflightState.Ready ? Color.FromArgb(255, 0x34, 0xD3, 0x99) : badgeColor) };
-                var statePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
-                statePanel.Children.Add(new FontIcon { Glyph = check.State == InterviewPreflightState.Ready ? "\uE73E" : "\uE7BA", FontSize = 9, Foreground = status.Foreground });
-                status.Margin = new Thickness(0); statePanel.Children.Add(status);
+                // macOS PreflightCheckRow: a filled status glyph (checkmark / minus circle,
+                // warning triangle) beside a semibold state label in the state colour.
+                var stateColor = check.State == InterviewPreflightState.Ready ? Color.FromArgb(255, 0x34, 0xD3, 0x99)
+                    : check.State == InterviewPreflightState.Limited ? Color.FromArgb(255, 0xFF, 0x55, 0x00)
+                    : Color.FromArgb(255, 0xF8, 0x71, 0x71);
+                var stateBrush = new SolidColorBrush(stateColor);
+                var status = new TextBlock
+                {
+                    Text = check.State == InterviewPreflightState.Ready ? "Ready" : check.State == InterviewPreflightState.Limited ? "Limited" : "Needs attention",
+                    FontSize = 10.5, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center, Foreground = stateBrush,
+                };
+                UIElement stateGlyph;
+                if (check.State == InterviewPreflightState.NeedsAttention)
+                {
+                    stateGlyph = new FontIcon { Glyph = "\uE7BA", FontSize = 11, Foreground = stateBrush };
+                }
+                else
+                {
+                    var disc = new Grid { Width = 13, Height = 13, VerticalAlignment = VerticalAlignment.Center };
+                    disc.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Fill = stateBrush });
+                    disc.Children.Add(new FontIcon
+                    {
+                        Glyph = check.State == InterviewPreflightState.Ready ? "\uE73E" : "\uE738",
+                        FontSize = 7.5, FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                        Foreground = new SolidColorBrush(Color.FromArgb(255, 0x0A, 0x14, 0x10)),
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                    });
+                    stateGlyph = disc;
+                }
+                var statePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                statePanel.Children.Add(stateGlyph);
+                statePanel.Children.Add(status);
                 Grid.SetColumn(statePanel, 2); row.Children.Add(statePanel);
                 checks.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Background = OverlayBrush("CardBg"), BorderBrush = OverlayBrush("CardBorder"), BorderThickness = new Thickness(.5), Child = row });
             }
@@ -1518,7 +1560,9 @@ public sealed partial class OverlayWindow : Window
     {
         if (element.DataContext is not TranscriptItem item) return;
         var light = element.ActualTheme == ElementTheme.Light;
-        var color = item.IsSpeaker
+        var color = item.IsUnattributedMicrophone
+            ? (light ? Color.FromArgb(255, 194, 94, 0) : Color.FromArgb(255, 255, 159, 64))
+            : item.IsSpeaker
             ? (light ? Color.FromArgb(255, 13, 89, 217) : Color.FromArgb(255, 115, 173, 255))
             : (light ? Color.FromArgb(255, 0, 122, 61) : Color.FromArgb(255, 92, 217, 140));
         if (element.FindName("TranscriptLane") is StackPanel lane)
@@ -1809,6 +1853,69 @@ public sealed partial class OverlayWindow : Window
         MeetingButtonBg.Color = color;
         if (MeetingButtonIconFill is not null)
             MeetingButtonIconFill.Color = color;
+
+        // macOS: highlight white@0.10 → 0.16 and stroke white@0.15 → 0.30 on hover.
+        if (MeetingButtonHighlightTop is not null)
+            MeetingButtonHighlightTop.Color = Color.FromArgb(_isMeetingButtonHovered ? (byte)0x29 : (byte)0x1A, 255, 255, 255);
+        if (MeetingButtonCapsule?.BorderBrush is SolidColorBrush stroke)
+            stroke.Opacity = _isMeetingButtonHovered ? 0.30 : 0.15;
+
+        UpdateMeetingButtonHalo();
+    }
+
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _meetingHaloStoryboard;
+
+    /// <summary>
+    /// The idle invitation (macOS <c>StartMeetingHalo</c>): only before a meeting starts,
+    /// never while hovered, and never under reduced motion.
+    /// </summary>
+    private void UpdateMeetingButtonHalo()
+    {
+        if (MeetingButtonHalo is null || MeetingButton is null) return;
+
+        bool active = !ViewModel.MeetingButtonIsListening
+            && !_isMeetingButtonHovered
+            && MeetingButton.Visibility == Visibility.Visible
+            && MeetingButton.IsEnabled
+            && !AnimationHelper.ReducedMotion;
+
+        if (!active)
+        {
+            _meetingHaloStoryboard?.Stop();
+            _meetingHaloStoryboard = null;
+            MeetingButtonHalo.Opacity = 0;
+            MeetingButtonHalo.Visibility = Visibility.Collapsed;
+            return;
+        }
+        if (_meetingHaloStoryboard is not null) return;
+
+        MeetingButtonHalo.Visibility = Visibility.Visible;
+        var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever };
+        AddHaloTween(storyboard, MeetingButtonHalo, "Opacity", 0.55, 0);
+        AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleX", 1.0, 1.10);
+        // The bar is 44 DIPs tall and the button 32: anything past ~1.25x is clipped flat at the window edge.
+        AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleY", 1.0, 1.22);
+        _meetingHaloStoryboard = storyboard;
+        storyboard.Begin();
+    }
+
+    private static void AddHaloTween(
+        Microsoft.UI.Xaml.Media.Animation.Storyboard storyboard, DependencyObject target, string property, double from, double to)
+    {
+        var tween = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = from,
+            To = to,
+            Duration = new Duration(TimeSpan.FromSeconds(2.2)),
+            EnableDependentAnimation = true,
+            EasingFunction = new Microsoft.UI.Xaml.Media.Animation.CubicEase
+            {
+                EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut,
+            },
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(tween, target);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(tween, property);
+        storyboard.Children.Add(tween);
     }
 
     // ── Cleanup ──────────────────────────────────────────────
@@ -2045,6 +2152,12 @@ public sealed partial class OverlayWindow : Window
 
     private CompositionRoundedRectangleGeometry? _panelClipGeometry;
     private RectangleGeometry? _revealClipGeometry;
+
+    // macOS closes the profile popover as soon as a row (or Manage Profiles) is chosen.
+    private void ProfileChoice_Click(object sender, RoutedEventArgs e) => ProfileChipButton.Flyout?.Hide();
+
+    private void RetrySpeakerCapture_Click(object sender, RoutedEventArgs e) =>
+        ViewModel.RetrySpeakerCapture();
 
     private void SettingsActionRow_Loaded(object sender, RoutedEventArgs e)
     {

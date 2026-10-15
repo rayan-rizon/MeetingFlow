@@ -24,11 +24,69 @@ public sealed partial class AuthWindow : Window
         ApplyTheme(); SetSizeAndCenter();
         RootGrid.Loaded += (_, _) =>
         {
-            if (new Windows.UI.ViewManagement.UISettings().AnimationsEnabled && RootGrid.Resources["EntranceAnimation"] is Storyboard story) story.Begin();
+            AttachLogoGlow();
+            if (new Windows.UI.ViewManagement.UISettings().AnimationsEnabled && RootGrid.Resources["EntranceAnimation"] is Storyboard story)
+            {
+                story.Begin();
+                PlayEntranceMotion();
+            }
             else HeaderPanel.Opacity = 1;
             AccountForm.FocusFirstField();
         };
     }
+    // macOS AuthLogoView: .shadow(color: brandOrange @ 0.34, radius: size * 0.22, y: size * 0.08).
+    private void AttachLogoGlow()
+    {
+        try
+        {
+            var compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(AuthLogoHost).Compositor;
+            var shadow = compositor.CreateDropShadow();
+            shadow.BlurRadius = 24.6f;
+            shadow.Opacity = 0.34f;
+            shadow.Offset = new System.Numerics.Vector3(0, 4.5f, 0);
+            shadow.Color = Color.FromArgb(255, 255, 85, 0);
+            shadow.Mask = AuthLogo.GetAlphaMask();
+            var sprite = compositor.CreateSpriteVisual();
+            sprite.Size = new System.Numerics.Vector2(56, 56);
+            sprite.Shadow = shadow;
+            Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetElementChildVisual(AuthLogoHost, sprite);
+        }
+        catch { /* decorative only */ }
+    }
+
+    // macOS: logo scales .85 → 1 and fades in, the title block rises 8 pt, the card rises 12 pt
+    // (spring response .6 / damping .82, hero +0.05 s, card +0.14 s).
+    private void PlayEntranceMotion()
+    {
+        var logo = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(AuthLogoHost);
+        var compositor = logo.Compositor;
+        logo.CenterPoint = new System.Numerics.Vector3(28, 28, 0);
+        var scale = compositor.CreateSpringVector3Animation();
+        scale.InitialValue = new System.Numerics.Vector3(.85f, .85f, 1f);
+        scale.FinalValue = System.Numerics.Vector3.One;
+        scale.DampingRatio = .82f;
+        scale.Period = TimeSpan.FromMilliseconds(600);
+        scale.DelayTime = TimeSpan.FromMilliseconds(50);
+        logo.StartAnimation("Scale", scale);
+
+        RiseSpring(HeaderPanel, 8, 50);
+        RiseSpring(AccountForm, 12, 140);
+    }
+
+    private static void RiseSpring(UIElement element, float from, int delayMs)
+    {
+        Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(element);
+        visual.Properties.InsertVector3("Translation", new System.Numerics.Vector3(0, from, 0));
+        var spring = visual.Compositor.CreateSpringVector3Animation();
+        spring.InitialValue = new System.Numerics.Vector3(0, from, 0);
+        spring.FinalValue = System.Numerics.Vector3.Zero;
+        spring.DampingRatio = .82f;
+        spring.Period = TimeSpan.FromMilliseconds(600);
+        spring.DelayTime = TimeSpan.FromMilliseconds(delayMs);
+        visual.Properties.StartAnimation("Translation", spring);
+    }
+
     private void ModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AuthViewModel.IsSignUp)) SetSizeAndCenter();

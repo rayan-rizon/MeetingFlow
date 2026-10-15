@@ -39,6 +39,11 @@ public sealed class EventBus
 
     /// <summary>AI streaming token received.</summary>
     public event Action<string>? OnResponseToken;
+    /// <summary>The full normalized preview of the streaming answer; replaces, not appends.</summary>
+    public event Action<string>? OnResponseStreamText;
+    /// <summary>Speaker capture was interrupted, recovered or given up on; status pills re-read it.</summary>
+    public event Action? OnSystemAudioStateChanged;
+    public void PublishSystemAudioStateChanged() => DispatchUI(() => OnSystemAudioStateChanged?.Invoke());
 
     /// <summary>AI response fully generated.</summary>
     public event Action<ResponseCompleteEvent>? OnResponseComplete;
@@ -143,6 +148,12 @@ public sealed class EventBus
     /// <summary>Fired when a session report is ready to display in the overlay.</summary>
     public event Action<MeetingReportModel>? OnMeetingReportReady;
 
+    /// <summary>
+    /// AI insights for a just-finished report started loading, arrived, or failed
+    /// (macOS <c>MeetingReportService.isLoadingInsights / insightsError</c>).
+    /// </summary>
+    public event Action<MeetingInsightsUpdate>? OnMeetingInsightsChanged;
+
     // ── Publish Methods ───────────────────────────────────────
 
     public void PublishTranscription(TranscriptionEvent evt)
@@ -163,6 +174,14 @@ public sealed class EventBus
     /// <summary>Publishes an AI response token as it streams in.</summary>
     public void PublishResponseToken(string token)
         => DispatchUI(() => OnResponseToken?.Invoke(token));
+
+    /// <summary>
+    /// Publishes the whole markdown-stripped preview of the answer streamed so
+    /// far (macOS <c>setStreamingText</c>). The overlay displays this rather than
+    /// concatenating raw deltas, so bold markers and list prefixes never flash.
+    /// </summary>
+    public void PublishResponseStreamText(string previewText)
+        => DispatchUI(() => OnResponseStreamText?.Invoke(previewText));
 
     /// <summary>Publishes the final complete AI response.</summary>
     public void PublishResponseComplete(ResponseCompleteEvent evt)
@@ -297,6 +316,9 @@ public sealed class EventBus
     public void PublishMeetingReportReady(MeetingReportModel report)
         => DispatchUI(() => OnMeetingReportReady?.Invoke(report));
 
+    public void PublishMeetingInsightsChanged(MeetingInsightsUpdate update)
+        => DispatchUI(() => OnMeetingInsightsChanged?.Invoke(update));
+
     // ── Dispatcher ────────────────────────────────────────────
 
     /// <summary>
@@ -346,7 +368,8 @@ public record TranscriptionEvent(
     SpeakerLabel Speaker,
     float Confidence,
     string DetectedLanguage = "en",
-    DateTime? AudioStartedAt = null);
+    DateTime? AudioStartedAt = null,
+    TranscriptSource Source = TranscriptSource.Microphone);
 
 /// <summary>Live partial transcription update.</summary>
 public record PartialTranscriptionEvent(
@@ -409,5 +432,8 @@ public enum MemoryPressureLevel
 }
 
 public record AlternativesEvent(Guid ResponseId, bool IsLoading, IReadOnlyList<string> Texts, string? Error = null);
+
+/// <summary>State of the paid AI-insights request for a finished meeting report.</summary>
+public record MeetingInsightsUpdate(MeetingReportModel Report, bool IsLoading, string? Error = null);
 
 public record IntentResponseRequest(string Intent, string? DisplayedAnswer, Guid ResponseId);

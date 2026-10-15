@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Microsoft.UI.Xaml;
 using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 
@@ -11,14 +12,29 @@ namespace MeetingFlow.WinUI.ViewModels;
 /// </summary>
 public sealed class SessionHistoryItem
 {
-    public SessionHistoryItem(MeetingSession session, MeetingReportModel? report = null)
+    private MeetingReportModel? _report;
+    private bool _reportBuilt;
+
+    public SessionHistoryItem(MeetingSession session)
     {
         Session = session;
-        Report  = report;
     }
 
     public MeetingSession Session { get; }
-    public MeetingReportModel? Report { get; }
+
+    /// <summary>Built on first use: opening the History tab used to build every saved report up front, which is most of its load time.</summary>
+    public MeetingReportModel? Report
+    {
+        get
+        {
+            if (!_reportBuilt)
+            {
+                _report = Session.Report is not null ? MeetingReportModel.Build(Session) : null;
+                _reportBuilt = true;
+            }
+            return _report;
+        }
+    }
 
     // ── Summary display properties ──────────────────────────
     public Guid   Id            => Session.Id;
@@ -28,5 +44,11 @@ public sealed class SessionHistoryItem
     public string TimeText      => Date.ToString("h:mm tt");
     public int    QuestionCount => Session.Turns.Count(t => t.Speaker == "interviewer");
     public string QuestionCountText => $"{QuestionCount} Qs";
-    public bool   HasReport     => Report is not null;
+    public bool   HasReport     => Session.Report is not null;
+
+    // macOS SessionRow: "Oct 14 at 7:03 PM", then question and turn counts with their own icons.
+    public string DateTimeText => Date.ToString("MMM d 'at' h:mm tt");
+    public string QuestionCountPlain => QuestionCount.ToString();
+    public string TurnCountPlain => Session.Turns.Count.ToString();
+    public Visibility ReportIconVisibility => HasReport ? Visibility.Visible : Visibility.Collapsed;
 }

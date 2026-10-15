@@ -62,16 +62,24 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
 
     public string PopularText { get; init; } = "";
     public Visibility ShowPopular => string.IsNullOrEmpty(PopularText) ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility ShowBestValue => Id == "unlimited" ? Visibility.Visible : Visibility.Collapsed;
+    // macOS planGridCard: CURRENT wins; only otherwise does Pro / Premium get its marketing badge.
+    public Visibility ShowBestValue => Id == "unlimited" && !IsCurrent ? Visibility.Visible : Visibility.Collapsed;
     public List<string> Features { get; init; } = [];
     public Visibility ShowFeatures => Features.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
     public bool IsCurrent { get; init; }
     public bool CanUpgrade { get; init; }
     public Visibility ShowUpgradeButton => IsCurrent ? Visibility.Collapsed : Visibility.Visible;
-    public string UpgradeButtonText => Id == "free"
-        ? "Switch to Free"
-        : CanUpgrade ? $"Upgrade to {Name}" : $"Change to {Name}";
+    public bool IsLowerTier { get; init; }
+
+    // macOS planGridCard: "Get Started" signed out; otherwise Upgrade / Downgrade / Change plan.
+    public string UpgradeButtonText => ActionLabel(SupabaseService.Shared.IsAuthenticated, CanUpgrade, IsLowerTier);
+
+    internal static string ActionLabel(bool isAuthenticated, bool canUpgrade, bool isLowerTier) =>
+        !isAuthenticated ? "Get Started"
+        : canUpgrade ? "Upgrade"
+        : isLowerTier ? "Downgrade"
+        : "Change plan";
     public bool CanChoosePlan => !IsCurrent;
     public string PlanActionText => IsCurrent ? "Current plan" : UpgradeButtonText;
     public Brush PlanActionBrush => new SolidColorBrush(CanUpgrade ? Color.FromArgb(255, 255, 85, 0) : Color.FromArgb(50, 128, 128, 128));
@@ -152,6 +160,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
             Features = features,
             IsCurrent = string.Equals(plan.Id, currentPlanId, StringComparison.OrdinalIgnoreCase),
             CanUpgrade = plan.SortOrder > currentSortOrder,
+            IsLowerTier = plan.SortOrder < currentSortOrder,
             AccentColor = AccentColorFor(plan.Id),
         };
     }
@@ -184,6 +193,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
             Features = features,
             IsCurrent = string.Equals(d.Id, currentPlanId, StringComparison.OrdinalIgnoreCase),
             CanUpgrade = sortOrder > currentSortOrder,
+            IsLowerTier = sortOrder < currentSortOrder,
             AccentColor = AccentColorFor(d.Id),
         };
     }
@@ -202,7 +212,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
 
     private static string BillingDetailFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling)
         => isAnnualBilling && usdCents > 0
-            ? $"{sub.FormatAnnualPrice(usdCents, bdtCents)} /yr billed annually"
+            ? $"{sub.FormatAnnualPrice(usdCents, bdtCents)}/yr billed annually"
             : string.Empty;
 
     private static string PlanTagline(string id) => id switch

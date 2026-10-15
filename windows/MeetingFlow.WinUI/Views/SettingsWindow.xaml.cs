@@ -476,11 +476,8 @@ public sealed partial class SettingsWindow : Window
     {
         try
         {
+            // OnViewModelPropertyChanged loads History / refreshes Subscription for the new tab.
             ViewModel.SelectedTabIndex = index;
-            if (index == SettingsViewModel.HistoryTabIndex)
-                ViewModel.LoadSessions();
-            else if (index == SettingsViewModel.SubscriptionTabIndex)
-                ViewModel.RefreshSubscriptionCommand.Execute(null);
         }
         catch (Exception ex)
         {
@@ -603,6 +600,17 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    // macOS: the "/yr billed annually" caption arrives with .move(edge: .top).combined(with: .opacity).
+    private void BillingDetail_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBlock caption || caption.Tag is "wired") return;
+        caption.Tag = "wired";
+        caption.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (element, _) =>
+        {
+            if (((UIElement)element).Visibility == Visibility.Visible)
+                AnimationHelper.Reveal((UIElement)element, TimeSpan.FromMilliseconds(280), rise: -8);
+        });
+    }
     private void AnimateBillingSelection()
     {
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(BillingSelection);
@@ -611,7 +619,7 @@ public sealed partial class SettingsWindow : Window
         if (AnimationHelper.ReducedMotion) { visual.Offset = new System.Numerics.Vector3(target, visual.Offset.Y, visual.Offset.Z); return; }
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
         animation.InsertKeyFrame(1, target, visual.Compositor.CreateCubicBezierEasingFunction(new(.22f, 1), new(.36f, 1)));
-        animation.Duration = TimeSpan.FromMilliseconds(280);
+        animation.Duration = TimeSpan.FromMilliseconds(320); // SwiftUI .smooth(duration: 0.32)
         visual.StartAnimation("Offset.X", animation);
     }
 
@@ -687,15 +695,60 @@ public sealed partial class SettingsWindow : Window
 
     private void UpdateNoSessionsLabel()
     {
-        if (NoSessionsLabel is null) return;
-        NoSessionsLabel.Text = ViewModel.Sessions.Count == 0
-            ? "No session history yet."
-            : "No sessions match the current search or filter.";
-        NoSessionsLabel.Visibility = ViewModel.VisibleSessions.Count == 0
+        if (NoSessionsPanel is null) return;
+        bool none = ViewModel.Sessions.Count == 0;
+        NoSessionsTitle.Text = none ? "No meetings saved yet" : "No sessions match";
+        NoSessionsLabel.Text = none
+            ? "Completed meetings will appear here with their transcript and report."
+            : "Try a different profile name or clear the current filter.";
+        NoSessionsPanel.Visibility = ViewModel.VisibleSessions.Count == 0
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
 
+    private void HistoryFilterFlyout_Opening(object? sender, object e)
+    {
+        HistoryFilterAll.IsChecked = ViewModel.HistoryFilterIndex == 0;
+        HistoryFilterReports.IsChecked = ViewModel.HistoryFilterIndex == 1;
+        HistoryFilterTranscripts.IsChecked = ViewModel.HistoryFilterIndex == 2;
+    }
+
+    private void HistoryFilterItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string tag } && int.TryParse(tag, out var index))
+            ViewModel.HistoryFilterIndex = index;
+        // macOS tints the funnel brand orange while a filter is applied.
+        HistoryFilterIcon.Foreground = ViewModel.HistoryFilterIndex == 0
+            ? SettingsBrush("TextSecondary")
+            : SettingsBrush("AccentOrange");
+    }
+
+    // macOS DeleteButton: neutral until hovered, then a red tint, a filled can, and a confirmation.
+    private void DeleteSession_PointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        DeleteSessionButton.Background = new SolidColorBrush(Color.FromArgb(38, 248, 113, 113));
+        DeleteSessionIcon.Glyph = "\uE74D-fill";
+        DeleteSessionIcon.Foreground = SettingsBrush("AccentRed");
+    }
+
+    private void DeleteSession_PointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        DeleteSessionButton.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        DeleteSessionIcon.Glyph = "\uE74D";
+        DeleteSessionIcon.Foreground = SettingsBrush("TextSecondary");
+    }
+
+    private async void DeleteSession_Click(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.SelectedSession is not { } session) return;
+        if (await ConfirmDestructiveAsync(
+                "Delete this session?",
+                "This will permanently remove the transcript and summary for this interview.",
+                "Delete"))
+        {
+            ViewModel.DeleteSessionCommand.Execute(session);
+        }
+    }
     private void UpdateSessionDetailPane()
     {
         if (SessionDetailPane is null || SessionEmptyState is null || DetailContentPanel is null)
@@ -735,6 +788,8 @@ public sealed partial class SettingsWindow : Window
         return text.Trim();
     }
 
+    private int _transcriptRenderVersion;
+
     private void ShowTranscriptContent(SessionHistoryItem item)
     {
         if (DetailContentPanel is null) return;
@@ -770,10 +825,9 @@ public sealed partial class SettingsWindow : Window
                 Spacing = 8,
                 Margin = new Thickness(20, 48, 20, 48),
             };
-            empty.Children.Add(new FontIcon
+            empty.Children.Add(new Controls.AppIcon
             {
-                FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
-                Glyph = "\uE8BD",
+                Glyph = "\uE90A",
                 FontSize = 30,
                 Foreground = SettingsBrush("AccentOrange"),
                 HorizontalAlignment = HorizontalAlignment.Center,
@@ -800,62 +854,102 @@ public sealed partial class SettingsWindow : Window
             return;
         }
 
-        foreach (var turn in Models.HistoryTranscript.Expand(item.Session.Turns))
+        DateTime? previousStamp = null;
+        var allTurns = Models.HistoryTranscript.Expand(item.Session.Turns).ToList();
+        int renderVersion = ++_transcriptRenderVersion;
+        int nextTurn = 0;
+
+        // A long session has hundreds of bubbles. Build the first screenful now and the rest in small
+        // low-priority batches, so switching to History never waits on the whole transcript.
+        void RenderBatch()
         {
+            if (renderVersion != _transcriptRenderVersion) return;
+            int stop = Math.Min(nextTurn + 16, allTurns.Count);
+            for (; nextTurn < stop; nextTurn++)
+            {
+                var turn = allTurns[nextTurn];
             bool isInterviewer = turn.Speaker == "interviewer";
             bool isAi = turn.Speaker is "ai" or "assistant";
+            // macOS: microphone audio captured without speaker capture is not proof
+            // the candidate spoke, so it keeps the speaker's side with its own label.
+            bool isUnattributed = !isInterviewer && !isAi && turn.IsUnattributedMicrophone;
+            bool isLeft = isInterviewer || isAi || isUnattributed;
 
-            string labelText = isInterviewer ? "INTERVIEWER" : isAi ? "AI ASSIST" : "YOU";
-            Color labelColor = isInterviewer
-                ? Color.FromArgb(255, 91, 155, 255)
-                : isAi
-                    ? Color.FromArgb(255, 168, 85, 247)
-                    : Color.FromArgb(255, 16, 185, 129);
-            Color bubbleColor = isInterviewer
-                ? Color.FromArgb(26, 91, 155, 255)
-                : isAi
-                    ? Color.FromArgb(20, 168, 85, 247)
-                    : Color.FromArgb(26, 16, 185, 129);
-            var hAlign = isInterviewer ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            // macOS SessionDetailView: AI is the soft brand orange, the interviewer is info blue,
+            // the candidate is success green, and unattributed microphone audio is brand orange.
+            string labelText = isAi ? "AI ASSISTANT" : isInterviewer ? "INTERVIEWER" : isUnattributed ? "MIC · UNATTRIBUTED" : "YOU";
+            Color roleColor = isAi ? Color.FromArgb(255, 0xFF, 0x9D, 0x5C)
+                : isInterviewer ? Color.FromArgb(255, 91, 155, 255)
+                : isUnattributed ? Color.FromArgb(255, 0xFF, 0x55, 0x00)
+                : Color.FromArgb(255, 52, 211, 153);
+            var roleBrush = new SolidColorBrush(roleColor);
+            var hAlign = isLeft ? HorizontalAlignment.Left : HorizontalAlignment.Right;
             string displayText = isAi ? StripMarkdown(turn.Text) : turn.Text;
 
-            var label = new TextBlock
+            var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = hAlign };
+            heading.Children.Add(new Controls.AppIcon
+            {
+                Glyph = isAi ? "ph:brain-fill" : isInterviewer ? "ph:user-fill" : "ph:waveform",
+                FontSize = 8,
+                Foreground = roleBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            heading.Children.Add(new TextBlock
             {
                 Text = labelText,
                 FontSize = 9,
                 FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = new SolidColorBrush(labelColor),
-                HorizontalAlignment = hAlign
-            };
+                Foreground = roleBrush,
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            if (isInterviewer && !string.Equals(turn.QuestionCategory, "unknown", StringComparison.OrdinalIgnoreCase))
+                heading.Children.Add(new Controls.CategoryBadge { Category = turn.QuestionCategory });
 
             var bubble = new Border
             {
-                CornerRadius = new CornerRadius(10),
-                Padding = new Thickness(10, 8, 10, 8),
-                MaxWidth = 360,
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 8, 12, 8),
+                MaxWidth = 500,
                 HorizontalAlignment = hAlign,
-                Background = new SolidColorBrush(bubbleColor),
+                Background = new SolidColorBrush(Color.FromArgb(20, roleColor.R, roleColor.G, roleColor.B)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(46, roleColor.R, roleColor.G, roleColor.B)),
+                BorderThickness = new Thickness(0.5),
                 Child = new TextBlock
                 {
                     Text = displayText,
-                    FontSize = 12,
+                    FontSize = 13,
+                    LineHeight = 18,
                     Foreground = SettingsBrush("TextPrimary"),
-                    TextWrapping = TextWrapping.Wrap
+                    TextWrapping = TextWrapping.Wrap,
+                    IsTextSelectionEnabled = true,
                 }
             };
 
-            var row = new StackPanel
-            {
-                Spacing = 3,
-                HorizontalAlignment = hAlign,
-                Margin = new Thickness(0, 4, 0, 4)
-            };
-            row.Children.Add(label);
+            var row = new StackPanel { Spacing = 4, HorizontalAlignment = hAlign };
+            row.Children.Add(heading);
             row.Children.Add(bubble);
-            DetailContentPanel.Children.Add(row);
-        }
-    }
 
+            // macOS prints the time only when the minute changes.
+            var stamp = turn.Timestamp.ToLocalTime();
+            if (previousStamp is not { } last || stamp.Date != last.Date || stamp.Hour != last.Hour || stamp.Minute != last.Minute)
+            {
+                row.Children.Add(new TextBlock
+                {
+                    Text = stamp.ToString("h:mm tt"),
+                    FontSize = 9,
+                    Foreground = SettingsBrush("TextMuted"),
+                    Opacity = 0.7,
+                    HorizontalAlignment = hAlign,
+                });
+            }
+            previousStamp = stamp;
+            DetailContentPanel.Children.Add(row);
+            }
+            if (nextTurn < allTurns.Count)
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RenderBatch);
+        }
+        RenderBatch();
+    }
     private StackPanel TranscriptLegendItem(string title, Color color)
     {
         var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
@@ -937,14 +1031,17 @@ public sealed partial class SettingsWindow : Window
         foreach (var (button, selected) in new[] { (TranscriptTabBtn, !report), (ReportTabBtn, report) })
         {
             button.BorderThickness = new Thickness(0, 0, 0, 2);
-            button.BorderBrush = selected ? SettingsBrush("AccentBlue") : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            button.Foreground = SettingsBrush(selected ? "TextPrimary" : "TextSecondary");
+            button.BorderBrush = selected ? new SolidColorBrush(Color.FromArgb(255, 91, 155, 255)) : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            var tint = SettingsBrush(!button.IsEnabled ? "TextMuted" : selected ? "TextPrimary" : "TextSecondary");
+            button.Foreground = tint;
+            (button == TranscriptTabBtn ? TranscriptTabIcon : ReportTabIcon).Foreground = tint;
         }
     }
 
     private void ShowReportContent(MeetingReportModel report)
     {
         if (DetailContentPanel is null) return;
+        _transcriptRenderVersion++;
         DetailContentPanel.Children.Clear();
         UpdateHistoryTabs(true);
         _embeddedReport = new Controls.MeetingReportPanel

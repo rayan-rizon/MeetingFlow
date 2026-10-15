@@ -14,6 +14,11 @@ export type PlatformRelease = {
   match: RegExp;
 };
 
+function isSecureDownload(href: string): boolean {
+  try { return new URL(href).protocol === "https:"; }
+  catch { return false; }
+}
+
 /**
  * A platform is only "live" when an actual artifact URL is configured. This is
  * derived rather than hard-coded so the site can never advertise a download
@@ -41,11 +46,11 @@ export function getReleases(): PlatformRelease[] {
     {
       id: "windows",
       name: "Windows",
-      requirement: "Windows 11 · x64 and ARM64",
+      requirement: "Windows 10 (2004) or later · x64",
       href: windows,
       // Gated on the explicit ship switch as well as the URL: see
       // appConfig.downloads.windowsReady.
-      status: windows !== "#" && appConfig.downloads.windowsReady ? "live" : "soon",
+      status: isSecureDownload(windows) && appConfig.downloads.windowsReady ? "live" : "soon",
       match: /win/i,
     },
   ];
@@ -91,7 +96,8 @@ export type DownloadCta = {
 
 export function buildDownloadCta(userAgent: string): DownloadCta {
   const platform = detectPlatform(userAgent);
-  const release = getReleases().find((item) => item.id === platform) ?? null;
+  const releases = getReleases();
+  const release = releases.find((item) => item.id === platform) ?? null;
 
   if (release && release.status === "live") {
     return {
@@ -108,16 +114,17 @@ export function buildDownloadCta(userAgent: string): DownloadCta {
       platform: release.id,
       available: false,
       label: `${release.name} — coming soon`,
-      detail: `We are still building the ${release.name} app — there is nothing to download yet.`,
+      detail: `The ${release.name} download is not available yet.`,
       href: "/download",
     };
   }
 
+  const available = releases.filter((item) => item.status === "live");
   return {
     platform: null,
-    available: Boolean(getPrimaryRelease()),
+    available: available.length > 0,
     label: "Get the desktop app",
-    detail: "Available for macOS. Windows is on the way.",
+    detail: available.length ? `Available for ${available.map((item) => item.name).join(" and ")}.` : "Desktop downloads are coming soon.",
     href: "/download",
   };
 }

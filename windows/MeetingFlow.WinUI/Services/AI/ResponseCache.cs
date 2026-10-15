@@ -114,7 +114,9 @@ public sealed class ResponseCache
     }
 
     /// <summary>
-    /// Trim cache to fit within the given byte budget by evicting LRU entries.
+    /// Trim the in-memory tier to fit within the given byte budget by evicting
+    /// least-recently-used entries. Like macOS <c>trimToSize</c> this gives back
+    /// memory only: the entries stay on disk (L2) and are promoted again on a hit.
     /// </summary>
     public void TrimToSize(int maxBytes)
     {
@@ -128,7 +130,7 @@ public sealed class ResponseCache
 
                 if (oldest != null)
                 {
-                    RemoveEntry(oldest.Key);
+                    _cache.TryRemove(oldest.Key, out _);
                 }
                 else
                 {

@@ -14,6 +14,8 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        Velopack.VelopackApp.Build().Run();
+
 #if !SELF_CONTAINED_DISTRIBUTION
         try
         {

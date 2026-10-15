@@ -259,17 +259,16 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             NotifyBusy();
             StatusText = "Capturing screen…";
 
-            var imageBase64 = await Services.ScreenCaptureService.Shared.CaptureScreenBase64Async(SelectedTarget);
+            var capture = await Services.ScreenCaptureService.Shared.CaptureScreenPayloadAsync(SelectedTarget);
             ct.ThrowIfCancellationRequested();
 
-            if (string.IsNullOrEmpty(imageBase64))
+            if (capture is null || string.IsNullOrEmpty(capture.Base64Jpeg))
             {
-                StatusText = Services.ScreenCaptureService.Shared.LastCaptureWasDuplicate
-                    ? "Screen unchanged; skipped duplicate analysis."
-                    : "Screen capture failed.";
+                StatusText = "Screen capture failed.";
                 return;
             }
 
+            var imageBase64 = capture.Base64Jpeg;
             CaptureThumbnailBase64 = imageBase64;
             IsCapturing = false;
 
@@ -278,7 +277,9 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             NotifyBusy();
             StatusText = "Analyzing screen content…";
 
-            var analysis = await Services.CodeAnalysisService.Shared.AnalyzeScreenshotAsync(imageBase64, ct);
+            // An unchanged window re-captured within the freshness window is read
+            // from the session cache instead of paying for a second vision request.
+            var analysis = await Services.CodeAnalysisService.Shared.AnalyzeScreenshotAsync(imageBase64, capture.Signature, ct);
             ct.ThrowIfCancellationRequested();
 
             AnalysisResult = analysis;
@@ -292,6 +293,10 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             _latestReportCapture = reportCapture;
             _latestCaptureGeneration = captureGeneration;
             SessionCaptureStore.Shared.Record(captureGeneration, reportCapture);
+
+            // The capture is already paid for and the balance is display-only here,
+            // so refresh it without making the panel wait (macOS does the same).
+            _ = RefreshCreditsAfterCaptureAsync();
 
             // Push context so the AI response system prompt is aware of the screen content
             PushScreenContextToResponseManager(analysis.ScreenContext);
@@ -325,18 +330,19 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             IsCodePanelVisible = AnalysisResult is not null || solution is not null;
             StatusText = solution is not null ? "Solution ready." : "Could not generate solution.";
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             StatusText = "Capture cancelled.";
-            Services.ScreenCaptureService.Shared.ResetDuplicateTracking();
         }
         catch (Exception ex)
         {
+            // A client timeout also surfaces as an OperationCanceledException; it is
+            // a failed read, not a cancellation, and gets the same plain wording.
             Services.AppLogger.AI.Error($"ScreenCaptureViewModel: {ex.Message}");
-            Services.ScreenCaptureService.Shared.ResetDuplicateTracking();
-            StatusText = $"Error: {ex.Message}";
-            ErrorMessage = ex.Message;
-            EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", ex.Message, ex));
+            var message = Services.ErrorPresentation.Message(ex, "Could not read that window.");
+            StatusText = $"Error: {message}";
+            ErrorMessage = message;
+            EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", message, ex));
         }
         finally
         {
@@ -345,6 +351,12 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             IsSolvingCode = false;
             NotifyBusy();
         }
+    }
+
+    private static async Task RefreshCreditsAfterCaptureAsync()
+    {
+        try { await SubscriptionService.Shared.RefreshAsync(); }
+        catch (Exception ex) { Services.AppLogger.AI.Warning($"Credit refresh after capture failed: {ex.Message}"); }
     }
 
     public async Task RegenerateSolutionAsync()
@@ -381,11 +393,12 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
                 { SolutionApproach = solution.Approach, SolutionCode = solution.Code });
             StatusText = solution is null ? "Could not generate solution." : "Solution ready.";
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception ex)
         {
-            ErrorMessage = ex.Message;
-            EventBus.Shared.PublishError(new ErrorEvent("ScreenCapture", ex.Message, ex));
+            var message = ErrorPresentation.Message(ex, "Could not generate a solution.");
+            ErrorMessage = message;
+            EventBus.Shared.PublishError(new ErrorEvent("ScreenCapture", message, ex));
         }
         finally
         {
@@ -409,7 +422,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         HasScreenContext = false;
         ScreenContext = string.Empty;
         PushScreenContextToResponseManager(string.Empty);
-        Services.ScreenCaptureService.Shared.ResetDuplicateTracking();
+        // Dismissing the panel keeps the reading cache: re-capturing the same
+        // window should not be billed again. It ends with the meeting.
         StatusText = string.Empty;
     }
 
@@ -428,7 +442,8 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
             HasScreenContext = false;
             PushScreenContextToResponseManager(string.Empty);
             ConversationContextManager.Shared.SetScreenContext(null);
-            Services.ScreenCaptureService.Shared.ResetDuplicateTracking();
+            // Readings of the user's screen end with the meeting, not the panel.
+            Services.CodeAnalysisService.Shared.ClearAnalysisCache();
         }
     }
 

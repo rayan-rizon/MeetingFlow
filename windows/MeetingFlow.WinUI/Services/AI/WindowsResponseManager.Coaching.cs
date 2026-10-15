@@ -20,6 +20,13 @@ internal sealed partial class WindowsResponseManager
         string text = evt.Text.Trim();
         if (!CanStartSpeculation(evt, text)) return;
 
+        // macOS handlePartialTranscription: a partial is only worth a speculative
+        // answer when routing says it is a question. Obvious cases are decided
+        // locally; the semantic model is consulted at most once per four new words.
+        Models.TurnIntentAnalysis routingAnalysis = QuestionClassifier.Shared.Analyze(text);
+        LiveTurnDecision? local = LiveTurnRoutingPolicy.LocalDecision(text, LiveTurnPhase.Partial, routingAnalysis);
+        int words = SpokenText.WordCount(text);
+
         CancellationTokenSource cts;
         lock (_requestLock)
         {
@@ -27,6 +34,16 @@ internal sealed partial class WindowsResponseManager
                 string.Equals(_speculativePartialText, text, StringComparison.Ordinal))
             {
                 return;
+            }
+
+            if (local is not null)
+            {
+                if (local.Route != LiveTurnRoute.Answer) return;
+            }
+            else
+            {
+                if (words < _lastPartialDecisionWordCount + 4) return;
+                _lastPartialDecisionWordCount = words;
             }
 
             _speculativeCts?.Cancel();
@@ -40,26 +57,37 @@ internal sealed partial class WindowsResponseManager
         // EventBus delivers on the UI dispatcher, matching macOS's MainActor
         // serialization for prompt/context reads. The HTTP await is naturally
         // asynchronous; an extra Task.Run would only introduce data races.
-        _ = GenerateSpeculativeResponseAsync(text, cts);
+        _ = GenerateSpeculativeResponseAsync(text, cts, local, routingAnalysis);
     }
 
     private bool CanStartSpeculation(PartialTranscriptionEvent evt, string text)
     {
         if (evt.Speaker != SpeakerLabel.Interviewer) return false;
-        int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
-        if (words < AppConfig.SpeculativeMinWords || !IsLikelyQuestion(text)) return false;
+        int words = SpokenText.WordCount(text);
+        if (words < AppConfig.SpeculativeMinWords) return false;
         if (!_networkMonitor.IsConnected || !SupabaseService.Shared.IsAuthenticated) return false;
         if (!SubscriptionService.Shared.CanStartBillableRequest) return false;
         if (ProxyBackpressureState.ShouldShedBackground) return false;
         return PerformanceProfiler.Shared.ShouldAllowSpeculation;
     }
 
-    private async Task GenerateSpeculativeResponseAsync(string text, CancellationTokenSource cts)
+    private async Task GenerateSpeculativeResponseAsync(
+        string text,
+        CancellationTokenSource cts,
+        LiveTurnDecision? localDecision,
+        Models.TurnIntentAnalysis routingAnalysis)
     {
         try
         {
+            if (localDecision is null && !await ConfirmSpeculationRouteAsync(text, cts, routingAnalysis))
+            {
+                return;
+            }
+
             string category = _contextManager.Classify(text).ToDisplayCategory();
-            TurnAnalysis analysis = AnalyzeTurn(text, category);
+            // Routing has already decided this partial is a question, so resolve the
+            // same per-turn policy the final answer will use (macOS forces .question).
+            TurnAnalysis analysis = new(UtteranceIntent.Question, NormalizeQuestionCategory(category));
             UserProfileModel profile = ProfileManager.Shared.ActiveProfile;
             AdaptiveResponsePolicy policy = AdaptiveResponsePolicy.Resolve(
                 text,
@@ -74,11 +102,12 @@ internal sealed partial class WindowsResponseManager
             {
                 PrimaryRequestsThisSession += 1;
             }
+            // macOS bets on the cheaper model for speculation and caps its output.
             ProxyGenerationResult result = await GenerateViaProxyAsync(new ProxyRequestOptions(
-                RequestTypeForModel(AppConfig.PrimaryGeminiModel, streaming: false),
+                RequestTypeForModel(AppConfig.FallbackGeminiModel, streaming: false),
                 prompt,
                 systemPrompt,
-                AppConfig.PrimaryGeminiModel,
+                AppConfig.FallbackGeminiModel,
                 GetTemperatureForTurn(profile.MeetingType, analysis.Intent),
                 Math.Min(policy.MaxOutputTokens, 320),
                 HttpCompletionOption.ResponseContentRead,
@@ -94,7 +123,9 @@ internal sealed partial class WindowsResponseManager
             {
                 if (ReferenceEquals(_speculativeCts, cts))
                 {
-                    _speculativeResult = result;
+                    // The policy variant it was written for decides, at the final
+                    // transcript, whether it may stand in for the answer.
+                    _speculativeResult = result with { GeneratedPolicyKey = policy.CacheVariantKey };
                     AppLogger.AI.Info($"Speculative response ready ({result.Text.Length} chars)");
                 }
             }

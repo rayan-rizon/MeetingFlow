@@ -39,6 +39,7 @@ public sealed partial class App : Application
     private DispatcherQueue? _dispatcherQueue;
     private MeetingSessionService? _session;
     private int _questionsAnswered;
+    private AutoUpdateService? _updates;
 
     public App()
     {
@@ -48,7 +49,11 @@ public sealed partial class App : Application
     public static new App? Current => (App?)Application.Current;
     public bool IsMicrophoneCapturing => _session?.IsMicrophoneCapturing == true;
     public bool IsSystemAudioCapturing => _session?.IsSystemAudioCapturing == true;
+    public bool IsSystemAudioReconnecting => _session?.IsSystemAudioReconnecting == true;
     public bool IsSessionRunning => _session?.IsRunning == true;
+
+    public Task SetSystemAudioEnabledAsync(bool enabled) =>
+        _session?.SetSystemAudioEnabledAsync(enabled) ?? Task.CompletedTask;
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -134,6 +139,16 @@ public sealed partial class App : Application
         // different thread".
         SubscriptionService.Shared.InitializeDispatcher();
         AppLogger.Initialize();
+
+        if (!RuntimeLaunchOptions.ReviewUI)
+        {
+            try
+            {
+                _updates = new AutoUpdateService(new VelopackUpdateBackend(), message => AppLogger.Core.Warning(message));
+                _updates.Start();
+            }
+            catch (Exception ex) { AppLogger.Core.Warning($"Updates unavailable: {ex.Message}"); }
+        }
 
         // Register meetingflow:// URL scheme so OAuth callbacks launch this app
         UrlSchemeRegistrar.RegisterIfNeeded();
@@ -313,11 +328,13 @@ public sealed partial class App : Application
         {
             int? tabIndex = tab?.ToLowerInvariant() switch
             {
-                "profile" or "general" or "interview" => 0,
-                "ai" or "model" or "audio" => 1,
-                "appearance" => 2,
-                "mobile" or "sync" => 3,
-                "history" or "privacy" or "data" => 4,
+                // The first name in each group is the macOS SettingsTab raw value, so
+                // meetingflow://settings/<Tab> lands on the same destination.
+                "interview setup" or "profile" or "general" or "interview" => 0,
+                "audio & models" or "ai" or "model" or "audio" => 1,
+                "appearance" or "overlay & assistance" => 2,
+                "mobile sync" or "mobile" or "sync" => 3,
+                "history & data" or "history" or "privacy" or "data" => 4,
                 "subscription" or "billing" => 5,
                 _ => null
             };
@@ -374,6 +391,7 @@ public sealed partial class App : Application
 
         // Initialize memory pressure monitoring
         _ = MemoryPressureHandler.Shared;
+        MemoryPressureResponder.Shared.Start();
     }
 
     // ── Auth Session Restore ───────────────────────────────────
@@ -528,6 +546,22 @@ public sealed partial class App : Application
         var settingsItem = new MenuFlyoutItem { Text = "Settings..." };
         settingsItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow());
         menu.Items.Add(settingsItem);
+
+        if (_updates is { } updates)
+        {
+            var updateItem = new MenuFlyoutItem { Text = updates.Status, IsEnabled = updates.IsEnabled };
+            updates.StatusChanged += () => _dispatcherQueue?.TryEnqueue(() => updateItem.Text = updates.Status);
+            updateItem.Click += async (_, _) =>
+            {
+                if (updates.HasPendingUpdate)
+                {
+                    if (!IsSessionRunning) ShutdownApplication(restartForUpdate: true);
+                    else updateItem.Text = "Update ready — installs when you quit after the meeting";
+                }
+                else await updates.CheckAsync();
+            };
+            menu.Items.Add(updateItem);
+        }
 
         menu.Items.Add(new MenuFlyoutSeparator());
 
@@ -799,6 +833,15 @@ public sealed partial class App : Application
             || uri.Host.Equals("billing", StringComparison.OrdinalIgnoreCase))
         {
             AppLogger.Core.Info("URL activation: opening subscription settings");
+
+            // A cancelled checkout changed nothing: just return to the plans
+            // (macOS handleSubscriptionURL does not sync on /cancel).
+            if (uri.AbsolutePath.StartsWith("/cancel", StringComparison.OrdinalIgnoreCase))
+            {
+                _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(tabIndex: SettingsViewModel.SubscriptionTabIndex));
+                return;
+            }
+
             _dispatcherQueue?.TryEnqueue(async () =>
             {
                 try
@@ -825,7 +868,13 @@ public sealed partial class App : Application
 
         if (uri.Host.Equals("settings", StringComparison.OrdinalIgnoreCase))
         {
+            // macOS routes meetingflow://settings/<tab>; the query form stays supported.
             var tabParam = HttpUtility.ParseQueryString(uri.Query).Get("tab");
+            if (string.IsNullOrWhiteSpace(tabParam))
+            {
+                var pathTab = Uri.UnescapeDataString(uri.AbsolutePath).Replace("/", string.Empty).Trim();
+                tabParam = pathTab.Length == 0 ? null : pathTab;
+            }
             _dispatcherQueue?.TryEnqueue(async () =>
             {
                 EventBus.Shared.PublishSettingsOpenRequested(tabParam);
@@ -920,7 +969,7 @@ public sealed partial class App : Application
     }
 
     // ── Cleanup ──────────────────────────────────────────────
-    private void ShutdownApplication()
+    private void ShutdownApplication(bool restartForUpdate = false)
     {
         EventBus.Shared.PublishAppWillTerminate();
         ProfileManager.Shared.FlushPendingSave();
@@ -928,6 +977,7 @@ public sealed partial class App : Application
         _session?.Dispose();
         _session = null;
         try { LocalWebServer.Shared.Stop(); } catch { /* best-effort */ }
+        MemoryPressureResponder.Shared.Stop();
         MemoryPressureHandler.Shared.Dispose();
         _hotkeys?.Dispose();
         _trayIcon?.Dispose();
@@ -935,6 +985,7 @@ public sealed partial class App : Application
         _overlayWindow?.Close();
         _settingsWindow?.Close();
         _authWindow?.Close();
+        _updates?.ApplyOnExit(restartForUpdate);
         AppLogger.Shutdown();
         Environment.Exit(0);
     }

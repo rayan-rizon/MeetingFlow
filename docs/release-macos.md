@@ -130,6 +130,10 @@ version and build number.
 
 ## Constraints
 
+- Automatic checks run at launch and every four hours. Automatic downloading
+  defaults to enabled; Sparkle preserves user overrides. See
+  [automatic desktop updates](automatic-updates.md) for both platforms.
+
 - **Apple silicon only.** The Rust core xcframework is built `macos-arm64`
   only. Supporting Intel means adding `x86_64-apple-darwin` to the core build
   and producing a universal binary.

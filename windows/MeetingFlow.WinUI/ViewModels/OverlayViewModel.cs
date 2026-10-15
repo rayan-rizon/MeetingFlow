@@ -186,6 +186,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             ProfileManager.Shared.SetActiveProfile(id);
             OnPropertyChanged(nameof(ActiveProfileName));
             OnPropertyChanged(nameof(Profiles));
+            RefreshProfileChoices();
         });
         SignOutCommand = new WinUIRelayCommand(async () =>
         {
@@ -212,7 +213,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
         EventBus.Shared.OnTranscriptionState += HandleTranscriptionState;
-        EventBus.Shared.OnResponseToken += HandleResponseToken;
+        EventBus.Shared.OnResponseStreamText += HandleResponseStreamText;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
         EventBus.Shared.OnAlternativesUpdated += HandleAlternativesUpdated;
         EventBus.Shared.OnIntentGenerationStateChanged += HandleIntentGenerationState;
@@ -223,8 +224,14 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnWarning += HandleWarning;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
+        EventBus.Shared.OnSystemAudioStateChanged += NotifyPopoverRowsChanged;
+        ProfileManager.Shared.Profiles.CollectionChanged += (_, _) => RefreshProfileChoices();
+        ProfileManager.Shared.PropertyChanged += (_, _) => RefreshProfileChoices();
+        RefreshProfileChoices();
         EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady += PresentReport;
+        EventBus.Shared.OnMeetingInsightsChanged += ApplyInsightsUpdate;
+        EventBus.Shared.OnAudioPitchReady += HandleAudioPitch;
         TranscriptItems.CollectionChanged += HandleTranscriptItemsChanged;
         MicrophoneMuteMonitor.Shared.MuteChanged += HandleMicrophoneMuteChanged;
         LiveAssist.PropertyChanged += HandleLiveAssistChanged;
@@ -253,9 +260,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(FocusMode));
                 OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
                 break;
+            case nameof(AppPreferences.MetronomeEnabled):
+                UpdateVoiceDeliveryIndicator();
+                OnPropertyChanged(e.PropertyName);
+                break;
             case nameof(AppPreferences.StealthMode):
             case nameof(AppPreferences.TeleprompterMode):
-            case nameof(AppPreferences.MetronomeEnabled):
             case nameof(AppPreferences.AutoSuggest):
             case nameof(AppPreferences.OverlayOpacity):
                 OnPropertyChanged(e.PropertyName);
@@ -701,6 +711,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged();
             OnPropertyChanged(nameof(SystemAudioEnabled));
             NotifyStatusPresentationChanged();
+            NotifyPopoverRowsChanged();
+            // macOS starts or stops speaker capture the moment the switch moves.
+            _ = ApplySystemAudioSwitchAsync(value);
         }
     }
 
@@ -712,7 +725,86 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             AppPreferences.Shared.StealthMode = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(StealthEnabled));
+            NotifyPopoverRowsChanged();
         }
+    }
+
+    // macOS ControlBarSettingsPopover.toggleRow: an icon column, a title with a
+    // status subtitle, and the switch. The system-audio subtitle follows
+    // SystemAudioStatus; when capture needs attention the row gains a retry
+    // action and the subtitle turns brand orange.
+
+    /// <summary>Speaker capture was requested but is not running while a meeting is.</summary>
+    public bool PopoverSystemAudioNeedsAttention =>
+        AppPreferences.Shared.EnableSystemAudio
+        && App.Current?.IsSessionRunning == true
+        && !IsUserPaused
+        && App.Current?.IsSystemAudioCapturing != true;
+
+    private async Task ApplySystemAudioSwitchAsync(bool enabled)
+    {
+        try
+        {
+            if (App.Current is { } app) await app.SetSystemAudioEnabledAsync(enabled);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Audio.Warning($"Applying the System Audio switch failed: {ex.Message}");
+        }
+        finally
+        {
+            NotifyPopoverRowsChanged();
+        }
+    }
+
+    /// <summary>Retry speaker capture from the popover's attention row.</summary>
+    public void RetrySpeakerCapture() => _ = ApplySystemAudioSwitchAsync(true);
+
+    public string PopoverSystemAudioSubtitle
+    {
+        get
+        {
+            var app = App.Current;
+            if (!AppPreferences.Shared.EnableSystemAudio) return "Off";
+            if (app?.IsSystemAudioCapturing == true) return "Capturing speaker";
+            if (app?.IsSystemAudioReconnecting == true) return "Reconnecting…";
+            if (PopoverSystemAudioNeedsAttention) return "Capture failed";
+            return "Speaker's voice";
+        }
+    }
+
+    public string PopoverSystemAudioActionLabel =>
+        App.Current?.IsSystemAudioReconnecting == true ? "Reconnecting speaker audio…" : "Retry speaker capture";
+
+    // E767 Volume / E74F Mute ≈ speaker.wave.2.fill / speaker.slash.fill
+    public string PopoverSystemAudioGlyph => PopoverSystemAudioNeedsAttention ? "" : "";
+
+    public SolidColorBrush PopoverSystemAudioSubtitleBrush =>
+        PopoverSystemAudioNeedsAttention
+            ? Brush(0xFF, 0xFF, 0x55, 0x00)
+            : Brush(0xFF, 0x9A, 0x9A, 0x9A);
+
+    public string PopoverStealthSubtitle =>
+        AppPreferences.Shared.StealthMode ? "Hidden from screen sharing" : "Visible to screen sharing";
+
+    // ED1A Hide / E7B3 RedEye ≈ eye.slash.fill / eye.fill
+    public string PopoverStealthGlyph => AppPreferences.Shared.StealthMode ? "" : "";
+
+    public SolidColorBrush PopoverStealthSubtitleBrush =>
+        AppPreferences.Shared.StealthMode
+            ? Brush(0xFF, 0x62, 0xCF, 0x91)
+            : Brush(0xFF, 0x9A, 0x9A, 0x9A);
+
+    public void NotifyPopoverRowsChanged()
+    {
+        OnPropertyChanged(nameof(PopoverSystemAudioNeedsAttention));
+        OnPropertyChanged(nameof(PopoverSystemAudioSubtitle));
+        OnPropertyChanged(nameof(PopoverSystemAudioActionLabel));
+        OnPropertyChanged(nameof(PopoverSystemAudioGlyph));
+        OnPropertyChanged(nameof(PopoverSystemAudioSubtitleBrush));
+        OnPropertyChanged(nameof(PopoverStealthSubtitle));
+        OnPropertyChanged(nameof(PopoverStealthGlyph));
+        OnPropertyChanged(nameof(PopoverStealthSubtitleBrush));
     }
 
     public bool IsSettingsPopupOpen
@@ -751,6 +843,23 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Profile list for Profile flyout (macOS ControlBarProfilePopover).</summary>
     public ObservableCollection<UserProfileModel> Profiles => ProfileManager.Shared.Profiles;
 
+    /// <summary>
+    /// The profile popover's rows: macOS marks only the active profile (a filled blue check and a
+    /// tinted row); every other row is plain text.
+    /// </summary>
+    public ObservableCollection<ProfileChoice> ProfileChoices { get; } = new();
+
+    public bool ShowManageProfiles => ProfileManager.Shared.Profiles.Count > 1;
+
+    public void RefreshProfileChoices()
+    {
+        var activeId = ProfileManager.Shared.ActiveProfile.Id;
+        ProfileChoices.Clear();
+        foreach (var profile in ProfileManager.Shared.Profiles)
+            ProfileChoices.Add(new ProfileChoice(profile.Id, profile.ProfileName, profile.Id == activeId));
+        OnPropertyChanged(nameof(ShowManageProfiles));
+    }
+
     /// <summary>Active profile name shown on the Profile chip.</summary>
     public string ActiveProfileName => ProfileManager.Shared.ActiveProfile.ProfileName;
 
@@ -771,7 +880,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string TranscriptButtonText => IsExpanded ? "Hide Transcript" : "Show Transcript";
 
     /// <summary>Segoe Fluent equivalents of SF Symbols text.bubble.fill / text.bubble.</summary>
-    public string TranscriptButtonGlyph => IsExpanded ? "\uE8BD" : "\uE90A";
+    public string TranscriptButtonGlyph => IsExpanded ? "\uE90A-fill" : "\uE90A"; // text.bubble.fill ↔ text.bubble
 
     /// <summary>
     /// macOS shows a brand-orange dot on the transcript button when an answer landed while
@@ -835,8 +944,36 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public void PresentReport(MeetingReportModel report)
     {
+        // A different report starts without the previous one's insight state.
+        if (_currentMeetingReport is null || _currentMeetingReport.Id != report.Id)
+        {
+            _isLoadingInsights = false;
+            _insightsError = null;
+        }
         CurrentMeetingReport = report;
         IsExpanded = true;
+    }
+
+    private bool _isLoadingInsights;
+    private string? _insightsError;
+
+    /// <summary>True while the paid AI-insights request for the shown report is running.</summary>
+    public bool IsLoadingInsights => _isLoadingInsights;
+
+    /// <summary>Why insights could not be produced, shown in place of the feedback.</summary>
+    public string? InsightsError => _insightsError;
+
+    private void ApplyInsightsUpdate(MeetingInsightsUpdate update)
+    {
+        // Updates arrive only for the report that was just presented; a dismissed
+        // or replaced report ignores them.
+        if (_currentMeetingReport is null || _currentMeetingReport.Id != update.Report.Id) return;
+        _isLoadingInsights = update.IsLoading;
+        _insightsError = update.Error;
+        OnPropertyChanged(nameof(IsLoadingInsights));
+        OnPropertyChanged(nameof(InsightsError));
+        // Re-render the panel through the existing report-changed path.
+        OnPropertyChanged(nameof(CurrentMeetingReport));
     }
 
     // Process-only visual fixtures. No recording, provider request or history write.
@@ -933,15 +1070,17 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         !IsOnline ? "Check network" :
         "CTRL+SHIFT+SPACE";
 
-    public string EmptyStateTitle => IsUserPaused ? "Listening paused" : IsListening ? "Listening for your question..." : "Ready to start";
-    public string EmptyStateSubtitle => IsUserPaused ? "Resume to continue transcription" : IsListening
+    // macOS OverlayView.emptyState copy, verbatim.
+    public string EmptyStateTitle => IsUserPaused ? "Paused" : IsListening ? "Listening for your question…" : "Ready to start";
+    public string EmptyStateSubtitle => IsUserPaused ? "Not listening and not using credits. Click Resume to continue." : IsListening
         ? "Speak naturally to generate real-time AI answers"
-        : "Click 'Start Meeting' to begin transcription";
+        : "Click 'Start Meeting' above to begin transcription";
     /// <summary>
     /// The shortcut hint must name a key this keyboard has. This read "\u2325Space" \u2014 the macOS
     /// Option glyph \u2014 which is not a Windows key and does not match what HotkeyService registers.
     /// </summary>
-    public string EmptyStateTip => $"Tip: {OverlayShortcutHint}";
+    public string EmptyStateTip =>
+        $"Tip: Use {OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId).DisplayName} to show or hide the transcript panel";
 
     public string StatusLabel =>
         IsUserPaused ? "Listening paused" :
@@ -1574,6 +1713,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             Text = evt.Text,
             Speaker = evt.Speaker,
+            IsMicrophoneOnly = evt.Source == TranscriptSource.MicrophoneOnly,
             Timestamp = (evt.AudioStartedAt ?? DateTime.UtcNow).ToLocalTime()
         };
         var insertionIndex = 0;
@@ -1585,7 +1725,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         TranscriptItems.Insert(insertionIndex, item);
 
         if (evt.Speaker == SpeakerLabel.Candidate)
+        {
             _candidatePresence.Commit(evt.Text);
+            // The turn is over; the next one is paced from its own start.
+            _voiceDelivery.Reset();
+            UpdateVoiceDeliveryIndicator();
+        }
         else if (evt.Speaker == SpeakerLabel.Interviewer)
         {
             StreamingQuestion = evt.Text;
@@ -1602,8 +1747,50 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         if (evt.Speaker == SpeakerLabel.Interviewer)
             _speakerPresence.Update(evt.Text, _isSpeakerSpeechActive || IsSpeakerTranscribing || IsSpeakerCloudTranscribing, DateTimeOffset.UtcNow);
         else if (evt.Speaker == SpeakerLabel.Candidate)
+        {
             _candidatePresence.Update(evt.Text, IsSpeechDetected || IsCandidateTranscribing || IsCandidateCloudTranscribing, DateTimeOffset.UtcNow);
+            if (!string.IsNullOrWhiteSpace(evt.Text) && IsListening && !IsUserPaused)
+            {
+                _voiceDelivery.RecordDraft(evt.Text, DateTime.UtcNow);
+                UpdateVoiceDeliveryIndicator();
+            }
+        }
         PublishTranscriptPresence();
+    }
+
+    // ── Speaking metronome (macOS voiceDeliveryState) ────────
+
+    private readonly VoiceDeliveryMonitor _voiceDelivery = new();
+
+    private void HandleAudioPitch(float pitch)
+    {
+        if (!IsListening || IsUserPaused || !IsSpeechDetected)
+        {
+            _voiceDelivery.Suspend();
+        }
+        else
+        {
+            _voiceDelivery.RecordPitch(pitch, DateTime.UtcNow);
+        }
+        UpdateVoiceDeliveryIndicator();
+    }
+
+    /// <summary>
+    /// Shown only while the candidate is speaking and something is off, like the
+    /// macOS indicator; "pace: good" is never displayed.
+    /// </summary>
+    private void UpdateVoiceDeliveryIndicator()
+    {
+        var state = _voiceDelivery.State;
+        bool show = AppPreferences.Shared.MetronomeEnabled && IsListening && !IsUserPaused &&
+                    IsSpeechDetected && state != VoiceDeliveryState.Good;
+        MetronomeLabel = state switch
+        {
+            VoiceDeliveryState.TooFast => "SLOW DOWN",
+            VoiceDeliveryState.Monotone => "VARY TONE",
+            _ => string.Empty,
+        };
+        ShowMetronomeDot = show;
     }
 
     private void HandleTranscriptionState(TranscriptionStateEvent evt)
@@ -1680,9 +1867,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         NotifyResponseChanged();
     }
 
-    private void HandleResponseToken(string token)
+    private void HandleResponseStreamText(string previewText)
     {
-        _streamingBuffer += token;
+        // macOS setStreamingText: the whole normalized answer so far replaces the
+        // buffer; raw deltas would show **bold** markers and list bullets.
+        _streamingBuffer = previewText;
         OnPropertyChanged(nameof(CurrentResponseText));
         OnPropertyChanged(nameof(ActiveStreamingBuffer));
         OnPropertyChanged(nameof(HasResponse));
@@ -1776,6 +1965,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             IsSpeechDetected = evt.IsSpeechActive;
             if (evt.IsSpeechActive) MarkSpeechActivity();
+            else _voiceDelivery.Suspend();
+            UpdateVoiceDeliveryIndicator();
             RefreshTranscriptActivity();
             return;
         }
@@ -1822,6 +2013,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         _isMeetingTransitioning = false;
         OnPropertyChanged(nameof(CanToggleMeeting));
 
+        // Pace and tone are per speaking turn; no lifecycle change carries one over.
+        _voiceDelivery.Reset();
+
         switch (evt.Type)
         {
             case SessionEventType.Started:
@@ -1866,6 +2060,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 break;
         }
 
+        UpdateVoiceDeliveryIndicator();
         OnPropertyChanged(nameof(QuestionsAnsweredText));
         OnPropertyChanged(nameof(ShowFooter));
         OnPropertyChanged(nameof(CanPauseMeeting));
@@ -1931,6 +2126,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(StatusGlyph));
         OnPropertyChanged(nameof(StatusAccentBrush));
         OnPropertyChanged(nameof(StatusTextBrush));
+        NotifyPopoverRowsChanged();
     }
 
     public void RefreshThemePresentation() => NotifyStatusPresentationChanged();
@@ -2011,7 +2207,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnTranscriptionComplete -= HandleTranscription;
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
         EventBus.Shared.OnTranscriptionState -= HandleTranscriptionState;
-        EventBus.Shared.OnResponseToken -= HandleResponseToken;
+        EventBus.Shared.OnResponseStreamText -= HandleResponseStreamText;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
         EventBus.Shared.OnAlternativesUpdated -= HandleAlternativesUpdated;
         EventBus.Shared.OnIntentGenerationStateChanged -= HandleIntentGenerationState;
@@ -2022,8 +2218,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnWarning -= HandleWarning;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
+        EventBus.Shared.OnSystemAudioStateChanged -= NotifyPopoverRowsChanged;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady -= PresentReport;
+        EventBus.Shared.OnMeetingInsightsChanged -= ApplyInsightsUpdate;
+        EventBus.Shared.OnAudioPitchReady -= HandleAudioPitch;
         AppPreferences.Shared.PropertyChanged -= HandlePreferencesChanged;
         SupabaseService.Shared.PropertyChanged -= HandleAuthStateChanged;
         TranscriptItems.CollectionChanged -= HandleTranscriptItemsChanged;
@@ -2061,9 +2260,16 @@ public class TranscriptItem : INotifyPropertyChanged
         }
     }
 
-    public bool IsSpeaker => Speaker == SpeakerLabel.Interviewer;
+    /// <summary>Microphone audio with no speaker capture running; not proven to be the candidate.</summary>
+    public bool IsMicrophoneOnly { get; set; }
 
-    public string SpeakerDisplayName => Speaker.DisplayName();
+    /// <summary>Left-hand lane: the meeting speaker and any unattributed microphone audio.</summary>
+    public bool IsSpeaker => Speaker == SpeakerLabel.Interviewer || IsUnattributedMicrophone;
+
+    /// <summary>Microphone audio that is not proven to be the candidate (never true for the interviewer).</summary>
+    public bool IsUnattributedMicrophone => IsMicrophoneOnly && Speaker != SpeakerLabel.Interviewer;
+
+    public string SpeakerDisplayName => IsUnattributedMicrophone ? "Microphone" : Speaker.DisplayName();
 
     public bool IsPinned
     {
@@ -2091,3 +2297,14 @@ public class ResponseHistoryItem
 }
 
 // WinUIRelayCommand and WinUIRelayCommand<T> are defined in WinUIRelayCommand.cs
+
+public sealed record ProfileChoice(Guid Id, string ProfileName, bool IsActive)
+{
+    public bool ShowActiveCheck => IsActive;
+    public bool ShowInactiveCircle => !IsActive;
+    public Windows.UI.Text.FontWeight NameWeight => IsActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium;
+    public Microsoft.UI.Xaml.Media.Brush NameBrush { get; } = new Microsoft.UI.Xaml.Media.SolidColorBrush(IsActive ? Windows.UI.Color.FromArgb(255, 241, 245, 249) : Windows.UI.Color.FromArgb(255, 154, 154, 154));
+    public Microsoft.UI.Xaml.Media.Brush RowBackground { get; } = new Microsoft.UI.Xaml.Media.SolidColorBrush(IsActiveColor(IsActive));
+    private static Windows.UI.Color IsActiveColor(bool active) =>
+        active ? Windows.UI.Color.FromArgb(40, 91, 155, 255) : Windows.UI.Color.FromArgb(0, 0, 0, 0);
+}
