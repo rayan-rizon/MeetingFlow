@@ -41,6 +41,13 @@ Tested the actual app with `--ui-review` (screen-visible review mode), without s
 
 ## Distribution
 
+The release route is the website's signed EXE/Velopack installer, hosted on
+Cloudflare R2. See [the Windows website release procedure](release-windows.md).
+
+For the auto-updating installer, pass `-Version x.y.z -SignThumbprint <thumbprint>`
+to `publish-windows.ps1` and follow [automatic desktop updates](automatic-updates.md).
+The ZIP-only candidate flow below remains available when `-Version` is omitted.
+
 Run from Windows PowerShell 5.1 or PowerShell 7 with Visual Studio build/C++ tools and the Windows SDK installed:
 
 ```powershell

@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Download } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
-import { AppleIcon } from "@/components/ui/platform-icons";
 import { SparkleIcon } from "@/components/ui/sparkle-icon";
-import { getPrimaryDownloadHref } from "@/lib/downloads";
+import { getReleases } from "@/lib/downloads";
 import { RELEASES } from "@/lib/changelog";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +34,7 @@ const navigation: { title: string; links: FooterLink[] }[] = [
       { label: "All platforms", href: "/download" },
       // The Mac build is arm64-only (the Rust core ships no x86 slice), so it is not "Universal".
       { label: "macOS", href: "/download#mac", badge: "Apple silicon", badgeTone: "neutral" },
-      { label: "Windows", href: "/download#windows", badge: "Soon", badgeTone: "soon" },
+      { label: "Windows", href: "/download#windows", badge: getReleases().some((release) => release.id === "windows" && release.status === "live") ? "x64" : "Soon", badgeTone: "neutral" },
       { label: "System requirements", href: "/download#requirements" },
     ],
   },
@@ -211,7 +210,7 @@ function FooterBrandCol({ downloadHref }: { downloadHref: string }) {
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/30 to-transparent transition-transform duration-500 group-hover:translate-x-full"
           />
-          <AppleIcon size={13} />
+          <Download size={13} />
           <span>Get Meeting Flow</span>
           <ArrowRight className="size-2.5 transition-transform duration-200 group-hover:translate-x-0.5" />
         </Link>
@@ -296,7 +295,7 @@ function FooterBottomBar({ year }: { year: number }) {
 }
 
 export function SiteFooter() {
-  const downloadHref = getPrimaryDownloadHref();
+  const downloadHref = "/download";
   const year = new Date().getFullYear();
 
   return (

@@ -3,19 +3,19 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const temp = await mkdtemp(path.join(tmpdir(), "meeting-flow-cloudflare-tests-"));
 try {
-  const entries = ["cloudflare-policy", "auth-routes", "marketing-tracking"];
+  const entries = ["cloudflare-policy", "auth-routes", "marketing-tracking", "downloads"];
   await build({
     entryPoints: entries.map((entry) => path.join(root, "tests", `${entry}.test.ts`)),
     outdir: temp, outExtension: { ".js": ".mjs" }, bundle: true,
     platform: "node", format: "esm", packages: "external",
     plugins: [{ name: "auth-test-dependencies", setup(builder) {
       builder.onResolve({ filter: /^@\/lib\/supabase\/server$|^@opennextjs\/cloudflare$/ }, () => ({ path: path.join(root, "tests/support/auth-stubs.ts") }));
-      builder.onResolve({ filter: /^next\/server$/ }, () => ({ path: path.join(root, "node_modules/next/server.js"), external: true }));
+      builder.onResolve({ filter: /^next\/server$/ }, () => ({ path: pathToFileURL(path.join(root, "node_modules/next/server.js")).href, external: true }));
       builder.onResolve({ filter: /^@\// }, (args) => ({ path: path.join(root, args.path.slice(2) + ".ts") }));
     } }],
   });

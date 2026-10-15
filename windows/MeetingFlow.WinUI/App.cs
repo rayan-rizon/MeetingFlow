@@ -39,6 +39,7 @@ public sealed partial class App : Application
     private DispatcherQueue? _dispatcherQueue;
     private MeetingSessionService? _session;
     private int _questionsAnswered;
+    private AutoUpdateService? _updates;
 
     public App()
     {
@@ -138,6 +139,16 @@ public sealed partial class App : Application
         // different thread".
         SubscriptionService.Shared.InitializeDispatcher();
         AppLogger.Initialize();
+
+        if (!RuntimeLaunchOptions.ReviewUI)
+        {
+            try
+            {
+                _updates = new AutoUpdateService(new VelopackUpdateBackend(), message => AppLogger.Core.Warning(message));
+                _updates.Start();
+            }
+            catch (Exception ex) { AppLogger.Core.Warning($"Updates unavailable: {ex.Message}"); }
+        }
 
         // Register meetingflow:// URL scheme so OAuth callbacks launch this app
         UrlSchemeRegistrar.RegisterIfNeeded();
@@ -535,6 +546,22 @@ public sealed partial class App : Application
         var settingsItem = new MenuFlyoutItem { Text = "Settings..." };
         settingsItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow());
         menu.Items.Add(settingsItem);
+
+        if (_updates is { } updates)
+        {
+            var updateItem = new MenuFlyoutItem { Text = updates.Status, IsEnabled = updates.IsEnabled };
+            updates.StatusChanged += () => _dispatcherQueue?.TryEnqueue(() => updateItem.Text = updates.Status);
+            updateItem.Click += async (_, _) =>
+            {
+                if (updates.HasPendingUpdate)
+                {
+                    if (!IsSessionRunning) ShutdownApplication(restartForUpdate: true);
+                    else updateItem.Text = "Update ready — installs when you quit after the meeting";
+                }
+                else await updates.CheckAsync();
+            };
+            menu.Items.Add(updateItem);
+        }
 
         menu.Items.Add(new MenuFlyoutSeparator());
 
@@ -942,7 +969,7 @@ public sealed partial class App : Application
     }
 
     // ── Cleanup ──────────────────────────────────────────────
-    private void ShutdownApplication()
+    private void ShutdownApplication(bool restartForUpdate = false)
     {
         EventBus.Shared.PublishAppWillTerminate();
         ProfileManager.Shared.FlushPendingSave();
@@ -958,6 +985,7 @@ public sealed partial class App : Application
         _overlayWindow?.Close();
         _settingsWindow?.Close();
         _authWindow?.Close();
+        _updates?.ApplyOnExit(restartForUpdate);
         AppLogger.Shutdown();
         Environment.Exit(0);
     }

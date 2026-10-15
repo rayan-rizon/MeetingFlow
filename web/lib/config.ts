@@ -22,7 +22,7 @@ export const appConfig = {
     // Deliberately not env-driven: a stale NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC
     // in a deployment once pointed the button at a placeholder domain.
     mac: "https://downloads.meetingflowapp.com/mac/MeetingFlow-latest.dmg" as string,
-    windows: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS ?? "#",
+    windows: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS?.trim() || "https://downloads.meetingflowapp.com/windows/MeetingFlow-win-x64-Setup.exe",
     /**
      * A configured Windows URL is not the same as a shipped Windows build —
      * the artifact can exist in storage long before it is ready to hand out.

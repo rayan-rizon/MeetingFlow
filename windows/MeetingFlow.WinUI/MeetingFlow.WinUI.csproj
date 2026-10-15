@@ -50,6 +50,7 @@
 
     <!-- Utilities -->
     <PackageReference Include="QRCoder" Version="1.7.0" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <PackageReference Include="System.Management" Version="10.0.5" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
     <!-- Match the macOS Sentry-Cocoa crash-reporting contract. The DSN stays

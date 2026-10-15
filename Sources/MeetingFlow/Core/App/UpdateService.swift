@@ -25,6 +25,9 @@ final class UpdateService: NSObject {
             updaterDelegate: nil,
             userDriverDelegate: nil
         )
+        if let updater = controller?.updater, updater.automaticallyChecksForUpdates {
+            updater.checkForUpdatesInBackground()
+        }
     }
 
     @objc func checkForUpdates(_ sender: Any?) {
