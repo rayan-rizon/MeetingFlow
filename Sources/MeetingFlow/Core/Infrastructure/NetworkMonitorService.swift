@@ -38,7 +38,11 @@ public final class NetworkMonitorService: @unchecked Sendable {
 
     // Latency probing
     private var latencyTimer: DispatchSourceTimer?
-    private let probeURL = URL(string: "https://generativelanguage.googleapis.com")!
+    // Latency to the backend every answer and transcript goes through. This
+    // used to time Google's Gemini host, which carries no traffic since Gemini
+    // was retired and can be slow or blocked where Supabase is fine. Any HTTP
+    // status counts: only the round trip is measured.
+    private let probeURL = URL(string: "\(SupabaseService.projectURL)/auth/v1/health")!
     private let probeInterval: TimeInterval = 90  // Probe every 90 seconds to reduce quota impact
     
     private init() {

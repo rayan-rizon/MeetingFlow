@@ -122,7 +122,9 @@ public class NetworkMonitor
         {
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Head, "https://generativelanguage.googleapis.com");
+                // Time the backend every answer goes through, not Google's retired
+                // Gemini host. Any HTTP status counts: only the round trip matters.
+                using var request = new HttpRequestMessage(HttpMethod.Head, SupabaseService.HealthProbeUrl);
                 using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 var stopwatch = Stopwatch.StartNew();
                 using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);

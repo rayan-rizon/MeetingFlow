@@ -1008,6 +1008,40 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private async void DeleteAccount_Click(object sender, RoutedEventArgs e)
+    {
+        if (!await ConfirmDestructiveAsync(
+                "Delete your account?",
+                "Your account and all its data are removed from our servers and this PC. This cannot be undone.",
+                "Delete Account"))
+            return;
+
+        DeleteAccountButton.IsEnabled = false;
+        try
+        {
+            await ViewModel.DeleteAccountAsync();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Account deletion failed", ex);
+            var message = ex is AccountDeletionException
+                ? ex.Message
+                : "The account could not be deleted. Check your connection and try again. Nothing was removed.";
+            await new ContentDialog
+            {
+                Title = "Account not deleted",
+                Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+                CloseButtonText = "OK",
+                RequestedTheme = RootGrid.ActualTheme,
+                XamlRoot = Content.XamlRoot,
+            }.ShowAsync();
+        }
+        finally
+        {
+            DeleteAccountButton.IsEnabled = true;
+        }
+    }
+
     /// <summary>Shows a destructive-action confirmation dialog. Returns true if confirmed.</summary>
     private async System.Threading.Tasks.Task<bool> ConfirmDestructiveAsync(string title, string message, string confirmLabel)
     {

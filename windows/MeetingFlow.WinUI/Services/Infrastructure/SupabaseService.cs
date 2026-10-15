@@ -38,6 +38,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
     /// check crossed regions (~250-400ms each, ~1s before the model started).
     /// Mirrors SupabaseService.proxyURL on macOS.
     /// </summary>
+    public const string HealthProbeUrl = ProjectURL + "/auth/v1/health";
     public const string ProxyUrl = ProjectURL + "/functions/v1/ai-proxy?forceFunctionRegion=" + DatabaseRegion;
     /// <summary>Authenticated, metered WebSocket relay for Deepgram Flux.</summary>
     public const string FluxRelayUrl = ProjectURL + "/functions/v1/flux-relay";
@@ -870,6 +871,28 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return JsonSerializer.Deserialize<T>(responseBody, JsonOpts)!;
     }
 
+    /// <summary>
+    /// Permanently deletes the signed-in account on the server (<c>delete_own_account</c>
+    /// removes the auth user; every user table cascades). The caller wipes local data
+    /// afterwards. Refused while a paid subscription is still renewing.
+    /// macOS parity: <c>SupabaseService.deleteAccount()</c>.
+    /// </summary>
+    public async Task DeleteAccountAsync(CancellationToken cancellationToken = default)
+    {
+        await EnsureFreshSessionAsync(cancellationToken);
+        if (_accessToken is null) throw new AccountDeletionException(AccountDeletionFailure.NotAuthenticated);
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}/rest/v1/rpc/delete_own_account");
+        request.Content = new StringContent("{}", Encoding.UTF8, "application/json");
+        request.Headers.Add("apikey", AnonKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _accessToken);
+
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (response.IsSuccessStatusCode) return;
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        throw AccountDeletionException.FromResponse((int)response.StatusCode, body);
+    }
+
     private async Task<JsonElement> PostJsonAsync(string path, object body, bool authenticated, CancellationToken cancellationToken = default)
     {
         if (authenticated) await EnsureFreshSessionAsync(cancellationToken);
@@ -1146,6 +1169,50 @@ public record UsageSummaryRow(double TotalMinutes, int TotalRequests, long Total
 public class SupabaseException : Exception
 {
     public SupabaseException(string message) : base(message) { }
+}
+
+public enum AccountDeletionFailure { ActiveSubscription, AdminAccount, NotAuthenticated, Failed }
+
+public sealed class AccountDeletionException : SupabaseException
+{
+    public AccountDeletionFailure Failure { get; }
+
+    public AccountDeletionException(AccountDeletionFailure failure, string detail = "")
+        : base(Describe(failure, detail)) => Failure = failure;
+
+    public static AccountDeletionException FromResponse(int statusCode, string body)
+    {
+        string code = "", message = "";
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                if (doc.RootElement.TryGetProperty("code", out var c)) code = c.GetString() ?? "";
+                if (doc.RootElement.TryGetProperty("message", out var m)) message = m.GetString() ?? "";
+            }
+        }
+        catch (JsonException) { }
+
+        if (code == "P0004" || message.Contains("cancel your subscription", StringComparison.Ordinal))
+            return new(AccountDeletionFailure.ActiveSubscription);
+        if (message.Contains("admin role", StringComparison.Ordinal))
+            return new(AccountDeletionFailure.AdminAccount);
+        if (statusCode == 401 || message == "not authenticated")
+            return new(AccountDeletionFailure.NotAuthenticated);
+        return new(AccountDeletionFailure.Failed, message.Length > 0 ? message : $"HTTP {statusCode}");
+    }
+
+    private static string Describe(AccountDeletionFailure failure, string detail) => failure switch
+    {
+        AccountDeletionFailure.ActiveSubscription =>
+            "Cancel your subscription first (Subscription → Manage), then delete the account.",
+        AccountDeletionFailure.AdminAccount =>
+            "Admin accounts can't be deleted from the app. Remove the admin role first.",
+        AccountDeletionFailure.NotAuthenticated =>
+            "Your session expired. Sign in again, then delete the account.",
+        _ => $"The account could not be deleted ({detail}). Nothing was removed.",
+    };
 }
 
 public sealed class SavedProfileSlotException : SupabaseException

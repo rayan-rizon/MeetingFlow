@@ -1516,6 +1516,17 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         NotifyHistoryChanged();
     }
 
+    /// <summary>
+    /// Deletes the account on the server, then wipes everything local exactly as
+    /// <see cref="WipeAllDataAsync"/> does. Throws <see cref="AccountDeletionException"/>
+    /// (nothing removed) when the server refuses. macOS parity: HistoryDataView.deleteAccount().
+    /// </summary>
+    public async Task DeleteAccountAsync()
+    {
+        await SupabaseService.Shared.DeleteAccountAsync();
+        await WipeAllDataAsync();
+    }
+
     private async void ApplyPromoCode()
     {
         if (!CanApplyPromo) return;

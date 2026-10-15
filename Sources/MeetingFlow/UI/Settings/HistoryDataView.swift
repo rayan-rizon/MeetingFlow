@@ -4,6 +4,9 @@ public struct HistoryDataView: View {
     @State private var isClearingCache = false
     @State private var showWipeConfirm = false
     @State private var cacheCleared = false
+    @State private var showDeleteAccountConfirm = false
+    @State private var isDeletingAccount = false
+    @State private var deleteAccountError: String?
     @ObservedObject private var auth = SupabaseService.shared
 
     public init() {}
@@ -75,6 +78,41 @@ public struct HistoryDataView: View {
                                         Text("This will clear all cached responses, session history, and reset all settings. This cannot be undone.")
                                     }
                             }
+
+                            Divider().opacity(0.4)
+
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Delete account")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(.statusDanger)
+                                    Text("Permanently deletes your account, usage and saved profiles from our servers, then wipes this Mac.")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button(isDeletingAccount ? "Deleting…" : "Delete Account") { showDeleteAccountConfirm = true }
+                                    .buttonStyle(.pill)
+                                    .controlSize(.regular)
+                                    .tint(.statusDanger)
+                                    .disabled(isDeletingAccount)
+                                    .confirmationDialog("Delete your account?", isPresented: $showDeleteAccountConfirm) {
+                                        Button("Delete Account", role: .destructive) { deleteAccount() }
+                                    } message: {
+                                        Text("Your account and all its data are removed from our servers and this Mac. This cannot be undone.")
+                                    }
+                                    .alert(
+                                        "Account not deleted",
+                                        isPresented: Binding(
+                                            get: { deleteAccountError != nil },
+                                            set: { if !$0 { deleteAccountError = nil } }
+                                        )
+                                    ) {
+                                        Button("OK", role: .cancel) {}
+                                    } message: {
+                                        Text(deleteAccountError ?? "")
+                                    }
+                            }
                         }
                     }
                 }
@@ -95,18 +133,34 @@ public struct HistoryDataView: View {
     }
 
     private func wipeAllData() {
+        Task { await Self.wipeLocalData() }
+    }
+
+    private func deleteAccount() {
+        isDeletingAccount = true
         Task {
-            await ResponseCache.shared.wipeAllData()
-            await SystemPromptCache.shared.invalidate()
-            await DeadLetterQueue.shared.clearAll()
-            await MainActor.run {
-                SessionStore.shared.wipeAllData()
-                ProfileManager.shared.wipeAllData()
-                LocalWebServer.shared.stop()
+            do {
+                try await SupabaseService.shared.deleteAccount()
+                // Server side is gone; nothing local may outlive it.
+                await Self.wipeLocalData()
+            } catch {
+                deleteAccountError = error.localizedDescription
             }
-            await SupabaseService.shared.signOut()
-            KeychainService.deleteAll()
-            UserDefaults.standard.removePersistentDomain(forName: AppConfig.bundleIdentifier)
+            isDeletingAccount = false
         }
+    }
+
+    private static func wipeLocalData() async {
+        await ResponseCache.shared.wipeAllData()
+        await SystemPromptCache.shared.invalidate()
+        await DeadLetterQueue.shared.clearAll()
+        await MainActor.run {
+            SessionStore.shared.wipeAllData()
+            ProfileManager.shared.wipeAllData()
+            LocalWebServer.shared.stop()
+        }
+        await SupabaseService.shared.signOut()
+        KeychainService.deleteAll()
+        UserDefaults.standard.removePersistentDomain(forName: AppConfig.bundleIdentifier)
     }
 }

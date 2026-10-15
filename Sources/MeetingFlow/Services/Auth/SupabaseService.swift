@@ -368,6 +368,29 @@ public final class SupabaseService: ObservableObject {
             .replacingOccurrences(of: "=", with: "")
     }
 
+    // MARK: - Auth: Delete Account
+
+    /// Permanently deletes the signed-in account on the server (`delete_own_account`
+    /// removes the auth user; every user table cascades). The caller wipes local
+    /// data afterwards. Refused while a paid subscription is still renewing.
+    public func deleteAccount() async throws {
+        let token = try await getAccessToken()
+        var request = URLRequest(url: URL(string: "\(Self.projectURL)/rest/v1/rpc/delete_own_account")!)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.httpBody = Data("{}".utf8)
+
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw SupabaseError.networkError("Invalid response")
+        }
+        guard (200...299).contains(http.statusCode) else {
+            throw AccountDeletionError(statusCode: http.statusCode, body: data)
+        }
+    }
+
     // MARK: - Auth: Sign Out
 
     public func signOut() async {
@@ -861,6 +884,41 @@ public final class SupabaseService: ObservableObject {
                 throw SupabaseError.notAuthenticated
             }
             throw SupabaseError.apiError(statusCode: httpResponse.statusCode, message: errorBody)
+        }
+    }
+}
+
+public enum AccountDeletionError: LocalizedError, Sendable {
+    case activeSubscription
+    case adminAccount
+    case notAuthenticated
+    case failed(String)
+
+    init(statusCode: Int, body: Data) {
+        let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+        let code = object?["code"] as? String
+        let message = (object?["message"] as? String) ?? ""
+        if code == "P0004" || message.contains("cancel your subscription") {
+            self = .activeSubscription
+        } else if message.contains("admin role") {
+            self = .adminAccount
+        } else if statusCode == 401 || message == "not authenticated" {
+            self = .notAuthenticated
+        } else {
+            self = .failed(message.isEmpty ? "HTTP \(statusCode)" : message)
+        }
+    }
+
+    public var errorDescription: String? {
+        switch self {
+        case .activeSubscription:
+            return "Cancel your subscription first (Subscription → Manage), then delete the account."
+        case .adminAccount:
+            return "Admin accounts can't be deleted from the app. Remove the admin role first."
+        case .notAuthenticated:
+            return "Your session expired. Sign in again, then delete the account."
+        case .failed(let detail):
+            return "The account could not be deleted (\(detail)). Nothing was removed."
         }
     }
 }

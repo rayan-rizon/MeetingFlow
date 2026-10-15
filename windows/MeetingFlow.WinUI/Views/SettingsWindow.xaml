@@ -1490,6 +1490,23 @@
                                         Background="#FFEF4444" Foreground="White"
                                         VerticalAlignment="Center"/>
                             </Grid>
+
+                            <Border Background="{StaticResource Divider}" Height="1" Margin="0,2"/>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Delete Account" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentRed}"/>
+                                    <TextBlock Text="Permanently deletes your account, usage and saved profiles from our servers, then wipes this PC." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button x:Name="DeleteAccountButton" Grid.Column="1" Content="Delete Account"
+                                        Click="DeleteAccount_Click"
+                                        Background="#FFEF4444" Foreground="White"
+                                        VerticalAlignment="Center"/>
+                            </Grid>
                         </StackPanel>
                     </controls:ModernSettingsSection>
                 </Grid>
