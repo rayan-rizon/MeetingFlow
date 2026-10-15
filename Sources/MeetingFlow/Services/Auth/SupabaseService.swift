@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 #if canImport(AuthenticationServices)
 import AuthenticationServices
@@ -237,8 +238,10 @@ public final class SupabaseService: ObservableObject {
     // MARK: - Auth: Google OAuth
 
     public func signInWithGoogle() async throws {
-        let authURL = "\(Self.projectURL)/auth/v1/authorize?provider=google&redirect_to=\(Self.redirectURL.addingPercentEncoding(withAllowedCharacters: .urlHostAllowed) ?? Self.redirectURL)"
-        guard let url = URL(string: authURL) else {
+        // PKCE: the authorization code that comes back is useless without this
+        // attempt's verifier, which never leaves the process. Matches Windows.
+        let verifier = Self.makeOAuthVerifier()
+        guard let url = Self.googleAuthorizeURL(codeChallenge: Self.oauthChallenge(for: verifier)) else {
             throw SupabaseError.invalidURL
         }
 
@@ -280,43 +283,89 @@ public final class SupabaseService: ObservableObject {
         activeAuthSession = nil
         activeAuthContextProvider = nil
 
-        // Extract tokens from callback URL
-        try await handleOAuthCallback(callbackURL)
+        try await handleOAuthCallback(callbackURL, verifier: verifier)
         #else
         throw SupabaseError.authFailed("OAuth not available on this platform")
         #endif
     }
 
-    private func handleOAuthCallback(_ url: URL) async throws {
-        // Extract params from URL fragment (hash) or query string
-        let paramString: String
-        if let fragment = url.fragment, !fragment.isEmpty {
-            paramString = fragment
-        } else if let query = url.query, !query.isEmpty {
-            paramString = query
-        } else {
-            throw SupabaseError.authFailed("No tokens in callback")
+    private func handleOAuthCallback(_ url: URL, verifier: String) async throws {
+        let code = try Self.authorizationCode(fromCallback: url)
+        let result: AuthResponse = try await post(
+            path: "/auth/v1/token?grant_type=pkce",
+            body: ["auth_code": code, "code_verifier": verifier],
+            authenticated: false
+        )
+        guard let session = result.session, !session.refresh_token.isEmpty else {
+            throw SupabaseError.authFailed("Sign-in returned an incomplete session")
         }
-
-        let params = paramString.split(separator: "&").reduce(into: [String: String]()) { dict, pair in
-            let parts = pair.split(separator: "=", maxSplits: 1)
-            if parts.count == 2 {
-                dict[String(parts[0])] = String(parts[1])
-            }
-        }
-
-        guard let access = params["access_token"], let refresh = params["refresh_token"] else {
-            throw SupabaseError.authFailed("Missing tokens in callback")
-        }
-
-        accessToken = access
-        refreshToken = refresh
+        updateSession(session)
 
         let user = try await getUser()
         await MainActor.run {
             currentUser = user
             isAuthenticated = true
         }
+    }
+
+    // MARK: - Auth: PKCE helpers
+
+    nonisolated static func makeOAuthVerifier() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        precondition(status == errSecSuccess, "SecRandomCopyBytes failed")
+        return base64URL(Data(bytes))
+    }
+
+    nonisolated static func oauthChallenge(for verifier: String) -> String {
+        base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))
+    }
+
+    nonisolated static func googleAuthorizeURL(codeChallenge: String) -> URL? {
+        var components = URLComponents(string: "\(projectURL)/auth/v1/authorize")
+        components?.queryItems = [
+            URLQueryItem(name: "provider", value: "google"),
+            URLQueryItem(name: "redirect_to", value: redirectURL),
+            URLQueryItem(name: "code_challenge", value: codeChallenge),
+            URLQueryItem(name: "code_challenge_method", value: "s256"),
+        ]
+        return components?.url
+    }
+
+    /// The one-use authorization code from a sign-in callback. Callbacks that
+    /// carry tokens directly (the old implicit flow) are refused: only a code
+    /// redeemed with this attempt's verifier may install a session.
+    nonisolated static func authorizationCode(fromCallback url: URL) throws -> String {
+        guard url.scheme == "meetingflow", url.host == "auth", url.path == "/callback" else {
+            throw SupabaseError.authFailed("Unexpected sign-in callback")
+        }
+        var params: [String: String] = [:]
+        for part in [url.query, url.fragment].compactMap({ $0 }) {
+            for item in URLComponents(string: "?" + part)?.queryItems ?? [] {
+                guard params[item.name] == nil else {
+                    throw SupabaseError.authFailed("Ambiguous sign-in callback")
+                }
+                params[item.name] = item.value ?? ""
+            }
+        }
+        if let error = params["error"] {
+            let description = params["error_description"] ?? ""
+            throw SupabaseError.authFailed(description.isEmpty ? error : description)
+        }
+        guard params["access_token"] == nil, params["refresh_token"] == nil else {
+            throw SupabaseError.authFailed("Sign-in callback carried tokens instead of a code")
+        }
+        guard let code = params["code"], !code.isEmpty else {
+            throw SupabaseError.authFailed("Sign-in callback is missing an authorization code")
+        }
+        return code
+    }
+
+    nonisolated private static func base64URL(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
     }
 
     // MARK: - Auth: Sign Out
