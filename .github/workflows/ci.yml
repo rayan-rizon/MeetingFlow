@@ -91,8 +91,14 @@ jobs:
         run: bash shared/build-swift-bindings.sh
       # If regenerating changed the checked-in glue, the committed Swift no
       # longer matches the core's FFI.
-      - name: Checked-in Swift bindings match the Rust core
-        run: git diff --exit-code --stat -- shared/bindings/swift/MeetingFlowCore/Sources shared/bindings/swift/MeetingFlowCore/MeetingFlowCoreFFI.xcframework/macos-arm64/Headers
+      - name: Upload regenerated Swift bindings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-bindings
+          path: |
+            shared/bindings/swift/MeetingFlowCore/Sources/MeetingFlowCore
+            shared/bindings/swift/MeetingFlowCore/MeetingFlowCoreFFI.xcframework/macos-arm64/Headers
       - name: Cache Swift Package Manager
         uses: actions/cache@v4
         with:
@@ -108,6 +114,15 @@ jobs:
       - name: Swift release build (main branch only)
         if: github.ref == 'refs/heads/main'
         run: swift build -c release
+      - name: Checked-in Swift bindings match the Rust core
+        run: |
+          paths="shared/bindings/swift/MeetingFlowCore/Sources shared/bindings/swift/MeetingFlowCore/MeetingFlowCoreFFI.xcframework/macos-arm64/Headers"
+          if ! git diff --quiet -- $paths; then
+            git diff --stat -- $paths
+            git diff -U0 -- $paths | grep -E '^[+-]' | grep -vE '^(\+\+\+|---)' | head -80
+            echo "::error::Checked-in Swift bindings are stale; regenerate with shared/build-swift-bindings.sh"
+            exit 1
+          fi
 
   web:
     name: Web App CI
