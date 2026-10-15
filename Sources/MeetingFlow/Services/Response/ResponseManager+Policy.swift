@@ -88,6 +88,9 @@ extension ResponseManager {
 
     nonisolated static func needsMoreResponseDepth(_ text: String, policy: AdaptiveResponsePolicy) -> Bool {
         guard policy.band >= .short else { return false }
+        // A reply with a fill-in cue is a frame the speaker completes: its length is
+        // set by the facts we do not have, not by the depth budget.
+        if text.contains("«") { return false }
         // Reject fragments relative to this turn's budget. A fixed interview
         // floor would retry valid concise answers beyond their own maximum.
         let tokenizer = NLTokenizer(unit: .word)

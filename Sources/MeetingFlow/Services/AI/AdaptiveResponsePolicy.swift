@@ -132,12 +132,20 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             prefersBullets: prefersBullets,
             allowsMultipleParagraphs: band == .expanded,
             shouldLeadWithDirectAnswer: shouldLeadDirectly(intent: turn.utteranceIntent, category: turn.questionCategory),
-            speakabilityHint: speakabilityHint(for: band, category: turn.questionCategory, intent: turn.utteranceIntent)
+            speakabilityHint: (turn.utteranceIntent == .question || turn.utteranceIntent == .unknown) && unknownSelfBand(context) != nil
+                ? "This asks for a fact about you. State only what your profile gives; any other part is a «your …» cue, never an invented fact."
+                : speakabilityHint(for: band, category: turn.questionCategory, intent: turn.utteranceIntent)
         )
     }
 
     private static func resolvedBand(for context: AdaptiveResponsePolicyContext) -> AdaptiveResponseBand {
         if context.profile.meetingType == .interview || context.profile.meetingType == .unknown {
+            // A fact about the user is not a substantive answer: padding it to the
+            // style's depth is how a missing fact becomes an invented one.
+            if context.intent == .question || context.intent == .unknown,
+               let selfBand = unknownSelfBand(context) {
+                return selfBand
+            }
             switch context.intent {
             case .acknowledgement, .checkIn, .scheduling, .filler: return .micro
             case .instruction where !isSubstantiveInstruction(context.category): return .micro
@@ -188,6 +196,9 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
     ) -> AdaptiveResponseBand {
         if isMicroPrompt(context.lowercasedText, wordCount: context.wordCount, category: context.category) {
             return .micro
+        }
+        if let selfBand = unknownSelfBand(context) {
+            return selfBand
         }
         if isShortPrompt(context.lowercasedText, wordCount: context.wordCount, category: context.category) {
             return min(band, .short)
@@ -445,6 +456,65 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             }
         }
         return false
+    }
+
+    /// The question asks the user for something about themselves. A closed fact (name,
+    /// age, school...) is one line; so is an intro ("tell me about yourself") with no CV
+    /// or notes behind it: a single fill-in-the-blanks sentence. Full interview depth
+    /// for either can only be filled with invention.
+    private static func unknownSelfBand(_ context: AdaptiveResponsePolicyContext) -> AdaptiveResponseBand? {
+        let intro = [
+            "about yourself", "introduce yourself", "your background", "your story", "who you are",
+            "walk me through your resume", "walk me through your cv",
+        ]
+        if isSelfFactLookup(context.lowercasedText, wordCount: context.wordCount) { return .micro }
+        let profile = context.profile
+        let noBackground = profile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && profile.extraContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return noBackground && context.wordCount <= 14 && intro.contains { context.lowercasedText.contains($0) }
+            ? .micro : nil
+    }
+
+    /// A closed question asking for one fact about the person answering (name, age,
+    /// place, employer, school, title, pay, contact). The fact nouns are a bounded
+    /// set — the fields of a CV and an intro — so this does not enumerate questions.
+    /// Anything that asks for reasoning or a story ("why", "when ...", "with X") is
+    /// left to the normal depth rules.
+    private static func isSelfFactLookup(_ text: String, wordCount: Int) -> Bool {
+        let open = [
+            "why", " when ", " if ", " while ", " during ", " about ", "think", "would",
+            "explain", "describe", "walk me", "approach",
+        ]
+        let facts = [
+            "your name", "call you", "how old", "your age", "birthday", "where do you live",
+            "where are you from", "where are you based", "where you live", "which city",
+            "what city", "which country", "what country", "hometown", "nationality",
+            "what do you do", "for a living", "day job", "your job", "job title", "your title",
+            "your role", "your position", "occupation", "profession", "who do you work",
+            "work for", "work at", "your employer", "your company", "which company",
+            "what company", "which university", "what university", "which school", "what school",
+            "where did you study", "where did you graduate", "your degree", "what did you study",
+            "your major", "salary", "compensation", "notice period", "your email",
+            "email address", "phone number", "your number", "linkedin", "portfolio",
+            "how many years", "languages do you speak", "who am i speaking", "who am i talking",
+            "who are you", "do for work", "line of work", "what you do", "where do you stay",
+            "where do you reside", "neighbourhood", "neighborhood", "area do you live", "live in",
+            "where were you born", "last name", "first name", "full name", "where did you train",
+            "last job", "previous job", "previous company", "last company", "last role", "previous role",
+            "current employer", "married", "your kids", "children", "health condition", "your health", "visa", "award", "hobbies", "outside of work", "for fun", "certification", "relocat", "work remotely", "where are you currently", "where do you currently", "languages do you", "fluent in",
+        ]
+        guard wordCount <= 14 else { return false }
+        let padded = " \(text) "
+        // "experience with X" asks about a skill, not a CV field.
+        let aboutASkill = padded.contains(" with ") && (text.contains("experience") || text.contains("years"))
+        // The caller asking who is on the line addresses nobody by "you".
+        let addressed = text.contains("who am i speaking")
+            || text.contains("who am i talking")
+            || ["you", "your", "yours", "yourself"].contains { containsWordPhrase(text, $0) }
+        return addressed
+            && !aboutASkill
+            && !open.contains { padded.contains($0) }
+            && facts.contains { text.contains($0) }
     }
 
     private static func isShortPrompt(_ text: String, wordCount: Int, category: QuestionCategory) -> Bool {

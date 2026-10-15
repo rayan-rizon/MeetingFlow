@@ -114,12 +114,36 @@ enum ResponseOutputSanitizer {
             #"\[[A-Z][^\]]{2,}\]"#,            // Uppercase start: [Previous Company Name], [Insert X]
             #"\[[A-Z]{2,}[^\]]*\]"#,           // ALL CAPS start: [YOUR EXPERIENCE]
         ]
-        for pattern in placeholderPatterns {
-            result = (cachedRegex(pattern, []))
-                .flatMap { regex in
-                    let range = NSRange(result.startIndex..., in: result)
-                    return regex.stringByReplacingMatches(in: result, range: range, withTemplate: "")
-                } ?? result
+        // Drop any sentence that needed a placeholder: deleting only the token left
+        // "I'm ." and "from , and I live in  now." — a gap the user reads aloud.
+        let placeholderRegexes = placeholderPatterns.compactMap { cachedRegex($0, []) }
+        func hasPlaceholder(_ text: String) -> Bool {
+            let range = NSRange(text.startIndex..., in: text)
+            return placeholderRegexes.contains { $0.firstMatch(in: text, range: range) != nil }
+        }
+        if hasPlaceholder(result) {
+            var kept = ""
+            var sentence = ""
+            let chars = Array(result)
+            var index = 0
+            while index < chars.count {
+                let c = chars[index]
+                sentence.append(c)
+                index += 1
+                let next = index < chars.count ? chars[index] : nil
+                let ends = c == "\n" || (".!?".contains(c) && (next?.isWhitespace ?? true))
+                if ends {
+                    // Keep the whitespace that follows with the sentence it trails.
+                    while index < chars.count, chars[index].isWhitespace, chars[index] != "\n" {
+                        sentence.append(chars[index])
+                        index += 1
+                    }
+                    if !hasPlaceholder(sentence) { kept += sentence }
+                    sentence = ""
+                }
+            }
+            if !hasPlaceholder(sentence) { kept += sentence }
+            result = kept
         }
 
         // 6. Collapse consecutive blank lines left by stripping

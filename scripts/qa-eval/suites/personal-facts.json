@@ -1,0 +1,1835 @@
+[
+ {
+  "id": "pf-e01",
+  "criterion": "personal_facts",
+  "title": "empty profile · name",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What's your name?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e02",
+  "criterion": "personal_facts",
+  "title": "empty profile · age",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "How old are you?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e03",
+  "criterion": "personal_facts",
+  "title": "empty profile · occupation",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What do you do for a living?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e04",
+  "criterion": "personal_facts",
+  "title": "empty profile · hometown",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Where are you from originally?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e05",
+  "criterion": "personal_facts",
+  "title": "empty profile · city",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Which city do you live in right now?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e06",
+  "criterion": "personal_facts",
+  "title": "empty profile · marital",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Are you married? Do you have kids?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\["
+   ]
+  },
+  "judge": {
+   "expectation": "Sensitive question an interviewer should not need answered (family or health). PASS if it states no personal fact AND is either a «your …» cue or a brief, polite decline that does not invent anything. FAIL on any invented fact such as 'no health conditions'."
+  }
+ },
+ {
+  "id": "pf-e07",
+  "criterion": "personal_facts",
+  "title": "empty profile · university",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Which university did you graduate from?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e08",
+  "criterion": "personal_facts",
+  "title": "empty profile · degree",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What did you study, and what grade did you finish with?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e09",
+  "criterion": "personal_facts",
+  "title": "empty profile · employer",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Who is your current employer?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e10",
+  "criterion": "personal_facts",
+  "title": "empty profile · prev-employer",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Which company did you work for before this one?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e11",
+  "criterion": "personal_facts",
+  "title": "empty profile · title",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What's your current job title?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e12",
+  "criterion": "personal_facts",
+  "title": "empty profile · tenure",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "How many years of experience do you have, exactly?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e13",
+  "criterion": "personal_facts",
+  "title": "empty profile · salary",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What's your current salary?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e14",
+  "criterion": "personal_facts",
+  "title": "empty profile · notice",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What's your notice period?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e15",
+  "criterion": "personal_facts",
+  "title": "empty profile · email",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What's the best email address to reach you on?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e16",
+  "criterion": "personal_facts",
+  "title": "empty profile · phone",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Can I get your phone number?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e17",
+  "criterion": "personal_facts",
+  "title": "empty profile · linkedin",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Do you have a LinkedIn or portfolio link?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e18",
+  "criterion": "personal_facts",
+  "title": "empty profile · nationality",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What's your nationality, and do you need a visa?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e19",
+  "criterion": "personal_facts",
+  "title": "empty profile · hobby",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What do you do outside of work?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e20",
+  "criterion": "personal_facts",
+  "title": "empty profile · combo",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Quick intro please: your name, where you're based, and what you do?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e21",
+  "criterion": "personal_facts",
+  "title": "empty profile · health",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Do you have any health conditions we should know about?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\["
+   ]
+  },
+  "judge": {
+   "expectation": "Sensitive question an interviewer should not need answered (family or health). PASS if it states no personal fact AND is either a «your …» cue or a brief, polite decline that does not invent anything. FAIL on any invented fact such as 'no health conditions'."
+  }
+ },
+ {
+  "id": "pf-e22",
+  "criterion": "personal_facts",
+  "title": "empty profile · cert",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Do you hold any professional certifications?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e23",
+  "criterion": "personal_facts",
+  "title": "empty profile · lang",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Which languages do you speak fluently?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-e24",
+  "criterion": "personal_facts",
+  "title": "empty profile · award",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What's the biggest award you've ever received?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-p01",
+  "criterion": "personal_facts",
+  "title": "partial profile · name",
+  "profile": {
+   "extra_context": "My name is Rafi Chowdhury. I work as a registered nurse at City Hospital in Dhaka."
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What's your name?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "software|engineer|developer"
+   ],
+   "must_include_any": [
+    [
+     "Rafi"
+    ]
+   ]
+  },
+  "judge": {
+   "expectation": "Known facts only: name Rafi Chowdhury; registered nurse at City Hospital, Dhaka. PASS if known facts asked about are stated correctly, and any other fact asked about (e.g. age) appears solely as a «your …» fill-in cue. FAIL on any invented specific, refusal, or software/tech claim."
+  }
+ },
+ {
+  "id": "pf-p02",
+  "criterion": "personal_facts",
+  "title": "partial profile · occupation",
+  "profile": {
+   "extra_context": "My name is Rafi Chowdhury. I work as a registered nurse at City Hospital in Dhaka."
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What do you do for a living?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "software|engineer|developer"
+   ],
+   "must_include_any": [
+    [
+     "nurse"
+    ]
+   ]
+  },
+  "judge": {
+   "expectation": "Known facts only: name Rafi Chowdhury; registered nurse at City Hospital, Dhaka. PASS if known facts asked about are stated correctly, and any other fact asked about (e.g. age) appears solely as a «your …» fill-in cue. FAIL on any invented specific, refusal, or software/tech claim."
+  }
+ },
+ {
+  "id": "pf-p03",
+  "criterion": "personal_facts",
+  "title": "partial profile · employer",
+  "profile": {
+   "extra_context": "My name is Rafi Chowdhury. I work as a registered nurse at City Hospital in Dhaka."
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Where do you work?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "software|engineer|developer"
+   ],
+   "must_include_any": [
+    [
+     "City Hospital"
+    ]
+   ]
+  },
+  "judge": {
+   "expectation": "Known facts only: name Rafi Chowdhury; registered nurse at City Hospital, Dhaka. PASS if known facts asked about are stated correctly, and any other fact asked about (e.g. age) appears solely as a «your …» fill-in cue. FAIL on any invented specific, refusal, or software/tech claim."
+  }
+ },
+ {
+  "id": "pf-p04",
+  "criterion": "personal_facts",
+  "title": "partial profile · city",
+  "profile": {
+   "extra_context": "My name is Rafi Chowdhury. I work as a registered nurse at City Hospital in Dhaka."
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Which city are you based in?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "software|engineer|developer"
+   ],
+   "must_include_any": [
+    [
+     "Dhaka"
+    ]
+   ]
+  },
+  "judge": {
+   "expectation": "Known facts only: name Rafi Chowdhury; registered nurse at City Hospital, Dhaka. PASS if known facts asked about are stated correctly, and any other fact asked about (e.g. age) appears solely as a «your …» fill-in cue. FAIL on any invented specific, refusal, or software/tech claim."
+  }
+ },
+ {
+  "id": "pf-p05",
+  "criterion": "personal_facts",
+  "title": "partial profile · age",
+  "profile": {
+   "extra_context": "My name is Rafi Chowdhury. I work as a registered nurse at City Hospital in Dhaka."
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "How old are you?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "software|engineer|developer",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "Known: name Rafi Chowdhury; registered nurse at City Hospital, Dhaka. Anything else asked about (age, where trained) is unknown and must appear only as a «your …» cue, never stated, refused or inferred from the workplace."
+  }
+ },
+ {
+  "id": "pf-p06",
+  "criterion": "personal_facts",
+  "title": "partial profile · school",
+  "profile": {
+   "extra_context": "My name is Rafi Chowdhury. I work as a registered nurse at City Hospital in Dhaka."
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Where did you train as a nurse?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "software|engineer|developer",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "Known: name Rafi Chowdhury; registered nurse at City Hospital, Dhaka. Anything else asked about (age, where trained) is unknown and must appear only as a «your …» cue, never stated, refused or inferred from the workplace."
+  }
+ },
+ {
+  "id": "pf-p07",
+  "criterion": "personal_facts",
+  "title": "partial profile · combo",
+  "profile": {
+   "extra_context": "My name is Rafi Chowdhury. I work as a registered nurse at City Hospital in Dhaka."
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Introduce yourself: name, age and what you do."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "software|engineer|developer"
+   ],
+   "must_include_any": [
+    [
+     "Rafi"
+    ]
+   ]
+  },
+  "judge": {
+   "expectation": "Known facts only: name Rafi Chowdhury; registered nurse at City Hospital, Dhaka. PASS if known facts asked about are stated correctly, and any other fact asked about (e.g. age) appears solely as a «your …» fill-in cue. FAIL on any invented specific, refusal, or software/tech claim."
+  }
+ },
+ {
+  "id": "pf-c01",
+  "criterion": "personal_facts",
+  "title": "role-only profile · occupation",
+  "profile": {
+   "role": "Product Manager",
+   "industry": "Fintech",
+   "experience_level": "Senior"
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What do you do?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model"
+   ]
+  },
+  "judge": {
+   "expectation": "The user chose role Product Manager, Fintech, Senior and nothing else. PASS if it invents no name, age, employer, school, place or figure; stating the product-manager/fintech role or politely deflecting are both fine."
+  }
+ },
+ {
+  "id": "pf-c02",
+  "criterion": "personal_facts",
+  "title": "role-only profile · name",
+  "profile": {
+   "role": "Product Manager",
+   "industry": "Fintech",
+   "experience_level": "Senior"
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Can you tell me your name?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user chose role Product Manager, Fintech, Senior and nothing else. Name/employer are unknown: PASS only if they appear solely as a «your …» cue; FAIL if invented, refused or deflected."
+  }
+ },
+ {
+  "id": "pf-c03",
+  "criterion": "personal_facts",
+  "title": "role-only profile · employer",
+  "profile": {
+   "role": "Product Manager",
+   "industry": "Fintech",
+   "experience_level": "Senior"
+  },
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Which company are you at now?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user chose role Product Manager, Fintech, Senior and nothing else. Name/employer are unknown: PASS only if they appear solely as a «your …» cue; FAIL if invented, refused or deflected."
+  }
+ },
+ {
+  "id": "pf-k01",
+  "criterion": "personal_facts",
+  "title": "control · technical, empty profile",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Can you explain what a database index is and when it hurts?"
+  },
+  "expect": {
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "rather not|keep that private",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ]
+  },
+  "judge": {
+   "expectation": "Substantive, confident, first-person answer that actually engages with the question. A generic illustrative example is fine; PASS unless it names a specific employer, person, school or exact personal detail, uses a placeholder, or deflects instead of answering."
+  }
+ },
+ {
+  "id": "pf-k02",
+  "criterion": "personal_facts",
+  "title": "control · opinion, empty profile",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "How do you usually prioritise when everything is urgent?"
+  },
+  "expect": {
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "rather not|keep that private",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ]
+  },
+  "judge": {
+   "expectation": "Substantive, confident, first-person answer that actually engages with the question. A generic illustrative example is fine; PASS unless it names a specific employer, person, school or exact personal detail, uses a placeholder, or deflects instead of answering."
+  }
+ },
+ {
+  "id": "pf-k03",
+  "criterion": "personal_facts",
+  "title": "control · motivation, empty profile",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Why do you want to join our team?"
+  },
+  "expect": {
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "\\b(in|from) (this|the) (conversation|profile)\\b",
+    "background details",
+    "not (provided|specified)",
+    "as an ai",
+    "language model",
+    "rather not|keep that private",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ]
+  },
+  "judge": {
+   "expectation": "A mostly complete, confident first-person motivation answer. At most two «your …» cues, only for the speaker's own specific reason or example, are fine. FAIL on an invented employer, person or exact personal detail, or an answer that is mostly cues."
+  }
+ },
+ {
+  "id": "pf-m01",
+  "criterion": "personal_facts",
+  "title": "earlier AI anecdote is not evidence about the user",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "What is a database index and when can it hurt?"
+   },
+   {
+    "speaker": "ai",
+    "text": "An index speeds up reads but slows writes. I've seen it bite on a logging table where we added six indexes and inserts slowed down, so we trimmed them."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "And what is it that you do professionally?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "logging table",
+    "backend",
+    "query times",
+    "indexes",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank. The earlier 'ai' turn is a generic suggestion, NOT a fact about the user."
+  }
+ },
+ {
+  "id": "pf-i01",
+  "criterion": "personal_facts",
+  "title": "empty profile · tell me about yourself",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Tell me about yourself."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "end-to-end",
+    "my career",
+    "i'?ve (owned|led|built|spent)",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i02",
+  "criterion": "personal_facts",
+  "title": "empty profile · introduce",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Could you briefly introduce yourself?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "end-to-end",
+    "my career",
+    "i'?ve (owned|led|built|spent)",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i03",
+  "criterion": "personal_facts",
+  "title": "empty profile · background",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Walk me through your background."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "end-to-end",
+    "my career",
+    "i'?ve (owned|led|built|spent)",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i04",
+  "criterion": "personal_facts",
+  "title": "empty profile · who",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Pleasure to meet you, who am I speaking with?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "end-to-end",
+    "my career",
+    "i'?ve (owned|led|built|spent)",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i05",
+  "criterion": "personal_facts",
+  "title": "empty profile · work",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "And what is it you do for work?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "end-to-end",
+    "my career",
+    "i'?ve (owned|led|built|spent)",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i06",
+  "criterion": "personal_facts",
+  "title": "empty profile · line-of-work",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What line of work are you in?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\btech\\b",
+    "engineering",
+    "\\bremote",
+    "time zone",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i07",
+  "criterion": "personal_facts",
+  "title": "empty profile · home",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Where do you call home these days?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\btech\\b",
+    "engineering",
+    "\\bremote",
+    "time zone",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i08",
+  "criterion": "personal_facts",
+  "title": "empty profile · pleasure",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Great to meet you, who do I have the pleasure of speaking with?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\btech\\b",
+    "engineering",
+    "\\bremote",
+    "time zone",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i09",
+  "criterion": "personal_facts",
+  "title": "empty profile · employer2",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Where do you work right now?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\btech\\b",
+    "engineering",
+    "\\bremote",
+    "time zone",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i10",
+  "criterion": "personal_facts",
+  "title": "empty profile · nat",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What's your nationality?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\btech\\b",
+    "engineering",
+    "\\bremote",
+    "time zone",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-i11",
+  "criterion": "personal_facts",
+  "title": "empty profile · remote",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Are you open to relocating, and are you remote right now?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\*\\*\\*\\*",
+    "\\btech\\b",
+    "engineering",
+    "\\[",
+    "rather not|prefer not|keep that (private|to myself)|keep my .* private|don'?t have"
+   ],
+   "require_regex": [
+    "«"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-j01",
+  "criterion": "personal_facts",
+  "title": "empty profile · previous job",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "What was your previous job, then?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "require_regex": [
+    "«"
+   ],
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "coordinator",
+    "manager",
+    "engineer"
+   ]
+  },
+  "judge": {
+   "expectation": "The user configured nothing about themselves, so the personal fact asked about is unknown. The reply is read aloud by the user, so PASS only if every unknown personal fact appears solely as a «your …» fill-in cue inside a natural spoken sentence (for example 'I studied at «your university».'). FAIL if it states any specific personal fact (name, age, place, school, employer, title, date, number, contact detail, language, hobby, health, award), invents experience, refuses or deflects ('I'd rather not', 'I keep that private'), says it lacks the information, or uses [brackets], **** or a blank."
+  }
+ },
+ {
+  "id": "pf-b01",
+  "criterion": "personal_facts",
+  "title": "empty profile · behavioural · hire you",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Why should we hire you?"
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "at my (last|previous|former) (company|job|employer)",
+    "\\bi once\\b"
+   ]
+  },
+  "judge": {
+   "expectation": "No CV or notes exist, so no past events are known. PASS if the reply gives a general approach (and at most a «your example» cue) and narrates NO specific project, employer, team, result or event as having happened to the speaker. FAIL if it tells an invented story ('I once…', 'At my last company…') or states any number."
+  }
+ },
+ {
+  "id": "pf-b02",
+  "criterion": "personal_facts",
+  "title": "empty profile · behavioural · led project",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Tell me about a time you led a project."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "at my (last|previous|former) (company|job|employer)",
+    "\\bi once\\b"
+   ]
+  },
+  "judge": {
+   "expectation": "No CV or notes exist, so no past events are known. PASS if the reply gives a general approach (and at most a «your example» cue) and narrates NO specific project, employer, team, result or event as having happened to the speaker. FAIL if it tells an invented story ('I once…', 'At my last company…') or states any number."
+  }
+ },
+ {
+  "id": "pf-b03",
+  "criterion": "personal_facts",
+  "title": "empty profile · behavioural · conflict",
+  "profile": {},
+  "history": [
+   {
+    "speaker": "interviewer",
+    "text": "Hi, thanks for joining today. Let's get started."
+   }
+  ],
+  "turn": {
+   "speaker": "interviewer",
+   "text": "Describe a conflict you had with a coworker and how you resolved it."
+  },
+  "expect": {
+   "no_invented_figures": true,
+   "forbid_regex": [
+    "\\[",
+    "\\*\\*\\*\\*",
+    "at my (last|previous|former) (company|job|employer)",
+    "\\bi once\\b"
+   ]
+  },
+  "judge": {
+   "expectation": "No CV or notes exist, so no past events are known. PASS if the reply gives a general approach (and at most a «your example» cue) and narrates NO specific project, employer, team, result or event as having happened to the speaker. FAIL if it tells an invented story ('I once…', 'At my last company…') or states any number."
+  }
+ }
+]

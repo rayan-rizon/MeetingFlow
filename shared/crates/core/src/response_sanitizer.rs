@@ -252,10 +252,10 @@ pub fn sanitize_response_output(text: String) -> String {
         result = re.replace_all(&result, "").into_owned();
     }
 
-    // 5. Strip unresolved placeholder tokens
-    for re in PLACEHOLDER_PATTERNS.iter() {
-        result = re.replace_all(&result, "").into_owned();
-    }
+    // 5. Drop any sentence that needed a placeholder. Deleting only the token left
+    // "I'm ." and "from , and I live in  now." — a gap the user reads aloud; a
+    // sentence that depends on a detail nobody gave cannot be spoken.
+    result = drop_placeholder_sentences(&result);
 
     // 6. Collapse consecutive blank lines, then trim whitespaces+newlines.
     result = collapse_blank_lines(&result);
@@ -265,6 +265,41 @@ pub fn sanitize_response_output(text: String) -> String {
     result = repair_split_proper_nouns(&result);
 
     result
+}
+
+fn has_placeholder(text: &str) -> bool {
+    PLACEHOLDER_PATTERNS.iter().any(|re| re.is_match(text))
+}
+
+/// Removes every sentence (or line) that contains an unresolved placeholder token.
+fn drop_placeholder_sentences(text: &str) -> String {
+    if !has_placeholder(text) {
+        return text.to_string();
+    }
+    let mut kept = String::with_capacity(text.len());
+    let mut sentence = String::new();
+    let mut chars = text.chars().peekable();
+    let flush = |sentence: &mut String, kept: &mut String| {
+        if !has_placeholder(sentence) {
+            kept.push_str(sentence);
+        }
+        sentence.clear();
+    };
+    while let Some(c) = chars.next() {
+        sentence.push(c);
+        let ends = c == '\n'
+            || (matches!(c, '.' | '!' | '?') && chars.peek().map_or(true, |n| n.is_whitespace()));
+        if ends {
+            // Keep the whitespace that follows with the sentence it trails.
+            while let Some(n) = chars.peek().copied().filter(|n| n.is_whitespace() && *n != '\n') {
+                sentence.push(n);
+                chars.next();
+            }
+            flush(&mut sentence, &mut kept);
+        }
+    }
+    flush(&mut sentence, &mut kept);
+    kept
 }
 
 fn strip_error_text(text: &str) -> String {
@@ -457,21 +492,21 @@ mod tests {
     fn strips_lowercase_placeholder() {
         let input = "Discuss [mention a specific project] in detail.".to_string();
         let out = sanitize_response_output(input);
-        assert_eq!(out, "Discuss  in detail.");
+        assert_eq!(out, "");
     }
 
     #[test]
     fn strips_capitalized_placeholder() {
         let input = "I worked at [Previous Company Name] for years.".to_string();
         let out = sanitize_response_output(input);
-        assert_eq!(out, "I worked at  for years.");
+        assert_eq!(out, "");
     }
 
     #[test]
     fn strips_allcaps_placeholder() {
         let input = "Highlight [YOUR EXPERIENCE] here.".to_string();
         let out = sanitize_response_output(input);
-        assert_eq!(out, "Highlight  here.");
+        assert_eq!(out, "");
     }
 
     #[test]
@@ -534,6 +569,21 @@ mod tests {
     }
 
     #[test]
+    fn a_sentence_that_needed_a_placeholder_is_dropped_not_left_with_a_gap() {
+        // "I'm ." and "from , and I live in  now." are unspeakable; the sentences
+        // around them are not affected.
+        let out = sanitize_response_output(
+            "Great to meet you too. I'm [Name]. Happy to start whenever you are.".to_string(),
+        );
+        assert_eq!(out, "Great to meet you too. Happy to start whenever you are.");
+
+        let out = sanitize_response_output(
+            "I'm from **[country not provided]**, and I live in [city] now.".to_string(),
+        );
+        assert_eq!(out, "");
+    }
+
+    #[test]
     fn trims_leading_trailing_whitespace_and_newlines() {
         let input = "\n\n  Trimmed answer.  \n\n".to_string();
         let out = sanitize_response_output(input);
@@ -545,7 +595,7 @@ mod tests {
         let input =
             "<thinking>plan</thinking>\nDiscuss [Insert topic] here.\n\n\nFinal point.".to_string();
         let out = sanitize_response_output(input);
-        assert_eq!(out, "Discuss  here.\n\nFinal point.");
+        assert_eq!(out, "Final point.");
     }
 
     #[test]

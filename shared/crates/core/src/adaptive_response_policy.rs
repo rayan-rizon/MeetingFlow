@@ -225,6 +225,8 @@ pub fn resolve_adaptive_policy(
     ]
     .join("|");
 
+    let asks_self = unknown_self_band(&context).is_some();
+
     AdaptiveResponsePolicy {
         utterance_intent: context.intent,
         band,
@@ -236,7 +238,11 @@ pub fn resolve_adaptive_policy(
         prefers_bullets,
         allows_multiple_paragraphs: band == ResponseBand::Expanded,
         should_lead_with_direct_answer: should_lead_directly(context.intent, context.category),
-        speakability_hint: speakability_hint(band, context.category, context.intent).to_string(),
+        speakability_hint: if asks_self && matches!(context.intent, UtteranceIntent::Question | UtteranceIntent::Unknown) {
+            SELF_FACT_HINT.to_string()
+        } else {
+            speakability_hint(band, context.category, context.intent).to_string()
+        },
         is_brief: band_rank(band) <= band_rank(ResponseBand::Short),
         top_p: match band {
             ResponseBand::Micro => 0.85,
@@ -290,6 +296,13 @@ fn resolved_band(context: &PolicyContext) -> ResponseBand {
         // The selected interview style governs every substantive answer.
         // Classifier labels, prompt word count, and seniority shape content,
         // but cannot silently turn the same style into a one-line answer.
+        // A fact about the user is not a substantive answer: padding it to the
+        // style's depth is how a missing fact becomes an invented one.
+        if matches!(context.intent, UtteranceIntent::Question | UtteranceIntent::Unknown) {
+            if let Some(band) = unknown_self_band(context) {
+                return band;
+            }
+        }
         return match context.intent {
             UtteranceIntent::Acknowledgement | UtteranceIntent::CheckIn
             | UtteranceIntent::Scheduling | UtteranceIntent::Filler => ResponseBand::Micro,
@@ -342,6 +355,9 @@ fn band_for_question(baseline_band: ResponseBand, context: &PolicyContext) -> Re
 fn band_after_prompt_length(band: ResponseBand, context: &PolicyContext) -> ResponseBand {
     if is_micro_prompt(&context.lowered, context.word_count, context.category) {
         return ResponseBand::Micro;
+    }
+    if let Some(self_band) = unknown_self_band(context) {
+        return self_band;
     }
     if is_short_prompt(&context.lowered, context.word_count, context.category) {
         return band_min(band, ResponseBand::Short);
@@ -717,6 +733,86 @@ fn contains_word_phrase(text: &str, phrase: &str) -> bool {
         && words
             .windows(phrase_words.len())
             .any(|w| w == phrase_words.as_slice())
+}
+
+/// Sits next to the question in the response mode, where it is read last: the
+/// system prompt's rule alone was not enough to stop a one-line invented answer.
+const SELF_FACT_HINT: &str = "This asks for a fact about you. State only what your profile gives; any other part is a «your …» cue, never an invented fact.";
+
+/// The question asks the user for something about themselves. A closed fact (name,
+/// age, school...) is one line; so is an intro ("tell me about yourself") with no CV
+/// or notes behind it: a single fill-in-the-blanks sentence. Full interview depth
+/// for either can only be filled with invention.
+fn unknown_self_band(context: &PolicyContext) -> Option<ResponseBand> {
+    if is_self_fact_lookup(&context.lowered, context.word_count) {
+        return Some(ResponseBand::Micro);
+    }
+    let no_background = context.profile.resume_text.trim().is_empty()
+        && context.profile.extra_context.trim().is_empty();
+    (no_background && is_self_intro(&context.lowered, context.word_count))
+        .then_some(ResponseBand::Micro)
+}
+
+fn is_self_intro(text: &str, word_count: u32) -> bool {
+    const INTRO: &[&str] = &[
+        "about yourself", "introduce yourself", "your background", "your story", "who you are",
+        "walk me through your resume", "walk me through your cv",
+    ];
+    word_count <= 14 && INTRO.iter().any(|i| text.contains(i))
+}
+
+/// For the answer-side guard: does this question ask the user for a fact about
+/// themselves (or, with no CV or notes behind them, for their background)?
+pub(crate) fn asks_about_self(question: &str, no_background: bool) -> bool {
+    let lowered = question.to_lowercase();
+    let words = word_count(&lowered);
+    is_self_fact_lookup(&lowered, words) || (no_background && is_self_intro(&lowered, words))
+}
+
+/// A closed question asking for one fact about the person answering (name, age,
+/// place, employer, school, title, pay, contact). The fact nouns are a bounded
+/// set — the fields of a CV and an intro — so this does not enumerate questions.
+/// Anything that asks for reasoning or a story ("why", "when ...", "with X") is
+/// left to the normal depth rules.
+fn is_self_fact_lookup(text: &str, word_count: u32) -> bool {
+    const OPEN: &[&str] = &[
+        "why", " when ", " if ", " while ", " during ", " about ", "think", "would",
+        "explain", "describe", "walk me", "approach",
+    ];
+    const FACTS: &[&str] = &[
+        "your name", "call you", "how old", "your age", "birthday", "where do you live",
+        "where are you from", "where are you based", "where you live", "which city",
+        "what city", "which country", "what country", "hometown", "nationality",
+        "what do you do", "for a living", "day job", "your job", "job title", "your title",
+        "your role", "your position", "occupation", "profession", "who do you work",
+        "work for", "work at", "your employer", "your company", "which company",
+        "what company", "which university", "what university", "which school", "what school",
+        "where did you study", "where did you graduate", "your degree", "what did you study",
+        "your major", "salary", "compensation", "notice period", "your email",
+        "email address", "phone number", "your number", "linkedin", "portfolio",
+        "how many years", "languages do you speak", "who am i speaking", "who am i talking",
+        "who are you", "do for work", "line of work", "what you do", "where do you stay",
+        "where do you reside", "neighbourhood", "neighborhood", "area do you live", "live in",
+        "where were you born", "last name", "first name", "full name", "where did you train",
+        "last job", "previous job", "previous company", "last company", "last role", "previous role",
+        "current employer", "married", "your kids", "children", "health condition", "your health", "visa", "award", "hobbies", "outside of work", "for fun", "certification", "relocat", "work remotely", "where are you currently", "where do you currently", "languages do you", "fluent in",
+    ];
+    if word_count > 14 {
+        return false;
+    }
+    let padded = format!(" {} ", text);
+    // "experience with X" asks about a skill, not a CV field.
+    let about_a_skill = padded.contains(" with ") && (text.contains("experience") || text.contains("years"));
+    // The caller asking who is on the line addresses nobody by "you".
+    let addressed = text.contains("who am i speaking")
+        || text.contains("who am i talking")
+        || ["you", "your", "yours", "yourself"]
+            .iter()
+            .any(|w| contains_word_phrase(text, w));
+    addressed
+        && !about_a_skill
+        && !OPEN.iter().any(|o| padded.contains(o))
+        && FACTS.iter().any(|f| text.contains(f))
 }
 
 fn is_short_prompt(text: &str, word_count: u32, category: QuestionCategory) -> bool {

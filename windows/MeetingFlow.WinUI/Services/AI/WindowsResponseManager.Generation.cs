@@ -139,9 +139,11 @@ internal sealed partial class WindowsResponseManager
     /// A stored or speculative answer that is a fragment relative to this turn's
     /// budget (macOS <c>needsMoreResponseDepth</c>): below the short band nothing is
     /// too short; otherwise fewer than half the minimum words (and under six) is.
+    /// A reply with a «fill-in cue» is a frame the speaker completes, so it is exempt.
     /// </summary>
     internal static bool NeedsMoreResponseDepth(string text, AdaptiveResponsePolicy policy) =>
         policy.Band >= AdaptiveResponseBand.Short &&
+        !text.Contains('«') &&
         SpokenText.WordCount(text) < Math.Max(6, policy.MinWords / 2);
 
     /// <summary>

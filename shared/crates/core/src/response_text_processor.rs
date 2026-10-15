@@ -32,6 +32,10 @@ pub fn finalize_response_text(
         return String::new();
     }
 
+    if let Some(cue) = unknown_self_fallback(&output, &turn, &profile) {
+        return cue;
+    }
+
     let group = meeting_group(profile.meeting_type);
     if matches!(group, MeetingGroup::Interview | MeetingGroup::Unknown) {
         // Interview depth comes from verified model output and its resolved
@@ -52,6 +56,47 @@ pub fn finalize_response_text(
         output = ensure_ambiguous_follow_up_grounded(&output, prior_response.as_deref());
     }
     output
+}
+
+/// Model-independent backstop for the unknown-facts rule. When the user has chosen
+/// nothing (factory role, no CV, notes, job description or company), every fact
+/// about them is unknown, so a reply to "what's your name / age / school…" that
+/// is not a «your …» cue — or that carries a number — is an invented answer. The
+/// prompt rule is followed by the primary model but not reliably by the fallback
+/// one, and a wrong name read aloud is worse than a blank the user fills in.
+fn unknown_self_fallback(output: &str, turn: &ConversationTurn, profile: &UserProfile) -> Option<String> {
+    let factory = UserProfile::default();
+    let nothing_known = profile.role == factory.role
+        && profile.industry == factory.industry
+        && profile.experience_level == factory.experience_level
+        && profile.resume_text.trim().is_empty()
+        && profile.extra_context.trim().is_empty()
+        && profile.job_description.trim().is_empty()
+        && profile.company_name.trim().is_empty();
+    if !nothing_known
+        || !matches!(turn.utterance_intent, UtteranceIntent::Question | UtteranceIntent::Unknown)
+        || !crate::adaptive_response_policy::asks_about_self(&turn.text, true)
+    {
+        return None;
+    }
+    Some(cue_only_reply(output))
+}
+
+/// The first sentence, cut right after its last «cue»: "I'm «your name», and I
+/// don't need a visa. I have been…" becomes "I'm «your name»." Whatever follows a
+/// cue is a claim about the user the prompt could not have supported. No cue, or a
+/// digit (an invented age or year), leaves only the blank to fill in.
+fn cue_only_reply(output: &str) -> String {
+    let first_sentence = output
+        .split_inclusive(|c| matches!(c, '.' | '!' | '?' | '\n'))
+        .next()
+        .unwrap_or(output);
+    match first_sentence.rfind('»') {
+        Some(end) if !first_sentence.chars().any(|c| c.is_ascii_digit()) => {
+            format!("{}.", first_sentence[..end + '»'.len_utf8()].trim())
+        }
+        _ => "«your answer»".to_string(),
+    }
 }
 
 /// A real question (not small talk) — the only turns that get depth,
@@ -728,5 +773,60 @@ holding the whole request context and scoped the entries down.";
             policy,
         );
         assert!(fitted.ends_with('?'));
+    }
+}
+
+#[cfg(test)]
+mod unknown_self_guard_tests {
+    use super::*;
+    use crate::models::SpeakerLabel;
+
+    fn question(text: &str) -> ConversationTurn {
+        let mut t = ConversationTurn::new(SpeakerLabel::Interviewer, text.to_string(), 0.95);
+        t.utterance_intent = UtteranceIntent::Question;
+        t
+    }
+
+    fn finalize(answer: &str, q: &str, profile: UserProfile) -> String {
+        finalize_response_text(answer.to_string(), question(q), profile, None)
+    }
+
+    #[test]
+    fn an_invented_name_or_age_becomes_a_blank_to_fill_in() {
+        let p = UserProfile::default();
+        assert_eq!(finalize("I'm Alex, nice to meet you.", "what's your name", p.clone()), "«your answer»");
+        assert_eq!(finalize("I'm 34 years old.", "how old are you", p.clone()), "«your answer»");
+        assert_eq!(finalize("I'm «your age», about 34.", "how old are you", p), "«your answer»");
+    }
+
+    #[test]
+    fn a_cue_reply_keeps_only_the_cue_sentence() {
+        let p = UserProfile::default();
+        assert_eq!(
+            finalize("I'm «your name», and I don't need a visa. Happy to start.", "what's your name", p.clone()),
+            "I'm «your name»."
+        );
+        assert_eq!(finalize("I studied at «your university».", "which university did you attend", p), "I studied at «your university».");
+    }
+
+    #[test]
+    fn real_profile_data_is_never_overridden() {
+        let with_notes = UserProfile {
+            extra_context: "My name is Rafi Chowdhury.".to_string(),
+            ..UserProfile::default()
+        };
+        assert_eq!(finalize("I'm Rafi Chowdhury.", "what's your name", with_notes), "I'm Rafi Chowdhury.");
+        let chosen_role = UserProfile {
+            role: "Product Manager".to_string(),
+            ..UserProfile::default()
+        };
+        assert_eq!(finalize("I'm a product manager.", "what do you do for a living", chosen_role), "I'm a product manager.");
+    }
+
+    #[test]
+    fn ordinary_questions_are_untouched() {
+        let p = UserProfile::default();
+        let answer = "An index is a lookup structure that speeds up reads but slows writes.";
+        assert_eq!(finalize(answer, "what is a database index", p), answer);
     }
 }
