@@ -11,6 +11,13 @@ import XCTest
 ///   swift test --filter ModelLatencyBenchmarkTests
 final class ModelLatencyBenchmarkTests: XCTestCase {
 
+    // Live and paid: without the gate, any machine with a signed-in session ran
+    // it inside a plain `swift test` and failed on network timing.
+    override func setUpWithError() throws {
+        try LiveAPITestGate.skipUnlessEnabled()
+        try super.setUpWithError()
+    }
+
     private struct Sample {
         let e2eMs: Int
         let ttftMs: Int

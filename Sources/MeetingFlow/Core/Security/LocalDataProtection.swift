@@ -16,8 +16,10 @@ enum LocalDataProtection {
         let wasPlaintext: Bool
     }
 
-    static func seal(_ plaintext: Data, context: String) throws -> Data {
-        let key = try encryptionKey()
+    /// `key` is for tests only: the app always uses the device key, and the
+    /// Keychain can block on an access prompt in a headless test runner.
+    static func seal(_ plaintext: Data, context: String, key: SymmetricKey? = nil) throws -> Data {
+        let key = try key ?? encryptionKey()
         let box = try AES.GCM.seal(
             plaintext,
             using: key,
@@ -29,7 +31,7 @@ enum LocalDataProtection {
         return magic + combined
     }
 
-    static func open(_ payload: Data, context: String) throws -> Opened {
+    static func open(_ payload: Data, context: String, key: SymmetricKey? = nil) throws -> Opened {
         guard payload.starts(with: magic) else {
             return Opened(data: payload, wasPlaintext: true)
         }
@@ -38,7 +40,7 @@ enum LocalDataProtection {
         let box = try AES.GCM.SealedBox(combined: combined)
         let plaintext = try AES.GCM.open(
             box,
-            using: encryptionKey(),
+            using: key ?? encryptionKey(),
             authenticating: Data(context.utf8)
         )
         return Opened(data: plaintext, wasPlaintext: false)
