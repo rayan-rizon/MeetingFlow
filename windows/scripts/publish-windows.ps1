@@ -1,5 +1,10 @@
-#Requires -Version 7.2
-Param([switch]$SkipVerification)
+Param(
+    [switch]$SkipVerification,
+    # SHA-1 thumbprint of a code-signing certificate in CurrentUser\My or LocalMachine\My.
+    # Defaults to $env:MEETINGFLOW_SIGN_THUMBPRINT; when neither is set the payload stays unsigned.
+    [string]$SignThumbprint = $env:MEETINGFLOW_SIGN_THUMBPRINT,
+    [string]$TimestampUrl = 'http://timestamp.digicert.com'
+)
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 # Avoid profile aliases that recursively wrap native cargo when output is redirected.
@@ -37,6 +42,18 @@ foreach ($relative in @('MeetingFlow.WinUI.exe','MeetingFlow.WinUI.pri','App.xbf
 foreach ($relative in @('runtimes/win-x64/whisper.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll')) {
     if (-not (Test-Path (Join-Path $publishDir $relative))) { throw "Native dependency is missing: $relative" }
 }
+if ($SignThumbprint) {
+    $signtool = Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits/10/bin') -Recurse -Filter signtool.exe |
+        Where-Object { $_.FullName -match '[\\/]x64[\\/]' } | Sort-Object FullName -Descending | Select-Object -First 1
+    if (-not $signtool) { throw 'signtool.exe (Windows SDK) is required to sign the release payload.' }
+    # Sign only first-party binaries; Microsoft and third-party files keep their own signatures.
+    $toSign = @(Get-ChildItem $publishDir -File | Where-Object { $_.Name -eq 'MeetingFlow.WinUI.exe' -or $_.Name -like 'MeetingFlow.*.dll' -or $_.Name -eq 'meeting_flow_core.dll' })
+    foreach ($file in $toSign) {
+        & $signtool.FullName sign /sha1 $SignThumbprint /fd SHA256 /tr $TimestampUrl /td SHA256 /d 'Meeting Flow' $file.FullName
+        if ($LASTEXITCODE -ne 0) { throw "Signing failed for $($file.Name): $LASTEXITCODE" }
+    }
+    Write-Host "Signed $($toSign.Count) first-party binaries."
+}
 $signature = (Get-AuthenticodeSignature (Join-Path $publishDir 'MeetingFlow.WinUI.exe')).Status.ToString()
 @"
 Meeting Flow Windows x64 release candidate
@@ -47,7 +64,7 @@ Local Whisper downloads its speech model on first use. A working microphone is n
 Authenticode status: $signature. Do not distribute publicly until release gates in docs/windows-release-verification.md pass.
 "@ | Set-Content (Join-Path $publishDir 'README.txt') -Encoding UTF8
 $files = Get-ChildItem $publishDir -Recurse -File | Sort-Object FullName | ForEach-Object {
-    [ordered]@{ path = [IO.Path]::GetRelativePath($publishDir, $_.FullName); bytes = $_.Length; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+    [ordered]@{ path = $_.FullName.Substring($publishDir.Length).TrimStart([char]92); bytes = $_.Length; sha256 = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
 }
 [ordered]@{ architecture='x64'; signature=$signature; files=@($files) } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $publishDir 'manifest.json') -Encoding UTF8
 $zipPath = Join-Path $artifactRoot 'MeetingFlow-win-x64.zip'
