@@ -177,7 +177,7 @@ public sealed partial class OverlayWindow : Window
         this.InitializeComponent();
         MainContainer.SizeChanged += (_, _) =>
         {
-            if (!_isAnimatingHeight && Math.Abs(MainContainer.ActualHeight - AppWindow.Size.Height / RasterizationScale) < 1)
+            if (!_isAnimatingHeight && Math.Abs(MainContainer.ActualHeight - AppWindow.Size.Height / RasterizationScale) < SurfaceSettleTolerance)
                 _animatedSurfaceHeight = null;
             ApplyPanelCornerRadius(CurrentCornerRadius);
         };
@@ -826,6 +826,11 @@ public sealed partial class OverlayWindow : Window
     private Microsoft.UI.Xaml.Media.Animation.Storyboard? _contentTransition;
     private double? _animatedSurfaceHeight;
 
+    // MainContainer lays out exactly 1px shorter than the window (43 vs 44, 35 vs 36). A
+    // "< 1" settle test therefore never passed, so the pill's 36px override stayed
+    // latched after restoring the bar and clipped the bottom of the 44px capsule.
+    private const double SurfaceSettleTolerance = 2;
+
     private void AnimateWindowHeight(int targetHeight, TimeSpan duration, Action? onCompleted = null)
     {
         if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
@@ -894,7 +899,7 @@ public sealed partial class OverlayWindow : Window
         {
             SetLogicalWindowSize(_heightAnimWidth, (int)Math.Round(_heightAnimTarget));
             StopHeightAnimation(invokeCompleted: true);
-            if (Math.Abs(MainContainer.ActualHeight - _heightAnimTarget) < 1)
+            if (Math.Abs(MainContainer.ActualHeight - _heightAnimTarget) < SurfaceSettleTolerance)
                 _animatedSurfaceHeight = null;
         }
     }
