@@ -38,7 +38,7 @@ const nextConfig = {
   async redirects() {
     return [{
       source: "/opengraph-image",
-      destination: "/og/meeting-flow-live-answers.jpg",
+      destination: "/og/meeting-flow-next-call.jpg",
       permanent: true,
     }];
   },

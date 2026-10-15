@@ -121,11 +121,11 @@ export function keywordsFor(page: keyof typeof KEYWORDS): string[] {
  * Pages declare their own openGraph object, so each must include the image.
  */
 export const OG_IMAGE = {
-  url: "/og/meeting-flow-live-answers.jpg",
+  url: "/og/meeting-flow-next-call.jpg",
   width: 1200,
   height: 630,
   type: "image/jpeg",
-  alt: "Meeting Flow — Live AI answers. Your own context. Your personal AI assistant for live calls.",
+  alt: "Meeting Flow — Your next call. A clearer answer. Live AI answers alongside a video call.",
 };
 
 type PageMetaInput = {
