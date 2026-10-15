@@ -76,15 +76,23 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      # The shared-core static library is stored in Git LFS. Pull only it: the
-      # 148 MB Whisper model is also in LFS and the deterministic tests do not
-      # load it.
-      - name: Fetch Rust core static library from LFS
-        run: git lfs pull --include="shared/bindings/swift/**"
       - name: Toolchain
         run: |
           xcodebuild -version
           swift --version
+      # The checked-in static library is a Git LFS pointer whose object is not
+      # on the LFS server, so a clone cannot link it. Build it from the shared
+      # Rust core instead, exactly as shared/build-swift-bindings.sh does locally.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shared -> target
+      - name: Build Rust core and regenerate Swift bindings
+        run: bash shared/build-swift-bindings.sh
+      # If regenerating changed the checked-in glue, the committed Swift no
+      # longer matches the core's FFI.
+      - name: Checked-in Swift bindings match the Rust core
+        run: git diff --exit-code --stat -- shared/bindings/swift/MeetingFlowCore/Sources shared/bindings/swift/MeetingFlowCore/MeetingFlowCoreFFI.xcframework/macos-arm64/Headers
       - name: Cache Swift Package Manager
         uses: actions/cache@v4
         with:
