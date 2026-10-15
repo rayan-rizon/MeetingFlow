@@ -291,7 +291,7 @@
                     </ListBox.Resources>
 
                     <!-- 0: Interview Setup -->
-                    <ListBoxItem Padding="0">
+                    <ListBoxItem Padding="0" AutomationProperties.Name="Interview Setup">
                         <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="profile-card" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Interview Setup" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
@@ -299,7 +299,7 @@
                     </ListBoxItem>
 
                     <!-- 1: Audio &amp; Models -->
-                    <ListBoxItem Padding="0">
+                    <ListBoxItem Padding="0" AutomationProperties.Name="Audio &amp; Models">
                         <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="waveform-mic" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Audio &amp; Models" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
@@ -307,7 +307,7 @@
                     </ListBoxItem>
 
                     <!-- 2: Overlay &amp; Assistance (macOS tab name) -->
-                    <ListBoxItem Padding="0">
+                    <ListBoxItem Padding="0" AutomationProperties.Name="Overlay &amp; Assistance">
                         <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE790;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Overlay &amp; Assistance" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
@@ -315,7 +315,7 @@
                     </ListBoxItem>
 
                     <!-- 3: Mobile Sync -->
-                    <ListBoxItem Padding="0">
+                    <ListBoxItem Padding="0" AutomationProperties.Name="Mobile Sync">
                         <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="phone-forward" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Mobile Sync" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
@@ -323,7 +323,7 @@
                     </ListBoxItem>
 
                     <!-- 4: History &amp; Data -->
-                    <ListBoxItem Padding="0">
+                    <ListBoxItem Padding="0" AutomationProperties.Name="History &amp; Data">
                         <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE81C;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="History &amp; Data" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
@@ -331,7 +331,7 @@
                     </ListBoxItem>
 
                     <!-- 5: Subscription -->
-                    <ListBoxItem Padding="0">
+                    <ListBoxItem Padding="0" AutomationProperties.Name="Subscription">
                         <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8EC;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
                             <TextBlock Text="Subscription" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>

@@ -1887,8 +1887,9 @@ public sealed partial class OverlayWindow : Window
         MeetingButtonHalo.Visibility = Visibility.Visible;
         var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever };
         AddHaloTween(storyboard, MeetingButtonHalo, "Opacity", 0.55, 0);
-        AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleX", 1.0, 1.14);
-        AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleY", 1.0, 1.45);
+        AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleX", 1.0, 1.10);
+        // The bar is 44 DIPs tall and the button 32: anything past ~1.25x is clipped flat at the window edge.
+        AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleY", 1.0, 1.22);
         _meetingHaloStoryboard = storyboard;
         storyboard.Begin();
     }

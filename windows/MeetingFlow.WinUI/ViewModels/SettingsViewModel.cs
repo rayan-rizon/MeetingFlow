@@ -114,13 +114,14 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Load sessions from disk — call when the History tab becomes visible.</summary>
     public void LoadSessions()
     {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
         var selectedId = SelectedSession?.Session.Id;
         Sessions.Clear();
         var all = SessionStore.Shared.LoadAll();
+        AppLogger.Core.Info($"History: loaded {all.Count} sessions from disk in {timer.ElapsedMilliseconds} ms");
         foreach (var s in all)
         {
-            var report = s.Report is not null ? MeetingReportModel.Build(s) : null;
-            Sessions.Add(new SessionHistoryItem(s, report));
+            Sessions.Add(new SessionHistoryItem(s));
         }
         // Publish the new list before choosing a row: the ListView drops its selection whenever its
         // items are replaced, which used to leave the detail pane on "Select a session" after loading.
@@ -131,6 +132,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             : visible.FirstOrDefault();
         OnPropertyChanged(nameof(SessionCountText));
         OnPropertyChanged(nameof(HasAnySessions));
+        AppLogger.Core.Info($"History: list ready in {timer.ElapsedMilliseconds} ms");
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

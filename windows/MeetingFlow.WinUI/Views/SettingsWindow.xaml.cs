@@ -476,11 +476,8 @@ public sealed partial class SettingsWindow : Window
     {
         try
         {
+            // OnViewModelPropertyChanged loads History / refreshes Subscription for the new tab.
             ViewModel.SelectedTabIndex = index;
-            if (index == SettingsViewModel.HistoryTabIndex)
-                ViewModel.LoadSessions();
-            else if (index == SettingsViewModel.SubscriptionTabIndex)
-                ViewModel.RefreshSubscriptionCommand.Execute(null);
         }
         catch (Exception ex)
         {
@@ -637,7 +634,7 @@ public sealed partial class SettingsWindow : Window
         int order = 0;
         foreach (var section in sections.Where(element => element.Visibility == Visibility.Visible))
         {
-            AnimationHelper.RevealSettingsSection(section, Math.Min(order + 1, 3) * 25, animatePointerSelection);
+            AnimationHelper.RevealSettingsSection(section, Math.Min(order, 3) * 10, animatePointerSelection);
             order++;
         }
     }
@@ -791,6 +788,8 @@ public sealed partial class SettingsWindow : Window
         return text.Trim();
     }
 
+    private int _transcriptRenderVersion;
+
     private void ShowTranscriptContent(SessionHistoryItem item)
     {
         if (DetailContentPanel is null) return;
@@ -856,8 +855,19 @@ public sealed partial class SettingsWindow : Window
         }
 
         DateTime? previousStamp = null;
-        foreach (var turn in Models.HistoryTranscript.Expand(item.Session.Turns))
+        var allTurns = Models.HistoryTranscript.Expand(item.Session.Turns).ToList();
+        int renderVersion = ++_transcriptRenderVersion;
+        int nextTurn = 0;
+
+        // A long session has hundreds of bubbles. Build the first screenful now and the rest in small
+        // low-priority batches, so switching to History never waits on the whole transcript.
+        void RenderBatch()
         {
+            if (renderVersion != _transcriptRenderVersion) return;
+            int stop = Math.Min(nextTurn + 16, allTurns.Count);
+            for (; nextTurn < stop; nextTurn++)
+            {
+                var turn = allTurns[nextTurn];
             bool isInterviewer = turn.Speaker == "interviewer";
             bool isAi = turn.Speaker is "ai" or "assistant";
             // macOS: microphone audio captured without speaker capture is not proof
@@ -934,7 +944,11 @@ public sealed partial class SettingsWindow : Window
             }
             previousStamp = stamp;
             DetailContentPanel.Children.Add(row);
+            }
+            if (nextTurn < allTurns.Count)
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RenderBatch);
         }
+        RenderBatch();
     }
     private StackPanel TranscriptLegendItem(string title, Color color)
     {
@@ -1027,6 +1041,7 @@ public sealed partial class SettingsWindow : Window
     private void ShowReportContent(MeetingReportModel report)
     {
         if (DetailContentPanel is null) return;
+        _transcriptRenderVersion++;
         DetailContentPanel.Children.Clear();
         UpdateHistoryTabs(true);
         _embeddedReport = new Controls.MeetingReportPanel

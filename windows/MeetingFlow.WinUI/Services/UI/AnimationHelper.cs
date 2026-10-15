@@ -54,8 +54,8 @@ public static class AnimationHelper
         var visual = ElementCompositionPreview.GetElementVisual(element);
         visual.StopAnimation("Opacity");
         visual.StopAnimation("Translation.Y");
-        visual.Properties.InsertVector3("Translation", new Vector3(0, 6, 0));
-        visual.Opacity = ReducedMotion || !animate ? 1f : 0.65f;
+        visual.Properties.InsertVector3("Translation", new Vector3(0, 3, 0));
+        visual.Opacity = ReducedMotion || !animate ? 1f : 0.85f;
         if (ReducedMotion || !animate)
         {
             visual.Properties.InsertVector3("Translation", Vector3.Zero);
@@ -65,13 +65,13 @@ public static class AnimationHelper
         var compositor = visual.Compositor;
         var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(.23f, 1), new Vector2(.32f, 1));
         var opacity = compositor.CreateScalarKeyFrameAnimation();
-        opacity.InsertKeyFrame(0, 0.65f);
+        opacity.InsertKeyFrame(0, 0.85f);
         opacity.InsertKeyFrame(1, 1f, easing);
-        opacity.Duration = TimeSpan.FromMilliseconds(200);
-        opacity.DelayTime = TimeSpan.FromMilliseconds(Math.Clamp(delayMs, 0, 75));
+        opacity.Duration = TimeSpan.FromMilliseconds(140);
+        opacity.DelayTime = TimeSpan.FromMilliseconds(Math.Clamp(delayMs, 0, 30));
 
         var translation = compositor.CreateScalarKeyFrameAnimation();
-        translation.InsertKeyFrame(0, 6f);
+        translation.InsertKeyFrame(0, 3f);
         translation.InsertKeyFrame(1, 0f, easing);
         translation.Duration = opacity.Duration;
         translation.DelayTime = opacity.DelayTime;
@@ -90,12 +90,11 @@ public static class AnimationHelper
         visual.Properties.StopAnimation("Translation");
         visual.Properties.InsertVector3("Translation", Vector3.Zero);
         if (ReducedMotion || Math.Abs(offsetY) < 0.5) return;
-        var spring = visual.Compositor.CreateSpringVector3Animation();
-        spring.InitialValue = new Vector3(0, (float)offsetY, 0);
-        spring.FinalValue = Vector3.Zero;
-        spring.DampingRatio = 0.98f;
-        spring.Period = TimeSpan.FromMilliseconds(280);
-        visual.Properties.StartAnimation("Translation", spring);
+        var motion = visual.Compositor.CreateVector3KeyFrameAnimation();
+        motion.InsertKeyFrame(0, new Vector3(0, (float)offsetY, 0));
+        motion.InsertKeyFrame(1, Vector3.Zero, visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(.23f, 1), new Vector2(.32f, 1)));
+        motion.Duration = TimeSpan.FromMilliseconds(130);
+        visual.Properties.StartAnimation("Translation", motion);
     }
     /// <summary>A glyph arriving in a rolling number: from <paramref name="fromY"/> below to rest, fading in (280 ms, SwiftUI smooth).</summary>
     public static void RollIn(UIElement element, float fromY)

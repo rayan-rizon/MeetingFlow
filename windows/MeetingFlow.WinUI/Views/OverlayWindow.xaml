@@ -747,10 +747,10 @@
                                                                         <Grid Width="16">
                                                                             <controls:AppIcon Glyph="check-circle" FontSize="12"
                                                                                               Foreground="#5B9BFF"
-                                                                                              Visibility="{Binding CheckVisibility}"/>
+                                                                                              Visibility="{Binding ShowActiveCheck, Converter={StaticResource BoolToVisibilityConverter}}"/>
                                                                             <controls:AppIcon Glyph="ph:circle" FontSize="12"
                                                                                               Foreground="{StaticResource TextSecondary}"
-                                                                                              Visibility="{Binding InactiveVisibility}"/>
+                                                                                              Visibility="{Binding ShowInactiveCircle, Converter={StaticResource BoolToVisibilityConverter}}"/>
                                                                         </Grid>
                                                                         <TextBlock Text="{Binding ProfileName}"
                                                                                    FontSize="13" FontWeight="{Binding NameWeight}"
@@ -763,7 +763,7 @@
                                                     </ItemsRepeater>
                                                     </ScrollViewer>
                                                     <!-- macOS shows this only once there is more than one profile. -->
-                                                    <StackPanel Spacing="10" Visibility="{Binding ShowManageProfiles}">
+                                                    <StackPanel Spacing="10" Visibility="{Binding ShowManageProfiles, Converter={StaticResource BoolToVisibilityConverter}}">
                                                         <Border Height="1" Opacity="0.12">
                                                             <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                         </Border>

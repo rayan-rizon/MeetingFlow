@@ -99,9 +99,9 @@ public sealed partial class AppLogoMarkView : ContentControl
         {
             var compositor = ElementCompositionPreview.GetElementVisual(_shadowHost).Compositor;
             var shadow = compositor.CreateDropShadow();
-            shadow.BlurRadius = 6f;
+            shadow.BlurRadius = 4f;
             shadow.Opacity = 0.28f;
-            shadow.Offset = new Vector3(0, 2, 0);
+            shadow.Offset = new Vector3(0, 1, 0);
             shadow.Color = Color.FromArgb(255, 0, 0, 0);
             shadow.Mask = _disc.GetAlphaMask();
 

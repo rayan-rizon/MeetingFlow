@@ -56,10 +56,17 @@ Latest candidate: `artifacts/windows/20261014-020702/MeetingFlow-win-x64.zip`. T
 ## Open public-release gates
 
 1. Connect a real microphone; verify both lanes and silence-triggered suggestions against the real service.
-2. Resolve the live credit-pack catalogue RLS failure (`42501`, permission denied for `is_admin`). Fallback cards load, but backend catalogue access is not healthy. No balance, subscription, or remote permission changes were made for this test.
+2. ~~Credit-pack catalogue RLS failure~~ - resolved. Migration `20261014120000_credit_packs_public_read_without_is_admin` is live; the anonymous catalogue read returns the three active packs and a fresh app run logs no catalogue warning (checked 15 October 2026).
 3. Sign the executable/distribution using the publisher's code-signing identity. No eligible certificate exists on this machine; this candidate is unsigned.
 4. Test the archive on a clean supported Windows machine, including first-launch onboarding, model download, browser sign-in/deep link, hotkeys, microphone/loopback, capture, report reload, and mixed-DPI/multi-monitor behavior. This developer machine has installed runtimes and cannot prove clean-machine compatibility.
 5. Observe cloud transcription latency over a representative meeting. Recovery succeeded, but a single successful fallback does not certify provider reliability.
 6. CodeScene's maintainability review is unavailable: `code_health_review` returned an invalid/expired token, and installation verification confirmed token failure plus API 401. No Code Health approval is claimed. The [safeguarding skill](<C:/Users/rayan/Desktop/Project/Meeting Flow/.agents/skills/safeguarding-ai-generated-code/SKILL.md>) requires: “Use Code Health safeguards before declaring AI-touched code ready.” Reauthorization and a successful review remain necessary for that gate.
 
 No public upload, installer registration, payment transaction, or production backend change was performed.
+
+## Final test pass - 15 October 2026
+
+- Verification script, Release and Debug: 434 Windows tests, 81 portable policy tests, 205 parity-subset tests, shared Rust core 416 tests - all passing, no skips with native capture enabled.
+- Live run on this machine (system audio only; microphone not exercised): meeting start via preflight, filler turns ignored locally, questions routed to answer and streamed in 4.0-4.3 s, System Audio switched off and on mid-meeting with the speaker lane reconnecting, report with AI insights after Stop, deep links to every Settings tab.
+- Release candidate built from this tree: 668 payload files, every hash matches the manifest, archive checksum matches, packaged app starts cleanly (no warnings in the log). Authenticode: not signed.
+- Deliberately not covered: microphone lane and silence-triggered suggestions, speaker-capture recovery on a headphone switch, clean-machine install, signing.

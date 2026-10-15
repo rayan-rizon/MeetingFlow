@@ -849,7 +849,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public ObservableCollection<ProfileChoice> ProfileChoices { get; } = new();
 
-    public Visibility ShowManageProfiles => ProfileManager.Shared.Profiles.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+    public bool ShowManageProfiles => ProfileManager.Shared.Profiles.Count > 1;
 
     public void RefreshProfileChoices()
     {
@@ -2300,8 +2300,8 @@ public class ResponseHistoryItem
 
 public sealed record ProfileChoice(Guid Id, string ProfileName, bool IsActive)
 {
-    public Visibility CheckVisibility => IsActive ? Visibility.Visible : Visibility.Collapsed;
-    public Visibility InactiveVisibility => IsActive ? Visibility.Collapsed : Visibility.Visible;
+    public bool ShowActiveCheck => IsActive;
+    public bool ShowInactiveCircle => !IsActive;
     public Windows.UI.Text.FontWeight NameWeight => IsActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium;
     public Microsoft.UI.Xaml.Media.Brush NameBrush { get; } = new Microsoft.UI.Xaml.Media.SolidColorBrush(IsActive ? Windows.UI.Color.FromArgb(255, 241, 245, 249) : Windows.UI.Color.FromArgb(255, 154, 154, 154));
     public Microsoft.UI.Xaml.Media.Brush RowBackground { get; } = new Microsoft.UI.Xaml.Media.SolidColorBrush(IsActiveColor(IsActive));
