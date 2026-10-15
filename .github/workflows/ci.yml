@@ -69,10 +69,22 @@ jobs:
     name: macOS & Swift Tests
     needs: changes
     if: github.ref == 'refs/heads/main' || needs.changes.outputs.macos == 'true'
-    runs-on: macos-15
+    # Package.swift declares swift-tools-version 6.4, which ships with Xcode 27.
+    # macos-15/macos-26 top out at Xcode 26 (Swift 6.2); `xcode-27` is the
+    # runner image that carries it.
+    runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # The shared-core static library is stored in Git LFS. Pull only it: the
+      # 148 MB Whisper model is also in LFS and the deterministic tests do not
+      # load it.
+      - name: Fetch Rust core static library from LFS
+        run: git lfs pull --include="shared/bindings/swift/**"
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
       - name: Cache Swift Package Manager
         uses: actions/cache@v4
         with:
@@ -95,6 +107,12 @@ jobs:
     if: github.ref == 'refs/heads/main' || needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # lib/config.ts refuses to build without these. Both are the public
+    # project URL and anon key, which already ship inside the desktop apps;
+    # RLS, not secrecy, protects the data behind them.
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://rapewbvtyyscdjrmpqxc.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJhcGV3YnZ0eXlzY2Rqcm1wcXhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzI4MDc0ODcsImV4cCI6MjA4ODM4MzQ4N30.Xgzchz_WJf7Wen6HSvtIutkgjx3uCMmNc_IRsNphsyY
     defaults:
       run:
         working-directory: web
@@ -133,7 +151,10 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno check supabase/functions/ai-proxy/index.ts
+      # The repo-root package.json puts Deno in manual node_modules mode, where
+      # the transitive `npm:openai` types of jsr:@supabase/functions-js are never
+      # installed. `auto` lets Deno fetch them itself.
+      - run: deno check --node-modules-dir=auto supabase/functions/ai-proxy/index.ts
       - name: Edge and billing contract regressions
         run: deno test --allow-env --allow-read=supabase/functions/flux-relay --import-map=Tests/security/deno.import-map.json Tests/security/edge-boundaries.test.ts Tests/security/lifecycle-email-edge.test.ts supabase/functions/ai-proxy supabase/functions/flux-relay supabase/functions/_shared
       - name: PostgreSQL billing, recovery and dashboard regressions
@@ -153,17 +174,42 @@ jobs:
     needs: changes
     if: github.ref == 'refs/heads/main' || needs.changes.outputs.windows == 'true'
     runs-on: windows-2025
-    timeout-minutes: 20
+    # A cold run builds the Rust core and installs uniffi-bindgen-cs from git.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      # meeting_flow_core.dll is gitignored: the WinUI project (and the tests,
+      # which reference it) refuse to build without it, so CI builds it from
+      # the shared Rust core exactly as a release does.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shared -> target
+          # Keeps the pinned uniffi-bindgen-cs in ~/.cargo/bin between runs.
+          cache-bin: true
+      # No `cache: true`: it needs packages.lock.json, which this repo does not
+      # keep, and setup-dotnet fails before anything compiles.
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-          cache: true
+      - name: Build Rust core (x64) and sync C# bindings
+        shell: pwsh
+        run: windows/scripts/sync-rust-core.ps1 -RustTarget x86_64-pc-windows-msvc
       - name: Test shared Windows logic
         run: dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj --configuration Release
       - name: Build WinUI x64
         run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-x64
+      - name: Build Rust core (arm64)
+        if: github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: windows/scripts/sync-rust-core.ps1 -RustTarget aarch64-pc-windows-msvc
       - name: Build WinUI arm64 (main branch only)
         if: github.ref == 'refs/heads/main'
         run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-arm64
+      # The bindings are checked in. If regenerating them from the current Rust
+      # core changes them, the committed C# no longer matches the DLL's FFI.
+      - name: Checked-in C# bindings match the Rust core
+        shell: bash
+        run: git diff --exit-code --stat -- shared/bindings/csharp windows/MeetingFlow.Core/meeting_flow_core.cs windows/MeetingFlow.WinUI/Bindings
