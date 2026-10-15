@@ -109,17 +109,8 @@ jobs:
           key: ${{ runner.os }}-spm-${{ hashFiles('Package.resolved') }}
           restore-keys: |
             ${{ runner.os }}-spm-
-      # LocalDataProtection stores its device key in the Keychain on first use.
-      # On a headless runner a write to the default keychain can wait forever
-      # on an unlock prompt (the suite went silent for 16 minutes), so tests
-      # get their own unlocked keychain.
-      - name: Unlocked keychain for tests
-        run: |
-          security create-keychain -p ci "$RUNNER_TEMP/ci.keychain-db"
-          security set-keychain-settings -lut 21600 "$RUNNER_TEMP/ci.keychain-db"
-          security unlock-keychain -p ci "$RUNNER_TEMP/ci.keychain-db"
-          security list-keychains -d user -s "$RUNNER_TEMP/ci.keychain-db"
-          security default-keychain -d user -s "$RUNNER_TEMP/ci.keychain-db"
+      # Tests must not touch the real Keychain: on a headless runner it waits
+      # forever on an access prompt (LocalDataProtectionTests now pass a key).
       - name: Swift deterministic tests
         timeout-minutes: 12
         # Unbuffered, so a hang names the test it is stuck in.
@@ -235,8 +226,15 @@ jobs:
       - name: Build Rust core (x64) and sync C# bindings
         shell: pwsh
         run: windows/scripts/sync-rust-core.ps1 -RustTarget x86_64-pc-windows-msvc
+      # The suite once hung with no output until the job timed out. Print each
+      # test as it runs, and let the blame collector name and kill a test that
+      # stalls instead of losing the whole job to it.
       - name: Test shared Windows logic
-        run: dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj --configuration Release
+        timeout-minutes: 15
+        run: >-
+          dotnet test windows/MeetingFlow.Tests/MeetingFlow.Tests.csproj --configuration Release
+          --logger "console;verbosity=normal"
+          --blame-hang-timeout 3m --blame-hang-dump-type none
       - name: Build WinUI x64
         run: dotnet build windows/MeetingFlow.WinUI/MeetingFlow.WinUI.csproj --configuration Release --runtime win-x64
       - name: Build Rust core (arm64)
