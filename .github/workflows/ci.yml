@@ -226,6 +226,18 @@ jobs:
       - name: Build Rust core (x64) and sync C# bindings
         shell: pwsh
         run: windows/scripts/sync-rust-core.ps1 -RustTarget x86_64-pc-windows-msvc
+      # Debug/test builds are framework-dependent (WindowsAppSdkBootstrapInitialize):
+      # the WinUI assembly's module initializer looks for the Windows App
+      # Runtime the moment the tests load it. The runner image does not ship
+      # it, so xUnit discovery sat waiting until the job timed out.
+      - name: Install Windows App Runtime 1.8
+        shell: pwsh
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP "windowsappruntimeinstall-x64.exe"
+          Invoke-WebRequest "https://aka.ms/windowsappsdk/1.8/latest/windowsappruntimeinstall-x64.exe" -OutFile $installer
+          & $installer --quiet --force
+          if ($LASTEXITCODE -ne 0) { throw "Windows App Runtime install failed ($LASTEXITCODE)" }
+          Get-AppxPackage -Name "Microsoft.WindowsAppRuntime.1.8*" | Select-Object Name, Version
       # The suite once hung with no output until the job timed out. Print each
       # test as it runs, and let the blame collector name and kill a test that
       # stalls instead of losing the whole job to it.
