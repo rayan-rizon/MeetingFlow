@@ -10,6 +10,7 @@ import {
 import { annotateResponseWithBudget } from "./response-budget.ts";
 import { DEVICE_ID_HEADER } from "../_shared/free-tier.ts";
 import { admitAIRequest } from "./admission.ts";
+import { screenAndReserve } from "./screen-and-reserve.ts";
 import { UsageAccounting } from "./usage-accounting.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
@@ -1284,11 +1285,13 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
-      const safetyError = await moderateOpenRouterInput(options)
-        .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
-      if (safetyError) return safetyError;
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
+      const reserveResult = await screenAndReserve(
+        () => moderateOpenRouterInput(options)
+          .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503)),
+        () => reserveUsageCredits(accounting, reservedCreditsCost),
+        () => accounting.complete({ outcome: "refunded", model: requestedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 }),
+      );
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
       await accounting.dispatch();
@@ -1314,13 +1317,15 @@ Deno.serve(async (req: Request) => {
         topK,
         maxOutputTokens,
       };
-      // Admission, profile authorization and input safety all precede paid work.
-      const inputSafety = moderateOpenRouterInput(options)
-        .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503));
-      const safetyError = await inputSafety;
-      if (safetyError) return safetyError;
+      // Admission, profile authorization and input safety all precede paid
+      // work. Screening and the credit reservation run side by side.
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
-      const reserveResult = await reserveUsageCredits(accounting, reservedCreditsCost);
+      const reserveResult = await screenAndReserve(
+        () => moderateOpenRouterInput(options)
+          .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503)),
+        () => reserveUsageCredits(accounting, reservedCreditsCost),
+        () => accounting.complete({ outcome: "refunded", model: requestedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 }),
+      );
       mark("reserve");
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
