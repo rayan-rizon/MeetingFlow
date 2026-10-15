@@ -2147,6 +2147,9 @@ public sealed partial class OverlayWindow : Window
     private CompositionRoundedRectangleGeometry? _panelClipGeometry;
     private RectangleGeometry? _revealClipGeometry;
 
+    // macOS closes the profile popover as soon as a row (or Manage Profiles) is chosen.
+    private void ProfileChoice_Click(object sender, RoutedEventArgs e) => ProfileChipButton.Flyout?.Hide();
+
     private void RetrySpeakerCapture_Click(object sender, RoutedEventArgs e) =>
         ViewModel.RetrySpeakerCapture();
 

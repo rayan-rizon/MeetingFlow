@@ -652,7 +652,7 @@
                     <StackPanel Spacing="4"><TextBlock Text="Audio &amp; Models" Style="{StaticResource PageTitle}"/><TextBlock Text="Choose capture sources, transcription routing, and answer intelligence." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- Model Selection -->
-                    <controls:ModernSettingsSection Title="Audio Sources" IconGlyph="&#xE720;">
+                    <controls:ModernSettingsSection Title="Audio Sources" IconGlyph="waveform-mic">
                         <StackPanel Spacing="4">
 
                             <!-- Actual microphone capture state -->
@@ -715,7 +715,7 @@
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
-                    <controls:ModernSettingsSection Title="Speech Recognition" IconGlyph="&#xE720;">
+                    <controls:ModernSettingsSection Title="Speech Recognition" IconGlyph="ph:ear">
                         <StackPanel Spacing="12">
                             <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <TextBlock Text="Mode" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
@@ -985,7 +985,7 @@
 </StackPanel>
 </controls:ModernSettingsSection>
 
-                    <controls:ModernSettingsSection Title="Transcript Panel" IconGlyph="">
+                    <controls:ModernSettingsSection Title="Transcript Panel" IconGlyph="&#xE790;">
                         <StackPanel Spacing="12">
 
                             <StackPanel Spacing="8">
@@ -1442,7 +1442,7 @@
                     </Border>
 
                     <!-- DATA MANAGEMENT (macOS HistoryDataView Section 2) -->
-                    <controls:ModernSettingsSection Grid.Row="2" Title="Data Management" IconGlyph="">
+                    <controls:ModernSettingsSection Grid.Row="2" Title="Data Management" IconGlyph="ph:folder">
                         <StackPanel Spacing="12">
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
@@ -1561,21 +1561,35 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <Border Width="38" Height="38" CornerRadius="10" Background="#1AF6A50D">
-                                    <controls:AppIcon Glyph="{x:Bind ViewModel.CurrentPlanTierGlyph, Mode=OneWay}" FontSize="19"
-                                               Foreground="{StaticResource AccentOrange}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Border Width="38" Height="38" CornerRadius="10" Background="{x:Bind ViewModel.CurrentPlanTileBrush, Mode=OneWay}">
+                                    <controls:AppIcon Glyph="{x:Bind ViewModel.CurrentPlanTierGlyph, Mode=OneWay}" FontSize="17"
+                                               Foreground="{x:Bind ViewModel.CurrentPlanAccentBrush, Mode=OneWay}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" Spacing="7">
-                                        <TextBlock Text="{x:Bind ViewModel.PlanNameText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
-
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="{x:Bind ViewModel.PlanNameText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                        <Border CornerRadius="10" Padding="7,3" VerticalAlignment="Center" BorderThickness="0.5"
+                                                Background="{x:Bind ViewModel.CurrentPlanBadgeFill, Mode=OneWay}"
+                                                BorderBrush="{x:Bind ViewModel.CurrentPlanBadgeStroke, Mode=OneWay}"
+                                                Visibility="{x:Bind ViewModel.CurrentPlanBadgeVisibility, Mode=OneWay}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <controls:AppIcon Glyph="{x:Bind ViewModel.CurrentPlanTierGlyph, Mode=OneWay}" FontSize="8.5"
+                                                                  Foreground="{x:Bind ViewModel.CurrentPlanAccentBrush, Mode=OneWay}"/>
+                                                <TextBlock Text="{x:Bind ViewModel.PlanBadgeText, Mode=OneWay}" FontSize="8.5" FontWeight="Bold"
+                                                           Foreground="{x:Bind ViewModel.CurrentPlanAccentBrush, Mode=OneWay}"/>
+                                            </StackPanel>
+                                        </Border>
                                     </StackPanel>
                                     <TextBlock Text="{x:Bind ViewModel.SubscriptionRenewalText, Mode=OneWay}"
-                                               FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/>
+                                               FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextSecondary}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Spacing="1" HorizontalAlignment="Right">
-                                    <TextBlock Text="{x:Bind ViewModel.CurrentPlanPriceText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AccentOrange}" HorizontalAlignment="Right"/>
-                                    <TextBlock Text="{x:Bind ViewModel.CurrentPlanStatusText, Mode=OneWay}" FontSize="9.5" Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Right"/>
+                                    <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
+                                        <TextBlock Text="{x:Bind ViewModel.CurrentPlanPriceValueText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AccentOrange}" VerticalAlignment="Bottom"/>
+                                        <TextBlock Text="/mo" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Bottom" Margin="0,0,0,2"
+                                                   Visibility="{x:Bind ViewModel.CurrentPlanPriceSuffixVisibility, Mode=OneWay}"/>
+                                    </StackPanel>
+                                    <TextBlock Text="{x:Bind ViewModel.CurrentPlanStatusText, Mode=OneWay}" FontSize="9.5" FontWeight="Medium" Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Right"/>
                                 </StackPanel>
                             </Grid>
                             <Border Background="{StaticResource Divider}" Height="1"/>
@@ -1588,11 +1602,18 @@
                                     <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.CreditAllowanceText, Mode=OneWay}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
                                         <TextBlock Text="{x:Bind ViewModel.CreditUsageSummaryText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                        <Border CornerRadius="8" Background="#1A34D399" Padding="6,2"><TextBlock Text="{x:Bind ViewModel.CreditUsagePercentBadgeText, Mode=OneWay}" FontSize="9" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/></Border>
+                                        <Border CornerRadius="9" Background="{x:Bind ViewModel.UsageBadgeFill, Mode=OneWay}" Padding="6,2"><TextBlock Text="{x:Bind ViewModel.CreditUsagePercentBadgeText, Mode=OneWay}" FontSize="9.5" FontWeight="Bold" Foreground="{x:Bind ViewModel.UsageAccentBrush, Mode=OneWay}"/></Border>
                                     </StackPanel>
                                 </Grid>
                                 <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.UsageProgressBarValue, Mode=OneWay}"
-                                             Height="7" CornerRadius="4" Foreground="{StaticResource AccentGreen}"/>
+                                             Height="7" MinHeight="7" CornerRadius="4" Background="#14FFFFFF"
+                                             Foreground="{x:Bind ViewModel.UsageGradientBrush, Mode=OneWay}">
+                                    <ProgressBar.Resources>
+                                        <x:Double x:Key="ProgressBarTrackHeight">7</x:Double>
+                                        <x:Double x:Key="ProgressBarMinHeight">7</x:Double>
+                                        <CornerRadius x:Key="ProgressBarCornerRadius">4</CornerRadius>
+                                    </ProgressBar.Resources>
+                                </ProgressBar>
                                 <StackPanel Orientation="Horizontal" Spacing="10">
 
                                     <StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="bolt-fill" FontSize="11" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind ViewModel.CreditsLeftText, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/></StackPanel>
@@ -1649,7 +1670,7 @@
 
                                                 <StackPanel Grid.Row="1" Spacing="1">
                                                     <controls:AnimatedPriceText Text="{x:Bind PriceText, Mode=OneWay}" Foreground="{StaticResource TextPrimary}"/>
-                                                    <TextBlock Text="{x:Bind BillingDetailText, Mode=OneWay}" FontSize="10" Foreground="{StaticResource TextSecondary}"
+                                                    <TextBlock Loaded="BillingDetail_Loaded" Text="{x:Bind BillingDetailText, Mode=OneWay}" FontSize="8.5" Foreground="{StaticResource TextMuted}"
                                                                Visibility="{x:Bind ShowBillingDetail, Mode=OneWay}"/>
                                                 </StackPanel>
                                                 <TextBlock Grid.Row="2" Text="{x:Bind Tagline}" FontSize="10" FontWeight="Medium"
@@ -1669,8 +1690,8 @@
                                                         Background="{x:Bind PlanActionBrush}"
                                                         Foreground="White"
                                                         FontWeight="SemiBold"
-                                                        Padding="0,6" FontSize="12" MinHeight="28"
-                                                        CornerRadius="9"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="check-circle" FontSize="11" Foreground="{StaticResource AccentGreen}" Visibility="{x:Bind ShowCurrentLabel}"/><TextBlock Text="{x:Bind PlanActionText}"/></StackPanel></Button>
+                                                        Padding="0,6" FontSize="10.5" MinHeight="30"
+                                                        CornerRadius="15"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="check-circle" FontSize="11" Foreground="{StaticResource AccentGreen}" Visibility="{x:Bind ShowCurrentLabel}"/><TextBlock Text="{x:Bind PlanActionText}"/></StackPanel></Button>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>

@@ -186,6 +186,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             ProfileManager.Shared.SetActiveProfile(id);
             OnPropertyChanged(nameof(ActiveProfileName));
             OnPropertyChanged(nameof(Profiles));
+            RefreshProfileChoices();
         });
         SignOutCommand = new WinUIRelayCommand(async () =>
         {
@@ -224,6 +225,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnWarning += HandleWarning;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         EventBus.Shared.OnSystemAudioStateChanged += NotifyPopoverRowsChanged;
+        ProfileManager.Shared.Profiles.CollectionChanged += (_, _) => RefreshProfileChoices();
+        ProfileManager.Shared.PropertyChanged += (_, _) => RefreshProfileChoices();
+        RefreshProfileChoices();
         EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady += PresentReport;
         EventBus.Shared.OnMeetingInsightsChanged += ApplyInsightsUpdate;
@@ -838,6 +842,23 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Profile list for Profile flyout (macOS ControlBarProfilePopover).</summary>
     public ObservableCollection<UserProfileModel> Profiles => ProfileManager.Shared.Profiles;
+
+    /// <summary>
+    /// The profile popover's rows: macOS marks only the active profile (a filled blue check and a
+    /// tinted row); every other row is plain text.
+    /// </summary>
+    public ObservableCollection<ProfileChoice> ProfileChoices { get; } = new();
+
+    public Visibility ShowManageProfiles => ProfileManager.Shared.Profiles.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+
+    public void RefreshProfileChoices()
+    {
+        var activeId = ProfileManager.Shared.ActiveProfile.Id;
+        ProfileChoices.Clear();
+        foreach (var profile in ProfileManager.Shared.Profiles)
+            ProfileChoices.Add(new ProfileChoice(profile.Id, profile.ProfileName, profile.Id == activeId));
+        OnPropertyChanged(nameof(ShowManageProfiles));
+    }
 
     /// <summary>Active profile name shown on the Profile chip.</summary>
     public string ActiveProfileName => ProfileManager.Shared.ActiveProfile.ProfileName;
@@ -2276,3 +2297,14 @@ public class ResponseHistoryItem
 }
 
 // WinUIRelayCommand and WinUIRelayCommand<T> are defined in WinUIRelayCommand.cs
+
+public sealed record ProfileChoice(Guid Id, string ProfileName, bool IsActive)
+{
+    public Visibility CheckVisibility => IsActive ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility InactiveVisibility => IsActive ? Visibility.Collapsed : Visibility.Visible;
+    public Windows.UI.Text.FontWeight NameWeight => IsActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium;
+    public Microsoft.UI.Xaml.Media.Brush NameBrush { get; } = new Microsoft.UI.Xaml.Media.SolidColorBrush(IsActive ? Windows.UI.Color.FromArgb(255, 241, 245, 249) : Windows.UI.Color.FromArgb(255, 154, 154, 154));
+    public Microsoft.UI.Xaml.Media.Brush RowBackground { get; } = new Microsoft.UI.Xaml.Media.SolidColorBrush(IsActiveColor(IsActive));
+    private static Windows.UI.Color IsActiveColor(bool active) =>
+        active ? Windows.UI.Color.FromArgb(40, 91, 155, 255) : Windows.UI.Color.FromArgb(0, 0, 0, 0);
+}

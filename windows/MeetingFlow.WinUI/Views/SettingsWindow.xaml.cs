@@ -603,6 +603,17 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    // macOS: the "/yr billed annually" caption arrives with .move(edge: .top).combined(with: .opacity).
+    private void BillingDetail_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not TextBlock caption || caption.Tag is "wired") return;
+        caption.Tag = "wired";
+        caption.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (element, _) =>
+        {
+            if (((UIElement)element).Visibility == Visibility.Visible)
+                AnimationHelper.Reveal((UIElement)element, TimeSpan.FromMilliseconds(280), rise: -8);
+        });
+    }
     private void AnimateBillingSelection()
     {
         var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(BillingSelection);
@@ -611,7 +622,7 @@ public sealed partial class SettingsWindow : Window
         if (AnimationHelper.ReducedMotion) { visual.Offset = new System.Numerics.Vector3(target, visual.Offset.Y, visual.Offset.Z); return; }
         var animation = visual.Compositor.CreateScalarKeyFrameAnimation();
         animation.InsertKeyFrame(1, target, visual.Compositor.CreateCubicBezierEasingFunction(new(.22f, 1), new(.36f, 1)));
-        animation.Duration = TimeSpan.FromMilliseconds(280);
+        animation.Duration = TimeSpan.FromMilliseconds(320); // SwiftUI .smooth(duration: 0.32)
         visual.StartAnimation("Offset.X", animation);
     }
 
@@ -626,7 +637,7 @@ public sealed partial class SettingsWindow : Window
         int order = 0;
         foreach (var section in sections.Where(element => element.Visibility == Visibility.Visible))
         {
-            AnimationHelper.RevealSettingsSection(section, Math.Min(order, 3) * 10, animatePointerSelection);
+            AnimationHelper.RevealSettingsSection(section, Math.Min(order + 1, 3) * 25, animatePointerSelection);
             order++;
         }
     }

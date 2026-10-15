@@ -212,7 +212,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
 
     private static string BillingDetailFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling)
         => isAnnualBilling && usdCents > 0
-            ? $"{sub.FormatAnnualPrice(usdCents, bdtCents)} /yr billed annually"
+            ? $"{sub.FormatAnnualPrice(usdCents, bdtCents)}/yr billed annually"
             : string.Empty;
 
     private static string PlanTagline(string id) => id switch

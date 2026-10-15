@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using System.Windows.Input;
+using Microsoft.UI.Xaml;
 using MeetingFlow.WinUI.Models;
 using MeetingFlow.WinUI.Services;
 
@@ -1217,6 +1218,35 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    private Windows.UI.Color CurrentPlanAccent => Sub.PlanId switch
+    {
+        "starter" => Windows.UI.Color.FromArgb(255, 91, 155, 255),
+        "pro" => Windows.UI.Color.FromArgb(255, 0xFF, 0x9D, 0x5C),
+        "unlimited" => Windows.UI.Color.FromArgb(255, 0xF2, 0xBF, 0x40),
+        _ => Windows.UI.Color.FromArgb(255, 0x9A, 0x9A, 0x9A),
+    };
+
+    private static Microsoft.UI.Xaml.Media.SolidColorBrush AccentBrush(Windows.UI.Color c, byte alpha = 255) =>
+        new(Windows.UI.Color.FromArgb(alpha, c.R, c.G, c.B));
+
+    public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanAccentBrush => AccentBrush(CurrentPlanAccent);
+    public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanTileBrush => AccentBrush(CurrentPlanAccent, 38);
+    public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanBadgeFill => AccentBrush(CurrentPlanAccent, 36);
+    public Microsoft.UI.Xaml.Media.SolidColorBrush CurrentPlanBadgeStroke => AccentBrush(CurrentPlanAccent, 77);
+    public Visibility CurrentPlanBadgeVisibility => Sub.PlanId is "starter" or "pro" or "unlimited" ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>"$19.99" — the suffix is its own, smaller run, like the Mac's baseline-aligned "/mo".</summary>
+    public string CurrentPlanPriceValueText
+    {
+        get
+        {
+            if (Sub.IsFreePlan) return "Free Tier";
+            var plan = Sub.CurrentPlan;
+            return plan is null ? "Plan access" : Sub.FormatPrice(plan.PriceUsdCents, plan.PriceBdtCents);
+        }
+    }
+    public Visibility CurrentPlanPriceSuffixVisibility => !Sub.IsFreePlan && Sub.CurrentPlan is not null ? Visibility.Visible : Visibility.Collapsed;
+
     public string CurrentPlanStatusText => Sub.IsFreePlan
         ? "Upgrade for full access"
         : Sub.Subscription is null ? "Plan access" : "Active subscription";
@@ -1252,12 +1282,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string CreditUsagePercentBadgeText => Sub.CreditLimit > 0 ? $"{(int)Math.Round(Sub.UsagePercent * 100)}% used" : string.Empty;
     public string PackBoostText => $"{Sub.PackCreditsAvailable:0} pack credits";
     public bool ShowPackBoost => Sub.PackCreditsAvailable > 0;
+    // macOS tierIconName / tierAccentColor / planBadge.
     public string CurrentPlanTierGlyph => Sub.PlanId switch
     {
-        "starter" => "bolt",
-        "pro" => "\uE943",
+        "starter" => "bolt-fill",
+        "pro" => "star-fill",
         "unlimited" => "crown-fill",
-        _ => "\uE77B"
+        _ => "ph:user-fill"
     };
 
     public List<CreditPackRow> CreditPacks => Sub.CreditPacks;
@@ -1332,6 +1363,31 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string UsagePercentText => $"{(int)Math.Round(Sub.UsagePercent * 100)}%";
+    // macOS usageColor / usageGradientColors: green until 70 %, orange until 90 %, then red.
+    public Microsoft.UI.Xaml.Media.Brush UsageGradientBrush
+    {
+        get
+        {
+            var (a, b) = Sub.UsagePercent > 0.9 ? (Windows.UI.Color.FromArgb(255, 0xF8, 0x71, 0x71), Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x00))
+                : Sub.UsagePercent > 0.7 ? (Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x00), Windows.UI.Color.FromArgb(255, 0xFF, 0x9D, 0x5C))
+                : (Windows.UI.Color.FromArgb(255, 0x34, 0xD3, 0x99), Windows.UI.Color.FromArgb(255, 0x4D, 0xD9, 0x80));
+            return new Microsoft.UI.Xaml.Media.LinearGradientBrush
+            {
+                StartPoint = new Windows.Foundation.Point(0, 0.5),
+                EndPoint = new Windows.Foundation.Point(1, 0.5),
+                GradientStops = { new() { Color = a, Offset = 0 }, new() { Color = b, Offset = 1 } },
+            };
+        }
+    }
+
+    public Microsoft.UI.Xaml.Media.SolidColorBrush UsageAccentBrush => new(
+        Sub.UsagePercent > 0.9 ? Windows.UI.Color.FromArgb(255, 0xF8, 0x71, 0x71)
+        : Sub.UsagePercent > 0.7 ? Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x00)
+        : Windows.UI.Color.FromArgb(255, 0x34, 0xD3, 0x99));
+    public Microsoft.UI.Xaml.Media.SolidColorBrush UsageBadgeFill => new(
+        Sub.UsagePercent > 0.9 ? Windows.UI.Color.FromArgb(46, 0xF8, 0x71, 0x71)
+        : Sub.UsagePercent > 0.7 ? Windows.UI.Color.FromArgb(46, 0xFF, 0x55, 0x00)
+        : Windows.UI.Color.FromArgb(46, 0x34, 0xD3, 0x99));
     public double UsageProgressBarValue => Math.Clamp(Sub.UsagePercent * 100, 0, 100);
 
     private void HandleSubscriptionChanged(object? sender, PropertyChangedEventArgs e)
@@ -1345,6 +1401,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ResetDateText));
         OnPropertyChanged(nameof(UsagePercentText));
         OnPropertyChanged(nameof(UsageProgressBarValue));
+        OnPropertyChanged(nameof(UsageGradientBrush));
+        OnPropertyChanged(nameof(UsageAccentBrush));
+        OnPropertyChanged(nameof(UsageBadgeFill));
         OnPropertyChanged(nameof(SubscriptionPageSubtitle));
         OnPropertyChanged(nameof(CurrentPlanPriceText));
         OnPropertyChanged(nameof(CurrentPlanStatusText));
@@ -1356,6 +1415,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(PackBoostText));
         OnPropertyChanged(nameof(ShowPackBoost));
         OnPropertyChanged(nameof(CurrentPlanTierGlyph));
+        OnPropertyChanged(nameof(CurrentPlanAccentBrush));
+        OnPropertyChanged(nameof(CurrentPlanTileBrush));
+        OnPropertyChanged(nameof(CurrentPlanBadgeFill));
+        OnPropertyChanged(nameof(CurrentPlanBadgeStroke));
+        OnPropertyChanged(nameof(CurrentPlanBadgeVisibility));
+        OnPropertyChanged(nameof(CurrentPlanPriceValueText));
+        OnPropertyChanged(nameof(CurrentPlanPriceSuffixVisibility));
         OnPropertyChanged(nameof(CanCreateProfile));
         OnPropertyChanged(nameof(ProfileLimitDescription));
         OnPropertyChanged(nameof(CreditPackPurchaseAvailable));

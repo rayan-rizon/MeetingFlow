@@ -708,8 +708,8 @@
                                                 ShouldConstrainToRootBounds="False"
                                                 FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
                                             <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
-                                            <!-- macOS ControlBarProfilePopover: .frame(width: 320) -->
-                                            <Border Width="280" CornerRadius="14" Padding="14"
+                                            <!-- macOS ControlBarProfilePopover: width 320, padding 16, VStack spacing 10. -->
+                                            <Border Width="320" CornerRadius="16" Padding="16"
                                                     BorderThickness="0.75"
                                                     Background="{StaticResource GlassPopoverBg}">
                                                 <Border.BorderBrush>
@@ -721,63 +721,71 @@
                                                 <StackPanel Spacing="10">
                                                     <TextBlock Text="Active Profile"
                                                                FontSize="14" FontWeight="Bold"
-                                                               FontFamily="{StaticResource RoundedFont}"
                                                                Foreground="{StaticResource TextPrimary}"/>
                                                     <TextBlock Text="Choose the profile used for live coaching"
                                                                FontSize="11"
-                                                               FontFamily="{StaticResource RoundedFont}"
-                                                               Foreground="{StaticResource TextDimmed}"
+                                                               Foreground="{StaticResource TextSecondary}"
                                                                TextWrapping="Wrap"/>
-                                                    <Border Height="0.5" Opacity="0.15">
+                                                    <Border Height="1" Opacity="0.12">
                                                         <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                     </Border>
-                                                    <ItemsRepeater ItemsSource="{Binding Profiles}">
+                                                    <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto">
+                                                    <ItemsRepeater ItemsSource="{Binding ProfileChoices}">
                                                         <ItemsRepeater.Layout>
-                                                            <StackLayout Spacing="2"/>
+                                                            <StackLayout Spacing="4"/>
                                                         </ItemsRepeater.Layout>
                                                         <ItemsRepeater.ItemTemplate>
-                                                            <DataTemplate                                       >
+                                                            <DataTemplate>
                                                                 <Button CommandParameter="{Binding Id}"
-                                                                    AutomationProperties.Name="Switch to this profile"
+                                                                        AutomationProperties.Name="{Binding ProfileName}"
                                                                         Command="{Binding DataContext.SetActiveProfileCommand, ElementName=RootGrid}"
+                                                                        Click="ProfileChoice_Click"
                                                                         HorizontalAlignment="Stretch"
                                                                         HorizontalContentAlignment="Left"
-                                                                        Background="Transparent" BorderThickness="0"
-                                                                        Padding="10,6" CornerRadius="8">
+                                                                        Background="{Binding RowBackground}" BorderThickness="0"
+                                                                        Padding="10,5" CornerRadius="6">
                                                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                                                        <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                                                                  Glyph="&#xE73E;" FontSize="11"
-                                                                                  Foreground="{StaticResource AccentBlue}"/>
+                                                                        <Grid Width="16">
+                                                                            <controls:AppIcon Glyph="check-circle" FontSize="12"
+                                                                                              Foreground="#5B9BFF"
+                                                                                              Visibility="{Binding CheckVisibility}"/>
+                                                                            <controls:AppIcon Glyph="ph:circle" FontSize="12"
+                                                                                              Foreground="{StaticResource TextSecondary}"
+                                                                                              Visibility="{Binding InactiveVisibility}"/>
+                                                                        </Grid>
                                                                         <TextBlock Text="{Binding ProfileName}"
-                                                                                   FontSize="13" FontWeight="Medium"
-                                                                                   FontFamily="{StaticResource RoundedFont}"
-                                                                                   Foreground="{StaticResource TextPrimary}"/>
+                                                                                   FontSize="13" FontWeight="{Binding NameWeight}"
+                                                                                   MaxWidth="235" TextTrimming="CharacterEllipsis"
+                                                                                   Foreground="{Binding NameBrush}"/>
                                                                     </StackPanel>
                                                                 </Button>
                                                             </DataTemplate>
                                                         </ItemsRepeater.ItemTemplate>
                                                     </ItemsRepeater>
-                                                    <Border Height="0.5" Opacity="0.15">
-                                                        <Border.Background><SolidColorBrush Color="White"/></Border.Background>
-                                                    </Border>
-                                                    <Button Command="{Binding OpenProfileSettingsCommand}"
-                                                            HorizontalAlignment="Stretch"
-                                                            HorizontalContentAlignment="Left"
-                                                            Background="Transparent" BorderThickness="0"
-                                                            Padding="6,4" CornerRadius="6" AutomationProperties.Name="Open settings">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                                                      Glyph="&#xE9E9;" FontSize="11"
-                                                                      Foreground="{StaticResource TextSecondary}"/>
-                                                            <TextBlock Text="Manage Profiles in Settings"
-                                                                       FontSize="13" FontWeight="Medium"
-                                                                       FontFamily="{StaticResource RoundedFont}"
-                                                                       Foreground="{StaticResource TextSecondary}"/>
-                                                        </StackPanel>
-                                                    </Button>
+                                                    </ScrollViewer>
+                                                    <!-- macOS shows this only once there is more than one profile. -->
+                                                    <StackPanel Spacing="10" Visibility="{Binding ShowManageProfiles}">
+                                                        <Border Height="1" Opacity="0.12">
+                                                            <Border.Background><SolidColorBrush Color="White"/></Border.Background>
+                                                        </Border>
+                                                        <Button Command="{Binding OpenProfileSettingsCommand}"
+                                                                Click="ProfileChoice_Click"
+                                                                HorizontalAlignment="Stretch"
+                                                                HorizontalContentAlignment="Left"
+                                                                Background="Transparent" BorderThickness="0"
+                                                                Padding="10,5" CornerRadius="6" AutomationProperties.Name="Manage profiles in Settings">
+                                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                <controls:AppIcon Glyph="&#xE9E9;" FontSize="12" Width="16"
+                                                                                  Foreground="{StaticResource TextSecondary}"/>
+                                                                <TextBlock Text="Manage Profiles in Settings"
+                                                                           FontSize="13" FontWeight="Medium"
+                                                                           Foreground="{StaticResource TextSecondary}"/>
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </Border>
-                                        </Flyout>
+</Flyout>
                                     </Button.Flyout>
                                     <!-- Glass capsule outer shell (matching macOS .thinMaterial capsule) -->
                                     <Border x:Name="ProfileCapsule"

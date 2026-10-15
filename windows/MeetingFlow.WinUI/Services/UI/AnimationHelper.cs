@@ -43,8 +43,9 @@ public static class AnimationHelper
     }
 
     /// <summary>
-    /// A shorter settings-page entrance, requested after comparing the Mac treatment. Starts
-    /// readable at 85% opacity and 3 DIPs below its final position, then settles in place.
+    /// macOS <c>SettingsSectionEntrance</c>: a section starts at 65 % opacity, 6 pt low, and settles over
+    /// 200 ms on cubic-bezier(.23, 1, .32, 1). <paramref name="delayMs"/> is the Mac's
+    /// <c>min(order, 3) × 25 ms</c> stagger, so a whole page is settled within 275 ms.
     /// </summary>
     public static void RevealSettingsSection(UIElement element, int delayMs = 0, bool animate = true)
     {
@@ -53,8 +54,8 @@ public static class AnimationHelper
         var visual = ElementCompositionPreview.GetElementVisual(element);
         visual.StopAnimation("Opacity");
         visual.StopAnimation("Translation.Y");
-        visual.Properties.InsertVector3("Translation", new Vector3(0, 3, 0));
-        visual.Opacity = ReducedMotion || !animate ? 1f : 0.85f;
+        visual.Properties.InsertVector3("Translation", new Vector3(0, 6, 0));
+        visual.Opacity = ReducedMotion || !animate ? 1f : 0.65f;
         if (ReducedMotion || !animate)
         {
             visual.Properties.InsertVector3("Translation", Vector3.Zero);
@@ -64,13 +65,13 @@ public static class AnimationHelper
         var compositor = visual.Compositor;
         var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(.23f, 1), new Vector2(.32f, 1));
         var opacity = compositor.CreateScalarKeyFrameAnimation();
-        opacity.InsertKeyFrame(0, 0.85f);
+        opacity.InsertKeyFrame(0, 0.65f);
         opacity.InsertKeyFrame(1, 1f, easing);
-        opacity.Duration = TimeSpan.FromMilliseconds(160);
-        opacity.DelayTime = TimeSpan.FromMilliseconds(Math.Clamp(delayMs, 0, 30));
+        opacity.Duration = TimeSpan.FromMilliseconds(200);
+        opacity.DelayTime = TimeSpan.FromMilliseconds(Math.Clamp(delayMs, 0, 75));
 
         var translation = compositor.CreateScalarKeyFrameAnimation();
-        translation.InsertKeyFrame(0, 3f);
+        translation.InsertKeyFrame(0, 6f);
         translation.InsertKeyFrame(1, 0f, easing);
         translation.Duration = opacity.Duration;
         translation.DelayTime = opacity.DelayTime;
@@ -78,6 +79,10 @@ public static class AnimationHelper
         visual.StartAnimation("Translation.Y", translation);
     }
 
+    /// <summary>
+    /// The shared sidebar pill. macOS slides it with an interpolating spring (mass 1, stiffness 500,
+    /// damping 44) — damping ratio ≈ 0.98, natural period ≈ 280 ms — which is what this reproduces.
+    /// </summary>
     public static void MoveSettingsSelection(UIElement element, double offsetY)
     {
         ElementCompositionPreview.SetIsTranslationEnabled(element, true);
@@ -85,16 +90,53 @@ public static class AnimationHelper
         visual.Properties.StopAnimation("Translation");
         visual.Properties.InsertVector3("Translation", Vector3.Zero);
         if (ReducedMotion || Math.Abs(offsetY) < 0.5) return;
-        // A shared pill avoids clipping at individual row bounds. Keep its movement
-        // bounded so rapid navigation never waits for a long spring to settle.
-        var motion = visual.Compositor.CreateVector3KeyFrameAnimation();
-        var easing = visual.Compositor.CreateCubicBezierEasingFunction(new Vector2(.23f, 1), new Vector2(.32f, 1));
-        motion.InsertKeyFrame(0, new Vector3(0, (float)offsetY, 0));
-        motion.InsertKeyFrame(1, Vector3.Zero, easing);
-        motion.Duration = TimeSpan.FromMilliseconds(160);
-        visual.Properties.StartAnimation("Translation", motion);
+        var spring = visual.Compositor.CreateSpringVector3Animation();
+        spring.InitialValue = new Vector3(0, (float)offsetY, 0);
+        spring.FinalValue = Vector3.Zero;
+        spring.DampingRatio = 0.98f;
+        spring.Period = TimeSpan.FromMilliseconds(280);
+        visual.Properties.StartAnimation("Translation", spring);
+    }
+    /// <summary>A glyph arriving in a rolling number: from <paramref name="fromY"/> below to rest, fading in (280 ms, SwiftUI smooth).</summary>
+    public static void RollIn(UIElement element, float fromY)
+    {
+        if (element is null || ReducedMotion) return;
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var compositor = visual.Compositor;
+        var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(.22f, 1), new Vector2(.36f, 1));
+        var opacity = compositor.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0, 0f); opacity.InsertKeyFrame(1, 1f, easing);
+        opacity.Duration = TimeSpan.FromMilliseconds(280);
+        var rise = compositor.CreateScalarKeyFrameAnimation();
+        rise.InsertKeyFrame(0, fromY); rise.InsertKeyFrame(1, 0f, easing);
+        rise.Duration = opacity.Duration;
+        visual.Properties.InsertVector3("Translation", new Vector3(0, fromY, 0));
+        visual.StartAnimation("Opacity", opacity);
+        visual.StartAnimation("Translation.Y", rise);
     }
 
+    /// <summary>A glyph leaving a rolling number: fades while moving to <paramref name="toY"/>, then reports completion.</summary>
+    public static void RollOut(UIElement element, float toY, Action onComplete)
+    {
+        if (element is null) { onComplete(); return; }
+        if (ReducedMotion) { onComplete(); return; }
+        ElementCompositionPreview.SetIsTranslationEnabled(element, true);
+        var visual = ElementCompositionPreview.GetElementVisual(element);
+        var compositor = visual.Compositor;
+        var easing = compositor.CreateCubicBezierEasingFunction(new Vector2(.22f, 1), new Vector2(.36f, 1));
+        var opacity = compositor.CreateScalarKeyFrameAnimation();
+        opacity.InsertKeyFrame(0, 1f); opacity.InsertKeyFrame(1, 0f, easing);
+        opacity.Duration = TimeSpan.FromMilliseconds(220);
+        var lift = compositor.CreateScalarKeyFrameAnimation();
+        lift.InsertKeyFrame(0, 0f); lift.InsertKeyFrame(1, toY, easing);
+        lift.Duration = opacity.Duration;
+        var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+        batch.Completed += (_, _) => onComplete();
+        visual.StartAnimation("Opacity", opacity);
+        visual.StartAnimation("Translation.Y", lift);
+        batch.End();
+    }
     public static void FadeIn(UIElement element, TimeSpan? duration = null, float slideUpPx = 0) =>
         Reveal(element, duration ?? TimeSpan.FromMilliseconds(400), rise: slideUpPx);
 
