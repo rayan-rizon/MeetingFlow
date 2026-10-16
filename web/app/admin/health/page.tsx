@@ -116,7 +116,7 @@ export default async function AdminHealthPage({
   // everything else rather than being averaged into a success rate.
   const blocking = incidents.filter((row) => row.severity === "critical");
   const fundingAlerts = accounts.filter(
-    (row) => row.state === "empty" || row.state === "low",
+    (row) => row.state === "empty" || row.state === "low" || row.state === "setup_required",
   );
   const elevated = incidents.filter((row) => row.severity === "high");
 
@@ -384,7 +384,7 @@ export default async function AdminHealthPage({
                         "size-3.5 shrink-0",
                         row.state === "empty"
                           ? "text-danger"
-                          : row.state === "low"
+                          : (row.state === "low" || row.state === "setup_required")
                             ? "text-warn"
                             : row.state === "ok"
                               ? "text-ok"
@@ -408,7 +408,7 @@ export default async function AdminHealthPage({
                     "font-semibold",
                     row.state === "empty"
                       ? "text-danger"
-                      : row.state === "low"
+                      : (row.state === "low" || row.state === "setup_required")
                         ? "text-warn"
                         : "text-ink",
                   )}
@@ -422,14 +422,14 @@ export default async function AdminHealthPage({
                       tone={
                         row.state === "empty"
                           ? "danger"
-                          : row.state === "low"
+                          : (row.state === "low" || row.state === "setup_required")
                             ? "warn"
                             : row.state === "ok"
                               ? "ok"
                               : "idle"
                       }
                     >
-                      {row.state === "unavailable" ? "not published" : row.state}
+                      {row.state === "unavailable" ? "not published" : row.state === "setup_required" ? "setup required" : row.state}
                     </Chip>
                   </span>
                 </Cell>

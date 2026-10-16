@@ -1,11 +1,13 @@
-// Reading a remaining balance out of three providers that each model it
-// differently — and being honest about the one that does not expose it at all.
+import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
+
+// Provider balances use separate management credentials where required.
 
 export type BalanceState =
   | "ok" // funded
   | "low" // funded, but close enough to plan a top-up
   | "empty" // nothing left; this provider is down or about to be
   | "unavailable" // the provider does not publish a balance
+  | "setup_required" // balance monitoring needs an organization key/permission
   | "error"; // we could not reach it, which is not the same as empty
 
 export type ProviderAccount = {
@@ -34,31 +36,46 @@ function classify(remaining: number): BalanceState {
   return remaining < LOW_BALANCE_USD ? "low" : "ok";
 }
 
-async function openRouter(key: string, fetchImpl: typeof fetch): Promise<ProviderAccount> {
+async function openRouter(
+  key: string,
+  fetchImpl: typeof fetch,
+): Promise<ProviderAccount> {
   const base: ProviderAccount = {
     provider: "OpenRouter",
-    covers: "AI answers (GPT-6 Luna, DeepSeek fallback), screen vision and batch transcription",
+    covers:
+      "AI answers (GPT-6 Luna, DeepSeek fallback), screen vision and batch transcription",
     state: "error",
     remaining: null,
     currency: "USD",
     detail: "Could not read the balance.",
   };
-  if (!key) return { ...base, detail: "No API key is configured for this provider." };
+  if (!key) {
+    return { ...base, detail: "No API key is configured for this provider." };
+  }
 
   try {
     const res = await fetchImpl("https://openrouter.ai/api/v1/credits", {
       headers: { Authorization: `Bearer ${key}` },
     });
     if (res.status === 401 || res.status === 403) {
-      return { ...base, state: "empty", detail: "OpenRouter rejected our API key. Replace it." };
+      return {
+        ...base,
+        state: "empty",
+        detail: "OpenRouter rejected our API key. Replace it.",
+      };
     }
-    if (!res.ok) return { ...base, detail: `OpenRouter returned HTTP ${res.status}.` };
+    if (!res.ok) {
+      return { ...base, detail: `OpenRouter returned HTTP ${res.status}.` };
+    }
 
     const body = await res.json();
     const granted = Number(body?.data?.total_credits);
     const used = Number(body?.data?.total_usage);
     if (!Number.isFinite(granted) || !Number.isFinite(used)) {
-      return { ...base, detail: "OpenRouter returned an unrecognised balance shape." };
+      return {
+        ...base,
+        detail: "OpenRouter returned an unrecognised balance shape.",
+      };
     }
     const remaining = granted - used;
     return {
@@ -74,7 +91,10 @@ async function openRouter(key: string, fetchImpl: typeof fetch): Promise<Provide
   }
 }
 
-async function deepgram(key: string, fetchImpl: typeof fetch): Promise<ProviderAccount> {
+async function deepgram(
+  key: string,
+  fetchImpl: typeof fetch,
+): Promise<ProviderAccount> {
   const base: ProviderAccount = {
     provider: "Deepgram",
     covers: "Live streaming transcription (Flux and Nova-3)",
@@ -83,25 +103,40 @@ async function deepgram(key: string, fetchImpl: typeof fetch): Promise<ProviderA
     currency: "USD",
     detail: "Could not read the balance.",
   };
-  if (!key) return { ...base, detail: "No API key is configured for this provider." };
+  if (!key) {
+    return { ...base, detail: "No API key is configured for this provider." };
+  }
 
   try {
     const headers = { Authorization: `Token ${key}` };
-    const projects = await fetchImpl("https://api.deepgram.com/v1/projects", { headers });
+    const projects = await fetchImpl("https://api.deepgram.com/v1/projects", {
+      headers,
+    });
     if (projects.status === 401 || projects.status === 403) {
-      return { ...base, state: "empty", detail: "Deepgram rejected our API key. Replace it." };
+      return {
+        ...base,
+        state: "empty",
+        detail: "Deepgram rejected our API key. Replace it.",
+      };
     }
-    if (!projects.ok) return { ...base, detail: `Deepgram returned HTTP ${projects.status}.` };
+    if (!projects.ok) {
+      return { ...base, detail: `Deepgram returned HTTP ${projects.status}.` };
+    }
 
     const projectId = (await projects.json())?.projects?.[0]?.project_id;
     if (typeof projectId !== "string" || !projectId) {
       return { ...base, detail: "The Deepgram key has no project attached." };
     }
 
-    const res = await fetchImpl(`https://api.deepgram.com/v1/projects/${projectId}/balances`, {
-      headers,
-    });
-    if (!res.ok) return { ...base, detail: `Deepgram returned HTTP ${res.status}.` };
+    const res = await fetchImpl(
+      `https://api.deepgram.com/v1/projects/${projectId}/balances`,
+      {
+        headers,
+      },
+    );
+    if (!res.ok) {
+      return { ...base, detail: `Deepgram returned HTTP ${res.status}.` };
+    }
 
     const entries = (await res.json())?.balances;
     // Contract and enterprise projects are not metered by balance. Reporting a
@@ -111,14 +146,18 @@ async function deepgram(key: string, fetchImpl: typeof fetch): Promise<ProviderA
       return {
         ...base,
         state: "unavailable",
-        detail: "This project is not metered by balance (contract or enterprise plan).",
+        detail:
+          "This project is not metered by balance (contract or enterprise plan).",
       };
     }
 
-    const remaining = entries.reduce((sum: number, entry: { amount?: unknown }) => {
-      const amount = Number(entry?.amount);
-      return sum + (Number.isFinite(amount) ? amount : 0);
-    }, 0);
+    const remaining = entries.reduce(
+      (sum: number, entry: { amount?: unknown }) => {
+        const amount = Number(entry?.amount);
+        return sum + (Number.isFinite(amount) ? amount : 0);
+      },
+      0,
+    );
     return {
       ...base,
       state: classify(remaining),
@@ -132,71 +171,199 @@ async function deepgram(key: string, fetchImpl: typeof fetch): Promise<ProviderA
   }
 }
 
-/**
- * Soniox has no balance endpoint (its REST API exposes usage, not funds), so
- * the card reports month-to-date spend from `/v1/usage/summary` and takes its
- * state from the relay's own evidence: a stream Soniox refused for an exhausted
- * balance or budget is recorded as PROVIDER_OUT_OF_CREDIT, and that is the
- * earliest reliable "empty" signal available.
- */
+/** Project keys read usage; only organization keys can read prepaid funds. */
 async function soniox(
-  key: string,
+  projectKey: string,
+  organizationKey: string,
   fetchImpl: typeof fetch,
   lastOutOfCreditAt: string | null,
   now: Date,
 ): Promise<ProviderAccount> {
   const base: ProviderAccount = {
     provider: "Soniox",
-    covers: "Live streaming transcription (Soniox; Smart Saver interviewer lane)",
+    covers:
+      "Live streaming transcription (Soniox; Smart Saver interviewer lane)",
     state: "error",
     remaining: null,
     currency: "USD",
-    detail: "Could not read usage.",
+    detail: "Could not read the Soniox balance. Try again shortly.",
   };
-  if (!key) return { ...base, detail: "No API key is configured for this provider." };
+  const setup =
+    "Add SONIOX_ORG_API_KEY from the same Soniox organization with Balance permission to enable low-balance alerts.";
+  const incident = lastOutOfCreditAt
+    ? `Soniox refused a stream for an exhausted balance or project budget at ${lastOutOfCreditAt}. Review the Soniox console.`
+    : "";
 
-  const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const tomorrow = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
-  const outOfCredit = lastOutOfCreditAt
-    ? `Soniox refused a stream for an exhausted balance at ${lastOutOfCreditAt}. Top up or enable autopay in the Soniox console.`
-    : null;
-
-  try {
-    const url = `https://api.soniox.com/v1/usage/summary?start_time=${monthStart.toISOString()}` +
-      `&end_time=${tomorrow.toISOString()}`;
-    const res = await fetchImpl(url, { headers: { Authorization: `Bearer ${key}` } });
-    if (res.status === 401 || res.status === 403) {
-      return { ...base, state: "empty", detail: "Soniox rejected our API key. Replace it." };
+  async function usage(): Promise<{ detail: string; rejected?: boolean }> {
+    if (!projectKey) return { detail: "" };
+    const start = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+    );
+    const end = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1),
+    );
+    try {
+      const response = await fetchImpl(
+        `https://api.soniox.com/v1/usage/summary?start_time=${start.toISOString()}&end_time=${end.toISOString()}`,
+        {
+          headers: { Authorization: `Bearer ${projectKey}` },
+        },
+      );
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel();
+        return {
+          detail: "Soniox rejected the transcription API key. Replace it.",
+          rejected: true,
+        };
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        return { detail: "" };
+      }
+      const raw = (await response.json())?.total?.total_cost_usd;
+      const spent =
+        typeof raw === "string" && raw.trim() !== "" || typeof raw === "number"
+          ? Number(raw)
+          : NaN;
+      return {
+        detail: Number.isFinite(spent) && spent >= 0
+          ? `$${spent.toFixed(2)} spent this month.`
+          : "",
+      };
+    } catch {
+      return { detail: "" };
     }
-    if (!res.ok) {
-      return outOfCredit
-        ? { ...base, state: "empty", detail: outOfCredit }
-        : { ...base, detail: `Soniox returned HTTP ${res.status}.` };
-    }
-    const spent = Number((await res.json())?.total?.total_cost_usd);
-    const spend = Number.isFinite(spent) ? `$${spent.toFixed(2)} spent this month. ` : "";
-    if (outOfCredit) return { ...base, state: "empty", detail: spend + outOfCredit };
-    return {
-      ...base,
-      state: "unavailable",
-      detail: `${spend}Soniox does not publish a balance — keep autopay on in the console. ` +
-        "A refusal for credit shows here and in incidents immediately.",
-    };
-  } catch {
-    return outOfCredit ? { ...base, state: "empty", detail: outOfCredit } : base;
   }
+  async function balance(): Promise<ProviderAccount> {
+    if (!organizationKey) {
+      return {
+        ...base,
+        state: incident ? "empty" : "setup_required",
+        detail: [incident, setup].filter(Boolean).join(" "),
+      };
+    }
+    try {
+      const response = await fetchImpl(
+        "https://api.soniox.com/v1/organization/balance",
+        {
+          headers: { Authorization: `Bearer ${organizationKey}` },
+        },
+      );
+      if (response.status === 401 || response.status === 403) {
+        await response.body?.cancel();
+        return {
+          ...base,
+          state: incident ? "empty" : "setup_required",
+          detail: [
+            incident,
+            "Soniox rejected the organization key or its Balance permission.",
+            setup,
+          ].filter(Boolean).join(" "),
+        };
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        return {
+          ...base,
+          state: incident ? "empty" : "error",
+          detail: incident ||
+            `Could not read the Soniox balance (HTTP ${response.status}). Try again shortly.`,
+        };
+      }
+      const data = await response.json();
+      const raw = data?.available_balance_usd;
+      const remaining =
+        typeof raw === "string" && raw.trim() !== "" || typeof raw === "number"
+          ? Number(raw)
+          : NaN;
+      if (
+        !Number.isFinite(remaining) ||
+        ![
+          "invoice_billing_enabled",
+          "balance_exhausted",
+          "autopay_enabled",
+          "has_payment_error",
+        ].every((key) => typeof data?.[key] === "boolean")
+      ) {
+        return {
+          ...base,
+          state: incident ? "empty" : "error",
+          detail: incident ||
+            "Soniox returned an unrecognised balance. Try again shortly.",
+        };
+      }
+      const invoiced = data.invoice_billing_enabled;
+      const empty = !invoiced && (data.balance_exhausted || remaining <= 0);
+      const state: BalanceState = empty
+        ? "empty"
+        : data.has_payment_error
+        ? "low"
+        : invoiced
+        ? "ok"
+        : classify(remaining);
+      const detail = [
+        invoiced
+          ? "Invoice billing enabled; prepaid balance does not limit transcription."
+          : empty
+          ? "Out of credit. Top up in the Soniox console to restore live transcription."
+          : remaining < LOW_BALANCE_USD
+          ? `Balance is below $${LOW_BALANCE_USD}. Top up before live transcription stops.`
+          : "Prepaid balance remaining.",
+        data.autopay_enabled ? "Autopay on." : "Autopay off.",
+        data.has_payment_error
+          ? "The last payment failed. Check your payment method in the Soniox console."
+          : "",
+        !empty && incident
+          ? "A recent stream was refused for credit or project budget; check incidents if transcription still fails."
+          : "",
+      ].filter(Boolean).join(" ");
+      return { ...base, state, remaining: invoiced ? null : remaining, detail };
+    } catch {
+      return {
+        ...base,
+        state: incident ? "empty" : "error",
+        detail: incident || base.detail,
+      };
+    }
+  }
+  const [account, spend] = await Promise.all([balance(), usage()]);
+  // A denied project key is a transcription problem, distinct from a missing
+  // read-only organization key. Never send the organization key to usage/STT.
+  if (spend.rejected) {
+    return {
+      ...account,
+      state: "empty",
+      detail: `${spend.detail} ${account.detail}`,
+    };
+  }
+  return {
+    ...account,
+    detail: [spend.detail, account.detail].filter(Boolean).join(" "),
+  };
 }
 
 export function readProviderBalances(
-  keys: { openRouterKey: string; deepgramKey: string; sonioxKey?: string },
+  keys: {
+    openRouterKey: string;
+    deepgramKey: string;
+    sonioxKey?: string;
+    sonioxOrgKey?: string;
+  },
   deps: Deps & { sonioxOutOfCreditAt?: string | null; now?: Date } = {},
 ): Promise<ProviderAccount[]> {
-  const fetchImpl = deps.fetchImpl ?? fetch;
+  const fetchImpl = deps.fetchImpl ??
+    ((input, init) => fetchWithDeadline(input, init, 8_000));
   // One slow provider must not hide the other. Google (Gemini) was removed
   // with the Gemini models on 2026-09-24; every answer now runs on OpenRouter.
   return Promise.all([
     openRouter(keys.openRouterKey, fetchImpl),
     deepgram(keys.deepgramKey, fetchImpl),
-    soniox(keys.sonioxKey ?? "", fetchImpl, deps.sonioxOutOfCreditAt ?? null, deps.now ?? new Date()),
+    soniox(
+      keys.sonioxKey ?? "",
+      keys.sonioxOrgKey ?? "",
+      fetchImpl,
+      deps.sonioxOutOfCreditAt ?? null,
+      deps.now ?? new Date(),
+    ),
   ]);
 }

@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
   if (roleRow?.role !== "admin") return json({ error: "Admin access required" }, 403);
 
   // The relay records a Soniox refusal for credit as PROVIDER_OUT_OF_CREDIT;
-  // Soniox itself publishes no balance, so this is the "empty" signal. A
+  // A recent refusal remains useful if the organization balance cannot be read. A
   // successful stream after it means someone topped up.
   const { data: lastSoniox } = await adminClient
     .from("provider_health_events")
@@ -67,6 +67,7 @@ Deno.serve(async (req) => {
     openRouterKey: Deno.env.get("OPENROUTER_API_KEY") || "",
     deepgramKey: Deno.env.get("DEEPGRAM_API_KEY") || "",
     sonioxKey: Deno.env.get("SONIOX_API_KEY") || "",
+    sonioxOrgKey: Deno.env.get("SONIOX_ORG_API_KEY") || "",
   }, {
     sonioxOutOfCreditAt: lastSoniox?.error_code === "PROVIDER_OUT_OF_CREDIT"
       ? lastSoniox.created_at

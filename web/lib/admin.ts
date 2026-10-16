@@ -760,7 +760,7 @@ export type EditableCreditPack = {
 
 /* ── Provider accounts ────────────────────────────────────────────────────── */
 
-export type ProviderBalanceState = "ok" | "low" | "empty" | "unavailable" | "error";
+export type ProviderBalanceState = "ok" | "low" | "empty" | "unavailable" | "setup_required" | "error";
 
 export type ProviderAccount = {
   provider: string;
