@@ -1,0 +1,139 @@
+import AppKit
+import AVFoundation
+import CoreGraphics
+import Observation
+
+/// Owns permission requests independently of the page's rendering lifecycle.
+/// A denied request must lead to Settings, never another request/spinner loop.
+@MainActor @Observable
+final class OnboardingPermissions {
+    enum Permission { case microphone, screenRecording }
+
+    @MainActor struct Dependencies {
+        var microphoneStatus: @MainActor () -> AVAuthorizationStatus
+        var requestMicrophone: @MainActor () async -> Bool
+        var screenGranted: @MainActor () -> Bool
+        var requestScreen: @MainActor () -> Bool
+        var screenWasRequested: @MainActor () -> Bool
+        var rememberScreenRequest: @MainActor () -> Void
+        var openSettings: @MainActor (Permission) -> Bool
+        var restart: @MainActor () async throws -> Void
+
+        static var live: Self {
+            Self(
+                microphoneStatus: { AVCaptureDevice.authorizationStatus(for: .audio) },
+                requestMicrophone: { await AVCaptureDevice.requestAccess(for: .audio) },
+                screenGranted: { CGPreflightScreenCaptureAccess() },
+                requestScreen: { CGRequestScreenCaptureAccess() },
+                screenWasRequested: { UserDefaults.standard.bool(forKey: "onboardingScreenPermissionRequested") },
+                rememberScreenRequest: { UserDefaults.standard.set(true, forKey: "onboardingScreenPermissionRequested") },
+                openSettings: { permission in
+                    let pane = permission == .microphone ? "Privacy_Microphone" : "Privacy_ScreenCapture"
+                    guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return false }
+                    return NSWorkspace.shared.open(url)
+                },
+                restart: {
+                    // Launch Services must reopen only after this process exits.
+                    // Starting a second instance first races AppKit registration
+                    // and teardown, leaving the replacement without a window.
+                    let relauncher = Process()
+                    relauncher.executableURL = URL(fileURLWithPath: "/bin/sh")
+                    relauncher.arguments = [
+                        "-c",
+                        "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open -n \"$2\"",
+                        "meeting-flow-relaunch",
+                        String(ProcessInfo.processInfo.processIdentifier),
+                        Bundle.main.bundleURL.path
+                    ]
+                    relauncher.standardInput = FileHandle.nullDevice
+                    relauncher.standardOutput = FileHandle.nullDevice
+                    relauncher.standardError = FileHandle.nullDevice
+                    try relauncher.run()
+                    NSApp.terminate(nil)
+                }
+            )
+        }
+    }
+
+    private let dependencies: Dependencies
+    private var waitingForScreenSettings = false
+    private(set) var microphoneStatus: AVAuthorizationStatus = .notDetermined
+    private(set) var screenGranted = false
+    private(set) var screenWasRequested = false
+    private(set) var isCheckingMic = false
+    private(set) var isCheckingScreen = false
+    private(set) var isRestarting = false
+    var showRestartGuidance = false
+    private(set) var recoveryMessage: String?
+
+    init(dependencies: Dependencies = .live) {
+        self.dependencies = dependencies
+        refresh()
+    }
+
+    var micGranted: Bool { microphoneStatus == .authorized }
+    var microphoneNeedsSettings: Bool { microphoneStatus == .denied || microphoneStatus == .restricted }
+    var isBusy: Bool { isCheckingMic || isCheckingScreen || isRestarting }
+
+    func refresh() {
+        microphoneStatus = dependencies.microphoneStatus()
+        screenGranted = dependencies.screenGranted()
+        screenWasRequested = dependencies.screenWasRequested()
+    }
+
+    func didBecomeActive() {
+        refresh()
+        guard waitingForScreenSettings else { return }
+        waitingForScreenSettings = false
+        // A false preflight may be cached until restart. Let the user confirm
+        // they enabled access; never restart automatically or claim it is granted.
+        showRestartGuidance = !screenGranted
+    }
+
+    func requestMicrophone() async {
+        guard !isBusy else { return }
+        refresh()
+        guard !micGranted else { return }
+        recoveryMessage = nil
+        if microphoneNeedsSettings {
+            openSettings(.microphone)
+            return
+        }
+        isCheckingMic = true
+        defer { isCheckingMic = false }
+        _ = await dependencies.requestMicrophone()
+        refresh()
+    }
+
+    func requestScreen() {
+        guard !isBusy else { return }
+        refresh()
+        guard !screenGranted else { return }
+        recoveryMessage = nil
+        if screenWasRequested {
+            openSettings(.screenRecording)
+            return
+        }
+        isCheckingScreen = true
+        dependencies.rememberScreenRequest()
+        _ = dependencies.requestScreen()
+        refresh()
+        isCheckingScreen = false
+    }
+
+    private func openSettings(_ permission: Permission) {
+        guard dependencies.openSettings(permission) else {
+            recoveryMessage = "Open System Settings → Privacy & Security → \(permission == .microphone ? "Microphone" : "Screen & System Audio Recording"), then enable Meeting Flow."
+            return
+        }
+        if permission == .screenRecording { waitingForScreenSettings = true }
+    }
+
+    func restart() async {
+        guard !isBusy else { return }
+        isRestarting = true
+        defer { isRestarting = false }
+        do { try await dependencies.restart() }
+        catch { recoveryMessage = "Couldn’t restart automatically. Quit Meeting Flow, then open it again. Your setup choices are saved." }
+    }
+}

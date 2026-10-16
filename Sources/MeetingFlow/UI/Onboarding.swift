@@ -25,14 +25,13 @@ struct OnboardingView: View {
     }
 
     @State private var step: Step = .permissions
-    @State private var slideDirection: Int = 1   // 1 = forward, -1 = back
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
-    // Permissions
-    @State private var micGranted: Bool = false
-    @State private var screenGranted: Bool = false
-    @State private var isCheckingMic: Bool = false
-    @State private var isCheckingScreen: Bool = false
+    @State private var permissions: OnboardingPermissions
+
+    init(permissions: OnboardingPermissions = OnboardingPermissions()) {
+        _permissions = State(initialValue: permissions)
+    }
 
     // AppStorage bindings for tailored settings
     @AppStorage("onboardingOutputLanguage") private var outputLanguage: String = "English"
@@ -59,19 +58,16 @@ struct OnboardingView: View {
                 stepDots
                     .padding(.top, 30)
 
-                // Sliding step content
+                // Replace pages atomically. Animating the identity replacement
+                // inside a ScrollView overlaps pages of different heights and
+                // briefly fades out both the content and navigation labels.
                 ScrollView(.vertical) {
                     stepView(for: step)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 440)
                         .id(step.rawValue)
-                        .transition(reduceMotion ? .opacity : .asymmetric(
-                            insertion: .offset(x: CGFloat(slideDirection) * 400).combined(with: .opacity),
-                            removal:   .offset(x: CGFloat(-slideDirection) * 400).combined(with: .opacity)
-                        ))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: step)
 
                 // Nav buttons
                 ZStack {
@@ -95,8 +91,19 @@ struct OnboardingView: View {
                minHeight: 400, idealHeight: Self.windowContentSize.height, maxHeight: .infinity)
         .preferredColorScheme(.dark)
         .onAppear {
-            checkPermissionsSilently()
+            permissions.refresh()
             advancePastAuthIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            permissions.didBecomeActive()
+        }
+        .alert("Restart to apply screen recording access?", isPresented: $permissions.showRestartGuidance) {
+            Button("I've enabled access — Restart") {
+                Task { await permissions.restart() }
+            }
+            Button("Not yet", role: .cancel) {}
+        } message: {
+            Text("If you enabled Meeting Flow in System Settings, restart the app to apply access. Your setup choices are saved. If you haven't enabled it yet, choose Not yet, then click Open Settings.")
         }
         .onChange(of: step) { _, newStep in
             guard newStep == .auth else { return }
@@ -111,11 +118,6 @@ struct OnboardingView: View {
     }
 
     // ─── Logic ────────────────────────────────────────────────────────
-
-    private func checkPermissionsSilently() {
-        micGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        screenGranted = CGPreflightScreenCaptureAccess()
-    }
 
     private func advancePastAuthIfNeeded() {
         guard OnboardingFlowPolicy.shouldAdvancePastAuth(
@@ -154,12 +156,7 @@ struct OnboardingView: View {
     private func stepView(for s: Step) -> some View {
         switch s {
         case .permissions:
-            PermissionsStep(
-                micGranted: $micGranted,
-                screenGranted: $screenGranted,
-                isCheckingMic: $isCheckingMic,
-                isCheckingScreen: $isCheckingScreen
-            )
+            PermissionsStep(permissions: permissions)
         case .auth:
             AuthStep()
         case .personalize:
@@ -227,7 +224,7 @@ struct OnboardingView: View {
     private var primaryLabel: String {
         switch step {
         // The button draws its own arrow icon; no arrow in the text.
-        case .permissions: return (micGranted && screenGranted) ? "Continue" : "Continue anyway"
+        case .permissions: return (permissions.micGranted && permissions.screenGranted) ? "Continue" : "Continue anyway"
         case .auth:        return "Continue"
         case .personalize: return "Continue"
         case .hotkey:      return "Continue"
@@ -238,7 +235,7 @@ struct OnboardingView: View {
 
     private var canProceed: Bool {
         switch step {
-        case .permissions: return !isCheckingMic && !isCheckingScreen
+        case .permissions: return !permissions.isBusy
         case .auth:        return true // Allow skipping auth — enforce at first "Start Meeting" click
         case .personalize:
             let isRoleSelected = !targetRole.isEmpty
@@ -252,13 +249,11 @@ struct OnboardingView: View {
     }
 
     private func advance() {
-        slideDirection = 1
-        withAnimation(reduceMotion ? nil : .default) { step = Step(rawValue: step.rawValue + 1) ?? .done }
+        step = Step(rawValue: step.rawValue + 1) ?? .done
     }
 
     private func goBack() {
-        slideDirection = -1
-        withAnimation(reduceMotion ? nil : .default) { step = Step(rawValue: step.rawValue - 1) ?? .permissions }
+        step = Step(rawValue: step.rawValue - 1) ?? .permissions
     }
 
     private func primaryAction() {
@@ -358,83 +353,73 @@ struct OnboardingView: View {
 // MARK: Permissions Step
 
 private struct PermissionsStep: View {
-    @Binding var micGranted: Bool
-    @Binding var screenGranted: Bool
-    @Binding var isCheckingMic: Bool
-    @Binding var isCheckingScreen: Bool
-    
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
+    let permissions: OnboardingPermissions
 
     var body: some View {
-        VStack(spacing: 22) {
+        VStack(spacing: 18) {
+            Image(systemName: "checkmark.shield")
+                .font(.system(size: 24, weight: .medium))
+                .foregroundStyle(.white.opacity(0.7))
+                .frame(width: 52, height: 52)
+                .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+
             VStack(spacing: 8) {
-                Text("Let's get you set up")
+                Text("Permissions required")
                     .font(.system(size: 27, weight: .bold))
                     .foregroundStyle(.white)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
-
-                Text("Meeting Flow needs two permissions before it can hear a call.")
+                Text("Allow audio access so Meeting Flow can hear both sides of your call.")
                     .font(.system(size: 13.5))
-                    .foregroundStyle(.white.opacity(0.55))
+                    .foregroundStyle(.white.opacity(0.6))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             VStack(spacing: 10) {
                 PermissionRow(
-                    icon: "mic.fill",
-                    title: "Microphone",
-                    subtitle: "Hears your side of the conversation.",
-                    isGranted: micGranted,
-                    isChecking: isCheckingMic
+                    icon: "display",
+                    title: "Screen & system audio",
+                    subtitle: permissions.screenGranted
+                        ? "Access is enabled."
+                        : permissions.screenWasRequested
+                            ? "Open Settings and enable Meeting Flow under Screen & System Audio Recording."
+                            : "Allows Meeting Flow to hear the other speaker. macOS calls this screen recording.",
+                    isGranted: permissions.screenGranted,
+                    isChecking: permissions.isCheckingScreen,
+                    actionTitle: permissions.screenWasRequested ? "Open Settings" : "Grant Access",
+                    isDisabled: permissions.isBusy
                 ) {
-                    requestMic()
+                    permissions.requestScreen()
                 }
 
                 PermissionRow(
-                    icon: "display",
-                    title: "System audio",
-                    subtitle: "Hears the other side, through your speakers.",
-                    isGranted: screenGranted,
-                    isChecking: isCheckingScreen
+                    icon: "mic.fill",
+                    title: "Microphone",
+                    subtitle: permissions.micGranted
+                        ? "Access is enabled."
+                        : permissions.microphoneStatus == .restricted
+                            ? "Microphone access is restricted on this Mac. Check Screen Time or ask your device administrator."
+                            : permissions.microphoneNeedsSettings
+                                ? "Access is off. Open Settings → Privacy & Security → Microphone and enable Meeting Flow."
+                                : "Allows Meeting Flow to hear your voice.",
+                    isGranted: permissions.micGranted,
+                    isChecking: permissions.isCheckingMic,
+                    actionTitle: permissions.microphoneNeedsSettings ? "Open Settings" : "Grant Access",
+                    isDisabled: permissions.isBusy
                 ) {
-                    requestScreen()
+                    Task { await permissions.requestMicrophone() }
                 }
             }
 
-            // Says why the second prompt mentions screen recording — macOS has
-            // no separate system-audio permission, which otherwise looks alarming.
-            Text("macOS bundles system-audio capture into the screen-recording permission. Meeting Flow does not record your screen.")
+            Text(permissions.recoveryMessage ?? "You can finish setup now and enable access later. No call audio is captured during setup.")
                 .font(.system(size: 11))
-                .foregroundStyle(.white.opacity(0.34))
+                .foregroundStyle(permissions.recoveryMessage == nil ? .white.opacity(0.5) : .orange)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 2)
         }
-        .padding(.horizontal, 40)
-    }
-
-    private func requestMic() {
-        isCheckingMic = true
-        Task {
-            if AVCaptureDevice.authorizationStatus(for: .audio) == .authorized {
-                withAnimation(reduceMotion ? nil : .default) { micGranted = true }
-                isCheckingMic = false
-                return
-            }
-            let ok = await AVCaptureDevice.requestAccess(for: .audio)
-            withAnimation(reduceMotion ? nil : .default) { micGranted = ok }
-            isCheckingMic = false
-        }
-    }
-
-    private func requestScreen() {
-        isCheckingScreen = true
-        Task {
-            let ok = CGRequestScreenCaptureAccess()
-            withAnimation(reduceMotion ? nil : .default) { screenGranted = ok }
-            isCheckingScreen = false
-        }
+        .padding(.horizontal, 30)
+        .padding(.vertical, 14)
+        // Permission results replace copy and controls without animating layout.
+        .transaction { $0.animation = nil; $0.disablesAnimations = true }
     }
 }
 
@@ -444,6 +429,8 @@ private struct PermissionRow: View {
     let subtitle: String
     let isGranted: Bool
     let isChecking: Bool
+    let actionTitle: String
+    let isDisabled: Bool
     let action: () -> Void
 
     @State private var isHovering = false
@@ -477,18 +464,15 @@ private struct PermissionRow: View {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 22))
                     .foregroundStyle(.statusSuccess)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
-            } else if isChecking {
-                ProgressView()
-                    .scaleEffect(0.8)
-                    .tint(.white)
+                    .frame(width: 128)
             } else {
                 Button {
                     action()
                 } label: {
-                    Text("Grant Access")
+                    Text(isChecking ? "Checking…" : actionTitle)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.white)
+                        .frame(width: 96)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(
@@ -501,6 +485,7 @@ private struct PermissionRow: View {
                         )
                 }
                 .buttonStyle(.plain)
+                .disabled(isDisabled)
                 .onHover { isHovering = $0 }
             }
         }
@@ -510,7 +495,7 @@ private struct PermissionRow: View {
                 .fill(.white.opacity(0.04))
                 .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
         )
-        .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75), value: isGranted)
+
     }
 }
 

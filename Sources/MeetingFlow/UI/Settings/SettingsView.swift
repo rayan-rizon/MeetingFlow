@@ -66,106 +66,80 @@ struct SettingsView: View {
 
     @State private var selectedTab: SettingsTab
     @State private var animateTabChanges = true
-    @State private var isCompact = false
-    @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     init(initialTab: SettingsTab = .interviewSetup) {
         _selectedTab = State(initialValue: initialTab)
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if isCompact {
-                Picker("Settings section", selection: Binding(
-                    get: { selectedTab },
-                    set: { selectTab($0) }
-                )) {
+        HStack(spacing: 0) {
+            // Keep every settings section reachable at every supported size.
+            // Explicit buttons share the same mouse, keyboard and VoiceOver path.
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 6) {
                     ForEach(SettingsTab.allCases, id: \.self) { tab in
-                        Label(tab.displayName, systemImage: tab.icon).tag(tab)
-                    }
-                }
-                .pickerStyle(.menu)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(nsColor: .windowBackgroundColor))
-            }
-            NavigationSplitView(columnVisibility: $columnVisibility) {
-                // Sidebar
-                // `List(selection:)` can expose a selected row to Accessibility
-                // while dropping the actual mouse activation in a borderless
-                // NavigationSplitView hosted by an LSUIElement app. Keep the
-                // selection state explicit so click, keyboard, and VoiceOver all
-                // use the same action path.
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(SettingsTab.allCases, id: \.self) { tab in
-                            Button {
-                                selectTab(tab)
-                            } label: {
-                                HStack(spacing: 10) {
-                                    Image(systemName: tab.icon)
-                                        .font(.system(size: 15, weight: .medium))
-                                        .foregroundStyle(tab == selectedTab ? Color.primary : .secondary)
-                                        .frame(width: 20)
-                                    Text(tab.displayName)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.9)
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(tab == selectedTab ? .primary : .secondary)
-                                    Spacer(minLength: 0)
-                                }
-                                .padding(.horizontal, 14)
-                                .frame(minHeight: 40)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                        Button {
+                            selectTab(tab)
+                        } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: tab.icon)
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(tab == selectedTab ? Color.primary : .secondary)
+                                    .frame(width: 20)
+                                Text(tab.displayName)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.9)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(tab == selectedTab ? .primary : .secondary)
+                                Spacer(minLength: 0)
                             }
-                            .buttonStyle(SettingsNavigationButtonStyle(
-                                isSelected: tab == selectedTab,
-                                selectionNamespace: selectionNamespace
-                            ))
-                            .accessibilityLabel(tab.displayName)
-                            .accessibilityValue(tab == selectedTab ? "Selected" : "Not selected")
-                            .accessibilityAddTraits(tab == selectedTab ? [.isSelected] : [])
-                            .accessibilityHint("Shows \(tab.displayName) settings")
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 40)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .buttonStyle(SettingsNavigationButtonStyle(
+                            isSelected: tab == selectedTab,
+                            selectionNamespace: selectionNamespace
+                        ))
+                        .accessibilityLabel(tab.displayName)
+                        .accessibilityValue(tab == selectedTab ? "Selected" : "Not selected")
+                        .accessibilityAddTraits(tab == selectedTab ? [.isSelected] : [])
+                        .accessibilityHint("Shows \(tab.displayName) settings")
                     }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .animation(reduceMotion || !animateTabChanges ? nil : SettingsMotion.selection, value: selectedTab)
                 }
-                .scrollIndicators(.visible)
-                .navigationSplitViewColumnWidth(min: 232, ideal: 244, max: 280)
-            } detail: {
-                // Content
-                ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 24) {
-                        if !selectedTab.rendersOwnHeader {
-                            settingsPageHeader(for: selectedTab)
-                                .modifier(SettingsSectionEntrance(order: 0))
-                        }
-
-                        liquidGlassContent(for: selectedTab)
-                    }
-                    .padding(isCompact ? 16 : 32)
-                    .frame(maxWidth: 1064, alignment: .leading)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                }
-                // Recreate only the detail scroll surface for a new tab. This resets
-                // the scroll position synchronously without ScrollViewReader's second
-                // layout pass or an animated jump from the previous page.
-                .id(selectedTab)
-                .scrollIndicators(.visible)
-                .background(Color(nsColor: .windowBackgroundColor))
-                .navigationTitle("")
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .animation(reduceMotion || !animateTabChanges ? nil : SettingsMotion.selection, value: selectedTab)
             }
+            .scrollIndicators(.visible)
+            .frame(width: 244)
+            .background(.thinMaterial)
+            Divider()
+            // Content
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 24) {
+                    if !selectedTab.rendersOwnHeader {
+                        settingsPageHeader(for: selectedTab)
+                            .modifier(SettingsSectionEntrance(order: 0))
+                    }
+
+                    liquidGlassContent(for: selectedTab)
+                }
+                .padding(24)
+                .frame(maxWidth: 1064, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+            }
+            // Recreate only the detail scroll surface for a new tab. This resets
+            // the scroll position synchronously without ScrollViewReader's second
+            // layout pass or an animated jump from the previous page.
+            .id(selectedTab)
+            .scrollIndicators(.visible)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .environment(\.settingsEntranceEnabled, animateTabChanges)
         .frame(minWidth: DesktopWindowLayout.settingsMinimum.width, idealWidth: 980, maxWidth: DesktopWindowLayout.settingsMaximum.width,
                minHeight: DesktopWindowLayout.settingsMinimum.height, idealHeight: 740, maxHeight: DesktopWindowLayout.settingsMaximum.height)
-        .onGeometryChange(for: Bool.self) { $0.size.width < 820 } action: { compact in
-            isCompact = compact
-            columnVisibility = compact ? .detailOnly : .all
-        }
         .onReceive(NotificationCenter.default.publisher(for: .settingsTabChange)) { note in
             if let tabRaw = note.object as? String,
                let tab = SettingsTab(rawValue: tabRaw) {

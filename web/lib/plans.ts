@@ -26,7 +26,6 @@ export type PlanCopy = {
   name: string;
   badge: string | null;
   tagline: string;
-  bestFor: string;
   /** Feature rows, in a fixed order so the comparison reads down cleanly. */
   features: { label: string; included: boolean }[];
   cta: string;
@@ -47,13 +46,13 @@ export const FREE_PLAN: PlanCopy = {
   id: "free",
   name: "Free",
   badge: null,
-  tagline: "Enough for a short real meeting so you can judge the live experience.",
-  bestFor: "Trying Meeting Flow for the first time",
+  tagline: "Try live AI assistance for free.",
   features: [
     { label: "Fast streaming AI model", included: true },
     { label: "Secure live cloud transcription", included: true },
     { label: "Stealth overlay", included: true },
     { label: "1 saved profile", included: true },
+    { label: "Resume upload & profile autofill", included: true },
     { label: "Job description matching", included: false },
     { label: "Screen capture & multimodal", included: false },
     { label: "AI feedback & analytics", included: false },
@@ -72,17 +71,15 @@ export const PAID_PLANS: PlanCopy[] = [
     id: "starter",
     name: "Starter",
     badge: null,
-    tagline: "For the occasional interview or client call.",
-    bestFor: "Occasional interviews and client calls",
+    tagline: "For occasional interviews and client calls.",
     features: [
       { label: "Fast live AI model", included: true },
       { label: "3 saved profiles", included: true },
       { label: "Smart Saver transcription", included: true },
-      { label: "Resume parsing & profile context", included: true },
+      { label: "Resume upload & profile autofill", included: true },
       { label: "Job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "Screen capture & multimodal", included: true },
-      { label: "Email support", included: true },
       { label: "AI feedback & analytics", included: false },
       { label: "Priority support", included: false },
     ],
@@ -97,13 +94,12 @@ export const PAID_PLANS: PlanCopy[] = [
     id: "pro",
     name: "Pro",
     badge: "Most popular",
-    tagline: "The daily driver — enough headroom for a full interview loop.",
-    bestFor: "Frequent interviews and weekly calls",
+    tagline: "For regular interviews and weekly calls.",
     features: [
       { label: "Fast + advanced AI models", included: true },
       { label: "10 saved profiles", included: true },
       { label: "Smart Saver transcription", included: true },
-      { label: "Resume parsing & profile context", included: true },
+      { label: "Resume upload & profile autofill", included: true },
       { label: "Job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "AI feedback & analytics", included: true },
@@ -121,13 +117,12 @@ export const PAID_PLANS: PlanCopy[] = [
     id: "unlimited",
     name: "Premium",
     badge: "Highest limits",
-    tagline: "For an interview loop that runs for weeks, not an afternoon.",
-    bestFor: "Heavy use across a busy interview loop",
+    tagline: "For frequent calls and busy interview weeks.",
     features: [
       { label: "Full advanced AI model access", included: true },
       { label: "Unlimited saved profiles", included: true },
       { label: "Smart Saver transcription", included: true },
-      { label: "Resume parsing & profile context", included: true },
+      { label: "Resume upload & profile autofill", included: true },
       { label: "Job description matching", included: true },
       { label: "Stealth overlay", included: true },
       { label: "AI feedback & analytics", included: true },

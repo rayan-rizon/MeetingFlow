@@ -1236,12 +1236,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Window Presentation
 
-    /// Custom window subclass to ensure activation in LSUIElement mode.
-    private class SettingsWindow: NSWindow {
-        override var canBecomeKey: Bool { true }
-        override var canBecomeMain: Bool { true }
-    }
-
     /// Style mask for the Settings window.
     ///
     /// `.fullSizeContentView` must NOT be in this set. It extends the content
@@ -1257,6 +1251,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// and `titleVisibility`, neither of which moves the content view.
     static let settingsWindowStyleMask: NSWindow.StyleMask =
         [.titled, .closable, .miniaturizable, .resizable]
+
+    static func makeSettingsHostingController(initialTab: SettingsView.SettingsTab) -> NSHostingController<SettingsView> {
+        let hosting = NSHostingController(rootView: SettingsView(initialTab: initialTab))
+        // AppKit owns this resizable window's bounds. The default hosting
+        // sizing options rewrite its min/max sizes after SwiftUI layout,
+        // allowing a narrower window than the Settings content can render.
+        hosting.sizingOptions = []
+        return hosting
+    }
 
     public func showSettings(tabIdentifier: String? = nil) {
         if let existing = settingsWindow, existing.isVisible {
@@ -1282,9 +1285,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // A floating non-activating panel otherwise sits above the normal-level
         // Settings window and makes the settings look trapped under the overlay.
         UnifiedWindowController.shared.setInteractionEnabled(false)
-        let hosting = NSHostingController(rootView: SettingsView(initialTab: initialTab))
-        hosting.sizingOptions = []
+        let hosting = Self.makeSettingsHostingController(initialTab: initialTab)
         let window = SettingsWindow(contentViewController: hosting)
+        window.delegate = window
         window.title = "Meeting Flow Settings"
         window.styleMask = Self.settingsWindowStyleMask
         window.titlebarAppearsTransparent = true
@@ -1314,6 +1317,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.center()
         window.setFrameAutosaveName("MeetingFlowSettings")
         window.setFrameUsingName("MeetingFlowSettings")
+        window.setContentSize(DesktopWindowLayout.clampedSettingsSize(
+            window.contentRect(forFrameRect: window.frame).size))
         DesktopWindowLayout.fit(window)
 
         // 1. Temporarily become a regular app before activation. An accessory

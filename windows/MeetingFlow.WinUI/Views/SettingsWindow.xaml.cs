@@ -120,13 +120,13 @@ public sealed partial class SettingsWindow : Window
             // Match DesktopWindowLayout.settingsMinimum/settingsMaximum in macOS.
             int frameWidth = appWindow.Size.Width - appWindow.ClientSize.Width;
             int frameHeight = appWindow.Size.Height - appWindow.ClientSize.Height;
-            presenter.PreferredMinimumWidth = (int)Math.Ceiling(760 * scale) + frameWidth;
-            presenter.PreferredMinimumHeight = (int)Math.Ceiling(500 * scale) + frameHeight;
-            presenter.PreferredMaximumWidth = (int)Math.Ceiling(1280 * scale) + frameWidth;
-            presenter.PreferredMaximumHeight = (int)Math.Ceiling(1000 * scale) + frameHeight;
+            presenter.PreferredMinimumWidth = (int)Math.Ceiling(920 * scale) + frameWidth;
+            presenter.PreferredMinimumHeight = (int)Math.Ceiling(620 * scale) + frameHeight;
+            presenter.PreferredMaximumWidth = (int)Math.Ceiling(1100 * scale) + frameWidth;
+            presenter.PreferredMaximumHeight = (int)Math.Ceiling(820 * scale) + frameHeight;
         }
 
-        _windowSizeConstraints = new WindowSizeConstraints(this, 760, 500, 1280, 1000);
+        _windowSizeConstraints = new WindowSizeConstraints(this, 920, 620, 1100, 820);
 
         // Center on screen
         appWindow.Move(new Windows.Graphics.PointInt32(workArea.X + (workArea.Width - width) / 2,

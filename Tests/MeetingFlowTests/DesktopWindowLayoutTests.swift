@@ -58,9 +58,8 @@ final class DesktopWindowLayoutTests: XCTestCase {
         for size in [DesktopWindowLayout.settingsMinimum, DesktopWindowLayout.settingsPreferred,
                      DesktopWindowLayout.settingsMaximum] {
             for tab in SettingsView.SettingsTab.allCases {
-                let host = NSHostingController(rootView: SettingsView(initialTab: tab))
-                host.sizingOptions = []
-                let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                let host = AppDelegate.makeSettingsHostingController(initialTab: tab)
+                let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: size),
                     styleMask: AppDelegate.settingsWindowStyleMask, backing: .buffered, defer: false)
                 window.isReleasedWhenClosed = false
                 window.contentViewController = host
@@ -68,6 +67,10 @@ final class DesktopWindowLayoutTests: XCTestCase {
                 window.contentMaxSize = DesktopWindowLayout.settingsMaximum
                 window.setContentSize(size)
                 host.view.layoutSubtreeIfNeeded()
+                XCTAssertEqual(window.contentMinSize, DesktopWindowLayout.settingsMinimum,
+                               "\(tab): layout must not overwrite the native resize minimum")
+                XCTAssertEqual(window.contentMaxSize, DesktopWindowLayout.settingsMaximum,
+                               "\(tab): layout must not overwrite the native resize maximum")
                 RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
                 host.view.layoutSubtreeIfNeeded()
                 XCTAssertEqual(host.view.bounds.width, size.width, accuracy: 1, "\(tab)")
@@ -84,6 +87,31 @@ final class DesktopWindowLayoutTests: XCTestCase {
                 window.close()
             }
         }
+    }
+
+    @MainActor
+    func testSettingsNativeMinimumCannotBeReplacedBySmallerLayoutProposal() {
+        let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: DesktopWindowLayout.settingsPreferred),
+            styleMask: AppDelegate.settingsWindowStyleMask, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 200, height: 100)
+        let minimumContent = window.contentRect(forFrameRect: NSRect(origin: .zero, size: window.minSize)).size
+        XCTAssertGreaterThanOrEqual(minimumContent.width, DesktopWindowLayout.settingsMinimum.width)
+        XCTAssertGreaterThanOrEqual(minimumContent.height, DesktopWindowLayout.settingsMinimum.height)
+        let standardFrame = window.windowWillUseStandardFrame(window,
+            defaultFrame: NSRect(x: 0, y: 0, width: 1800, height: 1100))
+        let standardContent = window.contentRect(forFrameRect: standardFrame).size
+        XCTAssertEqual(standardContent.width, DesktopWindowLayout.settingsPreferred.width, accuracy: 1)
+        XCTAssertEqual(standardContent.height, DesktopWindowLayout.settingsPreferred.height, accuracy: 1)
+        for proposed in [NSSize(width: 300, height: 200), NSSize(width: 2000, height: 1500)] {
+            let frame = window.windowWillResize(window, to: proposed)
+            let content = window.contentRect(forFrameRect: NSRect(origin: .zero, size: frame)).size
+            XCTAssertGreaterThanOrEqual(content.width, DesktopWindowLayout.settingsMinimum.width)
+            XCTAssertGreaterThanOrEqual(content.height, DesktopWindowLayout.settingsMinimum.height)
+            XCTAssertLessThanOrEqual(content.width, DesktopWindowLayout.settingsMaximum.width)
+            XCTAssertLessThanOrEqual(content.height, DesktopWindowLayout.settingsMaximum.height)
+        }
+        window.close()
     }
 
 }

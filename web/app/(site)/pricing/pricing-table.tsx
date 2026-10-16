@@ -204,27 +204,13 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
 
       {/* ── Plan cards ──────────────────────────────────────────────────── */}
       <div className="mx-auto mt-10 grid max-w-[1360px] gap-4.5 px-4 md:px-6 lg:grid-cols-4">
-        {plans.map((plan, planIndex) => {
+        {plans.map((plan) => {
           const base = plan.usdCents;
           const shown =
             billing === "annual" && base > 0 ? annualMonthlyCents(base, plan.annualCents) : base;
           const free = plan.usdCents === 0;
           const credits = plan.usdCredits;
           const includedFeatures = plan.features.filter((f) => f.included);
-          const previousPlan = plans[planIndex - 1];
-          const newlyIncluded = previousPlan
-            ? includedFeatures
-                .filter(
-                  (feature) =>
-                    !previousPlan.features.some(
-                      (previousFeature) =>
-                        previousFeature.label === feature.label &&
-                        previousFeature.included,
-                    ),
-                )
-                .slice(0, 2)
-                .map((feature) => feature.label)
-            : [];
           const formattedPrice = formatMoney(shown);
           const billingSubtext = free
             ? "Free forever · No card required"
@@ -260,17 +246,6 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 <p className="mt-1.5 min-h-[34px] text-[12.5px] leading-snug text-ink-secondary">
                   {plan.tagline}
                 </p>
-                <p className="mt-2 text-[11px] leading-snug text-ink-tertiary">
-                  <span className="font-semibold text-ink-secondary">Best for</span>{" "}
-                  {plan.bestFor}
-                </p>
-                {newlyIncluded.length > 0 ? (
-                  <p className="mt-1 text-[11px] leading-snug text-brand-300">
-                    <span className="font-semibold">Adds</span>{" "}
-                    {newlyIncluded.join(" · ")}
-                  </p>
-                ) : null}
-
                 {/* Price Display */}
                 <div className="mt-3.5 border-t border-white/[0.06] pt-3.5">
                   <div className="flex items-baseline gap-1.5">

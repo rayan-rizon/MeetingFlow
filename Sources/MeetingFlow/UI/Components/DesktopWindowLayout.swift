@@ -4,9 +4,14 @@ import AppKit
 /// Content scrolls independently; Retina pixel density never changes text sizes.
 enum DesktopWindowLayout {
     static let margin: CGFloat = 16
-    static let settingsMinimum = NSSize(width: 760, height: 500)
-    static let settingsMaximum = NSSize(width: 1280, height: 1000)
+    static let settingsMinimum = NSSize(width: 920, height: 620)
+    static let settingsMaximum = NSSize(width: 1100, height: 820)
     static let settingsPreferred = NSSize(width: 980, height: 740)
+
+    static func clampedSettingsSize(_ size: NSSize) -> NSSize {
+        NSSize(width: min(max(size.width, settingsMinimum.width), settingsMaximum.width),
+               height: min(max(size.height, settingsMinimum.height), settingsMaximum.height))
+    }
 
     static func fittedFrame(_ frame: NSRect, within visibleFrame: NSRect) -> NSRect {
         let inset = min(margin, max(0, min(visibleFrame.width, visibleFrame.height) / 4))

@@ -112,31 +112,68 @@ export function CookiePreferences() {
     if (withdrawing) window.location.reload();
   }
   if (!enabled) return null;
-  const actionClass = "min-h-10 rounded-lg px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-orange-300";
   return <>
-    <button type="button" onClick={() => { setDraft(choice ?? DEFAULT_CONSENT); setCustomizing(false); setOpen(true); }} className="mx-auto mb-5 px-4 py-2 text-xs text-ink-secondary underline underline-offset-4 hover:text-white">Cookie preferences</button>
-    {open && <section role="dialog" aria-modal="false" aria-label="Cookie preferences" aria-describedby="cookie-description" className="fixed bottom-3 right-3 z-[110] w-[calc(100%-1.5rem)] max-w-[340px] rounded-xl border border-white/15 bg-[#141210]/95 p-3.5 text-xs leading-relaxed text-white shadow-[0_8px_32px_rgba(0,0,0,0.45)] backdrop-blur-xl sm:bottom-5 sm:right-5">
+    <button type="button" onClick={() => { setDraft(choice ?? DEFAULT_CONSENT); setCustomizing(false); setOpen(true); }} className="mx-auto mb-5 px-4 py-2 text-xs text-ink-secondary underline underline-offset-4 transition-colors hover:text-ink">Cookie preferences</button>
+    {open && <section role="dialog" aria-modal="false" aria-label="Cookie preferences" aria-describedby="cookie-description" className="fixed bottom-3 right-3 z-[110] w-[calc(100%-1.5rem)] max-w-[348px] rounded-2xl border border-hairline-strong bg-surface-raised/95 p-3.5 text-xs text-ink shadow-panel backdrop-blur-xl sm:bottom-5 sm:right-5">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2"><span aria-hidden="true" className="size-1.5 rounded-full bg-orange-500" /><h2 className="text-sm font-semibold tracking-tight">A little privacy control</h2></div>
-        <button type="button" aria-label="Close cookie preferences" onClick={() => save(choice ?? DEFAULT_CONSENT)} className="-mr-1 -mt-1 flex size-8 items-center justify-center rounded-lg text-white/50 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-orange-300"><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="relative flex size-2 shrink-0">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-brand-400 opacity-75" />
+            <span className="relative inline-flex size-2 rounded-full bg-brand-400" />
+          </span>
+          <h2 className="font-display text-[13px] font-bold tracking-tight text-ink">A little privacy control</h2>
+        </div>
+        <button type="button" aria-label="Close cookie preferences" onClick={() => save(choice ?? DEFAULT_CONSENT)} className="flex size-6 items-center justify-center rounded-full text-ink-tertiary transition-all duration-150 hover:bg-white/[0.08] hover:text-ink active:scale-95 focus-visible:outline-2 focus-visible:outline-brand-400">
+          <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
       </div>
-      <p id="cookie-description" className="mt-1 text-[11px] text-white/60">Analytics and ads start on. You can turn them off or customize your choices anytime.</p>
-      {customizing && <div className="mt-3 divide-y divide-white/10 rounded-lg border border-white/10 px-3">
-        <div className="flex min-h-10 items-center justify-between"><span className="text-white/80">Essential <span className="ml-1 text-[10px] text-white/40">Site basics</span></span><span className="text-[10px] text-white/45">Always on</span></div>
-        {([['analytics', 'Analytics', 'Visits & downloads'], ['marketing', 'Marketing', 'Meta ads']] as const).map(([key, label, note]) => <label key={key} className="flex min-h-11 cursor-pointer items-center justify-between gap-2">
-          <span className="text-white/80">{label}<span className="ml-1 text-[10px] text-white/40">{note}</span></span>
+
+      <p id="cookie-description" className="mt-1 text-[11.5px] leading-relaxed text-ink-secondary">
+        Analytics and ads start on. You can adjust choices or read our{" "}
+        <a href="/privacy#cookies" className="text-ink-tertiary underline decoration-white/20 underline-offset-2 transition-colors hover:text-ink hover:decoration-brand-400 focus-visible:outline-2 focus-visible:outline-brand-400">
+          privacy policy
+        </a>
+        .
+      </p>
+
+      {customizing && <div className="mt-2.5 divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-surface-sunken/80 px-3">
+        <div className="flex min-h-9 items-center justify-between text-[11.5px]">
+          <span className="text-ink">Essential <span className="ml-1 text-[10px] text-ink-tertiary">Site basics</span></span>
+          <span className="font-mono text-[9.5px] uppercase tracking-wider text-ink-tertiary">Always on</span>
+        </div>
+        {([['analytics', 'Analytics', 'Visits & metrics'], ['marketing', 'Marketing', 'Campaign ads']] as const).map(([key, label, note]) => <label key={key} className="flex min-h-9 cursor-pointer items-center justify-between gap-2 text-[11.5px]">
+          <span className="text-ink">{label}<span className="ml-1 text-[10px] text-ink-tertiary">{note}</span></span>
           <input type="checkbox" role="switch" aria-label={label} checked={draft[key]} onChange={e => setDraft({ ...draft, [key]: e.target.checked })} className="peer sr-only" />
-          <span aria-hidden="true" className="relative h-5 w-8 shrink-0 rounded-full bg-white/15 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white/90 after:transition-transform peer-checked:bg-orange-500 peer-checked:after:translate-x-3 peer-focus-visible:ring-2 peer-focus-visible:ring-orange-300 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#141210]" />
+          <span aria-hidden="true" className="relative h-4.5 w-8 shrink-0 rounded-full bg-white/15 transition-colors after:absolute after:left-0.5 after:top-0.5 after:size-3.5 after:rounded-full after:bg-white after:shadow-sm after:transition-transform peer-checked:bg-brand-400 peer-checked:shadow-[0_0_8px_rgba(255,85,0,0.4)] peer-checked:after:translate-x-3.5 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400 peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-surface-raised" />
         </label>)}
       </div>}
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        <button type="button" onClick={() => customizing ? setCustomizing(false) : setCustomizing(true)} className={actionClass + " border border-white/15 text-white/80 hover:bg-white/10"}>{customizing ? 'Back' : 'Customize'}</button>
-        <button type="button" onClick={() => save(customizing ? draft : DEFAULT_CONSENT)} className={actionClass + " border border-orange-400/30 bg-orange-500/15 text-orange-200 hover:bg-orange-500/25"}>{customizing ? 'Save choices' : 'Accept all'}</button>
-      </div>
-      <div className="mt-1 flex items-center justify-between">
-        <a href="/privacy#cookies" className="py-2 text-[10px] text-white/45 underline underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-orange-300">Privacy policy</a>
-        <button type="button" onClick={() => save(denied)} className="min-h-9 px-2 text-[11px] text-white/65 underline underline-offset-2 hover:text-white focus-visible:outline-2 focus-visible:outline-orange-300">Reject all</button>
-      </div>
+
+      {customizing ? (
+        <div className="mt-2.5 flex items-center justify-end gap-1.5">
+          <button type="button" onClick={() => setCustomizing(false)} className="relative inline-flex h-7 items-center justify-center whitespace-nowrap rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-3 text-[11px] font-semibold text-ink shadow-btn-3d-dark transition-all duration-150 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] active:scale-[0.96] active:shadow-btn-3d-dark-active focus-visible:outline-2 focus-visible:outline-brand-400">
+            Back
+          </button>
+          <button type="button" onClick={() => save(draft)} className="relative inline-flex h-7 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-3.5 text-[11px] font-semibold text-brand-fg shadow-btn-3d transition-all duration-150 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover active:scale-[0.96] active:shadow-btn-3d-active focus-visible:outline-2 focus-visible:outline-brand-400">
+            Save choices
+          </button>
+        </div>
+      ) : (
+        <div className="mt-3 flex items-center justify-between gap-1.5">
+          <button type="button" onClick={() => setCustomizing(true)} className="rounded-full px-2.5 py-1 text-[11px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.05] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-brand-400">
+            Customize
+          </button>
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => save(denied)} className="relative inline-flex h-7 items-center justify-center whitespace-nowrap rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-3 text-[11px] font-semibold text-ink shadow-btn-3d-dark transition-all duration-150 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover active:scale-[0.96] active:shadow-btn-3d-dark-active focus-visible:outline-2 focus-visible:outline-brand-400">
+              Reject all
+            </button>
+            <button type="button" onClick={() => save(DEFAULT_CONSENT)} className="relative inline-flex h-7 items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-3.5 text-[11px] font-semibold text-brand-fg shadow-btn-3d transition-all duration-150 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover active:scale-[0.96] active:shadow-btn-3d-active focus-visible:outline-2 focus-visible:outline-brand-400">
+              Accept all
+            </button>
+          </div>
+        </div>
+      )}
     </section>}
   </>;
 }
