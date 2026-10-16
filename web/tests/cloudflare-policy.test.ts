@@ -34,7 +34,7 @@ function htmlRequest(path = "/help", headers: Record<string, string> = {}) {
 test("only anonymous full HTML on the public allowlist is eligible", () => {
   assert.equal(publicCacheTtl(htmlRequest()), 300);
   assert.equal(publicCacheTtl(htmlRequest("/")), 30);
-  for (const path of ["/pricing", "/dashboard", "/admin", "/sign-in", "/api/billing/checkout", "/help?x=1", "/__mf_public_cache/a", "/help/"]) {
+  for (const path of ["/pricing", "/dashboard", "/admin", "/sign-in", "/api/billing/checkout", "/api/billing/change", "/billing/change", "/help?x=1", "/__mf_public_cache/a", "/help/"]) {
     assert.equal(publicCacheTtl(htmlRequest(path)), 0, path);
   }
   for (const header of ["cookie", "authorization", "rsc", "next-router-state-tree", "next-router-prefetch", "next-router-segment-prefetch", "x-nextjs-data", "next-url", "range", "next-action"]) {
@@ -102,7 +102,7 @@ test("cache outages preserve availability; protected responses remain no-store",
   const result = await handleEdgeRequest(htmlRequest(), f.env, f.ctx, async () => new Response("public", { headers: { "Content-Type": "text/html" } }), brokenCache);
   assert.equal(result.status, 200);
   await Promise.all(f.tasks);
-  for (const path of ["/dashboard/profile", "/admin/users", "/sign-in", "/auth/callback", "/api/account/delete"]) {
+  for (const path of ["/dashboard/profile", "/admin/users", "/sign-in", "/auth/callback", "/api/account/delete", "/billing/change"]) {
     const response = await handleEdgeRequest(htmlRequest(path), f.env, f.ctx, async () => Response.json({}), f.cache);
     assert.match(response.headers.get("Cache-Control")!, /no-store/);
   }
@@ -125,14 +125,14 @@ test("auth IP budget is shared across modes and rejected requests never reach Ne
   assert.equal(requests, 2);
 });
 
-test("billing IP limits cannot be evaded by switching checkout and portal", async () => {
+test("billing IP limits cannot be evaded by switching checkout, portal and plan-change actions", async () => {
   const f = fixtures();
   const run = (path: string) => handleEdgeRequest(new Request(`https://www.meetingflowapp.com/api/billing/${path}`, {
     method: "POST", headers: { origin: "https://www.meetingflowapp.com", "cf-connecting-ip": "192.0.2.9" },
   }), f.env, f.ctx, async () => Response.json({}), f.cache);
   assert.equal((await run("checkout")).status, 200);
   assert.equal((await run("portal")).status, 200);
-  assert.equal((await run("checkout")).status, 429);
+  assert.equal((await run("change")).status, 429);
 });
 
 test("rate limiter outages, missing IP and missing Origin fail closed", async () => {

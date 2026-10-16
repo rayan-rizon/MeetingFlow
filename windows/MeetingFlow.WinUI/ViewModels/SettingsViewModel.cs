@@ -1294,14 +1294,21 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         ? "Upgrade for full access"
         : Sub.Subscription is null ? "Plan access" : "Active subscription";
 
+    public string CancellationActionText => Sub.Subscription?.CancelAtPeriodEnd == true
+        ? "Renew subscription" : "Cancel subscription";
+    public Visibility CancellationActionVisibility => !Sub.IsFreePlan &&
+        (Sub.Subscription?.Status is "active" or "trialing" or "past_due")
+        ? Visibility.Visible : Visibility.Collapsed;
+
     public string SubscriptionRenewalText
     {
         get
         {
             if (Sub.Subscription?.CurrentPeriodEnd is { } end && DateTimeOffset.TryParse(end, out var date))
             {
-                var suffix = Sub.Subscription.CancelAtPeriodEnd == true ? " · Cancels on renewal" : string.Empty;
-                return $"Renews {date.LocalDateTime:MMM d}{suffix}";
+                return Sub.Subscription.CancelAtPeriodEnd == true
+                    ? $"Ends {date.LocalDateTime:MMM d}"
+                    : $"Renews {date.LocalDateTime:MMM d}";
             }
             return "Plan access · billing details unavailable";
         }
@@ -1451,6 +1458,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CurrentPlanPriceText));
         OnPropertyChanged(nameof(CurrentPlanStatusText));
         OnPropertyChanged(nameof(SubscriptionRenewalText));
+        OnPropertyChanged(nameof(CancellationActionText));
+        OnPropertyChanged(nameof(CancellationActionVisibility));
         OnPropertyChanged(nameof(CreditUsageSummaryText));
         OnPropertyChanged(nameof(CreditsLeftText));
         OnPropertyChanged(nameof(RequestsThisPeriodText));

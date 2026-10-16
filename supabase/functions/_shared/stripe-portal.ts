@@ -1,27 +1,8 @@
 /**
- * Meeting Flow's own Stripe customer-portal configurations.
- *
- * This Stripe account also bills another product, so its *default* portal
- * configuration is shared. That default has plan switching turned off, which
- * left subscribers no way to upgrade or downgrade even though checkout sends
- * them to the portal to do exactly that. Turning switching on in the default
- * would have offered every customer the other product's prices too — and a
- * Meeting Flow subscriber who switched to one would keep their plan here while
- * paying a price our webhook does not recognise.
- *
- * These configurations list only Meeting Flow's plan prices, invoice upgrades
- * immediately (the allowance is prorated server-side to match) and schedule
- * downgrades for the period end so a bigger allowance cannot be used and then
- * refunded.
- *
- * There are two, because Stripe attaches a retention offer only to the
- * cancellation *deep link*, and that link requires cancelling to be enabled in
- * its configuration:
- *
- *   - `manage` — plans, card and invoices, with cancelling switched off, so
- *     every cancellation goes through our "Cancel subscription" action;
- *   - `cancel` — the same plus cancelling at the period end, used only for
- *     that action (and for renewing a subscription already set to end).
+ * Keep the shared account default isolated from Meeting Flow. General sessions
+ * manage cards/invoices; cancellations use their own retention flow. Immediate
+ * upgrades allow only the selected price in a Stripe confirmation deep link.
+ * Cross-product downgrades are confirmed and scheduled by change-subscription.
  */
 
 // deno-lint-ignore no-explicit-any
@@ -29,13 +10,13 @@ type StripeGet = (path: string) => Promise<any>;
 // deno-lint-ignore no-explicit-any
 type StripePost = (path: string, params: Record<string, string>, idempotencyKey?: string) => Promise<any>;
 
-export type PortalPurpose = "manage" | "cancel";
+export type PortalPurpose = "manage" | "cancel" | "upgrade";
 
 const CONFIGS: Record<PortalPurpose, { marker: string; version: string; cancel: boolean }> = {
-  // Versions bumped 2026-09-27 so both configurations are rebuilt without the
-  // retired BDT prices.
-  manage: { marker: "meeting-flow-portal", version: "4", cancel: false },
-  cancel: { marker: "meeting-flow-portal-cancel", version: "2", cancel: true },
+  // Rebuild older configurations that allowed immediate cross-product downgrades.
+  manage: { marker: "meeting-flow-portal", version: "5", cancel: false },
+  upgrade: { marker: "meeting-flow-portal-upgrade", version: "1", cancel: false },
+  cancel: { marker: "meeting-flow-portal-cancel", version: "3", cancel: true },
 };
 
 const PRICE_COLUMNS = [
@@ -59,9 +40,10 @@ export async function meetingFlowPortalConfiguration(
   stripeGet: StripeGet,
   stripePost: StripePost,
   purpose: PortalPurpose = "manage",
+  targetPriceId?: string,
 ): Promise<string | undefined> {
   try {
-    return await ensureConfiguration(supabase, stripeGet, stripePost, purpose);
+    return await ensureConfiguration(supabase, stripeGet, stripePost, purpose, targetPriceId);
   } catch (err) {
     console.error(`Meeting Flow ${purpose} portal configuration unavailable:`, String(err));
     return undefined;
@@ -105,14 +87,16 @@ async function ensureConfiguration(
   stripeGet: StripeGet,
   stripePost: StripePost,
   purpose: PortalPurpose,
+  targetPriceId?: string,
 ): Promise<string> {
   const spec = CONFIGS[purpose];
   const { data: catalogue, error: catalogueError } = await supabase.from("subscription_plans").select(PRICE_COLUMNS.join(",")).eq("is_active", true);
   if (catalogueError) throw new Error("Could not read portal catalogue");
   const ids = (catalogue ?? []).flatMap((plan: Record<string, string>) => PRICE_COLUMNS.map(key => plan[key]).filter(Boolean)).sort();
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(ids)));
+  if (purpose === "upgrade" && (!targetPriceId || !ids.includes(targetPriceId))) throw new Error("Unknown upgrade price");
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([ids, targetPriceId ?? null])));
   const catalogueKey = Array.from(new Uint8Array(hash)).map(value => value.toString(16).padStart(2,"0")).join("").slice(0,24);
-  const cacheKey = `${purpose}:${catalogueKey}`;
+  const cacheKey = `${purpose}:${spec.version}:${catalogueKey}`;
   const cached = cachedConfigurationIds[cacheKey];
   if (cached) return cached;
 
@@ -144,11 +128,9 @@ async function ensureConfiguration(
     "features[customer_update][allowed_updates][1]": "address",
     "features[customer_update][allowed_updates][2]": "tax_id",
     "features[subscription_cancel][enabled]": spec.cancel ? "true" : "false",
-    "features[subscription_update][enabled]": "true",
+    "features[subscription_update][enabled]": purpose === "upgrade" ? "true" : "false",
     "features[subscription_update][default_allowed_updates][0]": "price",
     "features[subscription_update][proration_behavior]": "always_invoice",
-    "features[subscription_update][schedule_at_period_end][conditions][0][type]": "decreasing_item_amount",
-    "features[subscription_update][schedule_at_period_end][conditions][1][type]": "shortening_interval",
   };
   if (spec.cancel) {
     Object.assign(params, {
@@ -162,7 +144,9 @@ async function ensureConfiguration(
     });
   }
   let productIndex = 0;
-  for (const [product, prices] of pricesByProduct) {
+  for (const [product, allPrices] of pricesByProduct) {
+    const prices = purpose === "upgrade" ? allPrices.filter(price => price === targetPriceId) : allPrices;
+    if (purpose !== "upgrade" || prices.length === 0) continue;
     params[`features[subscription_update][products][${productIndex}][product]`] = product;
     prices.forEach((price, priceIndex) => {
       params[`features[subscription_update][products][${productIndex}][prices][${priceIndex}]`] = price;

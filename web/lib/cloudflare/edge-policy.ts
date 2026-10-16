@@ -85,7 +85,7 @@ export async function handleEdgeRequest(
 ) {
   const pathname = new URL(request.url).pathname;
   const isAuth = /^\/api\/auth\/(signin|signup|reset)$/.test(pathname) || pathname === "/api/account/reset-password";
-  const isBilling = /^\/api\/billing\/(checkout|portal)$/.test(pathname);
+  const isBilling = /^\/api\/billing\/(checkout|portal|change)$/.test(pathname);
   if (request.method === "POST" && (isAuth || isBilling)) {
     if (!isSameOriginMutation(request)) return securityResponse("Request origin is not allowed.", 403);
     const ip = request.headers.get("cf-connecting-ip");
@@ -105,7 +105,7 @@ export async function handleEdgeRequest(
   if (!ttl || !env.CF_VERSION_METADATA?.id) {
     const response = await origin(request);
     return PUBLIC_TTL[pathname] || pathname.startsWith("/api/") || pathname.startsWith("/auth/") ||
-      pathname.startsWith("/admin") || pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/admin") || pathname.startsWith("/dashboard") || pathname.startsWith("/billing/") ||
       pathname === "/auth" || pathname === "/login" || pathname === "/sign-in" || pathname === "/reset-password"
       ? privateResponse(response, "BYPASS")
       : response;

@@ -28,7 +28,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
-import { PlansManager, type EditablePlan } from "./plan-editor";
+import { PlansManager, BillingPortalSync, type EditablePlan } from "./plan-editor";
 import { PacksManager } from "./pack-editor";
 
 export const metadata: Metadata = { title: "Plans" };
@@ -151,6 +151,8 @@ export default async function AdminPlansPage() {
           Existing subscriptions keep their current charge until a plan switch.
         </p>
       </div>
+
+      <BillingPortalSync readOnly={session.role !== "admin"} />
 
       <Deck className="overflow-hidden">
         <DeckHeader

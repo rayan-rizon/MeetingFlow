@@ -1791,7 +1791,7 @@
                                 <Button AutomationProperties.Name="Manage billing" Style="{StaticResource SubscriptionActionStyle}" Command="{x:Bind ViewModel.OpenBillingPortalCommand}" HorizontalAlignment="Stretch"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="&#xE8EA;" FontSize="12"/><TextBlock Text="Manage billing"/></StackPanel></Button>
                                 <Button Grid.Column="1" AutomationProperties.Name="Refresh subscription status" Style="{StaticResource SubscriptionActionStyle}" Command="{x:Bind ViewModel.RefreshSubscriptionCommand}" HorizontalAlignment="Stretch"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="refresh" FontSize="12"/><TextBlock Text="Refresh Status"/></StackPanel></Button>
                             </Grid>
-                            <HyperlinkButton Content="Cancel subscription" Click="CancelSubscription_Click" HorizontalAlignment="Right" FontSize="10" Padding="0" Foreground="{StaticResource TextMuted}"/>
+                            <HyperlinkButton Content="{x:Bind ViewModel.CancellationActionText, Mode=OneWay}" Visibility="{x:Bind ViewModel.CancellationActionVisibility, Mode=OneWay}" Click="CancelSubscription_Click" HorizontalAlignment="Right" FontSize="10" Padding="0" Foreground="{StaticResource TextMuted}"/>
                         </StackPanel>
                     </Border>
 

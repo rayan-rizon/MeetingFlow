@@ -8,6 +8,7 @@ import {
   meetingFlowPortalConfiguration,
   type PortalPurpose,
 } from "../_shared/stripe-portal.ts";
+import { changePageUrl } from "../_shared/subscription-changes.ts";
 import { ensureWinbackCoupon, winbackEligibility } from "../_shared/stripe-winback.ts";
 
 // ─── Environment ────────────────────────────────────────────
@@ -90,6 +91,7 @@ async function cancellationSessionParams(
   if (!LIVE_STATUSES.has(subscription?.status)) {
     return { error: "There is no active subscription to cancel.", status: 404 };
   }
+  if (subscription.schedule) return { __change_url: changePageUrl(undefined, false, true, userId) };
   const configuration = await portalConfigurationParam(supabase, "cancel");
   if (subscription.cancel_at_period_end) return configuration;
 
@@ -266,6 +268,7 @@ Deno.serve(async (req: Request) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
+      if (cancelParams.__change_url) return new Response(JSON.stringify({ url: cancelParams.__change_url }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
       sessionParams = cancelParams;
     } else {
       sessionParams = await portalConfigurationParam(supabase);

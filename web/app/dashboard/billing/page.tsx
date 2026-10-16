@@ -220,6 +220,8 @@ export default async function BillingPage({
         </Deck>
       ) : null}
 
+      {isPaid ? <a href="/billing/change" className="inline-block text-sm text-ink-secondary underline">Review or undo a scheduled plan change</a> : null}
+
       <Rail className="lg:grid-cols-4">
         <RailCell
           label="Current plan"
@@ -360,7 +362,7 @@ export default async function BillingPage({
         <PageHead
           eyebrow="Change plan"
           title={isPaid ? "Move to another tier" : "Upgrade"}
-          description="Switching takes effect immediately; the remainder of your current period is prorated by Stripe."
+          description="Upgrades take effect immediately with prorated billing. Lower plans and switches from annual to monthly billing start when your current paid period ends."
         />
         <PlanSelector
           plans={plans as SelectablePlan[]}

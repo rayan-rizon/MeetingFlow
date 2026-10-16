@@ -17,7 +17,7 @@ import {
   ReadOnlyNote,
 } from "@/components/console/kit";
 import { cn } from "@/lib/utils";
-import { updatePlan } from "../actions";
+import { updatePlan, syncBillingPortals } from "../actions";
 
 export type EditablePlan = {
   id: string;
@@ -320,4 +320,13 @@ export function PlanEditor({
   readOnly: boolean;
 }) {
   return <PlanForm plan={plan} readOnly={readOnly} />;
+}
+
+export function BillingPortalSync({readOnly}:{readOnly:boolean}) {
+  const {state,action,formProps}=useAdminAction(syncBillingPortals);
+  return <form {...formProps} action={action} className="space-y-3"><SavePortalButton disabled={readOnly}/><ActionResult state={state}/></form>;
+}
+function SavePortalButton({disabled}:{disabled:boolean}) {
+  const {pending}=useFormStatus();
+  return <Button type="submit" disabled={disabled||pending} loading={pending}>Sync Stripe billing settings</Button>;
 }

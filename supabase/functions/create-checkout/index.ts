@@ -4,6 +4,7 @@ import {
   fetchWithDeadline,
   isOutboundRequestTimeout,
 } from "../_shared/outbound-fetch.ts";
+import { changePageUrl, deferredPlanChange } from "../_shared/subscription-changes.ts";
 import { meetingFlowPortalConfiguration } from "../_shared/stripe-portal.ts";
 import {
   checkoutIntentFingerprint,
@@ -124,12 +125,7 @@ async function ensureCreditPackPrice(
 }
 
 // ─── Authenticate user via Supabase JWT ─────────────────────
-async function portalConfigurationParam(
-  supabase: any,
-): Promise<Record<string, string>> {
-  const id = await meetingFlowPortalConfiguration(supabase, stripeGet, stripePost);
-  return id ? { configuration: id } : {};
-}
+
 
 async function authenticateUser(
   req: Request,
@@ -600,7 +596,7 @@ Deno.serve(async (req: Request) => {
     // Check if user already has a Stripe customer ID and active subscription
     const { data: existingSub, error: subscriptionLookupError } = await supabase
       .from("user_subscriptions")
-      .select("stripe_customer_id, stripe_subscription_id, status")
+      .select("stripe_customer_id, stripe_subscription_id, status, plan_id")
       .eq("user_id", userId)
       .limit(1)
       .single();
@@ -638,12 +634,33 @@ Deno.serve(async (req: Request) => {
         LIVE_SUBSCRIPTION_STATUSES.has(existingSub.status)
       ) {
         if (promo) return new Response(JSON.stringify({ error: "Promo codes apply to new subscriptions only. Manage your existing subscription without a promo code." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        const currentSubscription = await stripeGet(`/subscriptions/${existingSub.stripe_subscription_id}`);
+        const currentItem = currentSubscription.items?.data?.[0];
+        const { data: currentIdentity } = await supabase.from("subscription_plan_prices").select("plan_id").eq("stripe_price_id", currentItem?.price?.id).maybeSingle();
+        const { data: currentPlan } = await supabase.from("subscription_plans").select("credit_limit").eq("id", currentIdentity?.plan_id).single();
+        const { data: targetPlan } = await supabase.from("subscription_plans").select("credit_limit").eq("id", plan_id).single();
+        const targetPrice = await stripeGet(`/prices/${stripePriceId}`);
+        if (!currentItem || !currentPlan || !targetPlan || currentSubscription.items.data.length !== 1) throw new Error("Subscription could not be identified");
+        if (currentSubscription.schedule || currentSubscription.cancel_at_period_end || deferredPlanChange(currentItem.price, targetPrice, currentPlan.credit_limit, targetPlan.credit_limit)) {
+          // All clients use the same authenticated confirmation page. The
+          // current paid tier stays in place until Stripe changes its price.
+          const result = { id: `change_${requestId}`, url: changePageUrl(plan_id, isAnnual, false, userId) };
+          await completeIntent(result);
+          return new Response(JSON.stringify({ url: result.url, session_id: result.id }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        const upgradeConfig = await meetingFlowPortalConfiguration(supabase, stripeGet, stripePost, "upgrade", stripePriceId!);
+        if (!upgradeConfig) throw new Error("Plan change portal unavailable");
         const portalSession = await stripePost(
           "/billing_portal/sessions",
           {
             customer: stripeCustomerId!,
             return_url: cancel_url, // return to the app's cancel/settings url
-            ...(await portalConfigurationParam(supabase)),
+            configuration: upgradeConfig,
+            "flow_data[type]": "subscription_update_confirm",
+            "flow_data[subscription_update_confirm][subscription]": currentSubscription.id,
+            "flow_data[subscription_update_confirm][items][0][id]": currentItem.id,
+            "flow_data[subscription_update_confirm][items][0][price]": stripePriceId!,
+            "flow_data[subscription_update_confirm][items][0][quantity]": "1",
           },
           await stripeIdempotencyKey(
             "portal",

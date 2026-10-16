@@ -28,3 +28,16 @@ Deno.test('portal configuration and idempotency follow catalogue changes in the 
   suffix='b';assert.equal(await meetingFlowPortalConfiguration(db,read,write),'bpc_2');
   assert.notEqual(keys[0],keys[1]);
 });
+Deno.test('general portal cannot bypass scheduled downgrades; upgrade confirmation exposes only its selected price',async()=>{
+ const plans=[{stripe_price_id_usd:'price_low',stripe_price_id_usd_annual:'price_high'}];
+ const db={from(){return{select(){return{eq(){return Promise.resolve({data:plans,error:null})}}}}}};
+ const read=async(path:string)=>path.startsWith('/prices/')?{id:path.split('/').at(-1),active:true,product:path.endsWith('price_low')?'prod_low':'prod_high'}:{data:[]};
+ const writes:Record<string,string>[]=[];
+ const write=async(_path:string,p:Record<string,string>)=>{writes.push(p);return{id:`bpc_check_${writes.length}`}};
+ await meetingFlowPortalConfiguration(db,read,write,'manage');
+ assert.equal(writes[0]['features[subscription_update][enabled]'],'false');
+ await meetingFlowPortalConfiguration(db,read,write,'upgrade','price_high');
+ assert.equal(writes[1]['features[subscription_update][enabled]'],'true');
+ assert.equal(writes[1]['features[subscription_update][products][0][prices][0]'],'price_high');
+ assert.equal(Object.values(writes[1]).includes('price_low'),false);
+});

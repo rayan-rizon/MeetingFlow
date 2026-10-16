@@ -175,6 +175,15 @@ export async function setUserRole(
 
 /* ── Plans ────────────────────────────────────────────────────────────────── */
 
+export async function syncBillingPortals(): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("admin-billing", { body: { action: "sync_portals" } });
+  if (error || data?.synced !== true) return actionFailure("sync Stripe billing settings", error ?? new Error("Stripe did not confirm billing settings."));
+  return { status: "success", message: "Stripe billing settings synced. Upgrades require confirmation; downgrades start at the end of the paid period." };
+}
+
 export async function updatePlan(
   _prev: ActionState,
   formData: FormData,
