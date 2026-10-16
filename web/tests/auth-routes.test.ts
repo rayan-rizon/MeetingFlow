@@ -1,3 +1,4 @@
+import { captureAccountCountry } from "../lib/account-country";
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { POST } from "../app/api/auth/[action]/route";
@@ -14,6 +15,7 @@ beforeEach(() => {
   authState.env = { AUTH_RATE_LIMITER: limiter, AUTH_EMAIL_RATE_LIMITER: limiter,
     BILLING_RATE_LIMITER: limiter, BILLING_IP_RATE_LIMITER: limiter,
     TURNSTILE_SITE_KEY: "site", TURNSTILE_SECRET_KEY: "secret", CF_VERSION_METADATA: { id: "test" } } as SecurityBindings;
+  authState.cf = undefined; authState.countryWrites = []; authState.adminAvailable = true;
   authState.calls = []; authState.session = false; authState.error = null; authState.claims = null; authState.rpcError = null;
   authState.user = { id: "test-user", email: "test@example.com" };
   globalThis.fetch = async () => Response.json({ success: true, action: "signin", hostname: "www.meetingflowapp.com" });
@@ -144,6 +146,7 @@ test("account deletion requires same origin and a recent real sign-in", async ()
   assert.equal(ok.status, 200);
   assert.deepEqual(authState.calls.map((call) => call.method), ["rpc", "signout"]);
 
+  authState.cf = undefined; authState.countryWrites = []; authState.adminAvailable = true;
   authState.calls = [];
   authState.rpcError = { code: "P0004", message: "live subscription" };
   assert.equal((await deleteAccount(deleteRequest())).status, 409);
@@ -173,6 +176,7 @@ test("OAuth callback records a known channel without blocking login on analytics
 test("OAuth callback skips analytics for absent evidence and unsuccessful authentication", async () => {
   await authCallback(new Request("https://www.meetingflowapp.com/auth/callback?code=valid"));
   assert.deepEqual(authState.calls.map(call => call.method), ["exchange"]);
+  authState.cf = undefined; authState.countryWrites = []; authState.adminAvailable = true;
   authState.calls = [];
   authState.error = { status: 400 };
   const response = await authCallback(new Request("https://www.meetingflowapp.com/auth/callback?code=expired", {
@@ -180,4 +184,35 @@ test("OAuth callback skips analytics for absent evidence and unsuccessful authen
   }));
   assert.match(response.headers.get("location")!, /auth_error=link/);
   assert.deepEqual(authState.calls.map(call => call.method), ["exchange"]);
+});
+
+test("country capture uses Cloudflare metadata and skips unknown or unavailable sources", async () => {
+  authState.cf = { country: "BD" };
+  await captureAccountCountry("test-user");
+  assert.deepEqual(authState.countryWrites, [{ country_code: "BD" }]);
+  authState.countryWrites = [];
+  authState.cf = { country: "XX" };
+  await captureAccountCountry("test-user");
+  authState.cf = undefined;
+  await captureAccountCountry("test-user");
+  authState.cf = { country: "BD" };
+  authState.adminAvailable = false;
+  await captureAccountCountry("test-user");
+  assert.deepEqual(authState.countryWrites, []);
+});
+
+test("successful web signup captures the account country without requiring an email-confirmed session", async () => {
+  globalThis.fetch = async () => Response.json({ success: true, action: "signup", hostname: "www.meetingflowapp.com" });
+  authState.cf = { country: "BD" };
+  const response = await run("signup");
+  assert.equal(response.status, 200);
+  assert.deepEqual(authState.countryWrites, [{ country_code: "BD" }]);
+});
+
+test("failed web sign-in cannot record a country", async () => {
+  authState.cf = { country: "BD" };
+  authState.error = { status: 400 };
+  const response = await run("signin");
+  assert.equal(response.status, 400);
+  assert.deepEqual(authState.countryWrites, []);
 });

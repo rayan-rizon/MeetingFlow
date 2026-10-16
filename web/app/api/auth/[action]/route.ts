@@ -1,3 +1,4 @@
+import { captureAccountCountry } from "@/lib/account-country";
 import { channelFromCookie } from "@/lib/signup-acquisition";
 import { NextResponse } from "next/server";
 import { absoluteUrl } from "@/lib/config";
@@ -34,8 +35,9 @@ export async function POST(request: Request, context: { params: Promise<{ action
     const next = withRequestedPlan(typeof body.next === "string" ? body.next : null,
       typeof body.plan === "string" ? body.plan : null);
     if (action === "signin") {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) return securityResponse("Unable to sign in. Check your email and password, then try again.", error.status === 429 ? 429 : 400, error.status === 429 ? 60 : undefined);
+      await captureAccountCountry(data?.user?.id);
       return NextResponse.json({ signedIn: true }, { headers: { "Cache-Control": PRIVATE_CACHE_CONTROL } });
     }
     if (action === "signup") {
@@ -44,6 +46,7 @@ export async function POST(request: Request, context: { params: Promise<{ action
         options: { data: { full_name: fullName, signup_channel: channelFromCookie(request.headers.get("cookie")) }, emailRedirectTo: absoluteUrl(`/auth/callback?next=${encodeURIComponent(next)}`) },
       });
       if (error) return securityResponse("Unable to create an account. Please try again later.", error.status === 429 ? 429 : 400, error.status === 429 ? 60 : undefined);
+      await captureAccountCountry(data.user?.id);
       return NextResponse.json({ signedIn: Boolean(data.session) }, { headers: { "Cache-Control": PRIVATE_CACHE_CONTROL } });
     }
     const { error } = await supabase.auth.resetPasswordForEmail(email, {

@@ -14,7 +14,7 @@ try {
     outdir: temp, outExtension: { ".js": ".mjs" }, bundle: true,
     platform: "node", format: "esm", packages: "external",
     plugins: [{ name: "auth-test-dependencies", setup(builder) {
-      builder.onResolve({ filter: /^@\/lib\/supabase\/server$|^@opennextjs\/cloudflare$/ }, () => ({ path: path.join(root, "tests/support/auth-stubs.ts") }));
+      builder.onResolve({ filter: /^@\/lib\/supabase\/(server|admin)$|^@opennextjs\/cloudflare$/ }, () => ({ path: path.join(root, "tests/support/auth-stubs.ts") }));
       builder.onResolve({ filter: /^next\/server$/ }, () => ({ path: pathToFileURL(path.join(root, "node_modules/next/server.js")).href, external: true }));
       builder.onResolve({ filter: /^@\// }, (args) => ({ path: path.join(root, args.path.slice(2) + ".ts") }));
     } }],

@@ -1,3 +1,4 @@
+import { captureAccountCountry } from "@/lib/account-country";
 import { channelFromCookie } from "@/lib/signup-acquisition";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
@@ -17,8 +18,11 @@ export async function GET(request: Request) {
   let failed = Boolean(searchParams.get("error")) || !code;
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     failed = Boolean(error);
+    if (!error) {
+      await captureAccountCountry(data?.user?.id);
+    }
     const channel = channelFromCookie(request.headers.get("cookie"));
     if (!error && channel !== "unknown") {
       // Best effort: an analytics failure must never break a successful login.
