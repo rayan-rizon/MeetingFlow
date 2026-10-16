@@ -323,7 +323,7 @@ function ComparisonHeader() {
   );
 }
 
-function ComparisonDesktopTable() {
+function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
   return (
     <div
       data-compare-table
@@ -390,7 +390,7 @@ function ComparisonDesktopTable() {
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.06]">
-            {CAPABILITIES.map((row) => (
+            {CAPABILITIES.map(row => row.name === "Starting price" ? { ...row, us: { ...row.us, label: `${startingPrice} / mo` } } : row).map((row) => (
               <tr
                 key={row.name}
                 className={`group/row transition-colors duration-150 hover:bg-white/[0.03] ${row.us.kind === "price" ? "bg-white/[0.025]" : ""}`}
@@ -425,7 +425,7 @@ function ComparisonDesktopTable() {
   );
 }
 
-function ComparisonMobileCards() {
+function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
   const [selected, setSelected] = useState(0);
   const rival = RIVALS[selected];
   return (
@@ -449,7 +449,7 @@ function ComparisonMobileCards() {
           </div>
         </div>
         <dl className="divide-y divide-white/10">
-          {CAPABILITIES.map((row) => (
+          {CAPABILITIES.map(row => row.name === "Starting price" ? { ...row, us: { ...row.us, label: `${startingPrice} / mo` } } : row).map((row) => (
             <div key={row.name}>
               <dt className="bg-white/[0.025] px-4 py-3 text-sm font-semibold text-white">
                 {row.name}<span className="mt-1 block text-xs font-normal text-ink-secondary sm:ml-3 sm:mt-0 sm:inline">{row.hint}</span>
@@ -493,7 +493,7 @@ function ComparisonFooter() {
    Comparison Component
    ──────────────────────────────────────────────────────────────────────────── */
 
-export function Comparison() {
+export function Comparison({ startingPrice }: { startingPrice: string }) {
   return (
     <section
       id="compare"
@@ -506,8 +506,8 @@ export function Comparison() {
 
       <div className="mx-auto max-w-content">
         <ComparisonHeader />
-        <ComparisonDesktopTable />
-        <ComparisonMobileCards />
+        <ComparisonDesktopTable startingPrice={startingPrice} />
+        <ComparisonMobileCards startingPrice={startingPrice} />
         <ComparisonFooter />
       </div>
     </section>

@@ -18,6 +18,7 @@ export type DbPlan = {
   id: string;
   name: string;
   price_usd_cents: number;
+  price_usd_annual_cents?: number | null;
   credit_limit: number;
   usage_limit_minutes: number;
   vision_tier: string | null;
@@ -29,6 +30,7 @@ type Billing = "monthly" | "annual";
 
 type ResolvedPlan = PlanCopy & {
   usdCents: number;
+  annualCents: number;
   usdCredits: number;
   maxProfiles: number;
 };
@@ -112,13 +114,14 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
   const reduceMotion = useReducedMotion();
 
   // DB is the source of truth for numbers; the copy file supplies the words.
-  const plans: ResolvedPlan[] = ALL_PLAN_COPY.map((copy) => {
+  const plans: ResolvedPlan[] = ALL_PLAN_COPY.filter((copy) => dbPlans.some((row) => row.id === copy.id)).map((copy) => {
     const row = dbPlans.find((plan) => plan.id === copy.id);
     const visionTier = (row?.vision_tier ?? copy.visionTier) as PlanCopy["visionTier"];
     return {
       ...copy,
       name: row?.name ?? copy.name,
       usdCents: row?.price_usd_cents ?? copy.fallbackUsdCents,
+      annualCents: annualTotalCents(row?.price_usd_cents ?? copy.fallbackUsdCents, row?.price_usd_annual_cents),
       usdCredits: row?.credit_limit ?? copy.fallbackCredits,
       maxProfiles: row?.max_profiles ?? copy.maxProfiles,
       visionTier,
@@ -190,7 +193,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                         : "bg-brand-400/18 text-brand-300 ring-1 ring-brand-400/35 shadow-[0_0_12px_rgba(255,85,0,0.18)]",
                     )}
                   >
-                    Save ~17%
+                    Billed yearly
                   </span>
                 ) : null}
               </button>
@@ -204,7 +207,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
         {plans.map((plan, planIndex) => {
           const base = plan.usdCents;
           const shown =
-            billing === "annual" && base > 0 ? annualMonthlyCents(base) : base;
+            billing === "annual" && base > 0 ? annualMonthlyCents(base, plan.annualCents) : base;
           const free = plan.usdCents === 0;
           const credits = plan.usdCredits;
           const includedFeatures = plan.features.filter((f) => f.included);
@@ -226,7 +229,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
           const billingSubtext = free
             ? "Free forever · No card required"
             : billing === "annual"
-              ? `${formatMoney(annualTotalCents(base))} billed yearly`
+              ? `${formatMoney(plan.annualCents)} billed yearly`
               : "Billed monthly";
 
           return (

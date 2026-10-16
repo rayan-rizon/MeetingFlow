@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import { captureSignupChannel } from "@/lib/signup-acquisition-client";
 import { CONSENT_KEY, DEFAULT_CONSENT, GTM_ID, installerDetails, isMarketingPath, isTrackingUrlAllowed, initialConsent, parseConsent, publicPageDetails, type TrackingConsent } from "@/lib/marketing-tracking";
 
 type TrackingWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
@@ -46,6 +47,7 @@ export function CookiePreferences() {
     let raw: string | null = null;
     try { raw = localStorage.getItem(CONSENT_KEY); } catch { /* Storage may be disabled. */ }
     // Hydrate browser-only preferences after SSR; the initial render grants nothing.
+    captureSignupChannel(initialConsent(raw).analytics);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setChoice(initialConsent(raw)); setDraft(initialConsent(raw)); setOpen(parseConsent(raw) === null);
     const win = trackingWindow();
@@ -102,6 +104,7 @@ export function CookiePreferences() {
   }, [choice, pathname, enabled]);
 
   function save(next: TrackingConsent) {
+    captureSignupChannel(next.analytics);
     try { localStorage.setItem(CONSENT_KEY, JSON.stringify(next)); } catch { /* Session choice still works. */ }
     const withdrawing = choice && ((choice.analytics && !next.analytics) || (choice.marketing && !next.marketing));
     updateConsent(next); setChoice(next); setDraft(next); setOpen(false);

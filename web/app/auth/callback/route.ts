@@ -1,3 +1,4 @@
+import { channelFromCookie } from "@/lib/signup-acquisition";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { withRequestedPlan } from "@/lib/safe-next";
@@ -18,6 +19,14 @@ export async function GET(request: Request) {
     const supabase = await createClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     failed = Boolean(error);
+    const channel = channelFromCookie(request.headers.get("cookie"));
+    if (!error && channel !== "unknown") {
+      // Best effort: an analytics failure must never break a successful login.
+      try {
+        const result = await supabase.rpc("record_signup_channel", { p_channel: channel });
+        if (result.error) console.warn("Signup channel was not recorded", result.error.code);
+      } catch { console.warn("Signup channel capture unavailable"); }
+    }
   }
   if (failed) {
     const signIn = new URL("/sign-in", origin);

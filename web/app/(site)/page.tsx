@@ -1,3 +1,4 @@
+import { getPlanCatalogue } from "@/lib/plan-catalogue";
 import type { Metadata } from "next";
 import { LandingPage } from "@/components/landing-primary/LandingPage";
 import { FAQS } from "@/components/landing-primary/FAQ";
@@ -21,7 +22,8 @@ export const metadata: Metadata = {
   title: { absolute: HOME_SEO.title },
 };
 
-function structuredData() {
+async function structuredData() {
+  const catalogue = await getPlanCatalogue();
   const faqJsonLd = {
     "@context": "https://schema.org",
     "@type": "FAQPage",
@@ -33,9 +35,9 @@ function structuredData() {
     })),
   };
 
-  const paid = ALL_PLAN_COPY.filter((plan) => plan.fallbackUsdCents > 0);
-  const lowest = Math.min(...paid.map((plan) => plan.fallbackUsdCents));
-  const highest = Math.max(...paid.map((plan) => plan.fallbackUsdCents));
+  const paid = catalogue.filter((plan) => plan.price_usd_cents > 0);
+  const lowest = paid.length ? Math.min(...paid.map((plan) => plan.price_usd_cents)) : 0;
+  const highest = Math.max(0, ...paid.map((plan) => plan.price_usd_cents));
 
   const productJsonLd = {
     "@context": "https://schema.org",
@@ -64,14 +66,14 @@ function structuredData() {
       priceCurrency: "USD",
       lowPrice: "0",
       highPrice: (highest / 100).toFixed(2),
-      offerCount: ALL_PLAN_COPY.length,
+      offerCount: catalogue.length,
       availability: "https://schema.org/InStock",
-      offers: ALL_PLAN_COPY.map((plan) => ({
+      offers: catalogue.map((plan) => ({
         "@type": "Offer",
         name: plan.name,
-        price: (plan.fallbackUsdCents / 100).toFixed(2),
+        price: (plan.price_usd_cents / 100).toFixed(2),
         priceCurrency: "USD",
-        description: plan.tagline,
+        description: ALL_PLAN_COPY.find(copy => copy.id === plan.id)?.tagline,
         url: absoluteUrl("/pricing"),
       })),
     },
@@ -129,10 +131,12 @@ function structuredData() {
   return [faqJsonLd, productJsonLd, howToJsonLd, breadcrumbJsonLd];
 }
 
-export default function HomePage() {
+export default async function HomePage() {
+  const paid = (await getPlanCatalogue()).filter(plan => plan.price_usd_cents > 0);
+  const startingCents = paid.length ? Math.min(...paid.map(plan => plan.price_usd_cents)) : 0;
   return (
     <>
-      {structuredData().map((graph, i) => (
+      {(await structuredData()).map((graph, i) => (
         <script
           key={i}
           type="application/ld+json"
@@ -140,7 +144,7 @@ export default function HomePage() {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(graph) }}
         />
       ))}
-      <LandingPage />
+      <LandingPage startingPrice={formatMoney(startingCents)} />
     </>
   );
 }

@@ -147,8 +147,8 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         {
             Id = plan.Id,
             Name = plan.Name,
-            PriceText = PriceTextFor(sub, plan.PriceUsdCents, plan.PriceBdtCents, isAnnualBilling),
-            BillingDetailText = BillingDetailFor(sub, plan.PriceUsdCents, plan.PriceBdtCents, isAnnualBilling),
+            PriceText = PriceTextFor(sub, plan.PriceUsdCents, plan.PriceBdtCents, isAnnualBilling, plan.AnnualPriceUsdCents),
+            BillingDetailText = BillingDetailFor(sub, plan.PriceUsdCents, plan.PriceBdtCents, isAnnualBilling, plan.AnnualPriceUsdCents),
             Tagline = PlanTagline(plan.Id),
             CreditsText = FormatCreditsText(regionalCredits, perMonth: true),
             ProfilesText = plan.MaxProfiles < 0 ? "Unlimited profiles" : $"{plan.MaxProfiles} saved profile{(plan.MaxProfiles == 1 ? "" : "s")}",
@@ -201,18 +201,18 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     private static string FreePriceText(SubscriptionService sub) =>
         "$0.00 / month";
 
-    private static string PriceTextFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling)
+    private static string PriceTextFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling, int? annualUsdCents = null)
     {
         if (usdCents <= 0) return FreePriceText(sub);
         var price = isAnnualBilling
-            ? sub.FormatAnnualMonthlyPrice(usdCents, bdtCents)
+            ? sub.FormatAnnualMonthlyPrice(usdCents, bdtCents, annualUsdCents)
             : sub.FormatPrice(usdCents, bdtCents);
         return $"{price} / month";
     }
 
-    private static string BillingDetailFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling)
+    private static string BillingDetailFor(SubscriptionService sub, int usdCents, int bdtCents, bool isAnnualBilling, int? annualUsdCents = null)
         => isAnnualBilling && usdCents > 0
-            ? $"{sub.FormatAnnualPrice(usdCents, bdtCents)}/yr billed annually"
+            ? $"{sub.FormatAnnualPrice(usdCents, bdtCents, annualUsdCents)}/yr billed annually"
             : string.Empty;
 
     private static string PlanTagline(string id) => id switch

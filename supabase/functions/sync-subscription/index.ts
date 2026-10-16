@@ -42,6 +42,10 @@ const STRIPE_PRICE_ID = /^price_[A-Za-z0-9]+$/;
 async function planIdForPrice(supabase: any, priceId: string): Promise<string | null> {
   // The id is interpolated into a PostgREST filter; accept only Stripe's shape.
   if (!STRIPE_PRICE_ID.test(priceId)) return null;
+  const { data: historical, error: historyError } = await supabase
+    .from("subscription_plan_prices").select("plan_id").eq("stripe_price_id", priceId).maybeSingle();
+  if (historyError) throw new Error(`Price history lookup failed: ${historyError.message}`);
+  if (historical?.plan_id) return historical.plan_id;
   const { data, error } = await supabase
     .from("subscription_plans")
     .select("id")

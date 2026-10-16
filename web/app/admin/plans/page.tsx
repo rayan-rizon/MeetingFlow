@@ -42,7 +42,7 @@ export default async function AdminPlansPage() {
     supabase
       .from("subscription_plans")
       .select(
-        "id,name,price_usd_cents,credit_limit,usage_limit_minutes,max_rpm,burst_capacity,burst_refill_per_min,hourly_capacity,vision_tier,sort_order,is_active",
+        "id,name,price_usd_cents,price_usd_annual_cents,pricing_revision,credit_limit,usage_limit_minutes,max_rpm,burst_capacity,burst_refill_per_min,hourly_capacity,vision_tier,sort_order,is_active",
       )
       .order("sort_order"),
     supabase
@@ -93,7 +93,7 @@ export default async function AdminPlansPage() {
       <PageHead
         eyebrow="Configuration"
         title="Plans & Pricing"
-        description="Configure tier limits, allowances, and displayed prices. Stripe Price objects remain the authority for actual charges."
+        description="Configure tier limits, allowances, and displayed prices. Saving publishes exact monthly and annual prices to Stripe and the shared catalogue."
       />
 
       <Rail className="lg:grid-cols-4">
@@ -145,10 +145,10 @@ export default async function AdminPlansPage() {
         />
         <p className="flex-1 leading-snug">
           <span className="font-semibold text-amber-300">
-            Stripe sync reminder:
+            Price publishing:
           </span>{" "}
-          Prices here drive site display and API allowances. Actual charges come
-          from Stripe Price objects.
+          Saving publishes matching Stripe Prices and updates the shared catalogue.
+          Existing subscriptions keep their current charge until a plan switch.
         </p>
       </div>
 

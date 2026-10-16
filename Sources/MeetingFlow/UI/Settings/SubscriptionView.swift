@@ -164,7 +164,7 @@ struct SubscriptionView: View {
             .padding(3)
             .meetingFlowCapsuleGlass(isInteractive: false)
 
-            Text("Save 16%")
+            Text("Billed yearly")
                 .font(.system(size: 9.5, weight: .bold))
                 .foregroundStyle(.statusSuccess)
                 .lineLimit(1)
@@ -177,7 +177,7 @@ struct SubscriptionView: View {
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Billing interval")
-        .accessibilityValue(isAnnualBilling ? "Annual, save 16 percent" : "Monthly")
+        .accessibilityValue(isAnnualBilling ? "Annual billing" : "Monthly")
     }
 
     private func billingOption(_ title: String, annual: Bool) -> some View {
@@ -606,7 +606,7 @@ struct SubscriptionView: View {
                 }
 
                 if isAnnualBilling && plan.price_usd_cents > 0 {
-                    Text(subscriptionService.formatAnnualPrice(usdCents: plan.price_usd_cents) + "/yr billed annually")
+                    Text(subscriptionService.formatAnnualPrice(usdCents: plan.price_usd_cents, annualCents: plan.annualPriceUsdCents) + "/yr billed annually")
                         .font(.system(size: 8.5))
                         .foregroundStyle(.tertiary)
                         .lineLimit(1)
@@ -753,7 +753,7 @@ struct SubscriptionView: View {
 
     private func displayedPrice(for plan: PlanRow) -> String {
         if isAnnualBilling && plan.price_usd_cents > 0 {
-            return subscriptionService.formatAnnualMonthlyPrice(usdCents: plan.price_usd_cents)
+            return subscriptionService.formatAnnualMonthlyPrice(usdCents: plan.price_usd_cents, annualCents: plan.annualPriceUsdCents)
         }
 
         return subscriptionService.formatPrice(usdCents: plan.price_usd_cents)
@@ -919,6 +919,9 @@ struct SubscriptionView: View {
                 .disabled(promoCode.trimmingCharacters(in: .whitespaces).isEmpty || isCheckingPromo)
             }
 
+            Text("New subscriptions only. Enter your code before checkout; the discount applies to the first payment.")
+                .font(.system(size: 10.5))
+                .foregroundStyle(.secondary)
             if let message = promoMessage {
                 HStack(spacing: 4) {
                     Image(systemName: promoIsValid == true ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
@@ -1190,9 +1193,9 @@ struct SubscriptionView: View {
                 await MainActor.run {
                     promoIsValid = result.is_valid
                     if result.is_valid {
-                        promoMessage = "✓ \(result.discount_percent ?? 0)% off first payment"
+                        promoMessage = "✓ \(result.discount_percent ?? 0)% off first payment; eligibility checked at checkout"
                     } else {
-                        promoMessage = "That code is invalid, expired, or unavailable for this purchase. Check it or continue without a code."
+                        promoMessage = result.error_message ?? "That code is unavailable for this purchase."
                     }
                     isCheckingPromo = false
                 }

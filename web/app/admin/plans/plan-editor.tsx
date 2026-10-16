@@ -3,6 +3,7 @@
 import { useAdminAction } from "@/components/console/use-admin-action";
 import { ActionResult } from "@/components/console/action-result";
 
+import { centsToUsdInput } from "@/lib/usd-input";
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Save } from "lucide-react";
@@ -22,6 +23,8 @@ export type EditablePlan = {
   id: string;
   name: string;
   price_usd_cents: number;
+  price_usd_annual_cents: number;
+  pricing_revision: number;
   credit_limit: number;
   usage_limit_minutes: number;
   max_rpm: number | null;
@@ -56,6 +59,7 @@ function PlanForm({
   return (
     <form {...formProps} action={action}>
       <input type="hidden" name="id" value={plan.id} />
+      <input type="hidden" name="pricing_revision" value={plan.pricing_revision} />
 
       {/* Plan Header Info Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline-subtle px-4 py-2.5 bg-white/[0.01]">
@@ -87,19 +91,25 @@ function PlanForm({
         </Field>
 
         <Field
-          label="Price USD"
+          label="Monthly USD"
           htmlFor={`${plan.id}-usd`}
-          hint="In cents. 1499 = $14.99"
-         error={state.fieldErrors?.price_usd_cents}>
+          hint="Monthly charge in US dollars"
+         error={state.fieldErrors?.price_usd}>
           <input
             id={`${plan.id}-usd`}
-            name="price_usd_cents"
+            name="price_usd"
             type="number"
             min={0}
-            defaultValue={plan.price_usd_cents}
+            step="0.01"
+            required
+            defaultValue={centsToUsdInput(plan.price_usd_cents)}
             disabled={readOnly}
             className={cn(FIELD, NUM)}
           />
+        </Field>
+
+        <Field label="Annual USD" htmlFor={`${plan.id}-annual`} hint="Total yearly charge in US dollars" error={state.fieldErrors?.price_usd_annual}>
+          <input id={`${plan.id}-annual`} name="price_usd_annual" type="number" min={0} step="0.01" required defaultValue={centsToUsdInput(plan.price_usd_annual_cents)} disabled={readOnly} className={cn(FIELD, NUM)} />
         </Field>
 
         <Field
@@ -228,7 +238,7 @@ function PlanForm({
           ) : null}
         </div>
         <span className="text-[11px] text-ink-tertiary">
-          Display and allowance changes are immediate; sync Stripe Prices separately
+          Saves publish to Stripe and all clients. Existing subscriptions keep their current charge.
         </span>
       </div>
     </form>

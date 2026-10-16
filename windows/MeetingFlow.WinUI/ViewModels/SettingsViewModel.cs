@@ -1581,13 +1581,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             if (isValid)
             {
                 PromoMessage = discountPercent is > 0
-                    ? $"Promo applied — {discountPercent}% off. Continue to checkout to use it."
+                    ? $"Code checked — {discountPercent}% off the first payment of a new subscription."
                     : "Promo code is valid. Continue to checkout to use it.";
                 PromoIsSuccess = true;
             }
             else
             {
-                PromoMessage = "That promo code is invalid, expired, or unavailable for this purchase. Check the code or continue without it.";
+                PromoMessage = errorMessage ?? "That code is unavailable for this purchase.";
                 PromoIsSuccess = false;
             }
         }

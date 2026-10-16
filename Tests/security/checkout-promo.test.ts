@@ -1,0 +1,48 @@
+import { strict as assert } from 'node:assert';
+import {setClient} from './supabase-stub.ts';
+Deno.env.set('SUPABASE_URL','https://example.supabase.co');
+Deno.env.set('SUPABASE_SERVICE_ROLE_KEY','test'); Deno.env.set('STRIPE_SECRET_KEY','test');
+let handler: (r:Request)=>Promise<Response>;
+Deno.serve = ((h:typeof handler)=>{handler=h;}) as typeof Deno.serve;
+await import('../../supabase/functions/create-checkout/index.ts');
+let promo:any, reservationAllowed=true, stripeCalls:Array<{path:string,params:URLSearchParams}>=[];
+const uuid='11111111-1111-4111-8111-111111111111';
+function reset(){
+ promo={id:uuid,discount_percent:25,valid_from:null,valid_until:null,max_redemptions:3,current_redemptions:0,applicable_plans:null,stripe_coupon_id:null,is_active:true};
+ reservationAllowed=true; stripeCalls=[];
+ setClient({auth:{getUser:async()=>({data:{user:{id:uuid,email:'test@example.test'}},error:null})},
+ from(table:string){const q:any={select(){return q},eq(){return q},update(){return q},limit(){return q},
+  async maybeSingle(){return q.single()},async single(){return {error:null,data:table==='profiles'?{country_code:'US'}:table==='credit_packs'?{id:'boost',name:'Boost',price_usd_cents:499,stripe_price_id_usd:'price_pack'}:table==='subscription_plans'?{id:'pro',name:'Pro',price_usd_cents:1499,price_usd_annual_cents:14999,stripe_price_id_usd:'price_monthly',stripe_price_id_usd_annual:'price_annual'}:table==='promo_codes'?promo:table==='user_subscriptions'?{stripe_customer_id:'cus_test',stripe_subscription_id:null,status:'active'}:null}},then(resolve:any){return Promise.resolve({data:null,error:null}).then(resolve)}};return q},
+ async rpc(name:string){return {error:null,data:name==='claim_checkout_intent'?[{allowed:true}]:name==='reserve_promo_redemption'?(reservationAllowed?uuid:null):true}}});
+ globalThis.fetch=async (input:any, init:any)=>{
+  const path=new URL(String(input)).pathname; const params=new URLSearchParams(init?.body);stripeCalls.push({path,params});
+  if(path.startsWith('/v1/prices/'))return Response.json({active:true,currency:'usd',unit_amount:path.endsWith('price_annual')?14999:1499,recurring:{interval:path.endsWith('price_annual')?'year':'month',interval_count:1}});
+  if(path.startsWith('/v1/customers/')) return Response.json({id:'cus_test'});
+  if(path==='/v1/coupons')return Response.json({id:'coupon_created',valid:true});
+  if(path==='/v1/checkout/sessions')return Response.json({id:'cs_test',url:'https://checkout.stripe.com/test'});
+  throw Error('Unexpected Stripe request '+path);
+ };
+}
+const checkout=(body:any={})=>handler(new Request('https://test/checkout',{method:'POST',headers:{Authorization:'Bearer test','Content-Type':'application/json'},body:JSON.stringify({plan_id:'pro',promo_code:' test25 ',request_id:crypto.randomUUID(),...body})}));
+Deno.test('admin promo is normalized and attached to monthly and annual Checkout as a once-only Stripe coupon',async()=>{
+ for(const billing_interval of ['monthly','annual']){
+  reset(); const response=await checkout({billing_interval});assert.equal(response.status,200,await response.text());
+  const coupon=stripeCalls.find(c=>c.path==='/v1/coupons')!;assert.equal(coupon.params.get('percent_off'),'25');assert.equal(coupon.params.get('duration'),'once');
+  const session=stripeCalls.find(c=>c.path==='/v1/checkout/sessions')!;
+  assert.equal(session.params.get('line_items[0][price]'),billing_interval==='annual'?'price_annual':'price_monthly');
+  assert.equal(session.params.get('discounts[0][coupon]'),'coupon_created');assert.equal(session.params.get('metadata[promo_code]'),'TEST25');
+  assert.equal(session.params.has('allow_promotion_codes'),false);
+ }
+});
+Deno.test('expired, future, fully redeemed, plan-ineligible, and invalid-discount promos fail before Stripe calls',async()=>{
+ for(const patch of [{valid_until:'2020-01-01'},{valid_from:'2100-01-01'},{current_redemptions:3},{applicable_plans:['starter']},{discount_percent:0}]){
+ reset();Object.assign(promo,patch);const r=await checkout();assert.equal(r.status,400,JSON.stringify(patch));assert.equal(stripeCalls.length,0);
+ }
+});
+Deno.test('reservation rejection prevents a payable checkout; promos cannot discount packs',async()=>{
+ reset();reservationAllowed=false;assert.equal((await checkout()).status,409);assert.equal(stripeCalls.some(c=>c.path==='/v1/checkout/sessions'),false);
+ reset();assert.equal((await checkout({plan_id:undefined,pack_id:'boost'})).status,400);
+});
+Deno.test('a stale client quote is rejected before Stripe or checkout admission',async()=>{
+ reset();const response=await checkout({expected_price_usd_cents:1299});assert.equal(response.status,409);assert.equal(stripeCalls.length,0);
+});

@@ -1,7 +1,8 @@
 "use client";
 
 import { readUserResponse, userFailure } from "@/lib/user-errors";
-import { useId, useMemo, useState } from "react";
+import { captureSignupChannel } from "@/lib/signup-acquisition-client";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -210,6 +211,8 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
   }
 
   /** Native form submit — Enter works, and the browser runs its own validation first. */
+  useEffect(() => { captureSignupChannel(); }, []);
+
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);

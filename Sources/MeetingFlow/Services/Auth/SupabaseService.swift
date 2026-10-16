@@ -1050,6 +1050,7 @@ public struct UsageSummaryRow: Codable {
 public struct PlanRow: Codable {
     public let id: String
     public let name: String
+    public let price_usd_annual_cents: Int?
     public let price_usd_cents: Int
     public let price_bdt_cents: Int
     /// Credit budget for this plan. -1 = unlimited.
@@ -1079,6 +1080,7 @@ public struct PlanRow: Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id                          = try c.decode(String.self,   forKey: .id)
         name                        = try c.decode(String.self,   forKey: .name)
+        price_usd_annual_cents      = try c.decodeIfPresent(Int.self, forKey: .price_usd_annual_cents)
         price_usd_cents             = try c.decode(Int.self,      forKey: .price_usd_cents)
         price_bdt_cents             = try c.decode(Int.self,      forKey: .price_bdt_cents)
         credit_limit_bdt            = try c.decodeIfPresent(Int.self, forKey: .credit_limit_bdt)
@@ -1131,8 +1133,9 @@ public struct PlanRow: Codable {
         vision_tier: String = "none",
         stripe_price_id_usd: String?, stripe_price_id_bdt: String?,
         stripe_price_id_usd_annual: String?, stripe_price_id_bdt_annual: String?,
-        sort_order: Int
+        sort_order: Int, price_usd_annual_cents: Int? = nil
     ) {
+        self.price_usd_annual_cents = price_usd_annual_cents
         self.id = id; self.name = name
         self.price_usd_cents = price_usd_cents; self.price_bdt_cents = price_bdt_cents
         self.credit_limit = credit_limit; self.credit_limit_bdt = credit_limit_bdt; self.usage_limit_minutes = usage_limit_minutes
@@ -1148,6 +1151,7 @@ public struct PlanRow: Codable {
 
     /// Annual price in USD cents (exact Stripe price matching).
     public var annualPriceUsdCents: Int {
+        if let price_usd_annual_cents { return price_usd_annual_cents }
         switch price_usd_cents {
         case 999:  return 9999   // Starter: $99.99/yr
         case 1499: return 14999  // Pro:     $149.99/yr

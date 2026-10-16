@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { createClient } from "@/lib/supabase/server";
+import { getPlanCatalogue } from "@/lib/plan-catalogue";
 import { PRICING_FAQ } from "@/lib/plans";
 import { WEBSITE_ID, keywordsFor, pageMetadata } from "@/lib/seo";
 import { PricingTable, type DbPlan } from "./pricing-table";
@@ -25,14 +25,7 @@ const faqJsonLd = {
 };
 
 export default async function PricingPage() {
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("subscription_plans")
-    .select(
-      "id,name,price_usd_cents,credit_limit,usage_limit_minutes,vision_tier,max_profiles,sort_order",
-    )
-    .eq("is_active", true)
-    .order("sort_order");
+  const data = await getPlanCatalogue();
 
   return (
     <>

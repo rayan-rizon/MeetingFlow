@@ -8,7 +8,7 @@ import { FAQ } from "./FAQ";
 import { CTASection } from "./CTASection";
 import { LandingScrollReveal } from "./LandingScrollReveal";
 
-export function LandingPage() {
+export function LandingPage({ startingPrice }: { startingPrice: string }) {
   return (
     <LandingScrollReveal>
       <Hero />
@@ -16,7 +16,7 @@ export function LandingPage() {
       <ValuePillars />
       <HowItWorks />
       <Features />
-      <Comparison />
+      <Comparison startingPrice={startingPrice} />
       <FAQ />
       <CTASection />
     </LandingScrollReveal>

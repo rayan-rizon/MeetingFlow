@@ -15,6 +15,16 @@ namespace MeetingFlow.Tests;
 /// </summary>
 public sealed class FallbackPlanCatalogueParityTests
 {
+    [Fact]
+    public void PublishedAnnualAmountOverridesMonthlyFormula()
+    {
+        using var document = System.Text.Json.JsonDocument.Parse("""
+        {"id":"pro","name":"Pro","price_usd_cents":1799,"price_usd_annual_cents":18001}
+        """);
+        var plan = PlanRow.FromJson(document.RootElement);
+        Assert.Equal(18001, plan.AnnualPriceUsdCents);
+    }
+
     private static PlanRow Plan(string id) =>
         SubscriptionService.Shared.AllPlans.Single(plan => plan.Id == id);
 

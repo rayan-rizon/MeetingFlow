@@ -14,6 +14,7 @@ export const authState = {
 export function getCloudflareContext() { return { env: authState.env }; }
 export async function createClient() {
   return { auth: {
+    async exchangeCodeForSession(code: string) { authState.calls.push({ method: "exchange", input: code }); return { error: authState.error }; },
     async signInWithPassword(input: unknown) { authState.calls.push({ method: "signin", input }); return { error: authState.error }; },
     async signUp(input: unknown) { authState.calls.push({ method: "signup", input }); return { data: { session: authState.session ? {} : null }, error: authState.error }; },
     async resetPasswordForEmail(email: string, input: unknown) { authState.calls.push({ method: "reset", input: { email, ...input as object } }); return { error: authState.error }; },

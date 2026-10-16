@@ -1,3 +1,4 @@
+import { CHANNEL_LABELS, normalizeChannel, countryIdentity } from "@/lib/signup-acquisition";
 import Link from "next/link";
 import {
   Activity,
@@ -946,9 +947,19 @@ export default async function AdminOverviewPage({
                         <span className="truncate text-[12px] font-semibold text-ink">
                           {user.full_name || user.email.split("@")[0]}
                         </span>
+                        {countryIdentity(user.country_code) ? (
+                          <span className="shrink-0 text-[13px]" role="img" aria-label={countryIdentity(user.country_code)!.name} title={countryIdentity(user.country_code)!.name}>
+                            {countryIdentity(user.country_code)!.flag}
+                          </span>
+                        ) : <span className="shrink-0 text-[10px] text-ink-faint" title="Country not captured" aria-label="Country not captured">—</span>}
                         {user.paid ? <Chip tone="brand">{user.plan_name}</Chip> : null}
                       </span>
-                      <span className={cn(MICRO, MUTED, "mt-0.5 block normal-case tracking-[0.04em]")}>
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <Chip className="px-2 text-[9px] normal-case tracking-normal" tone={normalizeChannel(user.signup_channel) === "unknown" ? "idle" : "brand"}>
+                          {CHANNEL_LABELS[normalizeChannel(user.signup_channel)]}
+                        </Chip>
+                      </span>
+                      <span className={cn(MICRO, MUTED, "mt-1 block normal-case tracking-[0.04em]")}>
                         {user.requests > 0
                           ? `${compact(user.requests)} requests · ${user.sessions} meetings`
                           : user.verified
@@ -984,7 +995,7 @@ export default async function AdminOverviewPage({
                   key={`${row.country_code}-${row.currency}`}
                   label={
                     <span className="flex items-center gap-1.5">
-                      {row.country_code}
+                      {countryIdentity(row.country_code) ? `${countryIdentity(row.country_code)!.flag} ${countryIdentity(row.country_code)!.name}` : "Not captured"}
                       <span className={cn(MICRO, MUTED)}>
                         {row.currency.toUpperCase()}
                       </span>

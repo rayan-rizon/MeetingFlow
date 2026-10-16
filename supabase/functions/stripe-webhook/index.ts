@@ -186,6 +186,10 @@ async function getPlanIdByPriceId(
 ): Promise<string | null> {
   // The id is interpolated into a PostgREST filter; accept only Stripe's shape.
   if (!STRIPE_PRICE_ID.test(priceId)) return null;
+  const { data: historical, error: historyError } = await supabase
+    .from("subscription_plan_prices").select("plan_id").eq("stripe_price_id", priceId).maybeSingle();
+  if (historyError) throw new Error(`Price history lookup failed: ${historyError.message}`);
+  if (historical?.plan_id) return historical.plan_id;
   // BDT price ids stay in this lookup although BDT pricing was retired
   // (2026-09-27): an existing BDT subscription is grandfathered, and its
   // renewals must keep resolving to its plan.

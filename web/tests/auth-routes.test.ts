@@ -1,6 +1,7 @@
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { POST } from "../app/api/auth/[action]/route";
+import { GET as authCallback } from "../app/auth/callback/route";
 import { POST as resetAccount } from "../app/api/account/reset-password/route";
 import { POST as deleteAccount } from "../app/api/account/delete/route";
 import { authState } from "./support/auth-stubs";
@@ -147,4 +148,36 @@ test("account deletion requires same origin and a recent real sign-in", async ()
   authState.rpcError = { code: "P0004", message: "live subscription" };
   assert.equal((await deleteAccount(deleteRequest())).status, 409);
   authState.rpcError = null;
+});
+
+test("email signup passes only the validated acquisition channel into Auth metadata", async () => {
+  globalThis.fetch = async () => Response.json({ success: true, action: "signup", hostname: "www.meetingflowapp.com" });
+  const req = request("signup");
+  req.headers.set("cookie", "mf-signup-channel-v1=organic_search; private=secret");
+  assert.equal((await POST(req, { params: Promise.resolve({ action: "signup" }) })).status, 200);
+  const input = authState.calls[0].input as { options: { data: Record<string, string> } };
+  assert.deepEqual(input.options.data, { full_name: "Test user", signup_channel: "organic_search" });
+});
+
+
+test("OAuth callback records a known channel without blocking login on analytics failure", async () => {
+  authState.rpcError = { code: "PGRST202", message: "migration pending" };
+  const response = await authCallback(new Request("https://www.meetingflowapp.com/auth/callback?code=valid&next=/dashboard", {
+    headers: { cookie: "mf-signup-channel-v1=ai" },
+  }));
+  assert.equal(response.status, 307);
+  assert.equal(response.headers.get("location"), "https://www.meetingflowapp.com/dashboard");
+  assert.deepEqual(authState.calls.map(call => call.method), ["exchange", "rpc"]);
+});
+
+test("OAuth callback skips analytics for absent evidence and unsuccessful authentication", async () => {
+  await authCallback(new Request("https://www.meetingflowapp.com/auth/callback?code=valid"));
+  assert.deepEqual(authState.calls.map(call => call.method), ["exchange"]);
+  authState.calls = [];
+  authState.error = { status: 400 };
+  const response = await authCallback(new Request("https://www.meetingflowapp.com/auth/callback?code=expired", {
+    headers: { cookie: "mf-signup-channel-v1=paid_search" },
+  }));
+  assert.match(response.headers.get("location")!, /auth_error=link/);
+  assert.deepEqual(authState.calls.map(call => call.method), ["exchange"]);
 });

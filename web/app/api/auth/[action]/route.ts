@@ -1,3 +1,4 @@
+import { channelFromCookie } from "@/lib/signup-acquisition";
 import { NextResponse } from "next/server";
 import { absoluteUrl } from "@/lib/config";
 import { createClient } from "@/lib/supabase/server";
@@ -40,7 +41,7 @@ export async function POST(request: Request, context: { params: Promise<{ action
     if (action === "signup") {
       const { data, error } = await supabase.auth.signUp({
         email, password,
-        options: { data: { full_name: fullName }, emailRedirectTo: absoluteUrl(`/auth/callback?next=${encodeURIComponent(next)}`) },
+        options: { data: { full_name: fullName, signup_channel: channelFromCookie(request.headers.get("cookie")) }, emailRedirectTo: absoluteUrl(`/auth/callback?next=${encodeURIComponent(next)}`) },
       });
       if (error) return securityResponse("Unable to create an account. Please try again later.", error.status === 429 ? 429 : 400, error.status === 429 ? 60 : undefined);
       return NextResponse.json({ signedIn: Boolean(data.session) }, { headers: { "Cache-Control": PRIVATE_CACHE_CONTROL } });

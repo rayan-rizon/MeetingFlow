@@ -457,6 +457,7 @@ export type TopAccountRow = {
 };
 
 export type RecentSignupRow = {
+  signup_channel?: string | null;
   user_id: string;
   email: string;
   full_name: string | null;
@@ -566,8 +567,14 @@ export function getTopAccounts(days = 30, limit = 8) {
   });
 }
 
-export function getRecentSignups(limit = 8) {
-  return rpc<RecentSignupRow[]>("admin_recent_signups", { p_limit: limit });
+export async function getRecentSignups(limit = 8) {
+  try {
+    return await rpc<RecentSignupRow[]>("admin_recent_signups_v2", { p_limit: limit });
+  } catch (error) {
+    // Deploy safely while the acquisition migration is being rolled out.
+    if (!(error instanceof AdminNotProvisionedError)) throw error;
+    return rpc<RecentSignupRow[]>("admin_recent_signups", { p_limit: limit });
+  }
 }
 
 export function getActionQueue() {

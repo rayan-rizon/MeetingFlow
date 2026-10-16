@@ -261,6 +261,7 @@ Deno.serve(async (req: Request) => {
       billing_interval = "monthly",
       promo_code,
       request_id,
+      expected_price_usd_cents,
       success_url = "meetingflow://subscription/success",
       cancel_url = "meetingflow://subscription/cancel",
     } = await req.json();
@@ -304,6 +305,7 @@ Deno.serve(async (req: Request) => {
       success_url,
       cancel_url,
       currency: normalizedCurrency,
+      ...(expected_price_usd_cents === undefined ? {} : { expected_price_usd_cents }),
     });
     const requestId = await resolveCheckoutRequestId(
       request_id,
@@ -318,6 +320,7 @@ Deno.serve(async (req: Request) => {
       success_url,
       cancel_url,
       currency: normalizedCurrency,
+      ...(expected_price_usd_cents === undefined ? {} : { expected_price_usd_cents }),
     });
 
     // Determine which column to read
@@ -334,7 +337,7 @@ Deno.serve(async (req: Request) => {
     const productId = isPack ? pack_id : plan_id;
     const selectColumns = isPack
       ? `id, name, price_usd_cents, ${priceColumn}`
-      : `id, name, ${priceColumn}`;
+      : `id, name, price_usd_cents, price_usd_annual_cents, ${priceColumn}`;
     const { data: productData, error: productError } = await supabase
       .from(productTable)
       .select(selectColumns)
@@ -343,7 +346,7 @@ Deno.serve(async (req: Request) => {
       .single();
     // The catalog projection depends on the server-selected product table.
     const product = productData as unknown as { id: string; name: string; price_usd_cents: number;
-      stripe_price_id_usd?: string | null; stripe_price_id_usd_annual?: string | null } | null;
+      price_usd_annual_cents?: number; stripe_price_id_usd?: string | null; stripe_price_id_usd_annual?: string | null } | null;
 
     if (productError || !product) {
       return new Response(
@@ -355,6 +358,12 @@ Deno.serve(async (req: Request) => {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         },
       );
+    }
+
+    const publishedAmount = isAnnual && !isPack ? product.price_usd_annual_cents : product.price_usd_cents;
+    if (expected_price_usd_cents !== undefined &&
+        (!Number.isSafeInteger(expected_price_usd_cents) || expected_price_usd_cents !== publishedAmount)) {
+      return new Response(JSON.stringify({ error: "This price changed. Reload Billing before continuing." }), { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     let stripePriceId = product[priceColumn as "stripe_price_id_usd" | "stripe_price_id_usd_annual"];
@@ -523,12 +532,21 @@ Deno.serve(async (req: Request) => {
       throw new Error("No Stripe price is configured for this checkout intent");
     }
 
+    if (!isPack) {
+      const price = await stripeGet(`/prices/${stripePriceId}`);
+      const expectedAmount = isAnnual ? product.price_usd_annual_cents : product.price_usd_cents;
+      if (!price.active || price.currency !== "usd" || price.unit_amount !== expectedAmount ||
+          price.recurring?.interval !== (isAnnual ? "year" : "month") || price.recurring?.interval_count !== 1) {
+        throw new Error("Stripe price does not match the published catalogue");
+      }
+    }
+
     if (promo) {
       let couponId = promo.stripe_coupon_id;
       if (couponId) {
         try {
           const existingCoupon = await stripeGet(`/coupons/${couponId}`);
-          if (!existingCoupon.valid) couponId = null;
+          if (!existingCoupon.valid || existingCoupon.percent_off !== promo.discount_percent || existingCoupon.duration !== "once") couponId = null;
         } catch {
           couponId = null;
         }
@@ -619,6 +637,7 @@ Deno.serve(async (req: Request) => {
         !isPack && existingSub.stripe_subscription_id &&
         LIVE_SUBSCRIPTION_STATUSES.has(existingSub.status)
       ) {
+        if (promo) return new Response(JSON.stringify({ error: "Promo codes apply to new subscriptions only. Manage your existing subscription without a promo code." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
         const portalSession = await stripePost(
           "/billing_portal/sessions",
           {
@@ -779,7 +798,8 @@ Deno.serve(async (req: Request) => {
     // Subscription discounts are supported. Pack grants use a fixed
     // price-to-credit ratio, so accepting an unrelated promo would break the
     // margin contract and the webhook's exact-amount verification.
-    if (!isPack && !promo) sessionParams["allow_promotion_codes"] = "true";
+    // Admin codes are validated here before checkout; Stripe-hosted code entry
+    // would bypass per-account eligibility and reservation limits.
 
     let checkoutSession;
     try { checkoutSession = await stripePost(

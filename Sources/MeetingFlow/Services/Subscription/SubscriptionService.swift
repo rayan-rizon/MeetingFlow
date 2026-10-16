@@ -754,6 +754,9 @@ public final class SubscriptionService: ObservableObject {
             "success_url": "meetingflow://subscription/success",
             "cancel_url": "meetingflow://subscription/cancel",
         ]
+        if let quotedPlan = allPlans.first(where: { $0.id == planId }) {
+            body["expected_price_usd_cents"] = billingInterval == "annual" ? quotedPlan.annualPriceUsdCents : quotedPlan.price_usd_cents
+        }
         if let code = promoCode, !code.isEmpty {
             body["promo_code"] = code
         }
@@ -809,7 +812,7 @@ public final class SubscriptionService: ObservableObject {
         }
 
         let token = try await SupabaseService.shared.getAccessToken()
-        let url = URL(string: "\(SupabaseService.restURL)/rpc/validate_promo_code")!
+        let url = URL(string: "\(SupabaseService.restURL)/rpc/validate_signup_promo")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -818,7 +821,7 @@ public final class SubscriptionService: ObservableObject {
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "p_code": code.uppercased().trimmingCharacters(in: .whitespaces),
             "p_user_id": userId,
-            "p_currency": "USD"
+            "p_plan_id": NSNull()
         ])
 
         let (data, _) = try await URLSession.shared.data(for: request)
@@ -847,13 +850,13 @@ public final class SubscriptionService: ObservableObject {
     }
 
     /// Format the annual total price for display.
-    public func formatAnnualPrice(usdCents: Int) -> String {
-        formatPrice(usdCents: annualTotalUsdCents(fromMonthly: usdCents))
+    public func formatAnnualPrice(usdCents: Int, annualCents: Int? = nil) -> String {
+        formatPrice(usdCents: annualCents ?? annualTotalUsdCents(fromMonthly: usdCents))
     }
 
     /// Format the effective monthly price when billed annually (annual / 12).
-    public func formatAnnualMonthlyPrice(usdCents: Int) -> String {
-        formatPrice(usdCents: annualTotalUsdCents(fromMonthly: usdCents) / 12)
+    public func formatAnnualMonthlyPrice(usdCents: Int, annualCents: Int? = nil) -> String {
+        formatPrice(usdCents: (annualCents ?? annualTotalUsdCents(fromMonthly: usdCents)) / 12)
     }
 
     public func effectiveModel(from rawValue: String?) -> GeminiModel {

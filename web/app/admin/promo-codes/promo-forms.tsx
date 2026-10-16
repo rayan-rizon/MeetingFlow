@@ -26,7 +26,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
         label="New code"
         tone="brand"
         title="Create a promo code"
-        note="Percentage off the first subscription payment. Validation and redemption are enforced server-side."
+        note="Percentage off the first payment of a new subscription, monthly or annual. Excludes existing subscriptions and credit packs."
       />
 
       <form {...formProps} action={action} className="space-y-3 p-4">
@@ -73,7 +73,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
             />
           </Field>
 
-          <Field label="Expires" htmlFor="valid_until" hint="Optional" error={state.fieldErrors?.valid_until}>
+          <Field label="Expires" htmlFor="valid_until" hint="Through end of day, UTC" error={state.fieldErrors?.valid_until}>
             <input
               id="valid_until"
               name="valid_until"

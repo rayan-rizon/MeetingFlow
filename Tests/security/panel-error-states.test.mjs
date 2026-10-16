@@ -60,6 +60,22 @@ try {
     }
   });
 
+  test('plan and pack dollar forms submit exact cents to billing', async () => {
+    reset(); fixture.result = { data: { published: true }, error: null };
+    const saved = await actions.updatePlan(idle, form({ id: 'pro', price_usd: '14.99', price_usd_annual: '149.99', credit_limit: 2500, burst_capacity: 45, burst_refill_per_min: 40, pricing_revision: 2 }));
+    assert.equal(saved.status, 'success');
+    assert.equal(fixture.calls[0][0], 'admin-billing');
+    assert.equal(fixture.calls[0][1].body.plan.price_usd_cents, 1499);
+    assert.equal(fixture.calls[0][1].body.plan.price_usd_annual_cents, 14999);
+    reset();
+    assert.equal((await actions.updateCreditPack(idle, form({ id: 'boost', price_usd: '4.99', credits: 660 }))).status, 'success');
+    assert.equal(fixture.calls[0][1].p_price_usd_cents, 499);
+    reset();
+    const invalid = await actions.updatePlan(idle, form({ id: 'pro', price_usd: '14.999', price_usd_annual: '149.99' }));
+    assert.ok(invalid.fieldErrors.price_usd);
+    assert.equal(fixture.calls.length, 0);
+  });
+
   test('support users get a useful permission hint without a mutation', async () => {
     reset(); fixture.role = 'support';
     for (const action of Object.values(actions)) {

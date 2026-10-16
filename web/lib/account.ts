@@ -9,6 +9,7 @@ export type Plan = {
   name: string;
   sort_order: number;
   price_usd_cents: number;
+  price_usd_annual_cents?: number | null;
   credit_limit: number;
   usage_limit_minutes: number;
   max_rpm: number | null;

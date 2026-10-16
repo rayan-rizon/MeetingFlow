@@ -20,6 +20,7 @@ export type SelectablePlan = {
   id: string;
   name: string;
   price_usd_cents: number;
+  price_usd_annual_cents?: number | null;
   credit_limit: number;
   usage_limit_minutes: number;
 };
@@ -89,6 +90,7 @@ export function PlanSelector({
         body: JSON.stringify({
           planId,
           billingInterval: billing,
+          expectedPriceCents: billing === "annual" ? annualTotalCents(plans.find(plan => plan.id === planId)!.price_usd_cents, plans.find(plan => plan.id === planId)!.price_usd_annual_cents) : plans.find(plan => plan.id === planId)!.price_usd_cents,
           promoCode: promoCode.trim() || undefined,
         }),
       });
@@ -171,7 +173,7 @@ export function PlanSelector({
                         : "text-brand-300",
                     )}
                   >
-                    Save ~17%
+                    Billed yearly
                   </span>
                 ) : null}
               </button>
@@ -219,7 +221,7 @@ export function PlanSelector({
               Promo code
             </label>
             <p className="mt-0.5 text-xs text-ink-tertiary">
-              Admin-issued codes discount the first subscription payment.
+              New subscriptions only: enter your code here before checkout for a discount on the first payment.
             </p>
           </div>
           <input
@@ -244,7 +246,7 @@ export function PlanSelector({
           const priceCents =
             plan.price_usd_cents;
           const shown =
-            billing === "annual" ? annualMonthlyCents(priceCents) : priceCents;
+            billing === "annual" ? annualMonthlyCents(priceCents, plan.price_usd_annual_cents) : priceCents;
           const effectiveCredits = plan.credit_limit;
 
           return (
@@ -292,7 +294,7 @@ export function PlanSelector({
               </p>
               {billing === "annual" ? (
                 <p className="mt-1 text-xs text-ink-faint">
-                  Billed yearly · {formatMoney(annualTotalCents(priceCents))} up front
+                  Billed yearly · {formatMoney(annualTotalCents(priceCents, plan.price_usd_annual_cents))} up front
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-ink-faint">Billed monthly</p>

@@ -1,5 +1,7 @@
 "use client";
 
+import { centsToUsdInput } from "@/lib/usd-input";
+
 import { useAdminAction } from "@/components/console/use-admin-action";
 import { ActionResult } from "@/components/console/action-result";
 
@@ -94,14 +96,16 @@ function PackForm({
         <Field
           label="Price USD"
           htmlFor={`${pack.id}-usd`}
-          hint={`In cents · margin ${(usdMargin * 100).toFixed(0)}%`}
-         error={state.fieldErrors?.price_usd_cents}>
+          hint={`US dollars · margin ${(usdMargin * 100).toFixed(0)}%`}
+         error={state.fieldErrors?.price_usd}>
           <input
             id={`${pack.id}-usd`}
-            name="price_usd_cents"
+            name="price_usd"
             type="number"
-            min={1}
-            defaultValue={pack.price_usd_cents}
+            min="0.01"
+            step="0.01"
+            required
+            defaultValue={centsToUsdInput(pack.price_usd_cents)}
             disabled={readOnly}
             className={cn(FIELD, NUM)}
           />

@@ -24,6 +24,7 @@ export async function POST(request: Request) {
     packId?: string;
     billingInterval?: "monthly" | "annual";
     promoCode?: string;
+    expectedPriceCents?: number;
   };
   const requestId = request.headers.get("idempotency-key") ?? crypto.randomUUID();
 
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
         pack_id: body.packId,
         billing_interval: body.billingInterval ?? "monthly",
         promo_code: body.promoCode?.trim() || undefined,
+        expected_price_usd_cents: body.expectedPriceCents,
         request_id: requestId,
         success_url: absoluteUrl("/dashboard/billing?sync=checkout"),
         cancel_url: absoluteUrl("/dashboard/billing")

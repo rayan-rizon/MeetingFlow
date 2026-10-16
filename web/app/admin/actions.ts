@@ -1,5 +1,6 @@
 "use server";
 
+import { usdInputToCents } from "@/lib/usd-input";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -185,46 +186,47 @@ export async function updatePlan(
   if (!id) return { status: "error", message: "This plan could not be identified. Reload Plans and try again." };
 
   const creditLimit = int(formData, "credit_limit");
-  const usdCents = int(formData, "price_usd_cents");
+  const usdCents = usdInputToCents(str(formData, "price_usd"));
+  const annualCents = usdInputToCents(str(formData, "price_usd_annual"));
   const burstCapacity = int(formData, "burst_capacity");
   const burstRefill = int(formData, "burst_refill_per_min");
 
   // -1 is the sentinel for "unlimited"; anything else negative is a typo.
   if (creditLimit < -1) return fieldFailure("credit_limit", "Enter zero or more credits, or −1 for unlimited.");
-  if (usdCents < 0) return fieldFailure("price_usd_cents", "Price must be zero or greater.");
   // Caught here as well as in the database so the operator gets the reason
   // rather than a raised exception surfaced as a generic failure.
   if (burstRefill > burstCapacity) {
     return fieldFailure("burst_refill_per_min", "Refill per minute must be no greater than Burst capacity.");
   }
 
+  if (usdCents === null) return fieldFailure("price_usd", "Enter a USD amount with up to two decimal places, such as 14.99.");
+  if (annualCents === null) return fieldFailure("price_usd_annual", "Enter a USD amount with up to two decimal places, such as 149.99.");
+
   const supabase = await createClient();
-  // Routed through the function rather than a direct table update: it owns the
-  // validation and derives `usage_limit_minutes` from the credit allowance, so
-  // the runtime figure shown to users cannot drift away from what it describes.
-  const { error } = await supabase.rpc("admin_update_plan", {
-    p_id: id,
-    p_name: str(formData, "name") || id,
-    p_price_usd_cents: usdCents,
-    // BDT pricing is retired; the function ignores these and mirrors USD.
-    p_price_bdt_cents: null,
-    p_credit_limit: creditLimit,
-    p_credit_limit_bdt: null,
-    p_max_rpm: int(formData, "max_rpm"),
-    p_burst_capacity: burstCapacity,
-    p_burst_refill_per_min: burstRefill,
-    p_hourly_capacity: int(formData, "hourly_capacity"),
-    p_vision_tier: str(formData, "vision_tier") || "none",
-    p_sort_order: int(formData, "sort_order"),
-    p_is_active: formData.get("is_active") === "on",
+  const { data: publication, error } = await supabase.functions.invoke("admin-billing", {
+    body: {
+      action: "publish_plan",
+      expected_revision: int(formData, "pricing_revision"),
+      plan: {
+        id, name: str(formData, "name") || id,
+        price_usd_cents: usdCents,
+        price_usd_annual_cents: annualCents,
+        credit_limit: creditLimit, max_rpm: int(formData, "max_rpm"),
+        burst_capacity: burstCapacity, burst_refill_per_min: burstRefill,
+        hourly_capacity: int(formData, "hourly_capacity"),
+        vision_tier: str(formData, "vision_tier") || "none",
+        sort_order: int(formData, "sort_order"), is_active: formData.get("is_active") === "on",
+      },
+    },
   });
 
   if (error) return actionFailure("update plan", error);
+  if (publication?.published !== true) return actionFailure("confirm price publication", { message: "Publication was not confirmed." });
 
   revalidatePricingSurfaces();
   return {
     status: "success",
-    message: `${id} display and allowances updated. Sync Stripe Price objects separately for charge changes.`,
+    message: `${id} published to Stripe and the shared catalogue. Existing subscriptions keep their current charge.`,
   };
 }
 
@@ -255,13 +257,13 @@ export async function updateCreditPack(
   if (!id) return { status: "error", message: "This credit pack could not be identified. Reload Plans and try again." };
 
   const credits = int(formData, "credits");
-  const usdCents = int(formData, "price_usd_cents");
+  const usdCents = usdInputToCents(str(formData, "price_usd"));
 
   if (credits <= 0) {
     return fieldFailure("credits", "Credit grants must be greater than zero.");
   }
-  if (usdCents <= 0) {
-    return fieldFailure("price_usd_cents", "Pack prices must be greater than zero.");
+  if (usdCents === null || usdCents <= 0) {
+    return fieldFailure("price_usd", "Enter a USD amount greater than zero with up to two decimal places.");
   }
 
   const supabase = await createClient();
@@ -282,7 +284,7 @@ export async function updateCreditPack(
   revalidatePricingSurfaces();
   return {
     status: "success",
-    message: `${id} pack display updated. Sync Stripe Price objects separately for charge changes.`,
+    message: `${id} pack updated. Stripe checkout uses the saved price.`,
   };
 }
 
@@ -310,7 +312,7 @@ export async function createPromoCode(
   if (maxRedemptions < 0) {
     return fieldFailure("max_redemptions", "Maximum redemptions must be zero or greater.");
   }
-  const validUntilDate = validUntil ? new Date(validUntil) : null;
+  const validUntilDate = validUntil ? new Date(`${validUntil}T23:59:59.999Z`) : null;
   if (validUntilDate && Number.isNaN(validUntilDate.getTime())) {
     return fieldFailure("valid_until", "Enter a valid expiry date.");
   }
@@ -331,7 +333,7 @@ export async function createPromoCode(
   }
 
   revalidatePath("/admin/promo-codes");
-  return { status: "success", message: `${code} created.` };
+  return { status: "success", message: `${code} created for the first payment of a new subscription.` };
 }
 
 export async function togglePromoCode(

@@ -1004,8 +1004,9 @@ public record PlanRow(
     public int MaxProfiles { get; init; } = 1;
     public bool AiInsightsEnabled { get; init; }
 
-    /// <summary>Annual price in USD cents (15% discount vs monthly × 12).</summary>
-    public int AnnualPriceUsdCents => (int)(PriceUsdCents * 12 * 0.85);
+    public int? StoredAnnualPriceUsdCents { get; init; }
+    public int AnnualPriceUsdCents => StoredAnnualPriceUsdCents ?? (PriceUsdCents switch
+    { 999 => 9999, 1499 => 14999, 1999 => 19999, _ => (int)(PriceUsdCents * 12 * 0.84) });
 
     public static PlanRow FromJson(JsonElement json)
     {
@@ -1059,6 +1060,7 @@ public record PlanRow(
         )
         {
             CreditLimit = creditLimit,
+            StoredAnnualPriceUsdCents = json.TryGetProperty("price_usd_annual_cents", out var annualPrice) && annualPrice.ValueKind == JsonValueKind.Number ? annualPrice.GetInt32() : null,
             CreditLimitBdt = json.TryGetProperty("credit_limit_bdt", out var creditsBdt) && creditsBdt.ValueKind != JsonValueKind.Null
                 ? creditsBdt.GetInt32()
                 : null,

@@ -25,6 +25,7 @@ const promoMessages = new Set([
   "Invalid promo code.", "Promo code is not active yet.", "Promo code has been fully redeemed.", "Promo code has no valid discount.",
   "Promo code is invalid.", "Promo code is not active.", "Promo code has expired.",
   "Promo code has reached its redemption limit.", "Promo code does not apply to this plan.",
+  "Promo codes apply to new subscriptions only. Manage your existing subscription without a promo code.",
   "You have already used this code.", "Promo code is no longer available.",
 ]);
 
@@ -66,6 +67,7 @@ export function userFailure(operation: UserOperation, error?: unknown, status?: 
   if (operation === "checkout" && typeof serverMessage === "string" && promoMessages.has(serverMessage)) {
     return { message: `${serverMessage} Edit or remove the promo code, then try again.`, recovery: "edit" };
   }
+  if (operation === "checkout" && serverMessage === "This price changed. Reload Billing before continuing.") return { message: serverMessage, recovery: "reload" };
   if (operation === "checkout" && httpStatus === 409) return { message: "Another checkout is being prepared. Wait a moment and try again with the same selection.", recovery: "retry" };
   if (operation === "portal" && httpStatus === 404) return { message: "We couldn’t find an active subscription to manage. Reload Billing to check your current plan before trying again.", recovery: "reload" };
   if (operation === "checkout" && httpStatus === 400) return { message: "This checkout option is no longer available. Reload Billing to see the current plans and credit packs.", recovery: "reload" };

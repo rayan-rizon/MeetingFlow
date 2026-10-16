@@ -46,7 +46,7 @@ const PRICE_COLUMNS = [
   "stripe_price_id_usd_annual",
 ] as const;
 
-const cachedConfigurationIds: Partial<Record<PortalPurpose, string>> = {};
+const cachedConfigurationIds: Record<string, string> = {};
 
 /**
  * Returns the configuration id, or `undefined` when it cannot be ensured —
@@ -106,18 +106,24 @@ async function ensureConfiguration(
   stripePost: StripePost,
   purpose: PortalPurpose,
 ): Promise<string> {
-  const cached = cachedConfigurationIds[purpose];
-  if (cached) return cached;
   const spec = CONFIGS[purpose];
+  const { data: catalogue, error: catalogueError } = await supabase.from("subscription_plans").select(PRICE_COLUMNS.join(",")).eq("is_active", true);
+  if (catalogueError) throw new Error("Could not read portal catalogue");
+  const ids = (catalogue ?? []).flatMap((plan: Record<string, string>) => PRICE_COLUMNS.map(key => plan[key]).filter(Boolean)).sort();
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(ids)));
+  const catalogueKey = Array.from(new Uint8Array(hash)).map(value => value.toString(16).padStart(2,"0")).join("").slice(0,24);
+  const cacheKey = `${purpose}:${catalogueKey}`;
+  const cached = cachedConfigurationIds[cacheKey];
+  if (cached) return cached;
 
   const existing = await stripeGet("/billing_portal/configurations?active=true&limit=100");
   // deno-lint-ignore no-explicit-any
   const match = (existing?.data ?? []).find((config: any) =>
     config?.metadata?.app === spec.marker &&
-    config?.metadata?.version === spec.version
+    config?.metadata?.version === spec.version && config?.metadata?.catalogue === catalogueKey
   );
   if (match?.id) {
-    cachedConfigurationIds[purpose] = match.id;
+    cachedConfigurationIds[cacheKey] = match.id;
     return match.id;
   }
 
@@ -129,6 +135,7 @@ async function ensureConfiguration(
   const params: Record<string, string> = {
     "metadata[app]": spec.marker,
     "metadata[version]": spec.version,
+    "metadata[catalogue]": catalogueKey,
     "business_profile[headline]": "Manage your Meeting Flow subscription",
     "features[invoice_history][enabled]": "true",
     "features[payment_method_update][enabled]": "true",
@@ -166,8 +173,8 @@ async function ensureConfiguration(
   const created = await stripePost(
     "/billing_portal/configurations",
     params,
-    `${spec.marker}-v${spec.version}`,
+    `${spec.marker}-v${spec.version}-${catalogueKey}`,
   );
-  cachedConfigurationIds[purpose] = created.id;
+  cachedConfigurationIds[cacheKey] = created.id;
   return created.id;
 }

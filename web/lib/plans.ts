@@ -150,7 +150,8 @@ export function planCopy(id: string): PlanCopy | undefined {
 }
 
 /** Exact annual totals already configured in Stripe for the current prices. */
-export function annualTotalCents(monthlyCents: number): number {
+export function annualTotalCents(monthlyCents: number, configuredAnnualCents?: number | null): number {
+  if (configuredAnnualCents != null) return configuredAnnualCents;
   const configuredTotals: Record<number, number> = {
     999: 9999,
     1499: 14999,
@@ -160,8 +161,8 @@ export function annualTotalCents(monthlyCents: number): number {
   return configuredTotals[monthlyCents] ?? Math.floor(monthlyCents * 12 * 0.84);
 }
 
-export function annualMonthlyCents(monthlyCents: number): number {
-  return Math.floor(annualTotalCents(monthlyCents) / 12);
+export function annualMonthlyCents(monthlyCents: number, configuredAnnualCents?: number | null): number {
+  return Math.floor(annualTotalCents(monthlyCents, configuredAnnualCents) / 12);
 }
 
 export const PRICING_FAQ = [

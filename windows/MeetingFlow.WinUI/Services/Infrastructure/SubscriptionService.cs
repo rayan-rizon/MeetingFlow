@@ -712,6 +712,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             ["cancel_url"] = "meetingflow://subscription/cancel",
             ["request_id"] = requestId,
         };
+        var quotedPlan = AllPlans.FirstOrDefault(plan => plan.Id == planId);
+        if (quotedPlan is not null)
+            body["expected_price_usd_cents"] = billingInterval == "annual" ? quotedPlan.AnnualPriceUsdCents : quotedPlan.PriceUsdCents;
         if (!string.IsNullOrEmpty(promoCode))
             body["promo_code"] = promoCode;
 
@@ -759,14 +762,13 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         var userId = SupabaseService.Shared.CurrentUser?.Id ?? "";
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         var request = new HttpRequestMessage(HttpMethod.Post,
-            $"{SupabaseService.RestUrl}/rpc/validate_promo_code");
+            $"{SupabaseService.RestUrl}/rpc/validate_signup_promo");
 
         var token = SupabaseService.Shared.GetAccessToken();
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
-        const string currency = "USD";
         request.Content = new StringContent(
-            JsonSerializer.Serialize(new { p_code = code.Trim().ToUpperInvariant(), p_user_id = userId, p_currency = currency }),
+            JsonSerializer.Serialize(new { p_code = code.Trim().ToUpperInvariant(), p_user_id = userId, p_plan_id = (string?)null }),
             Encoding.UTF8, "application/json");
 
         var response = await client.SendAsync(request);
@@ -790,12 +792,12 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     public string FormatPrice(int usdCents, int bdtCents, bool bangladeshi) => FormatPrice(usdCents);
 
     /// <summary>Format annual price (per-year total, exact cents matching Stripe — macOS parity).</summary>
-    public string FormatAnnualPrice(int usdCents, int bdtCents = 0)
-        => FormatPrice(AnnualTotalUsdCents(usdCents));
+    public string FormatAnnualPrice(int usdCents, int bdtCents = 0, int? annualUsdCents = null)
+        => FormatPrice(annualUsdCents ?? AnnualTotalUsdCents(usdCents));
 
     /// <summary>Format effective monthly price when billed annually (annual / 12).</summary>
-    public string FormatAnnualMonthlyPrice(int usdCents, int bdtCents = 0)
-        => FormatPrice(AnnualTotalUsdCents(usdCents) / 12);
+    public string FormatAnnualMonthlyPrice(int usdCents, int bdtCents = 0, int? annualUsdCents = null)
+        => FormatPrice((annualUsdCents ?? AnnualTotalUsdCents(usdCents)) / 12);
 
     /// <summary>Map monthly USD cents → exact annual total USD cents (matches macOS / Stripe).</summary>
     private static int AnnualTotalUsdCents(int usdCents) => usdCents switch
