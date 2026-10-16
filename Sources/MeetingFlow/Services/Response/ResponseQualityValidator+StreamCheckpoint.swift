@@ -47,12 +47,11 @@ extension ResponseQualityValidator {
     }
 
     private static func detectDominantPartialLanguage(_ partialText: String, expectedLanguage: String?) -> String? {
-        guard let expected = expectedLanguage, !expected.isEmpty, expected != "en" else {
+        guard let expected = expectedLanguage, !expected.isEmpty, expected != "auto" else {
             return nil
         }
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(String(partialText.prefix(300)))
-        return recognizer.dominantLanguage?.rawValue
+        return detectDominantLanguage(LanguageDetectionRequest(
+            responseText: partialText, expectedLanguage: expected, prefixLength: 300))
     }
 
     private static func checkpointRepetition(_ partialText: String, length: Int) -> StreamHealth {
@@ -89,14 +88,11 @@ extension ResponseQualityValidator {
     }
 
     private static func hasPartialLanguageMismatch(_ partialText: String, expectedLanguage: String?) -> Bool {
-        guard let expected = expectedLanguage, !expected.isEmpty, expected != "en" else {
+        guard let expected = expectedLanguage, !expected.isEmpty, expected != "auto" else {
             return false
         }
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(String(partialText.prefix(300)))
-        guard let detected = recognizer.dominantLanguage else { return false }
+        guard let detectedCode = detectDominantPartialLanguage(partialText, expectedLanguage: expected) else { return false }
 
-        let detectedCode = detected.rawValue.prefix(2).lowercased()
         let expectedCode = expected.prefix(2).lowercased()
         return detectedCode != expectedCode
     }

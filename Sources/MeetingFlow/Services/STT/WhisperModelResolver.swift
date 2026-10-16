@@ -8,8 +8,7 @@ enum WhisperModelResolver {
     static let automaticLanguageCode = "auto"
     static let automaticLanguageDisplayName = "Auto-detect"
 
-    /// Languages that use non-Latin scripts and require `distil-large-v3`
-    /// for native script output. Smaller models romanize these languages.
+    /// Languages that prefer the larger multilingual model for accuracy.
     static let nonLatinLanguageCodes: Set<String> = [
         "bn", "hi", "ar", "zh", "ja", "ko", "ru"
     ]
@@ -56,9 +55,8 @@ enum WhisperModelResolver {
         let isNonEnglish = langCode != "en"
         let isNonLatin = nonLatinLanguageCodes.contains(langCode)
 
-        // Non-Latin scripts (Bengali, Hindi, Arabic, Chinese, Japanese, Korean, Russian)
-        // REQUIRE distil-large-v3 for native script output.
-        // Smaller models will always romanize these languages.
+        // The legacy preference maps to multilingual Whisper Large v3 Turbo,
+        // never the English-trained Distil-Whisper checkpoint.
         if isNonLatin {
             return .distilLargeV3
         }

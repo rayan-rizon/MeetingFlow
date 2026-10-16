@@ -8662,13 +8662,23 @@ public func decideTranscriptLanguage(configuredLanguage: String, resultLanguage:
 })
 }
 /**
- * Detect the language of a transcript snippet. Returns a two-letter code,
- * defaulting to "en".
+ * Legacy entry point, defaulting to English for unidentifiable snippets.
  */
 public func detectLanguage(text: String) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_detect_language(
         FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * Streaming turns preserve the configured language when the evidence is weak.
+ */
+public func detectSpokenLanguage(text: String, fallback: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_detect_spoken_language(
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(fallback),$0
     )
 })
 }
@@ -9671,7 +9681,10 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_decide_transcript_language() != 60054) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_detect_language() != 58950) {
+    if (uniffi_meeting_flow_core_checksum_func_detect_language() != 55371) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_detect_spoken_language() != 58610) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_ensure_ambiguous_follow_up_grounded_text() != 30113) {

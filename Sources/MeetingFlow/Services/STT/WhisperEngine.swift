@@ -83,7 +83,7 @@ public actor WhisperEngine {
         whisper = nil
 
         let token = UUID()
-        let task = Task { [modelVariant = modelSize.rawValue] () -> WhisperKit in
+        let task = Task { [modelVariant = modelSize.whisperKitVariant] () -> WhisperKit in
             try Task.checkCancellation()
             let fm = FileManager.default
             let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]

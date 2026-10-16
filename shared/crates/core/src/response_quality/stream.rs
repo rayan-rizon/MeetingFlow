@@ -18,8 +18,7 @@ pub fn jaccard_char_similarity(a: &str, b: &str) -> f64 {
 
 /// `streamCheckpoint` — repetition (Jaccard windows) + language + off-topic.
 /// `detected_partial_language` is the pre-detected dominant language of the
-/// partial text (native layer), used only when an expected non-English language
-/// is supplied.
+/// partial text (native layer), used when an expected language is supplied.
 pub fn stream_checkpoint(
     partial_text: &str,
     question: &str,
@@ -96,7 +95,7 @@ fn has_partial_language_mismatch(
     let Some(expected) = expected_language else {
         return false;
     };
-    if expected.is_empty() || expected == "en" {
+    if expected.is_empty() || expected == "auto" {
         return false;
     }
 
@@ -104,8 +103,8 @@ fn has_partial_language_mismatch(
         return false;
     };
 
-    let detected_code: String = detected.chars().take(2).collect::<String>().to_lowercase();
-    let expected_code: String = expected.chars().take(2).collect::<String>().to_lowercase();
+    let detected_code = super::normalize_language_code(detected);
+    let expected_code = super::normalize_language_code(expected);
     detected_code != expected_code
 }
 

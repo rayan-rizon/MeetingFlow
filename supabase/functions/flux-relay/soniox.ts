@@ -20,6 +20,14 @@ export const SONIOX_LEASE_MODEL = `soniox/${SONIOX_MODEL}`;
 // ~0.7-0.8s after speech) and 1000 tolerates more hesitation mid-question.
 const MAX_ENDPOINT_DELAY_MS = 1000;
 
+// Match the desktop language pickers. These are soft hints, so auto-detect
+// still permits code-switching; do not use strict single-language restriction.
+// Without hints Hindi speech could be rendered in Urdu, outside the picker.
+export const SUPPORTED_TRANSCRIPTION_LANGUAGES = [
+  "en", "es", "fr", "de", "ja", "zh", "hi", "pt", "ar", "ko",
+  "it", "nl", "ru", "tr", "pl", "sv", "da", "no", "fi", "bn",
+] as const;
+
 // Clients kill a socket that receives nothing for 30s (the desktop receive
 // watchdog). Deepgram talks during silence; a Soniox lane that is only hearing
 // silence produces no transcript frames at all, so a quiet microphone lane was
@@ -56,10 +64,10 @@ export function sonioxConfig(apiKey: string, language: string): string {
     enable_endpoint_detection: true,
     max_endpoint_delay_ms: MAX_ENDPOINT_DELAY_MS,
   };
-  const base = language.toLowerCase().split("-")[0];
-  if (base && base !== "auto" && base !== "multi") {
-    config.language_hints = [base];
-  }
+  const base = language.trim().toLowerCase().split(/[-_]/)[0];
+  config.language_hints = SUPPORTED_TRANSCRIPTION_LANGUAGES.some((code) => code === base)
+    ? [base]
+    : [...SUPPORTED_TRANSCRIPTION_LANGUAGES];
   return JSON.stringify(config);
 }
 

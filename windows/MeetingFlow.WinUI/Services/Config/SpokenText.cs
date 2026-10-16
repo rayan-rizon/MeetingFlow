@@ -84,46 +84,11 @@ public static class SpokenText
     // ── Spoken-language detection ─────────────────────────────────────────
 
     /// <summary>
-    /// The language <paramref name="text"/> was spoken in, or <paramref name="fallback"/>.
-    /// Decided from the script, which is reliable and needs no model. Latin-script
-    /// languages cannot be told apart this way without guessing, so they keep the
-    /// configured language rather than risk a wrong label.
+    /// Identify spoken language with the shared offline detector, including
+    /// Latin-script language switches. Ambiguous snippets retain the fallback.
     /// </summary>
-    public static string DetectLanguage(string? text, string fallback)
-    {
-        string resolvedFallback = string.Equals(fallback, "auto", StringComparison.OrdinalIgnoreCase) ? "en" : fallback;
-        if (string.IsNullOrWhiteSpace(text)) return resolvedFallback;
-
-        int kana = 0, han = 0, hangul = 0, arabic = 0, devanagari = 0, bengali = 0, cyrillic = 0, thai = 0, letters = 0;
-        foreach (var rune in text.EnumerateRunes())
-        {
-            if (!Rune.IsLetter(rune)) continue;
-            letters++;
-            int cp = rune.Value;
-            if (cp is >= 0x3040 and <= 0x30FF) kana++;
-            else if (cp is (>= 0x3400 and <= 0x4DBF) or (>= 0x4E00 and <= 0x9FFF)) han++;
-            else if (cp is (>= 0xAC00 and <= 0xD7AF) or (>= 0x1100 and <= 0x11FF)) hangul++;
-            else if (cp is >= 0x0600 and <= 0x06FF) arabic++;
-            else if (cp is >= 0x0900 and <= 0x097F) devanagari++;
-            else if (cp is >= 0x0980 and <= 0x09FF) bengali++;
-            else if (cp is >= 0x0400 and <= 0x04FF) cyrillic++;
-            else if (cp is >= 0x0E00 and <= 0x0E7F) thai++;
-        }
-        if (letters == 0) return resolvedFallback;
-
-        // Japanese mixes kanji with kana, so any kana settles it before Han does.
-        (string Code, int Count)[] scripts =
-        [
-            ("ja", kana > 0 ? kana + han : 0), ("zh", kana == 0 ? han : 0), ("ko", hangul),
-            ("ar", arabic), ("hi", devanagari), ("bn", bengali), ("ru", cyrillic), ("th", thai),
-        ];
-        foreach (var (code, count) in scripts)
-        {
-            // Over half of the letters, and enough of them to be more than a stray character.
-            if (count >= 2 && count * 2 > letters && LanguageName(code) is not null) return code;
-        }
-        return resolvedFallback;
-    }
+    public static string DetectLanguage(string? text, string fallback) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.DetectSpokenLanguage(text ?? string.Empty, fallback);
 
     // ── Answer language ───────────────────────────────────────────────────
 

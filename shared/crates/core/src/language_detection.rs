@@ -1,71 +1,119 @@
-//! Heuristic language detection for transcription routing.
-//!
-//! Port of the Windows-only `LanguageDetectionService.cs` — macOS gains this
-//! via the shared core. Script detection first (CJK, Arabic, Devanagari,
-//! Bengali, Cyrillic, Thai), then Latin-script stop-word heuristics, falling
-//! back to "en". Match order is significant and mirrors the original.
+//! Offline spoken-language identification. Script majority handles distinct
+//! scripts; statistical language models distinguish the supported Latin languages.
+//! A single shared word ("de", "do", "a") must never decide a whole transcript.
 
+use lingua::{Language, LanguageDetector, LanguageDetectorBuilder};
 use once_cell::sync::Lazy;
-use regex::Regex;
 
-struct LanguageRule {
-    code: &'static str,
-    pattern: &'static str,
-}
-
-const SCRIPT_RULES: [LanguageRule; 8] = [
-    LanguageRule { code: "zh", pattern: r"[\u{4e00}-\u{9fff}]" },
-    LanguageRule { code: "ja", pattern: r"[\u{3040}-\u{309f}\u{30a0}-\u{30ff}]" },
-    LanguageRule { code: "ko", pattern: r"[\u{ac00}-\u{d7af}]" },
-    LanguageRule { code: "ar", pattern: r"[\u{0600}-\u{06ff}]" },
-    LanguageRule { code: "hi", pattern: r"[\u{0900}-\u{097f}]" },
-    LanguageRule { code: "bn", pattern: r"[\u{0980}-\u{09ff}]" },
-    LanguageRule { code: "ru", pattern: r"[\u{0400}-\u{04ff}]" },
-    LanguageRule { code: "th", pattern: r"[\u{0e00}-\u{0e7f}]" },
-];
-
-const LATIN_RULES: [LanguageRule; 8] = [
-    LanguageRule { code: "de", pattern: r"(?i)\b(der|die|das|und|ist|ein|nicht)\b" },
-    LanguageRule { code: "fr", pattern: r"(?i)\b(le|la|les|de|des|est|et|un|une)\b" },
-    LanguageRule { code: "es", pattern: r"(?i)\b(el|la|los|las|de|es|en|un|una)\b" },
-    LanguageRule { code: "it", pattern: r"(?i)\b(il|la|di|che|è|un|una|non)\b" },
-    LanguageRule { code: "pt", pattern: r"(?i)\b(o|a|de|do|da|em|um|uma|não)\b" },
-    LanguageRule { code: "sv", pattern: r"(?i)\b(en|ett|det|är|och|av|för)\b" },
-    LanguageRule { code: "nl", pattern: r"(?i)\b(het|de|een|van|en|is|dat)\b" },
-    LanguageRule { code: "tr", pattern: r"(?i)\b(ve|bir|bu|ile|da|de|için)\b" },
-];
-
-static COMPILED_RULES: Lazy<Vec<(&'static str, Regex)>> = Lazy::new(|| {
-    SCRIPT_RULES
-        .iter()
-        .chain(LATIN_RULES.iter())
-        .map(|rule| {
-            (
-                rule.code,
-                Regex::new(rule.pattern).expect("static language regex"),
-            )
-        })
-        .collect()
+static LATIN_DETECTOR: Lazy<LanguageDetector> = Lazy::new(|| {
+    use Language::*;
+    LanguageDetectorBuilder::from_languages(&[
+        English, Spanish, French, German, Portuguese, Italian, Dutch, Turkish, Polish, Swedish,
+        Danish, Bokmal, Nynorsk, Finnish,
+    ])
+    .with_minimum_relative_distance(0.1)
+    .build()
 });
 
-/// Detect the language of a transcript snippet. Returns a two-letter code,
-/// defaulting to "en".
-#[uniffi::export]
-pub fn detect_language(text: String) -> String {
-    if text.trim().is_empty() {
-        return "en".to_string();
-    }
-    for (code, regex) in COMPILED_RULES.iter() {
-        if regex.is_match(&text) {
-            return (*code).to_string();
+fn identify(text: &str) -> Option<String> {
+    let mut scripts = [0usize; 8]; // kana, Han, Hangul, Arabic, Devanagari, Bengali, Cyrillic, Thai
+    let mut letters = 0;
+    let mut latin = 0;
+    for c in text.chars().filter(|c| c.is_alphabetic()) {
+        letters += 1;
+        match c as u32 {
+            0x3040..=0x30ff | 0x31f0..=0x31ff | 0xff66..=0xff9f => scripts[0] += 1,
+            0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff | 0x20000..=0x2a6df => {
+                scripts[1] += 1
+            }
+            0xac00..=0xd7af | 0x1100..=0x11ff => scripts[2] += 1,
+            0x0600..=0x06ff => scripts[3] += 1,
+            0x0900..=0x097f => scripts[4] += 1,
+            0x0980..=0x09ff => scripts[5] += 1,
+            0x0400..=0x04ff => scripts[6] += 1,
+            0x0e00..=0x0e7f => scripts[7] += 1,
+            0x0000..=0x024f | 0x1e00..=0x1eff => latin += 1,
+            _ => {}
         }
     }
-    "en".to_string()
+    // Kana disambiguates Japanese even when most of the sentence is kanji.
+    let japanese = scripts[0] > 0;
+    let cjk = scripts[0] + scripts[1];
+    for (code, count) in [
+        (if japanese { "ja" } else { "zh" }, cjk),
+        ("ko", scripts[2]),
+        ("ar", scripts[3]),
+        ("hi", scripts[4]),
+        ("bn", scripts[5]),
+        ("ru", scripts[6]),
+        ("th", scripts[7]),
+    ] {
+        if count >= 2 && count * 2 > letters {
+            return Some(code.into());
+        }
+    }
+    // Short acknowledgements and isolated technical names are not language switches.
+    if letters < 12 || latin * 2 <= letters {
+        return None;
+    }
+    LATIN_DETECTOR
+        .detect_language_of(text)
+        .map(|language| match language {
+            Language::Bokmal | Language::Nynorsk => "no".into(),
+            _ => language.iso_code_639_1().to_string().to_lowercase(),
+        })
+}
+
+/// Legacy entry point, defaulting to English for unidentifiable snippets.
+#[uniffi::export]
+pub fn detect_language(text: String) -> String {
+    identify(&text).unwrap_or_else(|| "en".into())
+}
+
+/// Streaming turns preserve the configured language when the evidence is weak.
+#[uniffi::export]
+pub fn detect_spoken_language(text: String, fallback: String) -> String {
+    identify(&text)
+        .filter(|code| code != "th")
+        .unwrap_or_else(|| {
+            let code = crate::transcript_language_policy::meeting_audio_language_code(fallback);
+            if code == "auto" {
+                "en".into()
+            } else {
+                code
+            }
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn all_twenty_supported_languages() {
+        let samples: Vec<serde_json::Value> =
+            serde_json::from_str(include_str!("../../../test-fixtures/languages.json")).unwrap();
+        let mut failures = Vec::new();
+        for sample in samples {
+            for field in ["question", "followUp"] {
+                let text = sample[field].as_str().unwrap();
+                let expected = sample["code"].as_str().unwrap();
+                let actual = detect(text);
+                if actual != expected {
+                    failures.push(format!("{expected} -> {actual}: {text}"));
+                }
+                for fallback in ["auto", "en", "de", "bn"] {
+                    let actual = detect_spoken_language(text.into(), fallback.into());
+                    if actual != expected {
+                        failures.push(format!(
+                            "{expected} -> {actual}, fallback={fallback}: {text}"
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
 
     fn detect(text: &str) -> String {
         detect_language(text.to_string())
@@ -92,14 +140,50 @@ mod tests {
 
     #[test]
     fn plain_english_defaults_to_en() {
-        assert_eq!(detect("tell me about your experience with distributed systems"), "en");
+        assert_eq!(
+            detect("tell me about your experience with distributed systems"),
+            "en"
+        );
         assert_eq!(detect(""), "en");
         assert_eq!(detect("   "), "en");
     }
 
     #[test]
-    fn kanji_wins_over_kana_ordering() {
-        // Mixed CJK: Han range checked first — matches original C# ordering.
-        assert_eq!(detect("日本語のテスト"), "zh");
+    fn kana_identifies_japanese_before_han() {
+        // Japanese routinely mixes Han and kana.
+        assert_eq!(detect("日本語のテスト"), "ja");
+    }
+
+    #[test]
+    fn weak_evidence_keeps_the_meeting_language() {
+        for text in ["", "Yes", "Okay, thanks", "API", "123?!", "a", "do", "de"] {
+            assert_eq!(
+                detect_spoken_language(text.into(), "de".into()),
+                "de",
+                "{text}"
+            );
+            assert_eq!(
+                detect_spoken_language(text.into(), "auto".into()),
+                "en",
+                "{text}"
+            );
+        }
+        assert_eq!(detect_spoken_language("Yes".into(), "fr-CA".into()), "fr");
+    }
+
+    #[test]
+    fn foreign_script_in_a_technical_name_does_not_override_english() {
+        assert_eq!(
+            detect("How should we integrate the 東京 API with our existing software?"),
+            "en"
+        );
+        assert_eq!(
+            detect("What should I do when a client asks for a release date?"),
+            "en"
+        );
+        assert_eq!(
+            detect("We need to discuss the migration and the release plan."),
+            "en"
+        );
     }
 }

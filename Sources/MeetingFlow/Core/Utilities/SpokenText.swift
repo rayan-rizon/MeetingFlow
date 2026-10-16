@@ -1,5 +1,6 @@
 import Foundation
 import NaturalLanguage
+import MeetingFlowCore
 
 // MARK: - SpokenWordCount
 
@@ -81,7 +82,11 @@ enum SpokenLanguageDetector {
         // Unspaced scripts carry more meaning per character, so a shorter
         // sample is already decisive.
         let unspaced = text.unicodeScalars.filter { SpokenWordCount.isUnspacedScript($0) }.count
-        guard letters >= minimumLetters || unspaced >= 4 else { return resolvedFallback }
+        guard letters >= minimumLetters || unspaced >= 4 else {
+            // Short Hindi/Bengali/Arabic/Korean questions still carry decisive
+            // script evidence. Latin acknowledgements keep the meeting language.
+            return MeetingFlowCore.detectSpokenLanguage(text: text, fallback: resolvedFallback)
+        }
 
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(text)

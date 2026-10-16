@@ -360,6 +360,12 @@ public enum WhisperModelSize: String, CaseIterable, Sendable {
     case distilLargeV3 = "distil-large-v3"
     case distilSmallEn = "distil-small.en"
 
+    /// Preserve the saved preference while using the same multilingual Large
+    /// v3 Turbo family as Windows. Distil-Whisper large-v3 is trained for English.
+    var whisperKitVariant: String {
+        self == .distilLargeV3 ? "openai_whisper-large-v3-v20240930" : rawValue
+    }
+
     public var displayName: String { rawValue }
 
     /// Expected latency on Apple M-series chips (ms).

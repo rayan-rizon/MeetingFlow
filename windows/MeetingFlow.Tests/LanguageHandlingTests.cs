@@ -12,6 +12,39 @@ namespace MeetingFlow.Tests;
 /// </summary>
 public sealed class LanguageHandlingTests
 {
+    [Fact]
+    public void WrongAnswerLanguageIsRejectedIncludingEnglishOutput()
+    {
+        const string spanish = "Podemos mejorar la fiabilidad del software con pruebas automáticas, supervisión de los servicios y cambios pequeños que podamos revertir rápidamente si encontramos problemas.";
+        const string english = "We can improve software reliability by testing critical customer journeys, monitoring production failures, and releasing small changes that are easy to roll back safely.";
+        foreach (var (text, expected) in new[] { (spanish, "en"), (spanish, "fr"), (english, "es") })
+            Assert.Equal(StreamHealth.Degenerate, ResponseQualityValidator.StreamCheckpoint(text, "How can we improve reliability?", expected));
+        Assert.NotEqual(StreamHealth.Degenerate, ResponseQualityValidator.StreamCheckpoint(english, "How can we improve software reliability?", "en"));
+    }
+
+    public static IEnumerable<object[]> AllLanguageSamples()
+    {
+        using var stream = typeof(LanguageHandlingTests).Assembly.GetManifestResourceStream("languages.json")!;
+        using var corpus = System.Text.Json.JsonDocument.Parse(stream);
+        foreach (var sample in corpus.RootElement.EnumerateArray())
+        {
+            string code = sample.GetProperty("code").GetString()!;
+            foreach (var field in new[] { "question", "followUp" })
+                yield return new object[] { code, sample.GetProperty(field).GetString()! };
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(AllLanguageSamples))]
+    public void EverySupportedLanguageIsDetectedAndNamesTheAnswerLanguage(string expected, string text)
+    {
+        foreach (var fallback in new[] { "auto", "en", "de", "bn" })
+            Assert.Equal(expected, SpokenText.DetectLanguage(text, fallback));
+        Assert.True(SpokenText.WordCount(text) >= 3);
+        if (expected != "en")
+            Assert.Contains($"Answer in {SpokenText.LanguageName(expected)}", SpokenText.LanguageDirective(expected, "en"));
+    }
+
     [Theory]
     [InlineData("What is your biggest strength", 5)]
     [InlineData("Was ist Ihre größte Stärke", 5)]
@@ -39,11 +72,21 @@ public sealed class LanguageHandlingTests
         Assert.Equal(expected, SpokenText.DetectLanguage(text, "de"));
 
     [Theory]
-    [InlineData("¿Cuál es tu mayor fortaleza como ingeniero?")]
     [InlineData("Yes")]
     [InlineData("")]
-    public void LatinOrShortTextKeepsTheConfiguredLanguage(string text) =>
+    public void ShortTextKeepsTheConfiguredLanguage(string text) =>
         Assert.Equal("de", SpokenText.DetectLanguage(text, "de"));
+
+    [Theory]
+    [InlineData("¿Cuál es tu mayor fortaleza como ingeniero?", "es")]
+    [InlineData("Hoe kunnen we onze software betrouwbaarder maken voor onze klanten?", "nl")]
+    [InlineData("Jak możemy poprawić niezawodność naszego oprogramowania dla klientów?", "pl")]
+    [InlineData("Hvordan kan vi gøre vores software mere pålidelig for vores kunder?", "da")]
+    [InlineData("Hvordan kan vi gjøre programvaren vår mer pålitelig for kundene våre?", "no")]
+    [InlineData("Miten voimme parantaa ohjelmistomme luotettavuutta asiakkaillemme?", "fi")]
+    [InlineData("What should our team do first to reduce the risk of failure?", "en")]
+    public void LatinLanguageSwitchesAreIdentified(string text, string expected) =>
+        Assert.Equal(expected, SpokenText.DetectLanguage(text, "de"));
 
     [Fact]
     public void AutoDetectFallsBackToEnglishNotTheLiteralAuto() =>

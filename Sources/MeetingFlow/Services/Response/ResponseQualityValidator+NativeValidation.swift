@@ -46,12 +46,14 @@ extension ResponseQualityValidator {
     }
 
     static func detectDominantLanguage(_ request: LanguageDetectionRequest) -> String? {
-        guard let expected = request.expectedLanguage, !expected.isEmpty, expected != "en" else {
+        guard let expected = request.expectedLanguage, !expected.isEmpty, expected != "auto" else {
             return nil
         }
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(String(request.responseText.prefix(request.prefixLength)))
-        return recognizer.dominantLanguage?.rawValue
+        guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first,
+              confidence >= SpokenLanguageDetector.minimumConfidence else { return nil }
+        return SpokenLanguageDetector.baseCode(of: language)
     }
 
     static func checkTruncationArtifactImpl(_ request: TruncationArtifactRequest) -> Float {
@@ -211,7 +213,7 @@ extension ResponseQualityValidator {
     }
 
     private static func checkLanguageMismatch(_ request: LanguageMismatchRequest) -> Float {
-        guard let expected = request.expectedLanguage, !expected.isEmpty, expected != "en" else {
+        guard let expected = request.expectedLanguage, !expected.isEmpty, expected != "auto" else {
             return 0.0
         }
 

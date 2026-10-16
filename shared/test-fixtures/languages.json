@@ -1,0 +1,22 @@
+[
+  {"code":"en","question":"How can we make our software more reliable for our customers?","followUp":"What should our team do first to reduce the risk of failure?"},
+  {"code":"es","question":"¿Cómo podemos mejorar la fiabilidad de nuestro software para los clientes?","followUp":"¿Qué debería hacer primero nuestro equipo para reducir el riesgo de errores?"},
+  {"code":"fr","question":"Comment pouvons-nous améliorer la fiabilité de notre logiciel pour les clients ?","followUp":"Que devrait faire notre équipe en premier pour réduire le risque de panne ?"},
+  {"code":"de","question":"Wie können wir unsere Software für unsere Kunden zuverlässiger machen?","followUp":"Was sollte unser Team zuerst tun, um das Risiko von Fehlern zu verringern?"},
+  {"code":"ja","question":"お客様のためにソフトウェアの信頼性を向上させるにはどうすればよいですか？","followUp":"障害のリスクを減らすためにチームは最初に何をすべきですか？"},
+  {"code":"zh","question":"我们怎样才能提高软件的可靠性，让客户获得更好的体验？","followUp":"为了降低故障风险，我们的团队首先应该做什么？"},
+  {"code":"hi","question":"हम अपने ग्राहकों के लिए सॉफ्टवेयर को अधिक भरोसेमंद कैसे बना सकते हैं?","followUp":"विफलता का जोखिम कम करने के लिए हमारी टीम को सबसे पहले क्या करना चाहिए?"},
+  {"code":"pt","question":"Como podemos melhorar a confiabilidade do nosso software para os clientes?","followUp":"O que a nossa equipe deve fazer primeiro para reduzir o risco de falhas?"},
+  {"code":"ar","question":"كيف يمكننا تحسين موثوقية برنامجنا من أجل عملائنا؟","followUp":"ما الذي يجب أن يفعله فريقنا أولاً لتقليل خطر حدوث الأعطال؟"},
+  {"code":"ko","question":"고객을 위해 소프트웨어의 안정성을 어떻게 개선할 수 있을까요?","followUp":"장애 위험을 줄이기 위해 우리 팀은 먼저 무엇을 해야 하나요?"},
+  {"code":"it","question":"Come possiamo migliorare l'affidabilità del nostro software per i clienti?","followUp":"Che cosa dovrebbe fare prima il nostro gruppo per ridurre il rischio di guasti?"},
+  {"code":"nl","question":"Hoe kunnen we onze software betrouwbaarder maken voor onze klanten?","followUp":"Wat moet ons team eerst doen om het risico op storingen te verkleinen?"},
+  {"code":"ru","question":"Как мы можем повысить надёжность нашего программного обеспечения для клиентов?","followUp":"Что наша команда должна сделать в первую очередь, чтобы снизить риск сбоев?"},
+  {"code":"tr","question":"Müşterilerimiz için yazılımımızın güvenilirliğini nasıl artırabiliriz?","followUp":"Arıza riskini azaltmak için ekibimiz ilk olarak ne yapmalıdır?"},
+  {"code":"pl","question":"Jak możemy poprawić niezawodność naszego oprogramowania dla klientów?","followUp":"Co nasz zespół powinien zrobić najpierw, aby zmniejszyć ryzyko awarii?"},
+  {"code":"sv","question":"Hur kan vi göra vår programvara mer tillförlitlig för våra kunder?","followUp":"Vad bör vårt arbetslag göra först för att minska risken för fel?"},
+  {"code":"da","question":"Hvordan kan vi gøre vores software mere pålidelig for vores kunder?","followUp":"Hvad bør vores hold gøre først for at mindske risikoen for fejl?"},
+  {"code":"no","question":"Hvordan kan vi gjøre programvaren vår mer pålitelig for kundene våre?","followUp":"Hva bør laget vårt gjøre først for å redusere risikoen for feil?"},
+  {"code":"fi","question":"Miten voimme parantaa ohjelmistomme luotettavuutta asiakkaillemme?","followUp":"Mitä tiimimme pitäisi tehdä ensin virheiden riskin vähentämiseksi?"},
+  {"code":"bn","question":"আমরা কীভাবে আমাদের গ্রাহকদের জন্য সফটওয়্যারকে আরও নির্ভরযোগ্য করতে পারি?","followUp":"ব্যর্থতার ঝুঁকি কমাতে আমাদের দলের প্রথমে কী করা উচিত?"}
+]

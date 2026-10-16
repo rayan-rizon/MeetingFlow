@@ -153,8 +153,17 @@ function configHintsOnlyRealLanguages() {
   assert.equal(en.audio_format, "pcm_s16le");
   assert.equal(en.sample_rate, 16000);
   assert.equal(en.enable_endpoint_detection, true);
-  assert.equal(JSON.parse(sonioxConfig("k", "auto")).language_hints, undefined);
-  assert.equal(JSON.parse(sonioxConfig("k", "multi")).language_hints, undefined);
+  const supported = ["en", "es", "fr", "de", "ja", "zh", "hi", "pt", "ar", "ko",
+    "it", "nl", "ru", "tr", "pl", "sv", "da", "no", "fi", "bn"];
+  for (const language of ["auto", "multi", "", "not-a-language"]) {
+    const config = JSON.parse(sonioxConfig("k", language));
+    assert.deepEqual(config.language_hints, supported);
+    assert.equal(config.language_hints_strict, undefined, "Language switching must remain enabled");
+  }
+  for (const language of supported) {
+    assert.deepEqual(JSON.parse(sonioxConfig("k", language)).language_hints, [language]);
+  }
+  assert.deepEqual(JSON.parse(sonioxConfig("k", " HI_in ")).language_hints, ["hi"]);
 }
 
 recordedPauseSession();

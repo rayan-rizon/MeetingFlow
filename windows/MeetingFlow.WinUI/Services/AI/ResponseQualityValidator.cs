@@ -201,31 +201,11 @@ public static class ResponseQualityValidator
         _ => CoreResponseBand.Standard,
     };
 
-    /// <summary>
-    /// Derive the response's "detected" dominant-language code for the core's
-    /// expected-vs-detected language-mismatch comparison. Windows has no
-    /// NLLanguageRecognizer, so this reuses the native Latin-ratio surrogate:
-    /// when a non-Latin language is expected and the response is &gt;85% Latin,
-    /// report "en" (≠ expected → mismatch); otherwise report the expected code
-    /// (match → no penalty). Mirrors how macOS feeds a native-detected code to
-    /// the core (e04d11f7), keeping the language pass native.
-    /// </summary>
+    /// <summary>Detect every supported language, including switches between Latin scripts.</summary>
     private static string? DetectDominantLanguageForMismatch(string responseText, string? expectedLanguage)
     {
-        if (string.IsNullOrEmpty(expectedLanguage) || expectedLanguage == "en")
-            return expectedLanguage;
-
-        bool isNonLatinExpected = expectedLanguage is "bn" or "hi" or "ar" or "zh" or "ja" or "ko" or "ru";
-        if (!isNonLatinExpected)
-            return expectedLanguage;
-
-        var sample = responseText.Length > 200 ? responseText[..200] : responseText;
-        int total = sample.Count(char.IsLetter);
-        if (total == 0)
-            return expectedLanguage;
-
-        int latin = sample.Count(c => char.IsLetter(c) && c <= '\u024F');
-        return (double)latin / total > 0.85 ? "en" : expectedLanguage;
+        if (string.IsNullOrEmpty(expectedLanguage) || expectedLanguage == "auto") return null;
+        return SpokenText.DetectLanguage(responseText, expectedLanguage);
     }
 
     /// <summary>
@@ -233,7 +213,7 @@ public static class ResponseQualityValidator
     ///
     /// The pure heuristics are delegated to the shared Rust core
     /// (<c>ValidateResponseQuality</c>, byte-exact). Language detection stays
-    /// native (Windows Latin-ratio surrogate) and its result is handed to the
+    /// shared offline detection and its result is handed to the
     /// core. Mirrors macOS e04d11f7. The native checks are retained as
     /// <see cref="ValidateNative"/> for WinUIParityTests / fallback.
     /// </summary>
@@ -456,20 +436,9 @@ public static class ResponseQualityValidator
 
     private static float CheckLanguageMismatch(string responseText, string? expectedLanguage)
     {
-        // Windows doesn't have NLLanguageRecognizer.
-        // Surrogate: if expected is a non-Latin-script language AND response is >85% Latin → mismatch.
-        if (string.IsNullOrEmpty(expectedLanguage) || expectedLanguage == "en")
-            return 0f;
-
-        bool isNonLatinExpected = expectedLanguage is "bn" or "hi" or "ar" or "zh" or "ja" or "ko" or "ru";
-        if (!isNonLatinExpected) return 0f;
-
-        var sample = responseText.Length > 200 ? responseText[..200] : responseText;
-        int total = sample.Count(char.IsLetter);
-        if (total == 0) return 0f;
-
-        int latin = sample.Count(c => char.IsLetter(c) && c <= '\u024F');
-        return (double)latin / total > 0.85 ? 0.20f : 0f;
+        var detected = DetectDominantLanguageForMismatch(responseText, expectedLanguage);
+        return detected is not null && !string.Equals(detected, expectedLanguage, StringComparison.OrdinalIgnoreCase)
+            ? 0.20f : 0f;
     }
 
     private static float CheckTruncationArtifact(string text, AdaptiveResponsePolicy policy, bool isRolePlay = false)
@@ -585,7 +554,7 @@ public static class ResponseQualityValidator
     /// <summary>
     /// Lightweight checkpoint called during streaming to detect degenerate output
     /// early. Delegated to the shared Rust core (<c>QualityStreamCheckpoint</c>,
-    /// byte-exact). The language pass stays native (Latin-ratio surrogate) and its
+    /// byte-exact). The language pass uses the shared detector and its
     /// result is handed to the core. Mirrors macOS e04d11f7. The native heuristic
     /// is retained as <see cref="StreamCheckpointNative"/> for WinUIParityTests /
     /// fallback.
@@ -639,22 +608,9 @@ public static class ResponseQualityValidator
             }
         }
 
-        // Language mismatch detection (after 100+ chars, non-Latin expected languages only)
-        if (!string.IsNullOrEmpty(expectedLanguage) && expectedLanguage != "en")
-        {
-            bool isNonLatinExpected = expectedLanguage is "bn" or "hi" or "ar" or "zh" or "ja" or "ko" or "ru";
-            if (isNonLatinExpected)
-            {
-                var sample = partialText[..Math.Min(300, partialText.Length)];
-                int total = sample.Count(char.IsLetter);
-                if (total > 0)
-                {
-                    int latin = sample.Count(c => char.IsLetter(c) && c <= '\u024F');
-                    if ((double)latin / total > 0.85)
-                        return StreamHealth.Degenerate;
-                }
-            }
-        }
+        // A response in any other supported language must not bypass the gate.
+        if (CheckLanguageMismatch(partialText[..Math.Min(300, partialText.Length)], expectedLanguage) > 0)
+            return StreamHealth.Degenerate;
 
         // Off-topic detection (after 150+ chars)
         if (length >= 150)

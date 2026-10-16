@@ -143,7 +143,13 @@ fn language_mismatch_penalty() {
     let cases = [
         (Some("fr"), Some("es"), 0.20),
         (Some("es"), Some("es"), 0.0),
-        (Some("fr"), Some("en"), 0.0),
+        (Some("fr"), Some("en"), 0.20),
+        (Some("bn"), Some("en"), 0.20),
+        (Some("en"), Some("en"), 0.0),
+        (Some("nb"), Some("no"), 0.0),
+        (Some("nn-NO"), Some("no"), 0.0),
+        (Some("zh-Hans"), Some("zh"), 0.0),
+        (Some("fr"), Some("auto"), 0.0),
         (Some("fr"), None, 0.0),
         (None, Some("es"), 0.0),
     ];
@@ -331,6 +337,16 @@ fn stream_checkpoint_language_degenerate() {
     let h = stream_checkpoint(&text, "q", Some("es"), Some("fr"));
     // repetition of a single char also triggers; ensure non-healthy.
     assert_ne!(h, StreamHealth::Healthy);
+}
+
+#[test]
+fn stream_language_gate_covers_english_and_normalizes_norwegian() {
+    let spanish = "Podemos mejorar la fiabilidad del software con pruebas automáticas, supervisión de los servicios y cambios pequeños que podamos revertir rápidamente si encontramos problemas.";
+    assert_eq!(stream_checkpoint(spanish, "software reliability", Some("en"), Some("es")), StreamHealth::Degenerate);
+    assert_eq!(stream_checkpoint(spanish, "software reliability", Some("fr"), Some("es")), StreamHealth::Degenerate);
+    let norwegian = "Jeg tror vi bør begynne med å finne ut hvilke feil kundene faktisk merker, og prioritere tiltak ut fra hvor ofte de skjer og hvor alvorlige konsekvensene er. Bedre overvåking og grundige tester kan hjelpe oss.";
+    assert_ne!(stream_checkpoint(norwegian, "feil kundene merker", Some("no"), Some("nb-NO")), StreamHealth::Degenerate);
+    assert_ne!(stream_checkpoint(norwegian, "feil kundene merker", Some("auto"), Some("nb")), StreamHealth::Degenerate);
 }
 
 #[test]

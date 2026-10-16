@@ -35,7 +35,7 @@ public enum OfflineModelResources {
         return entries.filter { folder in
             let values = try? folder.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             return values?.isDirectory == true && values?.isSymbolicLink != true &&
-                (folder.lastPathComponent.hasSuffix("_" + variant) || folder.lastPathComponent.hasSuffix("-" + variant))
+                (folder.lastPathComponent == variant || folder.lastPathComponent.hasSuffix("_" + variant) || folder.lastPathComponent.hasSuffix("-" + variant))
         }
     }
 

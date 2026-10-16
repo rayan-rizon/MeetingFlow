@@ -166,6 +166,16 @@ pub fn quality_check_session_coherence(
     check_session_coherence(&new_response, &previous_responses)
 }
 
+/// Normalize provider/OS language tags consistently for both native clients.
+fn normalize_language_code(code: &str) -> String {
+    let lower = code.trim().to_ascii_lowercase();
+    let base = lower.split(['-', '_']).next().unwrap_or("");
+    match base {
+        "nb" | "nn" => "no".into(),
+        _ => base.into(),
+    }
+}
+
 #[cfg(test)]
 #[path = "response_quality_tests.rs"]
 mod response_quality_tests;

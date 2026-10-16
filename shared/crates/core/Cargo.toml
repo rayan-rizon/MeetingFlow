@@ -55,6 +55,13 @@ futures = "0.3"
 # Lazy static initialization
 once_cell = "1"
 
+# Offline language identification; compile only the languages exposed in Settings.
+lingua = { version = "1.8", default-features = false, features = [
+    "english", "spanish", "french", "german",
+    "portuguese", "italian", "dutch", "turkish",
+    "polish", "swedish", "danish", "bokmal", "nynorsk", "finnish"
+] }
+
 # Secure random
 rand = "0.8"
 

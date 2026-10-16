@@ -177,15 +177,15 @@ fn short_substance_penalty(word_count: usize) -> f32 {
 /// (already computed by the native layer), or `None` if undetectable.
 pub fn check_language_mismatch(detected: Option<&str>, expected_language: Option<&str>) -> f32 {
     let expected = match expected_language {
-        Some(e) if !e.is_empty() && e != "en" => e,
+        Some(e) if !e.is_empty() && e != "auto" => e,
         _ => return 0.0,
     };
     let detected = match detected {
         Some(d) => d,
         None => return 0.0,
     };
-    let detected_code: String = detected.chars().take(2).collect::<String>().to_lowercase();
-    let expected_code: String = expected.chars().take(2).collect::<String>().to_lowercase();
+    let detected_code = super::normalize_language_code(detected);
+    let expected_code = super::normalize_language_code(expected);
     if detected_code != expected_code {
         0.20
     } else {
