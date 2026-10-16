@@ -339,7 +339,19 @@ final class OverlayWindowLayoutTests: XCTestCase {
     }
 
     @MainActor
+    private func clearBannerState() {
+        // Other suites exercise these shared services. This fixture measures
+        // the toolbar alone; a retained warning adds the banner's 64pt height.
+        STTService.shared.errorMessage = nil
+        STTService.shared.warningMessage = nil
+        ResponseManager.shared.dismissError()
+        SystemAudioStatus.shared.setIdle()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+    }
+
+    @MainActor
     func testInstallingSwiftUIHostRetainsTheRealCollapsedPanelFrame() {
+        clearBannerState()
         // Collapsed and expanded panels share the toolbar's safe labelled width.
         OverlayPresentationState.shared.setTranscriptVisible(false)
         UnifiedWindowController.shared.setup()
@@ -355,6 +367,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
 
     @MainActor
     func testShowingAndHidingTranscriptSettlesTheSinglePanelFrame() {
+        clearBannerState()
         let controller = UnifiedWindowController.shared
         controller.setup()
         controller.showTranscript()

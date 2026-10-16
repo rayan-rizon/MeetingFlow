@@ -6,7 +6,8 @@
 # Run after `make release`. Uploads to the bucket:
 #   mac/MeetingFlow-<version>.dmg   immutable, referenced by the appcast
 #   mac/MeetingFlow-latest.dmg      stable link for the website's Download button
-# then copies dist/updates/appcast.xml to web/public/appcast.xml (deploy the
+# Beta versions use a separate beta alias and appcast-beta.xml.
+# Then copies the matching appcast to web/public/ (deploy the
 # site to publish it).
 #
 # Environment:
@@ -20,10 +21,17 @@ cd "$ROOT"
 
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-[[ "${VERSION:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "set VERSION=x.y.z"
+[[ "${VERSION:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || die "set VERSION=x.y.z or x.y.z-beta.n"
 R2_BUCKET="${R2_BUCKET:-meetingflow-downloads}"
 DMG="dist/release/$VERSION/MeetingFlow-$VERSION.dmg"
 APPCAST="dist/updates/appcast.xml"
+APPCAST_NAME="appcast.xml"
+LATEST_NAME="MeetingFlow-latest.dmg"
+if [[ "$VERSION" == *-beta.* ]]; then
+  APPCAST="dist/updates-beta/appcast.xml"
+  APPCAST_NAME="appcast-beta.xml"
+  LATEST_NAME="MeetingFlow-beta-latest.dmg"
+fi
 
 [[ -f "$DMG" ]] || die "$DMG not found — run make release VERSION=$VERSION first"
 xcrun stapler validate "$DMG" >/dev/null 2>&1 || die "$DMG is not notarized/stapled; refusing to publish"
@@ -38,9 +46,9 @@ put() {
     --content-type application/x-apple-diskimage --cache-control "$2"
 }
 put "mac/MeetingFlow-$VERSION.dmg" "public, max-age=31536000, immutable"
-put "mac/MeetingFlow-latest.dmg"   "public, max-age=300"
+put "mac/$LATEST_NAME"   "public, max-age=300"
 
-cp "$APPCAST" web/public/appcast.xml
+cp "$APPCAST" web/public/$APPCAST_NAME
 echo
 echo "Uploaded $VERSION to r2://$R2_BUCKET/mac/"
-echo "Staged web/public/appcast.xml — commit it and deploy the website to ship the update."
+echo "Staged web/public/$APPCAST_NAME — commit it and deploy the website to ship the update."

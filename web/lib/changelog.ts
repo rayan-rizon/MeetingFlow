@@ -15,6 +15,16 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1-beta.1",
+    date: "2026-10-16",
+    title: "macOS beta release",
+    summary: "The latest macOS app is available as a beta for Apple silicon Macs running macOS 14 or later.",
+    changes: [
+      { kind: "added", text: "Signed and notarized beta DMG with a dedicated beta update feed." },
+      { kind: "improved", text: "Clearer first-run guidance and error recovery across the macOS app." },
+    ],
+  },
+  {
     version: "1.4.0",
     date: "2026-08-10",
     title: "New account experience",

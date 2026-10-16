@@ -37,7 +37,11 @@ die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 # ─── Preflight ────────────────────────────────────────────────────────────────
 step "Preflight"
 
-[[ "${VERSION:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "set VERSION=x.y.z"
+[[ "${VERSION:-}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-beta\.[0-9]+)?$ ]] || die "set VERSION=x.y.z or x.y.z-beta.n"
+RELEASE_CHANNEL="stable"
+[[ "$VERSION" == *-beta.* ]] && RELEASE_CHANNEL="beta"
+APPCAST_NAME="appcast.xml"
+[[ "$RELEASE_CHANNEL" == "beta" ]] && APPCAST_NAME="appcast-beta.xml"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git rev-list --count HEAD)}"
 [[ "$BUILD_NUMBER" =~ ^[0-9]+$ ]] || die "BUILD_NUMBER must be an integer"
 
@@ -72,7 +76,8 @@ mkdir -p "$OUT"
 
 # ─── Build ────────────────────────────────────────────────────────────────────
 step "Tests"
-swift test 2>&1 | tail -n 3
+swift test > "$OUT/tests.log" 2>&1 || { cat "$OUT/tests.log"; die "test suite failed"; }
+tail -n 6 "$OUT/tests.log"
 
 step "Release build"
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
@@ -92,6 +97,7 @@ cp ".build/app-icon/Assets.car" "$APP/Contents/Resources/Assets.car"
 PLIST="$APP/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $BUILD_NUMBER" "$PLIST"
+/usr/libexec/PlistBuddy -c "Set :SUFeedURL https://www.meetingflowapp.com/$APPCAST_NAME" "$PLIST"
 /usr/libexec/PlistBuddy -c "Add :SUPublicEDKey string $SPARKLE_PUBLIC_ED_KEY" "$PLIST"
 
 # SwiftPM resource bundles. The generated Bundle.module accessors look in
@@ -194,15 +200,16 @@ fi
 # ─── Sparkle appcast ──────────────────────────────────────────────────────────
 step "Sparkle appcast"
 UPDATES="dist/updates"
+[[ "$RELEASE_CHANNEL" == "beta" ]] && UPDATES="dist/updates-beta"
 mkdir -p "$UPDATES"
 # generate_appcast rebuilds history from the archives it sees, seeded from the
 # published appcast so earlier versions stay listed.
-[[ -f web/public/appcast.xml && ! -f "$UPDATES/appcast.xml" ]] && cp web/public/appcast.xml "$UPDATES/appcast.xml"
+[[ -f web/public/$APPCAST_NAME && ! -f "$UPDATES/appcast.xml" ]] && cp web/public/$APPCAST_NAME "$UPDATES/appcast.xml"
 cp "$DMG" "$UPDATES/"
 [[ -f "$OUT/release-notes.html" ]] && cp "$OUT/release-notes.html" "$UPDATES/$APP_NAME-$VERSION.html"
 if [[ -n "${DOWNLOAD_URL_PREFIX:-}" ]]; then
   "$SPARKLE_BIN/generate_appcast" --download-url-prefix "$DOWNLOAD_URL_PREFIX" "$UPDATES"
-  echo "appcast: $UPDATES/appcast.xml"
+  echo "appcast: $UPDATES/appcast.xml (publish as $APPCAST_NAME)"
 else
   echo "DOWNLOAD_URL_PREFIX not set — skipped appcast generation"
 fi
@@ -220,7 +227,7 @@ cat <<EOF
 
 Publish:
   1. Upload $(basename "$DMG") to ${DOWNLOAD_URL_PREFIX:-<your download host>}
-  2. cp $UPDATES/appcast.xml web/public/appcast.xml && deploy the website
+  2. cp $UPDATES/appcast.xml web/public/$APPCAST_NAME && deploy the website
   3. Point NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC at the DMG URL
   4. git tag v$VERSION && git push origin v$VERSION
 EOF

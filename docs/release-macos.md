@@ -142,3 +142,15 @@ version and build number.
 - **Sandboxed.** New entitlements (for example, writing outside Downloads)
   have to be added to `MeetingFlow.entitlements`. The Sparkle `-spks`/`-spki`
   mach-lookup exceptions must stay.
+
+## Beta releases
+
+Use `VERSION=1.0.1-beta.1` (increment the beta number for later builds).
+The release script embeds `https://www.meetingflowapp.com/appcast-beta.xml`
+and builds the feed in `dist/updates-beta/`. Publish uploads the versioned
+DMG and `MeetingFlow-beta-latest.dmg`, then stages `web/public/appcast-beta.xml`.
+Stable `appcast.xml` and `MeetingFlow-latest.dmg` remain unchanged.
+Update `web/lib/config.ts` with the published beta URL and `macVersion`,
+keep the macOS release marked beta in `web/lib/downloads.ts`, and deploy the
+website after verifying the uploaded artifact. Beta and stable builds share
+application identity and user data; installing a beta replaces the installed app.

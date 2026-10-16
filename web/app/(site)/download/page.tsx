@@ -188,7 +188,7 @@ export default async function DownloadPage() {
 
           <div className="animate-rise mt-9" style={{ animationDelay: "280ms" }}>
             {primary ? (
-              <DownloadButton href={primary.href} platform={primary.id} name={primary.name} />
+              <DownloadButton href={primary.href} platform={primary.id} name={primary.name} beta={primary.beta} />
             ) : (
               <span className="inline-flex h-14 items-center gap-2 rounded-full border border-hairline bg-white/[0.03] px-8 text-[15px] font-semibold text-ink-tertiary">
                 <Clock className="size-4" />
@@ -202,6 +202,7 @@ export default async function DownloadPage() {
             className="animate-rise flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12.5px] text-ink-tertiary"
             style={{ animationDelay: "340ms" }}
           >
+            {primary?.beta ? <span>{primary.version} · Beta release</span> : null}
             {primary ? <span>{primary.requirement}</span> : null}
             <span className="hidden text-white/15 sm:inline">|</span>
             <span className="inline-flex items-center gap-1.5">
@@ -346,7 +347,7 @@ export default async function DownloadPage() {
                       }`}
                     >
                       <span className={`size-1.5 rounded-full ${live ? "bg-ok" : "bg-ink-faint"}`} />
-                      {live ? "Available" : "Coming soon"}
+                      {live ? (release.beta ? "Beta" : "Available") : "Coming soon"}
                     </span>
                   </div>
 
@@ -366,7 +367,7 @@ export default async function DownloadPage() {
                         className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
                       >
                         <Icon size={15} />
-                        Download for {release.name}
+                        Download{release.beta ? " beta" : ""} for {release.name}
                       </a>
                     ) : (
                       <span className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.02] text-[13.5px] font-semibold text-ink-tertiary">
@@ -438,7 +439,7 @@ export default async function DownloadPage() {
               />
               <div className="flex-1">
                 <p className="font-display text-[22px] font-bold tracking-[-0.02em] text-ink">
-                  Meeting Flow for {primary.name}
+                  Meeting Flow{primary.beta ? " Beta" : ""} for {primary.name}
                 </p>
                 <p className="mt-1 text-[13.5px] text-ink-tertiary">
                   {primary.requirement}
@@ -449,7 +450,7 @@ export default async function DownloadPage() {
                 className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
               >
                 {primary.id === "windows" ? <WindowsIcon size={16} /> : <AppleIcon size={16} />}
-                Download for {primary.name}
+                Download{primary.beta ? " beta" : ""} for {primary.name}
               </a>
             </div>
           </div>

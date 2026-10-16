@@ -6,6 +6,8 @@ export type ReleaseStatus = "live" | "soon";
 export type PlatformRelease = {
   id: PlatformId;
   name: string;
+  beta?: boolean;
+  version?: string;
   /** Shown under the button — the actual system floor, not marketing copy. */
   requirement: string;
   href: string;
@@ -38,6 +40,8 @@ export function getReleases(): PlatformRelease[] {
     {
       id: "mac",
       name: "macOS",
+      beta: true,
+      version: appConfig.downloads.macVersion,
       requirement: "macOS 14 Sonoma or later · Apple silicon (M1/M2/M3/M4)",
       href: mac,
       status: mac !== "#" ? "live" : "soon",
@@ -103,8 +107,8 @@ export function buildDownloadCta(userAgent: string): DownloadCta {
     return {
       platform: release.id,
       available: true,
-      label: `Download for ${release.name}`,
-      detail: release.requirement,
+      label: `Download${release.beta ? " beta" : ""} for ${release.name}`,
+      detail: `${release.beta ? `${release.version} · Beta · ` : ""}${release.requirement}`,
       href: release.href,
     };
   }

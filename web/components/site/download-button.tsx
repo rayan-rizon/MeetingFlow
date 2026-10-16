@@ -18,10 +18,12 @@ export function DownloadButton({
   href,
   platform,
   name,
+  beta = false,
 }: {
   href: string;
   platform: PlatformId;
   name: string;
+  beta?: boolean;
 }) {
   const [started, setStarted] = useState(false);
   const Icon = platform === "windows" ? WindowsIcon : AppleIcon;
@@ -39,7 +41,7 @@ export function DownloadButton({
             className="pointer-events-none absolute inset-0 -translate-x-full rounded-full bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-500 group-hover:translate-x-full"
           />
           <Icon size={17} className="relative z-10 -mt-0.5 shrink-0" />
-          <span className="relative z-10">Download for {name} — free</span>
+          <span className="relative z-10">Download{beta ? " beta" : ""} for {name} — free</span>
         </a>
       </span>
 

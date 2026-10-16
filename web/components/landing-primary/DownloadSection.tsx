@@ -75,10 +75,10 @@ export function DownloadSection() {
                 </span>
 
                 <h3 className="mt-4 font-display text-[17px] font-bold text-ink">
-                  {release.name}
+                  {release.name}{release.beta ? " Beta" : ""}
                 </h3>
                 <p className="mt-1.5 min-h-[32px] text-[12px] leading-relaxed text-ink-tertiary">
-                  {release.requirement}
+                  {release.beta ? `${release.version} · ` : ""}{release.requirement}
                 </p>
 
                 {live ? (
@@ -87,7 +87,7 @@ export function DownloadSection() {
                     className="group mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-6 text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
                   >
                     <Download className="size-4" />
-                    Download for {release.name}
+                    Download{release.beta ? " beta" : ""} for {release.name}{release.beta ? " Beta" : ""}
                   </a>
                 ) : (
                   <span className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-hairline-subtle bg-gradient-to-b from-white/[0.04] to-white/[0.01] px-6 text-[13px] font-semibold text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
