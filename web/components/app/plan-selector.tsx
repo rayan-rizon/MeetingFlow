@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { Check, ExternalLink, Loader2, Minus } from "lucide-react";
+import { Check, ExternalLink, Loader2, Minus, TicketPercent, X } from "lucide-react";
 import { StatusPill } from "@/components/ui/primitives";
 import {
   annualMonthlyCents,
@@ -133,7 +133,7 @@ export function PlanSelector({
         <div
           role="radiogroup"
           aria-label="Billing interval"
-          className="relative inline-flex items-center rounded-full border border-hairline bg-white/[0.03] p-1 shadow-[0_2px_12px_rgba(0,0,0,0.4)]"
+          className="relative inline-flex items-center rounded-full border border-hairline bg-surface-overlay p-1 shadow-panel"
         >
           {(["monthly", "annual"] as const).map((option) => {
             const isSelected = billing === option;
@@ -145,7 +145,7 @@ export function PlanSelector({
                 aria-checked={isSelected}
                 onClick={() => { setBilling(option); setError(null); }}
                 className={cn(
-                  "relative z-10 flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition-all duration-200 cursor-pointer select-none active:scale-[0.96]",
+                  "relative z-10 flex min-w-[104px] items-center justify-center rounded-full px-5 py-2 text-sm font-semibold transition-colors duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer select-none active:scale-[0.98]",
                   isSelected
                     ? "text-brand-fg font-bold"
                     : "text-ink-secondary hover:text-ink",
@@ -163,19 +163,7 @@ export function PlanSelector({
                     }}
                   />
                 )}
-                <span className="relative z-10">{option}</span>
-                {option === "annual" ? (
-                  <span
-                    className={cn(
-                      "relative z-10 inline-flex items-center rounded-full px-1.5 py-0.5 font-sans text-[10px] font-bold tracking-tight transition-colors duration-200",
-                      isSelected
-                        ? "bg-black/20 text-white"
-                        : "text-brand-300",
-                    )}
-                  >
-                    Billed yearly
-                  </span>
-                ) : null}
+                <span className="relative z-10">{option === "annual" ? "Annual" : "Monthly"}</span>
               </button>
             );
           })}
@@ -215,26 +203,71 @@ export function PlanSelector({
       {error ? <RecoveryNotice id="billing-error" failure={error} onRetry={() => retry.current?.()} onEdit={() => document.getElementById("billing-promo")?.focus()} returnTo="/dashboard/billing" /> : null}
 
       {!hasPaidPlan ? (
-        <div className="flex flex-col gap-2 rounded-xl border border-hairline-subtle bg-white/[0.02] p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <label htmlFor="billing-promo" className="text-[13px] font-semibold text-ink">
-              Promo code
-            </label>
-            <p className="mt-0.5 text-xs text-ink-tertiary">
-              New subscriptions only: enter your code here before checkout for a discount on the first payment.
-            </p>
+        <div className="flex flex-col gap-4 rounded-2xl border border-hairline bg-surface-overlay p-4 shadow-panel sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="grid size-9 shrink-0 place-items-center rounded-xl border border-hairline bg-white/[0.04]"
+            >
+              <TicketPercent className="size-4 text-ink-secondary" />
+            </span>
+            <div>
+              <label htmlFor="billing-promo" className="text-[13.5px] font-semibold text-ink">
+                Have a promo code?
+              </label>
+              <p className="mt-0.5 text-xs text-ink-tertiary">
+                It takes money off the first payment of a new subscription.
+              </p>
+            </div>
           </div>
-          <input
-            id="billing-promo"
-            aria-invalid={error?.recovery === "edit" || undefined}
-            aria-describedby={error?.recovery === "edit" ? "billing-error" : undefined}
-            value={promoCode}
-            onChange={(event) => { setPromoCode(event.target.value.toUpperCase()); setError(null); }}
-            placeholder="Enter code"
-            autoComplete="off"
-            maxLength={32}
-            className="h-10 w-full rounded-xl border border-hairline bg-black/20 px-3 font-sans text-[13px] uppercase text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/60 sm:w-52"
-          />
+
+          <div className="w-full sm:w-64">
+            <div className="relative">
+              <input
+                id="billing-promo"
+                aria-invalid={error?.recovery === "edit" || undefined}
+                aria-describedby={
+                  error?.recovery === "edit"
+                    ? "billing-error"
+                    : promoCode.trim()
+                      ? "billing-promo-status"
+                      : undefined
+                }
+                value={promoCode}
+                onChange={(event) => { setPromoCode(event.target.value.toUpperCase()); setError(null); }}
+                placeholder="Enter code"
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={32}
+                className={cn(
+                  "h-10 w-full rounded-xl border bg-black/30 ps-3 pe-9 font-sans text-[13px] font-semibold uppercase tracking-wide text-ink outline-none transition-[border-color,box-shadow] duration-150 placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-ink-faint focus:border-brand-400/60 focus:ring-2 focus:ring-brand-400/15",
+                  error?.recovery === "edit"
+                    ? "border-danger/60"
+                    : promoCode.trim()
+                      ? "border-brand-400/40"
+                      : "border-hairline-strong",
+                )}
+              />
+              {promoCode ? (
+                <button
+                  type="button"
+                  onClick={() => { setPromoCode(""); setError(null); document.getElementById("billing-promo")?.focus(); }}
+                  aria-label="Clear promo code"
+                  className="absolute inset-y-0 end-1 my-auto grid size-8 cursor-pointer place-items-center rounded-lg text-ink-faint transition-colors hover:text-ink"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+            {/* Stripe checks the code at checkout; this only confirms it will
+                be sent, so it never claims a discount it cannot verify. */}
+            {promoCode.trim() && error?.recovery !== "edit" ? (
+              <p id="billing-promo-status" className="mt-1.5 flex items-center gap-1.5 text-[12px] text-ink-tertiary">
+                <Check className="size-3.5 text-brand-300" aria-hidden="true" />
+                Applied when you choose a plan below
+              </p>
+            ) : null}
+          </div>
         </div>
       ) : null}
 
@@ -247,6 +280,10 @@ export function PlanSelector({
             plan.price_usd_cents;
           const shown =
             billing === "annual" ? annualMonthlyCents(priceCents, plan.price_usd_annual_cents) : priceCents;
+          const annualTotal = annualTotalCents(priceCents, plan.price_usd_annual_cents);
+          const annualSavingsPercent = priceCents > 0
+            ? Math.round(((priceCents * 12 - annualTotal) / (priceCents * 12)) * 100)
+            : 0;
           const effectiveCredits = plan.credit_limit;
 
           return (
@@ -254,18 +291,33 @@ export function PlanSelector({
               key={plan.id}
               id={`plan-${plan.id}`}
               className={cn(
-                "relative flex scroll-mt-24 flex-col rounded-2xl border p-5 transition-colors",
+                // The panel surface, so the cards stand off the page; the
+                // featured plan adds a warm border and wash, nothing louder.
+                "relative isolate flex scroll-mt-24 flex-col rounded-2xl border bg-surface-overlay p-5 shadow-panel transition-colors",
                 isRequested
-                  ? "border-brand-400/70 bg-brand-400/[0.08] ring-2 ring-brand-400/15"
+                  ? "border-brand-400/70 ring-2 ring-brand-400/15"
                   : copy?.featured
-                    ? "border-brand-400/35 bg-brand-400/[0.05]"
-                    : "border-hairline-subtle bg-white/[0.02] hover:border-hairline",
+                    ? "border-brand-400/35"
+                    : "border-hairline hover:border-hairline-strong",
               )}
             >
+              {copy?.featured || isRequested ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-32 rounded-t-2xl bg-gradient-to-b from-brand-400/[0.08] to-transparent"
+                />
+              ) : null}
+
               {copy?.badge ? (
                 <span className="absolute -top-3 start-6 z-10">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/40 bg-surface-base px-3 py-1 font-sans text-[10.5px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_4px_12px_rgba(0,0,0,0.8)] ring-1 ring-brand-400/20">
-                    <span className="size-1.5 rounded-full bg-brand-400 animate-pulse" />
+                  <span
+                    className={cn(
+                      "inline-flex items-center rounded-full border bg-surface-overlay px-3 py-1 font-sans text-[12px] font-medium",
+                      copy.featured
+                        ? "border-brand-400/40 text-brand-300"
+                        : "border-hairline-strong text-ink-secondary",
+                    )}
+                  >
                     {copy.badge}
                   </span>
                 </span>
@@ -294,15 +346,16 @@ export function PlanSelector({
               </p>
               {billing === "annual" ? (
                 <p className="mt-1 text-xs text-ink-faint">
-                  Billed yearly · {formatMoney(annualTotalCents(priceCents, plan.price_usd_annual_cents))} up front
+                  {formatMoney(annualTotal)} billed yearly
+                  {annualSavingsPercent > 0 ? ` · Save ${annualSavingsPercent}%` : ""}
                 </p>
               ) : (
                 <p className="mt-1 text-xs text-ink-faint">Billed monthly</p>
               )}
 
-              <dl className="mt-5 grid grid-cols-2 gap-2 rounded-xl border border-hairline-subtle bg-white/[0.02] p-3">
+              <dl className="mt-5 grid grid-cols-2 gap-2 rounded-xl border border-hairline-subtle bg-white/[0.03] p-3">
                 <div>
-                  <dt className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                  <dt className="text-[12px] font-medium text-ink-tertiary">
                     Cost-based credits
                   </dt>
                   <dd className="tabular mt-1 text-[15px] font-bold text-ink">
@@ -312,7 +365,7 @@ export function PlanSelector({
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                  <dt className="text-[12px] font-medium text-ink-tertiary">
                     Saved profiles
                   </dt>
                   <dd className="tabular mt-1 text-[15px] font-bold text-ink">
@@ -330,7 +383,7 @@ export function PlanSelector({
                     className="flex items-start gap-2.5 text-[13px]"
                   >
                     {feature.included ? (
-                      <Check className="mt-0.5 size-3.5 shrink-0 text-brand-400" />
+                      <Check className="mt-0.5 size-3.5 shrink-0 text-ink-secondary" />
                     ) : (
                       <Minus className="mt-0.5 size-3.5 shrink-0 text-ink-faint" />
                     )}

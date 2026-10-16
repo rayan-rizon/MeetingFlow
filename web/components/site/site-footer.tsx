@@ -264,6 +264,11 @@ function FooterNavGrid() {
   );
 }
 
+/**
+ * Large wordmark closing the page. Bright enough to read as type rather than
+ * a smudge, still well below the links above it; static, because a breathing
+ * opacity loop dimmed it further and never ends.
+ */
 function FooterWatermark() {
   return (
     <div
@@ -271,7 +276,7 @@ function FooterWatermark() {
       className="pointer-events-none mt-6 mb-0 flex select-none sm:mt-2 items-center justify-center overflow-hidden"
     >
       <span
-        className="relative font-display text-[clamp(2.2rem,11.2vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.18] via-white/[0.08] to-transparent bg-clip-text text-transparent leading-none whitespace-nowrap will-change-transform motion-safe:animate-glow-breathe"
+        className="relative font-display text-[clamp(2.2rem,11.2vw,9.5rem)] font-black tracking-[-0.04em] bg-gradient-to-b from-white/[0.17] via-white/[0.08] to-white/[0.015] bg-clip-text text-transparent leading-none whitespace-nowrap"
       >
         MEETING FLOW
       </span>

@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Clock,
   Plus,
-  RefreshCw,
 } from "lucide-react";
 import { keywordsFor, pageMetadata } from "@/lib/seo";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
@@ -202,13 +201,7 @@ export default async function DownloadPage() {
             className="animate-rise flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12.5px] text-ink-tertiary"
             style={{ animationDelay: "340ms" }}
           >
-            {primary?.beta ? <span>{primary.version} · Beta release</span> : null}
             {primary ? <span>{primary.requirement}</span> : null}
-            <span className="hidden text-white/15 sm:inline">|</span>
-            <span className="inline-flex items-center gap-1.5">
-              <RefreshCw className="size-3.5 text-brand-400" />
-              Automatic updates
-            </span>
             <span className="hidden text-white/15 sm:inline">|</span>
             <Link href="/changelog" className="font-semibold text-ink-secondary transition-colors hover:text-brand-300">
               Release notes
@@ -340,14 +333,14 @@ export default async function DownloadPage() {
                       ) : null}
                     </div>
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold ${
+                      className={`inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] ${
                         live
                           ? "border-ok/30 bg-ok/10 text-ok"
                           : "border-white/[0.08] bg-white/[0.03] text-ink-tertiary"
                       }`}
                     >
-                      <span className={`size-1.5 rounded-full ${live ? "bg-ok" : "bg-ink-faint"}`} />
-                      {live ? (release.beta ? "Beta" : "Available") : "Coming soon"}
+                      <span className={`size-1.5 rounded-full ${live ? "bg-ok shadow-[0_0_6px_rgba(52,211,153,0.5)]" : "bg-ink-faint"}`} />
+                      <span className="leading-none">{live ? (release.beta ? "Beta" : "Available") : "Coming soon"}</span>
                     </span>
                   </div>
 

@@ -377,6 +377,47 @@ export async function togglePromoCode(
   };
 }
 
+/**
+ * Deletes a code nobody has used. Anything redeemed or reserved keeps its row —
+ * the reservation table refuses the delete (ON DELETE RESTRICT) and the guard
+ * below refuses it first — so billing history never loses the code it names.
+ */
+export async function deletePromoCode(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+
+  const id = str(formData, "id");
+  if (!UUID_PATTERN.test(id)) {
+    return { status: "error", message: "This promo code could not be identified. Reload Promo codes and try again." };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("promo_codes")
+    .delete()
+    .eq("id", id)
+    .eq("current_redemptions", 0)
+    .select("code")
+    .maybeSingle();
+
+  if (error) {
+    if (error.code === "23503") {
+      return { status: "error", message: "This code has checkout history, so it can't be deleted. Disable it instead." };
+    }
+    return actionFailure("delete this promo code", error);
+  }
+  if (!data) {
+    return { status: "error", message: "Only codes that were never redeemed can be deleted. Disable this one instead." };
+  }
+
+  revalidatePath("/admin/promo-codes");
+  revalidatePath("/admin");
+  return { status: "success", message: `${data.code} deleted.` };
+}
+
 /* ── Free-tier abuse guard ───────────────────────────────────────────────── */
 
 /**

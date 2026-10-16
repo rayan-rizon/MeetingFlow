@@ -40,7 +40,7 @@ type NavItem = {
  */
 const NAV: { label: string; items: NavItem[] }[] = [
   {
-    label: "Signal",
+    label: "Monitor",
     items: [
       {
         name: "Overview",
@@ -99,7 +99,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-const MICRO = "font-mono text-[11px] font-semibold uppercase tracking-[0.12em]";
+const MICRO = "font-sans text-[12px] font-medium";
 
 const COLLAPSE_KEY = "mf.admin.sidebar-collapsed";
 const WIDTH_OPEN = "264px";
@@ -146,8 +146,14 @@ export function AdminShell({
   role: "admin" | "support";
   children: React.ReactNode;
 }) {
-  const pathname = usePathname();
+  const routePath = usePathname();
   const [open, setOpen] = useState(false);
+  // The route only changes once the next page has rendered on the server, so
+  // a highlight that waited for it made every click look ignored. The clicked
+  // item takes the highlight immediately; it is keyed to the path it was
+  // clicked from, so it drops away by itself once the navigation lands.
+  const [pending, setPending] = useState<{ href: string; from: string } | null>(null);
+  const pathname = pending && pending.from === routePath ? pending.href : routePath;
 
   const collapsed = useSyncExternalStore(
     subscribeCollapsed,
@@ -178,28 +184,7 @@ export function AdminShell({
         )}
       />
 
-      {rail ? (
-        <div
-          className="grid size-9 place-items-center self-center rounded-lg border border-brand-400/20 bg-brand-400/[0.05]"
-        >
-          <ShieldCheck aria-hidden="true" className="size-3.5 text-brand-300" />
-          <span className="sr-only">
-            {role === "admin" ? "Admin" : "Support, read only"} — {email}
-          </span>
-        </div>
-      ) : (
-        <div className="rounded-lg border border-brand-400/20 bg-brand-400/[0.05] px-2.5 py-2">
-          <div className="flex items-center gap-1.5">
-            <ShieldCheck aria-hidden="true" className="size-3 text-brand-300" />
-            <span className={cn(MICRO, "text-brand-300")}>
-              {role === "admin" ? "Admin" : "Support · read only"}
-            </span>
-          </div>
-          <p className="mt-1 truncate text-[11px] text-ink-tertiary">{email}</p>
-        </div>
-      )}
-
-      <nav aria-label="Admin" className={cn("flex-1", rail ? "space-y-3" : "space-y-5")}>
+      <nav aria-label="Admin" className={cn("flex-1", rail ? "space-y-4" : "space-y-6")}>
         {NAV.map((group) => (
           <div key={group.label} className="space-y-1">
             {rail ? (
@@ -208,7 +193,7 @@ export function AdminShell({
                 className="mx-auto block h-px w-5 bg-hairline"
               />
             ) : (
-              <p className={cn(MICRO, "px-2 pb-1 text-ink-faint")}>
+              <p className={cn(MICRO, "px-3 pb-1.5 text-ink-faint")}>
                 {group.label}
               </p>
             )}
@@ -222,12 +207,20 @@ export function AdminShell({
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setOpen(false)}
+                  onClick={(event) => {
+                    setOpen(false);
+                    const newTab = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+                    if (!newTab && item.href !== routePath) {
+                      setPending({ href: item.href, from: routePath });
+                    }
+                  }}
                   aria-current={active ? "page" : undefined}
-                  title={rail ? item.name : undefined}
+                  // The one-line description lives in the hover title: under the
+                  // name it doubled every row and was cut off on the longest.
+                  title={rail ? `${item.name}: ${item.hint}` : item.hint}
                   className={cn(
-                    "group relative flex items-center rounded-lg text-[12.5px] font-medium transition-colors duration-200",
-                    rail ? "size-9 justify-center" : "gap-2.5 px-2.5 py-2",
+                    "group relative flex items-center rounded-xl text-[13.5px] font-medium transition-colors duration-150",
+                    rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
                     active
                       ? "text-ink"
                       : "text-ink-tertiary hover:bg-white/[0.03] hover:text-ink-secondary",
@@ -244,7 +237,7 @@ export function AdminShell({
                   {active ? (
                     <motion.span
                       layoutId={`admin-nav-active-${rail ? "rail" : "wide"}`}
-                      className="absolute inset-0 rounded-lg border border-hairline bg-white/[0.06]"
+                      className="absolute inset-0 rounded-xl bg-white/[0.07]"
                       transition={{ type: "spring", stiffness: 420, damping: 34 }}
                     />
                   ) : null}
@@ -257,19 +250,14 @@ export function AdminShell({
                   <Icon
                     aria-hidden="true"
                     className={cn(
-                      "relative size-3.5 shrink-0 transition-colors",
-                      active ? "text-brand-400" : "text-ink-faint",
+                      "relative size-4 shrink-0 transition-colors",
+                      active ? "text-ink" : "text-ink-faint",
                     )}
                   />
                   {rail ? (
                     <span className="sr-only">{item.name}</span>
                   ) : (
-                    <span className="relative min-w-0 flex-1">
-                      <span className="block truncate">{item.name}</span>
-                      <span className="block truncate text-[10px] text-ink-faint">
-                        {item.hint}
-                      </span>
-                    </span>
+                    <span className="relative min-w-0 flex-1 truncate">{item.name}</span>
                   )}
                 </Link>
               );
@@ -278,41 +266,60 @@ export function AdminShell({
         ))}
       </nav>
 
-      {/* Collapse sits at the foot of the rail, with "Back to app": both are
-          things you reach for on the way out, and neither should compete with
-          the logo for the top of the panel. */}
-      <div className={cn("mt-auto space-y-1 border-t border-hairline-subtle pt-2")}>
-        <button
-          type="button"
-          onClick={toggleCollapsed}
-          aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
-          title={rail ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!rail}
-          className={cn(
-            "group hidden items-center justify-center rounded-lg text-ink-tertiary transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.03] hover:text-ink lg:flex",
-            rail ? "size-9 justify-center" : "h-8 w-full py-1.5",
-          )}
-        >
-          <PanelLeft
-            aria-hidden="true"
-            className="size-3.5 text-ink-tertiary transition-colors group-hover:text-ink"
-          />
-          <span className="sr-only">
-            {rail ? "Expand sidebar" : "Collapse sidebar"}
-          </span>
-        </button>
+      {/* Footer: who is signed in, the way back to the app, and the collapse
+          toggle — things you reach for on the way out, kept off the top of
+          the panel and on shared lines so nothing floats on its own. */}
+      <div className="mt-auto space-y-1 border-t border-hairline-subtle pt-3">
+        {rail ? (
+          <div
+            title={`${role === "admin" ? "Admin" : "Support, read only"} · ${email}`}
+            className="mx-auto grid size-9 place-items-center rounded-lg"
+          >
+            <ShieldCheck aria-hidden="true" className="size-4 text-ink-tertiary" />
+            <span className="sr-only">
+              {role === "admin" ? "Admin" : "Support, read only"}, {email}
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3 px-3 py-2">
+            <span
+              aria-hidden="true"
+              className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07]"
+            >
+              <ShieldCheck className="size-3.5 text-ink-secondary" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium text-ink">
+                {role === "admin" ? "Admin" : "Support, read only"}
+              </span>
+              <span className="block truncate text-[11.5px] text-ink-faint">{email}</span>
+            </span>
+          </div>
+        )}
 
-        <Link
-          href="/dashboard"
-          title={rail ? "Back to app" : undefined}
-          className={cn(
-            "flex items-center rounded-lg text-[12.5px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.03] hover:text-ink-secondary",
-            rail ? "size-9 justify-center" : "gap-2.5 px-2.5 py-2",
-          )}
-        >
-          <ArrowLeft aria-hidden="true" className="size-3.5 text-ink-faint" />
-          {rail ? <span className="sr-only">Back to app</span> : "Back to app"}
-        </Link>
+        <div className={cn("flex items-center", rail ? "flex-col gap-0.5" : "justify-between")}>
+          <Link
+            href="/dashboard"
+            title={rail ? "Back to app" : undefined}
+            className={cn(
+              "group flex items-center rounded-xl text-[13.5px] font-medium text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.97]",
+              rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
+            )}
+          >
+            <ArrowLeft aria-hidden="true" className="size-4 text-ink-faint transition-colors group-hover:text-ink-tertiary" />
+            {rail ? <span className="sr-only">Back to app</span> : "Back to app"}
+          </Link>
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+            title={rail ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!rail}
+            className="hidden size-10 place-items-center rounded-xl text-ink-faint transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.96] lg:grid"
+          >
+            <PanelLeft aria-hidden="true" className="size-4" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -362,29 +369,25 @@ export function AdminShell({
           {/* Breadcrumb rather than a static "Admin": on a panel this dense,
               the header is the only thing that says which screen you are on
               once you have scrolled past its title. */}
-          <p className={cn(MICRO, "flex flex-1 items-center gap-2 text-ink-faint")}>
+          <p className="flex flex-1 items-center gap-2 text-[13px] text-ink-tertiary">
             <span>Admin</span>
             {current ? (
               <>
-                <span aria-hidden="true">/</span>
-                <span className="text-ink-secondary">{current.name}</span>
+                <span aria-hidden="true" className="text-ink-faint">/</span>
+                <span className="font-medium text-ink">{current.name}</span>
               </>
             ) : null}
           </p>
 
-          {/* Standing reminder that these screens read other people's data. */}
+          {/* Standing reminder that these screens read other people's data.
+              Quiet on purpose: it is always true, so it must not compete with
+              the alerts on the page that actually need attention. */}
           <span
-            className={cn(
-              MICRO,
-              "inline-flex items-center gap-1.5 rounded-full border border-warn/25 bg-warn-dim px-2.5 py-1 text-warn",
-            )}
+            title="These screens show live production data"
+            className="inline-flex items-center gap-1.5 text-[12px] text-ink-tertiary"
           >
-            <span className="relative flex size-1.5" aria-hidden="true">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-current opacity-70" />
-              <span className="relative inline-flex size-1.5 rounded-full bg-current" />
-            </span>
-            <span className="hidden sm:inline">Live production data</span>
-            <span className="sm:hidden">Live</span>
+            <span aria-hidden="true" className="size-1.5 rounded-full bg-warn" />
+            Production
           </span>
         </header>
 

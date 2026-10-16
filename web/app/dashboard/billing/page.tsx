@@ -253,12 +253,12 @@ export default async function BillingPage({
           label="Credits remaining"
           value={
             Number.isFinite(creditsRemaining)
-              ? num(creditsRemaining, 1)
+              ? num(creditsRemaining, Number.isInteger(creditsRemaining) ? 0 : 1)
               : "Flexible"
           }
           unit={Number.isFinite(creditsRemaining) ? "credits" : undefined}
           tone={outOfCredits ? "danger" : undefined}
-          sub={`monthly balance + ${num(packBalance, 1)} pack credits`}
+          sub={`monthly balance + ${num(packBalance, Number.isInteger(packBalance) ? 0 : 1)} pack credits`}
           tip="Local transcription uses no cloud transcription credits."
         />
         <RailCell
@@ -278,7 +278,6 @@ export default async function BillingPage({
       <div className="grid grid-cols-12 gap-4">
         <Deck className="col-span-12 lg:col-span-7">
           <DeckHeader
-            label="Allowance"
             tone="brand"
             title="This billing period"
             note="Pack credits are used after your monthly allowance is exhausted."
@@ -302,7 +301,7 @@ export default async function BillingPage({
             <dl className="grid gap-x-6 gap-y-3 border-t border-hairline-subtle pt-3 sm:grid-cols-3">
               <Figure
                 label="Pack balance"
-                value={`${num(packBalance, 1)} credits`}
+                value={`${num(packBalance, Number.isInteger(packBalance) ? 0 : 1)} credits`}
               />
               <Figure
                 label="Requests"
@@ -318,7 +317,6 @@ export default async function BillingPage({
 
         <Deck className="col-span-12 lg:col-span-5">
           <DeckHeader
-            label="How it works"
             title="Payment and pricing"
             note="Cards, invoices and receipts live in the Stripe customer portal — we never store card details."
           />

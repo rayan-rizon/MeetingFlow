@@ -111,7 +111,7 @@ export default async function SessionsPage({
       </Rail>
 
       <Deck className="overflow-hidden">
-        <DeckHeader label="Log" title="Every meeting" note="Newest first.">
+        <DeckHeader title="Every meeting" note="Newest first.">
           <span className={cn(NUM, "text-[12px] font-semibold", MUTED)}>
             {total.toLocaleString()}
           </span>

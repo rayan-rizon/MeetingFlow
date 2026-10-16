@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import {
   Activity,
   AudioWaveform,
@@ -7,7 +8,7 @@ import {
   Wallet,
   Radio,
 } from "lucide-react";
-import { StackStrip } from "@/components/console/charts";
+import { MONO_SHADES, StackStrip } from "@/components/console/charts";
 import {
   AttentionRow,
   Blank,
@@ -42,7 +43,7 @@ import {
   getRequestMix,
   getSystemHealth,
   parseWindow,
-  requireAdmin,
+  withAdmin,
 } from "@/lib/admin";
 import { cn } from "@/lib/utils";
 
@@ -74,12 +75,17 @@ const COMPONENT: Record<string, { label: string; blurb: string }> = {
     label: "Billing webhook",
     blurb: "Subscription and credit-pack fulfilment",
   },
+  "lifecycle-email-worker": {
+    label: "Lifecycle emails",
+    blurb: "Onboarding, billing and win-back emails",
+  },
 };
 
-const LANE_TONE: Record<string, SignalTone> = {
-  transcription: "info",
-  streaming: "brand",
-  generation: "ok",
+/** Lanes are categories, not states: told apart by grey steps, not signal colours. */
+const LANE_LABEL: Record<string, string> = {
+  transcription: "Transcription",
+  streaming: "Streaming",
+  generation: "Answers",
 };
 
 function statusTone(status: string): SignalTone {
@@ -90,34 +96,168 @@ function statusTone(status: string): SignalTone {
   return "warn";
 }
 
+async function ProviderAccounts() {
+  const accounts = await getProviderBalances();
+  const fundingAlerts = accounts.filter(
+    (row) =>
+      row.state === "empty" ||
+      row.state === "low" ||
+      row.state === "setup_required",
+  );
+
+  return (
+    <Deck
+      className={
+        fundingAlerts.some((row) => row.state === "empty")
+          ? "border-danger/40 bg-danger-dim"
+          : fundingAlerts.length > 0
+            ? "border-warn/25 bg-warn-dim"
+            : undefined
+      }
+    >
+      <DeckHeader
+        label="Provider accounts"
+        tone={
+          fundingAlerts.some((row) => row.state === "empty")
+            ? "danger"
+            : fundingAlerts.length > 0
+              ? "warn"
+              : "ok"
+        }
+        title="What is left to spend"
+        note="Read live from each provider, not from our own usage figures."
+        tip="Every other number on this page is derived from traffic that already happened, so it can only say what has been spent. This is the remaining balance at the provider — the one figure that lets a top-up happen before an outage instead of after one."
+      />
+      {accounts.length === 0 ? (
+        <Blank icon={Wallet} title="Balances unavailable">
+          The provider-balances function did not answer. Deploy it, or check
+          that the provider keys are set in the function secrets.
+        </Blank>
+      ) : (
+        <Grid
+          minWidth={620}
+          columns={[
+            { key: "provider", label: "Account" },
+            { key: "remaining", label: "Remaining", align: "right" },
+            { key: "detail", label: "Detail" },
+            { key: "state", label: "State", align: "right" },
+          ]}
+        >
+          {accounts.map((row) => (
+            <Row key={row.provider}>
+              <Cell>
+                <span className="flex items-center gap-2.5">
+                  <Wallet
+                    aria-hidden="true"
+                    className={cn(
+                      "size-3.5 shrink-0",
+                      row.state === "empty"
+                        ? "text-danger"
+                        : row.state === "low" || row.state === "setup_required"
+                          ? "text-warn"
+                          : row.state === "ok"
+                            ? "text-ok"
+                            : "text-ink-faint",
+                    )}
+                  />
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-ink">
+                      {row.provider}
+                    </span>
+                    <span className="block truncate text-[11px] text-ink-faint">
+                      {row.covers}
+                    </span>
+                  </span>
+                </span>
+              </Cell>
+              <Cell
+                align="right"
+                className={cn(
+                  NUM,
+                  "font-semibold",
+                  row.state === "empty"
+                    ? "text-danger"
+                    : row.state === "low" || row.state === "setup_required"
+                      ? "text-warn"
+                      : "text-ink",
+                )}
+              >
+                {row.remaining === null ? "—" : cost(row.remaining)}
+              </Cell>
+              <Cell className={cn(MUTED, "text-[11.5px]")}>{row.detail}</Cell>
+              <Cell align="right">
+                <span className="flex justify-end">
+                  <Chip
+                    tone={
+                      row.state === "empty"
+                        ? "danger"
+                        : row.state === "low" || row.state === "setup_required"
+                          ? "warn"
+                          : row.state === "ok"
+                            ? "ok"
+                            : "idle"
+                    }
+                  >
+                    {row.state === "unavailable"
+                      ? "not published"
+                      : row.state === "setup_required"
+                        ? "setup required"
+                        : row.state}
+                  </Chip>
+                </span>
+              </Cell>
+            </Row>
+          ))}
+        </Grid>
+      )}
+    </Deck>
+  );
+}
+
+function ProviderAccountsPending() {
+  return (
+    <Deck aria-busy="true">
+      <DeckHeader
+        label="Provider accounts"
+        title="What is left to spend"
+        note="Reading balances from each provider…"
+      />
+      <div className="space-y-2.5 p-4">
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            className="h-4 animate-pulse rounded bg-white/[0.04] motion-reduce:animate-none"
+          />
+        ))}
+      </div>
+    </Deck>
+  );
+}
+
 export default async function AdminHealthPage({
   searchParams,
 }: {
   searchParams: Promise<{ days?: string }>;
 }) {
-  await requireAdmin();
-
   const days = parseWindow((await searchParams).days);
 
-  const [health, models, mix, flux, overview, incidents, pressure, accounts] =
-    await Promise.all([
-      getSystemHealth(),
-      getAIUsageBreakdown(days),
-      getRequestMix(days),
-      getFluxLaneHealth(days),
-      getOverviewV2(days),
-      getProviderIncidents(24),
-      getRateLimitPressure(10),
-      getProviderBalances(),
-    ]);
+  const [, [health, models, mix, flux, overview, incidents, pressure]] =
+    await withAdmin(() =>
+      Promise.all([
+        getSystemHealth(),
+        getAIUsageBreakdown(days),
+        getRequestMix(days),
+        getFluxLaneHealth(days),
+        getOverviewV2(days),
+        getProviderIncidents(24),
+        getRateLimitPressure(10),
+      ]),
+    );
 
   // A provider account with no money left is the one failure that stops the
   // whole product and never clears itself. It gets its own banner above
   // everything else rather than being averaged into a success rate.
   const blocking = incidents.filter((row) => row.severity === "critical");
-  const fundingAlerts = accounts.filter(
-    (row) => row.state === "empty" || row.state === "low" || row.state === "setup_required",
-  );
   const elevated = incidents.filter((row) => row.severity === "high");
 
   const totalCost = models.reduce(
@@ -153,12 +293,15 @@ export default async function AdminHealthPage({
   }, {});
   const laneSegments = (["transcription", "streaming", "generation"] as const)
     .filter((lane) => (laneTotals[lane] ?? 0) > 0)
+    .sort((a, b) => laneTotals[b] - laneTotals[a])
     .map((lane) => ({
       key: lane,
-      label: lane,
+      label: LANE_LABEL[lane],
       value: laneTotals[lane],
-      tone: LANE_TONE[lane],
+      tone: "idle" as SignalTone,
     }));
+  const laneShade = (lane: string) =>
+    MONO_SHADES[Math.max(laneSegments.findIndex((segment) => segment.key === lane), 0)];
 
   const stranded = flux.reduce((sum, row) => sum + Number(row.stranded), 0);
   const reserved = flux.reduce(
@@ -166,12 +309,12 @@ export default async function AdminHealthPage({
     0,
   );
   const billed = flux.reduce((sum, row) => sum + Number(row.billed_credits), 0);
-  const overallDrift = reserved > 0 ? ((reserved - billed) / reserved) * 100 : null;
+  const overallDrift =
+    reserved > 0 ? ((reserved - billed) / reserved) * 100 : null;
 
   return (
     <div className="space-y-4">
       <PageHead
-        eyebrow="Operations"
         title="Telemetry"
         description="Availability, latency, model consumption and estimated provider COGS. Nothing is polled — every figure comes from traffic that already happened."
       >
@@ -239,10 +382,10 @@ export default async function AdminHealthPage({
             down.length
               ? `${down.length} down — provider account failing`
               : degraded.length
-              ? `${degraded.length} degraded`
-              : idle.length
-                ? `${idle.length} idle — no traffic`
-                : "all reporting healthy"
+                ? `${degraded.length} degraded`
+                : idle.length
+                  ? `${idle.length} idle — no traffic`
+                  : "all reporting healthy"
           }
           tip="One lane per component and provider — `ai-proxy` answers now run on OpenRouter only; history from the retired Google lane stays listed separately, because averaging lanes hides an outage behind the healthy one. A lane is degraded below 95% success over 24 hours. Idle means no event-driven traffic arrived in that window; it is not a failed health check."
         />
@@ -278,9 +421,13 @@ export default async function AdminHealthPage({
             label="Act now"
             tone="danger"
             title={
-              blocking.some((row) => row.error_code === "PROVIDER_OUT_OF_CREDIT")
+              blocking.some(
+                (row) => row.error_code === "PROVIDER_OUT_OF_CREDIT",
+              )
                 ? "A provider account is out of credit"
-                : blocking.some((row) => row.error_code === "PROVIDER_AUTH_FAILED")
+                : blocking.some(
+                      (row) => row.error_code === "PROVIDER_AUTH_FAILED",
+                    )
                   ? "A provider is rejecting our credentials"
                   : "A provider is refusing our traffic"
             }
@@ -337,107 +484,11 @@ export default async function AdminHealthPage({
         </Deck>
       ) : null}
 
-      <Deck
-        className={
-          fundingAlerts.some((row) => row.state === "empty")
-            ? "border-danger/40 bg-danger-dim"
-            : fundingAlerts.length > 0
-              ? "border-warn/25 bg-warn-dim"
-              : undefined
-        }
-      >
-        <DeckHeader
-          label="Provider accounts"
-          tone={
-            fundingAlerts.some((row) => row.state === "empty")
-              ? "danger"
-              : fundingAlerts.length > 0
-                ? "warn"
-                : "ok"
-          }
-          title="What is left to spend"
-          note="Read live from each provider, not from our own usage figures."
-          tip="Every other number on this page is derived from traffic that already happened, so it can only say what has been spent. This is the remaining balance at the provider — the one figure that lets a top-up happen before an outage instead of after one."
-        />
-        {accounts.length === 0 ? (
-          <Blank icon={Wallet} title="Balances unavailable">
-            The provider-balances function did not answer. Deploy it, or check
-            that the provider keys are set in the function secrets.
-          </Blank>
-        ) : (
-          <Grid
-            minWidth={620}
-            columns={[
-              { key: "provider", label: "Account" },
-              { key: "remaining", label: "Remaining", align: "right" },
-              { key: "detail", label: "Detail" },
-              { key: "state", label: "State", align: "right" },
-            ]}
-          >
-            {accounts.map((row) => (
-              <Row key={row.provider}>
-                <Cell>
-                  <span className="flex items-center gap-2.5">
-                    <Wallet
-                      aria-hidden="true"
-                      className={cn(
-                        "size-3.5 shrink-0",
-                        row.state === "empty"
-                          ? "text-danger"
-                          : (row.state === "low" || row.state === "setup_required")
-                            ? "text-warn"
-                            : row.state === "ok"
-                              ? "text-ok"
-                              : "text-ink-faint",
-                      )}
-                    />
-                    <span className="min-w-0">
-                      <span className="block font-semibold text-ink">
-                        {row.provider}
-                      </span>
-                      <span className="block truncate text-[11px] text-ink-faint">
-                        {row.covers}
-                      </span>
-                    </span>
-                  </span>
-                </Cell>
-                <Cell
-                  align="right"
-                  className={cn(
-                    NUM,
-                    "font-semibold",
-                    row.state === "empty"
-                      ? "text-danger"
-                      : (row.state === "low" || row.state === "setup_required")
-                        ? "text-warn"
-                        : "text-ink",
-                  )}
-                >
-                  {row.remaining === null ? "—" : cost(row.remaining)}
-                </Cell>
-                <Cell className={cn(MUTED, "text-[11.5px]")}>{row.detail}</Cell>
-                <Cell align="right">
-                  <span className="flex justify-end">
-                    <Chip
-                      tone={
-                        row.state === "empty"
-                          ? "danger"
-                          : (row.state === "low" || row.state === "setup_required")
-                            ? "warn"
-                            : row.state === "ok"
-                              ? "ok"
-                              : "idle"
-                      }
-                    >
-                      {row.state === "unavailable" ? "not published" : row.state === "setup_required" ? "setup required" : row.state}
-                    </Chip>
-                  </span>
-                </Cell>
-              </Row>
-            ))}
-          </Grid>
-        )}
-      </Deck>
+      {/* Read live from each provider's billing API, which is the slowest
+          thing on this page. Streamed in so the rest never waits on it. */}
+      <Suspense fallback={<ProviderAccountsPending />}>
+        <ProviderAccounts />
+      </Suspense>
 
       {pressure.length > 0 ? (
         <Deck>
@@ -471,7 +522,10 @@ export default async function AdminHealthPage({
                 </Cell>
                 <Cell
                   align="right"
-                  className={cn(NUM, Number(row.hourly_rejections) > 0 && "text-warn")}
+                  className={cn(
+                    NUM,
+                    Number(row.hourly_rejections) > 0 && "text-warn",
+                  )}
                 >
                   {num(Number(row.hourly_rejections))}
                 </Cell>
@@ -482,8 +536,8 @@ export default async function AdminHealthPage({
             ))}
           </Grid>
           <p className="border-t border-hairline-subtle px-4 py-2.5 text-[12.5px] leading-relaxed text-ink-tertiary">
-            Hourly rejections mean an account was cut off for a sustained period —
-            either the plan caps are too tight for real use, or something is
+            Hourly rejections mean an account was cut off for a sustained period
+            — either the plan caps are too tight for real use, or something is
             looping. Burst rejections alone are usually normal traffic peaks.
             Background suggestions are shed before live answers, so these
             counters do not mean anyone lost an answer they were waiting on. The
@@ -509,11 +563,11 @@ export default async function AdminHealthPage({
                 key={`${row.component}-${row.provider}`}
                 tone="warn"
                 label={`${COMPONENT[row.component]?.label ?? row.component} · ${row.provider}`}
-                detail={
-                  `${Number(row.success_rate).toFixed(1)}% success over 24h${
-                    row.last_error_code ? `, last error ${row.last_error_code}` : ""
-                  }`
-                }
+                detail={`${Number(row.success_rate).toFixed(1)}% success over 24h${
+                  row.last_error_code
+                    ? `, last error ${row.last_error_code}`
+                    : ""
+                }`}
                 href={`#component-${row.component}-${row.provider}`}
               />
             ))}
@@ -573,7 +627,9 @@ export default async function AdminHealthPage({
                       </span>
                     </span>
                   </Cell>
-                  <Cell className="text-[11px] text-ink-faint">{row.provider}</Cell>
+                  <Cell className="text-[11px] text-ink-faint">
+                    {row.provider}
+                  </Cell>
                   <Cell align="right">
                     {row.status === "idle" || row.status === "stale" ? (
                       <span className={cn(NUM, "text-ink-faint")}>no data</span>
@@ -595,7 +651,9 @@ export default async function AdminHealthPage({
                     )}
                   </Cell>
                   <Cell align="right" className={NUM}>
-                    {row.p95_latency_ms === null ? "—" : `${row.p95_latency_ms} ms`}
+                    {row.p95_latency_ms === null
+                      ? "—"
+                      : `${row.p95_latency_ms} ms`}
                   </Cell>
                   <Cell align="right" className={cn(NUM, "text-ink-faint")}>
                     {row.last_checked_at ? ago(row.last_checked_at) : "never"}
@@ -603,8 +661,12 @@ export default async function AdminHealthPage({
                   <Cell align="right">
                     <span className="flex justify-end">
                       {row.last_error_code ? (
-                        <Tip content={`Last error code: ${row.last_error_code}`}>
-                          <Chip tone={statusTone(row.status)}>{row.status}</Chip>
+                        <Tip
+                          content={`Last error code: ${row.last_error_code}`}
+                        >
+                          <Chip tone={statusTone(row.status)}>
+                            {row.status}
+                          </Chip>
                         </Tip>
                       ) : (
                         <Chip tone={statusTone(row.status)}>{row.status}</Chip>
@@ -633,7 +695,7 @@ export default async function AdminHealthPage({
           ) : (
             <div className="space-y-3 p-4">
               {laneSegments.length > 1 ? (
-                <StackStrip segments={laneSegments} className="pb-1" />
+                <StackStrip segments={laneSegments} monochrome className="pb-1" />
               ) : null}
               <div className="space-y-1.5">
                 {mix.map((row) => (
@@ -643,10 +705,11 @@ export default async function AdminHealthPage({
                     content={
                       <>
                         <span className="block font-semibold text-ink">
-                          {row.request_type} · {row.lane} lane
+                          {row.request_type} · {LANE_LABEL[row.lane] ?? row.lane}
                         </span>
                         <span className="block text-ink-secondary">
-                          Total spend: {cost(Number(row.cost_usd))} ({compact(row.requests)} calls)
+                          Total spend: {cost(Number(row.cost_usd))} (
+                          {compact(row.requests)} calls)
                         </span>
                         {row.avg_latency_ms ? (
                           <span className="block text-ink-tertiary">
@@ -662,7 +725,15 @@ export default async function AdminHealthPage({
                     }
                   >
                     <Meter
-                      label={<span className="font-mono">{row.request_type}</span>}
+                      label={
+                        <span className="flex items-center gap-1.5 text-ink">
+                          <span
+                            aria-hidden="true"
+                            className={cn("size-1.5 shrink-0 rounded-[2px]", laneShade(row.lane))}
+                          />
+                          {row.request_type}
+                        </span>
+                      }
                       pct={
                         laneSegments.length
                           ? (Number(row.cost_usd) /
@@ -673,10 +744,12 @@ export default async function AdminHealthPage({
                             100
                           : 0
                       }
-                      tone={LANE_TONE[row.lane]}
+                      tone="idle"
                       value={cost(Number(row.cost_usd))}
                       trailing={
-                        <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>
+                        <span
+                          className={cn(NUM, "shrink-0 text-[11px] text-ink-tertiary")}
+                        >
                           {compact(row.requests)} ·{" "}
                           {row.avg_latency_ms
                             ? `${row.avg_latency_ms}ms`
@@ -718,7 +791,8 @@ export default async function AdminHealthPage({
               ]}
             >
               {flux.map((row) => {
-                const drift = row.drift_pct === null ? null : Number(row.drift_pct);
+                const drift =
+                  row.drift_pct === null ? null : Number(row.drift_pct);
                 return (
                   <Row key={`${row.lane}-${row.model}`}>
                     <Cell>
@@ -731,7 +805,12 @@ export default async function AdminHealthPage({
                           <span className="block font-semibold text-ink">
                             {row.lane}
                           </span>
-                          <span className={cn(NUM, "block text-[10px] text-ink-faint")}>
+                          <span
+                            className={cn(
+                              NUM,
+                              "block text-[10px] text-ink-faint",
+                            )}
+                          >
                             {row.model}
                           </span>
                         </span>
@@ -790,7 +869,7 @@ export default async function AdminHealthPage({
             label={`Consumption by model · ${days}d`}
             tone="brand"
             title="Estimated COGS per model"
-            note="Provider list prices; unrated models fall back to credits billed."
+            note="Models in use today, at provider list prices. Unrated models fall back to credits billed."
           >
             <span className={cn(NUM, "text-[12px] font-semibold text-ink")}>
               {cost(totalCost)}
@@ -848,11 +927,12 @@ export default async function AdminHealthPage({
                       <span className="flex items-center justify-end gap-2">
                         <span className="hidden h-1 w-14 overflow-hidden rounded-full bg-white/[0.07] sm:block">
                           <span
-                            className="block h-full rounded-full bg-brand-400"
+                            className="block h-full rounded-full bg-white/40"
                             style={{
                               width: `${
                                 modelMax > 0
-                                  ? (Number(row.estimated_cost_usd) / modelMax) *
+                                  ? (Number(row.estimated_cost_usd) /
+                                      modelMax) *
                                     100
                                   : 0
                               }%`,

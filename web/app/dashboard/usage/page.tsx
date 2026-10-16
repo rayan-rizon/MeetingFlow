@@ -53,17 +53,21 @@ type UsageLog = {
  * are the same capability from the outside.
  */
 const CAPABILITY: Record<string, { label: string; tone: SignalTone }> = {
-  gemini_stream: { label: "Live answers", tone: "brand" },
-  openrouter_stream: { label: "Live answers", tone: "brand" },
-  gemini_generate: { label: "Answers", tone: "ok" },
-  openrouter_generate: { label: "Answers", tone: "ok" },
-  deepgram_flux: { label: "Live transcription", tone: "info" },
-  openai_stt: { label: "Transcription", tone: "info" },
-  openrouter_stt: { label: "Transcription", tone: "info" },
+  gemini_stream: { label: "Live answers", tone: "idle" },
+  openrouter_stream: { label: "Live answers", tone: "idle" },
+  gemini_generate: { label: "Answers", tone: "idle" },
+  openrouter_generate: { label: "Answers", tone: "idle" },
+  // Deciding whether a spoken turn is a question worth answering.
+  openrouter_decision: { label: "Question detection", tone: "idle" },
+  deepgram_flux: { label: "Live transcription", tone: "idle" },
+  deepgram_nova: { label: "Live transcription", tone: "idle" },
+  soniox_stream: { label: "Live transcription", tone: "idle" },
+  openai_stt: { label: "Transcription", tone: "idle" },
+  openrouter_stt: { label: "Transcription", tone: "idle" },
   // gemini_* / openai_vision are retired routes kept for historical rows.
-  openrouter_vision: { label: "Screen understanding", tone: "warn" },
-  openai_vision: { label: "Screen understanding", tone: "warn" },
-  gemini_vision: { label: "Screen understanding", tone: "warn" },
+  openrouter_vision: { label: "Screen understanding", tone: "idle" },
+  openai_vision: { label: "Screen understanding", tone: "idle" },
+  gemini_vision: { label: "Screen understanding", tone: "idle" },
 };
 
 const OTHER = { label: "Other", tone: "idle" as SignalTone };
@@ -210,7 +214,7 @@ export default async function UsagePage() {
         />
         <RailCell
           label="Add-on balance"
-          value={num(packCredits, 1)}
+          value={num(packCredits, Number.isInteger(packCredits) ? 0 : 1)}
           sub="Non-expiring pack credits"
         />
 
@@ -249,7 +253,6 @@ export default async function UsagePage() {
       <div className="grid grid-cols-12 gap-3">
         <Deck className="col-span-12 lg:col-span-8">
           <DeckHeader
-            label="Consumption"
             tone="brand"
             title="Credits & transcription per day"
             note="Daily volume trend of AI credit spend and audio minutes."
@@ -267,7 +270,6 @@ export default async function UsagePage() {
 
         <Deck className="col-span-12 lg:col-span-4">
           <DeckHeader
-            label="Allowance"
             title="This billing period"
             note="Monthly allowance and credit balance breakdown."
           />
@@ -299,7 +301,7 @@ export default async function UsagePage() {
               <div className="flex items-center justify-between gap-2">
                 <dt className="font-medium text-ink-secondary">Pack balance</dt>
                 <dd className={cn(NUM, "text-[13px] font-semibold text-ink")}>
-                  {num(packCredits, 1)}
+                  {num(packCredits, Number.isInteger(packCredits) ? 0 : 1)}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -312,7 +314,7 @@ export default async function UsagePage() {
               </div>
               <div className="flex items-center justify-between gap-2">
                 <dt className="font-medium text-ink-secondary">Current plan</dt>
-                <dd className="inline-flex items-center rounded-md border border-brand-400/25 bg-brand-400/10 px-2.5 py-0.5 font-sans text-[11.5px] font-semibold text-brand-300">
+                <dd className="text-[13px] font-semibold text-ink">
                   {plan?.name ?? "Free"}
                 </dd>
               </div>
@@ -322,7 +324,6 @@ export default async function UsagePage() {
 
         <Deck className="col-span-12 overflow-hidden lg:col-span-7">
           <DeckHeader
-            label="Breakdown"
             tone="ok"
             title="Where your credits went"
             note="What each part of the assistant cost you over this window."
@@ -382,7 +383,7 @@ export default async function UsagePage() {
                       <span className="flex items-center justify-end gap-2">
                         <span className="hidden h-1 w-14 overflow-hidden rounded-full bg-white/[0.07] sm:block">
                           <span
-                            className="mf-grow block h-full rounded-full bg-brand-400"
+                            className="mf-grow block h-full rounded-full bg-white/40"
                             style={{
                               width: `${
                                 capabilityMax > 0
@@ -412,7 +413,6 @@ export default async function UsagePage() {
 
         <Deck className="col-span-12 lg:col-span-5">
           <DeckHeader
-            label="Recent"
             tone="info"
             title="Latest requests"
             note="The last twelve calls charged to your account."

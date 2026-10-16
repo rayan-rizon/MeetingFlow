@@ -21,8 +21,19 @@ export async function verifyTurnstile(
       cache: "no-store",
     });
     if (!response.ok) throw new Error("Siteverify unavailable");
-    const result = await response.json() as { success?: boolean; action?: string; hostname?: string };
-    if (result.success !== true || result.action !== action || result.hostname !== hostname) {
+    const result = await response.json() as {
+      success?: boolean;
+      action?: string;
+      hostname?: string;
+      metadata?: { result_with_testing_key?: boolean };
+    };
+    // Cloudflare's public test keys (local dev, via .dev.vars) always answer
+    // with hostname "example.com" and no action, so the binding checks can
+    // never match there. Production builds never take this branch.
+    const localTestKey = result.metadata?.result_with_testing_key === true &&
+      process.env.NODE_ENV !== "production";
+    if (result.success !== true ||
+        (!localTestKey && (result.action !== action || result.hostname !== hostname))) {
       return securityResponse("Security check expired or failed. Please try again.", 400);
     }
     return null;

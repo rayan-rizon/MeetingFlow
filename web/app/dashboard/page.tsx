@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   ArrowUpRight,
@@ -10,6 +11,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AllowanceGauge } from "@/components/app/allowance-gauge";
+import { DismissibleCard } from "@/components/app/dismissible-card";
 import { GetAppStep } from "@/components/app/get-app-button";
 import {
   Card,
@@ -26,6 +28,7 @@ import {
   subscriptionTone,
   type SessionRow,
 } from "@/lib/account";
+import { GETTING_STARTED_COOKIE } from "@/lib/dismissed-cards";
 import { getDownloadCta } from "@/lib/platform";
 import { formatMoney } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
@@ -36,11 +39,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/** Sentence-case override for the shared, all-caps status pill. */
+const PILL = "px-2.5 py-0.5 font-sans text-[12px] font-medium normal-case tracking-normal";
+
 export default async function DashboardOverviewPage() {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard");
 
-  const { user, plan, subscription, usage, packCredits } = snapshot;
+  const { user, plan, subscription, usage, packCredits, credit } = snapshot;
   const supabase = await createClient();
 
   const [sessionResult, lifetimeRequestResult, downloadCta] = await Promise.all(
@@ -79,12 +85,11 @@ export default async function DashboardOverviewPage() {
   const creditLimit =
     plan?.credit_limit ?? 0;
 
-  const creditsLeft =
-    creditLimit < 0
-      ? Infinity
-      : Math.max(creditLimit - creditsUsed, 0) + packCredits;
   const usedShare = creditLimit > 0 ? creditsUsed / creditLimit : 0;
   const nearLimit = creditLimit > 0 && usedShare >= 0.8;
+  // The server's window end: monthly even on annual billing, and the
+  // calendar month on Free. Same source as the Billing page.
+  const resetsAt = credit?.resets_at ?? subscription?.current_period_end ?? null;
 
   const totalSessions = sessionCount ?? 0;
   const totalMeetingMinutes = sessions.reduce(
@@ -122,19 +127,16 @@ export default async function DashboardOverviewPage() {
    * product's primary aha moment, so hiding this band based on usage alone
    * made partially active accounts lose their next best action.
    */
-  const showGettingStarted = !hasSession;
+  const gettingStartedDismissed =
+    (await cookies()).get(GETTING_STARTED_COOKIE)?.value === user.id;
+  const showGettingStarted = !hasSession && !gettingStartedDismissed;
 
   return (
     <div className="mf-stagger space-y-6">
       {/* ── Header ──────────────────────────────────────────────────────── */}
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="mf-eyebrow">
-            {subscription?.current_period_end
-              ? `Resets ${formatDate(subscription.current_period_end)}`
-              : "Resets each billing period"}
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-ink text-balance">
+          <h1 className="font-display text-3xl font-bold tracking-tight text-ink text-balance">
             Welcome back, {displayName(user).split(" ")[0]}
           </h1>
           <p className="mt-1.5 text-sm text-ink-secondary text-pretty">
@@ -146,82 +148,90 @@ export default async function DashboardOverviewPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <StatusPill tone={subscriptionTone(subscription?.status)}>
-            {subscription?.status ?? "active"}
+          <StatusPill
+            tone={subscriptionTone(subscription?.status)}
+            className={PILL}
+          >
+            {(subscription?.status ?? "active").replaceAll("_", " ")}
           </StatusPill>
-          <StatusPill tone="brand">{plan?.name ?? "Free"}</StatusPill>
+          <StatusPill className={PILL}>{plan?.name ?? "Free"} plan</StatusPill>
         </div>
       </div>
 
-      {/* ── Getting started. Present only until it is finished. ──────────── */}
+      {/* ── Getting started. Until it is finished or dismissed. ─────────── */}
       {showGettingStarted ? (
-        <Panel className="overflow-hidden p-0">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline-subtle px-5 py-4">
-            <div>
-              <p className="mf-eyebrow">Getting started</p>
-              <p className="mt-1.5 font-display text-lg font-bold text-ink">
-                {doneCount} of {steps.length} done
-              </p>
-            </div>
-            <div className="flex flex-1 items-center gap-3 sm:max-w-xs">
-              <div
-                className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]"
-                role="progressbar"
-                aria-valuenow={doneCount}
-                aria-valuemin={0}
-                aria-valuemax={steps.length}
-                aria-label="Setup progress"
-              >
+        <DismissibleCard
+          cookieName={GETTING_STARTED_COOKIE}
+          value={user.id}
+          label="Dismiss getting started"
+        >
+          <Panel className="overflow-hidden p-0">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline-subtle py-4 pl-5 pr-14">
+              <div>
+                <p className="mf-eyebrow">Getting started</p>
+                <p className="mt-1.5 font-display text-lg font-bold text-ink">
+                  {doneCount} of {steps.length} done
+                </p>
+              </div>
+              <div className="flex flex-1 items-center gap-3 sm:max-w-xs">
                 <div
-                  className="mf-grow h-full rounded-full bg-brand-400"
-                  style={{ width: `${(doneCount / steps.length) * 100}%` }}
-                />
+                  className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]"
+                  role="progressbar"
+                  aria-valuenow={doneCount}
+                  aria-valuemin={0}
+                  aria-valuemax={steps.length}
+                  aria-label="Setup progress"
+                >
+                  <div
+                    className="mf-grow h-full rounded-full bg-brand-400"
+                    style={{ width: `${(doneCount / steps.length) * 100}%` }}
+                  />
+                </div>
               </div>
             </div>
-          </div>
 
-          <ul className="mf-stagger-tight grid sm:grid-cols-2">
-            <li className="border-hairline-subtle">
-              {hasApp ? (
-                <DoneStep title="Install the desktop app" />
-              ) : (
-                <GetAppStep cta={downloadCta} />
-              )}
-            </li>
-            <li className="border-t border-hairline-subtle sm:border-l sm:border-t-0">
-              {hasSession ? (
-                <DoneStep title="Run your first meeting" />
-              ) : (
-                <div className="flex h-full items-start gap-3 px-5 py-4">
-                  <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-faint">
-                    <MessageSquareText className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-semibold text-ink">
-                      Run your first meeting
+            <ul className="mf-stagger-tight grid sm:grid-cols-2">
+              <li className="border-hairline-subtle">
+                {hasApp ? (
+                  <DoneStep title="Install the desktop app" />
+                ) : (
+                  <GetAppStep cta={downloadCta} />
+                )}
+              </li>
+              <li className="border-t border-hairline-subtle sm:border-l sm:border-t-0">
+                {hasSession ? (
+                  <DoneStep title="Run your first meeting" />
+                ) : (
+                  <div className="flex h-full items-start gap-3 px-5 py-4">
+                    <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-faint">
+                      <MessageSquareText className="size-4" />
                     </span>
-                    <span className="mt-0.5 block text-xs leading-relaxed text-ink-tertiary">
-                      Start a session in the app. Your context profile and the
-                      summary both live there.
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-semibold text-ink">
+                        Run your first meeting
+                      </span>
+                      <span className="mt-0.5 block text-xs leading-relaxed text-ink-tertiary">
+                        Start a session in the app. Your context profile and the
+                        summary both live there.
+                      </span>
                     </span>
-                  </span>
-                </div>
-              )}
-            </li>
-          </ul>
-        </Panel>
+                  </div>
+                )}
+              </li>
+            </ul>
+          </Panel>
+        </DismissibleCard>
       ) : null}
 
       {/* ── Allowance. The gauge is the answer; the rows are the detail. ── */}
       <Panel className="p-5 sm:p-6">
         <SectionHeader
-          eyebrow="Allowance"
           title="This billing period"
           description="Credits follow provider cost across transcription, answers, vision, reports, and retries."
           action={
             <Link
               href="/dashboard/usage"
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink"
             >
               Usage detail
               <ArrowUpRight className="size-3.5" />
@@ -238,16 +248,7 @@ export default async function DashboardOverviewPage() {
           />
 
           <dl className="mf-stagger-tight grid w-full flex-1 gap-x-8 gap-y-5 sm:grid-cols-2">
-            <Figure
-              icon={Zap}
-              label="Credits remaining"
-              value={
-                Number.isFinite(creditsLeft)
-                  ? Math.round(creditsLeft).toLocaleString()
-                  : "Flexible"
-              }
-              hint="Local transcription does not use cloud credits"
-            />
+            {/* Credits left is the gauge's own number, so it is not repeated here. */}
             <Figure
               icon={Zap}
               label="Credits used"
@@ -264,6 +265,12 @@ export default async function DashboardOverviewPage() {
               }
             />
             <Figure
+              icon={History}
+              label="Refills"
+              value={resetsAt ? formatDate(resetsAt) : "Monthly"}
+              hint="Monthly credits reset to the full allowance"
+            />
+            <Figure
               icon={MessageSquareText}
               label="AI requests"
               value={requests.toLocaleString()}
@@ -271,9 +278,9 @@ export default async function DashboardOverviewPage() {
             />
             <Figure
               icon={Sparkles}
-              label="Add-on balance"
-              value={packCredits.toFixed(1)}
-              hint="Non-expiring pack credits, used after the monthly allowance"
+              label="Pack credits"
+              value={Math.round(packCredits).toLocaleString()}
+              hint="Never expire. Used after the monthly allowance."
             />
           </dl>
         </div>
@@ -298,7 +305,6 @@ export default async function DashboardOverviewPage() {
         {/* ── Recent sessions ───────────────────────────────────────────── */}
         <Panel className="p-5">
           <SectionHeader
-            eyebrow="History"
             title="Recent sessions"
             description={
               totalSessions > sessions.length
@@ -469,7 +475,7 @@ function Figure({
     <div>
       <dt className="flex items-center gap-2">
         <Icon className="size-3.5 shrink-0 text-ink-faint" />
-        <span className="mf-eyebrow">{label}</span>
+        <span className="text-[12.5px] font-medium text-ink-tertiary">{label}</span>
       </dt>
       <dd className="mt-2">
         <span className="flex items-baseline gap-1.5">

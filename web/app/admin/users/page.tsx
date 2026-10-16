@@ -29,7 +29,7 @@ import {
   getOverviewV2,
   getRevenueByCurrency,
   listUsersV2,
-  requireAdmin,
+  withAdmin,
   type UserSort,
 } from "@/lib/admin";
 import { formatMoney } from "@/lib/plans";
@@ -79,8 +79,6 @@ export default async function AdminUsersPage({
     page?: string;
   }>;
 }) {
-  const session = await requireAdmin();
-
   const params = await searchParams;
   const page = Math.max(Number.parseInt(params.page ?? "1", 10) || 1, 1);
   const sort = (SORTS.find((s) => s.key === params.sort)?.key ??
@@ -88,22 +86,27 @@ export default async function AdminUsersPage({
   const status = params.status?.trim() || undefined;
 
   const supabase = await createClient();
-  const [baseRows, plansResult, overview, revenueByCurrency] = await Promise.all([
-    listUsersV2({
+  const [
+    session,
+    [baseRows, plansResult, overview, revenueByCurrency, effectiveLimits],
+  ] = await withAdmin(() => {
+    const users = listUsersV2({
       search: params.q,
       plan: params.plan,
       status,
       sort,
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
-    }),
-    supabase.from("subscription_plans").select("id,name").order("sort_order"),
-    getOverviewV2(30),
-    getRevenueByCurrency(30),
-  ]);
-  const effectiveLimits = await getEffectiveUserLimits(
-    baseRows.map((row) => row.user_id),
-  );
+    });
+    return Promise.all([
+      users,
+      supabase.from("subscription_plans").select("id,name").order("sort_order"),
+      getOverviewV2(30),
+      getRevenueByCurrency(30),
+      // Needs the page of users, but no longer waits for the other queries.
+      users.then((rows) => getEffectiveUserLimits(rows.map((row) => row.user_id))),
+    ]);
+  });
   const limitByUser = new Map(effectiveLimits.map((row) => [row.user_id, row]));
   const rows = baseRows.map((row) => {
     const effective = limitByUser.get(row.user_id);
@@ -147,7 +150,6 @@ export default async function AdminUsersPage({
   return (
     <div className="space-y-4">
       <PageHead
-        eyebrow={`${total.toLocaleString()} ${filtered ? "matching" : "accounts"}`}
         title="Users"
         description="Every account, what it pays, what it has consumed, and how much of its allowance is left this period."
       />
@@ -248,7 +250,7 @@ export default async function AdminUsersPage({
                     MICRO,
                     "rounded-md border px-2 py-1 transition-colors",
                     active
-                      ? "border-brand-400/40 bg-brand-400/10 text-brand-300"
+                      ? "border-hairline bg-white/[0.07] text-ink"
                       : "border-hairline-subtle text-ink-tertiary hover:border-hairline hover:text-ink-secondary",
                   )}
                 >
@@ -316,7 +318,7 @@ export default async function AdminUsersPage({
                     ? "bg-danger"
                     : creditPct >= 80
                       ? "bg-warn"
-                      : "bg-brand-400";
+                      : "bg-white/40";
 
                 return (
                   <Row key={row.user_id}>
@@ -410,7 +412,7 @@ export default async function AdminUsersPage({
                       <span className="flex items-center justify-end gap-2">
                         <span className="hidden h-1 w-10 overflow-hidden rounded-full bg-white/[0.07] lg:block">
                           <span
-                            className="block h-full rounded-full bg-info"
+                            className="block h-full rounded-full bg-white/40"
                             style={{ width: `${minutePct}%` }}
                           />
                         </span>

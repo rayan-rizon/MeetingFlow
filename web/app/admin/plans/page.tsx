@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { TriangleAlert } from "lucide-react";
+import { Info } from "lucide-react";
 import {
   Cell,
   Chip,
@@ -23,7 +23,7 @@ import {
   type EditableCreditPack,
   getOverviewV2,
   getPlanBreakdown,
-  requireAdmin,
+  withAdmin,
 } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
@@ -35,10 +35,8 @@ export const metadata: Metadata = { title: "Plans" };
 export const dynamic = "force-dynamic";
 
 export default async function AdminPlansPage() {
-  const session = await requireAdmin();
-
   const supabase = await createClient();
-  const [plansResult, packsResult, breakdown, overview] = await Promise.all([
+  const [session, [plansResult, packsResult, breakdown, overview]] = await withAdmin(() => Promise.all([
     supabase
       .from("subscription_plans")
       .select(
@@ -53,7 +51,7 @@ export default async function AdminPlansPage() {
       .order("sort_order"),
     getPlanBreakdown(),
     getOverviewV2(30),
-  ]);
+  ]));
 
   const plans = (requireSupabaseData(plansResult, "load admin plans") ??
     []) as EditablePlan[];
@@ -91,7 +89,6 @@ export default async function AdminPlansPage() {
   return (
     <div className="space-y-3.5">
       <PageHead
-        eyebrow="Configuration"
         title="Plans & Pricing"
         description="Configure tier limits, allowances, and displayed prices. Saving publishes exact monthly and annual prices to Stripe and the shared catalogue."
       />
@@ -137,17 +134,15 @@ export default async function AdminPlansPage() {
         />
       </Rail>
 
-      {/* Sleek Minimal Notice */}
-      <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-2.5 text-[12px] text-amber-200/90">
-        <TriangleAlert
-          aria-hidden="true"
-          className="size-4 shrink-0 text-amber-400"
-        />
+      {/* Always true, so a note rather than a warning: amber is kept for
+          states that need action. */}
+      <div className="flex items-center gap-2.5 rounded-xl border border-hairline-subtle px-3.5 py-2.5 text-[12px] text-ink-secondary">
+        <Info aria-hidden="true" className="size-4 shrink-0 text-ink-tertiary" />
         <p className="flex-1 leading-snug">
-          <span className="font-semibold text-amber-300">
-            Price publishing:
+          <span className="font-semibold text-ink">
+            Saving a plan publishes its price.
           </span>{" "}
-          Saving publishes matching Stripe Prices and updates the shared catalogue.
+          It creates matching Stripe Prices and updates the shared catalogue.
           Existing subscriptions keep their current charge until a plan switch.
         </p>
       </div>
@@ -211,12 +206,14 @@ export default async function AdminPlansPage() {
                     >
                       <span
                         className={cn(
-                          "inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold",
+                          NUM,
+                          "text-[12px] font-semibold",
+                          // Colour only when the ceiling is a problem.
                           ratio < 1
-                            ? "border border-danger/30 bg-danger-dim text-danger"
+                            ? "text-danger"
                             : ratio < 1.2
-                              ? "border border-warn/30 bg-warn-dim text-warn"
-                              : "border border-ok/30 bg-ok-dim text-ok",
+                              ? "text-warn"
+                              : "text-ink-secondary",
                         )}
                       >
                         {ratio.toFixed(1)}×
@@ -237,7 +234,7 @@ export default async function AdminPlansPage() {
                   <span className="flex items-center justify-end gap-2">
                     <span className="hidden h-1.5 w-14 overflow-hidden rounded-full bg-white/[0.08] sm:block">
                       <span
-                        className="block h-full rounded-full bg-brand-400"
+                        className="block h-full rounded-full bg-white/40"
                         style={{ width: `${share}%` }}
                       />
                     </span>

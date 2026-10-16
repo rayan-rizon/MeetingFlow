@@ -3,8 +3,9 @@
 import { useAdminAction } from "@/components/console/use-admin-action";
 import { ActionResult } from "@/components/console/action-result";
 
+import { useState } from "react";
 import { useFormStatus } from "react-dom";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import {
   Button,
   Deck,
@@ -15,7 +16,7 @@ import {
   ReadOnlyNote,
 } from "@/components/console/kit";
 import { cn } from "@/lib/utils";
-import { createPromoCode, togglePromoCode } from "../actions";
+import { createPromoCode, deletePromoCode, togglePromoCode } from "../actions";
 
 export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
   const { state, action, formProps } = useAdminAction(createPromoCode);
@@ -106,8 +107,9 @@ function CreateButton() {
 }
 
 /**
- * Codes are disabled rather than deleted: `promo_redemptions` references them,
- * so the history of who redeemed what stays intact.
+ * Redeemed codes are disabled rather than deleted: reservations reference
+ * them, so the history of who redeemed what stays intact. See DeletePromoButton
+ * for codes nobody used.
  */
 export function TogglePromoButton({
   id,
@@ -151,6 +153,61 @@ function ToggleButton({
       )}
     >
       {isActive ? "Disable" : "Enable"}
+    </Button>
+  );
+}
+
+/**
+ * Two steps, because a delete cannot be undone: the first click asks, the
+ * second deletes. Offered only for codes that were never redeemed.
+ */
+export function DeletePromoButton({ id, code }: { id: string; code: string }) {
+  const [confirming, setConfirming] = useState(false);
+  const { state, action, formProps } = useAdminAction(deletePromoCode);
+
+  if (!confirming) {
+    return (
+      <Button
+        type="button"
+        tone="outline"
+        onClick={() => setConfirming(true)}
+        aria-label={`Delete ${code}`}
+        title="Delete code"
+        className="h-7 w-7 px-0 text-ink-tertiary hover:text-danger"
+      >
+        <Trash2 aria-hidden="true" className="size-3.5" />
+      </Button>
+    );
+  }
+
+  return (
+    <form {...formProps} action={action} className="flex items-center gap-1.5">
+      <input type="hidden" name="id" value={id} />
+      <ConfirmDeleteButton />
+      <Button
+        type="button"
+        tone="outline"
+        onClick={() => setConfirming(false)}
+        className="h-7 px-2.5 text-[11.5px]"
+      >
+        Keep
+      </Button>
+      <ActionResult state={state} />
+    </form>
+  );
+}
+
+function ConfirmDeleteButton() {
+  const { pending } = useFormStatus();
+  return (
+    <Button
+      type="submit"
+      tone="danger"
+      disabled={pending}
+      loading={pending}
+      className="h-7 px-2.5 text-[11.5px]"
+    >
+      Delete
     </Button>
   );
 }

@@ -32,6 +32,7 @@ import {
   getUserEconomics,
   getUserUsageBreakdown,
   requireAdmin,
+  withAdmin,
 } from "@/lib/admin";
 import { formatMoney, type Currency } from "@/lib/plans";
 import { createClient } from "@/lib/supabase/server";
@@ -53,19 +54,6 @@ type Subscription = {
   cancel_at_period_end?: boolean;
   stripe_subscription_id?: string;
   stripe_customer_id?: string;
-};
-
-const LANE_TONE: Record<string, SignalTone> = {
-  deepgram_flux: "info",
-  openrouter_stt: "info",
-  openai_stt: "info",
-  gemini_stream: "brand",
-  openrouter_stream: "brand",
-  gemini_generate: "ok",
-  openrouter_generate: "ok",
-  openrouter_vision: "warn",
-  openai_vision: "warn",
-  gemini_vision: "warn",
 };
 
 function statusTone(status: string | undefined): SignalTone {
@@ -159,13 +147,16 @@ export default async function AdminUserDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requireAdmin();
   const { id } = await params;
-  if (!UUID_PATTERN.test(id)) notFound();
+  if (!UUID_PATTERN.test(id)) {
+    // Gate first, so a malformed link still sends a stranger to sign-in.
+    await requireAdmin();
+    notFound();
+  }
 
   const supabase = await createClient();
-  const [detail, access, economics, creditUsage, plansResult] =
-    await Promise.all([
+  const [session, [detail, access, economics, creditUsage, plansResult]] =
+    await withAdmin(() => Promise.all([
       getUserDetail(id),
       getUserAccessState(id),
       getUserEconomics(id),
@@ -174,7 +165,7 @@ export default async function AdminUserDetailPage({
         .from("subscription_plans")
         .select("id,name,price_usd_cents")
         .order("sort_order"),
-    ]);
+    ]));
   const planRows = requireSupabaseData(
     plansResult,
     "load admin user plan names",
@@ -213,11 +204,13 @@ export default async function AdminUserDetailPage({
   // total cost printed above them, or the strip is quietly lying.
   const laneSegments = economics.lanes
     .filter((lane) => Number(lane.cost_usd) > 0)
+    // Biggest share gets the strongest grey step.
+    .sort((a, b) => Number(b.cost_usd) - Number(a.cost_usd))
     .map((lane) => ({
       key: lane.request_type,
       label: lane.request_type.replace(/_/g, " "),
       value: Number(lane.cost_usd),
-      tone: LANE_TONE[lane.request_type] ?? "idle",
+      tone: "idle" as SignalTone,
     }));
 
   const laneMax = Math.max(
@@ -459,7 +452,7 @@ export default async function AdminUserDetailPage({
             ) : (
               <div className="space-y-2.5 p-3.5">
                 {laneSegments.length > 1 ? (
-                  <StackStrip segments={laneSegments} className="pb-1" />
+                  <StackStrip segments={laneSegments} monochrome className="pb-1" />
                 ) : null}
                 <div className="mf-stagger-tight space-y-1.5">
                   {economics.lanes.map((lane) => (
@@ -473,7 +466,7 @@ export default async function AdminUserDetailPage({
                           ? (Number(lane.cost_usd) / laneMax) * 100
                           : 0
                       }
-                      tone={LANE_TONE[lane.request_type] ?? "idle"}
+                      tone="idle"
                       value={cost(Number(lane.cost_usd))}
                       trailing={
                         <span
@@ -635,14 +628,7 @@ export default async function AdminUserDetailPage({
                         <span
                           aria-hidden="true"
                           className={cn(
-                            "size-1.5 shrink-0 rounded-full",
-                            LANE_TONE[request.request_type] === "info"
-                              ? "bg-info"
-                              : LANE_TONE[request.request_type] === "ok"
-                                ? "bg-ok"
-                                : LANE_TONE[request.request_type] === "brand"
-                                  ? "bg-brand-400"
-                                  : "bg-ink-faint",
+                            "size-1.5 shrink-0 rounded-full bg-ink-faint",
                           )}
                         />
                         <span className={cn(NUM, "text-ink")}>

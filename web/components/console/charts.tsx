@@ -51,7 +51,7 @@ export function Spark({
     warn: "var(--color-warn)",
     danger: "var(--color-danger)",
     info: "var(--color-info)",
-    idle: "var(--color-ink-faint)",
+    idle: "var(--color-ink-tertiary)",
   }[tone];
 
   return (
@@ -63,7 +63,7 @@ export function Spark({
       className={cn("w-full", className)}
       style={{ height }}
     >
-      <polygon points={area} fill={stroke} opacity={0.12} />
+      <polygon points={area} fill={stroke} opacity={0.08} />
       <polyline
         points={line}
         fill="none"
@@ -134,13 +134,13 @@ export function DualTrend({
     <figure className={cn("flex flex-col", className)}>
       <figcaption className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className="flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-ink-secondary">
-          <span aria-hidden="true" className="h-1.5 w-3.5 rounded-full bg-brand-400 shadow-[0_0_6px_rgba(255,85,0,0.6)]" />
+          <span aria-hidden="true" className="h-0.5 w-3.5 rounded-full bg-brand-400" />
           {primaryLabel}
         </span>
-        <span className="flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-info">
+        <span className="flex items-center gap-1.5 font-sans text-[11.5px] font-semibold text-ink-secondary">
           <span
             aria-hidden="true"
-            className="h-1.5 w-3.5 rounded-full bg-info shadow-[0_0_6px_rgba(125,211,252,0.6)]"
+            className="h-0 w-3.5 border-t border-dashed border-info"
           />
           {secondaryLabel}
         </span>
@@ -235,13 +235,13 @@ export function DualTrend({
                 {/* Vertical crosshair guideline at exact data X */}
                 <div
                   style={{ left: `${pctX}%` }}
-                  className="pointer-events-none absolute inset-y-0 z-10 w-px -translate-x-1/2 bg-gradient-to-b from-brand-400/50 via-white/20 to-transparent opacity-0 transition-opacity duration-150 group-hover/col:opacity-100"
+                  className="pointer-events-none absolute inset-y-0 z-10 w-px -translate-x-1/2 bg-white/15 opacity-0 transition-opacity duration-150 group-hover/col:opacity-100"
                 />
 
                 {/* X-axis highlighted date badge at bottom */}
                 <span
                   style={{ left: `${pctX}%` }}
-                  className="pointer-events-none absolute -bottom-5 z-20 -translate-x-1/2 rounded border border-hairline-strong bg-surface-elevated px-1.5 py-0.5 font-sans text-[10px] font-semibold text-brand-300 opacity-0 shadow-sm transition-opacity duration-150 group-hover/col:opacity-100"
+                  className="pointer-events-none absolute -bottom-5 z-20 -translate-x-1/2 rounded border border-hairline-strong bg-surface-elevated px-1.5 py-0.5 font-sans text-[10px] font-semibold text-ink-secondary opacity-0 shadow-sm transition-opacity duration-150 group-hover/col:opacity-100"
                 >
                   {point.day}
                 </span>
@@ -249,19 +249,19 @@ export function DualTrend({
                 {/* Primary target dot (AI Requests / Amber) */}
                 <span
                   style={{ left: `${pctX}%`, top: `${yPrimary}px` }}
-                  className="pointer-events-none absolute z-20 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-400 opacity-0 ring-4 ring-brand-400/30 transition-all duration-150 shadow-[0_0_8px_var(--color-brand-400)] group-hover/col:scale-110 group-hover/col:opacity-100"
+                  className="pointer-events-none absolute z-20 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand-400 opacity-0 ring-2 ring-surface-overlay transition-opacity duration-150 group-hover/col:opacity-100"
                 />
 
                 {/* Secondary target dot (Provider Cost / Blue) */}
                 <span
                   style={{ left: `${pctX}%`, top: `${ySecondary}px` }}
-                  className="pointer-events-none absolute z-20 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-info opacity-0 ring-4 ring-info/30 transition-all duration-150 shadow-[0_0_8px_var(--color-info)] group-hover/col:scale-110 group-hover/col:opacity-100"
+                  className="pointer-events-none absolute z-20 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-info opacity-0 ring-2 ring-surface-overlay transition-opacity duration-150 group-hover/col:opacity-100"
                 />
 
                 {/* Compact Sleek Micro-Pill Floating Readout */}
                 <div
                   className={cn(
-                    "pointer-events-none absolute -top-7 z-30 flex items-center gap-2 whitespace-nowrap rounded-md border border-hairline bg-surface-overlay px-2 py-1 font-sans text-[11px] shadow-pop opacity-0 transition-all duration-150 group-hover/col:opacity-100 group-hover/col:scale-100 scale-95",
+                    "pointer-events-none absolute -top-7 z-30 flex items-center gap-2 whitespace-nowrap rounded-md border border-hairline bg-surface-overlay px-2 py-1 font-sans text-[11px] shadow-pop opacity-0 transition-opacity duration-150 group-hover/col:opacity-100",
                     ratioX < 0.2
                       ? "left-0 translate-x-0"
                       : ratioX > 0.8
@@ -281,14 +281,14 @@ export function DualTrend({
                     {formatPrimary(point.primary)}
                   </span>
                   <span className="text-ink-faint">·</span>
-                  <span className="flex items-center gap-1 font-semibold text-info">
+                  <span className="flex items-center gap-1 font-semibold text-ink-secondary">
                     <span className="size-1.5 rounded-full bg-info" />
                     {formatSecondary(point.secondary)}
                   </span>
                   {unitCostText ? (
                     <>
                       <span className="text-ink-faint">·</span>
-                      <span className="text-[9.5px] text-brand-300">
+                      <span className="text-[10px] text-ink-tertiary">
                         {unitCostText}
                       </span>
                     </>
@@ -316,7 +316,7 @@ export function DualTrend({
 /* ── Hour-of-day load ─────────────────────────────────────────────────────── */
 
 /**
- * 24 columns of request volume, peak column picked out in amber.
+ * 24 columns of request volume, peak column picked out in brand orange.
  *
  * UTC, and labelled as such — a load chart silently rendered in the viewer's
  * local timezone would move every bar depending on who opened the panel, which
@@ -352,7 +352,7 @@ export function HourLoad({
                   "mf-grow-y w-full rounded-sm transition-colors duration-200",
                   isPeak
                     ? "bg-brand-400"
-                    : "bg-brand-400/25 group-hover/hour:bg-brand-400/60",
+                    : "bg-white/[0.12] group-hover/hour:bg-white/25",
                 )}
                 style={{
                   height: `${Math.max(share, 2)}%`,
@@ -503,36 +503,44 @@ export function CohortGrid({
  * there are three or four categories and the question is "what is the mix",
  * not "what is each exact value".
  */
+/** Grey steps for a mix whose parts are categories, not states. */
+export const MONO_SHADES = ["bg-white/70", "bg-white/40", "bg-white/20", "bg-white/10"];
+
 export function StackStrip({
   segments,
+  monochrome = false,
   className,
 }: {
   segments: { key: string; label: string; value: number; tone: SignalTone }[];
+  /** Shade by position instead of by tone — for categories that carry no state. */
+  monochrome?: boolean;
   className?: string;
 }) {
   const total = segments.reduce((sum, s) => sum + s.value, 0);
   if (total === 0) return null;
+  const fill = (index: number, tone: SignalTone) =>
+    monochrome ? MONO_SHADES[index % MONO_SHADES.length] : SIGNAL_BG[tone];
 
   return (
     <div className={cn("space-y-2", className)}>
       <div className={cn("flex h-2 overflow-hidden rounded-full", WELL)}>
-        {segments.map((segment) => (
+        {segments.map((segment, index) => (
           <div
             key={segment.key}
-            className={cn("mf-grow h-full", SIGNAL_BG[segment.tone])}
+            className={cn("mf-grow h-full", fill(index, segment.tone))}
             style={{ width: `${(segment.value / total) * 100}%` }}
           />
         ))}
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-1">
-        {segments.map((segment) => (
+        {segments.map((segment, index) => (
           <span
             key={segment.key}
-            className={cn(MICRO, MUTED, "flex items-center gap-1.5 normal-case tracking-[0.04em]")}
+            className="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-tertiary"
           >
             <span
               aria-hidden="true"
-              className={cn("size-1.5 rounded-full", SIGNAL_BG[segment.tone])}
+              className={cn("size-1.5 rounded-[2px]", fill(index, segment.tone))}
             />
             {segment.label}
             <span className={cn(NUM, "text-ink-secondary")}>
@@ -702,7 +710,7 @@ export function Lifespan({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "size-1.5 rounded-full ring-2 ring-surface-raised transition-transform duration-200 group-hover/mark:scale-150",
+                  "size-1.5 rounded-full ring-2 ring-surface-overlay transition-transform duration-200 group-hover/mark:scale-150",
                   SIGNAL_BG[mark.tone],
                 )}
                 style={{ marginTop: 4 }}

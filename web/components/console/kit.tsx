@@ -27,9 +27,11 @@ import { cn } from "@/lib/utils";
 /** Every number in the admin and dashboard area. Tabular figures that align cleanly. */
 export const NUM = "tabular-nums tracking-tight";
 
-/** Meta label: the small-caps rule above a value. */
-export const MICRO =
-  "font-sans text-[11.5px] font-semibold uppercase tracking-[0.04em]";
+/**
+ * Meta label: table headers, field labels, small captions. Sentence case —
+ * all-caps tracking made every label shout and read as template chrome.
+ */
+export const MICRO = "font-sans text-[12px] font-medium";
 
 /** Panel/card title — legible on its own, distinct from a MICRO label. */
 export const TITLE = "text-[14.5px] font-bold tracking-tight text-ink";
@@ -39,12 +41,12 @@ export const MUTED = "text-ink-secondary";
 /* ── Surfaces ─────────────────────────────────────────────────────────────── */
 
 /**
- * The console surface. Flatter and squarer than the product's `mf-panel` —
- * rounded-2xl cards floating on a page read as marketing; an operations screen
- * should read as one continuous instrument face.
+ * The console surface: the product's `mf-panel` treatment (overlay surface,
+ * hairline border, inner highlight) at a slightly tighter radius. The older
+ * #0b0b0b deck with a 3% border all but vanished against the black page.
  */
 export const DECK =
-  "rounded-xl border border-hairline-subtle bg-surface-raised";
+  "rounded-2xl border border-hairline bg-surface-overlay shadow-panel";
 
 /** Inset surface inside a DECK — a meter track, a nested figure. */
 export const WELL = "bg-white/[0.035]";
@@ -70,28 +72,40 @@ export function DeckHeader({
   title,
   note,
   tip,
-  tone = "idle",
   children,
   className,
 }: {
+  /** Scope of the figures — the window, the basis. Reads as quiet meta beside the title. */
   label?: string;
   title?: string;
   note?: ReactNode;
   tip?: ReactNode;
+  /** Kept for call-site compatibility; headers no longer carry colour. */
   tone?: SignalTone;
   children?: ReactNode;
   className?: string;
 }) {
+  // One heading per deck. The scope label used to be a second, coloured pill
+  // above the title, which gave every panel two competing headings and made
+  // decorative colour indistinguishable from real state.
+  const heading = title ?? label;
+  const meta = title ? label : undefined;
   const content = (
     <div className="min-w-0">
-      {label ? (
-        <div className="mb-1.5">
-          <SectionLabel tone={tone}>{label}</SectionLabel>
-        </div>
+      {heading ? (
+        <h2 className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="font-display text-[13.5px] font-bold tracking-tight text-ink">
+            {heading}
+          </span>
+          {meta ? (
+            <span className={cn(NUM, "text-[11.5px] font-medium text-ink-tertiary")}>
+              {meta}
+            </span>
+          ) : null}
+        </h2>
       ) : null}
-      {title ? <p className="font-display text-[13.5px] font-bold tracking-tight text-ink">{title}</p> : null}
       {note ? (
-        <p className="mt-0.5 text-[11px] leading-snug text-ink-secondary">
+        <p className="mt-0.5 text-[11.5px] leading-snug text-ink-tertiary">
           {note}
         </p>
       ) : null}
@@ -101,13 +115,13 @@ export function DeckHeader({
   return (
     <div
       className={cn(
-        "flex items-start justify-between gap-2.5 border-b border-hairline-subtle px-3.5 py-2",
+        "flex items-start justify-between gap-2.5 border-b border-hairline-subtle px-4 py-2.5",
         className,
       )}
     >
       {tip ? <Tip content={tip}>{content}</Tip> : content}
       {children ? (
-        <div className="flex shrink-0 items-center gap-1.5">{children}</div>
+        <div className="flex shrink-0 items-center gap-2">{children}</div>
       ) : null}
     </div>
   );
@@ -136,12 +150,12 @@ export const SIGNAL_TEXT: Record<SignalTone, string> = {
 };
 
 const CHIP_TONE: Record<SignalTone, string> = {
-  ok: "border-ok/25 bg-ok-dim text-ok",
-  warn: "border-warn/25 bg-warn-dim text-warn",
-  danger: "border-danger/25 bg-danger-dim text-danger",
-  info: "border-info/25 bg-info-dim text-info",
-  brand: "border-brand-400/30 bg-brand-400/10 text-brand-300",
-  idle: "border-hairline bg-white/[0.04] text-ink-tertiary",
+  ok: "bg-ok/[0.08] text-ok",
+  warn: "bg-warn/[0.08] text-warn",
+  danger: "bg-danger/[0.08] text-danger",
+  info: "bg-info/[0.08] text-info",
+  brand: "bg-brand-400/[0.08] text-brand-300",
+  idle: "bg-white/[0.05] text-ink-secondary",
 };
 
 /**
@@ -159,7 +173,7 @@ export function Chip({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-semibold uppercase leading-tight tracking-wider",
+        "inline-flex items-center gap-1 rounded-md px-1.5 py-px font-sans text-[10.5px] font-medium leading-[1.5]",
         CHIP_TONE[tone],
         className,
       )}
@@ -169,16 +183,10 @@ export function Chip({
   );
 }
 
-const SECTION_BADGE_TONE: Record<SignalTone, string> = {
-  brand: "border-brand-400/30 bg-brand-400/10 text-brand-300 shadow-[0_0_12px_rgba(255,85,0,0.12)]",
-  ok: "border-ok/30 bg-ok-dim text-ok shadow-[0_0_12px_rgba(52,211,153,0.12)]",
-  warn: "border-warn/30 bg-warn-dim text-warn shadow-[0_0_12px_rgba(251,191,36,0.12)]",
-  danger: "border-danger/30 bg-danger-dim text-danger shadow-[0_0_12px_rgba(248,113,113,0.12)]",
-  info: "border-info/30 bg-info-dim text-info shadow-[0_0_12px_rgba(125,211,252,0.12)]",
-  idle: "border-white/[0.08] bg-white/[0.04] text-ink-secondary",
-};
-
-/** Section heading with modern status pill badge styling. */
+/**
+ * Small heading above a page title. Plain text: a coloured, glowing pill here
+ * outshouted the title it sits on. A dot appears only for a real state.
+ */
 export function SectionLabel({
   tone = "idle",
   className,
@@ -188,18 +196,20 @@ export function SectionLabel({
   className?: string;
   children: ReactNode;
 }) {
+  const state = tone === "ok" || tone === "warn" || tone === "danger";
   return (
     <div
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-semibold uppercase tracking-wider",
-        SECTION_BADGE_TONE[tone],
+        "inline-flex items-center gap-1.5 font-sans text-[12px] font-medium text-ink-tertiary",
         className,
       )}
     >
-      <span
-        aria-hidden="true"
-        className={cn("size-1.5 shrink-0 rounded-full", SIGNAL_BG[tone])}
-      />
+      {state ? (
+        <span
+          aria-hidden="true"
+          className={cn("size-1.5 shrink-0 rounded-full", SIGNAL_BG[tone])}
+        />
+      ) : null}
       <span className="leading-none">{children}</span>
     </div>
   );
@@ -337,7 +347,7 @@ export function RailCell({
   const head = (
     <div className="flex items-center gap-1.5">
       {live ? <LiveDot /> : null}
-      <span className="truncate font-sans text-[10.5px] font-semibold uppercase tracking-wider text-ink-secondary">
+      <span className="truncate font-sans text-[12px] font-medium text-ink-tertiary">
         {label}
       </span>
     </div>
@@ -346,17 +356,17 @@ export function RailCell({
   return (
     <div
       className={cn(
-        "relative min-w-0 px-3 py-2 transition-colors duration-200 hover:bg-white/[0.025]",
+        "relative min-w-0 px-3.5 py-3",
         className,
       )}
     >
       {tip ? <Tip content={tip}>{head}</Tip> : head}
 
-      <p className="mt-0.5 flex items-baseline gap-1.5">
+      <p className="mt-1.5 flex items-baseline gap-1.5">
         <span
           className={cn(
             NUM,
-            "text-[18px] font-bold leading-none",
+            "text-[20px] font-bold leading-none",
             tone ? SIGNAL_TEXT[tone] : "text-ink",
           )}
         >
@@ -368,10 +378,10 @@ export function RailCell({
         {delta}
       </p>
 
-      {spark ? <div className="mt-1.5">{spark}</div> : null}
+      {spark ? <div className="mt-2">{spark}</div> : null}
 
       {sub ? (
-        <p className="mt-0.5 truncate font-sans text-[11px] font-medium text-ink-tertiary">
+        <p className="mt-1 truncate font-sans text-[11px] font-medium text-ink-tertiary">
           {sub}
         </p>
       ) : null}
@@ -407,7 +417,7 @@ export function Meter({
     warn: "bg-warn",
     danger: "bg-danger",
     info: "bg-info",
-    idle: "bg-white/30",
+    idle: "bg-white/35",
   };
 
   return (
@@ -419,9 +429,9 @@ export function Meter({
         </div>
         <span className={cn(NUM, "font-bold text-ink")}>{value}</span>
       </div>
-      <div className="relative h-2 w-full overflow-hidden rounded-full bg-white/[0.08]">
+      <div className="relative h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
         <div
-          className={cn("mf-grow h-full rounded-full transition-all duration-500", progressTone[tone])}
+          className={cn("mf-grow h-full rounded-full", progressTone[tone])}
           style={{ width: `${width}%` }}
         />
       </div>
@@ -461,8 +471,14 @@ export function FunnelRung({
             aria-hidden="true"
             className="h-2.5 w-px bg-hairline-strong"
           />
-          <span className={cn(MICRO, worst ? "text-danger" : MUTED)}>
-            −{drop}% drop{worst ? " · biggest leak" : ""}
+          <span
+            className={cn(
+              NUM,
+              "text-[11px] font-medium",
+              worst ? "text-danger" : "text-ink-tertiary",
+            )}
+          >
+            −{drop}%{worst ? " · biggest drop" : ""}
           </span>
         </div>
       ) : null}
@@ -472,15 +488,15 @@ export function FunnelRung({
           <div
             className={cn(
               "mf-grow absolute inset-y-0 start-0 rounded-md",
-              worst ? "bg-danger/20" : "bg-brand-400/20",
+              worst ? "bg-danger/15" : "bg-white/[0.07]",
             )}
             style={{ width: `${Math.max(share, 2)}%` }}
           />
           <div className="relative flex h-full items-center justify-between gap-2 px-2.5">
-            <span className="truncate text-[11px] font-semibold text-ink">
+            <span className="truncate text-[12px] font-medium text-ink">
               {label}
             </span>
-            <span className={cn(NUM, "shrink-0 text-[10px] font-semibold", MUTED)}>
+            <span className={cn(NUM, "shrink-0 text-[11px] text-ink-tertiary")}>
               {share.toFixed(0)}%
             </span>
           </div>
@@ -492,7 +508,7 @@ export function FunnelRung({
           {!first ? (
             // "−0%" reads as a measurement that came out to zero rather than
             // as "nobody dropped here", which is what it actually means.
-            <p className={cn(MICRO, MUTED, "mt-1 leading-none")}>
+            <p className={cn(NUM, "mt-1 text-[11px] leading-none text-ink-tertiary")}>
               {drop === null ? "—" : drop === 0 ? "held" : `−${drop}%`}
             </p>
           ) : null}
@@ -703,8 +719,8 @@ export function PageHead({
     <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow ? (
-          <div className="mb-1.5">
-            <SectionLabel tone="brand">{eyebrow}</SectionLabel>
+          <div className="mb-2">
+            <SectionLabel>{eyebrow}</SectionLabel>
           </div>
         ) : null}
         <h1 className="font-display text-[24px] font-extrabold leading-none tracking-tight text-ink text-balance">

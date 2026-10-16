@@ -65,7 +65,7 @@ function PlanForm({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline-subtle px-4 py-2.5 bg-white/[0.01]">
         <div className="flex items-center gap-2">
           <span className="text-[12px] font-semibold text-ink">
-            Configuring <span className="text-brand-300 font-bold">{plan.name}</span>
+            Configuring <span className="font-bold text-ink">{plan.name}</span>
           </span>
           <span className="rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10.5px] text-ink-tertiary">
             id: {plan.id}
@@ -275,7 +275,7 @@ export function PlansManager({
                 className={cn(
                   "inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-all cursor-pointer",
                   isSelected
-                    ? "bg-brand-400 text-brand-fg shadow-sm font-bold"
+                    ? "bg-white/[0.08] text-ink"
                     : "text-ink-secondary hover:bg-white/[0.05] hover:text-ink",
                 )}
               >

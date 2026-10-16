@@ -162,31 +162,35 @@ export function annualMonthlyCents(monthlyCents: number, configuredAnnualCents?:
 
 export const PRICING_FAQ = [
   {
-    q: "Can I switch plans later?",
-    a: "Yes. Upgrade or downgrade at any time from the billing portal; the change takes effect on your next billing cycle.",
+    q: "Is there a free plan?",
+    a: "Yes. Free includes 120 credits a month, live AI answers and the stealth overlay, and needs no card. Upgrade only when a week gets busy.",
+  },
+  {
+    q: "Can I change or cancel my plan at any time?",
+    a: "Yes. Upgrades take effect immediately and are prorated. Downgrades, and switches from annual to monthly billing, start when your current paid period ends. Cancel in two clicks from the billing portal and keep access until the end of the period you paid for.",
   },
   {
     q: "What happens to unused credits?",
     a: "Plan credits reset at the start of each billing cycle and do not roll over. Credits you buy as a top-up pack never expire, and are only used once the monthly allowance runs out.",
   },
   {
-    q: "What actually costs a credit?",
-    a: "Credits follow buffered provider cost. Live transcription is by far the biggest line — it is charged per minute of each active audio lane — while answers, screen analysis and reports are charged on measured model tokens and cost a fraction as much.",
+    q: "What uses credits, and how do I make them last?",
+    a: "Live transcription is the biggest cost, charged per minute of each active audio lane. Answers, screen analysis and reports cost a fraction as much. Smart Saver transcribes your own microphone on your Mac, and silent cloud lanes pause automatically, so silence is never billed.",
   },
   {
-    q: "How do I make my credits last longer?",
-    a: "Use Smart Saver: your microphone is transcribed locally while the interviewer's audio uses the higher-accuracy cloud engine. You can also choose fully local transcription, and inactive cloud lanes suspend automatically so silence is not billed.",
+    q: "Can I get a refund?",
+    a: "Unused credit packs are refundable, and so is any charge you did not authorise. Partial months are not refunded automatically. The refund policy has the details.",
   },
   {
-    q: "Do I need to verify my email?",
-    a: "Yes. Confirming your address unlocks AI features. It is how we keep automated signups from draining the free allowance, which is what lets us keep a free tier at all.",
+    q: "Will other people in the meeting know I'm using it?",
+    a: "No bot joins your call, and the overlay is excluded from screen sharing, recordings and screenshots on every plan.",
   },
   {
-    q: "Does it work on both macOS and Windows?",
-    a: "The desktop runtime targets both. Check the download page for which builds are shipping right now.",
+    q: "Which apps and computers does it work with?",
+    a: "Any call your Mac can hear: Zoom, Google Meet, Microsoft Teams, Webex, Slack huddles, Discord and browser calls. It runs on macOS 14 Sonoma or later with Apple silicon. Windows is coming soon.",
   },
   {
-    q: "Does my audio leave my machine?",
-    a: "During a meeting, selected microphone and system-audio lanes are sent over an authenticated encrypted relay for transcription. Provider credentials never reach the app, and screenshots are captured only from the window you explicitly select.",
+    q: "Do you store my audio or transcripts?",
+    a: "No. Audio is streamed over an encrypted relay for transcription and is not stored, and transcripts are not kept on our servers.",
   },
 ];

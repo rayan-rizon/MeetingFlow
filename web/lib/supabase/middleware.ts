@@ -43,7 +43,11 @@ export async function updateSession(request: NextRequest) {
   );
 
   try {
-    await supabase.auth.getUser();
+    // Refreshes an expired session (writing the new cookies above) and
+    // verifies the JWT against cached public keys. Unlike getUser() it does
+    // not call Supabase Auth on every request, which was a network round trip
+    // in front of every page.
+    await supabase.auth.getClaims();
   } catch (error) {
     // The middleware also protects public pages. Preserve their availability
     // during an Auth outage; protected routes still verify the session at the

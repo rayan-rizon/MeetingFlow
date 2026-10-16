@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Coins, Loader2 } from "lucide-react";
 import { formatMoney } from "@/lib/plans";
+import { cn } from "@/lib/utils";
 
 import { RecoveryNotice } from "@/components/app/recovery-notice";
 import { readUserResponse, userFailure, UserRequestError, type UserFailure } from "@/lib/user-errors";
@@ -23,6 +24,12 @@ export function CreditPackSelector({
   const [error, setError] = useState<UserFailure | null>(null);
   const retry = useRef<(() => void) | null>(null);
   const checkoutRequestIds = useRef<Record<string, string>>({});
+  // Cheapest per credit. Only marked when packs actually differ on price.
+  const perCredit = packs.map((pack) => pack.price_usd_cents / Math.max(pack.credits, 1));
+  const bestValueId =
+    packs.length > 1 && new Set(perCredit.map((value) => value.toFixed(6))).size > 1
+      ? packs[perCredit.indexOf(Math.min(...perCredit))].id
+      : null;
 
   async function buy(packId: string) {
     setPending(packId);
@@ -59,20 +66,49 @@ export function CreditPackSelector({
         {packs.map((pack) => {
           const credits = pack.credits;
           const price = pack.price_usd_cents;
+          const best = pack.id === bestValueId;
           return (
-            <article key={pack.id} className="rounded-2xl border border-hairline-subtle bg-white/[0.02] p-5">
-              <div className="flex items-center justify-between gap-3">
+            <article
+              key={pack.id}
+              className={cn(
+                "relative rounded-2xl border bg-surface-overlay p-5 shadow-panel",
+                best ? "border-brand-400/35" : "border-hairline",
+              )}
+            >
+              {best ? (
+                // A faint warm wash from the top edge marks the one pack worth
+                // pointing at, the same way the featured plan is marked.
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-24 rounded-t-2xl bg-gradient-to-b from-brand-400/[0.07] to-transparent"
+                />
+              ) : null}
+              <div className="relative flex items-center justify-between gap-3">
                 <h2 className="font-display text-lg font-bold text-ink">{pack.name}</h2>
-                <Coins className="size-4 text-brand-300" aria-hidden="true" />
+                {best ? (
+                  <span className="text-[12px] font-medium text-brand-300">Best value</span>
+                ) : (
+                  <Coins className="size-4 text-ink-faint" aria-hidden="true" />
+                )}
               </div>
-              <p className="mt-3 tabular text-3xl font-bold text-ink">{credits.toLocaleString()}</p>
-              <p className="text-xs text-ink-tertiary">non-expiring cloud credits</p>
-              <p className="mt-4 text-lg font-semibold text-ink">{formatMoney(price)}</p>
+              <p className="relative mt-3 tabular text-3xl font-bold text-ink">{credits.toLocaleString()}</p>
+              <p className="relative text-xs text-ink-tertiary">non-expiring cloud credits</p>
+              <p className="relative mt-4 flex items-baseline justify-between gap-2">
+                <span className="text-lg font-semibold text-ink">{formatMoney(price)}</span>
+                <span className="tabular text-xs text-ink-tertiary">
+                  {formatMoney(Math.round((price / credits) * 1000))} per 1,000
+                </span>
+              </p>
               <button
                 type="button"
                 onClick={() => buy(pack.id)}
                 disabled={pending !== null}
-                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[13px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active disabled:cursor-not-allowed disabled:opacity-55 disabled:hover:translate-y-0"
+                className={cn(
+                  "relative mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-[background-color,border-color,box-shadow,translate,scale] duration-200 disabled:cursor-not-allowed disabled:opacity-55",
+                  best
+                    ? "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active disabled:hover:translate-y-0"
+                    : "border border-hairline-strong bg-white/[0.06] text-ink hover:bg-white/[0.1] active:scale-[0.98]",
+                )}
               >
                 {pending === pack.id ? <Loader2 className="size-4 animate-spin" /> : null}
                 Buy credits

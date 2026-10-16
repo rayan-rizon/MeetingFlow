@@ -20,11 +20,11 @@ import {
   pct,
 } from "@/components/console/kit";
 import { formatDate } from "@/lib/account";
-import { getPromoPerformance, requireAdmin } from "@/lib/admin";
+import { getPromoPerformance, withAdmin } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
-import { CreatePromoForm, TogglePromoButton } from "./promo-forms";
+import { CreatePromoForm, DeletePromoButton, TogglePromoButton } from "./promo-forms";
 
 export const metadata: Metadata = { title: "Promo codes" };
 export const dynamic = "force-dynamic";
@@ -85,11 +85,8 @@ function discountOf(code: PromoCode): string {
 }
 
 export default async function AdminPromoCodesPage() {
-  const session = await requireAdmin();
-  const readOnly = session.role !== "admin";
-
   const supabase = await createClient();
-  const [codesResult, performance] = await Promise.all([
+  const [session, [codesResult, performance]] = await withAdmin(() => Promise.all([
     supabase
       .from("promo_codes")
       .select(
@@ -97,7 +94,8 @@ export default async function AdminPromoCodesPage() {
       )
       .order("created_at", { ascending: false }),
     getPromoPerformance(),
-  ]);
+  ]));
+  const readOnly = session.role !== "admin";
 
   const codes = (requireSupabaseData(codesResult, "load admin promo codes") ??
     []) as PromoCode[];
@@ -117,9 +115,8 @@ export default async function AdminPromoCodesPage() {
   return (
     <div className="space-y-4">
       <PageHead
-        eyebrow="Growth"
         title="Promo codes"
-        description="Codes discount the first subscription payment in Stripe Checkout. Disable rather than delete, so redemption history stays intact."
+        description="Codes discount the first subscription payment in Stripe Checkout. Unused codes can be deleted; redeemed ones can only be disabled, so their history stays."
       />
 
       <Rail className="lg:grid-cols-4">
@@ -212,7 +209,7 @@ export default async function AdminPromoCodesPage() {
                       <span className="flex items-center justify-end gap-2">
                         <span className="hidden h-1 w-10 overflow-hidden rounded-full bg-white/[0.07] sm:block">
                           <span
-                            className="block h-full rounded-full bg-brand-400"
+                            className="block h-full rounded-full bg-white/40"
                             style={{ width: `${Math.min(takeUp, 100)}%` }}
                           />
                         </span>
@@ -246,12 +243,15 @@ export default async function AdminPromoCodesPage() {
                     </span>
                   </Cell>
                   <Cell align="right">
-                    <span className="flex justify-end">
+                    <span className="flex items-start justify-end gap-1.5">
                       <TogglePromoButton
                         id={code.id}
                         isActive={Boolean(code.is_active)}
                         disabled={readOnly}
                       />
+                      {!readOnly && used === 0 ? (
+                        <DeletePromoButton id={code.id} code={code.code} />
+                      ) : null}
                     </span>
                   </Cell>
                 </Row>

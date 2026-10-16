@@ -23,7 +23,7 @@ import {
   getHourlyActivity,
   getMeetingBreakdown,
   parseWindow,
-  requireAdmin,
+  withAdmin,
 } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
@@ -44,8 +44,6 @@ export default async function AdminSessionsPage({
 }: {
   searchParams: Promise<{ page?: string; days?: string; type?: string }>;
 }) {
-  await requireAdmin();
-
   const params = await searchParams;
   const days = parseWindow(params.days);
   const typeFilter = params.type?.trim() || null;
@@ -58,8 +56,8 @@ export default async function AdminSessionsPage({
   // `admin_session_accounts`. Doing it here instead would mean aggregating a
   // page of rows, and per-page totals change as you paginate — the whole point
   // of the account row is that its numbers cover everything that account did.
-  const [accountsResult, accountCountResult, meetings, hourly] =
-    await Promise.all([
+  const [, [accountsResult, accountCountResult, meetings, hourly, meetingTotalResult]] =
+    await withAdmin(() => Promise.all([
       supabase.rpc("admin_session_accounts", {
         p_type: typeFilter,
         p_limit: PAGE_SIZE,
@@ -69,7 +67,10 @@ export default async function AdminSessionsPage({
       supabase.rpc("admin_session_account_count", { p_type: typeFilter }),
       getMeetingBreakdown(days),
       getHourlyActivity(days),
-    ]);
+      // The all-time meeting count in the header — a different figure from
+      // the number of accounts the log pages through.
+      supabase.from("user_sessions").select("id", { count: "exact", head: true }),
+    ]));
 
   const accountRows = requireSupabaseData(
     accountsResult,
@@ -96,11 +97,6 @@ export default async function AdminSessionsPage({
   const accountTotal = Number(accountCount ?? 0);
   const pageCount = Math.max(Math.ceil(accountTotal / PAGE_SIZE), 1);
 
-  // Still shown in the header as the all-time meeting count, which is a
-  // different figure from the number of accounts the log now pages through.
-  const meetingTotalResult = await supabase
-    .from("user_sessions")
-    .select("id", { count: "exact", head: true });
   requireSupabaseData(meetingTotalResult, "load admin session total");
   const total = meetingTotalResult.count ?? 0;
 
@@ -173,7 +169,7 @@ export default async function AdminSessionsPage({
         <Deck className="col-span-12 lg:col-span-5">
           <DeckHeader
             label={`Mix · ${days}d`}
-            tone="info"
+            tone="idle"
             title="What people meet about"
             note="Select a type to filter the log below."
           >
@@ -215,7 +211,7 @@ export default async function AdminSessionsPage({
                       label={
                         <span className="flex items-center gap-1.5">
                           {row.meeting_type}
-                          {active ? <Chip tone="brand">filtered</Chip> : null}
+                          {active ? <Chip>filtered</Chip> : null}
                         </span>
                       }
                       pct={
@@ -223,7 +219,7 @@ export default async function AdminSessionsPage({
                           ? (Number(row.sessions) / meetingMax) * 100
                           : 0
                       }
-                      tone="info"
+                      tone="idle"
                       value={num(Number(row.sessions))}
                       trailing={
                         <span

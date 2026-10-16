@@ -165,6 +165,30 @@ test("Turnstile checks success, action and hostname before allowing auth", async
   assert.deepEqual(sent, { secret: "secret", response: "token", remoteip: "192.0.2.8" });
 });
 
+test("Cloudflare test-key results pass outside production only", async () => {
+  const testKeyResult = async () => Response.json({
+    success: true, hostname: "example.com", metadata: { result_with_testing_key: true },
+  });
+  const env = process.env as Record<string, string | undefined>;
+  const previous = env.NODE_ENV;
+  try {
+    env.NODE_ENV = "development";
+    assert.equal(await verifyTurnstile("secret", "token", "signin", "localhost", null, testKeyResult), null);
+    env.NODE_ENV = "production";
+    assert.equal((await verifyTurnstile("secret", "token", "signin", "www.meetingflowapp.com", null, testKeyResult))?.status, 400);
+  } finally {
+    env.NODE_ENV = previous;
+  }
+  // A failed test-key challenge still fails.
+  env.NODE_ENV = "development";
+  try {
+    assert.equal((await verifyTurnstile("secret", "token", "signin", "localhost", null,
+      async () => Response.json({ success: false, metadata: { result_with_testing_key: true } })))?.status, 400);
+  } finally {
+    env.NODE_ENV = previous;
+  }
+});
+
 test("missing/oversized tokens and Siteverify failures fail closed", async () => {
   let calls = 0;
   const unavailable = async () => { calls++; throw new Error("timeout"); };

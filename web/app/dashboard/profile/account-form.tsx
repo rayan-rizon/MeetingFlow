@@ -109,7 +109,7 @@ export function AccountForm({
     <div className="space-y-4">
       {/* ── Identity ──────────────────────────────────────────────────────── */}
       <Deck>
-        <DeckHeader label="Profile" title="Your details" />
+        <DeckHeader title="Your details" />
 
         <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start">
           <span
@@ -187,7 +187,6 @@ export function AccountForm({
       {/* ── Security ──────────────────────────────────────────────────────── */}
       <Deck>
         <DeckHeader
-          label="Security"
           title="Password"
           note="We email a one-time link rather than asking for your current password here."
         />

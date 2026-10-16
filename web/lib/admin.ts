@@ -173,11 +173,36 @@ async function adminReturnPath(): Promise<string> {
   }
 }
 
-export const requireAdmin = cache(async (): Promise<AdminSession> => {
-  const supabase = await createClient();
+/**
+ * The signed-in user, verified locally. The project signs sessions with an
+ * asymmetric key, so `getClaims()` checks the JWT against cached public keys
+ * instead of a round trip to Supabase Auth on every admin click — the same
+ * trust level the database applies to each RPC. Falls back to `getUser()` if
+ * local verification is unavailable.
+ */
+async function verifiedUser(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+): Promise<{ id: string; email: string } | null> {
+  try {
+    const { data, error } = await supabase.auth.getClaims();
+    if (!error) {
+      const claims = data?.claims;
+      return claims?.sub
+        ? { id: claims.sub, email: typeof claims.email === "string" ? claims.email : "" }
+        : null;
+    }
+  } catch {
+    // fall through to the network check
+  }
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  return user ? { id: user.id, email: user.email ?? "" } : null;
+}
+
+export const requireAdmin = cache(async (): Promise<AdminSession> => {
+  const supabase = await createClient();
+  const user = await verifiedUser(supabase);
 
   if (!user) redirect(`/sign-in?next=${encodeURIComponent(await adminReturnPath())}`);
 
@@ -206,8 +231,23 @@ export const requireAdmin = cache(async (): Promise<AdminSession> => {
     redirect("/dashboard");
   }
 
-  return { userId: user.id, email: user.email ?? "", role };
+  return { userId: user.id, email: user.email, role };
 });
+
+/**
+ * Runs a page's queries alongside the admin check instead of after it.
+ *
+ * Every admin RPC refuses non-staff callers in Postgres, so starting them early
+ * exposes nothing; the session is still awaited first, so a signed-out or
+ * non-staff visitor gets the redirect rather than a data error.
+ */
+export async function withAdmin<T>(load: () => Promise<T>): Promise<[AdminSession, T]> {
+  const data = load();
+  // Handled below; without this a redirect would leave it unobserved.
+  data.catch(() => undefined);
+  const session = await requireAdmin();
+  return [session, await data];
+}
 
 /* ── Readers ──────────────────────────────────────────────────────────────── */
 
@@ -243,10 +283,33 @@ export function getUsageSeries(days = 30) {
   return rpc<UsagePoint[]>("admin_usage_timeseries", { p_days: days });
 }
 
-export function getAIUsageBreakdown(days = 30) {
-  return rpc<AIUsageBreakdownRow[]>("admin_ai_usage_breakdown", {
+/**
+ * Models the product no longer calls. GPT-6 Luna through OpenRouter replaced
+ * direct OpenAI vision and every Gemini model on 2026-09-24; their old rows
+ * stay in `usage_logs` for billing history but are left out of the admin
+ * breakdowns, which are about what runs today.
+ */
+const RETIRED_MODELS = new Set(["gpt-5.6-luna"]);
+const RETIRED_REQUEST_TYPES = new Set([
+  "gemini_stream",
+  "gemini_generate",
+  "gemini_vision",
+  "openai_vision",
+]);
+
+export function isRetiredModel(row: { provider: string; model: string }) {
+  return (
+    RETIRED_MODELS.has(row.model) ||
+    row.model.startsWith("gemini-") ||
+    row.provider === "Google"
+  );
+}
+
+export async function getAIUsageBreakdown(days = 30) {
+  const rows = await rpc<AIUsageBreakdownRow[]>("admin_ai_usage_breakdown", {
     p_days: days,
   });
+  return rows.filter((row) => !isRetiredModel(row));
 }
 
 export function getSystemHealth() {
@@ -535,8 +598,9 @@ export function getMeetingBreakdown(days = 30) {
   return rpc<MeetingTypeRow[]>("admin_meeting_breakdown", { p_days: days });
 }
 
-export function getRequestMix(days = 30) {
-  return rpc<RequestMixRow[]>("admin_request_mix", { p_days: days });
+export async function getRequestMix(days = 30) {
+  const rows = await rpc<RequestMixRow[]>("admin_request_mix", { p_days: days });
+  return rows.filter((row) => !RETIRED_REQUEST_TYPES.has(row.request_type));
 }
 
 export function getGeoBreakdown() {
@@ -784,20 +848,38 @@ export type ProviderAccount = {
  * Never throws. A balance that cannot be read must not take down the page that
  * reports the outage.
  */
+// Each provider's billing API takes one to three seconds and both the
+// overview and Telemetry read it, so a successful answer is reused briefly.
+// Balances move with spend, not by the second; a minute of staleness is fine.
+const BALANCE_TTL_MS = 60_000;
+const BALANCE_TIMEOUT_MS = 5_000;
+let balanceCache: { at: number; accounts: ProviderAccount[] } | null = null;
+
 export async function getProviderBalances(): Promise<ProviderAccount[]> {
+  if (balanceCache && Date.now() - balanceCache.at < BALANCE_TTL_MS) {
+    return balanceCache.accounts;
+  }
   try {
     const supabase = await createClient();
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) return [];
 
-    const { data, error } = await supabase.functions.invoke("provider-balances", {
-      body: {},
-    });
+    const { data, error } = await Promise.race([
+      supabase.functions.invoke("provider-balances", { body: {} }),
+      new Promise<{ data: null; error: Error }>((resolve) =>
+        setTimeout(
+          () => resolve({ data: null, error: new Error("timed out") }),
+          BALANCE_TIMEOUT_MS,
+        ),
+      ),
+    ]);
     if (error) {
       console.error("[admin] provider-balances failed", error.message);
       return [];
     }
-    return (data?.accounts ?? []) as ProviderAccount[];
+    const accounts = (data?.accounts ?? []) as ProviderAccount[];
+    if (accounts.length > 0) balanceCache = { at: Date.now(), accounts };
+    return accounts;
   } catch (error) {
     console.error("[admin] provider-balances threw", error);
     return [];

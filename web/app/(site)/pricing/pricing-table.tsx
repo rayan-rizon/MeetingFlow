@@ -163,7 +163,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 aria-checked={isSelected}
                 onClick={() => setBilling(option)}
                 className={cn(
-                  "relative z-10 flex items-center justify-center gap-2 rounded-full px-5 py-2 text-[13px] font-semibold capitalize transition-colors duration-350 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer select-none",
+                  "relative z-10 flex min-w-[112px] items-center justify-center rounded-full px-6 py-2.5 text-sm font-semibold transition-colors duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer select-none active:scale-[0.98]",
                   isSelected
                     ? "text-brand-fg"
                     : "text-ink-secondary hover:text-ink",
@@ -183,19 +183,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                     }
                   />
                 )}
-                <span className="relative z-10">{option}</span>
-                {option === "annual" ? (
-                  <span
-                    className={cn(
-                      "relative z-10 inline-flex items-center rounded-full px-2.5 py-0.5 font-mono text-[10.5px] font-bold tracking-tight transition-all duration-350 ease-[cubic-bezier(0.22,1,0.36,1)]",
-                      isSelected
-                        ? "bg-surface-raised text-brand-300 shadow-[0_1px_4px_rgba(0,0,0,0.3)] ring-1 ring-black/30"
-                        : "bg-brand-400/18 text-brand-300 ring-1 ring-brand-400/35 shadow-[0_0_12px_rgba(255,85,0,0.18)]",
-                    )}
-                  >
-                    Billed yearly
-                  </span>
-                ) : null}
+                <span className="relative z-10">{option === "annual" ? "Annual" : "Monthly"}</span>
               </button>
             );
           })}
@@ -212,28 +200,48 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
           const credits = plan.usdCredits;
           const includedFeatures = plan.features.filter((f) => f.included);
           const formattedPrice = formatMoney(shown);
+          const annualSavingsPercent =
+            plan.usdCents > 0
+              ? Math.round(((plan.usdCents * 12 - plan.annualCents) / (plan.usdCents * 12)) * 100)
+              : 0;
           const billingSubtext = free
             ? "Free forever · No card required"
             : billing === "annual"
-              ? `${formatMoney(plan.annualCents)} billed yearly`
+              ? `${formatMoney(plan.annualCents)} billed yearly${
+                  annualSavingsPercent > 0 ? ` · Save ${annualSavingsPercent}%` : ""
+                }`
               : "Billed monthly";
 
           return (
             <article
               key={plan.id}
               className={cn(
-                "relative flex flex-col justify-between rounded-2xl p-5 md:p-5.5 transition-all duration-300 backdrop-blur-md",
+                // The panel surface so the cards stand off the black page; the
+                // featured plan adds a warm border and a wash from the top.
+                "relative isolate flex flex-col justify-between rounded-2xl border bg-surface-overlay p-5 shadow-panel transition-colors duration-200 md:p-5.5",
                 plan.featured
-                  ? "border border-brand-400/35 bg-gradient-to-b from-brand-400/[0.06] via-[#0f0c0a] to-surface-raised shadow-[0_4px_24px_rgba(255,85,0,0.12)]"
-                  : "border border-white/[0.085] bg-surface-raised hover:border-white/[0.14] hover:bg-surface-overlay shadow-card",
+                  ? "border-brand-400/40"
+                  : "border-hairline hover:border-hairline-strong",
               )}
             >
+              {plan.featured ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-32 rounded-t-2xl bg-gradient-to-b from-brand-400/[0.09] to-transparent"
+                />
+              ) : null}
               <div>
                 {plan.badge ? (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2 z-10 whitespace-nowrap pointer-events-none">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-400/35 bg-surface-overlay px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-300 shadow-[0_2px_8px_rgba(0,0,0,0.8)] whitespace-nowrap">
-                      <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_6px_#ff5500] animate-pulse" />
-                      <span>{plan.badge}</span>
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full border bg-surface-overlay px-3 py-1 text-[12px] font-medium whitespace-nowrap",
+                        plan.featured
+                          ? "border-brand-400/40 text-brand-300"
+                          : "border-hairline-strong text-ink-secondary",
+                      )}
+                    >
+                      {plan.badge}
                     </span>
                   </div>
                 ) : null}
@@ -298,9 +306,9 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                 </div>
 
                 {/* Unified Allowance Banner */}
-                <div className="mt-3.5 flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2">
+                <div className="mt-3.5 flex items-center justify-between rounded-xl border border-hairline-subtle bg-white/[0.03] px-3 py-2">
                   <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                    <p className="text-[12px] font-medium text-ink-tertiary">
                       Credits
                     </p>
                     <p className="tabular mt-0.5 text-[13px] font-bold text-white">
@@ -309,7 +317,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                   </div>
                   <div className="h-5 w-px bg-white/[0.08]" />
                   <div className="text-right">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                    <p className="text-[12px] font-medium text-ink-tertiary">
                       Saved profiles
                     </p>
                     <p className="tabular mt-0.5 text-[13px] font-bold text-white">
@@ -320,7 +328,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
 
                 {/* Feature Bullet List */}
                 <div className="mt-4 border-t border-white/[0.06] pt-3.5">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-tertiary">
+                  <p className="text-[12px] font-medium text-ink-tertiary">
                     Included
                   </p>
                   <ul className="mt-2.5 space-y-2">
@@ -329,7 +337,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                         key={feature.label}
                         className="flex items-start gap-2 text-[12.5px] leading-snug text-ink-secondary"
                       >
-                        <Check className="mt-0.5 size-3.5 shrink-0 text-brand-400" />
+                        <Check className="mt-0.5 size-3.5 shrink-0 text-ink-secondary" />
                         <span>{feature.label}</span>
                       </li>
                     ))}

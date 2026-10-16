@@ -60,6 +60,9 @@ const accountNav: NavItem[] = [
   { name: "Account", href: "/dashboard/profile", icon: UserRound },
 ];
 
+/** Sentence-case group label, matching the admin sidebar. */
+const GROUP_LABEL = "px-3 pb-1.5 text-[12px] font-medium text-ink-faint";
+
 const COLLAPSE_KEY = "mf.app.sidebar-collapsed";
 const WIDTH_OPEN = "264px";
 const WIDTH_COLLAPSED = "60px";
@@ -130,8 +133,8 @@ function NavLink({
       title={rail ? item.name : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "group relative flex items-center rounded-xl text-[13px] font-medium transition-colors duration-200",
-        rail ? "size-9 justify-center" : "gap-3 px-3 py-2.5",
+        "group relative flex items-center rounded-xl text-[13.5px] font-medium transition-colors duration-150",
+        rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
         active
           ? "text-ink"
           : "text-ink-tertiary hover:bg-white/[0.04] hover:text-ink-secondary",
@@ -140,18 +143,18 @@ function NavLink({
       {active ? (
         <motion.span
           layoutId={`app-nav-active-${rail ? "rail" : "wide"}`}
-          className="absolute inset-0 rounded-xl border border-hairline bg-white/[0.06]"
+          className="absolute inset-0 rounded-xl bg-white/[0.07]"
           transition={{ type: "spring", stiffness: 420, damping: 34 }}
         />
       ) : null}
-      {/* Amber rail marks the active row — the one place colour is spent in nav. */}
+      {/* The orange bar marks the active row — the one place colour is spent in nav. */}
       {active ? (
         <span className="absolute start-0 top-1/2 h-4 w-0.5 -translate-y-1/2 rounded-full bg-brand-400" />
       ) : null}
       <Icon
         className={cn(
           "relative size-4 shrink-0 transition-colors",
-          active ? "text-brand-400" : "text-ink-faint group-hover:text-ink-tertiary",
+          active ? "text-ink" : "text-ink-faint group-hover:text-ink-tertiary",
         )}
       />
       {rail ? (
@@ -201,7 +204,7 @@ function SidebarContent({
         {rail ? (
           <span aria-hidden="true" className="mx-auto block h-px w-5 bg-hairline" />
         ) : (
-          <p className="mf-eyebrow px-2 pb-1">Workspace</p>
+          <p className={GROUP_LABEL}>Workspace</p>
         )}
         {workspaceNav.map((item) => (
           <NavLink
@@ -218,7 +221,7 @@ function SidebarContent({
         {rail ? (
           <span aria-hidden="true" className="mx-auto block h-px w-5 bg-hairline" />
         ) : (
-          <p className="mf-eyebrow px-2 pb-1">Account</p>
+          <p className={GROUP_LABEL}>Account</p>
         )}
         {accountNav.map((item) => (
           <NavLink
@@ -235,8 +238,8 @@ function SidebarContent({
             onClick={onNavigate}
             title={rail ? "Admin panel" : undefined}
             className={cn(
-              "group flex items-center rounded-xl text-[13px] font-medium text-ink-tertiary transition-colors hover:bg-white/[0.04] hover:text-ink-secondary",
-              rail ? "size-9 justify-center" : "gap-3 px-3 py-2.5",
+              "group flex items-center rounded-xl text-[13.5px] font-medium text-ink-tertiary transition-colors duration-150 hover:bg-white/[0.04] hover:text-ink-secondary",
+              rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
             )}
           >
             <ShieldCheck className="size-4 shrink-0 text-ink-faint group-hover:text-ink-tertiary" />
@@ -252,37 +255,16 @@ function SidebarContent({
         ) : null}
       </nav>
 
-      <div className="mt-auto space-y-2">
-        {onToggleRail ? (
-          <button
-            type="button"
-            onClick={onToggleRail}
-            aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
-            title={rail ? "Expand sidebar" : "Collapse sidebar"}
-            aria-expanded={!rail}
-            className={cn(
-              "group hidden items-center justify-center rounded-xl text-ink-tertiary transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.04] hover:text-ink lg:flex",
-              rail ? "mx-auto size-9" : "h-8 w-full py-1.5",
-            )}
-          >
-            <PanelLeft
-              aria-hidden="true"
-              className="size-4 text-ink-tertiary transition-colors group-hover:text-ink"
-            />
-            <span className="sr-only">
-              {rail ? "Expand sidebar" : "Collapse sidebar"}
-            </span>
-          </button>
-        ) : null}
-
-        {/* Plan card: current tier and how much of it is left, always visible.
-            In the rail there is no room for a meter, so it collapses to the
-            one thing worth an icon — the way to change plan. */}
+      <div className="mt-auto space-y-4">
+        {/* Plan: the tier and how much of it is left, always visible. One
+            line and a meter; the header's download button stays the screen's
+            only filled call to action. The rail keeps just the way in. */}
         {rail ? (
           <Link
             href="/dashboard/billing"
             onClick={onNavigate}
-            className="grid size-9 place-items-center rounded-xl bg-brand-400 font-mono text-[10px] font-bold text-brand-fg transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-brand-300"
+            title={plan.isPaid ? "Manage plan" : "Upgrade"}
+            className="mx-auto grid size-9 place-items-center rounded-lg text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.96]"
           >
             <CreditCard className="size-4" />
             <span className="sr-only">
@@ -291,37 +273,34 @@ function SidebarContent({
           </Link>
         ) : (
           <div className="rounded-xl border border-hairline-subtle bg-white/[0.02] p-3">
-            <div className="mb-2.5 flex items-center justify-between gap-2">
-              <span className="font-display text-[13px] font-bold text-ink">
-                {plan.name}
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-[13.5px] font-semibold text-ink">
+                {plan.name} plan
               </span>
-              <span className="rounded-full border border-hairline bg-white/[0.04] px-2 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.14em] text-ink-tertiary">
-                {plan.isPaid ? "Paid" : "Free"}
-              </span>
+              <Link
+                href="/dashboard/billing"
+                onClick={onNavigate}
+                className="text-[13px] font-medium text-brand-300 transition-colors hover:text-brand-200"
+              >
+                {plan.isPaid ? "Manage" : "Upgrade"}
+              </Link>
             </div>
             <Meter
               label="Credits"
               used={plan.creditsUsed}
               limit={plan.creditLimit}
+              className="mt-3"
             />
-            <Link
-              href="/dashboard/billing"
-              onClick={onNavigate}
-              className="mt-3 flex h-8 w-full items-center justify-center rounded-lg bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[12px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
-            >
-              {plan.isPaid ? "Manage plan" : "Upgrade"}
-            </Link>
           </div>
         )}
 
-        <div className="space-y-1 border-t border-hairline-subtle pt-2">
-          {/* Clicking profile takes to /dashboard/profile (Account page) */}
+        <div className="space-y-1 border-t border-hairline-subtle pt-3">
           {rail ? (
             <Link
               href="/dashboard/profile"
               onClick={onNavigate}
               title="Account settings"
-              className="mx-auto grid size-9 place-items-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.12] hover:text-ink"
+              className="mx-auto grid size-9 place-items-center rounded-lg bg-white/[0.06] text-[10px] font-bold text-ink-secondary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.1] hover:text-ink active:scale-[0.96]"
             >
               {user.initials}
               <span className="sr-only">Account settings</span>
@@ -330,43 +309,53 @@ function SidebarContent({
             <Link
               href="/dashboard/profile"
               onClick={onNavigate}
-              className="group flex items-center gap-2.5 rounded-xl px-3 py-2 transition-colors hover:bg-white/[0.04]"
+              className="group flex items-center gap-3 rounded-xl px-3 py-2 transition-colors duration-150 hover:bg-white/[0.04]"
             >
               <span
                 aria-hidden="true"
-                className="grid size-7 shrink-0 place-items-center rounded-lg bg-white/[0.06] font-mono text-[10px] font-bold text-ink-secondary transition-colors group-hover:bg-white/[0.1] group-hover:text-ink"
+                className="grid size-8 shrink-0 place-items-center rounded-full bg-white/[0.07] text-[11px] font-bold text-ink-secondary"
               >
                 {user.initials}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] font-semibold text-ink transition-colors group-hover:text-brand-300">
+                <span className="block truncate text-[13px] font-medium text-ink">
                   {user.name}
                 </span>
-                <span className="block truncate text-[10px] text-ink-faint">
+                <span className="block truncate text-[11.5px] text-ink-faint">
                   {user.email}
                 </span>
               </span>
             </Link>
           )}
 
-          {/* Sign out lives here as well as in the avatar menu: the menu is a
-              discoverability problem on a screen where every other destination
-              is a visible row in this list. */}
-          <button
-            type="button"
-            onClick={onSignOut}
-            className={cn(
-              "group flex items-center rounded-xl text-[13px] font-medium text-ink-tertiary transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-danger-dim hover:text-danger",
-              rail ? "size-9 justify-center" : "w-full gap-3 px-3 py-2.5",
-            )}
-          >
-            <LogOut className="size-4 shrink-0 text-ink-faint transition-colors group-hover:text-danger" />
-            {rail ? (
-              <span className="sr-only">Sign out</span>
-            ) : (
-              <span className="truncate">Sign out</span>
-            )}
-          </button>
+          {/* Sign out stays a visible row rather than hiding in the avatar
+              menu; collapse shares its line so neither floats on its own. */}
+          <div className={cn("flex items-center", rail ? "flex-col gap-0.5" : "justify-between")}>
+            <button
+              type="button"
+              onClick={onSignOut}
+              title={rail ? "Sign out" : undefined}
+              className={cn(
+                "group flex items-center rounded-xl text-[13.5px] font-medium text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.97]",
+                rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
+              )}
+            >
+              <LogOut className="size-4 shrink-0 text-ink-faint transition-colors group-hover:text-ink-tertiary" />
+              {rail ? <span className="sr-only">Sign out</span> : "Sign out"}
+            </button>
+            {onToggleRail ? (
+              <button
+                type="button"
+                onClick={onToggleRail}
+                aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+                title={rail ? "Expand sidebar" : "Collapse sidebar"}
+                aria-expanded={!rail}
+                className="hidden size-10 place-items-center rounded-xl text-ink-faint transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.96] lg:grid"
+              >
+                <PanelLeft aria-hidden="true" className="size-4" />
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     </div>
@@ -600,7 +589,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main" className="mx-auto max-w-[1440px] px-4 py-5 md:px-6 md:py-7">
+        <main id="main" className="mf-app mx-auto max-w-[1440px] px-4 py-5 md:px-6 md:py-7">
           {children}
         </main>
       </div>
