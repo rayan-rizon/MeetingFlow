@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 public struct HistoryDataView: View {
@@ -7,6 +8,8 @@ public struct HistoryDataView: View {
     @State private var showDeleteAccountConfirm = false
     @State private var isDeletingAccount = false
     @State private var deleteAccountError: String?
+    @State private var deleteAccountCanContactSupport = false
+    @ObservedObject private var store = SessionStore.shared
     @ObservedObject private var auth = SupabaseService.shared
 
     public init() {}
@@ -25,6 +28,13 @@ public struct HistoryDataView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 SettingsPageSections(spacing: 24) {
+                    if let message = store.persistenceError {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(message).fixedSize(horizontal: false, vertical: true)
+                            Text("Keep Meeting Flow open and retry before signing out.").font(.caption)
+                            Button("Retry saving history") { store.retryFailedWrites() }
+                        }
+                    }
                     VStack(alignment: .leading, spacing: 5) {
                         Text("History & data")
                             .font(.system(size: 22, weight: .bold, design: .rounded))
@@ -108,6 +118,11 @@ public struct HistoryDataView: View {
                                             set: { if !$0 { deleteAccountError = nil } }
                                         )
                                     ) {
+                                        if deleteAccountCanContactSupport {
+                                            Button("Contact support") {
+                                                if let url = URL(string: "https://meetingflow.app/contact") { NSWorkspace.shared.open(url) }
+                                            }
+                                        }
                                         Button("OK", role: .cancel) {}
                                     } message: {
                                         Text(deleteAccountError ?? "")
@@ -144,7 +159,11 @@ public struct HistoryDataView: View {
                 // Server side is gone; nothing local may outlive it.
                 await Self.wipeLocalData()
             } catch {
-                deleteAccountError = error.localizedDescription
+                let message = ErrorPresentation.message(for: error, fallback: "Couldn’t confirm account deletion. Check your account before trying again.")
+                deleteAccountCanContactSupport = ErrorPresentation.shouldContactSupport(for: error)
+                deleteAccountError = deleteAccountCanContactSupport
+                    ? message + " If it still cannot be deleted, contact support so we can check the request."
+                    : message
             }
             isDeletingAccount = false
         }

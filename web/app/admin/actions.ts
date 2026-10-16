@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
+import { adminActionFailure as actionFailure, fieldFailure } from "@/lib/admin-errors";
 import type { ActionState } from "./action-state";
 
 const UUID_PATTERN =
@@ -25,7 +26,7 @@ async function assertAdmin(): Promise<ActionState | null> {
   if (session.role !== "admin") {
     return {
       status: "error",
-      message: "Support accounts cannot make changes.",
+      message: "Your support role is read-only. Ask an admin to make this change.",
     };
   }
   return null;
@@ -41,21 +42,6 @@ function int(form: FormData, key: string): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function actionFailure(
-  operation: string,
-  error: { code?: string; message: string },
-): ActionState {
-  console.error(`[admin action] ${operation} failed`, {
-    code: error.code,
-    message: error.message,
-  });
-  return {
-    status: "error",
-    message:
-      "The change could not be completed. Nothing was updated; try again.",
-  };
-}
-
 /* ── User access ─────────────────────────────────────────────────────────── */
 
 export async function inviteUser(
@@ -67,7 +53,7 @@ export async function inviteUser(
 
   const email = str(formData, "email").toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-    return { status: "error", message: "Enter a valid email address." };
+    return fieldFailure("email", "Enter a valid email address.");
   }
 
   const supabase = await createClient();
@@ -91,7 +77,7 @@ export async function setUserSuspension(
   const userId = str(formData, "user_id");
   const suspended = str(formData, "suspended") === "true";
   if (!UUID_PATTERN.test(userId)) {
-    return { status: "error", message: "Invalid user id." };
+    return { status: "error", message: "This user link is no longer valid. Reopen the account from Users and try again." };
   }
 
   const supabase = await createClient();
@@ -99,7 +85,7 @@ export async function setUserSuspension(
     p_user: userId,
     p_suspended: suspended,
   });
-  if (error) return actionFailure("set user suspension", error);
+  if (error) return actionFailure("change account access", error);
 
   revalidatePath(`/admin/users/${userId}`);
   revalidatePath("/admin/users");
@@ -126,13 +112,13 @@ export async function setUserPlan(
   const status = str(formData, "status") || "active";
 
   if (!UUID_PATTERN.test(userId)) {
-    return { status: "error", message: "Invalid user id." };
+    return { status: "error", message: "This user link is no longer valid. Reopen the account from Users and try again." };
   }
   if (!planId) {
-    return { status: "error", message: "Pick a plan first." };
+    return fieldFailure("plan_id", "Pick a plan first.");
   }
   if (!SUBSCRIPTION_STATUSES.has(status)) {
-    return { status: "error", message: "Pick a valid subscription status." };
+    return fieldFailure("status", "Pick a valid subscription status.");
   }
 
   const supabase = await createClient();
@@ -142,7 +128,7 @@ export async function setUserPlan(
     p_status: status,
   });
 
-  if (error) return actionFailure("set user plan", error);
+  if (error) return actionFailure("change this user’s plan", error);
 
   revalidatePath(`/admin/users/${userId}`);
   revalidatePath("/admin/users");
@@ -163,10 +149,10 @@ export async function setUserRole(
   const userId = str(formData, "user_id");
   const role = str(formData, "role");
   if (!UUID_PATTERN.test(userId)) {
-    return { status: "error", message: "Invalid user id." };
+    return { status: "error", message: "This user link is no longer valid. Reopen the account from Users and try again." };
   }
   if (!new Set(["none", "support", "admin"]).has(role)) {
-    return { status: "error", message: "Pick a valid staff role." };
+    return fieldFailure("role", "Pick a valid staff role.");
   }
 
   const supabase = await createClient();
@@ -175,7 +161,7 @@ export async function setUserRole(
     p_role: role === "none" ? null : role,
   });
 
-  if (error) return actionFailure("set user role", error);
+  if (error) return actionFailure("change this staff role", error);
 
   revalidatePath(`/admin/users/${userId}`);
   revalidatePath("/admin/users");
@@ -196,7 +182,7 @@ export async function updatePlan(
   if (denied) return denied;
 
   const id = str(formData, "id");
-  if (!id) return { status: "error", message: "Missing plan id." };
+  if (!id) return { status: "error", message: "This plan could not be identified. Reload Plans and try again." };
 
   const creditLimit = int(formData, "credit_limit");
   const usdCents = int(formData, "price_usd_cents");
@@ -204,17 +190,12 @@ export async function updatePlan(
   const burstRefill = int(formData, "burst_refill_per_min");
 
   // -1 is the sentinel for "unlimited"; anything else negative is a typo.
-  if (creditLimit < -1 || usdCents < 0) {
-    return { status: "error", message: "Values cannot be negative." };
-  }
+  if (creditLimit < -1) return fieldFailure("credit_limit", "Enter zero or more credits, or −1 for unlimited.");
+  if (usdCents < 0) return fieldFailure("price_usd_cents", "Price must be zero or greater.");
   // Caught here as well as in the database so the operator gets the reason
   // rather than a raised exception surfaced as a generic failure.
   if (burstRefill > burstCapacity) {
-    return {
-      status: "error",
-      message:
-        "Refill per minute cannot exceed burst capacity — the plan could never burst.",
-    };
+    return fieldFailure("burst_refill_per_min", "Refill per minute must be no greater than Burst capacity.");
   }
 
   const supabase = await createClient();
@@ -271,22 +252,16 @@ export async function updateCreditPack(
   if (denied) return denied;
 
   const id = str(formData, "id");
-  if (!id) return { status: "error", message: "Missing pack id." };
+  if (!id) return { status: "error", message: "This credit pack could not be identified. Reload Plans and try again." };
 
   const credits = int(formData, "credits");
   const usdCents = int(formData, "price_usd_cents");
 
   if (credits <= 0) {
-    return {
-      status: "error",
-      message: "Credit grants must be greater than zero.",
-    };
+    return fieldFailure("credits", "Credit grants must be greater than zero.");
   }
   if (usdCents <= 0) {
-    return {
-      status: "error",
-      message: "Pack prices must be greater than zero.",
-    };
+    return fieldFailure("price_usd_cents", "Pack prices must be greater than zero.");
   }
 
   const supabase = await createClient();
@@ -322,28 +297,22 @@ export async function createPromoCode(
 
   const code = str(formData, "code").toUpperCase();
   if (!/^[A-Z0-9_-]{3,32}$/.test(code)) {
-    return {
-      status: "error",
-      message: "Codes are 3–32 characters: A–Z, 0–9, dash or underscore.",
-    };
+    return fieldFailure("code", "Codes are 3–32 characters: A–Z, 0–9, dash or underscore.");
   }
 
   const discount = int(formData, "discount_percent");
   if (discount < 1 || discount > 100) {
-    return { status: "error", message: "Discount must be between 1 and 100." };
+    return fieldFailure("discount_percent", "Discount must be between 1 and 100.");
   }
 
   const maxRedemptions = int(formData, "max_redemptions");
   const validUntil = str(formData, "valid_until");
   if (maxRedemptions < 0) {
-    return {
-      status: "error",
-      message: "Maximum redemptions must be zero or greater.",
-    };
+    return fieldFailure("max_redemptions", "Maximum redemptions must be zero or greater.");
   }
   const validUntilDate = validUntil ? new Date(validUntil) : null;
   if (validUntilDate && Number.isNaN(validUntilDate.getTime())) {
-    return { status: "error", message: "Enter a valid expiry date." };
+    return fieldFailure("valid_until", "Enter a valid expiry date.");
   }
 
   const supabase = await createClient();
@@ -358,10 +327,7 @@ export async function createPromoCode(
   if (error) {
     if (error.code !== "23505")
       return actionFailure("create promo code", error);
-    return {
-      status: "error",
-      message: `${code} already exists.`,
-    };
+    return fieldFailure("code", `${code} already exists. Choose another code or edit the existing one.`);
   }
 
   revalidatePath("/admin/promo-codes");
@@ -378,17 +344,20 @@ export async function togglePromoCode(
   const id = str(formData, "id");
   const nextActiveRaw = str(formData, "next_active");
   if (!UUID_PATTERN.test(id) || !["true", "false"].includes(nextActiveRaw)) {
-    return { status: "error", message: "Invalid promo code change." };
+    return { status: "error", message: "This promo code could not be identified. Reload Promo codes and try again." };
   }
   const nextActive = nextActiveRaw === "true";
 
   const supabase = await createClient();
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("promo_codes")
     .update({ is_active: nextActive })
-    .eq("id", id);
+    .eq("id", id)
+    .select("id")
+    .maybeSingle();
 
-  if (error) return actionFailure("toggle promo code", error);
+  if (error) return actionFailure("change this promo code", error);
+  if (!data) return actionFailure("change this promo code", { code: "RECORD_NOT_FOUND", message: "Promo code update returned no record." });
 
   revalidatePath("/admin/promo-codes");
   return {
@@ -413,14 +382,14 @@ export async function clearFreeRefusal(
 
   const userId = str(formData, "user_id");
   if (!UUID_PATTERN.test(userId)) {
-    return { status: "error", message: "Invalid user id." };
+    return { status: "error", message: "This user link is no longer valid. Reopen the account from Users and try again." };
   }
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("admin_clear_free_refusal", {
     p_user: userId,
   });
-  if (error) return actionFailure("clear free refusal", error);
+  if (error) return actionFailure("lift this account’s restriction", error);
 
   revalidatePath("/admin/billing");
   return {

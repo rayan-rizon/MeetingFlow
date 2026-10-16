@@ -567,7 +567,7 @@ public enum AppError: Error, LocalizedError, Sendable {
         case .keychainAccessFailed:
             return "macOS blocked access to your saved credentials. Unlock your login keychain in Keychain Access, then try again."
         case .databaseError, .cacheCorrupted:
-            return "Local data couldn't be read and is being rebuilt. Your meeting can continue — recent history may be missing."
+            return "Couldn’t read local data. Restart Meeting Flow and try again. Check storage space and folder permissions if history is still unavailable."
         case .audioInputUnavailable:
             return "No microphone is available. Check your input device in System Settings › Sound."
         case .transcriptionFailed:

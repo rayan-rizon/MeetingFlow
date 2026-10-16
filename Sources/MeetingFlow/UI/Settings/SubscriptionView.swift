@@ -26,6 +26,7 @@ struct SubscriptionView: View {
     @State private var successPackCredits: Int?
     @State private var checkoutError: String? = nil
     @State private var showCheckoutError = false
+    @State private var checkoutSupportAvailable = false
     @State private var isSyncing = false
     @Namespace private var billingNamespace
 
@@ -109,6 +110,9 @@ struct SubscriptionView: View {
             }
         }
         .alert("Checkout Failed", isPresented: $showCheckoutError, actions: {
+            if checkoutSupportAvailable, let url = URL(string: "https://meetingflow.app/contact") {
+                Button("Contact support") { NSWorkspace.shared.open(url) }
+            }
             Button("OK", role: .cancel) {}
         }, message: {
             Text(checkoutError ?? "Could not open the checkout page. Please check your connection and try again.")
@@ -1130,10 +1134,10 @@ struct SubscriptionView: View {
                     promoCode: promoIsValid == true ? promoCode : nil,
                     billingInterval: isAnnualBilling ? "annual" : "monthly"
                 )
-                await MainActor.run {
+                try await MainActor.run {
                     upgradingPlanId = nil
                     #if canImport(AppKit)
-                    NSWorkspace.shared.open(url)
+                    guard NSWorkspace.shared.open(url) else { throw URLError(.cannotOpenFile) }
                     #endif
                 }
             } catch {
@@ -1153,10 +1157,10 @@ struct SubscriptionView: View {
         Task {
             do {
                 let url = try await subscriptionService.createCreditPackCheckout(packId: pack.id)
-                await MainActor.run {
+                try await MainActor.run {
                     buyingPackId = nil
                     #if canImport(AppKit)
-                    NSWorkspace.shared.open(url)
+                    guard NSWorkspace.shared.open(url) else { throw URLError(.cannotOpenFile) }
                     #endif
                 }
             } catch {
@@ -1170,15 +1174,11 @@ struct SubscriptionView: View {
     }
 
     private func friendlyCheckoutError(_ error: Error) -> String {
-        let msg = error.localizedDescription.lowercased()
-        if msg.contains("401") || msg.contains("unauthorized") || msg.contains("token") || msg.contains("sign in") {
-            return "Your session expired. Please sign out, sign back in, and try again."
-        } else if msg.contains("network") || msg.contains("offline") || msg.contains("connection") {
-            return "No internet connection. Please check your network and try again."
-        } else if msg.contains("404") || msg.contains("not found") {
-            return "This plan could not be found. Please restart the app and try again."
-        }
-        return "Could not open the checkout page. Please try again in a moment."
+        let message = ErrorPresentation.message(for: error, fallback: "Couldn’t open checkout. Check your connection and try again. Check your subscription before retrying if you already completed payment.")
+        checkoutSupportAvailable = ErrorPresentation.shouldContactSupport(for: error)
+        return checkoutSupportAvailable
+            ? message + " If it keeps failing, contact support so we can check the billing request."
+            : message
     }
 
     private func checkPromo() {
@@ -1192,7 +1192,7 @@ struct SubscriptionView: View {
                     if result.is_valid {
                         promoMessage = "✓ \(result.discount_percent ?? 0)% off first payment"
                     } else {
-                        promoMessage = result.error_message ?? "Invalid code"
+                        promoMessage = "That code is invalid, expired, or unavailable for this purchase. Check it or continue without a code."
                     }
                     isCheckingPromo = false
                 }
@@ -1211,10 +1211,10 @@ struct SubscriptionView: View {
             do {
                 let url = try await subscriptionService.createCancellationPortal()
                 #if canImport(AppKit)
-                NSWorkspace.shared.open(url)
+                guard NSWorkspace.shared.open(url) else { throw URLError(.cannotOpenFile) }
                 #endif
             } catch {
-                checkoutError = error.localizedDescription
+                checkoutError = friendlyCheckoutError(error)
                 showCheckoutError = true
             }
         }
@@ -1225,10 +1225,12 @@ struct SubscriptionView: View {
             do {
                 let url = try await subscriptionService.createPortal()
                 #if canImport(AppKit)
-                NSWorkspace.shared.open(url)
+                guard NSWorkspace.shared.open(url) else { throw URLError(.cannotOpenFile) }
                 #endif
             } catch {
                 AppLogger.network.error("Portal failed: \(error.localizedDescription)")
+                checkoutError = friendlyCheckoutError(error)
+                showCheckoutError = true
             }
         }
     }

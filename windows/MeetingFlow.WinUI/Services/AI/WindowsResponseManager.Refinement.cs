@@ -94,7 +94,7 @@ internal sealed partial class WindowsResponseManager
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            throw new InvalidOperationException(
+            throw new UserFacingException(
                 "The AI response ended before a reliable answer was available.");
         }
     }
@@ -120,7 +120,7 @@ internal sealed partial class WindowsResponseManager
             cancellationToken,
             new RetryDirective(ForceRelevance: factConflict, ForceTextCleanup: factConflict));
         return retry?.Text ??
-            throw new InvalidOperationException("The AI returned an unreliable answer. Try again.");
+            throw new UserFacingException("The AI returned an unreliable answer. Try again.");
     }
 
     private async Task<string> ImproveGenericResponseAsync(
@@ -413,7 +413,7 @@ internal sealed partial class WindowsResponseManager
             ResponseQualityValidator.IsLikelyGenericOffTopic(finalized, context.Question, context.DetectedLanguage);
         if (unusable)
         {
-            throw new InvalidOperationException("The AI returned unusable text. Try again.");
+            throw new UserFacingException("The AI returned unusable text. Try again.");
         }
         return finalized;
     }

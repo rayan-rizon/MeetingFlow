@@ -1,8 +1,10 @@
 "use client";
 
+import { RecoveryNotice } from "@/components/app/recovery-notice";
+import { userFailure, type UserFailure } from "@/lib/user-errors";
 import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Check, Eye, EyeOff, Loader2, Lock } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -66,7 +68,7 @@ export function ResetPasswordForm() {
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UserFailure | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -80,10 +82,10 @@ export function ResetPasswordForm() {
     setError(null);
 
     if (password.length < 8) {
-      return setError("Password must be at least 8 characters.");
+      return setError({ message: "Password must be at least 8 characters.", recovery: "edit" });
     }
     if (password !== confirm) {
-      return setError("Passwords do not match.");
+      return setError({ message: "Passwords do not match.", recovery: "edit" });
     }
 
     setBusy(true);
@@ -99,9 +101,7 @@ export function ResetPasswordForm() {
         router.refresh();
       }, 1200);
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not update password.",
-      );
+      setError(userFailure("password", caught));
       setBusy(false);
     }
   }
@@ -162,14 +162,7 @@ export function ResetPasswordForm() {
           <p className="text-xs text-danger">Passwords do not match.</p>
         ) : null}
 
-        <div aria-live="polite" aria-atomic="true">
-          {error ? (
-            <p className="flex items-start gap-2 rounded-xl border border-danger/25 bg-danger-dim px-3.5 py-2.5 text-[13px] leading-relaxed text-danger">
-              <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-              {error}
-            </p>
-          ) : null}
-        </div>
+        {error ? <RecoveryNotice failure={error} returnTo="/reset-password" /> : null}
 
         <button
           type="submit"

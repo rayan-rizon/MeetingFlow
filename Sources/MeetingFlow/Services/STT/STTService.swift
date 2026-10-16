@@ -306,7 +306,7 @@ public final class STTService: ObservableObject {
             // that opens the right System Settings pane. Setting a second, generic
             // warning here would stack an unactionable message on top of it.
             if isListening, SystemAudioStatus.shared.state != .permissionRequired {
-                warningMessage = "⚠️ System Audio Capture Failed: \(error)"
+                warningMessage = "Speaker audio could not start. Check Screen Recording access and your selected output device in Settings, then retry."
             }
             return
         }

@@ -34,8 +34,7 @@ export default function RootError({
           Something went wrong
         </h1>
         <p className="mt-2 text-[13px] leading-relaxed text-ink-tertiary">
-          This page could not be completed. Try again; if the problem continues,
-          share the reference below with support.
+          This page could not be completed. Try again. {error.digest ? "If it continues, contact support with the reference below." : "Reload the page if it still cannot load."}
         </p>
         {/* The digest is what support needs to find this in the logs. */}
         {error.digest ? (
@@ -61,6 +60,7 @@ export default function RootError({
             Go home
           </Link>
         </div>
+          {error.digest ? <a href="/contact" className="mt-5 inline-block text-[13px] font-semibold text-ink-secondary underline underline-offset-4">Contact support</a> : null}
       </div>
     </div>
   );

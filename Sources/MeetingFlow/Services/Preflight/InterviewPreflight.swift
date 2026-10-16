@@ -64,6 +64,8 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
     public let screenRecordingGranted: Bool
     public let transcriptionEngine: TranscriptionEngine
     public let transcriptionReady: Bool
+    public let transcriptionDetail: String?
+    public let transcriptionLoading: Bool
     public let speechPermission: InterviewSpeechPermission
     public let networkOnline: Bool
     public let networkLatencyMs: Int
@@ -76,6 +78,8 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         screenRecordingGranted: Bool,
         transcriptionEngine: TranscriptionEngine,
         transcriptionReady: Bool,
+        transcriptionDetail: String? = nil,
+        transcriptionLoading: Bool = false,
         speechPermission: InterviewSpeechPermission = .authorized,
         networkOnline: Bool,
         networkLatencyMs: Int = 0,
@@ -87,6 +91,8 @@ public struct InterviewPreflightInputs: Equatable, Sendable {
         self.screenRecordingGranted = screenRecordingGranted
         self.transcriptionEngine = transcriptionEngine
         self.transcriptionReady = transcriptionReady
+        self.transcriptionDetail = transcriptionDetail
+        self.transcriptionLoading = transcriptionLoading
         self.speechPermission = speechPermission
         self.networkOnline = networkOnline
         self.networkLatencyMs = networkLatencyMs
@@ -122,7 +128,7 @@ public enum InterviewPreflightEngine {
             checks.append(check(
                 "transcription",
                 "Transcription",
-                inputs.transcriptionReady ? "On-device model ready · uses no credits" : "On-device model is still loading",
+                inputs.transcriptionReady ? "On-device model ready · uses no credits" : (inputs.transcriptionDetail ?? (inputs.transcriptionLoading ? "On-device model is loading" : RecoveryError.modelUnavailable.localizedDescription)),
                 "waveform.and.mic",
                 state
             ))
@@ -255,6 +261,8 @@ public final class InterviewPreflightService: ObservableObject {
             screenRecordingGranted: isScreenRecordingGranted,
             transcriptionEngine: engine,
             transcriptionReady: engine == .whisper ? WhisperState.shared.isModelReady : true,
+            transcriptionDetail: WhisperState.shared.failureMessage,
+            transcriptionLoading: WhisperState.shared.isDownloading,
             speechPermission: speechPermission,
             networkOnline: monitor.isOnline,
             networkLatencyMs: monitor.lastLatencyMs,

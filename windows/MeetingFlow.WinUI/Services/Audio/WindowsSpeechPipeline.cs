@@ -233,7 +233,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         string message = capture.SystemAudioRequested
             ? "No usable microphone or system-audio device is available."
             : capture.MicrophoneFailure?.Message ?? "No usable microphone is available.";
-        throw new InvalidOperationException(message, capture.MicrophoneFailure);
+        throw new UserFacingException("Couldn’t start audio capture. Connect or enable a microphone or speaker in Windows Sound settings and allow microphone access in Privacy & security, then retry.");
     }
 
     private static void LogDegradedCaptureMode(CaptureStartResult capture)

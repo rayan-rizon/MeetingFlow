@@ -242,17 +242,17 @@ internal sealed partial class WindowsResponseManager
     {
         if (!_networkMonitor.IsConnected)
         {
-            throw new InvalidOperationException("No internet connection. Check your network, then try again.");
+            throw new UserFacingException("No internet connection. Check your network, then try again.");
         }
 
         if (!SupabaseService.Shared.IsAuthenticated)
         {
-            throw new InvalidOperationException("Not authenticated. Please sign in.");
+            throw new UserFacingException("Not authenticated. Please sign in.");
         }
 
         if (!canUseBillableAi)
         {
-            throw new InvalidOperationException(SubscriptionService.Shared.BillableUnavailableReason);
+            throw new UserFacingException(SubscriptionService.Shared.BillableUnavailableReason);
         }
     }
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -776,27 +776,37 @@ export function WindowPicker({
  * rather than to the proportions of a signup form.
  */
 export const FIELD =
-  "h-8.5 w-full rounded-lg border border-hairline bg-white/[0.03] px-2.5 text-base sm:text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/50 focus:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-60";
+  "h-8.5 w-full rounded-lg border border-hairline bg-white/[0.03] px-2.5 text-base sm:text-[12px] text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-brand-400/50 focus:bg-white/[0.05] aria-invalid:border-danger/60 aria-invalid:bg-danger/[0.04] aria-invalid:focus:border-danger disabled:cursor-not-allowed disabled:opacity-60";
 
 export function Field({
   label,
   hint,
+  error,
   htmlFor,
   children,
   className,
 }: {
   label: string;
   hint?: string;
+  error?: string;
   htmlFor?: string;
   children: ReactNode;
   className?: string;
 }) {
+  const errorId = htmlFor ? `${htmlFor}-error` : undefined;
+  const control = error && isValidElement(children) && typeof children.type === "string" && ["input", "select", "textarea"].includes(children.type)
+    ? cloneElement(children as ReactElement<{ "aria-invalid"?: boolean; "aria-describedby"?: string }>, {
+        "aria-invalid": true,
+        "aria-describedby": [children.props && (children.props as { "aria-describedby"?: string })["aria-describedby"], errorId].filter(Boolean).join(" "),
+      })
+    : children;
   return (
     <div className={cn("space-y-1.5", className)}>
       <label htmlFor={htmlFor} className={cn(MICRO, MUTED, "block")}>
         {label}
       </label>
-      {children}
+      {control}
+      {error ? <p id={errorId} className="text-[12px] leading-snug text-danger">{error}</p> : null}
       {hint ? (
         <p className="text-[11px] leading-snug text-ink-faint">{hint}</p>
       ) : null}
@@ -858,7 +868,7 @@ export function Notice({
 }) {
   return (
     <p
-      role="status"
+      role={status === "error" ? "alert" : "status"}
       className={cn(
         "flex items-start gap-1.5 text-[11.5px] leading-snug",
         status === "success" ? "text-ok" : "text-danger",
@@ -876,7 +886,7 @@ export function Notice({
 export function ReadOnlyNote({ children }: { children?: ReactNode }) {
   return (
     <p className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
-      {children ?? "Support accounts have read-only access."}
+      {children ?? "Your support role is read-only. Ask an admin to make changes."}
     </p>
   );
 }

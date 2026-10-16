@@ -1,0 +1,91 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readUserResponse, userFailure, UserRequestError, type UserOperation } from "../lib/user-errors";
+import { adminActionFailure, fieldFailure } from "../lib/admin-errors";
+import { billingErrorResponse } from "../lib/billing-errors";
+
+async function failureOf(response: Response, operation: UserOperation) {
+  try { await readUserResponse(response, operation); }
+  catch (error) { assert.ok(error instanceof UserRequestError); return error; }
+  assert.fail("Expected a recoverable request failure");
+}
+
+test("unknown provider, transport and non-JSON failures never become user copy", async () => {
+  for (const operation of ["checkout", "portal", "profile", "reset-email", "password", "delete", "google"] as const) {
+    assert.doesNotMatch(userFailure(operation, new Error("private SQL token=secret Failed to fetch")).message, /private|SQL|secret|Failed to fetch/);
+  }
+  await assert.rejects(readUserResponse(new Response("<html>provider stack trace</html>", { status: 502 }), "checkout"), (error) => {
+    assert.ok(error instanceof UserRequestError);
+    assert.match(error.message, /checkout/);
+    assert.doesNotMatch(error.message, /html|stack trace/);
+    return true;
+  });
+});
+
+test("session and password errors lead to a usable recovery path", () => {
+  assert.equal(userFailure("checkout", undefined, 401).recovery, "signin");
+  assert.equal(userFailure("profile", { code: "session_not_found" }).recovery, "signin");
+  assert.equal(userFailure("password", { name: "AuthSessionMissingError" }).recovery, "reset");
+  assert.equal(userFailure("password", { code: "otp_expired" }).recovery, "reset");
+  assert.equal(userFailure("password", { code: "same_password" }).recovery, "edit");
+  assert.match(userFailure("password", { code: "weak_password" }).message, /stronger password/);
+  assert.match(userFailure("reset-email", undefined, 429).message, /Wait a minute/);
+  assert.equal(userFailure("delete", undefined, 409).recovery, "billing");
+  assert.equal(userFailure("delete", undefined, 501).recovery, "support");
+  assert.equal(userFailure("delete", undefined, 501).support, true);
+  assert.equal(userFailure("portal", undefined, 404).recovery, "reload");
+  assert.equal(userFailure("checkout", undefined, 400, "unknown internal detail").recovery, "reload");
+  assert.equal(userFailure("delete", undefined, 503).recovery, "reload");
+  assert.equal(userFailure("delete", undefined, 503).support, true);
+  assert.equal(userFailure("delete", new Error("network timeout")).support, undefined);
+  assert.equal(userFailure("checkout", undefined, 502).support, true);
+  assert.equal(userFailure("checkout", undefined, 429).support, undefined);
+  assert.equal(userFailure("profile", undefined, 500).support, undefined);
+  assert.equal(userFailure("signin", { code: "user_banned" }).support, true);
+});
+
+test("promo and security-check problems retain specific safe instructions", async () => {
+  for (const message of ["Invalid promo code.", "Promo code has expired.", "Promo code does not apply to this plan.", "You have already used this code."]) {
+    const error = await failureOf(Response.json({ error: message }, { status: 400 }), "checkout");
+    assert.equal(error.failure.recovery, "edit");
+    assert.ok(error.message.includes(message));
+  }
+  assert.match(userFailure("signin", undefined, 400, "Security check expired or failed. Please try again.").message, /Security check/);
+  assert.doesNotMatch(userFailure("signin", undefined, 400, "private credential rejected").message, /private/);
+});
+
+test("billing responses keep private diagnostics in logs and carry a matching reference", async () => {
+  const logged: unknown[][] = [];
+  const original = console.error;
+  console.error = (...args) => { logged.push(args); };
+  try {
+    const response = billingErrorResponse("checkout", 502, { error: "provider secret SQL details" });
+    const body = await response.clone().json();
+    assert.doesNotMatch(body.error, /secret|SQL|provider/);
+    assert.match(body.reference, /^MF-/);
+    assert.equal((logged[0][1] as { reference: string }).reference, body.reference);
+    const caught = await failureOf(response, "checkout");
+    assert.equal(caught.failure.reference, body.reference);
+    const promo = billingErrorResponse("checkout", 400, { error: "Invalid promo code." });
+    assert.equal((await failureOf(promo, "checkout")).failure.recovery, "edit");
+  } finally { console.error = original; }
+});
+
+test("admin failures show a safe code, permission hint and traceable reference", () => {
+  const original = console.error;
+  const logged: unknown[][] = [];
+  console.error = (...args) => { logged.push(args); };
+  try {
+    const result = adminActionFailure("save this plan", { code: "42501", message: "secret database policy" });
+    assert.equal(result.code, "42501");
+    assert.equal(result.support, true);
+    assert.match(result.message, /permission|administrator/);
+    assert.doesNotMatch(result.message, /secret|database policy|Nothing was updated/);
+    assert.equal((logged[0][1] as { reference: string }).reference, result.reference);
+    assert.equal(adminActionFailure("save", { code: "unsafe <code>", message: "private" }).code, undefined);
+    assert.equal(adminActionFailure("save", { code: "23505", message: "duplicate" }).support, false);
+    assert.match(adminActionFailure("save", { code: "RECORD_NOT_FOUND", message: "private" }).message, /no longer available/);
+    assert.equal(adminActionFailure("save", { code: "RECORD_NOT_FOUND", message: "private" }).support, false);
+    assert.deepEqual(fieldFailure("email", "Enter a valid email." ).fieldErrors, { email: "Enter a valid email." });
+  } finally { console.error = original; }
+});

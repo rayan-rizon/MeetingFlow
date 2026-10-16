@@ -624,7 +624,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
         {
             if ((int)response.StatusCode == 401)
                 throw new SupabaseException("Not authenticated");
-            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
+            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}", (int)response.StatusCode);
         }
 
         var json = JsonSerializer.Deserialize<JsonElement>(responseBody, JsonOpts);
@@ -862,7 +862,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
         {
             if ((int)response.StatusCode == 401)
                 throw new SupabaseException("Not authenticated");
-            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
+            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}", (int)response.StatusCode);
         }
 
         if (string.IsNullOrWhiteSpace(responseBody) || responseBody == "{}")
@@ -905,7 +905,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
         var response = await _http.SendAsync(request, cancellationToken);
         var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
+            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}", (int)response.StatusCode);
 
         return JsonSerializer.Deserialize<JsonElement>(responseBody, JsonOpts);
     }
@@ -921,7 +921,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
         var response = await _http.SendAsync(request, cancellationToken);
         var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}");
+            throw new SupabaseException($"API error ({(int)response.StatusCode}): {responseBody}", (int)response.StatusCode);
 
         return JsonSerializer.Deserialize<JsonElement>(responseBody, JsonOpts);
     }
@@ -1166,19 +1166,25 @@ public record UsageSummaryRow(double TotalMinutes, int TotalRequests, long Total
     }
 }
 
-public class SupabaseException : Exception
+public class SupabaseException : Exception, IUserFacingFailure, IServiceStatusFailure
 {
-    public SupabaseException(string message) : base(message) { }
+    public int? StatusCode { get; }
+    public SupabaseException(string message, int? statusCode = null) : base(message) => StatusCode = statusCode;
+    public virtual string UserMessage => Message is "Not authenticated" or "No refresh token" or "Refresh failed"
+        ? "Your session expired. Sign in again, then try again."
+        : "Couldn’t complete this request. Try again in a moment.";
 }
 
 public enum AccountDeletionFailure { ActiveSubscription, AdminAccount, NotAuthenticated, Failed }
 
-public sealed class AccountDeletionException : SupabaseException
+public sealed class AccountDeletionException : SupabaseException, IAccountDeletionStatusFailure
 {
     public AccountDeletionFailure Failure { get; }
+    public bool CanContactSupport => Failure == AccountDeletionFailure.Failed && StatusCode is >= 500;
+    public override string UserMessage => Message;
 
-    public AccountDeletionException(AccountDeletionFailure failure, string detail = "")
-        : base(Describe(failure, detail)) => Failure = failure;
+    public AccountDeletionException(AccountDeletionFailure failure, string detail = "", int? statusCode = null)
+        : base(Describe(failure, detail), statusCode) => Failure = failure;
 
     public static AccountDeletionException FromResponse(int statusCode, string body)
     {
@@ -1200,7 +1206,7 @@ public sealed class AccountDeletionException : SupabaseException
             return new(AccountDeletionFailure.AdminAccount);
         if (statusCode == 401 || message == "not authenticated")
             return new(AccountDeletionFailure.NotAuthenticated);
-        return new(AccountDeletionFailure.Failed, message.Length > 0 ? message : $"HTTP {statusCode}");
+        return new(AccountDeletionFailure.Failed, message.Length > 0 ? message : $"HTTP {statusCode}", statusCode);
     }
 
     private static string Describe(AccountDeletionFailure failure, string detail) => failure switch
@@ -1211,12 +1217,13 @@ public sealed class AccountDeletionException : SupabaseException
             "Admin accounts can't be deleted from the app. Remove the admin role first.",
         AccountDeletionFailure.NotAuthenticated =>
             "Your session expired. Sign in again, then delete the account.",
-        _ => $"The account could not be deleted ({detail}). Nothing was removed.",
+        _ => "Couldn’t confirm account deletion. Check your account before trying again.",
     };
 }
 
 public sealed class SavedProfileSlotException : SupabaseException
 {
+    public override string UserMessage => Message;
     public SavedProfileSlotException()
         : base("Your current plan has no saved profile slots left. Delete a profile or upgrade your plan.") { }
 }

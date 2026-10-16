@@ -26,12 +26,12 @@ public sealed class ResumeParsingService
     {
         if (string.IsNullOrWhiteSpace(rawText))
         {
-            throw new InvalidOperationException("Resume text is empty.");
+            throw new UserFacingException("Enter resume text before using Smart Profile Fill.");
         }
 
         if (!SupabaseService.Shared.IsAuthenticated)
         {
-            throw new InvalidOperationException("Sign in to use Smart Profile Fill.");
+            throw new UserFacingException("Sign in to use Smart Profile Fill.");
         }
 
         var token = SupabaseService.Shared.GetAccessToken();

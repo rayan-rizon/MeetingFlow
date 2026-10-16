@@ -241,6 +241,8 @@ jobs:
       # The suite once hung with no output until the job timed out. Print each
       # test as it runs, and let the blame collector name and kill a test that
       # stalls instead of losing the whole job to it.
+      - name: Test managed native recovery
+        run: dotnet test windows/MeetingFlow.RecoveryTests/MeetingFlow.RecoveryTests.csproj --configuration Release
       - name: Test shared Windows logic
         timeout-minutes: 15
         # Installing the runtime alone did not stop discovery hanging, so the

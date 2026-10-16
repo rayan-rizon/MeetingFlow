@@ -33,16 +33,20 @@ export function AccountNotices({
   service,
   credit,
 }: {
-  service: ServiceNotice[];
+  service: ServiceNotice[] | null;
   credit: CreditNotice;
 }) {
   const pathname = usePathname();
   const showCredit = credit && !pathname.startsWith("/dashboard/billing");
-  if (!service.length && !showCredit) return null;
+  if (service !== null && !service.length && !showCredit) return null;
 
   return (
     <div className="mb-4 space-y-2" role="status" aria-live="polite">
-      {service.map((notice) => {
+      {service === null ? <Deck className="border-hairline-subtle px-4 py-3 text-[12px] text-ink-secondary">
+        <p>We couldn’t check service status just now. Your account is still available.</p>
+        <p className="mt-1">Refresh this page to check again. If a feature is unavailable, try again later.</p>
+      </Deck> : null}
+      {(service ?? []).map((notice) => {
         const down = notice.status === "down";
         return (
           <Deck

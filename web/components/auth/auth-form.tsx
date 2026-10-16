@@ -1,5 +1,6 @@
 "use client";
 
+import { readUserResponse, userFailure } from "@/lib/user-errors";
 import { useId, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -175,7 +176,7 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
   const postAuthPath = withRequestedPlan(next, requestedPlan);
 
   const [mode, setMode] = useState<Mode>(() =>
-    searchParams.get("mode") === "signup" ? "signup" : "signin",
+    searchParams.get("mode") === "signup" ? "signup" : searchParams.get("mode") === "reset" ? "reset" : "signin",
   );
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -231,8 +232,7 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
           fullName: isSignup ? fullName : undefined, next, plan: requestedPlan, turnstileToken }),
         signal: AbortSignal.timeout(20_000),
       });
-      const result = await response.json() as { error?: string; signedIn?: boolean };
-      if (!response.ok) throw new Error(result.error ?? "Please try again later.");
+      const result = await readUserResponse<{ signedIn?: boolean }>(response, mode);
       if (isReset) {
         setSentTo({ email, kind: "reset" });
       } else if (isSignup) {
@@ -249,11 +249,7 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
         router.refresh();
       }
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Something went wrong. Check your connection and try again.",
-      );
+      setError(userFailure(mode, caught).message);
     } finally {
       setBusy(false);
       setTurnstileToken(null);
@@ -267,13 +263,14 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
     const redirectTo = absoluteUrl(
       `/auth/callback?next=${encodeURIComponent(postAuthPath)}`,
     );
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo },
-    });
-    if (oauthError) {
+    try {
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google", options: { redirectTo },
+      });
+      if (oauthError) throw oauthError;
+    } catch (error) {
+      setError(userFailure("google", error).message);
       setBusy(false);
-      setError(oauthError.message);
     }
   }
 

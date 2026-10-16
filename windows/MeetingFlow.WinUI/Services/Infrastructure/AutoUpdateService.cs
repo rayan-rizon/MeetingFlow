@@ -60,7 +60,7 @@ internal sealed class AutoUpdateService : IDisposable
         catch (Exception ex)
         {
             _log($"Update check failed (will retry): {ex.Message}");
-            if (!_stopping) SetStatus("Update check failed — retry");
+            if (!_stopping) SetStatus("Update failed. " + ErrorPresentation.Message(ex, "Your installed app is still available. Check for updates again, or download the installer from meetingflow.app."));
         }
         finally { _check.Release(); }
     }

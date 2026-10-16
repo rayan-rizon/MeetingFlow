@@ -96,13 +96,33 @@ public final class SessionStore: ObservableObject {
     /// Only populated after `loadSessions()` for code that still reads `sessions`.
     @Published public private(set) var sessions: [InterviewSession] = []
 
+    @Published public private(set) var persistenceError: String?
+    private var failedWrites: [UUID: InterviewSession] = [:]
+    private var indexWriteFailed = false
+
+    public func retryFailedWrites() {
+        for session in failedWrites.values { persistSession(session) }
+        persistIndex()
+    }
+
+    private let writeProtectedData: @Sendable (Data, URL, String) throws -> Void
     private var sessionsDir: URL
     private var indexURL: URL
     private var legacyFileURL: URL
     private var currentScopeID: String
     private let persistenceQueue = DispatchQueue(label: "com.meetingflow.sessionstore.persistence", qos: .utility)
 
+    /// Injectable disk boundary for deterministic recovery tests; production always seals data.
+    init(storageDirectory: URL, writer: @escaping @Sendable (Data, URL, String) throws -> Void) {
+        self.currentScopeID = LocalDataScope.signedOutScope
+        self.sessionsDir = storageDirectory.appendingPathComponent("sessions", isDirectory: true)
+        self.indexURL = storageDirectory.appendingPathComponent("session_index.json")
+        self.legacyFileURL = storageDirectory.appendingPathComponent("sessions.json")
+        self.writeProtectedData = writer
+    }
+
     private init() {
+        self.writeProtectedData = { data, url, context in try LocalDataProtection.write(data, to: url, context: context) }
         self.currentScopeID = LocalDataScope.signedOutScope
         let appDir = LocalDataScope.scopedDirectory(scopeID: currentScopeID)
         try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true, attributes: nil)
@@ -177,6 +197,7 @@ public final class SessionStore: ObservableObject {
     }
 
     public func deleteSession(id: UUID) {
+        failedWrites.removeValue(forKey: id)
         summaries.removeAll(where: { $0.id == id })
         sessions.removeAll(where: { $0.id == id })
         // Deleted on `persistenceQueue`, not inline. Writes go through that
@@ -192,6 +213,7 @@ public final class SessionStore: ObservableObject {
     }
 
     public func clearAll() {
+        failedWrites.removeAll()
         summaries.removeAll()
         sessions.removeAll()
         // Same ordering requirement as `deleteSession`, and more acute: this
@@ -212,6 +234,9 @@ public final class SessionStore: ObservableObject {
             return
         }
 
+        failedWrites.removeAll()
+        persistenceError = nil
+        indexWriteFailed = false
         currentScopeID = scopeID
         summaries = []
         sessions = []
@@ -238,6 +263,9 @@ public final class SessionStore: ObservableObject {
             try? fileManager.removeItem(at: LocalDataScope.legacySessionFileURL())
             try? fileManager.createDirectory(at: appDir, withIntermediateDirectories: true)
         }
+        failedWrites.removeAll()
+        persistenceError = nil
+        indexWriteFailed = false
         currentScopeID = LocalDataScope.signedOutScope
         sessionsDir = appDir.appendingPathComponent("sessions", isDirectory: true)
         indexURL = appDir.appendingPathComponent("session_index.json")
@@ -363,37 +391,55 @@ public final class SessionStore: ObservableObject {
     private func persistSession(_ session: InterviewSession) {
         let targetDir = sessionsDir
         let snapshot = session
+        let write = writeProtectedData
         let scopeID = currentScopeID
         persistenceQueue.async {
             do {
                 try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
                 let fileURL = targetDir.appendingPathComponent("\(snapshot.id.uuidString).json")
                 let data = try JSONEncoder().encode(snapshot)
-                try LocalDataProtection.write(
-                    data,
-                    to: fileURL,
-                    context: Self.sessionContext(scopeID: scopeID, id: snapshot.id)
-                )
+                try write(data, fileURL, Self.sessionContext(scopeID: scopeID, id: snapshot.id))
+                Task { @MainActor in
+                    guard self.currentScopeID == scopeID else { return }
+                    self.failedWrites.removeValue(forKey: snapshot.id)
+                    if self.failedWrites.isEmpty && !self.indexWriteFailed { self.persistenceError = nil }
+                }
             } catch {
                 AppLogger.app.error("Failed to persist session: \(error.localizedDescription)")
+                let message = "Couldn’t save meeting history. " + ErrorPresentation.message(for: error, fallback: "Check storage space and folder permissions, then retry saving.")
+                Task { @MainActor in
+                    guard self.currentScopeID == scopeID, self.summaries.contains(where: { $0.id == snapshot.id }) else { return }
+                    self.failedWrites[snapshot.id] = snapshot
+                    self.persistenceError = message
+                    STTService.shared.warningMessage = message
+                }
             }
         }
     }
 
     private func persistIndex() {
         let snapshot = summaries
+        let write = writeProtectedData
         let targetURL = indexURL
         let scopeID = currentScopeID
         persistenceQueue.async {
             do {
                 let data = try JSONEncoder().encode(snapshot)
-                try LocalDataProtection.write(
-                    data,
-                    to: targetURL,
-                    context: Self.indexContext(scopeID: scopeID)
-                )
+                try write(data, targetURL, Self.indexContext(scopeID: scopeID))
+                Task { @MainActor in
+                    guard self.currentScopeID == scopeID else { return }
+                    self.indexWriteFailed = false
+                    if self.failedWrites.isEmpty { self.persistenceError = nil }
+                }
             } catch {
                 AppLogger.app.error("Failed to persist session index: \(error.localizedDescription)")
+                let message = "Couldn’t save meeting history. " + ErrorPresentation.message(for: error, fallback: "Check storage space and folder permissions, then retry saving.")
+                Task { @MainActor in
+                    guard self.currentScopeID == scopeID else { return }
+                    self.indexWriteFailed = true
+                    self.persistenceError = message
+                    STTService.shared.warningMessage = message
+                }
             }
         }
     }

@@ -16,11 +16,20 @@ namespace MeetingFlow.WinUI.Services;
 /// success: 503 (Service Unavailable)." or "A task was canceled." reached the
 /// answer panel.
 ///
-/// Exceptions the app throws on purpose with a user-facing sentence
-/// (<see cref="InvalidOperationException"/> from the proxy mapping: credits,
-/// plan limits, email confirmation) are passed through. Anything else that is
+/// Only typed, authored failures implementing <see cref="IUserFacingFailure"/>
+/// can provide copy (credits, plan limits, email confirmation). Anything else that is
 /// not a recognised network failure is deliberately not echoed.
 /// </summary>
+public interface IUserFacingFailure { string UserMessage { get; } }
+public interface IServiceStatusFailure { int? StatusCode { get; } }
+public interface IAccountDeletionStatusFailure { bool CanContactSupport { get; } }
+
+public sealed class UserFacingException : InvalidOperationException, IUserFacingFailure
+{
+    public UserFacingException(string message) : base(message) { }
+    public string UserMessage => Message;
+}
+
 public static class ErrorPresentation
 {
     public const string DefaultFallback = "Something went wrong. Please try again.";
@@ -47,16 +56,32 @@ public static class ErrorPresentation
             case SocketException socket:
                 return ForSocket(socket, fallback);
 
+            case IOException io when (io.HResult & 0xffff) is 112 or 39:
+                return "Not enough storage to complete this action. Free some space, then try again.";
+            case UnauthorizedAccessException:
+                return "Meeting Flow cannot access this file or device. Check its permissions in Windows Settings, then try again.";
+            case OutOfMemoryException:
+                return "Memory is low. Close other apps, then try again, or choose a smaller offline model in Audio & Models.";
+            case DllNotFoundException or BadImageFormatException or PlatformNotSupportedException:
+                return "This feature cannot run on this device or installation. Install the correct version of Meeting Flow, or choose cloud transcription in Audio & Models (internet and credits required).";
+            case TimeoutException:
+                return "The request timed out. Check your connection and try again.";
             case IOException { InnerException: { } inner }:
                 return Message(inner, fallback);
 
-            case InvalidOperationException invalid when !string.IsNullOrWhiteSpace(invalid.Message):
-                return invalid.Message;
+            case IUserFacingFailure safe when !string.IsNullOrWhiteSpace(safe.UserMessage):
+                return safe.UserMessage;
 
             default:
                 return fallback;
         }
     }
+
+    public static bool ShouldContactBillingSupport(Exception? error) =>
+        error is IServiceStatusFailure { StatusCode: >= 500 };
+
+    public static bool ShouldContactAccountDeletionSupport(Exception? error) =>
+        error is IAccountDeletionStatusFailure { CanContactSupport: true };
 
     private const string SecureConnection =
         "Couldn't establish a secure connection. If you're on a work or public network, it may be blocking the app.";

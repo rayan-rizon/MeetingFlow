@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAdminAction } from "@/components/console/use-admin-action";
+import { ActionResult } from "@/components/console/action-result";
+
 import { useFormStatus } from "react-dom";
 import { Plus } from "lucide-react";
 import {
@@ -10,15 +12,13 @@ import {
   FIELD,
   Field,
   NUM,
-  Notice,
   ReadOnlyNote,
 } from "@/components/console/kit";
 import { cn } from "@/lib/utils";
 import { createPromoCode, togglePromoCode } from "../actions";
-import { IDLE } from "../action-state";
 
 export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
-  const [state, action] = useActionState(createPromoCode, IDLE);
+  const { state, action, formProps } = useAdminAction(createPromoCode);
 
   return (
     <Deck>
@@ -29,9 +29,9 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
         note="Percentage off the first subscription payment. Validation and redemption are enforced server-side."
       />
 
-      <form action={action} className="space-y-3 p-4">
+      <form {...formProps} action={action} className="space-y-3 p-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Field label="Code" htmlFor="code" hint="A–Z, 0–9, dash, underscore">
+          <Field label="Code" htmlFor="code" hint="A–Z, 0–9, dash, underscore" error={state.fieldErrors?.code}>
             <input
               id="code"
               name="code"
@@ -43,7 +43,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
             />
           </Field>
 
-          <Field label="Discount %" htmlFor="discount_percent">
+          <Field label="Discount %" htmlFor="discount_percent" error={state.fieldErrors?.discount_percent}>
             <input
               id="discount_percent"
               name="discount_percent"
@@ -61,7 +61,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
             label="Max redemptions"
             htmlFor="max_redemptions"
             hint="0 for unlimited"
-          >
+           error={state.fieldErrors?.max_redemptions}>
             <input
               id="max_redemptions"
               name="max_redemptions"
@@ -73,7 +73,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
             />
           </Field>
 
-          <Field label="Expires" htmlFor="valid_until" hint="Optional">
+          <Field label="Expires" htmlFor="valid_until" hint="Optional" error={state.fieldErrors?.valid_until}>
             <input
               id="valid_until"
               name="valid_until"
@@ -87,9 +87,7 @@ export function CreatePromoForm({ readOnly }: { readOnly: boolean }) {
         <div className="flex flex-wrap items-center gap-3">
           {readOnly ? <ReadOnlyNote /> : <CreateButton />}
           {state.status !== "idle" ? (
-            <Notice status={state.status === "success" ? "success" : "error"}>
-              {state.message}
-            </Notice>
+            <ActionResult state={state} />
           ) : null}
         </div>
       </form>
@@ -120,13 +118,14 @@ export function TogglePromoButton({
   isActive: boolean;
   disabled: boolean;
 }) {
-  const [, action] = useActionState(togglePromoCode, IDLE);
+  const { state, action, formProps } = useAdminAction(togglePromoCode);
 
   return (
-    <form action={action}>
+    <form {...formProps} action={action} className="space-y-2 max-w-xs">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="next_active" value={String(!isActive)} />
       <ToggleButton isActive={isActive} disabled={disabled} />
+      <ActionResult state={state} />
     </form>
   );
 }

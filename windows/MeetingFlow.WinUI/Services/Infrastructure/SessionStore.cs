@@ -15,6 +15,12 @@ public sealed class SessionStore
 {
     public static readonly SessionStore Shared = new();
     private readonly object _lock = new();
+    private readonly Dictionary<Guid, MeetingSession> _failedSaves = new();
+    public bool HasFailedSaves { get { lock (_lock) return _failedSaves.Count > 0; } }
+    public void RetryFailedSaves()
+    {
+        lock (_lock) foreach (var session in _failedSaves.Values.ToArray()) Save(session);
+    }
     private string _currentScopeId = LocalDataScope.SignedOutScope;
 
     private SessionStore() { }
@@ -35,11 +41,14 @@ public sealed class SessionStore
                     session,
                     new JsonSerializerOptions { WriteIndented = true });
                 LocalDataProtection.WriteFile(path, json, SessionContext(_currentScopeId, path));
+                _failedSaves.Remove(session.Id);
                 AppLogger.Core.Info($"Session saved: {session.Id}");
             }
             catch (Exception ex)
             {
+                _failedSaves[session.Id] = session;
                 AppLogger.Core.Error("Failed to save session", ex);
+                EventBus.Shared.PublishWarning(new WarningEvent("Storage", "Couldn’t save meeting history. " + ErrorPresentation.Message(ex, "Check storage space and folder permissions, then retry saving.")));
             }
         }
     }
@@ -115,6 +124,7 @@ public sealed class SessionStore
     {
         lock (_lock)
         {
+            _failedSaves.Remove(id);
             try
             {
                 var path = Path.Combine(SessionsDirectory, $"session_{id:N}.json");
@@ -135,6 +145,7 @@ public sealed class SessionStore
     {
         lock (_lock)
         {
+            _failedSaves.Clear();
             try
             {
                 if (Directory.Exists(SessionsDirectory))
@@ -161,6 +172,7 @@ public sealed class SessionStore
 
             ProtectScopeSessions(nextScopeId);
 
+            _failedSaves.Clear();
             _currentScopeId = nextScopeId;
         }
         AppLogger.Core.Info($"Session store scope switched to {_currentScopeId}");
@@ -168,6 +180,7 @@ public sealed class SessionStore
 
     public void WipeAllData()
     {
+        lock (_lock) _failedSaves.Clear();
         lock (_lock)
         {
             try

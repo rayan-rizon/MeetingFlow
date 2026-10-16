@@ -26,6 +26,7 @@ struct MeetingTopUpStrip: View {
     }
 
     @State private var phase: Phase = .idle
+    @State private var canContactSupport = false
     /// Dismissed for the rest of this meeting.
     @State private var dismissed = false
 
@@ -88,6 +89,11 @@ struct MeetingTopUpStrip: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer()
+                if canContactSupport, let url = URL(string: "https://meetingflow.app/contact") {
+                    Link("Contact support", destination: url)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.brandOrange)
+                }
                 Button("OK") { phase = .idle }
                     .buttonStyle(.plain)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
@@ -317,6 +323,7 @@ struct MeetingTopUpStrip: View {
     // MARK: - Actions
 
     private func start(_ pack: CreditPackRow) async {
+        canContactSupport = false
         phase = .loading(packId: pack.id)
         do {
             let preview = try await subscription.quickTopUpPreview(packId: pack.id)
@@ -332,6 +339,7 @@ struct MeetingTopUpStrip: View {
 
     private func charge(_ preview: QuickTopUpPreview, requestID: UUID) async {
         guard let packId = preview.pack_id else { return }
+        canContactSupport = false
         phase = .charging(preview)
         do {
             let result = try await subscription.quickTopUp(packId: packId, requestID: requestID)
@@ -346,27 +354,33 @@ struct MeetingTopUpStrip: View {
                 await openCheckout(packId: packId, reason: result.reason)
             default:
                 phase = .message(
-                    (result.message ?? "Your card was declined.")
+                    ("The purchase wasn’t completed. Check your credit balance and payment method before retrying.")
                         + " Add credits with another card in Settings › Subscription."
                 )
             }
         } catch {
             // The request id makes a retry the same charge, so it is safe to try again.
-            phase = .message("Couldn't reach billing. Nothing was charged twice — try again in a moment.")
+            canContactSupport = true
+            phase = .message("Couldn’t confirm the purchase. Check your credit balance before retrying, or contact support. A retry uses the same purchase request.")
         }
     }
 
     private func openCheckout(packId: String, reason: String?) async {
+        canContactSupport = false
         do {
             let url = try await subscription.createCreditPackCheckout(packId: packId)
-            NSWorkspace.shared.open(url)
+            guard NSWorkspace.shared.open(url) else { throw URLError(.cannotOpenFile) }
             phase = .message(
                 reason == "authentication_required"
                     ? "Your bank wants to confirm this payment — finish it in your browser."
                     : "Finish the purchase in your browser; credits appear here right after."
             )
         } catch {
-            phase = .message(error.localizedDescription)
+            canContactSupport = ErrorPresentation.shouldContactSupport(for: error)
+            let message = ErrorPresentation.message(for: error, fallback: "Couldn’t open checkout. Try again, or open Subscription in Settings.")
+            phase = .message(canContactSupport
+                ? message + " Contact support if it keeps failing."
+                : message)
         }
     }
 

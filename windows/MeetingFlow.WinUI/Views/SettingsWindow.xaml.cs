@@ -1024,17 +1024,28 @@ public sealed partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLogger.Core.Error("Account deletion failed", ex);
-            var message = ex is AccountDeletionException
-                ? ex.Message
-                : "The account could not be deleted. Check your connection and try again. Nothing was removed.";
-            await new ContentDialog
+            var canContactSupport = ErrorPresentation.ShouldContactAccountDeletionSupport(ex);
+            var message = ErrorPresentation.Message(ex, "Couldn’t confirm account deletion. Check your account before trying again.")
+                + (canContactSupport
+                    ? " If it still cannot be deleted, contact support so we can check the request."
+                    : string.Empty);
+            var dialog = new ContentDialog
             {
-                Title = "Account not deleted",
+                Title = "Account deletion needs attention",
                 Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
-                CloseButtonText = "OK",
+                CloseButtonText = canContactSupport ? "Not now" : "OK",
                 RequestedTheme = RootGrid.ActualTheme,
                 XamlRoot = Content.XamlRoot,
-            }.ShowAsync();
+            };
+            if (canContactSupport)
+            {
+                dialog.PrimaryButtonText = "Contact support";
+                dialog.PrimaryButtonClick += async (_, _) =>
+                {
+                    await Windows.System.Launcher.LaunchUriAsync(new Uri("https://meetingflow.app/contact"));
+                };
+            }
+            await dialog.ShowAsync();
         }
         finally
         {
@@ -1211,6 +1222,8 @@ public sealed partial class SettingsWindow : Window
             AppLogger.Core.Error("Failed to dispose settings window", ex);
         }
     }
+
+    public Visibility IsVisible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>
     /// Opens Stripe's cancellation page, which carries the one-time win-back

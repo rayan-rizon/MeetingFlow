@@ -1,10 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAdminAction } from "@/components/console/use-admin-action";
+import { ActionResult } from "@/components/console/action-result";
+
 import { useFormStatus } from "react-dom";
-import { Button, Notice } from "@/components/console/kit";
+import { Button } from "@/components/console/kit";
 import { clearFreeRefusal } from "../actions";
-import { IDLE } from "../action-state";
 
 function Submit() {
   const { pending } = useFormStatus();
@@ -17,14 +18,14 @@ function Submit() {
 
 /** Admits a refused Free account for the rest of the month. */
 export function ClearRefusal({ userId }: { userId: string }) {
-  const [state, action] = useActionState(clearFreeRefusal, IDLE);
+  const { state, action, formProps } = useAdminAction(clearFreeRefusal);
   if (state.status === "success") {
-    return <Notice status="success">{state.message}</Notice>;
+    return <ActionResult state={state} />;
   }
   return (
-    <form action={action} className="flex items-center justify-end gap-2">
+    <form {...formProps} action={action} className="flex max-w-sm flex-col items-end gap-2">
       <input type="hidden" name="user_id" value={userId} />
-      {state.status === "error" ? <Notice status="error">{state.message}</Notice> : null}
+      {state.status === "error" ? <ActionResult state={state} /> : null}
       <Submit />
     </form>
   );

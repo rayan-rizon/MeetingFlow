@@ -77,7 +77,7 @@ public sealed class SystemAudioService : IDisposable
         catch (Exception ex)
         {
             AppLogger.Audio.Error("System audio capture failed to start", ex);
-            OnError?.Invoke($"System audio capture failed to start: {ex.Message}");
+            OnError?.Invoke("Speaker audio could not start. Check the selected output device and Windows audio settings, then retry.");
         }
 
         return Task.CompletedTask;
@@ -295,7 +295,7 @@ public sealed class SystemAudioService : IDisposable
         if (e.Exception is not null)
         {
             AppLogger.Audio.Error("System audio capture stopped", e.Exception);
-            OnError?.Invoke($"System audio capture stopped: {e.Exception.Message}");
+            OnError?.Invoke("Speaker audio stopped. Reconnect your output device and check Windows audio settings, then retry.");
         }
         IsCapturing = false;
         _silenceTimer?.Dispose();

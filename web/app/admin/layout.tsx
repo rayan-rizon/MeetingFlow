@@ -12,7 +12,10 @@ async function loadSession(): Promise<AdminSession | null> {
   try {
     return await requireAdmin();
   } catch (error) {
-    if (error instanceof AdminNotProvisionedError) return null;
+    if (error instanceof AdminNotProvisionedError) {
+      console.error("[admin] ADMIN_SETUP_REQUIRED: check role table and admin migrations");
+      return null;
+    }
     throw error;
   }
 }

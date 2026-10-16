@@ -171,7 +171,7 @@ public sealed class MeetingWarmupService : INotifyPropertyChanged
         string body = await response.Content.ReadAsStringAsync(timeout.Token);
         if (!response.IsSuccessStatusCode)
         {
-            throw new InvalidOperationException(ErrorMessageFor((int)response.StatusCode, body));
+            throw new UserFacingException(ErrorMessageFor((int)response.StatusCode, body));
         }
 
         return Parse(body);
@@ -209,7 +209,7 @@ public sealed class MeetingWarmupService : INotifyPropertyChanged
         if (status is 403 or 426)
         {
             var refusal = WindowsResponseManager.ParseProxyRefusal(body);
-            return refusal.Message ?? (status == 426
+            return (refusal.VerificationRequired ? "Confirm your email address, then sign in again to use AI features." : refusal.IsFreeTierRefusal ? "Choose a paid plan in Subscription to use this AI feature." : status == 426
                 ? "Update Meeting Flow to keep using AI features."
                 : "This feature isn't available on your plan.");
         }

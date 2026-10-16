@@ -13,9 +13,11 @@ import {
   Notice as InlineNotice,
 } from "@/components/console/kit";
 import { createClient } from "@/lib/supabase/client";
+import { RecoveryNotice } from "@/components/app/recovery-notice";
+import { readUserResponse, userFailure, UserRequestError, type UserFailure } from "@/lib/user-errors";
 import { cn } from "@/lib/utils";
 
-type Notice = { tone: "ok" | "danger"; text: string } | null;
+type Notice = { tone: "ok" | "danger"; text: string; failure?: UserFailure } | null;
 
 export function AccountForm({
   initialName,
@@ -43,22 +45,15 @@ export function AccountForm({
   async function saveProfile() {
     setSaving(true);
     setNotice(null);
-    const supabase = createClient();
-    const { error } = await supabase.auth.updateUser({
-      data: { full_name: name.trim() },
-    });
-    setSaving(false);
-
-    if (error) {
-      console.error("[profile] update failed", error);
-      setNotice({
-        tone: "danger",
-        text: "Could not save changes. Please check your connection and try again.",
-      });
-      return;
-    }
-    setNotice({ tone: "ok", text: "Saved." });
-    router.refresh();
+    try {
+      const { error } = await createClient().auth.updateUser({ data: { full_name: name.trim() } });
+      if (error) throw error;
+      setNotice({ tone: "ok", text: "Saved." });
+      router.refresh();
+    } catch (error) {
+      const failure = userFailure("profile", error);
+      setNotice({ tone: "danger", text: failure.message, failure });
+    } finally { setSaving(false); }
   }
 
   async function sendReset() {
@@ -68,11 +63,11 @@ export function AccountForm({
       const response = await fetch("/api/account/reset-password", {
         method: "POST", credentials: "same-origin", signal: AbortSignal.timeout(20_000),
       });
-      const result = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(result.error ?? "Could not send the password reset email. Please try again later.");
+      await readUserResponse(response, "reset-email");
       setResetNotice({ tone: "ok", text: `Reset link sent to ${email}.` });
     } catch (caught) {
-      setResetNotice({ tone: "danger", text: caught instanceof Error ? caught.message : "Could not send the password reset email. Please try again later." });
+      const failure = userFailure("reset-email", caught);
+      setResetNotice({ tone: "danger", text: failure.message, failure });
     } finally {
       setResetting(false);
     }
@@ -88,29 +83,25 @@ export function AccountForm({
     setDeleteNotice(null);
     try {
       const response = await fetch("/api/account/delete", { method: "POST" });
-      const payload = (await response.json()) as { error?: string; reauth_required?: boolean };
-      if (response.status === 403 && payload.reauth_required) {
+      const payload = await response.json().catch(() => null) as { error?: string; reauth_required?: boolean } | null;
+      if (response.status === 403 && payload?.reauth_required) {
         // Deletion needs a fresh sign-in; come straight back here afterwards.
         await createClient().auth.signOut();
         router.push("/sign-in?next=/dashboard/profile&reauth=delete");
         return;
       }
       if (!response.ok) {
-        throw new Error(payload.error ?? "Could not delete the account.");
+        throw new UserRequestError(userFailure("delete", undefined, response.status, payload?.error));
       }
+      if (!payload) throw new UserRequestError(userFailure("delete"));
       const supabase = createClient();
       await supabase.auth.signOut();
       router.push("/");
       router.refresh();
     } catch (caught) {
       setDeleting(false);
-      setDeleteNotice({
-        tone: "danger",
-        text:
-          caught instanceof Error
-            ? caught.message
-            : "Could not delete the account.",
-      });
+      const failure = userFailure("delete", caught);
+      setDeleteNotice({ tone: "danger", text: failure.message, failure });
     }
   }
 
@@ -181,7 +172,7 @@ export function AccountForm({
               >
                 Save changes
               </Button>
-              {notice ? (
+              {notice?.failure ? <RecoveryNotice failure={notice.failure} onRetry={() => { void saveProfile(); }} returnTo="/dashboard/profile" /> : notice ? (
                 <InlineNotice
                   status={notice.tone === "ok" ? "success" : "error"}
                 >
@@ -213,7 +204,7 @@ export function AccountForm({
             )}
             Send reset link
           </Button>
-          {resetNotice ? (
+          {resetNotice?.failure ? <RecoveryNotice failure={resetNotice.failure} onRetry={() => { void sendReset(); }} returnTo="/dashboard/profile" /> : resetNotice ? (
             <InlineNotice
               status={resetNotice.tone === "ok" ? "success" : "error"}
             >
@@ -262,7 +253,7 @@ export function AccountForm({
               Delete account
             </Button>
           </div>
-          {deleteNotice ? (
+          {deleteNotice?.failure ? <RecoveryNotice failure={deleteNotice.failure} returnTo="/dashboard/profile" /> : deleteNotice ? (
             <InlineNotice status="error">{deleteNotice.text}</InlineNotice>
           ) : null}
         </div>

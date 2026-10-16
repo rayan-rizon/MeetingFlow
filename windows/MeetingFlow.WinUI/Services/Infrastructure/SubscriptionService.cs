@@ -771,6 +771,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
         var response = await client.SendAsync(request);
         var body = await response.Content.ReadAsStringAsync();
+        if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+            throw new UserFacingException("Sign in again to check this promo code.");
+        response.EnsureSuccessStatusCode();
         var results = JsonSerializer.Deserialize<List<PromoResult>>(body);
         var result = results?.Count > 0 ? results[0] : new PromoResult();
         return (result.IsValid, result.DiscountPercent, result.ErrorMessage);

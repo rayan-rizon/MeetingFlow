@@ -24,6 +24,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     private string? _successMessage;
     private bool _isSubmitting;
     private bool _isGoogleSubmitting;
+    private bool _showSupportAction;
 
     public AuthViewModel()
     {
@@ -101,7 +102,12 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     public string? ErrorMessage
     {
         get => _errorMessage;
-        private set { SetField(ref _errorMessage, value); OnPropertyChanged(nameof(HasError)); }
+        private set
+        {
+            SetField(ref _errorMessage, value);
+            OnPropertyChanged(nameof(HasError));
+            if (value is null) ShowSupportAction = false;
+        }
     }
 
     public string? SuccessMessage
@@ -135,6 +141,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
 
     public bool IsBusy => IsSubmitting || IsGoogleSubmitting;
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+    public bool ShowSupportAction { get => _showSupportAction; private set => SetField(ref _showSupportAction, value); }
     public bool HasSuccess => !string.IsNullOrEmpty(SuccessMessage);
 
     /// <summary>Inverse of <see cref="IsSignUp"/> for sign-in-only XAML surfaces.</summary>
@@ -249,7 +256,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ErrorMessage = DescribeAuthFailure(ex);
+            PresentAuthFailure(ex);
         }
         finally
         {
@@ -272,7 +279,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ErrorMessage = DescribeAuthFailure(ex);
+            PresentAuthFailure(ex);
         }
         finally
         {
@@ -302,7 +309,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         }
         catch (Exception ex)
         {
-            ErrorMessage = DescribeAuthFailure(ex);
+            PresentAuthFailure(ex);
         }
         finally
         {
@@ -328,6 +335,9 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         if (raw.Contains("invalid_credentials", StringComparison.OrdinalIgnoreCase) ||
             raw.Contains("Invalid login credentials", StringComparison.OrdinalIgnoreCase))
             return "That email and password don't match an account.";
+
+        if (raw.Contains("user_banned", StringComparison.OrdinalIgnoreCase))
+            return "This account is restricted. Contact support to review your access.";
 
         if (raw.Contains("email_not_confirmed", StringComparison.OrdinalIgnoreCase))
             return "Confirm your email address first — check your inbox for the link.";
@@ -360,7 +370,13 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         if (raw.Contains('{') || raw.StartsWith("API error", StringComparison.OrdinalIgnoreCase))
             return "Sign-in failed. Please try again.";
 
-        return string.IsNullOrWhiteSpace(raw) ? "Sign-in failed. Please try again." : raw;
+        return ErrorPresentation.Message(exception, "Sign-in failed. Please try again, or request a password reset link.");
+    }
+
+    private void PresentAuthFailure(Exception exception)
+    {
+        ErrorMessage = DescribeAuthFailure(exception);
+        ShowSupportAction = exception.Message.Contains("user_banned", StringComparison.OrdinalIgnoreCase);
     }
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)

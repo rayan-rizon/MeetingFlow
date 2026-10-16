@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
-import { AlertCircle, Check, ExternalLink, Loader2, Minus } from "lucide-react";
+import { Check, ExternalLink, Loader2, Minus } from "lucide-react";
 import { StatusPill } from "@/components/ui/primitives";
 import {
   annualMonthlyCents,
@@ -12,6 +12,9 @@ import {
   type PlanCopy,
 } from "@/lib/plans";
 import { cn } from "@/lib/utils";
+
+import { RecoveryNotice } from "@/components/app/recovery-notice";
+import { readUserResponse, userFailure, UserRequestError, type UserFailure } from "@/lib/user-errors";
 
 export type SelectablePlan = {
   id: string;
@@ -39,7 +42,8 @@ export function PlanSelector({
 }) {
   const [billing, setBilling] = useState<Billing>("monthly");
   const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UserFailure | null>(null);
+  const retry = useRef<(() => void) | null>(null);
   const [promoCode, setPromoCode] = useState("");
   const checkoutRequestIds = useRef<Record<string, string>>({});
 
@@ -66,6 +70,7 @@ export function PlanSelector({
 
   async function checkout(planId: string) {
     setPending(planId);
+    retry.current = () => { void checkout(planId); };
     setError(null);
     const intentKey = [planId, billing, promoCode.trim().toUpperCase()].join(":");
     const requestId = checkoutRequestIds.current[intentKey] ?? crypto.randomUUID();
@@ -73,6 +78,7 @@ export function PlanSelector({
     try {
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
+        signal: AbortSignal.timeout(20_000),
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": requestId,
@@ -86,14 +92,12 @@ export function PlanSelector({
           promoCode: promoCode.trim() || undefined,
         }),
       });
-      const payload = (await response.json()) as { url?: string; error?: string };
-      if (!response.ok || !payload.url) {
-        throw new Error(payload.error ?? "Could not start checkout.");
-      }
+      const payload = await readUserResponse<{ url?: string }>(response, "checkout");
+      if (typeof payload.url !== "string") throw new UserRequestError(userFailure("checkout"));
       delete checkoutRequestIds.current[intentKey];
       window.location.assign(payload.url);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Checkout failed.");
+      setError(userFailure("checkout", caught));
       setPending(null);
     }
   }
@@ -102,20 +106,20 @@ export function PlanSelector({
   // win-back offer; the general portal does not offer cancelling at all.
   async function openPortal(flow?: "cancel") {
     setPending(flow ?? "portal");
+    retry.current = () => { void openPortal(flow); };
     setError(null);
     try {
       const response = await fetch("/api/billing/portal", {
         method: "POST",
+        signal: AbortSignal.timeout(20_000),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(flow ? { flow } : {}),
       });
-      const payload = (await response.json()) as { url?: string; error?: string };
-      if (!response.ok || !payload.url) {
-        throw new Error(payload.error ?? "Could not open the billing portal.");
-      }
+      const payload = await readUserResponse<{ url?: string }>(response, "portal");
+      if (typeof payload.url !== "string") throw new UserRequestError(userFailure("portal"));
       window.location.assign(payload.url);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Portal failed.");
+      setError(userFailure("portal", caught));
       setPending(null);
     }
   }
@@ -137,7 +141,7 @@ export function PlanSelector({
                 type="button"
                 role="radio"
                 aria-checked={isSelected}
-                onClick={() => setBilling(option)}
+                onClick={() => { setBilling(option); setError(null); }}
                 className={cn(
                   "relative z-10 flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-semibold capitalize transition-all duration-200 cursor-pointer select-none active:scale-[0.96]",
                   isSelected
@@ -206,15 +210,7 @@ export function PlanSelector({
         </div>
       ) : null}
 
-      {error ? (
-        <p
-          role="alert"
-          className="flex items-center gap-2 rounded-xl border border-danger/25 bg-danger-dim px-4 py-3 text-[13px] text-danger"
-        >
-          <AlertCircle className="size-4 shrink-0" />
-          {error}
-        </p>
-      ) : null}
+      {error ? <RecoveryNotice id="billing-error" failure={error} onRetry={() => retry.current?.()} onEdit={() => document.getElementById("billing-promo")?.focus()} returnTo="/dashboard/billing" /> : null}
 
       {!hasPaidPlan ? (
         <div className="flex flex-col gap-2 rounded-xl border border-hairline-subtle bg-white/[0.02] p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -228,8 +224,10 @@ export function PlanSelector({
           </div>
           <input
             id="billing-promo"
+            aria-invalid={error?.recovery === "edit" || undefined}
+            aria-describedby={error?.recovery === "edit" ? "billing-error" : undefined}
             value={promoCode}
-            onChange={(event) => setPromoCode(event.target.value.toUpperCase())}
+            onChange={(event) => { setPromoCode(event.target.value.toUpperCase()); setError(null); }}
             placeholder="Enter code"
             autoComplete="off"
             maxLength={32}

@@ -77,7 +77,7 @@ export type AccountSnapshot = {
   /** Null only against a database that predates `get_my_credit_status`. */
   credit: CreditStatus | null;
   /** Features currently failing for everyone (`get_service_status`). */
-  serviceStatus: ServiceNotice[];
+  serviceStatus: ServiceNotice[] | null;
 };
 
 /**
@@ -202,7 +202,7 @@ export const getAccountSnapshot = cache(
       ),
       credit,
       serviceStatus: serviceResult.error
-        ? []
+        ? null
         : ((serviceResult.data ?? []) as ServiceNotice[]),
     };
   },

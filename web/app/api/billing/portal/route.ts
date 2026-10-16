@@ -1,3 +1,4 @@
+import { billingErrorResponse } from "@/lib/billing-errors";
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { absoluteUrl, appConfig } from "@/lib/config";
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
   } = await supabase.auth.getUser();
 
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "Your sign-in has expired. Sign in again to continue." }, { status: 401 });
   }
   const limited = await guardBillingMutation(request, user.id);
   if (limited) return limited;
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   } = await supabase.auth.getSession();
 
   if (sessionError || !session?.access_token) {
-    return NextResponse.json({ error: "No active session" }, { status: 401 });
+    return NextResponse.json({ error: "Your sign-in has expired. Sign in again to continue." }, { status: 401 });
   }
 
   let response: Response;
@@ -56,17 +57,11 @@ export async function POST(request: Request) {
     );
     payload = await response.json();
   } catch (error) {
-    return NextResponse.json(
-      { error: isFetchDeadlineError(error) ? "Billing portal timed out. Please try again." : "Billing portal is temporarily unavailable. Please try again." },
-      { status: isFetchDeadlineError(error) ? 504 : 502 },
-    );
+    return billingErrorResponse("portal", isFetchDeadlineError(error) ? 504 : 502, error);
   }
 
   if (!response.ok) {
-    return NextResponse.json(
-      { error: payload.error ?? "Portal launch failed" },
-      { status: response.status }
-    );
+    return billingErrorResponse("portal", response.status, payload);
   }
 
   return NextResponse.json(payload);

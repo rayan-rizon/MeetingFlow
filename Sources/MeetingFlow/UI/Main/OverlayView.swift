@@ -188,6 +188,8 @@ struct OverlayView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
 
+                ModelRecoveryNotice().padding(.horizontal, 12)
+
                 // ── Whisper Model Download Banner ────────────────
                 if whisperState.isDownloading {
                     whisperDownloadBanner

@@ -37,7 +37,7 @@ public sealed class OpenAITranscriptionService
 
         if (!SupabaseService.Shared.IsAuthenticated)
         {
-            throw new InvalidOperationException("Sign in to use cloud transcription.");
+            throw new UserFacingException("Sign in to use cloud transcription.");
         }
 
         await WaitForSubscriptionReadinessAsync();
@@ -103,7 +103,7 @@ public sealed class OpenAITranscriptionService
         if (SubscriptionService.Shared.HasLoadedInitialData &&
             !SubscriptionService.Shared.CanStartBillableRequest)
         {
-            throw new InvalidOperationException(SubscriptionService.Shared.BillableUnavailableReason);
+            throw new UserFacingException(SubscriptionService.Shared.BillableUnavailableReason);
         }
     }
 
@@ -112,9 +112,9 @@ public sealed class OpenAITranscriptionService
         string body = Encoding.UTF8.GetString(responseBody);
         return statusCode switch
         {
-            System.Net.HttpStatusCode.Unauthorized => new InvalidOperationException("Cloud transcription authentication failed."),
-            (System.Net.HttpStatusCode)429 => new InvalidOperationException("Cloud transcription is rate limited. Try again in a moment."),
-            _ => new InvalidOperationException($"Cloud transcription failed ({(int)statusCode}): {body}")
+            System.Net.HttpStatusCode.Unauthorized => new UserFacingException("Your session expired. Sign in again to use cloud transcription."),
+            (System.Net.HttpStatusCode)429 => new UserFacingException("Cloud transcription is busy. Try again in a moment."),
+            _ => new HttpRequestException("Cloud transcription failed", null, statusCode)
         };
     }
 
@@ -134,7 +134,7 @@ public sealed class OpenAITranscriptionService
         if (!root.TryGetProperty("error", out JsonElement errorElement)) return;
         if (errorElement.ValueKind != JsonValueKind.Object) return;
         if (!errorElement.TryGetProperty("message", out JsonElement messageElement)) return;
-        throw new InvalidOperationException(messageElement.GetString() ?? "Cloud transcription failed.");
+        throw new UserFacingException("Cloud transcription is unavailable. Check your account and credits, then try again.");
     }
 
     private static string ReadString(JsonElement root, string property, string fallback) =>

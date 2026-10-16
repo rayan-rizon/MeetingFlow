@@ -12,6 +12,24 @@ import Foundation
 /// domain, which tells a user nothing and occasionally leaks internals.
 public enum ErrorPresentation {
 
+    /// Admin/support can only act when a server returned a traceable failure or
+    /// account deletion was explicitly rejected/left ambiguous by the server.
+    public static func shouldContactSupport(for error: Error) -> Bool {
+        if let deletion = error as? AccountDeletionError {
+            return deletion.shouldContactSupport
+        }
+        if let supabase = error as? SupabaseError {
+            switch supabase {
+            case .authFailed(let detail):
+                return detail.localizedCaseInsensitiveContains("user_banned")
+            case .apiError(let statusCode, let detail):
+                return statusCode >= 500 || detail.localizedCaseInsensitiveContains("user_banned")
+            default: break
+            }
+        }
+        return false
+    }
+
     /// Message to show the user for any error.
     /// - Parameter fallback: copy for unrecognised errors, so each surface can
     ///   say what failed ("Couldn't save your profile.") rather than something
@@ -20,6 +38,8 @@ public enum ErrorPresentation {
         for error: Error,
         fallback: String = "Something went wrong. Please try again."
     ) -> String {
+        if let recovery = error as? RecoveryError { return recovery.localizedDescription }
+        if let deletion = error as? AccountDeletionError { return deletion.localizedDescription }
         if let appError = error as? AppError {
             return appError.userFacingMessage
         }
@@ -49,6 +69,24 @@ public enum ErrorPresentation {
             }
         }
 
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain {
+            switch nsError.code {
+            case NSFileWriteOutOfSpaceError:
+                return "Not enough storage to complete this action. Free some space, then try again."
+            case NSFileWriteNoPermissionError, NSFileReadNoPermissionError, NSFileWriteVolumeReadOnlyError:
+                return "Meeting Flow cannot access this file. Check the folder’s permissions and whether the drive is read-only, then try again."
+            default: break
+            }
+        }
+        if nsError.domain == NSPOSIXErrorDomain {
+            switch nsError.code {
+            case 28: return "Not enough storage to complete this action. Free some space, then try again."
+            case 12: return RecoveryError.memory.localizedDescription
+            case 13, 30: return "Meeting Flow cannot access this file. Check the folder’s permissions and whether the drive is read-only, then try again."
+            default: break
+            }
+        }
         return fallback
     }
 }

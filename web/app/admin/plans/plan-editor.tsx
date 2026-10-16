@@ -1,6 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useAdminAction } from "@/components/console/use-admin-action";
+import { ActionResult } from "@/components/console/action-result";
+
+import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Save } from "lucide-react";
 import {
@@ -10,12 +13,10 @@ import {
   FIELD,
   Field,
   NUM,
-  Notice,
   ReadOnlyNote,
 } from "@/components/console/kit";
 import { cn } from "@/lib/utils";
 import { updatePlan } from "../actions";
-import { IDLE } from "../action-state";
 
 export type EditablePlan = {
   id: string;
@@ -50,10 +51,10 @@ function PlanForm({
   plan: EditablePlan;
   readOnly: boolean;
 }) {
-  const [state, action] = useActionState(updatePlan, IDLE);
+  const { state, action, formProps } = useAdminAction(updatePlan);
 
   return (
-    <form action={action}>
+    <form {...formProps} action={action}>
       <input type="hidden" name="id" value={plan.id} />
 
       {/* Plan Header Info Strip */}
@@ -75,7 +76,7 @@ function PlanForm({
 
       {/* Compact Input Grid */}
       <div className="grid gap-2.5 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Display name" htmlFor={`${plan.id}-name`}>
+        <Field label="Display name" htmlFor={`${plan.id}-name`} error={state.fieldErrors?.name}>
           <input
             id={`${plan.id}-name`}
             name="name"
@@ -89,7 +90,7 @@ function PlanForm({
           label="Price USD"
           htmlFor={`${plan.id}-usd`}
           hint="In cents. 1499 = $14.99"
-        >
+         error={state.fieldErrors?.price_usd_cents}>
           <input
             id={`${plan.id}-usd`}
             name="price_usd_cents"
@@ -105,7 +106,7 @@ function PlanForm({
           label="Sort order"
           htmlFor={`${plan.id}-sort`}
           hint="Order left to right"
-        >
+         error={state.fieldErrors?.sort_order}>
           <input
             id={`${plan.id}-sort`}
             name="sort_order"
@@ -120,7 +121,7 @@ function PlanForm({
           label="Global credits (USD)"
           htmlFor={`${plan.id}-credits`}
           hint="−1 means unmetered"
-        >
+         error={state.fieldErrors?.credit_limit}>
           <input
             id={`${plan.id}-credits`}
             name="credit_limit"
@@ -136,7 +137,7 @@ function PlanForm({
           label="Multimodal access"
           htmlFor={`${plan.id}-vision`}
           hint="Vision & screen capture"
-        >
+         error={state.fieldErrors?.vision_tier}>
           <select
             id={`${plan.id}-vision`}
             name="vision_tier"
@@ -154,7 +155,7 @@ function PlanForm({
           label="Burst capacity"
           htmlFor={`${plan.id}-burst`}
           hint="Allowed back-to-back"
-        >
+         error={state.fieldErrors?.burst_capacity}>
           <input
             id={`${plan.id}-burst`}
             name="burst_capacity"
@@ -170,7 +171,7 @@ function PlanForm({
           label="Refill per minute"
           htmlFor={`${plan.id}-refill`}
           hint="Sustained rate"
-        >
+         error={state.fieldErrors?.burst_refill_per_min}>
           <input
             id={`${plan.id}-refill`}
             name="burst_refill_per_min"
@@ -186,7 +187,7 @@ function PlanForm({
           label="Hourly ceiling"
           htmlFor={`${plan.id}-hourly`}
           hint="Sustained abuse threshold"
-        >
+         error={state.fieldErrors?.hourly_capacity}>
           <input
             id={`${plan.id}-hourly`}
             name="hourly_capacity"
@@ -198,7 +199,7 @@ function PlanForm({
           />
         </Field>
 
-        <Field label="Visibility" htmlFor={`${plan.id}-active`}>
+        <Field label="Visibility" htmlFor={`${plan.id}-active`} error={state.fieldErrors?.is_active}>
           <label className="flex h-9 items-center gap-2.5 rounded-lg border border-hairline bg-white/[0.03] px-2.5 cursor-pointer hover:bg-white/[0.06] transition-colors">
             <input
               id={`${plan.id}-active`}
@@ -223,9 +224,7 @@ function PlanForm({
         <div className="flex items-center gap-3">
           {readOnly ? <ReadOnlyNote /> : <SaveButton disabled={readOnly} />}
           {state.status !== "idle" ? (
-            <Notice status={state.status === "success" ? "success" : "error"}>
-              {state.message}
-            </Notice>
+            <ActionResult state={state} />
           ) : null}
         </div>
         <span className="text-[11px] text-ink-tertiary">

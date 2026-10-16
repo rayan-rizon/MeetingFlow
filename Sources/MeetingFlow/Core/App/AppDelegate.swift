@@ -816,7 +816,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         } catch {
             AppLogger.logError(error, context: "AppDelegate.startCapture", logger: AppLogger.audio)
-            STTService.shared.errorMessage = "⚠️ Failed to start microphone: \(error.localizedDescription)"
+            STTService.shared.errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn’t start the microphone. Check Microphone access in System Settings and your selected audio device, then try again.")
             return false
         }
     }

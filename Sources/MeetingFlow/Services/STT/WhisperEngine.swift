@@ -5,6 +5,10 @@ import Foundation
 public class WhisperState: ObservableObject {
     public static let shared = WhisperState()
     
+    @Published public var phase: OfflineModelPhase = .idle
+    fileprivate var loadToken: UUID?
+    @Published public var canRepairDownload = false
+    @Published public var failureMessage: String?
     @Published public var downloadProgress: Double = 0.0
     @Published public var isDownloading: Bool = false
     @Published public var downloadMessage: String = ""
@@ -55,7 +59,9 @@ public actor WhisperEngine {
     /// Load the Whisper model. Downloads from Hugging Face if not cached locally.
     /// Call this during app launch (background priority) so it's warm by the time the user speaks.
     /// - Parameter modelSize: Which Whisper model to load (default: `base.en`).
-    public func loadModel(_ modelSize: WhisperModelSize? = nil) async throws {
+    public func loadModel(_ modelSize: WhisperModelSize? = nil, retry: Bool = false, repairDownload: Bool = false) async throws {
+        let blocked = await MainActor.run { WhisperState.shared.phase == .failed || WhisperState.shared.phase == .paused }
+        if blocked && !retry { throw RecoveryError.modelUnavailable }
         let modelSize = modelSize ?? WhisperModelResolver.resolvedModel()
         if let existingTask = loadTask, currentModelSize == modelSize {
             AppLogger.stt.info("Whisper model load already in progress: \(modelSize.rawValue, privacy: .public)")
@@ -76,7 +82,24 @@ public actor WhisperEngine {
         isLoaded = false
         whisper = nil
 
+        let token = UUID()
         let task = Task { [modelVariant = modelSize.rawValue] () -> WhisperKit in
+            try Task.checkCancellation()
+            let fm = FileManager.default
+            let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            let destination = documents.appendingPathComponent("huggingface/models/argmaxinc/whisperkit-coreml")
+            try fm.createDirectory(at: destination, withIntermediateDirectories: true)
+            if repairDownload {
+                for folder in OfflineModelResources.cachedFolders(in: destination, variant: modelVariant) {
+                    try fm.removeItem(at: folder)
+                }
+            }
+            let attributes = try fm.attributesOfFileSystem(forPath: destination.path)
+            let free = (attributes[.systemFreeSize] as? NSNumber)?.int64Value ?? 0
+            // Account for already cached files without bypassing the scratch-space reserve.
+            let cached = OfflineModelResources.cachedBytes(in: destination, variant: modelVariant)
+            try OfflineModelResources.validate(model: modelSize, physicalMemory: ProcessInfo.processInfo.physicalMemory,
+                criticalPressure: MemoryPressureHandler.shared.currentLevel == .critical, freeBytes: free, cachedBytes: cached)
             // Only clear the HuggingFace cache ONCE after a fresh install / version bump.
             let cacheResetKey = "whisper_cache_reset_v3"
             if !UserDefaults.standard.bool(forKey: cacheResetKey) {
@@ -103,7 +126,13 @@ public actor WhisperEngine {
                 )
             }
             
+            try Task.checkCancellation()
             await MainActor.run {
+                guard !Task.isCancelled else { return }
+                WhisperState.shared.loadToken = token
+                WhisperState.shared.canRepairDownload = false
+                WhisperState.shared.phase = .downloading
+                WhisperState.shared.failureMessage = nil
                 WhisperState.shared.isDownloading = true
                 WhisperState.shared.isModelReady = false
                 WhisperState.shared.downloadProgress = 0.0
@@ -120,6 +149,7 @@ public actor WhisperEngine {
                 let fraction = progress.fractionCompleted
                 guard throttle.shouldReport(fraction) else { return }
                 Task { @MainActor in
+                    guard WhisperState.shared.loadToken == token else { return }
                     WhisperState.shared.downloadProgress = fraction
                     WhisperState.shared.downloadMessage = "Downloading… \(Int(fraction * 100))%"
                 }
@@ -127,7 +157,10 @@ public actor WhisperEngine {
             
             // Keep the busy indicator visible through the load/prewarm phase —
             // the model isn't usable until WhisperKit finishes loading below.
+            try Task.checkCancellation()
             await MainActor.run {
+                guard WhisperState.shared.loadToken == token else { return }
+                WhisperState.shared.phase = .loading
                 WhisperState.shared.downloadProgress = 1.0
                 WhisperState.shared.downloadMessage = "Loading model…"
             }
@@ -149,10 +182,14 @@ public actor WhisperEngine {
 
         do {
             let kit = try await task.value
+            try Task.checkCancellation()
+            guard self.loadTask == task else { throw CancellationError() }
             self.whisper = kit
             self.isLoaded = true
 
             await MainActor.run {
+                guard WhisperState.shared.loadToken == token else { return }
+                WhisperState.shared.phase = .ready
                 WhisperState.shared.isDownloading = false
                 WhisperState.shared.isModelReady = true
                 WhisperState.shared.downloadMessage = ""
@@ -165,7 +202,21 @@ public actor WhisperEngine {
             let elapsed = Int(Date().timeIntervalSince(start) * 1000)
             AppLogger.stt.info("Whisper loaded in \(elapsed, privacy: .public)ms on \(HardwareInfo.current.chipFamily.rawValue, privacy: .public)")
         } catch {
-            await MainActor.run { WhisperState.shared.isDownloading = false }
+            // An obsolete task must not overwrite a newer model's state.
+            if self.loadTask == task {
+                let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+                await MainActor.run {
+                    WhisperState.shared.isDownloading = false
+                    WhisperState.shared.isModelReady = false
+                    if WhisperState.shared.phase != .paused {
+                        WhisperState.shared.canRepairDownload = !cancelled && WhisperState.shared.phase == .loading && !(error is RecoveryError) && !(error is URLError) && (error as NSError).domain != NSCocoaErrorDomain
+                        WhisperState.shared.phase = cancelled ? .cancelled : .failed
+                        WhisperState.shared.failureMessage = cancelled
+                            ? "Offline model setup was cancelled. Retry in Audio & Models when you’re ready."
+                            : ErrorPresentation.message(for: error, fallback: RecoveryError.invalidModel.localizedDescription)
+                    }
+                }
+            }
             if self.loadTask == task {
                 self.loadTask = nil
             }
@@ -456,7 +507,7 @@ public actor WhisperEngine {
     // MARK: - Model Management
 
     /// Unload the model from memory (e.g., to free RAM under memory pressure).
-    public func unload() {
+    public func unload() async {
         // Cancel the in-flight load first. `loadModel` assigns `self.whisper`
         // and `self.isLoaded = true` when its task resumes, so an unload that
         // only cleared the fields was undone moments later by a download that
@@ -476,6 +527,14 @@ public actor WhisperEngine {
 
         whisper = nil
         isLoaded = false
+        await MainActor.run {
+            WhisperState.shared.loadToken = nil
+            WhisperState.shared.canRepairDownload = false
+            WhisperState.shared.isDownloading = false
+            WhisperState.shared.isModelReady = false
+            WhisperState.shared.phase = .paused
+            WhisperState.shared.failureMessage = RecoveryError.memory.localizedDescription
+        }
         AppLogger.stt.info("Whisper model unloaded")
     }
 

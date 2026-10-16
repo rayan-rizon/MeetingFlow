@@ -1992,9 +1992,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ActiveStreamingBuffer));
         OnPropertyChanged(nameof(CompletedResponseText));
         IsLoadingFollowUps = false;
-        StatusText = $"Error: {evt.Message}";
+        var message = evt.Exception is null ? evt.Message : ErrorPresentation.Message(evt.Exception,
+            evt.Source == "STT" ? "Transcription stopped. Check your audio device and Audio & Models settings, then retry." : "Couldn’t complete this action. Check your connection and try again.");
+        StatusText = "Needs attention";
         WarningMessage = string.Empty;
-        ErrorMessage = evt.Message;
+        ErrorMessage = message;
         CanRetryLastResponse = string.Equals(evt.Source, "AI", StringComparison.Ordinal);
     }
 

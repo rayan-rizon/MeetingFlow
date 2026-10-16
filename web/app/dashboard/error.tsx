@@ -25,8 +25,7 @@ export default function DashboardError({
           This page could not load
         </h1>
         <p className="mt-2 text-[13px] leading-relaxed text-ink-tertiary">
-          We could not retrieve this account data. Try again; if the problem
-          continues, share the reference below with support.
+          We could not retrieve this account data. Try again. {error.digest ? "If it continues, contact support with the reference below." : "Reload the page if it still cannot load."}
         </p>
         {error.digest ? (
           <p className="mt-3 font-mono text-[11px] text-ink-faint">
@@ -50,6 +49,7 @@ export default function DashboardError({
             Back to overview
           </Link>
         </div>
+          {error.digest ? <a href="/contact" className="mt-5 inline-block text-[13px] font-semibold text-ink-secondary underline underline-offset-4">Contact support</a> : null}
       </div>
     </div>
   );

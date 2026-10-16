@@ -22,6 +22,7 @@ struct AuthFormCard: View {
     @State private var fullName = ""
     @State private var confirmPassword = ""
     @State private var errorMessage: String?
+    @State private var canContactSupport = false
     @State private var successMessage: String?
     @State private var isSubmitting = false
     @State private var isGoogleSubmitting = false
@@ -95,6 +96,12 @@ struct AuthFormCard: View {
 
             if let error = errorMessage {
                 feedbackRow(icon: "exclamationmark.circle.fill", text: error, tint: .statusDanger)
+                if canContactSupport, let url = URL(string: "https://meetingflow.app/contact") {
+                    Link("Contact support", destination: url)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.brandOrange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             if let success = successMessage {
                 feedbackRow(icon: "checkmark.circle.fill", text: success, tint: .statusSuccess)
@@ -349,7 +356,7 @@ struct AuthFormCard: View {
                                 showForgotPassword = false
                             }
                         } catch {
-                            await MainActor.run { errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn't complete sign-in. Try again.") }
+                            await MainActor.run { presentError(error) }
                         }
                     }
                 } label: {
@@ -378,6 +385,7 @@ struct AuthFormCard: View {
         guard isSignUp != signUp else { return }
         isSignUp = signUp
         errorMessage = nil
+        canContactSupport = false
         successMessage = nil
         focus = signUp ? .fullName : .email
     }
@@ -385,6 +393,7 @@ struct AuthFormCard: View {
     private func submit() {
         guard !isBusy else { return }
         errorMessage = nil
+        canContactSupport = false
         successMessage = nil
 
         guard !email.isEmpty, !password.isEmpty else {
@@ -425,7 +434,7 @@ struct AuthFormCard: View {
                 }
             } catch {
                 await MainActor.run {
-                    errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn't complete sign-in. Try again.")
+                    presentError(error)
                     isSubmitting = false
                 }
             }
@@ -435,6 +444,7 @@ struct AuthFormCard: View {
     private func signInWithGoogle() {
         isGoogleSubmitting = true
         errorMessage = nil
+        canContactSupport = false
 
         Task {
             do {
@@ -443,10 +453,15 @@ struct AuthFormCard: View {
                 await MainActor.run { isGoogleSubmitting = false }
             } catch {
                 await MainActor.run {
-                    errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn't complete sign-in. Try again.")
+                    presentError(error)
                     isGoogleSubmitting = false
                 }
             }
         }
+    }
+
+    private func presentError(_ error: Error) {
+        errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn't complete sign-in. Try again.")
+        canContactSupport = ErrorPresentation.shouldContactSupport(for: error)
     }
 }

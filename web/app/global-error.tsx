@@ -47,8 +47,7 @@ export default function GlobalError({
             The app failed to load
           </h1>
           <p className="mt-2 text-[13px] leading-relaxed text-ink-tertiary">
-            Meeting Flow could not start this page. Reload it; if the problem
-            continues, share the reference below with support.
+            Meeting Flow couldn’t load this page. Try reloading it. {error.digest ? "If it still fails, contact support with the reference below." : ""}
           </p>
           {error.digest ? (
             <p className="mt-3 font-mono text-[11px] text-ink-faint">
@@ -75,6 +74,7 @@ export default function GlobalError({
               Go home
             </a>
           </div>
+          {error.digest ? <a href="/contact" className="mt-5 inline-block text-[13px] font-semibold text-ink-secondary underline underline-offset-4">Contact support</a> : null}
         </div>
       </body>
     </html>

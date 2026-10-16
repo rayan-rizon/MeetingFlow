@@ -23,6 +23,11 @@ public sealed class WhisperState : INotifyPropertyChanged
     private static DispatcherQueue? _dispatcher;
     public static void Initialize(DispatcherQueue dispatcher) => _dispatcher = dispatcher;
 
+    private OfflineModelPhase _phase;
+    private string _failureMessage = string.Empty;
+    public OfflineModelPhase Phase { get => _phase; set => Set(ref _phase, value); }
+    public string FailureMessage { get => _failureMessage; set { if (Set(ref _failureMessage, value)) Raise(nameof(HasFailure)); } }
+    public bool HasFailure => !string.IsNullOrEmpty(FailureMessage);
     private bool _isDownloading;
     private double _downloadProgress;
     private string _downloadMessage = string.Empty;

@@ -98,6 +98,8 @@ public sealed class MeetingSessionService : IDisposable
     }
 
     /// <summary>Pre-warm the Whisper model (macOS parity — Neural Engine warm-up at launch).</summary>
+    public Task RetryOfflineModelAsync() => Task.Run(() => _whisper.InitializeAsync(retry: true));
+
     public Task WarmUpAsync() => _speechPipeline.WarmUpAsync();
 
     public async Task StartSessionAsync(bool enableSystemAudio = false)
@@ -136,9 +138,9 @@ public sealed class MeetingSessionService : IDisposable
             }
             catch (Exception ex)
             {
-                var message = $"Failed to start session: {ex.Message}";
+                var message = ErrorPresentation.Message(ex, "Couldn’t start the meeting. Check microphone access and audio devices in Windows Settings, then try again.");
                 OnError?.Invoke(message);
-                EventBus.Shared.PublishError(new ErrorEvent("SessionStartup", message));
+                EventBus.Shared.PublishError(new ErrorEvent("SessionStartup", message, ex));
                 EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Stopped));
             }
         }

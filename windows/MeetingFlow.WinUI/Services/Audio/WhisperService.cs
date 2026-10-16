@@ -16,7 +16,6 @@ namespace MeetingFlow.WinUI.Services;
 /// </summary>
 public sealed class WhisperService : IDisposable
 {
-    private const long DistilLargeV3MinDiskBytes = 1_300_000_000;
 
     /// <summary>
     /// Languages that use non-Latin scripts and require distil-large-v3
@@ -57,7 +56,7 @@ public sealed class WhisperService : IDisposable
     /// Download (if needed) and load the currently selected Whisper model.
     /// Re-initializes if the user changed the model in Settings.
     /// </summary>
-    public async Task InitializeAsync(Action<double>? onProgress = null)
+    public async Task InitializeAsync(Action<double>? onProgress = null, bool retry = false)
     {
         ThrowIfDisposed();
 
@@ -70,25 +69,40 @@ public sealed class WhisperService : IDisposable
         var modelType = ResolveModelType(preferredModel);
         var modelPath = BuildModelPath(preferredModel);
 
+        bool openingModel = false;
+        bool previouslyBlocked = false;
         await _initLock.WaitAsync();
+        await _transcriptionLock.WaitAsync();
         try
         {
             if (_isInitialized &&
                 _processor is not null &&
                 _factory is not null &&
+                WhisperState.Shared.IsModelReady &&
                 string.Equals(_loadedPreferenceKey, preferredModel, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(_loadedLanguageKey, languageCode, StringComparison.OrdinalIgnoreCase))
             {
                 return;
             }
 
-            ResetProcessor();
+            previouslyBlocked = !retry && WhisperState.Shared.Phase is OfflineModelPhase.Failed or OfflineModelPhase.Paused;
+            if (previouslyBlocked)
+                throw new UserFacingException(WhisperState.Shared.FailureMessage);
+            WhisperState.Shared.FailureMessage = string.Empty;
             Directory.CreateDirectory(_modelDirectory);
+            var drive = new DriveInfo(Path.GetPathRoot(_modelDirectory)!);
+            OfflineModelResources.Validate(preferredModel, GC.GetGCMemoryInfo().TotalAvailableMemoryBytes,
+                MemoryPressureHandler.Shared.CurrentLevel == MemoryPressureLevel.Critical,
+                drive.AvailableFreeSpace, File.Exists(modelPath) ? new FileInfo(modelPath).Length : 0,
+                System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture,
+                cpuSupported: SupportsBundledRuntime());
+            ResetProcessor();
             WhisperState.Shared.IsModelReady = false;
 
             if (!File.Exists(modelPath))
             {
                 // Surface download progress to the UI (overlay chip + Settings card).
+                WhisperState.Shared.Phase = OfflineModelPhase.Downloading;
                 WhisperState.Shared.IsDownloading = true;
                 WhisperState.Shared.DownloadProgress = 0;
                 WhisperState.Shared.DownloadMessage = "Preparing download…";
@@ -104,9 +118,12 @@ public sealed class WhisperService : IDisposable
                 // Keep the indicator visible through the load/pre-warm phase below —
                 // the model isn't usable until the processor is built.
                 WhisperState.Shared.DownloadProgress = 1.0;
+                WhisperState.Shared.Phase = OfflineModelPhase.Loading;
                 WhisperState.Shared.DownloadMessage = "Loading model…";
             }
 
+            WhisperState.Shared.Phase = OfflineModelPhase.Loading;
+            openingModel = true;
             _factory = WhisperFactory.FromPath(modelPath);
             _processor = _factory.CreateBuilder()
                 .WithLanguage(languageCode)
@@ -119,19 +136,32 @@ public sealed class WhisperService : IDisposable
             _isInitialized = true;
 
             WhisperState.Shared.IsDownloading = false;
+            WhisperState.Shared.Phase = OfflineModelPhase.Ready;
             WhisperState.Shared.IsModelReady = true;
             WhisperState.Shared.DownloadMessage = string.Empty;
             AppLogger.STT.Info($"Whisper initialized with model '{preferredModel}' and language '{languageCode}'");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!previouslyBlocked)
         {
             WhisperState.Shared.IsDownloading = false;
-            OnError?.Invoke($"Whisper init failed: {ex.Message}");
+            WhisperState.Shared.IsModelReady = false;
+            WhisperState.Shared.Phase = ex is OperationCanceledException ? OfflineModelPhase.Cancelled : OfflineModelPhase.Failed;
+            WhisperState.Shared.FailureMessage = ex is OperationCanceledException
+                ? "Offline model setup was cancelled. Retry in Audio & Models when you’re ready."
+                : ErrorPresentation.Message(ex, "Couldn’t open the offline model. Retry setup in Audio & Models, or choose another transcription option.");
+            OnError?.Invoke(WhisperState.Shared.FailureMessage);
+            EventBus.Shared.PublishWarning(new WarningEvent("OfflineModel", "Offline transcription is unavailable. Open Settings › Audio & Models to retry setup or choose another option."));
+            if (WhisperState.Shared.Phase == OfflineModelPhase.Failed && openingModel && ex is WhisperModelLoadException)
+            {
+                ResetProcessor();
+                try { File.Delete(modelPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
             AppLogger.STT.Error("Whisper init failed", ex);
             throw;
         }
         finally
         {
+            _transcriptionLock.Release();
             _initLock.Release();
         }
     }
@@ -222,7 +252,7 @@ public sealed class WhisperService : IDisposable
         }
         catch (Exception ex)
         {
-            OnError?.Invoke($"Transcription error: {ex.Message}");
+            OnError?.Invoke(ErrorPresentation.Message(ex, "Couldn’t transcribe this audio. Check Audio & Models and try again."));
             AppLogger.STT.Error("Whisper transcription failed", ex);
         }
     }
@@ -261,7 +291,7 @@ public sealed class WhisperService : IDisposable
     /// Releases the on-device model under critical memory pressure (macOS
     /// <c>WhisperEngine.unload</c>). Waits for an in-flight transcription instead
     /// of disposing the model under it. The next transcription re-initializes
-    /// lazily, so this costs a reload rather than the meeting.
+    /// only after an explicit retry once pressure subsides.
     /// </summary>
     public async Task UnloadAsync()
     {
@@ -276,6 +306,10 @@ public sealed class WhisperService : IDisposable
             {
                 ResetProcessor();
                 WhisperState.Shared.IsModelReady = false;
+                WhisperState.Shared.IsDownloading = false;
+                WhisperState.Shared.Phase = OfflineModelPhase.Paused;
+                WhisperState.Shared.FailureMessage = OfflineModelResources.MemoryMessage;
+                EventBus.Shared.PublishWarning(new WarningEvent("OfflineModel", "Offline transcription paused because memory is low. Open Settings › Audio & Models for recovery options."));
                 AppLogger.STT.Info("Whisper model unloaded");
             }
             finally
@@ -423,6 +457,9 @@ public sealed class WhisperService : IDisposable
             await fileStream.FlushAsync();
         }
 
+        if (totalBytes >= 0 && bytesRead != totalBytes)
+            throw new IOException("The model download ended before all bytes arrived.");
+        if (bytesRead == 0) throw new IOException("The model download was empty.");
         // The temporary file must be closed before promotion. Moving it inside the
         // await-using scope causes Windows ERROR_SHARING_VIOLATION on every first run.
         PromoteCompletedDownload(tempPath, modelPath);
@@ -465,15 +502,20 @@ public sealed class WhisperService : IDisposable
         }
 
         var drive = new DriveInfo(root);
-        long minimumRequired = preferredModel.Equals("distil-large-v3", StringComparison.OrdinalIgnoreCase)
-            ? DistilLargeV3MinDiskBytes
-            : 250_000_000;
+        OfflineModelResources.Validate(preferredModel, long.MaxValue, false, drive.AvailableFreeSpace, existingLength);
 
-        long remainingRequired = Math.Max(0, minimumRequired - existingLength);
-        if (drive.AvailableFreeSpace < remainingRequired)
-        {
-            throw new IOException($"Not enough disk space to download Whisper model. Need at least {remainingRequired / (1024 * 1024)} MB free.");
-        }
+    }
+
+    // Whisper.net.Runtime 1.9.0's bundled x64 CPU binary requires all four features.
+    // Do not enter native code on unsupported CPUs: illegal instructions cannot be caught.
+    private static bool SupportsBundledRuntime()
+    {
+        if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64) return true;
+        return System.Runtime.Intrinsics.X86.Avx.IsSupported &&
+            System.Runtime.Intrinsics.X86.Avx2.IsSupported &&
+            System.Runtime.Intrinsics.X86.Fma.IsSupported &&
+            System.Runtime.Intrinsics.X86.X86Base.IsSupported &&
+            (System.Runtime.Intrinsics.X86.X86Base.CpuId(1, 0).Ecx & (1 << 29)) != 0;
     }
 
     private void ResetProcessor()

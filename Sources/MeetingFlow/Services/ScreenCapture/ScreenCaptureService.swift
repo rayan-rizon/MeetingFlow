@@ -395,7 +395,7 @@ public final class ScreenCaptureService: ObservableObject {
             if nsError.domain == "com.apple.ScreenCaptureKit" {
                 errorMessage = "Screen sharing is restricted. Please check Privacy & Security > Screen Recording."
             } else {
-                errorMessage = "Capture failed: \(error.localizedDescription)"
+                errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn’t capture the screen. Check Screen Recording access in System Settings, then try again.")
             }
             
             return nil

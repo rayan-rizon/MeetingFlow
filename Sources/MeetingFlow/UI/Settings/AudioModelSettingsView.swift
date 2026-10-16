@@ -29,6 +29,7 @@ public struct AudioModelSettingsView: View {
     
     public var body: some View {
         SettingsPageSections(spacing: 32) {
+            ModelRecoveryNotice()
             
             // --- SECTION 1: AUDIO SOURCES ---
             ModernSettingsSection("Audio Sources", icon: "waveform.badge.mic") {
@@ -616,7 +617,7 @@ public struct AudioModelSettingsView: View {
         Task.detached(priority: .userInitiated) {
             let engine = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
             if engine == .whisper {
-                try? await WhisperEngine.shared.loadModel(WhisperModelResolver.compatibleModel(requested))
+                try? await WhisperEngine.shared.loadModel(WhisperModelResolver.compatibleModel(requested), retry: true)
             }
         }
     }
@@ -653,7 +654,7 @@ public struct AudioModelSettingsView: View {
     private func handleModelSizeChange(_ sizeRaw: String) {
         Task.detached(priority: .userInitiated) {
             if let size = WhisperModelSize(rawValue: sizeRaw) {
-                try? await WhisperEngine.shared.loadModel(WhisperModelResolver.compatibleModel(size))
+                try? await WhisperEngine.shared.loadModel(WhisperModelResolver.compatibleModel(size), retry: true)
             }
         }
     }

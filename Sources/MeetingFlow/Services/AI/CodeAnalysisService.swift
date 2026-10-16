@@ -153,9 +153,8 @@ public final class CodeAnalysisService: ObservableObject {
 
             return result
         } catch {
-            let appError = error as? AppError ?? AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
-            errorMessage = appError.localizedDescription
-            AppLogger.logError(appError, context: "CodeAnalysisService.analyze", logger: AppLogger.ai)
+            errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn’t analyze this code. Check your connection and try again.")
+            AppLogger.logError(error as? AppError ?? .requestFailed(statusCode: 0, body: error.localizedDescription), context: "CodeAnalysisService.analyze", logger: AppLogger.ai)
             return nil
         }
     }
@@ -211,9 +210,8 @@ public final class CodeAnalysisService: ObservableObject {
                 isSolvingCode = false
             } catch {
                 isSolvingCode = false
-                let appError = error as? AppError ?? AppError.requestFailed(statusCode: 0, body: error.localizedDescription)
-                errorMessage = appError.localizedDescription
-                AppLogger.logError(appError, context: "CodeAnalysisService.solve", logger: AppLogger.ai)
+                errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn’t analyze this code. Check your connection and try again.")
+                AppLogger.logError(error as? AppError ?? .requestFailed(statusCode: 0, body: error.localizedDescription), context: "CodeAnalysisService.solve", logger: AppLogger.ai)
             }
         }
         solveTask = task

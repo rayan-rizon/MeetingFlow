@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAdminAction } from "@/components/console/use-admin-action";
+import { ActionResult } from "@/components/console/action-result";
+
 import { useFormStatus } from "react-dom";
 import { MailPlus } from "lucide-react";
 import {
@@ -9,10 +11,8 @@ import {
   DeckHeader,
   FIELD,
   Field,
-  Notice,
 } from "@/components/console/kit";
 import { inviteUser } from "../actions";
-import { IDLE } from "../action-state";
 
 function InviteButton() {
   const { pending } = useFormStatus();
@@ -25,7 +25,7 @@ function InviteButton() {
 }
 
 export function InviteUserForm({ readOnly }: { readOnly: boolean }) {
-  const [state, action] = useActionState(inviteUser, IDLE);
+  const { state, action, formProps } = useAdminAction(inviteUser);
   if (readOnly) return null;
 
   return (
@@ -36,8 +36,8 @@ export function InviteUserForm({ readOnly }: { readOnly: boolean }) {
         note="Sends a Supabase invitation. The user sets their own password from the email."
       />
       <div className="space-y-2 p-4">
-        <form action={action} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <Field label="Email address" htmlFor="invite-email" className="flex-1">
+        <form {...formProps} action={action} className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <Field label="Email address" htmlFor="invite-email" className="flex-1" error={state.fieldErrors?.email}>
             <input
               id="invite-email"
               name="email"
@@ -51,9 +51,7 @@ export function InviteUserForm({ readOnly }: { readOnly: boolean }) {
           <InviteButton />
         </form>
         {state.status !== "idle" ? (
-          <Notice status={state.status === "success" ? "success" : "error"}>
-            {state.message}
-          </Notice>
+          <ActionResult state={state} />
         ) : null}
       </div>
     </Deck>

@@ -1,8 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { AlertCircle, Coins, Loader2 } from "lucide-react";
+import { Coins, Loader2 } from "lucide-react";
 import { formatMoney } from "@/lib/plans";
+
+import { RecoveryNotice } from "@/components/app/recovery-notice";
+import { readUserResponse, userFailure, UserRequestError, type UserFailure } from "@/lib/user-errors";
 
 export type CreditPack = {
   id: string;
@@ -17,17 +20,20 @@ export function CreditPackSelector({
   packs: CreditPack[];
 }) {
   const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UserFailure | null>(null);
+  const retry = useRef<(() => void) | null>(null);
   const checkoutRequestIds = useRef<Record<string, string>>({});
 
   async function buy(packId: string) {
     setPending(packId);
+    retry.current = () => { void buy(packId); };
     setError(null);
     const requestId = checkoutRequestIds.current[packId] ?? crypto.randomUUID();
     checkoutRequestIds.current[packId] = requestId;
     try {
       const response = await fetch("/api/billing/checkout", {
         method: "POST",
+        signal: AbortSignal.timeout(20_000),
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": requestId,
@@ -35,24 +41,19 @@ export function CreditPackSelector({
         // Currency is server-derived; see the note in plan-selector.
         body: JSON.stringify({ packId }),
       });
-      const payload = (await response.json()) as { url?: string; error?: string };
-      if (!response.ok || !payload.url) throw new Error(payload.error ?? "Could not start checkout.");
+      const payload = await readUserResponse<{ url?: string }>(response, "checkout");
+      if (typeof payload.url !== "string") throw new UserRequestError(userFailure("checkout"));
       delete checkoutRequestIds.current[packId];
       window.location.assign(payload.url);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Checkout failed.");
+      setError(userFailure("checkout", caught));
       setPending(null);
     }
   }
 
   return (
     <div className="space-y-4">
-      {error ? (
-        <p role="alert" className="flex items-center gap-2 rounded-xl border border-danger/25 bg-danger-dim px-4 py-3 text-[13px] text-danger">
-          <AlertCircle className="size-4 shrink-0" />
-          {error}
-        </p>
-      ) : null}
+      {error ? <RecoveryNotice failure={error} onRetry={() => retry.current?.()} returnTo="/dashboard/billing" /> : null}
 
       <div className="grid gap-4 md:grid-cols-3">
         {packs.map((pack) => {

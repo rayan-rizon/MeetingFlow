@@ -1079,7 +1079,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private async Task<List<string>> GenerateAlternativesAsync(string prompt, string systemPrompt, string model, double temperature, int maxTokens, string primary, CancellationToken cancellationToken)
     {
         if (!CanGenerateBillableAlternative() || !SubscriptionService.Shared.TryBeginAlternatives())
-            throw new InvalidOperationException("Alternates are temporarily unavailable. Check your connection or credits and try again shortly.");
+            throw new UserFacingException("Alternates are temporarily unavailable. Check your connection or credits and try again shortly.");
         AlternativeRequestsThisSession += 1;
         var result = await GenerateViaProxyAsync(new ProxyRequestOptions(
             RequestTypeForModel(model, streaming: false),
@@ -2096,7 +2096,7 @@ Recent Conversation:
             response.Dispose();
             if (!await SupabaseService.Shared.RefreshAccessTokenIfPossibleAsync())
             {
-                throw new InvalidOperationException("Authentication expired. Please sign in again.");
+                throw new UserFacingException("Authentication expired. Please sign in again.");
             }
 
             request = await BuildProxyRequestAsync(requestOptions with { ForceRefresh = true });
@@ -2115,7 +2115,7 @@ Recent Conversation:
             {
                 response.Dispose();
                 _ = SubscriptionService.Shared.RefreshAsync();
-                throw new InvalidOperationException(SubscriptionService.Shared.OutOfCreditsMessage);
+                throw new UserFacingException(SubscriptionService.Shared.OutOfCreditsMessage);
             }
             _rateLimiter.RecordError();
             throw new HttpRequestException(
@@ -2138,8 +2138,9 @@ Recent Conversation:
             {
                 _ = SubscriptionService.Shared.RefreshAsync();
             }
-            throw new InvalidOperationException(refusal.Message
-                ?? (status == 426
+            throw new UserFacingException((refusal.VerificationRequired ? "Confirm your email address, then sign in again to use AI features."
+                : refusal.IsFreeTierRefusal ? "Choose a paid plan in Subscription to use this AI feature."
+                : status == 426
                     ? "Update Meeting Flow to keep using AI features."
                     : "This feature isn't available on your plan."));
         }
@@ -2200,7 +2201,7 @@ Recent Conversation:
     {
         if (!SubscriptionService.Shared.CanStartBillableRequest)
         {
-            throw new InvalidOperationException(SubscriptionService.Shared.OutOfCreditsMessage);
+            throw new UserFacingException(SubscriptionService.Shared.OutOfCreditsMessage);
         }
 
         var model = SubscriptionService.Shared.ClampModelSelection(requestOptions.Model);

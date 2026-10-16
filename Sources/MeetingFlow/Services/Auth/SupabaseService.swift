@@ -892,7 +892,12 @@ public enum AccountDeletionError: LocalizedError, Sendable {
     case activeSubscription
     case adminAccount
     case notAuthenticated
-    case failed(String)
+    case failed(statusCode: Int, detail: String)
+
+    var shouldContactSupport: Bool {
+        if case .failed(let statusCode, _) = self { return statusCode >= 500 }
+        return false
+    }
 
     init(statusCode: Int, body: Data) {
         let object = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
@@ -905,7 +910,7 @@ public enum AccountDeletionError: LocalizedError, Sendable {
         } else if statusCode == 401 || message == "not authenticated" {
             self = .notAuthenticated
         } else {
-            self = .failed(message.isEmpty ? "HTTP \(statusCode)" : message)
+            self = .failed(statusCode: statusCode, detail: message.isEmpty ? "HTTP \(statusCode)" : message)
         }
     }
 
@@ -917,8 +922,8 @@ public enum AccountDeletionError: LocalizedError, Sendable {
             return "Admin accounts can't be deleted from the app. Remove the admin role first."
         case .notAuthenticated:
             return "Your session expired. Sign in again, then delete the account."
-        case .failed(let detail):
-            return "The account could not be deleted (\(detail)). Nothing was removed."
+        case .failed:
+            return "Couldn’t confirm account deletion. Check your account before trying again."
         }
     }
 }
@@ -1253,6 +1258,7 @@ public enum SupabaseError: Error, LocalizedError {
         if text.contains("invalid login credentials") || text.contains("invalid_grant") {
             return "That email and password don't match an account. Check both and try again."
         }
+        if text.contains("user_banned") { return "This account is restricted. Contact support to review your access." }
         if text.contains("email not confirmed") || text.contains("email_not_confirmed") {
             return "Confirm your email address first — check your inbox for the link we sent."
         }
@@ -1279,7 +1285,7 @@ public enum SupabaseError: Error, LocalizedError {
         }
         // Unrecognised: never echo the raw payload, which may be JSON or an
         // internal identifier.
-        return "Something went wrong signing you in. Try again, or contact support if it continues."
+        return "Something went wrong signing you in. Try again, or request a password reset link."
     }
 }
 

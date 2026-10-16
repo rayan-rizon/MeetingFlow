@@ -1,6 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useAdminAction } from "@/components/console/use-admin-action";
+import { ActionResult } from "@/components/console/action-result";
+
+import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { Save } from "lucide-react";
 import {
@@ -10,13 +13,11 @@ import {
   FIELD,
   Field,
   NUM,
-  Notice,
   ReadOnlyNote,
 } from "@/components/console/kit";
 import type { EditableCreditPack } from "@/lib/admin";
 import { cn } from "@/lib/utils";
 import { updateCreditPack } from "../actions";
-import { IDLE } from "../action-state";
 
 /** A credit is a buffered $0.001 of provider cost; the real cost is that ÷ 1.2. */
 const PROVIDER_USD_PER_CREDIT = 0.001 / 1.2;
@@ -40,7 +41,7 @@ function PackForm({
   readOnly: boolean;
   planCreditsPerUsd: number | null;
 }) {
-  const [state, action] = useActionState(updateCreditPack, IDLE);
+  const { state, action, formProps } = useAdminAction(updateCreditPack);
 
   const usd = pack.price_usd_cents / 100;
   const usdPerCredit = usd > 0 ? pack.credits / usd : 0;
@@ -51,7 +52,7 @@ function PackForm({
   const markupTone = markup == null ? "idle" : markup > 2.5 ? "warn" : markup < 1 ? "warn" : "ok";
 
   return (
-    <form action={action}>
+    <form {...formProps} action={action}>
       <input type="hidden" name="id" value={pack.id} />
 
       {/* Pack Header Strip */}
@@ -80,7 +81,7 @@ function PackForm({
 
       {/* Compact Input Grid */}
       <div className="grid gap-2.5 p-3.5 sm:grid-cols-2 lg:grid-cols-4">
-        <Field label="Display name" htmlFor={`${pack.id}-name`}>
+        <Field label="Display name" htmlFor={`${pack.id}-name`} error={state.fieldErrors?.name}>
           <input
             id={`${pack.id}-name`}
             name="name"
@@ -94,7 +95,7 @@ function PackForm({
           label="Price USD"
           htmlFor={`${pack.id}-usd`}
           hint={`In cents · margin ${(usdMargin * 100).toFixed(0)}%`}
-        >
+         error={state.fieldErrors?.price_usd_cents}>
           <input
             id={`${pack.id}-usd`}
             name="price_usd_cents"
@@ -106,7 +107,7 @@ function PackForm({
           />
         </Field>
 
-        <Field label="Sort order" htmlFor={`${pack.id}-sort`} hint="Low to high">
+        <Field label="Sort order" htmlFor={`${pack.id}-sort`} hint="Low to high" error={state.fieldErrors?.sort_order}>
           <input
             id={`${pack.id}-sort`}
             name="sort_order"
@@ -121,7 +122,7 @@ function PackForm({
           label="Credits granted"
           htmlFor={`${pack.id}-credits`}
           hint={`${usdPerCredit.toFixed(0)} credits per dollar`}
-        >
+         error={state.fieldErrors?.credits}>
           <input
             id={`${pack.id}-credits`}
             name="credits"
@@ -133,7 +134,7 @@ function PackForm({
           />
         </Field>
 
-        <Field label="Availability" htmlFor={`${pack.id}-active`}>
+        <Field label="Availability" htmlFor={`${pack.id}-active`} error={state.fieldErrors?.is_active}>
           <label className="flex h-9 items-center gap-2.5 rounded-lg border border-hairline bg-white/[0.03] px-2.5 cursor-pointer hover:bg-white/[0.06] transition-colors">
             <input
               id={`${pack.id}-active`}
@@ -153,9 +154,7 @@ function PackForm({
         <div className="flex items-center gap-3">
           {readOnly ? <ReadOnlyNote /> : <SaveButton disabled={readOnly} />}
           {state.status !== "idle" ? (
-            <Notice status={state.status === "success" ? "success" : "error"}>
-              {state.message}
-            </Notice>
+            <ActionResult state={state} />
           ) : null}
         </div>
         <span className="text-[11px] text-ink-tertiary">

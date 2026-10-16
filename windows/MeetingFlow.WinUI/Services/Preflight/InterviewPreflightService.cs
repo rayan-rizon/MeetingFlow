@@ -62,17 +62,11 @@ public static class InterviewPreflightService
             new(
                 "Transcription",
                 UsesLocalDraftLane()
-                    ? (UsesCloudInterviewerLane()
-                        ? (WhisperState.Shared.IsModelReady
-                            ? "Local microphone · Soniox speaker credits."
-                            : "Smart Saver is selected; local Whisper is still loading.")
-                        : (WhisperState.Shared.IsModelReady
-                            ? "On-device Whisper is ready · no credits."
-                            : "Whisper is still loading; the first turn may be delayed."))
-                    : "Cloud transcription is selected · uses credits.",
-                UsesLocalDraftLane() && WhisperState.Shared.IsModelReady
-                    ? InterviewPreflightState.Ready
-                    : InterviewPreflightState.Limited),
+                    ? OfflineModelResources.SetupDetail(WhisperState.Shared.Phase, WhisperState.Shared.FailureMessage, UsesCloudInterviewerLane())
+                    : online ? "Cloud transcription is selected · uses credits." : "Reconnect before using cloud transcription.",
+                UsesLocalDraftLane()
+                    ? (WhisperState.Shared.IsModelReady ? InterviewPreflightState.Ready : InterviewPreflightState.Limited)
+                    : (online ? InterviewPreflightState.Ready : InterviewPreflightState.NeedsAttention)),
             // macOS: a latency that has not been measured yet is the app's own
             // outstanding work, not a limitation of the user's setup, so "Online"
             // is Ready rather than an orange "limited" on every launch.

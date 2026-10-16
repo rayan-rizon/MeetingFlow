@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useAdminAction } from "@/components/console/use-admin-action";
+import { ActionResult } from "@/components/console/action-result";
+
 import { useFormStatus } from "react-dom";
 import { KeyRound, ShieldHalf } from "lucide-react";
 import {
@@ -9,20 +11,10 @@ import {
   DeckHeader,
   FIELD,
   Field,
-  Notice,
   ReadOnlyNote,
 } from "@/components/console/kit";
 import { setUserPlan, setUserRole, setUserSuspension } from "../../actions";
-import { IDLE, type ActionState } from "../../action-state";
 
-function Result({ state }: { state: ActionState }) {
-  if (state.status === "idle") return null;
-  return (
-    <Notice status={state.status === "success" ? "success" : "error"}>
-      {state.message}
-    </Notice>
-  );
-}
 
 function Submit({
   label,
@@ -57,7 +49,7 @@ export function PlanOverrideForm({
   plans: { id: string; name: string }[];
   readOnly: boolean;
 }) {
-  const [state, action] = useActionState(setUserPlan, IDLE);
+  const { state, action, formProps } = useAdminAction(setUserPlan);
 
   return (
     <Deck>
@@ -68,11 +60,11 @@ export function PlanOverrideForm({
         note="Writes the subscription record directly. Stripe is not notified — cancel or refund there separately."
       />
 
-      <form action={action} className="space-y-2.5 p-3.5">
+      <form {...formProps} action={action} className="space-y-2.5 p-3.5">
         <input type="hidden" name="user_id" value={userId} />
 
         <div className="grid gap-2.5 sm:grid-cols-2">
-          <Field label="Plan" htmlFor="plan_id">
+          <Field label="Plan" htmlFor="plan_id" error={state.fieldErrors?.plan_id}>
             <select
               id="plan_id"
               name="plan_id"
@@ -92,7 +84,7 @@ export function PlanOverrideForm({
             </select>
           </Field>
 
-          <Field label="Status" htmlFor="status">
+          <Field label="Status" htmlFor="status" error={state.fieldErrors?.status}>
             <select
               id="status"
               name="status"
@@ -116,7 +108,7 @@ export function PlanOverrideForm({
         </div>
 
         {readOnly ? <ReadOnlyNote /> : <Submit label="Apply override" />}
-        <Result state={state} />
+        <ActionResult state={state} />
       </form>
     </Deck>
   );
@@ -133,7 +125,7 @@ export function RoleForm({
   isSelf: boolean;
   readOnly: boolean;
 }) {
-  const [state, action] = useActionState(setUserRole, IDLE);
+  const { state, action, formProps } = useAdminAction(setUserRole);
 
   return (
     <Deck>
@@ -143,10 +135,10 @@ export function RoleForm({
         note="Admins can change data. Support can read the panel but not modify anything."
       />
 
-      <form action={action} className="space-y-2.5 p-3.5">
+      <form {...formProps} action={action} className="space-y-2.5 p-3.5">
         <input type="hidden" name="user_id" value={userId} />
 
-        <Field label="Role" htmlFor="role">
+        <Field label="Role" htmlFor="role" error={state.fieldErrors?.role}>
           <select
             id="role"
             name="role"
@@ -180,7 +172,7 @@ export function RoleForm({
         ) : (
           <Submit label="Update role" />
         )}
-        <Result state={state} />
+        <ActionResult state={state} />
       </form>
     </Deck>
   );
@@ -197,7 +189,7 @@ export function AccessControlForm({
   isSelf: boolean;
   readOnly: boolean;
 }) {
-  const [state, action] = useActionState(setUserSuspension, IDLE);
+  const { state, action, formProps } = useAdminAction(setUserSuspension);
 
   return (
     <Deck>
@@ -212,7 +204,7 @@ export function AccessControlForm({
         }
       />
 
-      <form action={action} className="space-y-2.5 p-3.5">
+      <form {...formProps} action={action} className="space-y-2.5 p-3.5">
         <input type="hidden" name="user_id" value={userId} />
         <input type="hidden" name="suspended" value={String(!isSuspended)} />
 
@@ -232,7 +224,7 @@ export function AccessControlForm({
             tone={isSuspended ? "brand" : "danger"}
           />
         )}
-        <Result state={state} />
+        <ActionResult state={state} />
       </form>
     </Deck>
   );

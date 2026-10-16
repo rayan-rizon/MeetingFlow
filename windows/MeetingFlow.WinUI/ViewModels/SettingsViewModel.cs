@@ -45,6 +45,16 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         SignInCommand = new WinUIRelayCommand(OpenAuthWindow);
         SignOutCommand = new WinUIRelayCommand(SignOut);
         ClearCacheCommand = new WinUIRelayCommand(ClearCache);
+        RetrySavingHistoryCommand = new WinUIRelayCommand(() =>
+        {
+            SessionStore.Shared.RetryFailedSaves();
+            StorageMessage = SessionStore.Shared.HasFailedSaves
+                ? "History still could not be saved. Check storage space and permissions, then retry. Keep Meeting Flow open before signing out."
+                : "History saved.";
+        });
+        EventBus.Shared.OnWarning += HandleStorageWarning;
+        WhisperState.Shared.PropertyChanged += HandleWhisperChanged;
+        RetryOfflineModelCommand = new WinUIRelayCommand(RetryOfflineModel);
         ApplyPromoCodeCommand = new WinUIRelayCommand(ApplyPromoCode);
         RefreshSubscriptionCommand = new WinUIRelayCommand(RefreshSubscription);
         UpgradePlanCommand = new WinUIRelayCommand<string>(planId =>
@@ -357,7 +367,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception ex)
         {
             AppLogger.Core.Warning($"Profile creation failed: {ex.Message}");
-            return (false, ex.Message);
+            return (false, ErrorPresentation.Message(ex, "Couldn’t create this profile. Check your connection and try again."));
         }
     }
 
@@ -643,6 +653,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         if (string.IsNullOrEmpty(value) || value == AppPreferences.Shared.SelectedWhisperModel) return;
         AppPreferences.Shared.SelectedWhisperModel = value;
+        RetryOfflineModel();
     }
 
     public void SetMeetingAudioLanguage(string? value)
@@ -725,6 +736,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(MeetingAudioLanguageSupportText));
         OnPropertyChanged(nameof(SelectedTranscriptionRoutingIndex));
         OnPropertyChanged(nameof(TranscriptionRoutingModeDescription));
+        OnPropertyChanged(nameof(ShowOfflineModelFailure));
         OnPropertyChanged(nameof(IsSmartSaverRouting));
         OnPropertyChanged(nameof(ShowSTTEnginePicker));
         OnPropertyChanged(nameof(AvailableSTTEngineDisplayOptions));
@@ -845,6 +857,35 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// download card (PropertyChanged is raised on the UI thread). macOS WhisperState parity.
     /// </summary>
     public WhisperState Whisper => WhisperState.Shared;
+    public bool ShowOfflineModelFailure => Whisper.HasFailure && AppPreferences.Shared.TranscriptionRoutingMode != "cloud_quality";
+    private void HandleWhisperChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(ShowOfflineModelFailure));
+    public ICommand RetrySavingHistoryCommand { get; }
+    private string _storageMessage = SessionStore.Shared.HasFailedSaves ? "Some history could not be saved. Retry before signing out or closing the app." : string.Empty;
+    public string StorageMessage { get => _storageMessage; private set => SetField(ref _storageMessage, value); }
+    private void HandleStorageWarning(WarningEvent warning)
+    {
+        if (warning.Source == "Storage") StorageMessage = warning.Message + " Keep Meeting Flow open and retry before signing out.";
+    }
+    public ICommand RetryOfflineModelCommand { get; }
+    private async void RetryOfflineModel()
+    {
+        if (Whisper.IsDownloading) return;
+        try { if (App.Current is { } app) await app.RetryOfflineModelAsync(); }
+        catch (Exception ex) { AppLogger.STT.Error("Offline model retry failed", ex); }
+    }
+    private string _billingMessage = string.Empty;
+    public string BillingMessage { get => _billingMessage; private set => SetField(ref _billingMessage, value); }
+    private bool _canContactBillingSupport;
+    public bool CanContactBillingSupport { get => _canContactBillingSupport; private set => SetField(ref _canContactBillingSupport, value); }
+
+    private void SetBillingFailure(Exception error, string fallback)
+    {
+        CanContactBillingSupport = ErrorPresentation.ShouldContactBillingSupport(error);
+        BillingMessage = ErrorPresentation.Message(error, fallback) + (CanContactBillingSupport
+            ? " If it keeps failing, contact support so we can check the billing request."
+            : string.Empty);
+    }
+
 
     // ── Audio ─────────────────────────────────────────────────
     public bool EnableSystemAudio
@@ -1519,7 +1560,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>
     /// Deletes the account on the server, then wipes everything local exactly as
     /// <see cref="WipeAllDataAsync"/> does. Throws <see cref="AccountDeletionException"/>
-    /// (nothing removed) when the server refuses. macOS parity: HistoryDataView.deleteAccount().
+    /// when the server refuses; an unknown response does not establish deletion outcome. macOS parity: HistoryDataView.deleteAccount().
     /// </summary>
     public async Task DeleteAccountAsync()
     {
@@ -1546,13 +1587,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             }
             else
             {
-                PromoMessage = string.IsNullOrWhiteSpace(errorMessage) ? "Invalid promo code." : errorMessage;
+                PromoMessage = "That promo code is invalid, expired, or unavailable for this purchase. Check the code or continue without it.";
                 PromoIsSuccess = false;
             }
         }
         catch (Exception ex)
         {
-            PromoMessage = ex.Message;
+            PromoMessage = ErrorPresentation.Message(ex, "Couldn’t check that promo code. Check your connection and try again.");
             PromoIsSuccess = false;
         }
         finally { IsApplyingPromo = false; }
@@ -1563,10 +1604,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         try
         {
             await SubscriptionService.Shared.RefreshAsync();
+            CanContactBillingSupport = false;
+            BillingMessage = string.Empty;
         }
         catch (Exception ex)
         {
             AppLogger.Core.Error("Refresh subscription failed", ex);
+            SetBillingFailure(ex, "Couldn’t refresh your subscription. Check your connection and try Refresh again.");
         }
         OnPropertyChanged(nameof(AccountStatusText));
         HandleSubscriptionChanged(this, new PropertyChangedEventArgs(null));
@@ -1574,6 +1618,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private async Task OpenUpgradeUrlAsync(string planId)
     {
+        BillingMessage = string.Empty;
         try
         {
             var url = await SubscriptionService.Shared.CreateCheckoutUrlAsync(
@@ -1585,17 +1630,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to open checkout", ex);
-            // Fall back to the marketing upgrade page so the button is never a dead end.
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "https://meetingflow.app/upgrade",
-                UseShellExecute = true
-            });
+            SetBillingFailure(ex, "Couldn’t open checkout. Check your connection and try again. Check your subscription before retrying if you already completed payment.");
         }
     }
 
     private async Task OpenCreditPackCheckoutAsync(string packId)
     {
+        BillingMessage = string.Empty;
         try
         {
             var url = await SubscriptionService.Shared.CreateCreditPackCheckoutUrlAsync(packId);
@@ -1604,11 +1645,13 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to open credit-pack checkout", ex);
+            SetBillingFailure(ex, "Couldn’t open credit checkout. Check your connection and try again. Check your credit balance before retrying if you already completed payment.");
         }
     }
 
     private async Task OpenBillingPortalAsync()
     {
+        BillingMessage = string.Empty;
         try
         {
             var url = await SubscriptionService.Shared.CreatePortalUrlAsync();
@@ -1617,6 +1660,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to open billing portal", ex);
+            SetBillingFailure(ex, "Couldn’t open billing management. Check your connection and try again.");
         }
     }
 
@@ -1632,6 +1676,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        EventBus.Shared.OnWarning -= HandleStorageWarning;
+        WhisperState.Shared.PropertyChanged -= HandleWhisperChanged;
         SupabaseService.Shared.PropertyChanged -= HandleSupabaseStateChanged;
         SubscriptionService.Shared.PropertyChanged -= HandleSubscriptionChanged;
         ProfileManager.Shared.PropertyChanged -= HandleProfileManagerChanged;

@@ -8,6 +8,10 @@
 export type ActionState = {
   status: "idle" | "success" | "error";
   message: string;
+  fieldErrors?: Record<string, string>;
+  reference?: string;
+  code?: string;
+  support?: boolean;
 };
 
 export const IDLE: ActionState = { status: "idle", message: "" };

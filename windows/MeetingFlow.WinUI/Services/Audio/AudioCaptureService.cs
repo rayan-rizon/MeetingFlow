@@ -135,7 +135,7 @@ public sealed class AudioCaptureService : IDisposable
         if (e.Exception is not null)
         {
             AppLogger.Audio.Error("Mic recording stopped unexpectedly", e.Exception);
-            OnError?.Invoke($"Recording stopped unexpectedly: {e.Exception.Message}");
+            OnError?.Invoke("Microphone recording stopped. Reconnect your microphone and check Windows microphone access, then retry.");
         }
         IsCapturing = false;
     }

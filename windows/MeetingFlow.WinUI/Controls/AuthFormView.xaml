@@ -110,12 +110,18 @@
                         <Border x:Name="ErrorBanner" CornerRadius="{StaticResource FeedbackRadius}"
                                 BorderThickness="1" Padding="11,9"
                                 Visibility="{x:Bind ViewModel.HasError, Mode=OneWay}">
-                            <StackPanel Orientation="Horizontal" Spacing="7">
-                                <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEA39;" FontSize="12"
-                                          Foreground="{StaticResource ErrorRed}" VerticalAlignment="Top"/>
-                                <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
-                                           Foreground="{StaticResource ErrorRed}"
-                                           FontSize="12" TextWrapping="Wrap"/>
+                            <StackPanel Spacing="3">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xEA39;" FontSize="12"
+                                              Foreground="{StaticResource ErrorRed}" VerticalAlignment="Top"/>
+                                    <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}"
+                                               Foreground="{StaticResource ErrorRed}"
+                                               FontSize="12" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <HyperlinkButton Content="Contact support" NavigateUri="https://meetingflow.app/contact"
+                                                 Visibility="{x:Bind ViewModel.ShowSupportAction, Mode=OneWay}"
+                                                 HorizontalAlignment="Left" Padding="0" FontSize="12"
+                                                 AutomationProperties.Name="Contact support"/>
                             </StackPanel>
                         </Border>
                         <Border x:Name="SuccessBanner" CornerRadius="{StaticResource FeedbackRadius}"

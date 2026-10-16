@@ -1068,7 +1068,8 @@
                     <!-- animation (otherwise content vanishes instantly while -->
                     <!-- the window keeps shrinking, which feels disconnected).-->
                     <!-- ═══════════════════════════════════════════════════════ -->
-<StackPanel Grid.Row="1" x:Name="FeedbackBanners" Height="64" Visibility="{Binding ShowBanner, Converter={StaticResource BoolToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite">
+<ScrollViewer Grid.Row="1" x:Name="FeedbackBanners" Height="64" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="{Binding ShowBanner, Converter={StaticResource BoolToVisibilityConverter}}" AutomationProperties.LiveSetting="Polite">
+<StackPanel>
                         <!-- ═══ RECOVERABLE WARNING BANNER ═══ -->
                         <Border Grid.Row="0"
                                 x:Name="WarningBanner"
@@ -1080,6 +1081,7 @@
                             <Border.Background>
                                 <SolidColorBrush Color="#FF5500" Opacity="0.10"/>
                             </Border.Background>
+
                             <Border.BorderBrush>
                                 <SolidColorBrush Color="#FF5500" Opacity="0.28"/>
                             </Border.BorderBrush>
@@ -1101,7 +1103,7 @@
                                            Foreground="{StaticResource TextPrimary}"
                                            FontSize="11"
                                            TextWrapping="Wrap"
-                                           MaxLines="2"
+                                           MaxLines="0"
                                            VerticalAlignment="Center"/>
                                 <Button Grid.Column="2"
                                         Command="{Binding DismissWarningCommand}"
@@ -1149,7 +1151,7 @@
                                            Foreground="{StaticResource TextPrimary}"
                                            FontSize="11"
                                            TextWrapping="Wrap"
-                                           MaxLines="2"
+                                           MaxLines="0"
                                            VerticalAlignment="Center"/>
                                 <Button Grid.Column="2"
                                         Content="Retry"
@@ -1175,6 +1177,7 @@
                         </Border>
 
 </StackPanel>
+</ScrollViewer>
                     <Border Grid.Row="2"
                             x:Name="OverlayContentBorder"
                             Visibility="Collapsed"
