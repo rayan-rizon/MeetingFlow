@@ -88,6 +88,12 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
     case moreTechnical
     case strongerResult
     case clarify
+    case discovery
+    case handleObjection
+    case nextStep
+    case recap
+    case decision
+    case action
 
     public var id: String { rawValue }
 
@@ -98,6 +104,12 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
         case .moreTechnical:  return "More technical"
         case .strongerResult: return "Stronger result"
         case .clarify:        return "Clarify"
+        case .discovery: return "Ask a question"
+        case .handleObjection: return "Handle objection"
+        case .nextStep: return "Next step"
+        case .recap: return "Recent recap"
+        case .decision: return "Decision"
+        case .action: return "Action item"
         }
     }
 
@@ -108,14 +120,32 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
         case .moreTechnical:  return "terminal"
         case .strongerResult: return "chart.line.uptrend.xyaxis"
         case .clarify:        return "questionmark.bubble"
+        case .discovery: return "bubble.left.and.bubble.right"
+        case .handleObjection: return "arrow.triangle.branch"
+        case .nextStep: return "arrow.right.circle"
+        case .recap: return "text.alignleft"
+        case .decision: return "checkmark.circle"
+        case .action: return "checklist"
         }
     }
 
     /// Instruction appended to the AI prompt for this intent.
     public var promptInstruction: String {
+        rawPromptInstruction + " Do not invent facts, names, amounts, deadlines or commitments."
+    }
+
+    public var systemInstructionOverride: String {
+        var instruction = "LIVE CONTROL: Follow the user's selected task instead of answering the original question again. The task overrides the usual answer format, but never the supplied facts or constraints. Return only the requested result, without an introduction or meta commentary."
+        if self == .discovery || self == .clarify {
+            instruction += " Return exactly one concise question about a missing fact. Do not presume unmentioned features or technologies, or list unsupported choices. Do not add acknowledgements, an answer, a second question or alternative wording."
+        }
+        return instruction + "\nSelected task: " + promptInstruction
+    }
+
+    private var rawPromptInstruction: String {
         switch self {
         case .shorter:
-            return "Rewrite the previous response as 2–3 speakable sentences. Keep its strongest relevant fact or result and remove setup that is not needed. Do not invent facts, metrics, tools, or experience."
+            return "Make the previous response shorter using fewer words. Preserve its purpose: if it is a question, return one shorter question; otherwise use at most two short speakable sentences. Remove filler. Do not invent facts, metrics, tools, or experience."
         case .giveExample:
             return "Add one concise, concrete example using only evidence in the profile, meeting context, or previous response. If no supported example exists, keep it general and transparent. Do not invent facts, metrics, tools, or experience."
         case .moreTechnical:
@@ -123,7 +153,19 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
         case .strongerResult:
             return "Strengthen the outcome and business impact in the previous response. Lead with the result and use only supported evidence or metrics. Do not invent results, numbers, or experience."
         case .clarify:
-            return "Return one concise clarification question the candidate can ask before answering. Do not answer the original question and do not invent context, facts, or assumptions."
+            return "Return one concise clarification question the user can ask before answering. Ask about a missing fact without assuming unmentioned features or technologies. Do not answer the original question and do not invent context, facts, or assumptions."
+        case .discovery:
+            return "Suggest one useful discovery question to understand the other person's needs. Use the recent conversation; do not repeat an already answered question."
+        case .handleObjection:
+            return "Acknowledge the most recent concern and suggest a concise response using only supplied facts. Never offer an unapproved discount, deadline, scope or guarantee. Ask a clarification if needed."
+        case .nextStep:
+            return "Suggest one next step based on the recent conversation. Label it as a suggestion, never as an agreed commitment. Do not invent an owner or deadline."
+        case .recap:
+            return "Summarize only the supplied recent human conversation in at most three short bullets. Distinguish agreements from suggestions. Do not treat an AI answer as something a participant said."
+        case .decision:
+            return "Identify the latest explicitly agreed decision in the supplied human conversation. Use exactly two lines: Decision: <decision> and Evidence: <verbatim transcript quote in double quotes>. If no decision was agreed, return only No decision captured. Never turn a proposal into a decision."
+        case .action:
+            return "Identify an explicitly committed action in the supplied human conversation. Use four labeled lines: Action: <action>, Owner: <explicit owner or Not assigned>, Due: <explicit deadline or Not specified>, Evidence: <verbatim transcript quote in double quotes>. If absent, return only No action captured."
         }
     }
 
@@ -133,6 +175,16 @@ public enum InteractionIntent: String, CaseIterable, Identifiable, Sendable {
         case .shorter: return 220
         case .clarify: return 96
         case .giveExample, .moreTechnical, .strongerResult: return nil
+        case .discovery, .handleObjection, .nextStep, .recap, .decision, .action: return 384
+        }
+    }
+
+    public static func available(for type: MeetingType) -> [InteractionIntent] {
+        switch type {
+        case .interview: [.shorter, .giveExample, .moreTechnical, .strongerResult, .clarify]
+        case .clientCall: [.shorter, .discovery, .handleObjection, .nextStep, .clarify]
+        case .presentation: [.shorter, .giveExample, .clarify, .recap, .nextStep]
+        default: [.shorter, .recap, .decision, .action, .clarify]
         }
     }
 }
@@ -615,7 +667,7 @@ public enum MeetingType: String, Codable, CaseIterable, Sendable {
         case "Interview": self = .interview
         case "Business Meeting", "Team Sync / Standup", "1:1 Meeting", "Project Planning":
             self = .meeting
-        case "Sales / Client Meeting", "Customer Support / Success":
+        case "Client / Support Call", "Sales / Client Meeting", "Customer Support / Success":
             self = .clientCall
         case "Presentation/Speech", "Training / Workshop", "Presentation / Workshop":
             self = .presentation
@@ -696,6 +748,7 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
     /// P2: Interview language code (e.g. "en", "ja", "es", "de").
     /// Determines WhisperKit model variant and system prompt language.
     public var interviewLanguage: String
+    public var meetingContext: MeetingContext?
     
     public init(
         id: UUID = UUID(),
@@ -713,7 +766,8 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
         companyName: String = "",
         jobDescription: String = "",
         jobPostURL: String = "",
-        interviewLanguage: String = "en"
+        interviewLanguage: String = "en",
+        meetingContext: MeetingContext? = nil
     ) {
         self.id = id
         self.profileName = profileName
@@ -731,6 +785,7 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
         self.jobDescription = jobDescription
         self.jobPostURL = jobPostURL
         self.interviewLanguage = interviewLanguage
+        self.meetingContext = meetingContext
     }
 
     public var cacheFingerprintSource: String {
@@ -749,7 +804,8 @@ public struct UserProfile: Codable, Identifiable, Equatable, Hashable, Sendable 
             companyName,
             jobDescription,
             jobPostURL,
-            interviewLanguage
+            interviewLanguage,
+            meetingContext?.promptText ?? ""
         ].joined(separator: "\u{241E}")
     }
 }

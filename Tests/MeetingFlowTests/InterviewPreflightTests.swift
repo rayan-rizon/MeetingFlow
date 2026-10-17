@@ -16,7 +16,7 @@ final class InterviewPreflightTests: XCTestCase {
         ))
 
         XCTAssertEqual(snapshot.overallState, .ready)
-        XCTAssertEqual(snapshot.statusLabel, "Ready for interview")
+        XCTAssertEqual(snapshot.statusLabel, "Ready for meeting")
         XCTAssertTrue(snapshot.checks.allSatisfy { $0.state == .ready })
         let aiAccess = snapshot.checks.first(where: { $0.id == "ai-response" })
         XCTAssertEqual(aiAccess?.title, "AI access")
@@ -88,7 +88,7 @@ final class InterviewPreflightTests: XCTestCase {
             "the detail line should not advertise the app's own pending work: \(network?.detail ?? "")"
         )
         XCTAssertEqual(snapshot.overallState, .ready)
-        XCTAssertEqual(snapshot.statusLabel, "Ready for interview")
+        XCTAssertEqual(snapshot.statusLabel, "Ready for meeting")
     }
 
     /// A genuinely slow link still has to warn — the fix above must not have

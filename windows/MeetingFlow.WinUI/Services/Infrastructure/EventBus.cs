@@ -53,6 +53,13 @@ public sealed class EventBus
 
     /// <summary>User requested a retry of the last failed AI response.</summary>
     public event Action? OnRetryLastResponseRequested;
+    public event Action? OnTranscriptionConfigurationChanged;
+    public void PublishTranscriptionConfigurationChanged()
+        => DispatchUI(() => OnTranscriptionConfigurationChanged?.Invoke());
+    public event Action<Guid?>? OnExplicitReplyRequested;
+    public event Action<string?>? OnReplyRoutingNotice;
+    public void PublishExplicitReplyRequested(Guid? turnId = null) => DispatchUI(() => OnExplicitReplyRequested?.Invoke(turnId));
+    public void PublishReplyRoutingNotice(string? message) => DispatchUI(() => OnReplyRoutingNotice?.Invoke(message));
 
     /// <summary>The active meeting has been quiet long enough to request contextual suggestions.</summary>
     public event Action? OnSilenceSuggestionsRequested;
@@ -74,6 +81,8 @@ public sealed class EventBus
 
     /// <summary>Session lifecycle events.</summary>
     public event Action<SessionEvent>? OnSessionEvent;
+    public event Action<Guid, string, bool>? OnSpeakerLabelChanged;
+    public void PublishSpeakerLabel(Guid turnId, string name, bool allVoice) => DispatchUI(() => OnSpeakerLabelChanged?.Invoke(turnId, name, allVoice));
 
     /// <summary>Manual screen capture has been requested (hotkey or button).</summary>
     public event Action? OnScreenCaptureRequested;
@@ -147,6 +156,9 @@ public sealed class EventBus
 
     /// <summary>Fired when a session report is ready to display in the overlay.</summary>
     public event Action<MeetingReportModel>? OnMeetingReportReady;
+    public event Action<MeetingReportModel>? OnFinalizeMeetingNotesRequested;
+    public void PublishFinalizeMeetingNotesRequested(MeetingReportModel report)
+        => DispatchUI(() => OnFinalizeMeetingNotesRequested?.Invoke(report));
 
     /// <summary>
     /// AI insights for a just-finished report started loading, arrived, or failed
@@ -369,7 +381,9 @@ public record TranscriptionEvent(
     float Confidence,
     string DetectedLanguage = "en",
     DateTime? AudioStartedAt = null,
-    TranscriptSource Source = TranscriptSource.Microphone);
+    TranscriptSource Source = TranscriptSource.Microphone,
+    string? SpeakerIdentityId = null,
+    Guid? TurnId = null);
 
 /// <summary>Live partial transcription update.</summary>
 public record PartialTranscriptionEvent(

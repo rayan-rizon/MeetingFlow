@@ -285,6 +285,14 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     public WindowsResponseManager(CredentialService credentials, NetworkMonitor networkMonitor)
     {
+        EventBus.Shared.OnSpeakerLabelChanged += NameSpeaker;
+        LiveMeetingNotesService.Shared.Generate = async (prompt, token) => {
+            var result = await GenerateViaProxyAsync(new ProxyRequestOptions(
+                RequestTypeForModel(AppConfig.PrimaryGeminiModel, false), prompt, string.Empty,
+                AppConfig.PrimaryGeminiModel, 0.1, 2048, HttpCompletionOption.ResponseContentRead, token) { Capability = "meeting_insights" });
+            return result.Text;
+        };
+
         _ = credentials;
         _networkMonitor = networkMonitor;
     }
@@ -303,9 +311,21 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private bool _currentSessionSaved;  // prevents double publish on successive SaveAndReset
     private DateTime _sessionStartedAtUtc = DateTime.UtcNow;
 
+    private void NameSpeaker(Guid id, string name, bool allVoice) {
+        name = name.Trim(); if (name.Length > 80) name = name[..80];
+        lock (_sessionTurnsLock) {
+            var selected = _sessionTurns.FirstOrDefault(t => t.Id == id);
+            if (selected is null) return;
+            foreach (var turn in _sessionTurns.Where(t => t.Id == id || (allVoice && selected.SpeakerIdentityId != null && t.SpeakerIdentityId == selected.SpeakerIdentityId))) { turn.SpeakerName = name.Length == 0 ? null : name; turn.SpeakerNameAppliesToVoice = allVoice; }
+        }
+        ConversationContextManager.Shared.NameSpeaker(id, name, allVoice);
+    }
+
     public void BeginSession()
     {
+        EventBus.Shared.PublishReplyRoutingNotice(null);
         SessionCaptureStore.Shared.Begin();
+        LiveMeetingNotesService.Shared.Reset();
         _sessionStartedAtUtc = DateTime.UtcNow;
         _currentSessionSaved = false;
     }
@@ -348,6 +368,9 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 DetectedLanguage = evt.DetectedLanguage,
                 Category = category,
                 UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
+                Id = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
+                SpeakerName = _sessionTurns.LastOrDefault(t => evt.SpeakerIdentityId != null && t.SpeakerIdentityId == evt.SpeakerIdentityId && t.SpeakerNameAppliesToVoice == true)?.SpeakerName,
+                SpeakerNameAppliesToVoice = true,
                 Source = evt.Source
             });
         }
@@ -363,7 +386,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
             Category = category,
             UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
             Timestamp = audioTimestamp,
-            Source = evt.Source
+            Id = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
+                Source = evt.Source
         });
 
         if (evt.Speaker != SpeakerLabel.Interviewer)
@@ -393,8 +417,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
         if (route.Decision.Route is not (LiveTurnRoute.Answer or LiveTurnRoute.Brief))
         {
             DiscardSpeculativeResponse();
+            EventBus.Shared.PublishReplyRoutingNotice("No automatic reply for this speech. Use Ask AI to request one.");
             return;
         }
+        EventBus.Shared.PublishReplyRoutingNotice(null);
 
         TurnAnalysis routedAnalysis = AnalysisForRoute(route, category);
         await GenerateResponseAsync(
@@ -453,6 +479,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
             var sessionReport = new MeetingReport
             {
+                MeetingType = ProfileManager.Shared.ActiveProfile.MeetingType,
+                AnswerLanguage = ProfileManager.Shared.ActiveProfile.InterviewLanguage,
                 InterviewerQuestions  = turns.Count(t => t.Speaker == "interviewer"),
                 CandidateResponses    = turns.Count(t => t.Speaker == "candidate"),
                 AiResponsesGenerated  = turns.Count(t => !string.IsNullOrWhiteSpace(t.AiResponse)),
@@ -489,10 +517,13 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 sessionCost: SessionCost,
                 avgResponseLatencyMs: avgLatency);
 
+            if (LiveMeetingNotesService.Shared.Recap is { } liveRecap) {
+                sessionReport.Recap = liveRecap;
+                report.Recap = sessionReport.Recap;
+            }
             SessionStore.Shared.Save(session);
             EventBus.Shared.PublishMeetingReportReady(report);
-            // Paid plans get personalized feedback for the transcript just saved.
-            BeginMeetingInsights(report, turns);
+            // Notes are created/finalized explicitly from the saved report.
             _currentSessionSaved = true;
         }
 
@@ -531,6 +562,19 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _latencyCount = 0;
         _currentSessionSaved = false;
         _lastFailedRequest = null;
+    }
+
+    public async Task RequestReplyAsync(Guid? turnId)
+    {
+        var turns = ConversationContextManager.Shared.History;
+        var selected = turnId is { } id ? turns.LastOrDefault(t => t.Id == id && t.Speaker != "ai") : turns.LastOrDefault(t => t.Speaker != "ai");
+        if (selected is null || !selected.IsUsable || !SubscriptionService.Shared.CanStartBillableRequest) return;
+        lock (_requestLock) { if (_activeGenerationCts != null) return; }
+        if (!SubscriptionService.Shared.TryBeginRegeneration()) return;
+        EventBus.Shared.PublishReplyRoutingNotice(null);
+        // Generate a requested reply without inserting a synthetic human turn or changing attribution.
+        string category = selected.Category ?? "General";
+        await GenerateResponseAsync(selected.Text, category, selected.DetectedLanguage, new TurnAnalysis(UtteranceIntent.Question, category));
     }
 
     private async Task GenerateResponseAsync(string question, string category, string detectedLanguage, TurnAnalysis analysis)
@@ -1015,11 +1059,11 @@ internal sealed partial class WindowsResponseManager : IDisposable
             .TakeLast(AppConfig.FollowUpContextTurns)
             .Select(turn => new ConversationTurn
             {
-                Timestamp = turn.Timestamp,
+                Id = turn.Id, Timestamp = turn.Timestamp,
                 Speaker = turn.Speaker,
                 Text = turn.Text,
                 Category = turn.Category,
-                Source = turn.Source,
+                Source = turn.Source, SpeakerIdentityId = turn.SpeakerIdentityId, VoiceNumber = turn.VoiceNumber, SpeakerName = turn.SpeakerName, SpeakerNameAppliesToVoice = turn.SpeakerNameAppliesToVoice,
                 AiResponse = turn.AiResponse
             })
             .ToList();
@@ -1151,7 +1195,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         });
 
         _latestCompletedResponseId = responseId;
-        if (billable) ScheduleUsageRefresh();
+        if (billable && !isRefinement) ScheduleUsageRefresh();
         EventBus.Shared.PublishResponseComplete(new ResponseCompleteEvent(
             responseId,
             responseText,
@@ -1498,18 +1542,21 @@ Recent Conversation:
 
     private List<ConversationTurn> SnapshotSessionTurns()
     {
+        var voices = ConversationContextManager.Shared.History
+            .Where(t => t.SpeakerIdentityId != null && t.VoiceNumber != null)
+            .DistinctBy(t => t.SpeakerIdentityId).ToDictionary(t => t.SpeakerIdentityId!, t => t.VoiceNumber);
         lock (_sessionTurnsLock)
         {
             return _sessionTurns.Select(turn => new ConversationTurn
             {
-                Timestamp = turn.Timestamp,
+                Id = turn.Id, Timestamp = turn.Timestamp,
                 Speaker = turn.Speaker,
                 Text = turn.Text,
                 Confidence = turn.Confidence,
                 DetectedLanguage = turn.DetectedLanguage,
                 Category = turn.Category,
                 UtteranceIntent = turn.UtteranceIntent,
-                Source = turn.Source,
+                Source = turn.Source, SpeakerIdentityId = turn.SpeakerIdentityId, VoiceNumber = turn.VoiceNumber ?? (turn.SpeakerIdentityId is { } voice ? voices.GetValueOrDefault(voice) : null), SpeakerName = turn.SpeakerName, SpeakerNameAppliesToVoice = turn.SpeakerNameAppliesToVoice,
                 AiResponse = turn.AiResponse,
             }).ToList();
         }
@@ -1918,7 +1965,7 @@ Recent Conversation:
             NormalizeCacheSegment(profile.ExperienceLevel),
             NormalizeCacheSegment(profile.CompanyName),
             NormalizeCacheSegment(profile.JobDescription),
-            NormalizeCacheSegment(profile.ExtraContext),
+            MeetingModePolicy.ContextFingerprint(profile.EffectiveExtraContext),
             NormalizeCacheSegment(profile.ResumeText),
             $"intent:{analysis.Intent}",
             $"category:{NormalizeCacheSegment(analysis.Category)}",
@@ -2263,6 +2310,10 @@ Recent Conversation:
 
     public void Dispose()
     {
+        _insightsCts?.Cancel();
+        EventBus.Shared.OnSpeakerLabelChanged -= NameSpeaker;
+        LiveMeetingNotesService.Shared.Generate = null;
+        LiveMeetingNotesService.Shared.Reset();
         CancelPendingWork();
         _contextManager.Dispose();
         _httpClient.Dispose();

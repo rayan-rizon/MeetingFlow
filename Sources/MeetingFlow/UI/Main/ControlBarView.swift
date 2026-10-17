@@ -384,7 +384,7 @@ struct ControlBarView: View {
             if sttService.isListening {
                 let pauseHelp = sttService.isPaused
                     ? "Resume listening to the meeting"
-                    : "Pause listening — no transcript, answers or credits until you resume"
+                    : "Pause audio capture; requested AI actions still use credits"
                 // Fills the space before the trailing controls, so the bar has
                 // no dead gap in the middle while a meeting is running.
                 ControlActionButton(
@@ -1090,6 +1090,17 @@ struct ControlBarSettingsPopover: View {
                     guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
                     appDelegate.showSettings()
                 }
+
+                #if DEBUG
+                actionRow(title: "Preview Meeting Recap", icon: "text.bubble", color: .secondary) {
+                    MeetingReportService.shared.showSampleMeetingRecap()
+                    NotificationCenter.default.post(name: .showTranscript, object: nil)
+                }
+                actionRow(title: "Generate Sample Recap", icon: "sparkles", color: .secondary) {
+                    MeetingReportService.shared.showSampleMeetingRecap(live: true)
+                    NotificationCenter.default.post(name: .showTranscript, object: nil)
+                }
+                #endif
 
                 actionRow(title: "Quit Meeting Flow", icon: "power", color: .secondary) {
                     NSApplication.shared.terminate(nil)

@@ -4,11 +4,11 @@ import XCTest
 final class LiveAnswerControlTests: XCTestCase {
     func testLiveAnswerControlsExposeTheFiveFocusedActions() {
         XCTAssertEqual(
-            InteractionIntent.allCases.map(\.rawValue),
+            InteractionIntent.available(for: .interview).map(\.rawValue),
             ["shorter", "giveExample", "moreTechnical", "strongerResult", "clarify"]
         )
         XCTAssertEqual(
-            InteractionIntent.allCases.map(\.label),
+            InteractionIntent.available(for: .interview).map(\.label),
             ["Shorter", "Add example", "More technical", "Stronger result", "Clarify"]
         )
     }

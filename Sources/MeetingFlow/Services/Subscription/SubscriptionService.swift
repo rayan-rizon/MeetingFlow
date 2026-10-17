@@ -260,6 +260,37 @@ public final class SubscriptionService: ObservableObject {
 
     /// Record optimistic local credits before server confirms.
     /// E.g., add credits when a request is sent, before the server usage_summaries row updates.
+    @Published public private(set) var pendingAIRequests = 0
+    private var meteredRequests = Set<UUID>()
+    private var reconciliationTask: Task<Void, Never>?
+
+    public func beginMeteredAIRequest() -> UUID {
+        let id = UUID()
+        meteredRequests.insert(id)
+        pendingAIRequests = meteredRequests.count
+        return id
+    }
+
+    public func finishMeteredAIRequest(_ id: UUID) {
+        guard meteredRequests.remove(id) != nil else { return }
+        pendingAIRequests = meteredRequests.count
+        reconcileAIUsage()
+    }
+
+    /// Refresh on every terminal path, including cancellation and malformed output.
+    /// Do not invent a fixed per-click charge: the server settles provider usage.
+    public func reconcileAIUsage() {
+        reconciliationTask?.cancel()
+        reconciliationTask = Task {
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            await refresh()
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            await refresh()
+        }
+    }
+
     public func addPendingCredits(_ credits: Double) {
         pendingLocalCredits += credits
         checkUsageThresholds()
@@ -479,6 +510,11 @@ public final class SubscriptionService: ObservableObject {
     }
 
     public func reset() {
+        reconciliationTask?.cancel()
+        reconciliationTask = nil
+        meteredRequests.removeAll()
+        pendingAIRequests = 0
+        LiveMeetingNotesService.shared.reset()
         currentPlan = nil
         subscription = nil
         usageSummary = nil

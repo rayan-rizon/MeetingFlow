@@ -136,6 +136,10 @@ private struct EngineActivitySync: ViewModifier {
 }
 
 struct TranscriptPanelView: View {
+    @State private var showingMeetingNotes = false
+    @ObservedObject private var replies = ResponseManager.shared
+    @ObservedObject private var subscription = SubscriptionService.shared
+
     @ObservedObject var sttService: STTService
     @ObservedObject var contextManager: ConversationContextManager
     @Binding var searchQuery: String
@@ -465,6 +469,37 @@ struct TranscriptPanelView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack {
+                Picker("Meeting content", selection: $showingMeetingNotes) {
+                    Text("Transcript").tag(false)
+                    Text("Meeting notes").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("Meeting content")
+                .frame(maxWidth: 320)
+                Spacer()
+            }.font(.caption).padding(8)
+            if showingMeetingNotes { LiveMeetingNotesView(onShowTranscript: { showingMeetingNotes = false }) }
+            else {
+                HStack(alignment: .top, spacing: 8) {
+                    Text(replies.skippedReplyNotice ?? "Automatic replies follow the other speaker's questions. Ask AI works for any captured speech.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Ask AI") {
+                        if let turn = contextManager.history.last(where: { $0.speaker != .ai }) { replies.requestReply(for: turn) }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(contextManager.history.allSatisfy { $0.speaker == .ai } || replies.isGenerating || replies.isGeneratingIntent || !subscription.canStartBillableRequest)
+                    .help("Request a reply to the latest captured speech. Uses AI credits.")
+                }.padding(.horizontal, 10).padding(.bottom, 8)
+                transcriptBody
+            }
+        }
+    }
+
+    private var transcriptBody: some View {
+        VStack(spacing: 0) {
             // ── Transcript Search Bar ──────────────────────────────
             if isSearching {
                 TranscriptSearchBar(
@@ -602,6 +637,9 @@ private struct TranscriptSpeaker {
     let isTrailing: Bool
 
     static func committed(_ turn: ConversationTurn, colorScheme: ColorScheme) -> TranscriptSpeaker {
+        if turn.speakerIdentityID != nil || turn.speakerName != nil {
+            return TranscriptSpeaker(title: turn.displaySpeaker, icon: "person.fill", color: .speakerBlue(colorScheme), isTrailing: false)
+        }
         if turn.speaker == .interviewer {
             return TranscriptSpeaker(
                 title: "Speaker",
@@ -789,6 +827,9 @@ private struct TranscriptRow: View {
     var onTogglePin: (() -> Void)? = nil
 
     @State private var isHovered = false
+    @State private var editingSpeaker = false
+    @State private var speakerName = ""
+    @State private var renameVoice = true
     @Environment(\.colorScheme) private var colorScheme
 
     private var speaker: TranscriptSpeaker {
@@ -815,6 +856,14 @@ private struct TranscriptRow: View {
                         .lineLimit(1)
                         .fixedSize()
 
+                    Button { speakerName = turn.speakerName ?? ""; editingSpeaker = true } label: {
+                        Image(systemName: "person.crop.circle.badge.pencil").font(.caption)
+                    }.buttonStyle(.plain).help("Name or correct this speaker")
+                        .accessibilityLabel("Name or correct \(turn.displaySpeaker)")
+                    Button { ResponseManager.shared.requestReply(for: turn) } label: {
+                        Image(systemName: "sparkles").font(.caption)
+                    }.buttonStyle(.plain).help("Ask AI about this speech. Uses AI credits.")
+                        .accessibilityLabel("Ask AI about this speech")
                     pinButton
                 }
             }
@@ -854,6 +903,19 @@ private struct TranscriptRow: View {
                     Spacer(minLength: 40)
                 }
             }
+        }
+        .popover(isPresented: $editingSpeaker) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Speaker label").font(.headline)
+                TextField("Name (blank resets label)", text: $speakerName).textFieldStyle(.roundedBorder)
+                if turn.speakerIdentityID != nil { Toggle("Apply to this detected voice", isOn: $renameVoice) }
+                Text("Labels are user supplied. Voice detection can be wrong; correct individual turns when needed.")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack { Button("Cancel") { editingSpeaker = false }; Spacer(); Button("Save label") {
+                    ConversationContextManager.shared.nameSpeaker(turnID: turn.id, name: speakerName, allMatchingVoice: renameVoice)
+                    editingSpeaker = false
+                } }
+            }.padding(16).frame(width: 300)
         }
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)

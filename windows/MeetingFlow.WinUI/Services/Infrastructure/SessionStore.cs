@@ -120,6 +120,33 @@ public sealed class SessionStore
         }
     }
 
+    public void UpdateRecap(Guid id, MeetingFlow.WinUI.Models.MeetingRecap recap)
+    {
+        // Keep the existence check and write under the same account-scoped lock.
+        // A late AI result must never recreate a deleted session.
+        lock (_lock)
+        {
+            if (Load(id) is not { } session) return;
+            session.Report ??= new MeetingReport();
+            session.Report.Recap = recap;
+            Save(session);
+        }
+    }
+
+    public bool NameSpeaker(Guid sessionId, Guid turnId, string name, bool allVoice) {
+        lock (_lock) {
+            if (Load(sessionId) is not { } session) return false;
+            var selected = session.Turns.FirstOrDefault(t => t.Id == turnId);
+            if (selected is null || selected.Speaker == "ai") return false;
+            name = name.Trim(); if (name.Length > 80) name = name[..80];
+            foreach (var turn in session.Turns.Where(t => t.Id == turnId || (allVoice && selected.SpeakerIdentityId != null && t.SpeakerIdentityId == selected.SpeakerIdentityId))) {
+                turn.SpeakerName = name.Length == 0 ? null : name;
+                turn.SpeakerNameAppliesToVoice = allVoice;
+            }
+            Save(session); return true;
+        }
+    }
+
     public void Delete(Guid id)
     {
         lock (_lock)
@@ -314,6 +341,9 @@ public class MeetingSession
 /// <summary>Lightweight report snapshot persisted alongside a MeetingSession.</summary>
 public class MeetingReport
 {
+    public string? MeetingType { get; set; }
+    public string AnswerLanguage { get; set; } = "en";
+    public MeetingFlow.WinUI.Models.MeetingRecap? Recap { get; set; }
     public List<MeetingFlow.WinUI.Models.ReportCapture> Captures { get; set; } = new();
     public int InterviewerQuestions { get; set; }
     public int CandidateResponses { get; set; }

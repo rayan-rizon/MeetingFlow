@@ -31,10 +31,15 @@ struct MeetingReportView: View {
         case embedded
     }
 
-    let report: MeetingReport
+    private let initialReport: MeetingReport
+    private var report: MeetingReport {
+        store.sessions.first(where: { $0.report?.id == initialReport.id })?.report
+            ?? (reportService.currentReport?.id == initialReport.id ? reportService.currentReport : nil) ?? initialReport
+    }
     let presentation: Presentation
 
     @ObservedObject private var reportService = MeetingReportService.shared
+    @ObservedObject private var store = SessionStore.shared
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -48,13 +53,15 @@ struct MeetingReportView: View {
     @State private var showExportError = false
 
     init(report: MeetingReport, presentation: Presentation = .overlay) {
-        self.report = report
+        self.initialReport = report
         self.presentation = presentation
     }
 
     private var totalWords: Int {
         report.candidateWordTotal + report.speakerWordTotal
     }
+
+    private var isInterviewReport: Bool { report.meetingType == nil || report.meetingType == .interview }
 
     private var answeredQuestionCount: Int {
         report.questionsAsked.filter { ($0.answerWordCount ?? 0) > 0 }.count
@@ -95,15 +102,20 @@ struct MeetingReportView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 12) {
+                        ReportMeetingNotesView(report: report).id("recap")
                         heroSection.reportEntrance(appeared, step: 0, reduceMotion: reduceMotion)
                             .id("hero")
                         statTiles.reportEntrance(appeared, step: 1, reduceMotion: reduceMotion)
-                        deliverySection.reportEntrance(appeared, step: 2, reduceMotion: reduceMotion)
-                            .id("delivery")
-                        questionMixSection.reportEntrance(appeared, step: 3, reduceMotion: reduceMotion)
-                            .id("mix")
-                        personalizedFeedbackSection.reportEntrance(appeared, step: 4, reduceMotion: reduceMotion)
-                            .id("feedback")
+                        if report.meetingType == nil || report.meetingType == .interview {
+                            deliverySection.reportEntrance(appeared, step: 2, reduceMotion: reduceMotion)
+                                .id("delivery")
+                            questionMixSection.reportEntrance(appeared, step: 3, reduceMotion: reduceMotion)
+                                .id("mix")
+                            if report.meetingType == nil {
+                                personalizedFeedbackSection.reportEntrance(appeared, step: 4, reduceMotion: reduceMotion)
+                                    .id("feedback")
+                            }
+                        }
                         questionsSection.reportEntrance(appeared, step: 5, reduceMotion: reduceMotion)
                             .id("questions")
                         capturesSection.reportEntrance(appeared, step: 6, reduceMotion: reduceMotion)
@@ -266,6 +278,7 @@ struct MeetingReportView: View {
     }
 
     private var heroPills: [(title: String, icon: String, color: Color)] {
+        guard report.meetingType == nil || report.meetingType == .interview else { return [] }
         var pills: [(title: String, icon: String, color: Color)] = []
         let total = report.questionsAsked.count
         if answeredQuestionCount > 0 {
@@ -285,6 +298,9 @@ struct MeetingReportView: View {
     }
 
     private var overviewDescription: String {
+        if let mode = report.meetingType, mode != .interview {
+            return "\(report.interviewerQuestions + report.candidateResponses) conversation turns captured"
+        }
         if report.interviewerQuestions > 0 && report.candidateResponses > 0 {
             let questions = report.interviewerQuestions == 1 ? "question" : "questions"
             let answers = report.candidateResponses == 1 ? "recorded answer" : "recorded answers"
@@ -337,24 +353,24 @@ struct MeetingReportView: View {
             }
 
             if report.interviewerQuestions > 0 {
-                StatTile(icon: "questionmark.bubble", label: "Questions") {
+                StatTile(icon: "questionmark.bubble", label: report.meetingType == nil || report.meetingType == .interview ? "Questions" : "Speaker turns") {
                     CountUpText(value: report.interviewerQuestions, running: appeared, reduceMotion: reduceMotion)
                 }
             }
 
             if report.candidateResponses > 0 {
-                StatTile(icon: "person.wave.2", label: "Your answers") {
+                StatTile(icon: "person.wave.2", label: report.meetingType == nil || report.meetingType == .interview ? "Your answers" : "Your turns") {
                     CountUpText(value: report.candidateResponses, running: appeared, reduceMotion: reduceMotion)
                 }
             }
 
-            if report.candidateWordsPerMinute > 0 && report.paceAssessment != nil {
+            if (report.meetingType == nil || report.meetingType == .interview) && report.candidateWordsPerMinute > 0 && report.paceAssessment != nil {
                 StatTile(icon: "metronome", label: "Words / min") {
                     CountUpText(value: report.candidateWordsPerMinute, running: appeared, reduceMotion: reduceMotion)
                 }
             }
 
-            if report.avgCandidateWordCount > 0 {
+            if isInterviewReport && report.avgCandidateWordCount > 0 {
                 StatTile(icon: "text.alignleft", label: "Words / answer") {
                     CountUpText(value: report.avgCandidateWordCount, running: appeared, reduceMotion: reduceMotion)
                 }
@@ -507,7 +523,7 @@ struct MeetingReportView: View {
             reportSurface {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline) {
-                        sectionTitle("Questions", icon: "text.bubble", color: .brandOrangeSoft)
+                        sectionTitle(report.meetingType == nil || report.meetingType == .interview ? "Questions" : "Captured discussion", icon: "text.bubble", color: .brandOrangeSoft)
 
                         Text("\(report.questionsAsked.count)")
                             .font(.system(size: 10, weight: .semibold, design: .rounded))
@@ -627,6 +643,7 @@ struct MeetingReportView: View {
                             .foregroundStyle(.tertiary)
                     }
 
+                    if isInterviewReport {
                     Text(categoryDisplayName(question.category))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 6)
@@ -635,6 +652,7 @@ struct MeetingReportView: View {
 
                     Label(status.label, systemImage: status.icon)
                         .foregroundStyle(.secondary)
+                    }
                 }
                 .font(.system(size: 9.5, weight: .medium, design: .rounded))
             }
@@ -919,18 +937,22 @@ struct MeetingReportView: View {
             "Duration: \(report.formattedDuration)"
         ]
 
+        if let recap = report.recap {
+            lines.append("\nMeeting recap · Review before sharing\n" + recap.plainText)
+        }
+
         if totalWords > 0 {
             lines.append("You spoke: \(talkRatioValue) of captured words")
             lines.append("Speaker spoke: \(speakerTalkRatioValue) of captured words")
         }
 
-        if let pace = report.paceAssessment {
+        if isInterviewReport, let pace = report.paceAssessment {
             lines.append("Pace: \(report.candidateWordsPerMinute) words/min (\(pace.label))")
         }
 
         if !report.questionsAsked.isEmpty {
             lines.append("")
-            lines.append("Questions")
+            lines.append(isInterviewReport ? "Questions" : "Captured discussion")
             for (index, question) in report.questionsAsked.enumerated() {
                 let answer: String
                 if let words = question.answerWordCount, words > 0 {
@@ -941,7 +963,7 @@ struct MeetingReportView: View {
                     answer = "no answer captured"
                 }
                 lines.append("\(index + 1). \(question.text)")
-                lines.append("   \(categoryDisplayName(question.category)) · \(answer)")
+                if isInterviewReport { lines.append("   \(categoryDisplayName(question.category)) · \(answer)") }
             }
         }
 

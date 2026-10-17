@@ -180,6 +180,33 @@ public final class SessionStore: ObservableObject {
         persistIndex()
     }
 
+    /// Patch only an existing report. Never resurrect a deleted or signed-out session.
+    public func updateReport(_ report: MeetingReport) {
+        guard let index = sessions.firstIndex(where: { $0.report?.id == report.id }) else { return }
+        let old = sessions[index]
+        let updated = InterviewSession(id: old.id, date: old.date, profileName: old.profileName, turns: old.turns, report: report)
+        sessions[index] = updated
+        persistSession(updated)
+    }
+
+    /// User corrections patch existing account-scoped history only.
+    @discardableResult
+    public func nameSpeaker(sessionID: UUID, turnID: UUID, name: String, allMatchingVoice: Bool) -> [ConversationTurn]? {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }),
+              let selected = sessions[index].turns.first(where: { $0.id == turnID }), selected.speaker != .ai else { return nil }
+        let old = sessions[index]
+        var turns = old.turns
+        let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        for i in turns.indices where turns[i].id == turnID || (allMatchingVoice && selected.speakerIdentityID != nil && turns[i].speakerIdentityID == selected.speakerIdentityID) {
+            turns[i].speakerName = clean.isEmpty ? nil : clean
+            turns[i].speakerNameAppliesToVoice = allMatchingVoice
+        }
+        let updated = InterviewSession(id: old.id, date: old.date, profileName: old.profileName, turns: turns, report: old.report)
+        sessions[index] = updated
+        persistSession(updated)
+        return turns
+    }
+
     /// Block until every queued session write has reached disk.
     ///
     /// `saveSession` returns as soon as the encode is queued, so a meeting that
@@ -204,8 +231,9 @@ public final class SessionStore: ObservableObject {
         }
 
         let fileURL = sessionsDir.appendingPathComponent("\(id.uuidString).json")
-        let context = Self.sessionContext(scopeID: currentScopeID, id: id)
-        return await withCheckedContinuation { continuation in
+        let expectedScopeID = currentScopeID
+        let context = Self.sessionContext(scopeID: expectedScopeID, id: id)
+        let loaded: InterviewSession? = await withCheckedContinuation { continuation in
             persistenceQueue.async {
                 guard let payload = try? Data(contentsOf: fileURL),
                       let opened = try? LocalDataProtection.open(payload, context: context),
@@ -219,6 +247,14 @@ public final class SessionStore: ObservableObject {
                 continuation.resume(returning: session)
             }
         }
+        // Disk reads resume after account switches or deletion. Never attach stale
+        // data to the new account or resurrect a deleted meeting.
+        guard currentScopeID == expectedScopeID, summaries.contains(where: { $0.id == id }),
+              let loaded else { return nil }
+        if let current = sessions.first(where: { $0.id == id }) { return current }
+        // Saved-report edits use this cache as their existence and ownership guard.
+        sessions.append(loaded)
+        return loaded
     }
 
     public func deleteSession(id: UUID) {

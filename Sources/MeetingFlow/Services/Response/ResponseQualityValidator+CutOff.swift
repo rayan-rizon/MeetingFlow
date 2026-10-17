@@ -39,7 +39,7 @@ extension ResponseQualityValidator {
         return CutOffEvaluation(responseText: responseText, policy: policy)?.isCutOff ?? false
     }
 
-    fileprivate static func hasUnbalancedDelimiters(_ text: String) -> Bool {
+    static func hasUnbalancedDelimiters(_ text: String) -> Bool {
         if count(of: "**", in: text) % 2 != 0 { return true }
         if count(of: "`", in: text) % 2 != 0 { return true }
         if text.filter({ $0 == "[" }).count > text.filter({ $0 == "]" }).count { return true }

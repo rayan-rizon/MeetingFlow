@@ -20,15 +20,16 @@ internal static class ReportTextFormatter
         void Section(string title) { Add(""); Add(title, ReportLineKind.Heading); }
         Add("Meeting Flow — Session report", ReportLineKind.Title);
         Add($"{report.Date:g} · {report.ProfileName}", ReportLineKind.Metadata);
+        if (report.Recap is { } recap) { Section("Meeting recap · Review before sharing"); Add(recap.PlainText); }
         Section("Session wrap-up");
         Add(report.OverviewTitle, ReportLineKind.Question);
         Add($"Duration: {report.FormattedDuration}");
-        if (report.InterviewerQuestions > 0) Add($"Questions: {report.InterviewerQuestions}");
-        if (report.CandidateResponses > 0) Add($"Recorded answers: {report.CandidateResponses}");
+        if (report.InterviewerQuestions > 0) Add($"{(report.IsInterviewReport ? "Questions" : "Speaker turns")}: {report.InterviewerQuestions}");
+        if (report.CandidateResponses > 0) Add($"{(report.IsInterviewReport ? "Recorded answers" : "Your turns")}: {report.CandidateResponses}");
         if (report.TotalMeasuredWords > 0) Add($"Captured word share: You {report.CandidateTalkFraction:P0}; Speaker {1 - report.CandidateTalkFraction:P0}");
-        if (report.AvgCandidateWordCount > 0) Add($"Words per answer: {report.AvgCandidateWordCount}");
-        if (report.HasPaceAssessment) Add($"Delivery: {report.PaceLabel} · {report.CandidateWordsPerMinute} words/min");
-        if (report.CategoryBreakdown.Count > 1)
+        if (report.IsInterviewReport && report.AvgCandidateWordCount > 0) Add($"Words per answer: {report.AvgCandidateWordCount}");
+        if (report.IsInterviewReport && report.HasPaceAssessment) Add($"Delivery: {report.PaceLabel} · {report.CandidateWordsPerMinute} words/min");
+        if (report.IsInterviewReport && report.CategoryBreakdown.Count > 1)
         {
             Section("Question mix");
             foreach (var (name, _, count) in report.SortedCategories) Add($"{name}: {count}");
@@ -36,8 +37,8 @@ internal static class ReportTextFormatter
         if (!string.IsNullOrWhiteSpace(report.AiInsights)) { Section("Personalized feedback"); Add(report.AiInsights); }
         if (report.QuestionsAsked.Count > 0)
         {
-            Section("Questions");
-            foreach (var q in report.QuestionsAsked) { Add(q.Text, ReportLineKind.Question); Add($"{q.TimeText} · {q.Category} · {q.Status}", ReportLineKind.Metadata); Add(""); }
+            Section(report.IsInterviewReport ? "Questions" : "Captured discussion");
+            foreach (var q in report.QuestionsAsked) { Add(q.Text, ReportLineKind.Question); Add(report.IsInterviewReport ? $"{q.TimeText} · {q.Category} · {q.Status}" : q.TimeText, ReportLineKind.Metadata); Add(""); }
         }
         if (report.Captures.Count > 0)
         {

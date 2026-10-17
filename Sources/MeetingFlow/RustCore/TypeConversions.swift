@@ -233,10 +233,10 @@ extension UserProfile {
             length: length.toRust(),
             useBulletPoints: useBulletPoints,
             simpleLanguage: simpleLanguage,
-            extraContext: extraContext,
-            resumeText: resumeText,
-            companyName: companyName,
-            jobDescription: jobDescription,
+            extraContext: effectiveExtraContext,
+            resumeText: meetingType == .interview ? resumeText : "",
+            companyName: meetingType == .interview ? companyName : "",
+            jobDescription: meetingType == .interview ? jobDescription : "",
             jobPostUrl: jobPostURL,
             interviewLanguage: interviewLanguage
         )

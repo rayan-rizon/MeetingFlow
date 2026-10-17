@@ -126,6 +126,7 @@ struct SessionHistoryView: View {
                     selectedSession = nil
                 }
             }
+            .id(session.id)
         } else {
             HistoryEmptyState(
                 icon: "text.bubble",
@@ -403,6 +404,8 @@ private struct SessionDetailView: View {
     let session: InterviewSession
     let onDelete: (UUID) -> Void
     @State private var selectedTab: DetailTab = .transcript
+    @State private var editedTurns: [ConversationTurn]?
+    @State private var editingSpeaker: ConversationTurn?
 
     enum DetailTab: String, CaseIterable {
         case transcript = "Transcript"
@@ -557,7 +560,7 @@ private struct SessionDetailView: View {
                     let isUnattributed = turn.transcriptSource == .microphoneOnly
                     let isLeft = isInterviewer || isAI || isUnattributed
                     // Same names as the live overlay: "Speaker", "You", "AI answer".
-                    let roleLabel = isAI ? "AI ANSWER" : (isInterviewer ? "SPEAKER" : (isUnattributed ? "MIC · UNATTRIBUTED" : "YOU"))
+                    let roleLabel = isAI ? "AI ANSWER" : (turn.speakerIdentityID != nil || turn.speakerName != nil ? turn.displaySpeaker : (isInterviewer ? "SPEAKER" : (isUnattributed ? "MIC · UNATTRIBUTED" : "YOU")))
                     let roleColor = isAI ? Color.brandOrangeSoft : (isInterviewer ? Color.statusInfo : (isUnattributed ? Color.brandOrange : Color.statusSuccess))
                     let previousTurn = index > 0 ? visibleTurns[index - 1] : nil
                     let shouldShowTimestamp = previousTurn.map {
@@ -576,6 +579,11 @@ private struct SessionDetailView: View {
                                     .font(.system(size: 9, weight: .bold))
                                     .foregroundStyle(roleColor)
 
+                                if !isAI {
+                                    Button { editingSpeaker = turn } label: { Image(systemName: "person.crop.circle.badge.pencil") }
+                                        .buttonStyle(.plain).help("Name or correct this speaker")
+                                        .accessibilityLabel("Name or correct \(turn.displaySpeaker)")
+                                }
                                 if isInterviewer && turn.questionCategory != .unknown {
                                     CategoryBadge(category: turn.questionCategory)
                                 }
@@ -616,6 +624,13 @@ private struct SessionDetailView: View {
                 }
             }
         }
+        .sheet(item: $editingSpeaker) { turn in
+            SavedSpeakerEditor(turn: turn) { name, allVoice in
+                editedTurns = SessionStore.shared.nameSpeaker(sessionID: session.id, turnID: turn.id, name: name, allMatchingVoice: allVoice)
+                editingSpeaker = nil
+            }
+        }
+        .onChange(of: session.id) { _, _ in editedTurns = nil; editingSpeaker = nil }
     }
 
     /// The saved turns without back-to-back repeats: an answer that was
@@ -623,8 +638,9 @@ private struct SessionDetailView: View {
     /// bubbles.
     private var visibleTurns: [ConversationTurn] {
         var result: [ConversationTurn] = []
-        for turn in session.turns {
+        for turn in editedTurns ?? session.turns {
             if let last = result.last, last.speaker == turn.speaker,
+               last.speakerIdentityID == turn.speakerIdentityID, last.speakerName == turn.speakerName,
                last.text.trimmingCharacters(in: .whitespacesAndNewlines)
                    == turn.text.trimmingCharacters(in: .whitespacesAndNewlines) {
                 continue
@@ -728,5 +744,26 @@ private struct DeleteButton: View {
         } message: {
             Text("This will permanently remove the transcript and summary for this interview.")
         }
+    }
+}
+
+private struct SavedSpeakerEditor: View {
+    let turn: ConversationTurn
+    let save: (String, Bool) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var allVoice = true
+    init(turn: ConversationTurn, save: @escaping (String, Bool) -> Void) {
+        self.turn = turn; self.save = save; _name = State(initialValue: turn.speakerName ?? "")
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Speaker label").font(.headline)
+            TextField("Name (blank resets label)", text: $name).textFieldStyle(.roundedBorder)
+            if turn.speakerIdentityID != nil { Toggle("Apply to this detected voice", isOn: $allVoice) }
+            Text("Voice labels can be wrong. This corrects labels only; original words and action owners stay unchanged.")
+                .font(.caption).foregroundStyle(.secondary)
+            HStack { Button("Cancel") { dismiss() }; Spacer(); Button("Save label") { save(name, allVoice) } }
+        }.padding(20).frame(width: 380)
     }
 }

@@ -717,7 +717,7 @@ struct OverlayView: View {
                 Image(systemName: "pause.circle.fill")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.orange)
-                Text("Paused — not listening, no credits used")
+                Text("Audio paused · AI actions still use credits")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary)
             } else if sttService.isListening {

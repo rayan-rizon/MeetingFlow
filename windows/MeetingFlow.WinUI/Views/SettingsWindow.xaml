@@ -299,10 +299,10 @@
                     </ListBoxItem>
 
                     <!-- 1: Interview Setup — first under the SETTINGS heading, hence the top margin -->
-                    <ListBoxItem Padding="0" Margin="0,30,0,6" AutomationProperties.Name="Interview Setup">
+                    <ListBoxItem Padding="0" Margin="0,30,0,6" AutomationProperties.Name="Meeting Setup">
                         <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="profile-card" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
-                            <TextBlock Text="Interview Setup" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="Meeting Setup" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
                     </ListBoxItem>
 
@@ -419,7 +419,7 @@
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 1), Mode=OneWay}">
                     <!-- Header with icon -->
-                    <StackPanel Spacing="4"><TextBlock Text="Interview Setup" Style="{StaticResource PageTitle}"/><TextBlock Text="Shape the meeting context and the way assistance responds." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4"><TextBlock Text="Meeting Setup" Style="{StaticResource PageTitle}"/><TextBlock Text="Shape the meeting context and the way assistance responds." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- Active Profile — macOS ProfileHeaderView parity. The picker is
                          intentionally part of the setup page so changing profiles is
@@ -472,8 +472,35 @@
                         </Grid>
                     </Border>
 
+                    <controls:ModernSettingsSection Title="Conversation" IconGlyph="&#xE8F2;">
+                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Meeting Type" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="MeetingTypeBox"
+                                    AutomationProperties.Name="Meeting type"
+                                          ItemsSource="{x:Bind ViewModel.MeetingTypeOptions}"
+                                          SelectionChanged="MeetingTypeBox_SelectionChanged"
+                                          HorizontalAlignment="Right" Width="200" Grid.Column="1"
+                                          CornerRadius="14"
+                                          Padding="10,4"/></Grid>
+                    </controls:ModernSettingsSection>
+                    <controls:ModernSettingsSection Title="{x:Bind ViewModel.MeetingContextTitle, Mode=OneWay}" IconGlyph="&#xE8A5;"
+                        Visibility="{x:Bind VisibilityFor(ViewModel.ShowMeetingContext), Mode=OneWay}">
+                        <StackPanel Spacing="14">
+                            <TextBox Header="Goal" Text="{x:Bind ViewModel.MeetingGoal, Mode=TwoWay}" PlaceholderText="{x:Bind ViewModel.MeetingGoalPlaceholder, Mode=OneWay}" MaxLength="400"
+                                AcceptsReturn="True" Height="70" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                AutomationProperties.Name="Goal" CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}"/>
+                            <TextBox Header="Agenda / topics" Text="{x:Bind ViewModel.MeetingAgenda, Mode=TwoWay}" PlaceholderText="What do you need to cover?" MaxLength="400"
+                                AcceptsReturn="True" Height="70" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                AutomationProperties.Name="Agenda / topics" CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}"/>
+                            <TextBox Header="Reference facts" Text="{x:Bind ViewModel.MeetingReference, Mode=TwoWay}" PlaceholderText="{x:Bind ViewModel.MeetingReferencePlaceholder, Mode=OneWay}" MaxLength="400"
+                                AcceptsReturn="True" Height="70" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                AutomationProperties.Name="Reference facts" CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}"/>
+                            <TextBox Header="Constraints / commitments" Text="{x:Bind ViewModel.MeetingBoundaries, Mode=TwoWay}" PlaceholderText="Budget, scope, deadlines and anything you cannot promise…" MaxLength="400"
+                                AcceptsReturn="True" Height="70" TextWrapping="Wrap" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                AutomationProperties.Name="Constraints / commitments" CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}"/>
+                            <TextBlock Text="Up to 400 characters per field. Interview résumé and job details are kept separately." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
                     <!-- SMART PROFILE FILL -->
-                    <controls:ModernSettingsSection Title="Smart Profile Fill" IconGlyph="&#xE9D9;">
+                    <controls:ModernSettingsSection Title="Smart Profile Fill" IconGlyph="&#xE9D9;" Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}">
                         <StackPanel Spacing="12">
                             <TextBlock Text="Paste your résumé or LinkedIn profile. Answers draw on it, and Parse fills in your role below."
                                        FontSize="13"
@@ -566,7 +593,7 @@
                     </controls:ModernSettingsSection>
 
                     <!-- TARGET JOB DETAILS -->
-                    <controls:ModernSettingsSection Title="Target Job Details" IconGlyph="&#xE821;">
+                    <controls:ModernSettingsSection Title="Target Job Details" IconGlyph="&#xE821;" Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}">
                         <StackPanel Spacing="12">
 
 
@@ -592,17 +619,11 @@
                                          BorderBrush="{StaticResource CardBorder}"/>
                             </StackPanel>
 
-                            <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Meeting Type" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><controls:RoundedComboBox x:Name="MeetingTypeBox"
-                                    AutomationProperties.Name="Meeting type"
-                                          ItemsSource="{x:Bind ViewModel.MeetingTypeOptions}"
-                                          SelectionChanged="MeetingTypeBox_SelectionChanged"
-                                          HorizontalAlignment="Right" Width="200" Grid.Column="1"
-                                          CornerRadius="14"
-                                          Padding="10,4"/></Grid>
+
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
-                    <Expander Header="Optional job link" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
+                    <Expander Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}" Header="Optional job link" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="False">
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Job Post URL (Optional)" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                 <TextBox Text="{x:Bind ViewModel.JobPostURL, Mode=TwoWay}"
@@ -914,7 +935,7 @@
                              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="220"/></Grid.ColumnDefinitions>
                              <StackPanel Spacing="2" VerticalAlignment="Center">
                               <TextBlock Text="Answer Model" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                              <TextBlock Text="Used for detailed coaching answers." FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                              <TextBlock Text="Used for live meeting assistance." FontSize="11" Foreground="{StaticResource TextMuted}"/>
                              </StackPanel>
                             <controls:RoundedComboBox Grid.Column="1" x:Name="ModelBox" ItemsSource="{x:Bind ViewModel.ModelOptionItems, Mode=OneWay}"
                                 AutomationProperties.Name="AI response model"
@@ -1734,6 +1755,8 @@
                                 </StackPanel>
                             </Grid>
                             <Border Background="{StaticResource Divider}" Height="1"/>
+                            <TextBlock Text="Charges sync from the server. Interrupted requests may use an estimate. Audio and AI actions use credits separately." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                            <TextBlock Text="AI usage pending · balance updates after processing" FontSize="11" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind VisibilityFor(ViewModel.HasPendingAIUsage), Mode=OneWay}"/>
                             <StackPanel Spacing="7">
                                 <Grid>
                                     <Grid.ColumnDefinitions>

@@ -30,6 +30,11 @@ public enum TranscriptSource
 public sealed class ConversationTurn
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+    public string? SpeakerIdentityId { get; init; }
+    public int? VoiceNumber { get; set; }
+    public string? SpeakerName { get; set; }
+    public bool? SpeakerNameAppliesToVoice { get; set; }
+    public string DisplaySpeaker => !string.IsNullOrWhiteSpace(SpeakerName) ? SpeakerName : SpeakerIdentityId is { } identity ? "Voice " + (VoiceNumber?.ToString() ?? identity.Split(':').Last()) : IsUnattributedMicrophone ? "Microphone" : Speaker == "candidate" ? "You" : Speaker == "ai" ? "AI" : "Speaker";
     public string Speaker { get; init; } = "interviewer";   // "interviewer" | "candidate" | "ai"
     public string Text { get; init; } = string.Empty;
     public DateTime Timestamp { get; init; } = DateTime.UtcNow;
@@ -161,10 +166,15 @@ public sealed class ConversationContextManager
         }
     }
 
+    private readonly Dictionary<string, int> _voiceNumbers = new();
     public void AddTurn(ConversationTurn turn)
     {
         lock (_lock)
         {
+            if (turn.SpeakerIdentityId is { } voice) {
+                if (!_voiceNumbers.ContainsKey(voice)) _voiceNumbers[voice] = _voiceNumbers.Values.DefaultIfEmpty().Max() + 1;
+                turn.VoiceNumber = _voiceNumbers[voice];
+            }
             // Cross-speaker deduplication: drop or replace near-duplicate turns
             // within the 3-second window (macOS parity)
             var decision = ResolveIncomingTurn(turn);
@@ -186,6 +196,10 @@ public sealed class ConversationContextManager
             if (turn.Confidence > 0.7f)
                 _detectedLanguage = turn.DetectedLanguage;
 
+            if (turn.SpeakerIdentityId != null) {
+                var previous = _history.LastOrDefault(t => t.Id != turn.Id && t.SpeakerIdentityId == turn.SpeakerIdentityId && t.SpeakerNameAppliesToVoice == true);
+                if (previous != null) { turn.SpeakerName = previous.SpeakerName; turn.SpeakerNameAppliesToVoice = true; }
+            }
             PruneHistoryIfNeeded();
             InvalidatePromptCache();
         }
@@ -220,11 +234,21 @@ public sealed class ConversationContextManager
         }
     }
 
+    public void NameSpeaker(Guid id, string name, bool allVoice) {
+        lock (_lock) {
+            var selected = _history.FirstOrDefault(t => t.Id == id);
+            if (selected is null) return;
+            foreach (var turn in _history.Where(t => t.Id == id || (allVoice && selected.SpeakerIdentityId != null && t.SpeakerIdentityId == selected.SpeakerIdentityId))) { turn.SpeakerName = string.IsNullOrWhiteSpace(name) ? null : name; turn.SpeakerNameAppliesToVoice = allVoice; }
+            _cachedHistorySection = null;
+        }
+    }
+
     public void Clear()
     {
         lock (_lock)
         {
             _history.Clear();
+            _voiceNumbers.Clear();
             _pinnedTurnIds.Clear();
             _screenContext = null;
             _historicalSummary = null;
@@ -240,7 +264,10 @@ public sealed class ConversationContextManager
         lock (_lock)
         {
             _history.Clear();
+            _voiceNumbers.Clear();
             _history.AddRange(turns);
+            foreach (var turn in _history.Where(t => t.SpeakerIdentityId != null))
+                _voiceNumbers[turn.SpeakerIdentityId!] = turn.VoiceNumber ?? (_voiceNumbers.Values.DefaultIfEmpty().Max() + 1);
             InvalidatePromptCache();
             AppLogger.Core.Info($"Conversation context restored ({_history.Count} turns)");
         }
@@ -1206,7 +1233,7 @@ public sealed class ConversationContextManager
                     DetectedLanguage = turn.DetectedLanguage,
                     Category = turn.Category,
                     UtteranceIntent = turn.UtteranceIntent,
-                    Source = turn.Source
+                    Source = turn.Source, SpeakerIdentityId = turn.SpeakerIdentityId, SpeakerName = turn.SpeakerName, SpeakerNameAppliesToVoice = turn.SpeakerNameAppliesToVoice
                 };
                 return new TurnDecision(TurnAction.Replace, i, replacement);
             }

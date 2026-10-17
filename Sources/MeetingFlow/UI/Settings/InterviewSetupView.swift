@@ -4,7 +4,7 @@ import PDFKit
 
 public struct InterviewSetupView: View {
     @ObservedObject private var profileManager = ProfileManager.shared
-    
+
     @State private var isParsing = false
     @State private var parseTask: Task<Void, Never>?
     @State private var parseOperationID = UUID()
@@ -12,7 +12,7 @@ public struct InterviewSetupView: View {
     @State private var parseError: String? = nil
     @State private var isFileImporterPresented = false
     @State private var parseConfirmation: String? = nil
-    
+
     // Language Settings (from AppStorage)
     @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English"
     // Read here so the language-support notes follow the engine the meeting will
@@ -21,140 +21,145 @@ public struct InterviewSetupView: View {
     @AppStorage("transcriptionEngine") private var selectedEngineRaw: String = TranscriptionEngine.whisper.rawValue
 
     public init() {}
-    
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             ProfileHeaderView()
                 .settingsSectionEntrance(order: 0)
-            
+
             SettingsPageSections(spacing: 18) {
-                
-                // --- SECTION 1: YOUR PROFILE ---
-                ModernSettingsSection("Smart Profile Fill", icon: "wand.and.stars") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Paste your résumé or LinkedIn profile. Answers draw on it, and Parse fills in your role below.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .lineSpacing(2)
-                            
-                        fieldEditor(
-                            text: profileBinding(\.resumeText),
-                            // Short on purpose: the line above this section
-                            // already explains what to paste and why.
-                            placeholder: "Paste text here…",
-                            height: 72
-                        )
-                            
-                        if let error = parseError {
-                            Text(error)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.statusDanger)
-                        } else if let parseConfirmation {
-                            Label(parseConfirmation, systemImage: "checkmark.circle.fill")
-                                .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(.statusSuccess)
-                                .transition(.opacity)
-                        }
 
-                        // What parsing filled in. These were invisible: the
-                        // answers used them, but nothing showed or let you
-                        // correct them.
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("The assistant answers as")
-                                .font(.system(size: 11, weight: .medium))
+                ModernSettingsSection("Conversation", icon: "bubble.left.and.bubble.right") {
+                    HStack {
+                        label("Meeting Type")
+                        Spacer()
+                        PillPicker(options: MeetingType.allCases, selection: profileBinding(\.meetingType),
+                                   title: { $0.displayName }, accessibilityName: "Meeting Type")
+                    }
+                }
+
+                if profileManager.activeProfile.meetingType == .interview {
+                    // --- SECTION 1: YOUR PROFILE ---
+                    ModernSettingsSection("Smart Profile Fill", icon: "wand.and.stars") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Paste your résumé or LinkedIn profile. Answers draw on it, and Parse fills in your role below.")
+                                .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
-                            HStack(spacing: 8) {
-                                compactField("Role", text: profileBinding(\.role), placeholder: "e.g. iOS Engineer")
-                                compactField("Level", text: profileBinding(\.experienceLevel), placeholder: "e.g. Senior")
-                                compactField("Industry", text: profileBinding(\.industry), placeholder: "e.g. Fintech")
-                            }
-                        }
-                        .padding(.top, 2)
+                                .lineSpacing(2)
 
-                        HStack {
-                            if !canParseResume && !isParsing {
-                                Text("Paste or upload a résumé to autofill.")
+                            fieldEditor(
+                                text: profileBinding(\.resumeText),
+                                // Short on purpose: the line above this section
+                                // already explains what to paste and why.
+                                placeholder: "Paste text here…",
+                                height: 72
+                            )
+
+                            if let error = parseError {
+                                Text(error)
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(.statusDanger)
+                            } else if let parseConfirmation {
+                                Label(parseConfirmation, systemImage: "checkmark.circle.fill")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.statusSuccess)
+                                    .transition(.opacity)
                             }
-                            Spacer()
-                            
-                            Button(action: {
-                                importContext = currentMutationContext
-                                isFileImporterPresented = true
-                            }) {
+
+                            // What parsing filled in. These were invisible: the
+                            // answers used them, but nothing showed or let you
+                            // correct them.
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("The assistant answers as")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(.secondary)
                                 HStack(spacing: 8) {
-                                    Image(systemName: "doc.badge.plus")
-                                    Text("Upload Resume")
+                                    compactField("Role", text: profileBinding(\.role), placeholder: "e.g. iOS Engineer")
+                                    compactField("Level", text: profileBinding(\.experienceLevel), placeholder: "e.g. Senior")
+                                    compactField("Industry", text: profileBinding(\.industry), placeholder: "e.g. Fintech")
                                 }
                             }
-                            .buttonStyle(.pill)
-                            .disabled(isParsing)
-                            
-                            Button(action: {
-                                parseRawText()
-                            }) {
-                                HStack(spacing: 8) {
-                                    if isParsing {
-                                        ProgressView()
-                                            .controlSize(.small)
-                                            .padding(.trailing, 4)
-                                        Text("Parsing...")
-                                    } else {
-                                        Image(systemName: "wand.and.stars")
-                                        Text("Parse & Autofill")
+                            .padding(.top, 2)
+
+                            HStack {
+                                if !canParseResume && !isParsing {
+                                    Text("Paste or upload a résumé to autofill.")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+
+                                Button(action: {
+                                    importContext = currentMutationContext
+                                    isFileImporterPresented = true
+                                }) {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: "doc.badge.plus")
+                                        Text("Upload Resume")
                                     }
                                 }
+                                .buttonStyle(.pill)
+                                .disabled(isParsing)
+
+                                Button(action: {
+                                    parseRawText()
+                                }) {
+                                    HStack(spacing: 8) {
+                                        if isParsing {
+                                            ProgressView()
+                                                .controlSize(.small)
+                                                .padding(.trailing, 4)
+                                            Text("Parsing...")
+                                        } else {
+                                            Image(systemName: "wand.and.stars")
+                                            Text("Parse & Autofill")
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.pillProminent)
+                                .accessibilityLabel("Parse and autofill profile")
+                                .disabled(isParsing || profileManager.activeProfile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             }
-                            .buttonStyle(.pillProminent)
-                            .accessibilityLabel("Parse and autofill profile")
-                            .disabled(isParsing || profileManager.activeProfile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
-                }
-                
-                // --- SECTION 2: TARGET JOB ---
-                ModernSettingsSection("Target Job Details", icon: "briefcase.fill") {
-                    VStack(alignment: .leading, spacing: 14) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            label("Company Name")
-                            TextField("e.g. Google, Apple...", text: profileBinding(\.companyName))
-                                .textFieldStyle(.plain)
-                                .font(PillChrome.labelFont)
-                                .padding(.horizontal, 11)
-                                .padding(.vertical, 6)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .fill(Color.primary.opacity(0.06))
+
+                    // --- SECTION 2: TARGET JOB ---
+                    ModernSettingsSection("Target Job Details", icon: "briefcase.fill") {
+                        VStack(alignment: .leading, spacing: 14) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                label("Company Name")
+                                TextField("e.g. Google, Apple...", text: profileBinding(\.companyName))
+                                    .textFieldStyle(.plain)
+                                    .font(PillChrome.labelFont)
+                                    .padding(.horizontal, 11)
+                                    .padding(.vertical, 6)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .fill(Color.primary.opacity(0.06))
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                                    )
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                label("Job Description")
+                                fieldEditor(
+                                    text: profileBinding(\.jobDescription),
+                                    placeholder: "Paste the job post, or a few lines about the role…",
+                                    height: 60
                                 )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-                                )
-                        }
-                        
-                        VStack(alignment: .leading, spacing: 6) {
-                            label("Job Description")
-                            fieldEditor(
-                                text: profileBinding(\.jobDescription),
-                                placeholder: "Paste the job post, or a few lines about the role…",
-                                height: 60
-                            )
-                        }
-                        
-                        HStack {
-                            label("Meeting Type")
-                            Spacer()
-                            PillPicker(
-                                options: MeetingType.allCases,
-                                selection: profileBinding(\.meetingType),
-                                title: { $0.displayName },
-                                accessibilityName: "Meeting Type"
-                            )
+                            }
+
+
                         }
                     }
+
+                } else {
+                    meetingContextSection
                 }
-                
+
                 // --- SECTION 3: AI BEHAVIOR ---
                 ModernSettingsSection("AI Response Persona", icon: "sparkles") {
                     VStack(alignment: .leading, spacing: 14) {
@@ -168,7 +173,7 @@ public struct InterviewSetupView: View {
                                 accessibilityName: "Response Tone"
                             )
                         }
-                        
+
                         HStack {
                             label("Response Length")
                             Spacer()
@@ -183,7 +188,7 @@ public struct InterviewSetupView: View {
                         Text("Adaptive: short prompts stay short, while deeper questions can expand up to your selected level.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
-                        
+
                         if profileManager.activeProfile.meetingType == .clientCall {
                             Text("Client calls always use clear, plain prose so answers sound natural when spoken. Bullet and language styling are applied automatically.")
                                 .font(.system(size: 11))
@@ -212,7 +217,7 @@ public struct InterviewSetupView: View {
                                 }
                             }
                         }
-                        
+
                         VStack(alignment: .leading, spacing: 6) {
                             label("Extra Context / Instructions")
                             fieldEditor(
@@ -223,7 +228,7 @@ public struct InterviewSetupView: View {
                         }
                     }
                 }
-                
+
                 // --- SECTION 4: LANGUAGE ---
                 ModernSettingsSection("Language", icon: "globe") {
                     VStack(alignment: .leading, spacing: 14) {
@@ -248,7 +253,7 @@ public struct InterviewSetupView: View {
                             level: .supported,
                             text: AnswerLanguageSupport.caption(outputLanguageName: outputLanguageName)
                         )
-                        
+
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 label("Meeting Audio Language")
@@ -300,6 +305,37 @@ public struct InterviewSetupView: View {
             allowsMultipleSelection: false
         ) { result in
             handleFileImport(result: result)
+        }
+    }
+
+    private var meetingContextSection: some View {
+        let mode = profileManager.activeProfile.meetingType
+        return ModernSettingsSection(mode.contextTitle, icon: "text.bubble") {
+            VStack(alignment: .leading, spacing: 14) {
+                contextField("Goal", \.goal, placeholder: mode.goalPlaceholder)
+                contextField("Agenda / topics", \.agenda, placeholder: "What do you need to cover?")
+                contextField("Reference facts", \.reference, placeholder: mode.referencePlaceholder)
+                contextField("Constraints / commitments", \.boundaries, placeholder: "Budget, scope, deadlines and anything you cannot promise…")
+                Text("Up to 400 characters per field. Interview résumé and job details are kept separately.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func contextField(_ title: String, _ key: WritableKeyPath<MeetingContext, String>, placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            label(title)
+            fieldEditor(text: Binding(get: {
+                (profileManager.activeProfile.meetingContext ?? MeetingContext())[keyPath: key]
+            }, set: { value in
+                profileManager.flushPendingSave()
+                var profile = profileManager.activeProfile
+                var context = profile.meetingContext ?? MeetingContext()
+                context[keyPath: key] = String(value.prefix(400))
+                profile.meetingContext = context
+                profileManager.saveProfile(profile)
+            }), placeholder: placeholder, height: 54)
+            .accessibilityLabel(title)
         }
     }
 
@@ -441,7 +477,7 @@ public struct InterviewSetupView: View {
                 }
             }
     }
-    
+
     private func profileBinding<T>(_ keyPath: WritableKeyPath<UserProfile, T>) -> Binding<T> {
         Binding(
             get: { profileManager.activeProfile[keyPath: keyPath] },
@@ -452,7 +488,7 @@ public struct InterviewSetupView: View {
             }
         )
     }
-    
+
     private var currentMutationContext: ProfileMutationContext {
         ProfileMutationContext(generation: profileManager.editGeneration,
                                profileID: profileManager.activeProfile.id,
@@ -462,7 +498,7 @@ public struct InterviewSetupView: View {
     private func parseRawText() {
         let textToParse = profileManager.activeProfile.resumeText
         guard !textToParse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        
+
         parseTask?.cancel()
         let context = currentMutationContext
         let operationID = UUID()
@@ -480,7 +516,7 @@ public struct InterviewSetupView: View {
             }
             do {
                 let parsedData = try await ResumeParsingService.shared.parseText(textToParse)
-                
+
                 await MainActor.run {
                     guard !Task.isCancelled,
                           parseOperationID == operationID,
@@ -504,7 +540,7 @@ public struct InterviewSetupView: View {
                     // parser's `extraContext` is a 2-3 sentence summary; writing it
                     // over the CV left the answer model without the employers,
                     // metrics, degree and certifications it is told to answer from.
-                    
+
                     let changed = [
                         updatedProfile.role != profileManager.activeProfile.role ? "role" : nil,
                         updatedProfile.experienceLevel != profileManager.activeProfile.experienceLevel ? "level" : nil,
@@ -528,18 +564,18 @@ public struct InterviewSetupView: View {
             }
         }
     }
-    
+
     private func handleFileImport(result: Result<[URL], Error>) {
         guard let context = importContext, currentMutationContext == context else { return }
         importContext = nil
         do {
             guard let selectedFile = try result.get().first else { return }
-            
+
             if selectedFile.startAccessingSecurityScopedResource() {
                 defer { selectedFile.stopAccessingSecurityScopedResource() }
-                
+
                 var extractedText = ""
-                
+
                 if selectedFile.pathExtension.lowercased() == "pdf" {
                     if let pdfDocument = PDFDocument(url: selectedFile) {
                         for i in 0..<pdfDocument.pageCount {
@@ -554,12 +590,12 @@ public struct InterviewSetupView: View {
                 } else {
                     extractedText = try String(contentsOf: selectedFile)
                 }
-                
+
                 if !extractedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     var updatedProfile = profileManager.activeProfile
                     updatedProfile.resumeText = extractedText
                     profileManager.saveProfile(updatedProfile)
-                    
+
                     parseRawText()
                 } else {
                     self.parseError = "The selected file appears to be empty or unreadable."

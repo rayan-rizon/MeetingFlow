@@ -16,6 +16,11 @@ public sealed class MeetingReportModel
     public Guid SessionId { get; init; } = Guid.NewGuid();
     public DateTime Date { get; init; } = DateTime.Now;
     public string ProfileName { get; init; } = string.Empty;
+    public string? MeetingType { get; init; }
+    public string AnswerLanguage { get; init; } = "en";
+    public DateTime StartedAt { get; init; }
+    public MeetingRecap? Recap { get; set; }
+    public bool IsInterviewReport => MeetingType is null || MeetingModePolicy.IsInterview(MeetingType);
 
     // ── Session Statistics ───────────────────────────────────
     public double DurationSeconds { get; init; }
@@ -49,7 +54,7 @@ public sealed class MeetingReportModel
     public bool HasPaceAssessment => CandidateWordsPerMinute > 0 && CandidateWordTotal >= 40;
     // macOS MeetingReport.paceAssessment: <110 Slow, 110..<170 Natural, otherwise Rushed.
     public string PaceLabel => CandidateWordsPerMinute < 110 ? "Slow" : CandidateWordsPerMinute < 170 ? "Natural" : "Rushed";
-    public string OverviewTitle => InterviewerQuestions > 0 && CandidateResponses > 0
+    public string OverviewTitle => !IsInterviewReport ? $"{InterviewerQuestions + CandidateResponses} conversation turns captured" : InterviewerQuestions > 0 && CandidateResponses > 0
         ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")}, {CandidateResponses} recorded answer{(CandidateResponses == 1 ? "" : "s")}"
         : InterviewerQuestions > 0 ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")} captured"
         : CandidateResponses > 0 ? $"{CandidateResponses} answer{(CandidateResponses == 1 ? "" : "s")} captured"
@@ -142,6 +147,10 @@ public sealed class MeetingReportModel
         return new MeetingReportModel
         {
             SessionId             = session.Id,
+            MeetingType           = saved?.MeetingType,
+            AnswerLanguage        = saved?.AnswerLanguage ?? "en",
+            StartedAt             = session.StartedAt,
+            Recap                 = saved?.Recap,
             Captures              = saved?.Captures?.ToArray() ?? Array.Empty<ReportCapture>(),
             Date                  = session.StartedAt.ToLocalTime(),
             ProfileName           = session.ProfileName,

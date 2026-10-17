@@ -24,6 +24,30 @@ namespace MeetingFlow.WinUI.Views;
 /// </summary>
 public sealed partial class OverlayWindow : Window
 {
+    private void ShowTranscript_Click(object sender, RoutedEventArgs e) { SetMeetingNotesVisible(false); }
+    private void AskAI_Click(object sender, RoutedEventArgs e) => EventBus.Shared.PublishExplicitReplyRequested(sender is Button { Tag: TranscriptItem item } ? item.TurnId : null);
+    private void OnReplyRoutingNotice(string? message) => ReplyRoutingNotice.Text = message ?? "Automatic replies follow the other speaker's questions. Ask AI works for any captured speech.";
+    private void ShowMeetingNotes_Click(object sender, RoutedEventArgs e) { SetMeetingNotesVisible(true); }
+    private void SetMeetingNotesVisible(bool visible) {
+        TranscriptModeTab.IsChecked = !visible;
+        MeetingNotesModeTab.IsChecked = visible;
+        TranscriptScrollViewer.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+        LiveNotesPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+    }
+    private async void NameSpeaker_Click(object sender, RoutedEventArgs e) {
+        if (sender is not Button { Tag: TranscriptItem item }) return;
+        var name = new TextBox { Header = "Speaker name (blank resets label)", Text = item.SpeakerName ?? "", MaxLength = 80 };
+        var all = new CheckBox { Content = "Apply to this detected voice", IsChecked = item.SpeakerIdentityId != null, IsEnabled = item.SpeakerIdentityId != null };
+        var form = new StackPanel { Spacing = 12 }; form.Children.Add(name); form.Children.Add(all); form.Children.Add(new TextBlock { Text = "Voice detection can be wrong. Correct individual turns when needed.", TextWrapping = TextWrapping.Wrap });
+        var dialog = new ContentDialog { XamlRoot = MainContainer.XamlRoot, Title = "Speaker label", Content = form, PrimaryButtonText = "Save label", CloseButtonText = "Cancel" };
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) EventBus.Shared.PublishSpeakerLabel(item.TurnId, name.Text.Trim(), all.IsChecked == true);
+    }
+
+    private void MeetingAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string key }) ViewModel.RequestIntentResponseCommand.Execute(key);
+    }
+
     private double? _horizontalCenterPhysical;
     private const int CompactBarWidth = OverlayLayoutPolicy.DefaultWidth;
     private const int MinExpandedWidth = OverlayLayoutPolicy.MinWidth;
@@ -203,6 +227,8 @@ public sealed partial class OverlayWindow : Window
             ApplyPanelCornerRadius(CurrentCornerRadius);
         };
         RootGrid.DataContext = ViewModel;
+        EventBus.Shared.OnReplyRoutingNotice += OnReplyRoutingNotice;
+        LiveNotesPanel.ReviewSpeakersRequested += () => SetMeetingNotesVisible(false);
         // Undo countdown: the bar drains over the same 5 s the view model keeps Undo alive.
         UndoToast.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => StartUndoCountdown());
         SeparateToolbarFlyout(ProfileChipButton);
@@ -1160,7 +1186,7 @@ public sealed partial class OverlayWindow : Window
                     FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Segoe Fluent Icons"),
                     Glyph = check.Title switch
                     {
-                        "Microphone" => "\uE720", "Interview audio" => "\uE767",
+                        "Microphone" => "\uE720", "Speaker audio" => "\uE767",
                         "Transcription" => "waveform", "Internet" => "\uE701",
                         "AI access" => "\uE734", _ => "\uE7F4",
                     },
@@ -1351,7 +1377,7 @@ public sealed partial class OverlayWindow : Window
             "Microphone" when check.State == InterviewPreflightState.NeedsAttention =>
                 ("Open Settings", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(
                     check.Detail.Contains("Privacy") ? "ms-settings:privacy-microphone" : "ms-settings:sound"))),
-            "Interview audio" when !AppPreferences.Shared.EnableSystemAudio =>
+            "Speaker audio" when !AppPreferences.Shared.EnableSystemAudio =>
                 ("Turn On", () => { AppPreferences.Shared.EnableSystemAudio = true; refresh(); }),
             "AI access" when !SupabaseService.Shared.IsAuthenticated =>
                 ("Sign In", () => { closePreflight(); EventBus.Shared.PublishOpenAuthRequested(); }),
@@ -1995,6 +2021,7 @@ public sealed partial class OverlayWindow : Window
     private void Window_Closed(object sender, WindowEventArgs args)
     {
         _closed = true;
+        EventBus.Shared.OnReplyRoutingNotice -= OnReplyRoutingNotice;
         StopHeightAnimation();
         _teleprompterTimer?.Stop();
         _teleprompterTimer = null;

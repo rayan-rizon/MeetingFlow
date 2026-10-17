@@ -33,6 +33,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     private DateTime _lastRealSendAt = DateTime.MinValue;
     private DateTime _lastAnySendAt = DateTime.MinValue;
     private bool _expectedDisconnect;
+    private readonly NovaTranscriptAssembler _novaTranscript = new();
 
     /// <summary>
     /// Credentials captured at connect so a resume can reopen without another
@@ -82,7 +83,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             Port = -1,
             Query = $"lane={Uri.EscapeDataString(lane.ToWireValue())}" +
                     $"&language={Uri.EscapeDataString(DeepgramFluxProtocol.NormalizeLanguage(languageHint))}" +
-                    (string.Equals(engine, "soniox", StringComparison.OrdinalIgnoreCase) ? "&engine=soniox" : "") +
+                    DeepgramFluxProtocol.EngineQuery(engine) +
                     // Same region as the database (auth + lease run before accept).
                     $"&forceFunctionRegion={SupabaseService.DatabaseRegion}"
         };
@@ -131,6 +132,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
 
         lock (_stateGate)
         {
+            _novaTranscript.Reset();
             _socket = socket;
             _sendQueue = queue;
             _lifetimeCts = lifetime;
@@ -402,6 +404,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
                 string? json = await ReceiveMessageAsync(socket, buffer, cancellationToken)
                     .ConfigureAwait(false);
                 if (json is null) return;
+                cancellationToken.ThrowIfCancellationRequested();
                 PublishProviderEvent(json);
             }
         }
@@ -448,7 +451,8 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
 
     private void PublishProviderEvent(string json)
     {
-        DeepgramFluxEvent? fluxEvent = DeepgramFluxProtocol.Parse(json);
+        DeepgramFluxEvent? fluxEvent;
+        lock (_stateGate) fluxEvent = _engine == "nova_3" ? _novaTranscript.Parse(json) : DeepgramFluxProtocol.Parse(json);
         if (fluxEvent is null) return;
         if (fluxEvent.Type == DeepgramFluxEventType.Connected) IsConnected = true;
         EventReceived?.Invoke(fluxEvent);
@@ -497,20 +501,3 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
 
     public ValueTask DisposeAsync() => new(DisconnectAsync());
 }
-
-internal enum DeepgramFluxEventType
-{
-    Connected,
-    Disconnected,
-    TurnStarted,
-    Draft,
-    EagerEnd,
-    TurnResumed,
-    TurnEnded
-}
-
-internal sealed record DeepgramFluxEvent(
-    DeepgramFluxEventType Type,
-    string Text = "",
-    float Confidence = 0.95f,
-    string Reason = "");

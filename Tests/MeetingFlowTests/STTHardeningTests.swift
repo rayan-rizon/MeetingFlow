@@ -3,6 +3,12 @@ import XCTest
 @testable import MeetingFlow
 
 final class STTHardeningTests: XCTestCase {
+    func testMicrophoneBleedMatchesMultipleProviderSegmentsWithoutDroppingNewSpeech() {
+        let parts = ["Can you explain the difference between a process and a thread?", "Please give one simple example."]
+        XCTAssertTrue(STTService.matchesCombinedSystemSegments("Can you explain the difference between a process and a thread? Please give one simple example.", segments: parts))
+        XCTAssertFalse(STTService.matchesCombinedSystemSegments("No, a process and a thread are not the same.", segments: parts))
+        XCTAssertFalse(STTService.matchesCombinedSystemSegments("Yes, please", segments: ["Yes", "please"]))
+    }
     func testCommittedFinalClearsEquivalentLiveDraftWithoutErasingNewSpeech() {
         XCTAssertTrue(STTService.shouldClearLiveTextAfterCommit(
             liveText: "Can you hear me clearly",

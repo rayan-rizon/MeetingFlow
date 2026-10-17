@@ -135,6 +135,9 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
 
     // Optional AI-generated insights (paid users only)
     public var aiInsights: String?
+    public var recap: MeetingRecap? = nil
+    public var meetingType: MeetingType? = nil
+    public var answerLanguage: String? = nil
 
     /// Whether the session produced anything worth showing. A capture-only
     /// session is a real session; only a session with neither speech nor

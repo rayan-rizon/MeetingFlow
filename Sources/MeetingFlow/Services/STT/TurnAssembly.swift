@@ -20,6 +20,7 @@ final class TurnAssembly {
     var detectedLanguage: String = "en"
     var confidence: Float = 0
     var speakerOverride: SpeakerLabel?
+    var speakerIdentityID: String?
     var segmentID: Int = 0
     var commitDeferredUntilFinalsComplete = false
     var startedAt: Date?
@@ -51,6 +52,7 @@ final class TurnAssembly {
         detectedLanguage = "en"
         confidence = 0
         speakerOverride = nil
+        speakerIdentityID = nil
         segmentID = 0
         commitDeferredUntilFinalsComplete = false
         startedAt = nil

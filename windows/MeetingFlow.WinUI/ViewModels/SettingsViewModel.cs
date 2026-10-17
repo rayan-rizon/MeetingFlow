@@ -329,6 +329,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(Tone));
         OnPropertyChanged(nameof(ResponseLength));
         OnPropertyChanged(nameof(MeetingType));
+        NotifyMeetingContext();
         OnPropertyChanged(nameof(ShowResponseStyleOptions));
         OnPropertyChanged(nameof(ShowClientCallStyleNote));
         OnPropertyChanged(nameof(InterviewLanguage));
@@ -608,9 +609,30 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             if (value is null) return;
             UpdateActiveProfile(p => p.MeetingType = value);
             OnPropertyChanged();
+            NotifyMeetingContext();
             OnPropertyChanged(nameof(ShowResponseStyleOptions));
             OnPropertyChanged(nameof(ShowClientCallStyleNote));
         }
+    }
+
+    public bool IsInterviewSetup => MeetingModePolicy.IsInterview(MeetingType);
+    public bool ShowMeetingContext => !IsInterviewSetup;
+    public string MeetingContextTitle => MeetingModePolicy.ContextTitle(MeetingType);
+    public string MeetingGoalPlaceholder => MeetingModePolicy.GoalPlaceholder(MeetingType);
+    public string MeetingReferencePlaceholder => MeetingModePolicy.ReferencePlaceholder(MeetingType);
+    public string MeetingGoal { get => ProfileManager.Shared.ActiveProfile.MeetingContext?.Goal ?? ""; set => SetMeetingContext(c => c.Goal = LimitContext(value), nameof(MeetingGoal)); }
+    public string MeetingAgenda { get => ProfileManager.Shared.ActiveProfile.MeetingContext?.Agenda ?? ""; set => SetMeetingContext(c => c.Agenda = LimitContext(value), nameof(MeetingAgenda)); }
+    public string MeetingReference { get => ProfileManager.Shared.ActiveProfile.MeetingContext?.Reference ?? ""; set => SetMeetingContext(c => c.Reference = LimitContext(value), nameof(MeetingReference)); }
+    public string MeetingBoundaries { get => ProfileManager.Shared.ActiveProfile.MeetingContext?.Boundaries ?? ""; set => SetMeetingContext(c => c.Boundaries = LimitContext(value), nameof(MeetingBoundaries)); }
+    private static string LimitContext(string? value) => (value ?? "")[..Math.Min(400, (value ?? "").Length)];
+    private void SetMeetingContext(Action<MeetingContextData> mutate, string property)
+    {
+        UpdateActiveProfile(p => { p.MeetingContext ??= new(); mutate(p.MeetingContext); });
+        OnPropertyChanged(property);
+    }
+    private void NotifyMeetingContext()
+    {
+        foreach (var name in new[] { nameof(IsInterviewSetup), nameof(ShowMeetingContext), nameof(MeetingContextTitle), nameof(MeetingGoalPlaceholder), nameof(MeetingReferencePlaceholder), nameof(MeetingGoal), nameof(MeetingAgenda), nameof(MeetingReference), nameof(MeetingBoundaries) }) OnPropertyChanged(name);
     }
 
     public bool ShowResponseStyleOptions => MeetingTypeNormalizer.ToKey(MeetingType) != "clientcall";
@@ -621,6 +643,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         if (string.IsNullOrEmpty(value) || value == ProfileManager.Shared.ActiveProfile.MeetingType) return;
         UpdateActiveProfile(p => p.MeetingType = value);
         OnPropertyChanged(nameof(MeetingType));
+        NotifyMeetingContext();
         OnPropertyChanged(nameof(ShowResponseStyleOptions));
         OnPropertyChanged(nameof(ShowClientCallStyleNote));
     }
@@ -688,6 +711,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         var value = available[index];
         if (value == AppPreferences.Shared.TranscriptionEngine) return;
         AppPreferences.Shared.TranscriptionEngine = value;
+        EventBus.Shared.PublishTranscriptionConfigurationChanged();
         OnPropertyChanged(nameof(MeetingAudioLanguageSupportText));
         OnPropertyChanged(nameof(ShowWhisperModelSelector));
         OnPropertyChanged(nameof(SelectedSTTEngineDescription));
@@ -809,6 +833,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             AppPreferences.Shared.TranscriptionEngine = "whisper";
 
         NotifyTranscriptionRoutingChanged();
+        EventBus.Shared.PublishTranscriptionConfigurationChanged();
     }
 
     private void NotifyTranscriptionRoutingChanged()
@@ -867,6 +892,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         {
             if (value is null) return;
             AppPreferences.Shared.TranscriptionEngine = value;
+        EventBus.Shared.PublishTranscriptionConfigurationChanged();
             OnPropertyChanged();
             OnPropertyChanged(nameof(SelectedSTTEngineIndex));
             OnPropertyChanged(nameof(ShowWhisperModelSelector));
@@ -882,7 +908,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         "nova_3" => "Fast cloud transcription through OpenRouter using Deepgram Nova-3.",
         "deepgram_flux" => "Streaming transcription with built-in end-of-turn detection for the fastest question-to-answer handoff.",
-        "soniox" => "Live streaming transcription at about a third of Flux's credit cost, in 60+ languages.",
+        "soniox" => "Live captions with estimated voice labels. Labels can split or merge people; use Name speaker to correct them during or after a meeting.",
         _ => "Local high-accuracy AI transcription. Runs entirely on your device."
     };
 
@@ -1429,6 +1455,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string RequestsThisPeriodText => $"{Sub.UsageSummary?.TotalRequests ?? 0} requests this period";
     public string CreditsLeftText => Sub.CreditLimit < 0 ? "Credits left: unlimited" :
         $"Credits left: {Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)):N0}";
+    public bool HasPendingAIUsage => Sub.PendingAIRequests > 0;
     public string CreditUsageSummaryText
     {
         get
@@ -1509,7 +1536,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         get
         {
             var used = (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits);
-            return $"{used} credits";
+            return $"{used} credits" + (Sub.PendingAIRequests > 0 ? " · AI usage pending" : "");
         }
     }
 
@@ -1560,6 +1587,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(PlanDescriptionText));
         OnPropertyChanged(nameof(QuestionsUsedText));
         OnPropertyChanged(nameof(CreditsUsedText));
+        OnPropertyChanged(nameof(HasPendingAIUsage));
         OnPropertyChanged(nameof(ResetDateText));
         OnPropertyChanged(nameof(UsagePercentText));
         OnPropertyChanged(nameof(UsageProgressBarValue));

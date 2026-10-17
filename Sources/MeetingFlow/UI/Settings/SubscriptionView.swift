@@ -390,6 +390,13 @@ struct SubscriptionView: View {
             Divider()
                 .opacity(0.35)
 
+            if subscriptionService.pendingAIRequests > 0 {
+                Text("AI usage pending · balance updates after processing")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text("Charges sync from the server. Interrupted requests may use an estimate. Audio and AI actions use credits separately.")
+                .font(.caption).foregroundStyle(.secondary)
+
             // Usage Bar & Metrics
             VStack(spacing: 7) {
                 HStack(alignment: .center) {

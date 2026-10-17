@@ -11,7 +11,7 @@ public static class SpeechLaneRouting
         "cloud_quality" => selected is "soniox" or "deepgram_flux" or "nova_3" ? selected : "nova_3",
         _ => "whisper",
     };
-    public static bool IsStreaming(string mode, string selected, bool interviewer) => Engine(mode, selected, interviewer) is "soniox" or "deepgram_flux";
+    public static bool IsStreaming(string mode, string selected, bool interviewer) => Engine(mode, selected, interviewer) is "soniox" or "deepgram_flux" or "nova_3";
 
     /// <summary>
     /// The lanes a meeting should open live sockets for. The speaker lane needs system

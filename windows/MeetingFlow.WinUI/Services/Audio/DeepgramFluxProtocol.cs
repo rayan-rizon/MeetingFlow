@@ -21,6 +21,13 @@ internal static class FluxAudioLaneExtensions
 /// </summary>
 internal static class DeepgramFluxProtocol
 {
+    internal static string EngineQuery(string engine) => engine.ToLowerInvariant() switch
+    {
+        "soniox" => "&engine=soniox&diarization=1",
+        "nova_3" => "&engine=nova3",
+        _ => ""
+    };
+
     private static readonly IReadOnlyDictionary<string, DeepgramFluxEventType> LifecycleEvents =
         new Dictionary<string, DeepgramFluxEventType>(StringComparer.Ordinal)
         {
@@ -92,7 +99,8 @@ internal static class DeepgramFluxProtocol
             : new DeepgramFluxEvent(
                 DeepgramFluxEventType.TurnEnded,
                 Text: text,
-                Confidence: Confidence(root));
+                Confidence: Confidence(root),
+                SpeakerIdentityId: root.TryGetProperty("speaker_id", out var identity) && identity.ValueKind == JsonValueKind.String ? identity.GetString() : null);
     }
 
     private static string Transcript(JsonElement root)
@@ -170,3 +178,21 @@ internal static class DeepgramFluxProtocol
         return value.TryGetDouble(out confidence);
     }
 }
+
+internal enum DeepgramFluxEventType
+{
+    Connected,
+    Disconnected,
+    TurnStarted,
+    Draft,
+    EagerEnd,
+    TurnResumed,
+    TurnEnded
+}
+
+internal sealed record DeepgramFluxEvent(
+    DeepgramFluxEventType Type,
+    string Text = "",
+    float Confidence = 0.95f,
+    string Reason = "",
+    string? SpeakerIdentityId = null);

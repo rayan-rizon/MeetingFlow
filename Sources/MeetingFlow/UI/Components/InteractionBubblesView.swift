@@ -4,11 +4,12 @@ import SwiftUI
 
 /// Horizontal row of focused answer controls shown below each completed AI response.
 /// Each action reshapes the current answer without starting a second answer flow.
-/// Each tap consumes 0.5 credit (FlashLite model) and replaces the current response.
+/// Each AI request is metered by the server and replaces the current response.
 struct InteractionBubblesView: View {
 
     @ObservedObject var responseManager: ResponseManager
     @ObservedObject var subscriptionService: SubscriptionService
+    @ObservedObject private var profileManager = ProfileManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Only show when there's a completed response, not streaming, and credits remain.
@@ -49,7 +50,7 @@ struct InteractionBubblesView: View {
 
     private var refineControlsBody: some View {
         HStack(spacing: 6) {
-            ForEach(Array(InteractionIntent.allCases.enumerated()), id: \.element.id) { index, intent in
+            ForEach(Array(InteractionIntent.available(for: profileManager.activeProfile.meetingType).enumerated()), id: \.element.id) { index, intent in
                 IntentBubbleButton(
                     intent: intent,
                     isEnabled: subscriptionService.canTapIntentBubble &&

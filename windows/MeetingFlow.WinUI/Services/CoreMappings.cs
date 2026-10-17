@@ -28,10 +28,10 @@ internal static class CoreMappings
             length: ParseResponseLength(profile.ResponseLength),
             useBulletPoints: profile.UseBulletPoints,
             simpleLanguage: profile.SimpleLanguage,
-            extraContext: profile.ExtraContext,
-            resumeText: profile.ResumeText,
-            companyName: profile.CompanyName,
-            jobDescription: profile.JobDescription,
+            extraContext: profile.EffectiveExtraContext,
+            resumeText: MeetingModePolicy.IsInterview(profile.MeetingType) ? profile.ResumeText : "",
+            companyName: MeetingModePolicy.IsInterview(profile.MeetingType) ? profile.CompanyName : "",
+            jobDescription: MeetingModePolicy.IsInterview(profile.MeetingType) ? profile.JobDescription : "",
             jobPostUrl: profile.JobPostURL,
             interviewLanguage: profile.InterviewLanguage);
     }

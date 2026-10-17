@@ -39,7 +39,7 @@ public struct InterviewPreflightSnapshot: Equatable, Sendable {
 
     public var statusLabel: String {
         switch overallState {
-        case .ready: return "Ready for interview"
+        case .ready: return "Ready for meeting"
         case .limited: return "Ready with limitations"
         case .needsAttention: return "Needs attention before you start"
         }
@@ -115,11 +115,11 @@ public enum InterviewPreflightEngine {
         }
 
         if !inputs.systemAudioEnabled {
-            checks.append(check("interview-audio", "Interview audio", "System-audio capture is off", "speaker.slash.fill", .limited))
+            checks.append(check("interview-audio", "Speaker audio", "System-audio capture is off", "speaker.slash.fill", .limited))
         } else if inputs.screenRecordingGranted {
-            checks.append(check("interview-audio", "Interview audio", "System audio can be captured", "speaker.wave.2.fill", .ready))
+            checks.append(check("interview-audio", "Speaker audio", "System audio can be captured", "speaker.wave.2.fill", .ready))
         } else {
-            checks.append(check("interview-audio", "Interview audio", "Allow Screen Recording to hear the other speaker", "speaker.slash", .needsAttention))
+            checks.append(check("interview-audio", "Speaker audio", "Allow Screen Recording to hear the other speaker", "speaker.slash", .needsAttention))
         }
 
         switch inputs.transcriptionEngine {

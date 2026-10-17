@@ -62,7 +62,7 @@ function deepgramURL(
     // interim captions before a final transcript can correct them.
     url.searchParams.set("language", "multi");
     url.searchParams.set("interim_results", "true");
-    url.searchParams.set("endpointing", "300");
+    url.searchParams.set("endpointing", "500");
     url.searchParams.set("utterance_end_ms", "1000");
     url.searchParams.set("punctuate", "true");
     url.searchParams.set("smart_format", "true");
@@ -82,12 +82,13 @@ function openProviderSocket(
   engine: Engine,
   model: string,
   language: string,
+  diarization = false,
 ): WebSocket {
   if (engine === "soniox") {
     // Soniox authenticates in the first message, sent on open.
     const socket = new WebSocket(SONIOX_URL);
     socket.addEventListener("open", () => {
-      socket.send(sonioxConfig(sonioxApiKey, language));
+      socket.send(sonioxConfig(sonioxApiKey, language, diarization));
     }, { once: true });
     return socket;
   }
@@ -158,7 +159,7 @@ Deno.serve(async (request) => {
   let earlyOpened = false;
   const earlyMessages: MessageEvent[] = [];
   try {
-    earlySocket = openProviderSocket(engine, model, language);
+    earlySocket = openProviderSocket(engine, model, language, input.searchParams.get("diarization") === "1");
     earlySocket.onopen = () => {
       earlyOpened = true;
     };
@@ -387,7 +388,7 @@ Deno.serve(async (request) => {
 
   const startProvider = async () => {
     try {
-      upstream = earlySocket ?? openProviderSocket(engine, model, language);
+      upstream = earlySocket ?? openProviderSocket(engine, model, language, input.searchParams.get("diarization") === "1");
     } catch (error) {
       console.error("Flux provider startup failed:", error);
       closeRelay(1011, "Transcription provider could not be initialized");

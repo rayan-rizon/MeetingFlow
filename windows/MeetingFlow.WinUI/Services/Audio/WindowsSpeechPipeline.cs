@@ -317,6 +317,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _lastCandidatePartial = string.Empty;
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
+        lock (_recentSystemFinals) _recentSystemFinals.Clear();
         _lastSystemSpeechAt = DateTime.MinValue;
         _candidateTurnStartedAt = null;
         _speakerTurnStartedAt = null;
@@ -341,6 +342,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     public void Reset()
     {
+        _voiceIdentities.Clear();
         RetireGeneration(SpeakerLabel.Candidate);
         RetireGeneration(SpeakerLabel.Interviewer);
         CancelCommitTimers();
@@ -357,6 +359,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _lastCandidatePartial = string.Empty;
         _lastSpeakerPartial = string.Empty;
         _lastCommittedTurn = null;
+        lock (_recentSystemFinals) _recentSystemFinals.Clear();
         _lastSystemSpeechAt = DateTime.MinValue;
         _candidateTurnStartedAt = null;
         _speakerTurnStartedAt = null;
@@ -767,7 +770,13 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             attempt.Confidence,
             attempt.Language,
             audioStartedAt ?? DateTime.UtcNow,
-            CommittedTurnSource(sourceSpeaker));
+            CommittedTurnSource(sourceSpeaker),
+            _voiceIdentities.GetValueOrDefault(sourceSpeaker), Guid.NewGuid());
+        _voiceIdentities.TryRemove(sourceSpeaker, out _);
+        if (sourceSpeaker == SpeakerLabel.Interviewer) lock (_recentSystemFinals) {
+            _recentSystemFinals.Add((attempt.Text, DateTime.UtcNow));
+            while (_recentSystemFinals.Count > 6) _recentSystemFinals.RemoveAt(0);
+        }
         _lastCommittedTurn = (attempt.Text, speaker, sourceSpeaker, DateTime.UtcNow);
         EventBus.Shared.PublishTranscription(evt);
     }
@@ -970,8 +979,14 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         => languageCode is "bn" or "hi" or "ar" or "zh" or "ja" or "ko" or "ru";
 
 
+    private readonly List<(string Text, DateTime At)> _recentSystemFinals = [];
+
     private bool IsDuplicateOfRecent(string text, SpeakerLabel sourceSpeaker)
     {
+        lock (_recentSystemFinals) {
+            _recentSystemFinals.RemoveAll(x => DateTime.UtcNow - x.At > TimeSpan.FromSeconds(8));
+            if (sourceSpeaker == SpeakerLabel.Candidate && TranscriptSegmentReconciliation.MatchesCombined(text, _recentSystemFinals.Select(x => x.Text))) return true;
+        }
         if (!TryGetRecentOppositeSourceTurn(sourceSpeaker, out var previous)) return false;
 
         bool isEnglish = WhisperService.GetCurrentLanguageCode() == "en";

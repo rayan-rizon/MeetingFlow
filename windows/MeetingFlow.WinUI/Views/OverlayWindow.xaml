@@ -1670,11 +1670,19 @@
                             <Grid RowSpacing="6">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
 
+                                <StackPanel Orientation="Horizontal" Spacing="8" Grid.Row="0">
+                                    <ToggleButton x:Name="TranscriptModeTab" Content="Transcript" IsChecked="True" Click="ShowTranscript_Click" AutomationProperties.Name="Transcript"/>
+                                    <ToggleButton x:Name="MeetingNotesModeTab" Content="Meeting notes" Click="ShowMeetingNotes_Click" AutomationProperties.Name="Meeting notes"/>
+                                    <Button Content="Ask AI" Click="AskAI_Click" ToolTipService.ToolTip="Request a reply to the latest captured speech. Uses AI credits."/>
+                                </StackPanel>
+                                <TextBlock x:Name="ReplyRoutingNotice" Grid.Row="1" FontSize="11" TextWrapping="Wrap" Text="Automatic replies follow the other speaker's questions. Ask AI works for any captured speech."/>
                                 <!-- Transcript header -->
-                                <Grid Grid.Row="0"
+                                <Grid Grid.Row="2"
                                       Visibility="{Binding HasPinnedItems, Converter={StaticResource BoolToVisibilityConverter}}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
@@ -1711,7 +1719,8 @@
                                 </Grid>
 
                                 <!-- Transcript items list -->
-                                <ScrollViewer Grid.Row="1"
+                                <controls:LiveMeetingNotesPanel x:Name="LiveNotesPanel" Grid.Row="3" Visibility="Collapsed"/>
+                                <ScrollViewer Grid.Row="3"
                                               x:Name="TranscriptScrollViewer" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
                                               VerticalScrollBarVisibility="Auto">
                                     <StackPanel Spacing="4">
@@ -1843,6 +1852,8 @@
                                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                                                 <StackPanel x:Name="TranscriptIdentity" Orientation="Horizontal" Spacing="6">
                                                                     <controls:AppIcon x:Name="TranscriptSpeakerIcon" Glyph="&#xE77B;" FontSize="9" VerticalAlignment="Center"/>
+                                                                    <Button Content="Name speaker" Tag="{Binding}" Click="NameSpeaker_Click" FontSize="9" Padding="4,0"/>
+                                                                    <Button Content="Ask AI" Tag="{Binding}" Click="AskAI_Click" FontSize="9" Padding="4,0"/>
                                                                     <TextBlock x:Name="SpeakerCaption" Text="{Binding SpeakerDisplayName}" FontSize="9" FontWeight="Bold" CharacterSpacing="50"/>
                                                                     <!-- Time sits beside the name on both sides (macOS parity), not
                                                                          pushed to the opposite edge of the row. -->
@@ -2061,116 +2072,20 @@
                                HorizontalAlignment="Left"
                                VerticalAlignment="Top"/>
                     <ScrollViewer HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
-                    <StackPanel Orientation="Horizontal" Spacing="6"
-                                Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}"
-
-                                Margin="0,0,0,2"
-                                HorizontalAlignment="Left">
-                        <!-- Shorter -->
-                        <Button CommandParameter="shorter"
-                            AutomationProperties.Name="Make the answer shorter"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="14"
-                                Padding="10,5"
-                                BorderThickness="0.5">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8C1;" FontSize="10"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Shorter" FontSize="10"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                        <!-- Add example -->
-                        <Button CommandParameter="giveExample"
-                            AutomationProperties.Name="Add an example to the answer"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="14"
-                                Padding="10,5"
-                                BorderThickness="0.5">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE946;" FontSize="10"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Add Example" FontSize="10"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                        <!-- More technical -->
-                        <Button CommandParameter="moreTechnical"
-                            AutomationProperties.Name="Make the answer more technical"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="14"
-                                Padding="10,5"
-                                BorderThickness="0.5">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE76C;" FontSize="10"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="More Technical" FontSize="10"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                        <!-- Stronger result -->
-                        <Button CommandParameter="strongerResult"
-                            AutomationProperties.Name="Emphasise a stronger result"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="14"
-                                Padding="10,5"
-                                BorderThickness="0.5">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8F1;" FontSize="10"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Stronger Result" FontSize="10"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                        <!-- Clarify -->
-                        <Button CommandParameter="clarify"
-                            AutomationProperties.Name="Ask the answer to clarify"
-                                Command="{Binding RequestIntentResponseCommand}"
-                                CornerRadius="14"
-                                Padding="10,5"
-                                BorderThickness="0.5">
-                            <Button.Background>
-                                <SolidColorBrush Color="#000000" Opacity="0.32"/>
-                            </Button.Background>
-                            <Button.BorderBrush>
-                                <SolidColorBrush Color="#4080FF" Opacity="0.15"/>
-                            </Button.BorderBrush>
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE897;" FontSize="10"
-                                          Foreground="{StaticResource AccentBlue}"/>
-                                <TextBlock Text="Clarify" FontSize="10"
-                                           Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                        </Button>
-                    </StackPanel>
+                        <ItemsControl ItemsSource="{Binding MeetingActions}" Visibility="{Binding ShowInteractionBubbles, Converter={StaticResource BoolToVisibilityConverter}}" Margin="0,0,0,2">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding Label}" Tag="{Binding Key}" Click="MeetingAction_Click"
+                                        AutomationProperties.Name="{Binding Label}" CornerRadius="14" Padding="10,5" BorderThickness="0.5"
+                                        Background="#52000000" BorderBrush="#264080FF" Foreground="{StaticResource TextSecondary}" FontSize="10"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </ScrollViewer>
 
                     <Border
-                            Visibility="{Binding LiveAssist.HasContent, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Visibility="{Binding ShowInterviewGuidance, Converter={StaticResource BoolToVisibilityConverter}}"
                             CornerRadius="8"
                             Padding="10,7"
                             Margin="0,2,0,0">

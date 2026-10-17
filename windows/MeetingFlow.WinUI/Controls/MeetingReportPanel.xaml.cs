@@ -32,7 +32,8 @@ public sealed partial class MeetingReportPanel : UserControl
     public MeetingReportPanel()
     {
         InitializeComponent();
-        Loaded += (_, _) => AnimateSections();
+        Loaded += (_, _) => { EventBus.Shared.OnMeetingInsightsChanged += NotesChanged; AnimateSections(); };
+        Unloaded += (_, _) => EventBus.Shared.OnMeetingInsightsChanged -= NotesChanged;
         ActualThemeChanged += (_, _) => { ApplyAdaptiveReportTheme(); if (_report is { } r) SetReport(r, _isFreePlan, _isLoadingInsights, _insightsError); };
         ApplyAdaptiveReportTheme();
         foreach (var button in new[] { CopyButton, ExportPdfButton, DismissButton })
@@ -51,11 +52,12 @@ public sealed partial class MeetingReportPanel : UserControl
         ReportFrame.Background = IsEmbedded ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : ReportBrush("ReportCardBg");
         ReportFrame.BorderThickness = IsEmbedded ? new Thickness(0) : new Thickness(.6);
         BodyPanel.Children.Clear();
+        BodyPanel.Children.Add(BuildRecap(report));
         BodyPanel.Children.Add(BuildHero(report));
         BodyPanel.Children.Add(BuildStats(report));
-        if (report.HasPaceAssessment) BodyPanel.Children.Add(BuildDelivery(report));
-        if (report.SortedCategories.Count > 1) BodyPanel.Children.Add(BuildCategories(report));
-        if (!isFreePlan && (isLoadingInsights || insightsError != null || !string.IsNullOrWhiteSpace(report.AiInsights)))
+        if (report.IsInterviewReport && report.HasPaceAssessment) BodyPanel.Children.Add(BuildDelivery(report));
+        if (report.IsInterviewReport && report.SortedCategories.Count > 1) BodyPanel.Children.Add(BuildCategories(report));
+        if (!string.IsNullOrWhiteSpace(report.AiInsights))
             BodyPanel.Children.Add(BuildFeedback(report));
         if (report.QuestionsAsked.Count > 0) BodyPanel.Children.Add(BuildQuestions(report));
         if (report.Captures.Count > 0) BodyPanel.Children.Add(BuildCaptures(report));
@@ -126,7 +128,7 @@ public sealed partial class MeetingReportPanel : UserControl
         content.Children.Add(Text("SESSION WRAP-UP", 9, "AccentOrange", true));
         content.Children.Add(Text(r.OverviewTitle, 18, bold: true));
         content.Children.Add(Text(r.OverviewSubtitle, 11, "TextSecondary"));
-        if (r.QuestionsAsked.Count > 0)
+        if (r.IsInterviewReport && r.QuestionsAsked.Count > 0)
         {
             int answered = r.QuestionsAsked.Count(q => q.AnswerWordCount > 0);
             var pills = new FlowLayoutPanel { HorizontalSpacing = 6, VerticalSpacing = 6, HorizontalAlignment = HorizontalAlignment.Left };
@@ -187,10 +189,10 @@ public sealed partial class MeetingReportPanel : UserControl
             var card = Surface(p); card.Background = new SolidColorBrush(ActualTheme == ElementTheme.Light ? Color.FromArgb(15, 0, 0, 0) : Color.FromArgb(14, 255, 255, 255)); panel.Children.Add(card);
         }
         Add("Duration", r.FormattedDuration, "ph:clock");
-        if (r.InterviewerQuestions > 0) Add("Questions", r.InterviewerQuestions.ToString(), "ph:chat-circle-dots");
-        if (r.CandidateResponses > 0) Add("Your answers", r.CandidateResponses.ToString(), "ph:user-circle");
-        if (r.HasPaceAssessment) Add("Words / min", r.CandidateWordsPerMinute.ToString(), "ph:lightning");
-        if (r.AvgCandidateWordCount > 0) Add("Words / answer", r.AvgCandidateWordCount.ToString(), "ph:list-bullets");
+        if (r.InterviewerQuestions > 0) Add(r.IsInterviewReport ? "Questions" : "Speaker turns", r.InterviewerQuestions.ToString(), "ph:chat-circle-dots");
+        if (r.CandidateResponses > 0) Add(r.IsInterviewReport ? "Your answers" : "Your turns", r.CandidateResponses.ToString(), "ph:user-circle");
+        if (r.IsInterviewReport && r.HasPaceAssessment) Add("Words / min", r.CandidateWordsPerMinute.ToString(), "ph:lightning");
+        if (r.IsInterviewReport && r.AvgCandidateWordCount > 0) Add("Words / answer", r.AvgCandidateWordCount.ToString(), "ph:list-bullets");
         return panel;
     }
 
@@ -238,6 +240,42 @@ public sealed partial class MeetingReportPanel : UserControl
         return Surface(p);
     }
 
+    private Border BuildRecap(MeetingReportModel r)
+    {
+        var panel = Section("Meeting recap");
+        var saved = SessionStore.Shared.Load(r.SessionId);
+        bool speech = saved?.Turns.Any(t => t.Speaker != "ai" && !string.IsNullOrWhiteSpace(t.Text)) == true;
+        bool needsUpdate = r.Recap?.NeedsUpdate(LiveMeetingNotesService.Sources(saved?.Turns ?? [])) ?? true;
+        var finalize = new Button { Content = _isLoadingInsights ? "Updating…" : !needsUpdate ? "Up to date" : r.Recap is null ? "Create notes" : "Finalize notes",
+            IsEnabled = !_isLoadingInsights && speech && needsUpdate && SubscriptionService.Shared.CanUseAIInsights && SubscriptionService.Shared.CanStartBillableRequest };
+        finalize.Click += (_, _) => EventBus.Shared.PublishFinalizeMeetingNotesRequested(r);
+        panel.Children.Add(finalize);
+        panel.Children.Add(Text(!speech ? "No captured speech is available for notes." : r.Recap is null ? "Your transcript is saved. Create a recap when you are ready." : needsUpdate ? "Notes need an update. Finalize to include the latest captured conversation." : "Notes use the latest captured conversation. No additional AI request is needed.", 11, "TextSecondary"));
+        panel.Children.Add(Text(SubscriptionService.Shared.CanUseAIInsights ? "Creating or finalizing uses AI credits. Viewing and editing saved notes are local." : "AI meeting notes require Pro or Premium.", 11, "TextSecondary"));
+        if (r.Recap?.GeneratedAt is { } time) panel.Children.Add(Text($"Updated {time.ToLocalTime():g} · Review before sharing", 11, "TextSecondary"));
+        if (SubscriptionService.Shared.CanUseAIInsights && !SubscriptionService.Shared.CanStartBillableRequest)
+            panel.Children.Add(Text(SubscriptionService.Shared.OutOfCreditsMessage, 11, "TextSecondary"));
+        if (_insightsError is not null) panel.Children.Add(Text(_insightsError, 11, "TextSecondary"));
+        if (r.Recap is { } recap)
+        {
+            string? account = SupabaseService.Shared.CurrentUser?.Id;
+            panel.Children.Add(new MeetingNotesEditor(recap, next => {
+                if (account != SupabaseService.Shared.CurrentUser?.Id) return;
+                r.Recap = next;
+                SessionStore.Shared.UpdateRecap(r.SessionId, next);
+            }));
+        }
+        return Surface(panel, true);
+    }
+
+    private void NotesChanged(MeetingInsightsUpdate update) {
+        if (_report?.SessionId != update.Report.SessionId) return;
+        double offset = ReportScroll.VerticalOffset;
+        _report.Recap = update.Report.Recap;
+        SetReport(_report, _isFreePlan, update.IsLoading, update.Error);
+        ReportScroll.ChangeView(null, offset, null, true);
+    }
+
     private Border BuildFeedback(MeetingReportModel r)
     {
         var p = Section("Personalized feedback");
@@ -258,7 +296,7 @@ public sealed partial class MeetingReportPanel : UserControl
         heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         title.Children.Add(new AppIcon { Glyph = "\uE90A", FontSize = 13, Foreground = ReportBrush("AccentOrange"), VerticalAlignment = VerticalAlignment.Center });
-        title.Children.Add(Text("Questions", 13, bold: true));
+        title.Children.Add(Text(r.IsInterviewReport ? "Questions" : "Captured discussion", 13, bold: true));
         heading.Children.Add(title);
         var count = Text(r.QuestionsAsked.Count.ToString(), 10, "TextSecondary");
         count.VerticalAlignment = VerticalAlignment.Center;
@@ -292,10 +330,13 @@ public sealed partial class MeetingReportPanel : UserControl
             content.Children.Add(Text(q.Text, 11.5));
             var metadata = new FlowLayoutPanel { HorizontalSpacing = 8, VerticalSpacing = 4, Alignment = FlowAlignment.Left };
             var time = Text(q.TimeText, 9.5, "TextDimmed"); time.FontFamily = new FontFamily("Cascadia Mono"); metadata.Children.Add(time);
+            if (r.IsInterviewReport)
+            {
             metadata.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 2, 6, 2), Background = new SolidColorBrush(Color.FromArgb(15, 128, 128, 128)), Child = Text(q.Category, 9.5, "TextSecondary") });
             var status = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             status.Children.Add(new FontIcon { Glyph = glyph, FontSize = 9, Foreground = new SolidColorBrush(color) });
             status.Children.Add(Text(q.Status, 9.5, "TextSecondary")); metadata.Children.Add(status);
+            }
             content.Children.Add(metadata); Grid.SetColumn(content, 1); row.Children.Add(content); timeline.Children.Add(row);
         }
         p.Children.Add(timeline);

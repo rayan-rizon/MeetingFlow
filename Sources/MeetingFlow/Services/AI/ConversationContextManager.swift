@@ -62,7 +62,14 @@ public final class ConversationContextManager: ObservableObject {
     // MARK: - Public API
 
     /// Add a new turn to the conversation history.
-    public func addTurn(_ turn: ConversationTurn) {
+    private var voiceNumbers: [String: Int] = [:]
+
+    public func addTurn(_ incoming: ConversationTurn) {
+        var turn = incoming
+        if let voice = turn.speakerIdentityID {
+            if voiceNumbers[voice] == nil { voiceNumbers[voice] = (voiceNumbers.values.max() ?? 0) + 1 }
+            turn.voiceNumber = voiceNumbers[voice]
+        }
         switch resolveIncomingTurn(turn) {
         case .append(let turn):
             insertChronologically(turn)
@@ -79,6 +86,13 @@ public final class ConversationContextManager: ObservableObject {
             detectedLanguage = turn.detectedLanguage
         }
 
+        // A named provider voice keeps its label for subsequent turns in the same stream.
+        if let voice = turn.speakerIdentityID,
+           let name = history.last(where: { $0.speakerIdentityID == voice && $0.speakerNameAppliesToVoice == true && $0.speakerName != nil })?.speakerName,
+           let index = history.firstIndex(where: { $0.id == turn.id }) {
+            history[index].speakerName = name
+            history[index].speakerNameAppliesToVoice = true
+        }
         pruneHistoryIfNeeded()
         recalculateTokenEstimate()
         invalidatePromptCache()
@@ -86,8 +100,22 @@ public final class ConversationContextManager: ObservableObject {
         AppLogger.ai.debug("Context: \(self.history.count, privacy: .public) turns, ~\(self.estimatedTokensUsed, privacy: .public) tokens")
     }
 
+    /// User-supplied names are labels, not evidence that identifies a person by voice.
+    public func nameSpeaker(turnID: UUID, name: String, allMatchingVoice: Bool) {
+        guard let selected = history.first(where: { $0.id == turnID }), selected.speaker != .ai else { return }
+        let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
+        for i in history.indices where history[i].id == turnID ||
+            (allMatchingVoice && selected.speakerIdentityID != nil && history[i].speakerIdentityID == selected.speakerIdentityID) {
+            history[i].speakerName = clean.isEmpty ? nil : clean
+            history[i].speakerNameAppliesToVoice = allMatchingVoice
+        }
+        invalidatePromptCache()
+    }
+
     /// Clear all conversation history (new session).
     public func clear() {
+        voiceNumbers.removeAll()
+        LiveMeetingNotesService.shared.reset()
         history.removeAll()
         pinnedTurnIDs.removeAll()
         historicalSummary = nil
@@ -101,6 +129,12 @@ public final class ConversationContextManager: ObservableObject {
     /// Restore conversation history from a snapshot (undo support).
     public func restoreHistory(_ turns: [ConversationTurn]) {
         history = turns
+        voiceNumbers.removeAll()
+        for turn in turns {
+            if let voice = turn.speakerIdentityID {
+                voiceNumbers[voice] = turn.voiceNumber ?? (voiceNumbers.count + 1)
+            }
+        }
         recalculateTokenEstimate()
         invalidatePromptCache()
         AppLogger.ai.info("Conversation context restored (\(turns.count) turns)")
@@ -305,7 +339,7 @@ public final class ConversationContextManager: ObservableObject {
         }
 
         if existing.speaker == .candidate && turn.speaker == .interviewer {
-            let replacement = ConversationTurn(
+            var replacement = ConversationTurn(
                 id: existing.id,
                 speaker: .interviewer,
                 text: turn.text.count >= existing.text.count ? turn.text : existing.text,
@@ -313,8 +347,13 @@ public final class ConversationContextManager: ObservableObject {
                 confidence: max(existing.confidence, turn.confidence),
                 detectedLanguage: turn.detectedLanguage,
                 questionCategory: turn.questionCategory,
-                utteranceIntent: turn.utteranceIntent
+                utteranceIntent: turn.utteranceIntent,
+                transcriptSource: turn.transcriptSource,
+                speakerIdentityID: turn.speakerIdentityID,
+                speakerName: turn.speakerName
             )
+            replacement.voiceNumber = turn.voiceNumber
+            replacement.speakerNameAppliesToVoice = turn.speakerNameAppliesToVoice
             return .replace(index: index, with: replacement)
         }
 
@@ -648,15 +687,15 @@ public final class ConversationContextManager: ObservableObject {
     /// Custom profile context (JD, resume, extra instructions).
     private func buildCustomContextSection(for profile: UserProfile) -> String {
         var section = ""
-        let includeBackgroundContext = profile.meetingType != .casual
+        let includeBackgroundContext = profile.meetingType == .interview
         if includeBackgroundContext, !profile.jobDescription.isEmpty {
             section += "\n\nROLE CONTEXT (use this to shape relevance of your answers):\n\(Self.clampProfileText(profile.jobDescription, limit: AppConfig.promptJobDescriptionMaxCharacters))"
         }
         if includeBackgroundContext, !profile.resumeText.isEmpty {
             section += "\n\nYOUR BACKGROUND (this is your actual experience and the only source of truth about you — when answering questions about your qualifications, motivation, or fit, reference specific projects, skills, or achievements from this section. If a skill, tool, certification, degree, employer, or project is not listed here, you do not have it: say so honestly in a few words, then bridge to the closest real experience below. Never invent experience):\n\(Self.clampProfileText(profile.resumeText, limit: AppConfig.promptResumeMaxCharacters))"
         }
-        if !profile.extraContext.isEmpty {
-            section += "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n\(Self.clampProfileText(profile.extraContext, limit: AppConfig.promptExtraContextMaxCharacters))"
+        if !profile.effectiveExtraContext.isEmpty {
+            section += "\n\nADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:\n\(Self.clampProfileText(profile.effectiveExtraContext, limit: AppConfig.promptExtraContextMaxCharacters))"
         }
         // A CV or job description carries exactly the figures the rule protects, so
         // it applies whenever any profile context reached the prompt.
@@ -664,7 +703,7 @@ public final class ConversationContextManager: ObservableObject {
             section += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric."
         }
         if profile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           profile.extraContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+           profile.effectiveExtraContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // Last in the prompt on purpose: the interview and intro guidance above
             // tells the model to narrate a career, and this is the clause that must win.
             section += "\n\nNO PERSONAL BACKGROUND WAS PROVIDED. Questions about you — what you do, studied, own, speak, enjoy, or earned — have no known answer: reply with «your …» cues for the facts and nothing else about yourself (an introduction is exactly who you are and what you do, with no career claims (\"I've spent my career\", \"I've worked on\"), strengths, adjectives or goals: \"I'm «your name», «your role» at «your company».\"). Persona and experience-level text above shapes tone, never what you have done. Invent no experience, project, figure or employer. Questions that need no personal fact — motivation, opinions, approach, technical — get a normal answer with no cues; a behavioural or \"why hire you\" question gets your approach in general terms with the example left as a «your example» cue, never a story told as if it happened."
@@ -1450,14 +1489,14 @@ public final class ConversationContextManager: ObservableObject {
         // Base system prompt is ~1,800 tokens (role/rules/SOUNDING HUMAN/meeting type/etc.)
         var reserve = 1_800
         // Add estimated tokens for injected profile text fields
-        if !profile.resumeText.isEmpty {
+        if profile.meetingType == .interview && !profile.resumeText.isEmpty {
             reserve += min(AppConfig.promptResumeMaxCharacters, profile.resumeText.count) / 4
         }
-        if !profile.jobDescription.isEmpty {
+        if profile.meetingType == .interview && !profile.jobDescription.isEmpty {
             reserve += min(AppConfig.promptJobDescriptionMaxCharacters, profile.jobDescription.count) / 4
         }
-        if !profile.extraContext.isEmpty {
-            reserve += min(AppConfig.promptExtraContextMaxCharacters, profile.extraContext.count) / 4
+        if !profile.effectiveExtraContext.isEmpty {
+            reserve += min(AppConfig.promptExtraContextMaxCharacters, profile.effectiveExtraContext.count) / 4
         }
         // Add ~300 tokens for new question + adaptive guidance per turn
         reserve += 300

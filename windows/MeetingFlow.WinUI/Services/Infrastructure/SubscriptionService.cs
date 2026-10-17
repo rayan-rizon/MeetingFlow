@@ -372,6 +372,30 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     // macOS uses plan-indexed cooldown arrays to prevent accidental duplicate
     // calls. Keep the same policy on Windows; the native UI only owns the
     // capture mechanics, while this service owns entitlement timing.
+    private readonly HashSet<Guid> _meteredAiRequests = new();
+    public int PendingAIRequests { get { lock (_meteredAiRequests) return _meteredAiRequests.Count; } }
+    public Guid BeginMeteredAIRequest() {
+        var id = Guid.NewGuid(); lock (_meteredAiRequests) _meteredAiRequests.Add(id);
+        EventBus.DispatchUI(() => OnPropertyChanged(nameof(PendingAIRequests))); return id;
+    }
+    public void FinishMeteredAIRequest(Guid id) {
+        lock (_meteredAiRequests) { if (!_meteredAiRequests.Remove(id)) return; }
+        EventBus.DispatchUI(() => OnPropertyChanged(nameof(PendingAIRequests)));
+        _ = ReconcileAIUsageAsync();
+    }
+    private async Task ReconcileAIUsageAsync() {
+        string? account = SupabaseService.Shared.CurrentUser?.Id;
+        try {
+            await Task.Delay(2500);
+            if (account != SupabaseService.Shared.CurrentUser?.Id) return;
+            await RefreshAsync();
+            await Task.Delay(4000);
+            if (account != SupabaseService.Shared.CurrentUser?.Id) return;
+            await RefreshAsync();
+        }
+        catch (Exception ex) { AppLogger.Net.Warning($"AI usage refresh failed: {ex.Message}"); }
+    }
+
     public bool TryBeginScreenCapture() => TryBeginFeature("capture", ref _lastScreenCaptureAtUtc, AppConfig.ScreenCaptureCooldowns);
     public bool TryBeginRegeneration() => TryBeginFeature("regeneration", ref _lastRegenerationAtUtc, AppConfig.RegenerationCooldowns);
     public bool TryBeginIntentClassification() => TryBeginFeature("intentBubble", ref _lastIntentAtUtc, AppConfig.IntentCooldowns);
@@ -462,6 +486,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     public void Reset()
     {
+        lock (_meteredAiRequests) _meteredAiRequests.Clear();
+        LiveMeetingNotesService.Shared.Reset();
         CurrentPlan = null;
         Subscription = null;
         UsageSummary = null;

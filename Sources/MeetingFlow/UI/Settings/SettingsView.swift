@@ -20,6 +20,7 @@ struct SettingsView: View {
 
         var displayName: String {
             switch self {
+            case .interviewSetup: "Meeting Setup"
             case .historyAndData: "Meetings"
             case .appearance: "Overlay & Assistance"
             case .mobileSync: "Phone Companion"

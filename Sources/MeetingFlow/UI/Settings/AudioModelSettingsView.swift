@@ -238,14 +238,13 @@ public struct AudioModelSettingsView: View {
                                     isSelected: mode == activeRoutingMode
                                 ) {
                                     transcriptionRoutingMode = mode.rawValue
+                                    // Normalize before a quick tab switch can remove this view.
+                                    handleRoutingModeChange(mode.rawValue)
                                 }
                             }
                         }
                         .accessibilityElement(children: .contain)
                         .accessibilityLabel("Transcription routing mode")
-                    }
-                    .onChange(of: transcriptionRoutingMode) { _, newValue in
-                        handleRoutingModeChange(newValue)
                     }
 
                     if activeRoutingMode == .smartSaver {
@@ -277,6 +276,11 @@ public struct AudioModelSettingsView: View {
                                 handleEngineChange(newValue)
                             }
                         }
+                    }
+
+                    if activeRoutingMode != .localPrivacy && transcriptionEngine == TranscriptionEngine.soniox.rawValue {
+                        Text("Includes estimated voice labels. They can split or merge people; use Name speaker to correct them during or after a meeting.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
 
                     // Transcription is roughly 88% of what an assisted minute
@@ -346,7 +350,7 @@ public struct AudioModelSettingsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     settingPickerRow(
                         title: "Answer Model",
-                        description: "Used for detailed coaching answers."
+                        description: "Used for live meeting assistance."
                     ) {
                         PillPicker(
                             options: allModelOptions.map(\.rawValue),
@@ -621,6 +625,7 @@ public struct AudioModelSettingsView: View {
     }
 
     private func handleEngineChange(_ engineRaw: String) {
+        sttService.refreshTranscriptionConfiguration()
         let requested = WhisperModelSize(rawValue: selectedWhisper) ?? .baseEn
         Task.detached(priority: .userInitiated) {
             let engine = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
@@ -643,6 +648,7 @@ public struct AudioModelSettingsView: View {
     }
 
     private func handleRoutingModeChange(_ rawValue: String) {
+        defer { sttService.refreshTranscriptionConfiguration() }
         let mode = TranscriptionRoutingMode(rawValue: rawValue) ?? .smartSaver
         switch mode {
         case .smartSaver:

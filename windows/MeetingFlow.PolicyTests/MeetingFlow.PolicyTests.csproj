@@ -7,6 +7,15 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/SpeechLaneRouting.cs" Link="SpeechLaneRouting.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Models/SpeakerLabel.cs" Link="SpeakerLabel.cs" />
+    <Compile Include="../MeetingFlow.Tests/SpeechLaneRoutingTests.cs" Link="SpeechLaneRoutingTests.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/TranscriptSegmentReconciliation.cs" Link="TranscriptSegmentReconciliation.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/DeepgramFluxProtocol.cs" Link="DeepgramFluxProtocol.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/NovaTranscriptAssembler.cs" Link="NovaTranscriptAssembler.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Models/MeetingRecap.cs" Link="MeetingRecap.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Config/MeetingModePolicy.cs" Link="MeetingModePolicy.cs" />
+    <Content Include="../../shared/test-fixtures/meeting-recap.json" Link="meeting-recap.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/ErrorPresentation.cs" Link="ErrorPresentation.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/OfflineModelResources.cs" Link="OfflineModelResources.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/AutoUpdateService.cs" Link="AutoUpdateService.cs" />

@@ -3,6 +3,7 @@ import SwiftUI
 /// Compact, zero-provider guidance that stays visible while the candidate answers.
 struct LiveInterviewGuidanceView: View {
     @ObservedObject private var guidance = LiveInterviewGuidanceService.shared
+    @ObservedObject private var profileManager = ProfileManager.shared
     @Environment(\.colorScheme) private var colorScheme
 
     private var completedCount: Int {
@@ -10,7 +11,7 @@ struct LiveInterviewGuidanceView: View {
     }
 
     var body: some View {
-        if !guidance.checklistItems.isEmpty || guidance.recovery != nil || guidance.answerCoverage != nil || guidance.clarification != nil || guidance.delivery != nil {
+        if profileManager.activeProfile.meetingType == .interview && (!guidance.checklistItems.isEmpty || guidance.recovery != nil || guidance.answerCoverage != nil || guidance.clarification != nil || guidance.delivery != nil) {
             VStack(alignment: .leading, spacing: 8) {
                 if let recovery = guidance.recovery {
                     HStack(spacing: 6) {

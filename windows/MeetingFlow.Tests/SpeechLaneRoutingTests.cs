@@ -15,7 +15,7 @@ public sealed class SpeechLaneRoutingTests
     public void RoutingMatchesMacAndKeepsPrivateMicrophoneLocal(string mode, string selected, bool interviewer, string expected)
     {
         Assert.Equal(expected, SpeechLaneRouting.Engine(mode, selected, interviewer));
-        Assert.Equal(expected is "soniox" or "deepgram_flux", SpeechLaneRouting.IsStreaming(mode, selected, interviewer));
+        Assert.Equal(expected is "soniox" or "deepgram_flux" or "nova_3", SpeechLaneRouting.IsStreaming(mode, selected, interviewer));
     }
 
     [Fact]
@@ -41,7 +41,7 @@ public sealed class SpeechLaneRoutingTests
     [Theory]
     [InlineData("soniox", true, 2)]
     [InlineData("deepgram_flux", false, 1)]
-    [InlineData("nova_3", true, 0)]
+    [InlineData("nova_3", true, 2)]
     public void CloudQuality_StreamsBothLanes_WhenAStreamingEngineIsChosen(
         string selected, bool systemAudio, int expectedLanes)
     {

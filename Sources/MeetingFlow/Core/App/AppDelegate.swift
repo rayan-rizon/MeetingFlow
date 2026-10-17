@@ -793,6 +793,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let existing = audioCaptureService, existing.isCapturing else { return false }
 
         if !STTService.shared.isListening {
+            ResponseManager.shared.prepareForMeetingStart()
             STTService.shared.startListening()
         }
         AppLogger.audio.info("Audio pipeline already running")
@@ -810,6 +811,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppLogger.audio.warning("Meeting start rolled back — speaker capture did not become active")
                 return false
             }
+            ResponseManager.shared.prepareForMeetingStart()
             STTService.shared.startListening()
             MicrophoneMuteMonitor.shared.start()
             AppLogger.audio.info("✅ Audio pipeline started — isCapturing=\(capture.isCapturing) isListening=\(STTService.shared.isListening)")

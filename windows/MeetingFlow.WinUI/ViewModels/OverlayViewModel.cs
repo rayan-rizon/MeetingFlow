@@ -213,6 +213,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         // Subscribe to EventBus
         EventBus.Shared.OnTranscriptionComplete += HandleTranscription;
+        EventBus.Shared.OnSpeakerLabelChanged += HandleSpeakerLabel;
         EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
         EventBus.Shared.OnTranscriptionState += HandleTranscriptionState;
         EventBus.Shared.OnResponseStreamText += HandleResponseStreamText;
@@ -677,11 +678,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     private void HandleLiveAssistChanged(object? sender, PropertyChangedEventArgs e)
     {
+        OnPropertyChanged(nameof(ShowInterviewGuidance));
         if (e.PropertyName == nameof(LiveAssistService.LiveFacts)) OnPropertyChanged(nameof(ShowLiveFacts));
         if (e.PropertyName is nameof(LiveAssistService.ShowGlanceBullets) or nameof(LiveAssistService.GlanceBullets))
             NotifyGlancePresentationChanged();
     }
     public bool ShowLiveFacts => IsListening && LiveAssist.LiveFacts.Count > 0;
+    public bool ShowInterviewGuidance => MeetingModePolicy.IsInterview(ProfileManager.Shared.ActiveProfile.MeetingType) && LiveAssist.HasContent;
     public ScreenCaptureViewModel ScreenCapture => ScreenCaptureViewModel.Shared;
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
@@ -867,6 +870,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public void RefreshProfileChoices()
     {
+        OnPropertyChanged(nameof(MeetingActions));
+        OnPropertyChanged(nameof(ShowInterviewGuidance));
         var activeId = ProfileManager.Shared.ActiveProfile.Id;
         ProfileChoices.Clear();
         foreach (var profile in ProfileManager.Shared.Profiles)
@@ -876,6 +881,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>Active profile name shown on the Profile chip.</summary>
+    public IReadOnlyList<MeetingAction> MeetingActions => MeetingModePolicy.Actions(ProfileManager.Shared.ActiveProfile.MeetingType);
+
     public string ActiveProfileName => ProfileManager.Shared.ActiveProfile.ProfileName;
 
     // ── ControlBar: Meeting button text/state ────────────────
@@ -1727,6 +1734,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── EventBus Handlers ────────────────────────────────────
 
+    private void HandleSpeakerLabel(Guid id, string name, bool allVoice) {
+        var selected = TranscriptItems.FirstOrDefault(x => x.TurnId == id);
+        if (selected is null) return;
+        foreach (var item in TranscriptItems.Where(x => x.TurnId == id || (allVoice && selected.SpeakerIdentityId != null && x.SpeakerIdentityId == selected.SpeakerIdentityId))) { item.SpeakerName = name; item.SpeakerNameAppliesToVoice = allVoice; }
+    }
+
     private void HandleTranscription(TranscriptionEvent evt)
     {
         MarkSpeechActivity();
@@ -1734,6 +1747,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             Text = evt.Text,
             Speaker = evt.Speaker,
+            TurnId = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
+            VoiceNumber = evt.SpeakerIdentityId == null ? null : TranscriptItems.FirstOrDefault(x => x.SpeakerIdentityId == evt.SpeakerIdentityId)?.VoiceNumber ?? (TranscriptItems.Select(x => x.VoiceNumber ?? 0).DefaultIfEmpty().Max() + 1),
+            SpeakerName = TranscriptItems.LastOrDefault(x => evt.SpeakerIdentityId != null && x.SpeakerIdentityId == evt.SpeakerIdentityId && x.SpeakerNameAppliesToVoice)?.SpeakerName,
+            SpeakerNameAppliesToVoice = true,
             IsMicrophoneOnly = evt.Source == TranscriptSource.MicrophoneOnly,
             Timestamp = (evt.AudioStartedAt ?? DateTime.UtcNow).ToLocalTime()
         };
@@ -2241,6 +2258,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         StopMeetingTimer();
         StopSilenceTimer();
         EventBus.Shared.OnTranscriptionComplete -= HandleTranscription;
+        EventBus.Shared.OnSpeakerLabelChanged -= HandleSpeakerLabel;
         EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
         EventBus.Shared.OnTranscriptionState -= HandleTranscriptionState;
         EventBus.Shared.OnResponseStreamText -= HandleResponseStreamText;
@@ -2279,6 +2297,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 public class TranscriptItem : INotifyPropertyChanged
 {
     private bool _isPinned;
+    public Guid TurnId { get; set; }
+    public string? SpeakerIdentityId { get; set; }
+    public int? VoiceNumber { get; set; }
+    public bool SpeakerNameAppliesToVoice { get; set; }
+    private string? _speakerName;
+    public string? SpeakerName { get => _speakerName; set { _speakerName = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SpeakerDisplayName))); } }
 
     public string Text { get; set; } = string.Empty;
     public SpeakerLabel Speaker { get; set; } = SpeakerLabel.Candidate;
@@ -2305,7 +2329,7 @@ public class TranscriptItem : INotifyPropertyChanged
     /// <summary>Microphone audio that is not proven to be the candidate (never true for the interviewer).</summary>
     public bool IsUnattributedMicrophone => IsMicrophoneOnly && Speaker != SpeakerLabel.Interviewer;
 
-    public string SpeakerDisplayName => IsUnattributedMicrophone ? "Microphone" : Speaker.DisplayName();
+    public string SpeakerDisplayName => !string.IsNullOrWhiteSpace(SpeakerName) ? SpeakerName : SpeakerIdentityId is { } identity ? "Voice " + (VoiceNumber?.ToString() ?? identity.Split(':').Last()) : IsUnattributedMicrophone ? "Microphone" : Speaker.DisplayName();
 
     public bool IsPinned
     {

@@ -1229,6 +1229,7 @@ public sealed partial class SettingsWindow : Window
         foreach (var expanded in Models.HistoryTranscript.Expand(item.Session.Turns))
         {
             if (allTurns.Count > 0 && allTurns[^1].Speaker == expanded.Speaker
+                && allTurns[^1].SpeakerIdentityId == expanded.SpeakerIdentityId && allTurns[^1].SpeakerName == expanded.SpeakerName
                 && (allTurns[^1].Text ?? string.Empty).Trim() == (expanded.Text ?? string.Empty).Trim()) continue;
             allTurns.Add(expanded);
         }
@@ -1254,7 +1255,7 @@ public sealed partial class SettingsWindow : Window
             // macOS SessionDetailView: AI is the soft brand orange, the interviewer is info blue,
             // the candidate is success green, and unattributed microphone audio is brand orange.
             // Same names as the live overlay: "Speaker", "You", "AI answer".
-            string labelText = isAi ? "AI ANSWER" : isInterviewer ? "SPEAKER" : isUnattributed ? "MIC · UNATTRIBUTED" : "YOU";
+            string labelText = isAi ? "AI ANSWER" : turn.SpeakerIdentityId != null || turn.SpeakerName != null ? turn.DisplaySpeaker : isInterviewer ? "SPEAKER" : isUnattributed ? "MIC · UNATTRIBUTED" : "YOU";
             Color roleColor = isAi ? Color.FromArgb(255, 0xFF, 0x9D, 0x5C)
                 : isInterviewer ? Color.FromArgb(255, 91, 155, 255)
                 : isUnattributed ? Color.FromArgb(255, 0xFF, 0x55, 0x00)
@@ -1279,6 +1280,22 @@ public sealed partial class SettingsWindow : Window
                 Foreground = roleBrush,
                 VerticalAlignment = VerticalAlignment.Center,
             });
+            if (!isAi) {
+                var rename = new Button { Content = "Name speaker", FontSize = 9, Padding = new Thickness(4, 0, 4, 0) };
+                rename.Click += async (_, _) => {
+                    string? account = SupabaseService.Shared.CurrentUser?.Id;
+                    var name = new TextBox { Header = "Name (blank resets label)", Text = turn.SpeakerName ?? "", MaxLength = 80 };
+                    var all = new CheckBox { Content = "Apply to this detected voice", IsChecked = turn.SpeakerIdentityId != null, IsEnabled = turn.SpeakerIdentityId != null };
+                    var form = new StackPanel { Spacing = 10 }; form.Children.Add(name); form.Children.Add(all);
+                    form.Children.Add(new TextBlock { Text = "Voice labels can be wrong. Original words and action owners stay unchanged.", TextWrapping = TextWrapping.Wrap });
+                    var dialog = new ContentDialog { XamlRoot = SessionDetailPane.XamlRoot, Title = "Speaker label", Content = form, PrimaryButtonText = "Save label", CloseButtonText = "Cancel" };
+                    if (await dialog.ShowAsync() == ContentDialogResult.Primary && account == SupabaseService.Shared.CurrentUser?.Id && SessionStore.Shared.NameSpeaker(item.Session.Id, turn.Id, name.Text, all.IsChecked == true)) {
+                        foreach (var saved in item.Session.Turns.Where(t => t.Id == turn.Id || (all.IsChecked == true && turn.SpeakerIdentityId != null && t.SpeakerIdentityId == turn.SpeakerIdentityId))) saved.SpeakerName = name.Text.Trim();
+                        UpdateSessionDetailPane();
+                    }
+                };
+                heading.Children.Add(rename);
+            }
             if (isInterviewer && !string.Equals(turn.QuestionCategory, "unknown", StringComparison.OrdinalIgnoreCase))
                 heading.Children.Add(new Controls.CategoryBadge { Category = turn.QuestionCategory });
 

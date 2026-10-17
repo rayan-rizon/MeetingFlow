@@ -54,7 +54,7 @@ export function endsSentence(text: string): boolean {
   return SENTENCE_END.test(trimmed) && !/(\.\.\.|…)$/.test(trimmed);
 }
 
-export function sonioxConfig(apiKey: string, language: string): string {
+export function sonioxConfig(apiKey: string, language: string, diarization = false): string {
   const config: Record<string, unknown> = {
     api_key: apiKey,
     model: SONIOX_MODEL,
@@ -62,6 +62,7 @@ export function sonioxConfig(apiKey: string, language: string): string {
     sample_rate: 16_000,
     num_channels: 1,
     enable_endpoint_detection: true,
+    enable_speaker_diarization: diarization,
     max_endpoint_delay_ms: MAX_ENDPOINT_DELAY_MS,
   };
   const base = language.trim().toLowerCase().split(/[-_]/)[0];
@@ -75,6 +76,7 @@ interface SonioxToken {
   text?: unknown;
   is_final?: unknown;
   confidence?: unknown;
+  speaker?: unknown;
 }
 
 export type SonioxTranslation =
@@ -111,6 +113,8 @@ export function sonioxIncidentCode(errorType: string, status?: number): string {
 
 export class SonioxTurnTranslator {
   private finalText = "";
+  private speaker: string | null = null;
+  private readonly speakerNamespace = crypto.randomUUID();
   private confidences: number[] = [];
   private lastDraft = "";
   private turnOpen = false;
@@ -179,6 +183,15 @@ export class SonioxTurnTranslator {
         frames.push(this.frame("TurnResumed", ""));
       }
       if (token.is_final === true) {
+        const rawSpeaker = typeof token.speaker === "string" || typeof token.speaker === "number"
+          ? String(token.speaker) : null;
+        const nextSpeaker = rawSpeaker && /^[0-9]{1,3}$/.test(rawSpeaker) ? rawSpeaker : null;
+        // Split stable tokens at a voice change; never assign a whole multi-voice
+        // utterance to the first/last voice. Punctuation may omit its speaker.
+        if (nextSpeaker !== this.speaker && /[\p{L}\p{N}]/u.test(text)) {
+          if (this.finalText.trim()) this.endTurn(frames);
+          this.speaker = nextSpeaker;
+        }
         this.finalText += text;
         if (typeof token.confidence === "number") {
           this.confidences.push(token.confidence);
@@ -220,6 +233,7 @@ export class SonioxTurnTranslator {
       this.turnIndex += 1;
     }
     this.finalText = "";
+    this.speaker = null;
     this.confidences = [];
     this.lastDraft = "";
     this.turnOpen = false;
@@ -234,6 +248,7 @@ export class SonioxTurnTranslator {
       transcript,
     };
     if (confidence !== undefined) frame.confidence = confidence;
+    if (this.speaker !== null) frame.speaker_id = `${this.speakerNamespace}:${this.speaker}`;
     return JSON.stringify(frame);
   }
 }

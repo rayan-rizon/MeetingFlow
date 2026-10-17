@@ -1,6 +1,21 @@
 import Foundation
 
 extension STTService {
+    /// A remote sentence may arrive as several stable provider segments while
+    /// microphone bleed arrives as one. Match only exact ordered long spans;
+    /// short acknowledgements or a new reply must remain separate speech.
+    nonisolated static func matchesCombinedSystemSegments(_ text: String, segments: [String]) -> Bool {
+        let candidate = normalizedComparisonText(.init(value: text))
+        guard candidate.split(separator: " ").count >= 6 else { return false }
+        let parts = segments.suffix(6).map { normalizedComparisonText(.init(value: $0)) }.filter { !$0.isEmpty }
+        guard parts.count >= 2 else { return false }
+        for start in 0..<(parts.count - 1) {
+            for end in (start + 2)...parts.count {
+                if parts[start..<end].joined(separator: " ") == candidate { return true }
+            }
+        }
+        return false
+    }
     struct TranscriptText {
         let value: String
     }

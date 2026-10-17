@@ -23,6 +23,17 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
     public let questionCategory: QuestionCategory
     public let utteranceIntent: UtteranceIntent
     public let transcriptSource: TranscriptSource
+    public var voiceNumber: Int? = nil
+    public var speakerIdentityID: String?
+    public var speakerNameAppliesToVoice: Bool? = nil
+    public var speakerName: String?
+
+    public var displaySpeaker: String {
+        if let name = speakerName, !name.isEmpty { return name }
+        if let identity = speakerIdentityID { return "Voice " + (voiceNumber.map(String.init) ?? identity.split(separator: ":").last.map(String.init) ?? "?") }
+        if transcriptSource == .microphoneOnly { return "Microphone" }
+        return speaker == .candidate ? "You" : (speaker == .ai ? "AI" : "Speaker")
+    }
 
     public init(
         id: UUID = UUID(),
@@ -33,7 +44,9 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         detectedLanguage: String = "en",
         questionCategory: QuestionCategory = .unknown,
         utteranceIntent: UtteranceIntent = .unknown,
-        transcriptSource: TranscriptSource = .microphone
+        transcriptSource: TranscriptSource = .microphone,
+        speakerIdentityID: String? = nil,
+        speakerName: String? = nil
     ) {
         self.id = id
         self.speaker = speaker
@@ -44,11 +57,13 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         self.questionCategory = questionCategory
         self.utteranceIntent = utteranceIntent
         self.transcriptSource = transcriptSource
+        self.speakerIdentityID = speakerIdentityID
+        self.speakerName = speakerName
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, speaker, text, timestamp, confidence, detectedLanguage
-        case questionCategory, utteranceIntent, transcriptSource
+        case questionCategory, utteranceIntent, transcriptSource, speakerIdentityID, speakerName, speakerNameAppliesToVoice, voiceNumber
     }
 
     /// Preserve previously saved sessions, which predate source provenance.
@@ -63,6 +78,10 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         questionCategory = try values.decode(QuestionCategory.self, forKey: .questionCategory)
         utteranceIntent = try values.decode(UtteranceIntent.self, forKey: .utteranceIntent)
         transcriptSource = try values.decodeIfPresent(TranscriptSource.self, forKey: .transcriptSource) ?? .microphone
+        voiceNumber = try values.decodeIfPresent(Int.self, forKey: .voiceNumber)
+        speakerIdentityID = try values.decodeIfPresent(String.self, forKey: .speakerIdentityID)
+        speakerName = try values.decodeIfPresent(String.self, forKey: .speakerName)
+        speakerNameAppliesToVoice = try values.decodeIfPresent(Bool.self, forKey: .speakerNameAppliesToVoice)
     }
 
     /// Formatted representation for inclusion in a Gemini prompt.

@@ -153,7 +153,7 @@ internal sealed partial class WindowsSpeechPipeline
                 break;
 
             case DeepgramFluxEventType.TurnEnded:
-                CommitFluxTurn(source, fluxEvent.Text, fluxEvent.Confidence);
+                CommitFluxTurn(source, fluxEvent.Text, fluxEvent.Confidence, fluxEvent.SpeakerIdentityId);
                 break;
         }
     }
@@ -227,7 +227,9 @@ internal sealed partial class WindowsSpeechPipeline
             new PartialTranscriptionEvent(stableDraft, source, true));
     }
 
-    private void CommitFluxTurn(SpeakerLabel source, string text, float confidence)
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<SpeakerLabel, string?> _voiceIdentities = new();
+
+    private void CommitFluxTurn(SpeakerLabel source, string text, float confidence, string? identity)
     {
         // The live engines report no language, so identify it from the text: stamping
         // the configured one made a question asked in another language reach the AI
@@ -239,6 +241,7 @@ internal sealed partial class WindowsSpeechPipeline
             return;
         }
 
+        _voiceIdentities[source] = identity;
         var turn = TurnFor(source);
         turn.SetSpeechActive(false);
         if (source == SpeakerLabel.Interviewer)

@@ -261,6 +261,9 @@ public final class STTService: ObservableObject {
     private static let streamingReconnectDelays: [TimeInterval] = [1.5, 4, 10]
     private var streamingReconnectAttempts = 0
     private var streamingReconnectTask: Task<Void, Never>?
+    private var configurationRefreshTask: Task<Void, Never>?
+    private var runningConfiguration: String?
+    private var streamingGeneration = UUID()
     /// Latency trace only: sources whose current turn already logged its first live words.
     private var liveWordsLoggedSources: Set<AudioSource> = []
 
@@ -268,6 +271,7 @@ public final class STTService: ObservableObject {
 
     /// Window for text-similarity de-duplication.
     private let textDeduplicationWindow: TimeInterval = 8.0
+    private var recentSystemFinals: [(text: String, time: Date)] = []
 
     /// Minimum word overlap to consider two transcriptions as duplicates.
     private let textSimilarityThreshold: Double = 0.50
@@ -408,6 +412,7 @@ public final class STTService: ObservableObject {
 
     public func startListening() {
         guard !isListening else { return }
+        runningConfiguration = transcriptionConfigurationKey
         isListening = true
         resetVoiceAnalysis()
         // The network latency probe only runs while a meeting does; idling in
@@ -532,6 +537,10 @@ public final class STTService: ObservableObject {
     }
 
     public func stopListening() {
+        recentSystemFinals.removeAll()
+        configurationRefreshTask?.cancel()
+        configurationRefreshTask = nil
+        runningConfiguration = nil
         preloadTask?.cancel()
         preloadTask = nil
         streamingReconnectTask?.cancel()
@@ -628,6 +637,7 @@ public final class STTService: ObservableObject {
     /// Start hearing the meeting again after ``pauseListening()``.
     public func resumeListening() {
         guard isListening, isPaused else { return }
+        runningConfiguration = transcriptionConfigurationKey
         isPaused = false
         resetVoiceAnalysis()
         startSilenceTimer()
@@ -641,6 +651,26 @@ public final class STTService: ObservableObject {
             await self?.preloadCurrentEngine()
         }
         AppLogger.stt.info("▶️ STTService: resumed")
+    }
+
+    private var transcriptionConfigurationKey: String {
+        "\(currentTranscriptionRoutingMode().rawValue):\(currentTranscriptionEngine(for: .microphone).rawValue):\(currentTranscriptionEngine(for: .systemAudio).rawValue):\(isSystemAudioServiceRunning)"
+    }
+
+    /// A mode picker changes routing immediately. Rebuild its sockets too, or a
+    /// local-to-cloud change silently stays on the much slower batch fallback.
+    public func refreshTranscriptionConfiguration() {
+        configurationRefreshTask?.cancel()
+        configurationRefreshTask = Task { [weak self] in
+            // Coalesce the routing picker and its companion engine change.
+            await Task.yield()
+            guard let self, !Task.isCancelled, isListening,
+                  runningConfiguration != transcriptionConfigurationKey else { return }
+            guard !isPaused else { return } // Resume resolves the latest choice.
+            AppLogger.stt.info("Reconfiguring live transcription after settings change")
+            pauseListening()
+            resumeListening()
+        }
     }
 
     // MARK: - Engine Pre-loading
@@ -754,6 +784,7 @@ public final class STTService: ObservableObject {
         connectedFluxSources.removeAll()
         isFluxConnected = false
         activeStreamingKind = kind
+        streamingGeneration = UUID()
         isFluxShutdownInProgress = false
         // A rebuilt lane set starts unsuspended; the idle audit re-suspends any
         // lane that is still quiet within one threshold.
@@ -812,10 +843,12 @@ public final class STTService: ObservableObject {
     }
 
     private func installFluxHandlers(for sources: [AudioSource]) async {
+        let generation = streamingGeneration
         for source in sources {
             let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
             await engine.setOnEvent { @Sendable [weak self] event in
                 Task { @MainActor in
+                    guard self?.streamingGeneration == generation else { return }
                     self?.handleFluxEvent(event, source: source)
                 }
             }
@@ -916,7 +949,8 @@ public final class STTService: ObservableObject {
             // signal, so there is nothing to undo — just keep the row live.
             turn.finalState = .streaming
 
-        case .turnEnded(let text, let confidence):
+        case .turnEnded(let text, let confidence, let speakerID):
+            turn.speakerIdentityID = speakerID
             let pipeline = source == .microphone ? micPipeline : systemPipeline
             defer {
                 if source == .microphone { resetVoiceAnalysis() }
@@ -1143,6 +1177,7 @@ public final class STTService: ObservableObject {
     private func disconnectFluxLanes(reconnectAfter: Bool = false) {
         guard isFluxConnected || !requiredFluxSources.isEmpty || !connectedFluxSources.isEmpty else { return }
         isFluxShutdownInProgress = true
+        streamingGeneration = UUID()
         isFluxConnected = false
         connectedFluxSources.removeAll()
         fluxIdleAuditTask?.cancel()
@@ -1155,21 +1190,22 @@ public final class STTService: ObservableObject {
         resumingFluxSources.removeAll()
         fluxLaneOpenedAt.removeAll()
         let sources = requiredFluxSources
+        let closingKind = activeStreamingKind
         requiredFluxSources.removeAll()
         Task {
             for source in sources {
-                let engine = Self.streamingEngine(for: source, kind: activeStreamingKind)
+                let engine = Self.streamingEngine(for: source, kind: closingKind)
                 await engine.setOnEvent(nil)
                 await engine.disconnect()
             }
+            // Closing the sockets completes routing teardown. Balance refresh
+            // must not hold up reconnection on a slow network.
+            self.isFluxShutdownInProgress = false
             // The relay finalizes each lane from server time when its socket
             // closes. Give that asynchronous finalization a brief head start
             // before refreshing the displayed balance.
             try? await Task.sleep(for: .milliseconds(750))
             await SubscriptionService.shared.refresh()
-            await MainActor.run { [weak self] in
-                self?.isFluxShutdownInProgress = false
-            }
             if reconnectAfter,
                self.isListening,
                !self.isPaused,
@@ -2103,6 +2139,12 @@ public final class STTService: ObservableObject {
     }
 
     private func recordMicFinalTranscription(_ text: String) -> Bool {
+        recentSystemFinals.removeAll { Date().timeIntervalSince($0.time) > textDeduplicationWindow }
+        if Self.matchesCombinedSystemSegments(text, segments: recentSystemFinals.map(\.text)) {
+            AppLogger.stt.info("Suppressing mic bleed spanning multiple system transcript segments")
+            rollbackDuplicate(for: .microphone, text: text)
+            return false
+        }
         if let lastSys = lastSystemAudioTranscription,
            Date().timeIntervalSince(lastSys.time) < textDeduplicationWindow,
            Self.textSimilarity(.init(lhs: lastSys.text, rhs: text)) >= textSimilarityThreshold {
@@ -2116,6 +2158,9 @@ public final class STTService: ObservableObject {
     }
 
     private func recordSystemFinalTranscription(_ text: String) {
+        recentSystemFinals.removeAll { Date().timeIntervalSince($0.time) > textDeduplicationWindow }
+        recentSystemFinals.append((text, Date()))
+        recentSystemFinals = Array(recentSystemFinals.suffix(6))
         if let lastMic = lastMicTranscription,
            Date().timeIntervalSince(lastMic.time) < textDeduplicationWindow,
            Self.textSimilarity(.init(lhs: lastMic.text, rhs: text)) >= textSimilarityThreshold {
@@ -2933,7 +2978,8 @@ public final class STTService: ObservableObject {
             utteranceIntent: analysis.intent,
             transcriptSource: source == .systemAudio
                 ? .systemAudio
-                : (isSystemAudioServiceRunning ? .microphone : .microphoneOnly)
+                : (isSystemAudioServiceRunning ? .microphone : .microphoneOnly),
+            speakerIdentityID: turn.speakerIdentityID
         )
     }
 

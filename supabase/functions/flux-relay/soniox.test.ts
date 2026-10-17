@@ -175,3 +175,27 @@ silentLanesStayAliveOnProviderResponses();
 refusalsSurfaceAsErrors();
 configHintsOnlyRealLanguages();
 console.log("soniox translator tests passed");
+
+// Multi-voice final tokens must produce separately attributed turns; drafts never
+// force attribution. Names are intentionally absent: the provider identifies voices.
+{
+  type VoiceFrame = Frame & { speaker_id?: string };
+  const translator = new SonioxTurnTranslator(() => 0);
+  const result = translator.translate(JSON.stringify({ tokens: [
+    { text: "We agreed on the scope.", is_final: true, speaker: "1" },
+    { text: " I will send the proposal Friday.", is_final: true, speaker: "2" },
+    { text: "<end>", is_final: true },
+  ] }));
+  assert.equal(result.kind, "frames");
+  if (result.kind === "frames") {
+    const ends = result.frames.map(f => JSON.parse(f) as VoiceFrame).filter(f => f.event === "EndOfTurn");
+    assert.deepEqual(ends.map(f => f.transcript), ["We agreed on the scope.", "I will send the proposal Friday."]);
+    assert.ok(ends[0].speaker_id?.endsWith(":1"));
+    assert.ok(ends[1].speaker_id?.endsWith(":2"));
+    assert.notEqual(ends[0].speaker_id, ends[1].speaker_id);
+    const second = new SonioxTurnTranslator(() => 0).translate(JSON.stringify({ tokens: [{ text: "Hello.", is_final: true, speaker: "1" }, { text: "<end>" }] }));
+    if (second.kind === "frames") assert.notEqual(JSON.parse(second.frames.find(f => JSON.parse(f).event === "EndOfTurn")!).speaker_id, ends[0].speaker_id, "reconnect cannot silently reuse a person's identity");
+  }
+  assert.equal(JSON.parse(sonioxConfig("test", "en", true)).enable_speaker_diarization, true);
+  assert.equal(JSON.parse(sonioxConfig("test", "en")).enable_speaker_diarization, false, "old clients keep their previous stream behavior");
+}

@@ -5,12 +5,32 @@ import CoreText
 // MARK: - MeetingReportService
 
 /// Service that generates post-meeting reports from in-memory session data.
-/// Core stats are computed locally (zero cost). AI Insights uses a single
-/// flash-lite call (~1 credit) and is gated behind paid subscriptions.
+/// Stats and saving are local. Creating or finalizing notes is an explicit,
+/// server-metered action gated by the meeting-insights entitlement.
 @MainActor
 public final class MeetingReportService: ObservableObject {
     public static let shared = MeetingReportService()
-    private init() {}
+    private let generate: @MainActor (String) async throws -> String
+    private let allowed: @MainActor () -> Bool
+    private let accountID: @MainActor () -> String?
+    private let beginUsage: @MainActor () -> UUID
+    private let finishUsage: @MainActor (UUID) -> Void
+    private let persist: @MainActor (MeetingReport) -> Void
+
+    init(
+        generate: @escaping @MainActor (String) async throws -> String = { prompt in
+            try await GeminiAPIClient.shared.generateResponse(prompt: prompt, model: AppConfig.primaryGeminiModel,
+                temperature: 0.1, maxOutputTokens: 2048, capability: "meeting_insights")
+        },
+        allowed: @escaping @MainActor () -> Bool = { SubscriptionService.shared.canUseAIInsights && SubscriptionService.shared.canStartBillableRequest },
+        accountID: @escaping @MainActor () -> String? = { SupabaseService.shared.currentUser?.id },
+        beginUsage: @escaping @MainActor () -> UUID = { SubscriptionService.shared.beginMeteredAIRequest() },
+        finishUsage: @escaping @MainActor (UUID) -> Void = { SubscriptionService.shared.finishMeteredAIRequest($0) },
+        persist: @escaping @MainActor (MeetingReport) -> Void = { SessionStore.shared.updateReport($0) }
+    ) {
+        self.generate = generate; self.allowed = allowed; self.accountID = accountID
+        self.beginUsage = beginUsage; self.finishUsage = finishUsage; self.persist = persist
+    }
 
     // MARK: - Published State
 
@@ -22,8 +42,31 @@ public final class MeetingReportService: ObservableObject {
 
     /// Error message if AI insights generation fails.
     @Published public var insightsError: String?
+    @Published public private(set) var notesReportID: UUID?
 
     private var insightsTask: Task<Void, Never>?
+    private var operationID = UUID()
+    private var capturedTurns: [ConversationTurn] = []
+    private var capturedReportID: UUID?
+
+    public func turns(for report: MeetingReport) -> [ConversationTurn] {
+        if let saved = SessionStore.shared.sessions.first(where: { $0.report?.id == report.id }) { return saved.turns }
+        return capturedReportID == report.id ? capturedTurns : []
+    }
+
+    func awaitNotes() async { await insightsTask?.value }
+
+    private func latestReport(_ report: MeetingReport) -> MeetingReport {
+        SessionStore.shared.sessions.first(where: { $0.report?.id == report.id })?.report
+            ?? (currentReport?.id == report.id ? currentReport : nil) ?? report
+    }
+
+    public func updateRecap(_ recap: MeetingRecap, for report: MeetingReport) {
+        var updated = report
+        updated.recap = recap
+        if currentReport?.id == report.id { currentReport = updated }
+        persist(updated)
+    }
 
     // MARK: - Generate Report (Local — Free)
 
@@ -42,8 +85,13 @@ public final class MeetingReportService: ObservableObject {
         // A session with captures but no speech is still a session — the
         // extracted problems and generated solutions never depended on audio.
         guard !turns.isEmpty || !captures.isEmpty else { return }
+        insightsTask?.cancel()
+        operationID = UUID()
+        isLoadingInsights = false
+        insightsError = nil
+        notesReportID = nil
 
-        let report = MeetingReport.build(
+        var report = MeetingReport.build(
             turns: turns,
             responses: responses,
             profileName: profileName,
@@ -54,116 +102,81 @@ public final class MeetingReportService: ObservableObject {
             captures: captures
         )
 
+        report.recap = LiveMeetingNotesService.shared.recap
+        report.meetingType = ProfileManager.shared.activeProfile.meetingType
+        report.answerLanguage = ProfileManager.shared.activeProfile.interviewLanguage
+        capturedTurns = turns
+        capturedReportID = report.id
         currentReport = report
         EventBus.shared.publish(.meetingReportReady(report))
         AppLogger.app.info("MeetingReportService: report generated — \(report.interviewerQuestions) questions, \(report.formattedDuration)")
 
-        // Auto-generate AI insights for paid users. Needs a transcript to say
-        // anything useful — a capture-only session has nothing to reflect on.
-        if SubscriptionService.shared.canUseAIInsights && !turns.isEmpty {
-            generateAIInsights(for: report, turns: turns, responses: responses)
-        }
+        // Stopping saves locally. Create/finalize is an explicit, metered action.
     }
 
-    // MARK: - AI Insights (Paid — 1 Credit)
+    // MARK: - AI recap (server-metered provider usage)
 
     /// Generate AI-powered insights from the session transcript.
     /// Uses the primary answer model (GPT-6 Luna).
-    private func generateAIInsights(
-        for report: MeetingReport,
-        turns: [ConversationTurn],
-        responses: [AIResponse]
-    ) {
-        insightsTask?.cancel()
+    public func finalizeNotes(for report: MeetingReport, turns: [ConversationTurn]) {
+        let report = latestReport(report)
+        guard !isLoadingInsights, allowed(), let account = accountID(),
+              turns.contains(where: { $0.speaker != .ai && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
+              report.recap?.needsUpdate(for: turns) != false else { return }
+        let key = UUID()
+        operationID = key
+        notesReportID = report.id
         isLoadingInsights = true
         insightsError = nil
-
-        // Build a compact transcript summary (not the full text — saves tokens)
-        let transcriptSummary = Self.buildCompactSummary(turns: turns, responses: responses)
-
-        // Feed the locally-measured facts in explicitly. Without them the model
-        // invented plausible-sounding but unfounded observations about pacing and
-        // balance; with them it can only restate and interpret what was measured.
-        var measured: [String] = [
-            "Duration: \(report.formattedDuration)",
-            "Questions asked: \(report.interviewerQuestions)",
-            "Top question category: \(report.topCategory)",
-        ]
-        if report.candidateWordTotal + report.speakerWordTotal > 0 {
-            measured.append("Share of words spoken by the candidate: \(Int((report.candidateTalkRatio * 100).rounded()))%")
-        }
-        if report.avgCandidateWordCount > 0 {
-            measured.append("Average answer length: \(report.avgCandidateWordCount) words")
-        }
-        if report.candidateResponses > 1 && report.longestAnswerWords > 0 {
-            measured.append("Answer length range: \(report.shortestAnswerWords)–\(report.longestAnswerWords) words")
-        }
-        if let pace = report.paceAssessment {
-            measured.append("Speaking pace: \(report.candidateWordsPerMinute) words/min (\(pace.label))")
-        }
-        let unanswered = report.questionsAsked.filter {
-            ($0.answerWordCount ?? 0) == 0 && ($0.aiAnswerWordCount ?? 0) == 0
-        }
-        if !unanswered.isEmpty {
-            measured.append("Questions with no captured candidate answer or AI assist: \(unanswered.count)")
-        }
-
-        let prompt = """
-        You are an expert interview and meeting coach. Write feedback for the candidate about the session below.
-
-        Profile: \(report.profileName)
-
-        Measured facts (these are accurate — do not contradict them):
-        \(measured.map { "- \($0)" }.joined(separator: "\n"))
-
-        Transcript Summary:
-        \(transcriptSummary)
-
-        Write exactly 4-5 bullet points, each a single concise sentence starting with "•":
-        1. What the candidate handled well, quoting or naming a specific moment.
-        2. The weakest answer or clearest missed opportunity, named specifically.
-        3. One observation about communication patterns, grounded in the measured facts above.
-        4. One concrete, actionable change for next time.
-
-        Rules:
-        - Address the candidate as "you".
-        - Refer to actual content from the transcript. Never invent details, numbers, employers, or moments that are not present above.
-        - If the transcript is too short to judge something, say so plainly instead of guessing.
-        - No headers, no numbering, no preamble.
-        """
-
-        insightsTask = Task { [weak self] in
+        let prompt = MeetingRecapBuilder.prompt(turns: turns, language: report.answerLanguage ?? ProfileManager.shared.activeProfile.interviewLanguage)
+        let startedAt = report.date.addingTimeInterval(-report.durationSeconds)
+        let meteredRequest = beginUsage()
+        insightsTask = Task {
+            defer {
+                finishUsage(meteredRequest)
+                if operationID == key { isLoadingInsights = false }
+            }
             do {
-                let text = try await GeminiAPIClient.shared.generateResponse(
-                    prompt: prompt,
-                    model: AppConfig.primaryGeminiModel,
-                    temperature: 0.4,
-                    maxOutputTokens: 512,
-                    capability: "meeting_insights"
-                )
-
-                guard !Task.isCancelled else { return }
-
-                await MainActor.run { [weak self] in
-                    guard let self, var report = self.currentReport else { return }
-                    report.aiInsights = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    self.currentReport = report
-                    self.isLoadingInsights = false
-                    AppLogger.app.info("MeetingReportService: AI insights generated")
-                }
+                let text = try await generate(prompt)
+                guard !Task.isCancelled, operationID == key, accountID() == account else { return }
+                let latest = latestReport(report)
+                var updated = latest
+                updated.recap = try MeetingRecapBuilder.parse(text, turns: turns, startedAt: startedAt)
+                    .preservingReviews(from: latest.recap)
+                if currentReport?.id == report.id { currentReport = updated }
+                persist(updated)
             } catch is CancellationError {
-                // Normal cancellation
+                // A new meeting or account replaced this request.
             } catch {
-                await MainActor.run { [weak self] in
-                    self?.isLoadingInsights = false
-                    self?.insightsError = "Couldn't generate insights right now."
-                    AppLogger.app.warning("MeetingReportService: AI insights failed — \(error.localizedDescription)")
-                }
+                guard operationID == key, accountID() == account else { return }
+                insightsError = "Couldn't update notes. Your previous notes and transcript are still saved. Try again."
             }
         }
     }
 
     #if DEBUG
+    public func showSampleMeetingRecap(live: Bool = false) {
+        let start = Date().addingTimeInterval(-120)
+        let turns = [
+            ConversationTurn(speaker: .interviewer, text: "We agreed to ship the smaller scope.", timestamp: start.addingTimeInterval(10), confidence: 1),
+            ConversationTurn(speaker: .candidate, text: "Rayan will send the proposal by Friday.", timestamp: start.addingTimeInterval(35), confidence: 1),
+            ConversationTurn(speaker: .interviewer, text: "Who will review the final design?", timestamp: start.addingTimeInterval(60), confidence: 1)
+        ]
+        insightsTask?.cancel()
+        isLoadingInsights = false
+        insightsError = nil
+        var report = MeetingReport.build(turns: turns, responses: [], profileName: "Sample client call", sessionCost: 0, inputTokens: 0, outputTokens: 0, sessionStartedAt: start)
+        report.meetingType = .clientCall
+        if !live {
+            let json = #"{"summary":[{"text":"The team agreed on a smaller scope.","source":0,"quote":"We agreed to ship the smaller scope."}],"decisions":[{"text":"Ship the smaller scope.","source":0,"quote":"We agreed to ship the smaller scope."}],"actions":[{"text":"Send the proposal.","source":1,"quote":"Rayan will send the proposal by Friday.","owner":"Rayan","due":"Friday"}],"openQuestions":[{"text":"Who will review the final design?","source":2,"quote":"Who will review the final design?"}]}"#
+            report.recap = try? MeetingRecapBuilder.parse(json, turns: turns, startedAt: start)
+        }
+        currentReport = report
+        if live && SubscriptionService.shared.canUseAIInsights {
+            finalizeNotes(for: report, turns: turns)
+        }
+    }
+
     /// Shows a realistic sample report without a meeting, for checking the
     /// report UI (`meetingflow://debug/report`). Not saved, no AI call.
     public func showSampleReport() {
@@ -209,11 +222,15 @@ public final class MeetingReportService: ObservableObject {
 
     /// Clear the current report (called on new session).
     public func dismissReport() {
+        operationID = UUID()
         insightsTask?.cancel()
         insightsTask = nil
         currentReport = nil
         isLoadingInsights = false
         insightsError = nil
+        notesReportID = nil
+        capturedTurns = []
+        capturedReportID = nil
     }
 
     // MARK: - Compact Summary Builder
@@ -242,7 +259,7 @@ public final class MeetingReportService: ObservableObject {
 
     /// Generate a PDF document from the report data.
     /// Returns the file URL of the saved PDF, or nil on failure.
-    public func exportToPDF(report: MeetingReport) -> URL? {
+    public func exportToPDF(report: MeetingReport, directory: URL? = nil) -> URL? {
         let pdfData = NSMutableData()
         let pageWidth: CGFloat = 612  // US Letter
         let pageHeight: CGFloat = 792
@@ -337,23 +354,30 @@ public final class MeetingReportService: ObservableObject {
         pdfContext.strokePath()
         currentY -= 20
 
+        if let recap = report.recap {
+            drawText("MEETING RECAP · Review before sharing", x: margin, fontSize: 14, bold: true)
+            for line in recap.plainText.components(separatedBy: "\n") {
+                drawText(line, x: margin, fontSize: 11)
+            }
+            currentY -= 16
+        }
+
         // Stats
         drawText("SESSION STATISTICS", x: margin, fontSize: 14, bold: true, color: NSColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1.0))
         currentY -= 4
 
         drawText("Duration: \(report.formattedDuration)", x: margin + 10, fontSize: 12)
-        drawText("Interviewer Questions: \(report.interviewerQuestions)", x: margin + 10, fontSize: 12)
-        drawText("Your Responses: \(report.candidateResponses)", x: margin + 10, fontSize: 12)
-        if report.avgCandidateWordCount > 0 {
+        let interview = report.meetingType == nil || report.meetingType == .interview
+        drawText("\(interview ? "Questions" : "Speaker turns"): \(report.interviewerQuestions)", x: margin + 10, fontSize: 12)
+        drawText("\(interview ? "Your responses" : "Your turns"): \(report.candidateResponses)", x: margin + 10, fontSize: 12)
+        if interview && report.avgCandidateWordCount > 0 {
             drawText("Avg Words per Answer: ~\(report.avgCandidateWordCount)", x: margin + 10, fontSize: 12)
         }
         drawText("AI Assists: \(report.aiResponsesGenerated)", x: margin + 10, fontSize: 12)
-        drawText("Avg Confidence: \(String(format: "%.0f%%", report.avgConfidence * 100))", x: margin + 10, fontSize: 12)
-        drawText("Avg Response Time: \(report.avgResponseLatencyMs)ms", x: margin + 10, fontSize: 12)
         currentY -= 16
 
         // Category Breakdown
-        if !report.categoryBreakdown.isEmpty {
+        if interview && !report.categoryBreakdown.isEmpty {
             drawText("QUESTION BREAKDOWN", x: margin, fontSize: 14, bold: true, color: NSColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1.0))
             currentY -= 4
 
@@ -375,14 +399,6 @@ public final class MeetingReportService: ObservableObject {
             currentY -= 16
         }
 
-        // Performance
-        drawText("PERFORMANCE", x: margin, fontSize: 14, bold: true, color: NSColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1.0))
-        currentY -= 4
-
-        drawText("Total Input Tokens: \(report.totalInputTokens)", x: margin + 10, fontSize: 11, color: .darkGray)
-        drawText("Total Output Tokens: \(report.totalOutputTokens)", x: margin + 10, fontSize: 11, color: .darkGray)
-        drawText("Estimated Cost: $\(String(format: "%.4f", report.estimatedCost))", x: margin + 10, fontSize: 11, color: .darkGray)
-
         // Footer
         currentY -= 30
         drawText("Generated by Meeting Flow • \(dateFormatter.string(from: Date()))", x: margin, fontSize: 9, color: .gray)
@@ -391,7 +407,7 @@ public final class MeetingReportService: ObservableObject {
         pdfContext.closePDF()
 
         // Save to Downloads
-        let downloadsURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
+        let downloadsURL = directory ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first!
         let safeProfileName = report.profileName.replacingOccurrences(of: " ", with: "-")
         let dateString = DateFormatter.localizedString(from: report.date, dateStyle: .short, timeStyle: .none)
             .replacingOccurrences(of: "/", with: "-")

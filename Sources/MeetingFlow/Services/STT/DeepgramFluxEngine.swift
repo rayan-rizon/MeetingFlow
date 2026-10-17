@@ -60,15 +60,14 @@ public actor DeepgramFluxEngine {
         /// An `eagerEnd` was wrong — the speaker continued.
         case turnResumed
         /// The turn is finished. This is the text to commit.
-        case turnEnded(text: String, confidence: Float)
+        case turnEnded(text: String, confidence: Float, speakerID: String? = nil)
     }
 
     // MARK: - Capture lanes
 
-    /// Microphone and system audio are separate speakers on separate sockets, so
-    /// each needs its own connection and its own turn state. This is also what
-    /// lets the app keep attributing speakers itself rather than paying for
-    /// provider diarization.
+    /// Capture lanes use independent sockets and turn state. Soniox optionally
+    /// separates voices within each lane; provider IDs are scoped to that stream,
+    /// never treated as a person's verified identity.
     public static let microphone = DeepgramFluxEngine(lane: "microphone")
     public static let systemAudio = DeepgramFluxEngine(lane: "system-audio")
     public static let novaMicrophone = DeepgramFluxEngine(lane: "microphone", kind: .nova3)
@@ -234,7 +233,9 @@ public actor DeepgramFluxEngine {
         switch kind {
         case .flux: break
         case .nova3: components?.queryItems?.append(URLQueryItem(name: "engine", value: "nova3"))
-        case .soniox: components?.queryItems?.append(URLQueryItem(name: "engine", value: "soniox"))
+        case .soniox:
+            components?.queryItems?.append(URLQueryItem(name: "engine", value: "soniox"))
+            components?.queryItems?.append(URLQueryItem(name: "diarization", value: "1"))
         }
         // Same region as the database: the relay authenticates and opens a
         // usage lease before accepting the socket, and from the nearest region
@@ -295,7 +296,7 @@ public actor DeepgramFluxEngine {
                 URLQueryItem(name: "sample_rate", value: String(Int(AppConfig.audioSampleRate))),
                 URLQueryItem(name: "language", value: streamingLanguage(for: kind, languageHint: languageHint)),
                 URLQueryItem(name: "interim_results", value: "true"),
-                URLQueryItem(name: "endpointing", value: "300"),
+                URLQueryItem(name: "endpointing", value: "500"),
                 URLQueryItem(name: "utterance_end_ms", value: "1000"),
                 URLQueryItem(name: "punctuate", value: "true"),
                 URLQueryItem(name: "smart_format", value: "true"),
@@ -556,39 +557,41 @@ public actor DeepgramFluxEngine {
     /// so a long sentence is committed as one turn instead of only its last
     /// 300ms result.
     private func handleNova(_ data: Data) {
+        if let event = parseNovaStream(data) { onEvent?(event) }
+    }
+
+    /// Stateful parser used by the real socket and captured-frame regression tests.
+    func parseNovaStream(_ data: Data) -> Event? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let type = json["type"] as? String else { return }
+              let type = json["type"] as? String else { return nil }
 
         switch type {
         case "Connected":
-            onEvent?(.connected(json["source"] as? String == "relay" ? .relay : .provider))
+            return .connected(json["source"] as? String == "relay" ? .relay : .provider)
         case "Metadata":
-            onEvent?(.connected(.provider))
+            return .connected(.provider)
         case "SpeechStarted":
             // A new speech onset can follow a short pause inside the same
             // utterance. Keep stable segments until `speech_final` or
             // `UtteranceEnd` proves that the turn is complete.
-            onEvent?(.turnStarted)
+            return .turnStarted
         case "Results":
             let text = Self.novaTranscript(from: json)
-            guard !text.isEmpty else { return }
             let isFinal = json["is_final"] as? Bool == true
             let speechFinal = json["speech_final"] as? Bool == true
-            if isFinal { novaFinalSegments.append(text) }
+            if isFinal && !text.isEmpty { novaFinalSegments.append(text) }
             let assembled = (novaFinalSegments + (isFinal ? [] : [text])).joined(separator: " ")
             if speechFinal {
-                onEvent?(.turnEnded(text: assembled, confidence: Self.novaConfidence(from: json)))
                 novaFinalSegments.removeAll()
-            } else {
-                onEvent?(.draft(assembled))
+                return assembled.isEmpty ? nil : .turnEnded(text: assembled, confidence: Self.novaConfidence(from: json))
             }
+            return assembled.isEmpty ? nil : .draft(assembled)
         case "UtteranceEnd":
             let text = novaFinalSegments.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { return }
-            onEvent?(.turnEnded(text: text, confidence: 0.95))
             novaFinalSegments.removeAll()
+            return text.isEmpty ? nil : .turnEnded(text: text, confidence: 0.95)
         default:
-            break
+            return nil
         }
     }
 
@@ -627,7 +630,7 @@ public actor DeepgramFluxEngine {
         case "EndOfTurn":
             let text = transcript(from: json)
             guard !text.isEmpty else { return nil }
-            return .turnEnded(text: text, confidence: confidence(from: json))
+            return .turnEnded(text: text, confidence: confidence(from: json), speakerID: json["speaker_id"] as? String)
         default:
             return nil
         }

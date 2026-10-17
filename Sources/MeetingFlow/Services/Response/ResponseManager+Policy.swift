@@ -122,6 +122,20 @@ extension ResponseManager {
             text, question: turn.text, expectedLanguage: turn.detectedLanguage)
     }
 
+    nonisolated static func isUsableFocusedResponse(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(trimmed)) else { return false }
+        // Complete English questions and phrasal verbs can end in a preposition
+        // ("working with?", "lock that in."). The cutoff heuristic treats these as connectors.
+        let lastWord = trimmed.split(whereSeparator: { $0.isWhitespace }).last.map {
+            String($0).lowercased().trimmingCharacters(in: .punctuationCharacters)
+        } ?? ""
+        if let ending = trimmed.last, ".?!".contains(ending),
+           ["about", "at", "by", "for", "from", "in", "of", "on", "over", "through", "to", "with", "up", "out", "off"].contains(lastWord),
+           !ResponseQualityValidator.hasUnbalancedDelimiters(trimmed) { return true }
+        return !ResponseQualityValidator.isLikelyCutOff(trimmed, minimumWordsForSignal: 4)
+    }
+
     nonisolated static func canReuseSpeculativeResponse(
         _ text: String,
         generatedPolicyKey: String?,

@@ -33,7 +33,7 @@ public sealed record InterviewPreflightSnapshot(IReadOnlyList<InterviewPreflight
 
     public string StatusLabel => OverallState switch
     {
-        InterviewPreflightState.Ready => "Ready for interview",
+        InterviewPreflightState.Ready => "Ready for meeting",
         InterviewPreflightState.Limited => "Ready with limitations",
         _ => "Needs attention before you start",
     };
@@ -119,12 +119,12 @@ public static class InterviewPreflightService
     {
         if (!AppPreferences.Shared.EnableSystemAudio)
         {
-            return new("Interview audio", "System-audio capture is off", InterviewPreflightState.Limited);
+            return new("Speaker audio", "System-audio capture is off", InterviewPreflightState.Limited);
         }
 
         return ActiveEndpointCount(NAudio.CoreAudioApi.DataFlow.Render) == 0
-            ? new("Interview audio", "No speaker output is available to capture the other speaker", InterviewPreflightState.NeedsAttention)
-            : new("Interview audio", "System audio can be captured", InterviewPreflightState.Ready);
+            ? new("Speaker audio", "No speaker output is available to capture the other speaker", InterviewPreflightState.NeedsAttention)
+            : new("Speaker audio", "System audio can be captured", InterviewPreflightState.Ready);
     }
 
     /// <summary>Active audio endpoints of one direction, or -1 when they cannot be listed.</summary>

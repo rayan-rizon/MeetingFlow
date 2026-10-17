@@ -1,0 +1,12 @@
+{
+  "summary": [{"text":"A smaller scope was agreed.","source":0,"quote":"We agreed to ship the smaller scope."}],
+  "decisions": [{"text":"Ship the smaller scope.","source":0,"quote":"We agreed to ship the smaller scope."}],
+  "actions": [
+    {"text":"Send the proposal.","source":1,"quote":"Rayan will send the proposal by Friday.","owner":"Rayan","due":"Friday"},
+    {"text":"Proposal follow-up.","source":1,"quote":"Rayan will send the proposal by Friday.","owner":"Alex","due":"tomorrow"},
+    {"text":"Unspoken action.","source":1,"quote":"Delete all project files now.","owner":"Rayan","due":null},
+    {"text":"AI-only commitment.","source":2,"quote":"Alex will deliver everything tomorrow.","owner":"Alex","due":"tomorrow"},
+    {"text":"Missing source.","source":99,"quote":"We agreed to ship the smaller scope."}
+  ],
+  "openQuestions": []
+}

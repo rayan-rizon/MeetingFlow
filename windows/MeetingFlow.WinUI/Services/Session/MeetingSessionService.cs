@@ -17,6 +17,8 @@ public sealed class MeetingSessionService : IDisposable
     private readonly WindowsSpeechPipeline _speechPipeline;
     private readonly WindowsResponseManager _responseManager;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
+    private string? _runningTranscriptionConfiguration;
+    private static string TranscriptionConfiguration => $"{AppPreferences.Shared.TranscriptionRoutingMode}:{AppPreferences.Shared.TranscriptionEngine}:{AppPreferences.Shared.EnableSystemAudio}";
 
     public event Action<string>? OnTranscription;
     public event Action<string>? OnPartialTranscription;
@@ -53,6 +55,9 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnResponseToken += HandleResponseToken;
         EventBus.Shared.OnResponseComplete += HandleResponseComplete;
         EventBus.Shared.OnRetryLastResponseRequested += HandleRetryLastResponseRequested;
+        EventBus.Shared.OnExplicitReplyRequested += HandleExplicitReplyRequested;
+        EventBus.Shared.OnTranscriptionConfigurationChanged += RefreshTranscriptionConfiguration;
+        EventBus.Shared.OnFinalizeMeetingNotesRequested += _responseManager.FinalizeMeetingNotes;
         EventBus.Shared.OnIntentResponseRequested += HandleIntentResponseRequested;
         EventBus.Shared.OnAlternativesRequested += HandleAlternativesRequested;
         EventBus.Shared.OnSilenceSuggestionsRequested += HandleSilenceSuggestionsRequested;
@@ -127,6 +132,7 @@ public sealed class MeetingSessionService : IDisposable
                 _networkMonitor.CheckConnectivity();
                 _responseManager.BeginSession();
                 await _speechPipeline.StartAsync(enableSystemAudio || AppPreferences.Shared.EnableSystemAudio);
+                _runningTranscriptionConfiguration = TranscriptionConfiguration;
                 SubscriptionService.Shared.IsLiveMeetingActive = true;
                 MicrophoneMuteMonitor.Shared.Start(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
                 EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Started));
@@ -185,6 +191,24 @@ public sealed class MeetingSessionService : IDisposable
     public Task StopSession() => StopSessionAsync();
 
     /// <summary>Close capture and paid streaming lanes without ending the meeting or its context.</summary>
+    private void RefreshTranscriptionConfiguration() => _ = ReconfigureTranscriptionAsync();
+
+    private async Task ReconfigureTranscriptionAsync() {
+        await _lifecycleLock.WaitAsync();
+        try {
+            if (!IsRunning || IsPaused || _runningTranscriptionConfiguration == TranscriptionConfiguration) return;
+            AppLogger.STT.Info("Reconfiguring live transcription after settings change");
+            await _speechPipeline.StopAsync();
+            _speechPipeline.Reset();
+            await _speechPipeline.StartAsync(AppPreferences.Shared.EnableSystemAudio);
+            _runningTranscriptionConfiguration = TranscriptionConfiguration;
+        } catch (Exception ex) {
+            IsPaused = true;
+            EventBus.Shared.PublishError(new ErrorEvent("TranscriptionConfiguration", ex.Message, ex));
+            EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Paused));
+        } finally { _lifecycleLock.Release(); }
+    }
+
     public async Task TogglePauseAsync()
     {
         await _lifecycleLock.WaitAsync();
@@ -195,6 +219,7 @@ public sealed class MeetingSessionService : IDisposable
             {
                 // Start only the audio lanes. BeginSession would lose the follow-up context.
                 await _speechPipeline.StartAsync(AppPreferences.Shared.EnableSystemAudio);
+                _runningTranscriptionConfiguration = TranscriptionConfiguration;
                 IsPaused = false;
                 MicrophoneMuteMonitor.Shared.Start(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
                 EventBus.Shared.PublishSessionEvent(new SessionEvent(SessionEventType.Resumed));
@@ -241,6 +266,9 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
         EventBus.Shared.OnRetryLastResponseRequested -= HandleRetryLastResponseRequested;
+        EventBus.Shared.OnExplicitReplyRequested -= HandleExplicitReplyRequested;
+        EventBus.Shared.OnTranscriptionConfigurationChanged -= RefreshTranscriptionConfiguration;
+        EventBus.Shared.OnFinalizeMeetingNotesRequested -= _responseManager.FinalizeMeetingNotes;
         EventBus.Shared.OnIntentResponseRequested -= HandleIntentResponseRequested;
         EventBus.Shared.OnAlternativesRequested -= HandleAlternativesRequested;
         EventBus.Shared.OnSilenceSuggestionsRequested -= HandleSilenceSuggestionsRequested;
@@ -283,6 +311,8 @@ public sealed class MeetingSessionService : IDisposable
     {
         _responseManager.RetryLastFailedResponse();
     }
+
+    private async void HandleExplicitReplyRequested(Guid? turnId) => await _responseManager.RequestReplyAsync(turnId);
 
     private void HandleAlternativesRequested(Guid responseId) => _responseManager.GenerateAlternatives(responseId);
 
