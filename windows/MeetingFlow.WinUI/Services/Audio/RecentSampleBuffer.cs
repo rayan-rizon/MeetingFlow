@@ -83,6 +83,16 @@ internal sealed class RecentSampleBuffer
         }
     }
 
+    // Keep 300 ms before the first non-silent sample and all subsequent audio.
+    // Far below VAD: this removes digital silence, not quiet speech.
+    internal static float[] ResumeAudio(float[] samples, int leadInSamples = 4_800)
+    {
+        int firstAudio = Array.FindIndex(samples, sample => !(float.IsFinite(sample) && Math.Abs(sample) <= .00001f));
+        if (firstAudio < 0) firstAudio = samples.Length;
+        int start = Math.Max(0, firstAudio - Math.Max(0, leadInSamples));
+        return start == 0 ? samples : samples[start..];
+    }
+
     internal void Clear()
     {
         lock (_gate)

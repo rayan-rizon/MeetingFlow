@@ -396,7 +396,7 @@ public actor DeepgramFluxEngine {
 
                 // Everything captured while the lane was closed, in order,
                 // ahead of any newly arriving chunk.
-                let buffered = preRoll.drain()
+                let buffered = RecentSampleBuffer.resumeAudio(preRoll.drain())
                 if !buffered.isEmpty { send(buffered) }
 
                 AppLogger.stt.info(

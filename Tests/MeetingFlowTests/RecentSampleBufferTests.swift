@@ -7,6 +7,15 @@ import XCTest
 /// wrap-around index math is exactly where such a rewrite goes wrong, and a
 /// mistake here corrupts audio rather than crashing.
 final class RecentSampleBufferTests: XCTestCase {
+    func testResumeSkipsDigitalSilenceButPreservesSoftOnsetAndEveryLaterSample() {
+        let speech: [Float] = [0.0001, -0.0001, 0, 0.1, 0, 0]
+        let audio = Array(repeating: Float(0), count: 24_000) + speech
+        XCTAssertEqual(RecentSampleBuffer.resumeAudio(audio), Array(repeating: Float(0), count: 4_800) + speech)
+        XCTAssertEqual(RecentSampleBuffer.resumeAudio(speech), speech)
+        XCTAssertEqual(RecentSampleBuffer.resumeAudio([]), [])
+        XCTAssertEqual(RecentSampleBuffer.resumeAudio(Array(repeating: 0, count: 24_000)).count, 4_800)
+    }
+
 
     /// Obvious, slow, obviously-correct model of the same contract.
     private struct Reference {

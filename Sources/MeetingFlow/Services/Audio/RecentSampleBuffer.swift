@@ -72,6 +72,15 @@ final class RecentSampleBuffer: @unchecked Sendable {
         return drained
     }
 
+    /// The resume ring mostly contains idle digital silence. Keep 300 ms before
+    /// the first non-silent sample, and all following audio, including pauses.
+    /// This is deliberately far below speech VAD: quiet consonants must survive.
+    static func resumeAudio(_ samples: [Float], leadInSamples: Int = 4_800) -> [Float] {
+        let firstAudio = samples.firstIndex { !($0.isFinite && abs($0) <= 0.00001) } ?? samples.count
+        let start = max(0, firstAudio - max(0, leadInSamples))
+        return start == 0 ? samples : Array(samples[start...])
+    }
+
     func clear() {
         lock.lock(); defer { lock.unlock() }
         startIndex = 0

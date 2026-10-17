@@ -2,6 +2,16 @@ using MeetingFlow.WinUI.Services;
 using Xunit;
 namespace MeetingFlow.PolicyTests;
 public class CloudStreamingTests {
+ [Fact] public void ResumeSkipsDigitalSilenceButPreservesSoftOnsetAndLaterPauses() {
+  float[] speech = [.0001f, -.0001f, 0, .1f, 0, 0];
+  float[] audio = [..new float[24_000], ..speech];
+  float[] expected = [..new float[4_800], ..speech];
+  Assert.Equal(expected, RecentSampleBuffer.ResumeAudio(audio));
+  Assert.Equal(speech, RecentSampleBuffer.ResumeAudio(speech));
+  Assert.Empty(RecentSampleBuffer.ResumeAudio([]));
+  Assert.Equal(4_800, RecentSampleBuffer.ResumeAudio(new float[24_000]).Length);
+ }
+
  [Theory]
  [InlineData("nova_3", "&engine=nova3")]
  [InlineData("soniox", "&engine=soniox&diarization=1")]

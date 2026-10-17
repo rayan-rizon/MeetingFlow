@@ -266,7 +266,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
                 // races live speech can interleave one frame boundary — the
                 // same window macOS has, and it falls inside the 1.5 s of
                 // pre-onset silence the ring exists to cover.
-                float[] buffered = _preRoll.Drain();
+                float[] buffered = RecentSampleBuffer.ResumeAudio(_preRoll.Drain());
                 if (buffered.Length > 0)
                 {
                     Send(buffered);
