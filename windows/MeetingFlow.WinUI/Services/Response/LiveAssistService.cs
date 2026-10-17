@@ -84,7 +84,23 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
     }
 
     public string CoverageLabel { get => _coverageLabel; private set => SetField(ref _coverageLabel, value); }
-    public IReadOnlyList<GuidanceChecklistItem> CoverageItems { get => _coverageItems; private set => SetField(ref _coverageItems, value); }
+    public IReadOnlyList<GuidanceChecklistItem> CoverageItems
+    {
+        get => _coverageItems;
+        private set { if (SetField(ref _coverageItems, value)) OnPropertyChanged(nameof(CoverageMissingSummary)); }
+    }
+
+    /// Names what is still missing ("3/4" alone left the reader to find the gap).
+    public string CoverageMissingSummary
+    {
+        get
+        {
+            var missing = CoverageItems.Where(item => !item.IsCovered).Select(item => item.Text).ToArray();
+            return missing.Length == 0 || missing.Length == CoverageItems.Count
+                ? string.Empty
+                : "Still to cover: " + string.Join(", ", missing);
+        }
+    }
     public string CoverageProgress => $"{CoverageItems.Count(item => item.IsCovered)}/{CoverageItems.Count}";
     public string ChecklistProgress => $"{ChecklistItems.Count(item => item.IsCovered)}/{ChecklistItems.Count}";
     public string ClarificationLabel { get => _clarificationLabel; private set => SetField(ref _clarificationLabel, value); }
@@ -317,6 +333,8 @@ public sealed class LiveAssistService : INotifyPropertyChanged, IDisposable
 public sealed record LiveFactItem(string Kind, string Text);
 public sealed record GuidanceChecklistItem(string Id, string Text, bool IsCovered)
 {
-    public string Marker => IsCovered ? "✓" : "○";
+    public string Marker => IsCovered ? "✓" : "◌";
+    /// State reads from glyph and strength, not colour alone.
+    public double MarkerOpacity => IsCovered ? 1.0 : 0.45;
     public string AccessibilityLabel => $"{Text}, {(IsCovered ? "covered" : "not covered")}";
 }

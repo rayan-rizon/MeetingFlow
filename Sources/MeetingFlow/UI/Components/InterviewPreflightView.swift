@@ -16,7 +16,9 @@ struct InterviewPreflightView: View {
 
             VStack(spacing: 5) {
                 ForEach(service.snapshot.checks) { check in
-                    PreflightCheckRow(check: check)
+                    PreflightCheckRow(check: check, fix: fix(for: check)) {
+                        service.refresh()
+                    }
                 }
             }
 
@@ -39,7 +41,8 @@ struct InterviewPreflightView: View {
 
                 Spacer()
 
-                Button("Start interview") {
+                // Same words as the control bar button that opened this.
+                Button("Start Meeting") {
                     isPresented = false
                     onStart()
                 }
@@ -49,7 +52,7 @@ struct InterviewPreflightView: View {
                 // one fill.
                 .buttonStyle(.pillProminent)
                 .keyboardShortcut(.return, modifiers: [])
-                .accessibilityLabel("Start interview")
+                .accessibilityLabel("Start Meeting")
                 .accessibilityValue(service.snapshot.statusLabel)
                 .accessibilityHint("Starts audio capture using the settings shown above")
             }
@@ -109,7 +112,7 @@ struct InterviewPreflightView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(service.snapshot.statusLabel)
                     .font(.system(size: 15, weight: .bold, design: .rounded))
-                Text("A quick local check before the first question.")
+                Text(headerDetail)
                     .font(.system(size: 11, weight: .regular, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -117,6 +120,56 @@ struct InterviewPreflightView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(service.snapshot.statusLabel)
+    }
+
+    /// What the overall state means for the meeting about to start.
+    private var headerDetail: String {
+        switch service.snapshot.overallState {
+        case .ready: return "A quick local check before the first question."
+        case .limited: return "You can start now; the items below may limit help."
+        case .needsAttention: return "Fix the items below, or the meeting may not be heard."
+        }
+    }
+
+    /// A one-click way to resolve a check, shown in its row. "Limited" with no
+    /// way forward left the user to guess where the fix lived.
+    private func fix(for check: InterviewPreflightCheck) -> PreflightFix? {
+        guard check.state != .ready else { return nil }
+        switch check.id {
+        case "microphone" where check.state == .needsAttention:
+            return PreflightFix(title: "Open Settings") {
+                Self.openPrivacyPane("Privacy_Microphone")
+            }
+        case "interview-audio":
+            if UserDefaults.standard.object(forKey: "enableSystemAudio") as? Bool == false {
+                return PreflightFix(title: "Turn On") {
+                    UserDefaults.standard.set(true, forKey: "enableSystemAudio")
+                }
+            }
+            return PreflightFix(title: "Allow") {
+                _ = SystemAudioStatus.requestScreenRecordingPermission()
+            }
+        case "transcription" where check.state == .needsAttention && check.detail.contains("Speech Recognition"):
+            return PreflightFix(title: "Open Settings") {
+                Self.openPrivacyPane("Privacy_SpeechRecognition")
+            }
+        case "ai-response":
+            return PreflightFix(title: SupabaseService.shared.isAuthenticated ? "Add Credits" : "Sign In") {
+                isPresented = false
+                if SupabaseService.shared.isAuthenticated {
+                    EventBus.shared.publish(.settingsOpenRequested(tab: SettingsView.SettingsTab.subscription.rawValue))
+                } else {
+                    (NSApp.delegate as? AppDelegate)?.showAuthGate()
+                }
+            }
+        default:
+            return nil
+        }
+    }
+
+    private static func openPrivacyPane(_ pane: String) {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     private var overallIcon: String {
@@ -130,10 +183,15 @@ struct InterviewPreflightView: View {
     private var overallColor: Color {
         switch service.snapshot.overallState {
         case .ready: return .statusSuccess
-        case .limited: return .brandOrange
+        case .limited: return .statusWarning
         case .needsAttention: return .statusDanger
         }
     }
+}
+
+struct PreflightFix {
+    let title: String
+    let perform: () -> Void
 }
 
 private enum RefreshPhase {
@@ -144,6 +202,8 @@ private enum RefreshPhase {
 
 private struct PreflightCheckRow: View {
     let check: InterviewPreflightCheck
+    var fix: PreflightFix? = nil
+    var afterFix: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .center, spacing: 9) {
@@ -162,6 +222,16 @@ private struct PreflightCheckRow: View {
             }
 
             Spacer(minLength: 8)
+
+            if let fix {
+                Button(fix.title) {
+                    fix.perform()
+                    afterFix()
+                }
+                .buttonStyle(.pill)
+                .controlSize(.small)
+                .accessibilityHint("Fixes \(check.title.lowercased())")
+            }
 
             HStack(spacing: 4) {
                 Image(systemName: statusIcon)
@@ -193,7 +263,7 @@ private struct PreflightCheckRow: View {
     private var statusColor: Color {
         switch check.state {
         case .ready: return .statusSuccess
-        case .limited: return .brandOrange
+        case .limited: return .statusWarning
         case .needsAttention: return .statusDanger
         }
     }

@@ -53,7 +53,8 @@ struct StreamingTextView: View {
 
     private var streamingAttributed: AttributedString {
         let sanitized = Self.sanitizeStreamingMarkdown(text)
-        return FormattedResponseText.attributedAnswer(sanitized) ?? AttributedString(text)
+        let attributed = FormattedResponseText.attributedAnswer(sanitized) ?? AttributedString(text)
+        return FormattedResponseText.withEmphasisFonts(attributed, size: fontSize, weight: .medium)
     }
 
     /// Closes incomplete Markdown delimiters so partial chunks remain readable.

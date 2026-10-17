@@ -17,6 +17,9 @@ struct SubscriptionView: View {
     @State private var promoMessage: String?
     @State private var promoIsValid: Bool?
     @State private var isCheckingPromo = false
+    @State private var showsPromoField = false
+    @State private var planChangeTarget: PlanRow?
+    @State private var billingErrorTitle = "Checkout Failed"
     @State private var upgradingPlanId: String? = nil
     @State private var buyingPackId: String? = nil
     @State private var isAnnualBilling = false
@@ -109,7 +112,13 @@ struct SubscriptionView: View {
                 }
             }
         }
-        .alert("Checkout Failed", isPresented: $showCheckoutError, actions: {
+        .sheet(item: $planChangeTarget) { plan in
+            PlanChangeSheet(plan: plan, interval: isAnnualBilling ? "annual" : "monthly") {
+                planChangeTarget = nil
+            }
+        }
+        // The title names what failed; cancelling used to say "Checkout Failed".
+        .alert(billingErrorTitle, isPresented: $showCheckoutError, actions: {
             if checkoutSupportAvailable, let url = URL(string: "https://meetingflow.app/contact") {
                 Button("Contact support") { NSWorkspace.shared.open(url) }
             }
@@ -322,8 +331,6 @@ struct SubscriptionView: View {
                     HStack(spacing: 6) {
                         Text(subscriptionService.displayPlanName)
                             .font(.system(size: 17, weight: .bold))
-
-                        planBadge
                     }
 
                     if let sub = subscriptionService.subscription,
@@ -443,13 +450,14 @@ struct SubscriptionView: View {
                         : "\(max(0, subscriptionService.creditLimit - Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)))"
 
                     HStack(spacing: 4) {
-                        Image(systemName: "bolt.circle")
+                        Image(systemName: "clock")
                             .font(.system(size: 9))
                             .foregroundColor(.secondary)
-                        Text("Credits left: \(remaining)")
+                        Text(timeLeftLine(remainingCredits: remaining))
                             .font(.system(size: 10.5, weight: .medium))
                     }
                     .foregroundStyle(.secondary)
+                    .help("Estimated at the default Smart Saver transcription rate. Other engines use credits at different rates.")
 
                     HStack(spacing: 4) {
                         Image(systemName: "bolt.fill")
@@ -478,6 +486,17 @@ struct SubscriptionView: View {
         .meetingFlowRoundedGlass(cornerRadius: 16)
     }
 
+    /// "≈ 20 h of meetings left (5,436 credits)": time first, the credit
+    /// figure kept for anyone reconciling it with a receipt.
+    private func timeLeftLine(remainingCredits: String) -> String {
+        guard let credits = Double(remainingCredits) else { return "Unlimited meeting time" }
+        let total = credits + subscriptionService.packCreditsAvailable
+        guard let time = MeetingCreditEstimate.approximateMeetingTime(credits: total) else {
+            return "No meeting time left"
+        }
+        return "\(time) of meetings left (\(Int(credits).formatted()) credits)"
+    }
+
     private var tierIconName: String {
         switch subscriptionService.planId {
         case "starter": return "bolt.fill"
@@ -491,7 +510,9 @@ struct SubscriptionView: View {
         if subscriptionService.isFreePlan {
             return "Free access · no active subscription"
         }
-        return "Plan access · billing details unavailable"
+        // Renewal details have not loaded (or the plan was granted without a
+        // Stripe subscription). That is not something to show as a fault.
+        return "Plan active"
     }
 
     private var tierAccentColor: Color {
@@ -631,8 +652,9 @@ struct SubscriptionView: View {
                         Text("Unlimited credits")
                             .font(.system(size: 10.5, weight: .medium))
                     } else {
-                        Text("\(regionalCreditLimit) credits / month")
+                        Text(planAllowanceLine(credits: regionalCreditLimit))
                             .font(.system(size: 10.5, weight: .medium))
+                            .help("Hours are an estimate at the default Smart Saver transcription rate.")
                     }
                 }
                 .foregroundStyle(.secondary)
@@ -641,20 +663,11 @@ struct SubscriptionView: View {
                     Image(systemName: "person.crop.rectangle.stack")
                         .font(.system(size: 9, weight: .semibold))
                         .foregroundColor(.statusInfo)
-                    Text(plan.max_profiles < 0 ? "Unlimited profiles" : "\(plan.max_profiles) saved profiles")
+                    Text(plan.max_profiles < 0 ? "Unlimited profiles" : "\(plan.max_profiles) saved profile\(plan.max_profiles == 1 ? "" : "s")")
                         .font(.system(size: 10.5, weight: .medium))
                 }
                 .foregroundStyle(.secondary)
 
-                HStack(spacing: 4) {
-                    Image(systemName: "sparkles")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundColor(.purple)
-                    let models = plan.allowed_models.count > 4 ? "All AI models" : "\(plan.allowed_models.count) model\(plan.allowed_models.count == 1 ? "" : "s")"
-                    Text(models)
-                        .font(.system(size: 10.5, weight: .medium))
-                }
-                .foregroundStyle(.secondary)
             }
 
             // Action Button
@@ -674,6 +687,34 @@ struct SubscriptionView: View {
                 .meetingFlowRoundedGlass(cornerRadius: 9, tint: Color.statusSuccess.opacity(0.08))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Current plan: \(plan.name)")
+            } else if auth.isAuthenticated && !canUpgrade
+                        && plan.sort_order < (subscriptionService.currentPlan?.sort_order ?? 0) {
+                // A lower tier is a quiet link, not a full-width button with
+                // the same weight as Upgrade: three grey "Downgrade" bars read
+                // as disabled and drew the eye towards leaving.
+                Button {
+                    // Reviewed and scheduled in the app; no trip to the website.
+                    planChangeTarget = plan
+                } label: {
+                    HStack(spacing: 4) {
+                        if upgradingPlanId == plan.id {
+                            ProgressView().controlSize(.mini).scaleEffect(0.6)
+                            Text("Opening…")
+                        } else {
+                            Text("Switch to \(plan.name)")
+                                .underline()
+                        }
+                    }
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(upgradingPlanId != nil)
+                .accessibilityLabel("Downgrade to \(plan.name)")
+                .accessibilityHint("Reviews switching to the \(plan.name) plan")
             } else {
                 Button(action: {
                     if auth.isAuthenticated {
@@ -746,9 +787,16 @@ struct SubscriptionView: View {
         case "free": return "A simple way to try Meeting Flow"
         case "starter": return "For focused, occasional meetings"
         case "pro": return "For frequent interview and work calls"
-        case "unlimited": return "For teams that never want to slow down"
+        case "unlimited": return "For back-to-back meetings, every week"
         default: return "More room for your meeting workflow"
         }
+    }
+
+    /// "2,500 credits / month · ~9 h" — the hours are what a reader compares.
+    private func planAllowanceLine(credits: Int) -> String {
+        let base = "\(credits.formatted()) credits / month"
+        guard let time = MeetingCreditEstimate.approximateMeetingTime(credits: Double(credits)) else { return base }
+        return "\(base) · \(time)"
     }
 
     private func displayedPrice(for plan: PlanRow) -> String {
@@ -825,10 +873,11 @@ struct SubscriptionView: View {
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("\(regionalCredits) credits")
+                Text("\(regionalCredits.formatted()) credits")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.primary)
-                Text("Cloud usage balance")
+                Text(MeetingCreditEstimate.approximateMeetingTime(credits: Double(regionalCredits))
+                        .map { "\($0) of meetings · never expires" } ?? "Never expires")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
 
@@ -867,7 +916,28 @@ struct SubscriptionView: View {
 
     // MARK: - Promo Code Section
 
+    /// Collapsed to a link until asked for. A full-width code field invites
+    /// people to leave checkout and go hunting for a code they don't have.
+    @ViewBuilder
     private var promoCodeSection: some View {
+        if showsPromoField || !promoCode.isEmpty || promoMessage != nil {
+            promoCodeCard
+                .transition(.opacity.combined(with: .move(edge: .top)))
+        } else {
+            Button {
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.24)) { showsPromoField = true }
+            } label: {
+                Label("Have a promo code?", systemImage: "tag")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 4)
+            .accessibilityHint("Shows the promo code field")
+        }
+    }
+
+    private var promoCodeCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 HStack(spacing: 8) {
@@ -942,45 +1012,16 @@ struct SubscriptionView: View {
 
     private var accountAndBillingSection: some View {
         VStack(spacing: 10) {
-            // Row 1: User Identity & Sign Out
-            HStack(spacing: 8) {
-                ZStack {
-                    Circle()
-                        .fill(Color.brandOrange.opacity(0.12))
-                        .frame(width: 28, height: 28)
-                    Image(systemName: "person.fill")
-                        .font(.system(size: 12))
-                        .foregroundColor(.brandOrange)
-                }
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Signed in as")
-                        .font(.system(size: 9.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Text(auth.currentUser?.email ?? "—")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
-                Button(action: {
-                    Task { await auth.signOut() }
-                }) {
-                    Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .buttonStyle(.bordered)
-                .tint(.statusDanger)
-            }
-
-            Divider()
-                .opacity(0.35)
+            // Who is signed in, and Sign Out, now sit at the foot of the
+            // Settings sidebar, visible from every page.
+            Text("Billing")
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             // Row 2: Manage Billing & Refresh Status (Generous 2-column action buttons)
             HStack(spacing: 8) {
-                if !subscriptionService.isFreePlan {
+                if !subscriptionService.isFreePlan,
+                   subscriptionService.subscription?.current_period_end != nil {
                     Button(action: openPortal) {
                         HStack(spacing: 5) {
                             Spacer()
@@ -1017,7 +1058,7 @@ struct SubscriptionView: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 10.5))
                         }
-                        Text(isSyncing ? "Syncing…" : "Refresh Status")
+                        Text(isSyncing ? "Checking…" : "Check for Purchases")
                         Spacer()
                     }
                     .font(.system(size: 11.5, weight: .medium))
@@ -1030,7 +1071,10 @@ struct SubscriptionView: View {
 
             // Cancelling lives only here: the billing portal does not offer it,
             // so every cancellation passes the one-time win-back offer.
+            // Only a Stripe-billed plan (one with a renewal date) has anything
+            // to cancel; a plan granted directly answered with an error.
             if !subscriptionService.isFreePlan,
+               subscriptionService.subscription?.current_period_end != nil,
                let status = subscriptionService.subscription?.status,
                ["active", "trialing", "past_due"].contains(status) {
                 HStack {
@@ -1147,6 +1191,7 @@ struct SubscriptionView: View {
                 AppLogger.network.error("Checkout failed: \(error.localizedDescription, privacy: .public)")
                 await MainActor.run {
                     upgradingPlanId = nil
+                    billingErrorTitle = "Checkout Failed"
                     checkoutError = friendlyCheckoutError(error)
                     showCheckoutError = true
                 }
@@ -1169,6 +1214,7 @@ struct SubscriptionView: View {
             } catch {
                 await MainActor.run {
                     buyingPackId = nil
+                    billingErrorTitle = "Checkout Failed"
                     checkoutError = friendlyCheckoutError(error)
                     showCheckoutError = true
                 }
@@ -1217,7 +1263,11 @@ struct SubscriptionView: View {
                 guard NSWorkspace.shared.open(url) else { throw URLError(.cannotOpenFile) }
                 #endif
             } catch {
-                checkoutError = friendlyCheckoutError(error)
+                billingErrorTitle = "Couldn't Open Cancellation"
+                checkoutError = SubscriptionService.serverStatus(from: error) == 404
+                    ? "This plan isn't billed through a subscription, so there is nothing to cancel here. Contact support if you want to change it."
+                    : (SubscriptionService.serverMessage(from: error) ?? friendlyCheckoutError(error))
+                checkoutSupportAvailable = true
                 showCheckoutError = true
             }
         }
@@ -1232,7 +1282,8 @@ struct SubscriptionView: View {
                 #endif
             } catch {
                 AppLogger.network.error("Portal failed: \(error.localizedDescription)")
-                checkoutError = friendlyCheckoutError(error)
+                billingErrorTitle = "Couldn't Open Billing"
+                checkoutError = SubscriptionService.serverMessage(from: error) ?? friendlyCheckoutError(error)
                 showCheckoutError = true
             }
         }

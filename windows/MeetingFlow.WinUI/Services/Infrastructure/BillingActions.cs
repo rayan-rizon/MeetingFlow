@@ -24,6 +24,12 @@ public sealed record QuickTopUpPreview(
         value.Length == 0 ? value : char.ToUpperInvariant(value[0]) + value[1..];
 }
 
+/// <summary>What <c>change-subscription</c> reports before a plan change is confirmed.</summary>
+public sealed record PlanChangePreview(
+    string Version, string CurrentPlan, int? CurrentAmount, string? CurrentInterval, string? EndsAt,
+    bool Cancelling, bool HasSchedule, string? PendingPlan, string? TargetPlan, int? TargetAmount,
+    string? TargetInterval, bool CanSchedule);
+
 /// <summary><c>Status</c> is <c>succeeded</c>, <c>processing</c>, <c>declined</c> or <c>use_checkout</c>.</summary>
 public sealed record QuickTopUpResult(string Status, int? Credits, string? Message, string? Reason);
 
@@ -81,6 +87,72 @@ public static class BillingActions
             new Dictionary<string, object> { ["return_url"] = "meetingflow://settings", ["flow"] = "cancel" });
         return Str(json, "url") ?? throw new SupabaseException("No portal URL");
     }
+
+    /// <summary>
+    /// Reviews moving the current Stripe subscription to <paramref name="planId"/>
+    /// (<c>interval</c> is <c>monthly</c> or <c>annual</c>). Same edge function the
+    /// website's billing page uses, so a lower plan no longer needs the browser.
+    /// macOS parity: <c>SubscriptionService.previewPlanChange</c>.
+    /// </summary>
+    public static async Task<PlanChangePreview> PreviewPlanChangeAsync(string planId, string interval)
+    {
+        var json = await SupabaseService.Shared.CallEdgeFunctionAsync("change-subscription",
+            new Dictionary<string, object> { ["action"] = "preview", ["plan_id"] = planId, ["interval"] = interval });
+        return new PlanChangePreview(
+            Version: Str(json, "version") ?? throw new SupabaseException("No preview version"),
+            CurrentPlan: Str(json, "current_plan") ?? "your plan",
+            CurrentAmount: Int(json, "current_amount"),
+            CurrentInterval: Str(json, "current_interval"),
+            EndsAt: Str(json, "ends_at"),
+            Cancelling: Bool(json, "cancelling"),
+            HasSchedule: Bool(json, "has_schedule"),
+            PendingPlan: Str(json, "pending_plan"),
+            TargetPlan: Str(json, "target_plan"),
+            TargetAmount: Int(json, "target_amount"),
+            TargetInterval: Str(json, "target_interval"),
+            CanSchedule: Bool(json, "can_schedule"));
+    }
+
+    /// <summary>
+    /// Schedules the reviewed change for the end of the paid period.
+    /// <paramref name="version"/> must be the one the user saw; the server rejects stale ones.
+    /// </summary>
+    public static async Task SchedulePlanChangeAsync(string planId, string interval, string version)
+    {
+        await SupabaseService.Shared.CallEdgeFunctionAsync("change-subscription",
+            new Dictionary<string, object>
+            {
+                ["action"] = "schedule", ["plan_id"] = planId, ["interval"] = interval,
+                ["version"] = version, ["request_id"] = Guid.NewGuid().ToString("D"),
+            });
+        await SubscriptionService.Shared.RefreshAsync();
+    }
+
+    /// <summary>The <c>{"error": "..."}</c> text an edge function returned, when there is one.</summary>
+    public static string? ServerMessage(Exception error)
+    {
+        if (error is not SupabaseException { StatusCode: not null } failure) return null;
+        int start = failure.Message.IndexOf('{');
+        if (start < 0) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(failure.Message[start..]);
+            var message = Str(doc.RootElement, "error");
+            return string.IsNullOrWhiteSpace(message) ? null : message;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>HTTP status of an edge-function failure, when known.</summary>
+    public static int? ServerStatus(Exception error) => (error as SupabaseException)?.StatusCode;
+
+    private static bool Bool(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object
+        && element.TryGetProperty(name, out var value)
+        && value.ValueKind == JsonValueKind.True;
 
     private static string? Str(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object

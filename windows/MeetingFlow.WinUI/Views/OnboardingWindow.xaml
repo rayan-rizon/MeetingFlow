@@ -117,7 +117,7 @@
       <StackPanel x:Name="ShortcutKeys" Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center"/>
       <StackPanel Spacing="20"><TextBlock Text="Toggle the Overlay" Style="{StaticResource OnboardingTitle}" FontSize="34"/>
        <TextBlock x:Name="ShortcutDescription" Style="{StaticResource OnboardingSubtitle}" FontSize="17"/></StackPanel>
-      <StackPanel Spacing="20" HorizontalAlignment="Center"><TextBlock Text="Hidden from screen recordings when Stealth Mode is enabled" Style="{StaticResource OnboardingSubtitle}" FontSize="15"/>
+      <StackPanel Spacing="20" HorizontalAlignment="Center"><TextBlock Text="Hidden from screen shares while Stealth Mode is on" Style="{StaticResource OnboardingSubtitle}" FontSize="15"/>
        <TextBlock Text="Open Settings from the control bar or system tray" Style="{StaticResource OnboardingSubtitle}" FontSize="15"/></StackPanel>
      </StackPanel></Grid>
     </ScrollViewer>
@@ -137,7 +137,7 @@
            <TextBlock Text="I've been working with Swift for…" FontSize="11" TextWrapping="Wrap" Foreground="#D9FFFFFF" TextAlignment="Right"/></StackPanel>
          </StackPanel>
          <Border Grid.Column="1" Background="#1AFFFFFF" Margin="0,12"/>
-         <StackPanel Grid.Column="2" Padding="12" Spacing="10"><TextBlock Text="✧ AI RESPONSE" FontSize="9" FontWeight="Bold" Foreground="#8CFFFFFF"/>
+         <StackPanel Grid.Column="2" Padding="12" Spacing="10"><TextBlock Text="✧ AI ANSWER" FontSize="9" FontWeight="Bold" Foreground="#8CFFFFFF"/>
           <Border x:Name="DemoResponseCard" Padding="12" Background="#0FFFFFFF" CornerRadius="12" BorderBrush="#337DD3FC" BorderThickness="0.5" Opacity="0"><TextBlock x:Name="DemoResponseText" FontSize="11" TextWrapping="Wrap" Foreground="#E6FFFFFF"/></Border>
          </StackPanel>
         </Grid>
@@ -156,7 +156,10 @@
    </Grid>
    <Border Grid.Row="2" Background="#AA0B0B0E" BorderBrush="#14FFFFFF" BorderThickness="0,1,0,0" Padding="36,0">
     <Grid><Button x:Name="BackBtn" Content="‹  Back" Background="Transparent" Foreground="#73FFFFFF" BorderThickness="0" Padding="12,8" FontSize="13" HorizontalAlignment="Left" Click="Back_Click"/>
-     <Button x:Name="NextBtn" AutomationProperties.Name="Continue" Background="#FF5500" Foreground="White" BorderThickness="0" CornerRadius="22" Padding="22,10" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right" Click="Next_Click"/>
+     <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
+     <TextBlock x:Name="BlockedReasonText" Visibility="Collapsed" FontSize="12" FontWeight="Medium" Foreground="#80FFFFFF" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+     <Button x:Name="NextBtn" AutomationProperties.Name="Continue" Background="#FF5500" Foreground="White" BorderThickness="0" CornerRadius="22" Padding="22,10" FontSize="14" FontWeight="SemiBold" Click="Next_Click"/>
+     </StackPanel>
     </Grid>
    </Border>
   </Grid>

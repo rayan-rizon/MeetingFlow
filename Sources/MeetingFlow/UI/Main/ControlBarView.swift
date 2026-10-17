@@ -917,29 +917,19 @@ struct ControlBarProfilePopover: View {
                     .padding(.vertical, 6)
             }
 
-            if profileManager.profiles.count > 1 {
-                Divider().opacity(0.12)
-                Button(action: {
-                    guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
-                    appDelegate.showSettings()
-                    isPresented = false
-                }) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 12))
-                            .frame(width: 16, alignment: .center)
-                        Text("Manage Profiles in Settings")
-                            .font(.system(size: 13, weight: .medium))
-                        Spacer()
+            // Always offered, so a single "Default Profile" is not a dead end:
+            // the popover used to be one checked row and nothing else.
+            Divider().opacity(0.12)
+            VStack(alignment: .leading, spacing: 2) {
+                if SubscriptionService.shared.canCreateProfile {
+                    SettingsActionRow(title: "New Profile…", icon: "plus.circle", color: .primary) {
+                        ProfileUIRequests.shared.wantsNewProfile = true
+                        openProfileSettings()
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .foregroundColor(.secondary)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Manage profiles in Settings")
-                .accessibilityHint("Opens the full profile settings")
+                SettingsActionRow(title: "Edit Profiles…", icon: "slider.horizontal.3", color: .secondary) {
+                    openProfileSettings()
+                }
             }
         }
         .padding(16)
@@ -960,6 +950,11 @@ struct ControlBarProfilePopover: View {
                 )
         )
         .stealthModeWindow(isStealthMode: isStealthMode)
+    }
+
+    private func openProfileSettings() {
+        isPresented = false
+        (NSApp.delegate as? AppDelegate)?.showSettings(tabIdentifier: SettingsView.SettingsTab.interviewSetup.rawValue)
     }
 
     private func profileSwitchRow(profile: UserProfile) -> some View {
@@ -1078,8 +1073,9 @@ struct ControlBarSettingsPopover: View {
 
                 toggleRow(
                     title: "Stealth Mode",
-                    subtitle: isStealthMode ? "Hidden from screen sharing" : "Visible to screen sharing",
-                    subtitleColor: isStealthMode ? .statusSuccess : .secondary,
+                    subtitle: isStealthMode ? "Hidden from screen shares" : "Visible in screen shares",
+                    // Off is a risk the user should notice, not a neutral state.
+                    subtitleColor: isStealthMode ? .statusSuccess : .statusWarning,
                     icon: isStealthMode ? "eye.slash.fill" : "eye.fill",
                     isOn: $isStealthMode
                 )

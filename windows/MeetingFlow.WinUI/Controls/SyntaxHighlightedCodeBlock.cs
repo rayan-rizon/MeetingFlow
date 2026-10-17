@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -34,12 +36,60 @@ public sealed class SyntaxHighlightedCodeBlock : ContentControl
         set => SetValue(LanguageProperty, value);
     }
 
+    private const double LineHeightPx = 18;
+    private readonly TextBlock _lineNumbers = new();
+    private readonly TextBlock _languageLabel = new();
+    private readonly Border _gutterRule = new();
+    private readonly Border _languageChip = new();
+
     public SyntaxHighlightedCodeBlock()
     {
-        _rtb.FontFamily = new FontFamily("Cascadia Code, Consolas, Courier New");
+        var mono = new FontFamily("Cascadia Code, Consolas, Courier New");
+        _rtb.FontFamily = mono;
         _rtb.FontSize = 12;
         _rtb.IsTextSelectionEnabled = true;
-        Content = _rtb;
+        _rtb.LineHeight = LineHeightPx;
+        _rtb.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+
+        // Line numbers (macOS parity), so "line 4" can be said and found. Same
+        // font and fixed line height as the code, so the two columns stay level.
+        _lineNumbers.FontFamily = mono;
+        _lineNumbers.FontSize = 12;
+        _lineNumbers.LineHeight = LineHeightPx;
+        _lineNumbers.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        _lineNumbers.TextAlignment = TextAlignment.Right;
+        _lineNumbers.Foreground = new SolidColorBrush(Color.FromArgb(255, 128, 128, 128));
+        _lineNumbers.Margin = new Thickness(0, 0, 8, 0);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(_lineNumbers, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+
+        _gutterRule.Width = 1;
+        _gutterRule.Background = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255));
+        _gutterRule.Margin = new Thickness(0, 0, 10, 0);
+
+        _languageLabel.FontSize = 9;
+        _languageLabel.FontWeight = Microsoft.UI.Text.FontWeights.Bold;
+        _languageLabel.CharacterSpacing = 60;
+        _languageLabel.Foreground = new SolidColorBrush(Color.FromArgb(255, 153, 153, 153));
+        _languageChip.Child = _languageLabel;
+        _languageChip.Padding = new Thickness(6, 2, 6, 2);
+        _languageChip.CornerRadius = new CornerRadius(8);
+        _languageChip.Background = new SolidColorBrush(Color.FromArgb(20, 255, 255, 255));
+        _languageChip.HorizontalAlignment = HorizontalAlignment.Right;
+        _languageChip.VerticalAlignment = VerticalAlignment.Top;
+        _languageChip.Visibility = Visibility.Collapsed;
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(_gutterRule, 1);
+        Grid.SetColumn(_rtb, 2);
+        Grid.SetColumn(_languageChip, 2);
+        grid.Children.Add(_lineNumbers);
+        grid.Children.Add(_gutterRule);
+        grid.Children.Add(_rtb);
+        grid.Children.Add(_languageChip);
+        Content = grid;
     }
 
     private static void OnCodeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -63,10 +113,21 @@ public sealed class SyntaxHighlightedCodeBlock : ContentControl
         var lines = code.Split('\n');
         foreach (var line in lines)
         {
-            var paragraph = new Paragraph { Margin = new Thickness(0, 1, 0, 1) };
+            var paragraph = new Paragraph { Margin = new Thickness(0) };
             HighlightLine(paragraph, line);
             _rtb.Blocks.Add(paragraph);
         }
+
+        var multiLine = lines.Length > 1;
+        _lineNumbers.Text = multiLine ? string.Join("\n", Enumerable.Range(1, lines.Length)) : string.Empty;
+        _lineNumbers.Visibility = multiLine ? Visibility.Visible : Visibility.Collapsed;
+        _gutterRule.Visibility = _lineNumbers.Visibility;
+
+        var language = (Language ?? string.Empty).Trim();
+        var showLanguage = language.Length > 0 && !language.Equals("unknown", StringComparison.OrdinalIgnoreCase)
+            && !language.Equals("text", StringComparison.OrdinalIgnoreCase);
+        _languageLabel.Text = showLanguage ? language.ToUpperInvariant() : string.Empty;
+        _languageChip.Visibility = showLanguage ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private static void HighlightLine(Paragraph paragraph, string line)

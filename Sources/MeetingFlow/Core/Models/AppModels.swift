@@ -306,11 +306,11 @@ public enum TranscriptionRoutingMode: String, CaseIterable, Sendable {
     public var description: String {
         switch self {
         case .smartSaver:
-            return "Your microphone uses local Whisper; interviewer audio uses live Soniox cloud transcription."
+            return "Your voice is transcribed on this Mac; the other side uses live cloud captions."
         case .cloudQuality:
-            return "Both audio lanes use the selected cloud engine and consume cloud credits."
+            return "Both sides use the cloud engine you choose below, for the best accuracy. Uses the most credits."
         case .localPrivacy:
-            return "Both audio lanes stay on this Mac and use no transcription credits."
+            return "Both sides are transcribed on this Mac and transcription uses no credits. AI answers still use the cloud."
         }
     }
 }

@@ -57,16 +57,17 @@ public struct StealthProtectionIndicator: View {
 
     public var body: some View {
         Label {
-            Text(isEnabled ? "Screen-share protection on" : "Screen-share protection off")
+            Text(isEnabled ? "Screen-share protection on" : "Off — the overlay appears when you share your screen")
                 .font(.system(size: 10.5, weight: .semibold))
         } icon: {
             Image(systemName: isEnabled ? "checkmark.shield.fill" : "shield.slash")
                 .font(.system(size: 10, weight: .semibold))
         }
-        .foregroundStyle(isEnabled ? .statusSuccess : .secondary)
+        // Off is a risk, so it reads as a warning rather than a neutral grey.
+        .foregroundStyle(isEnabled ? Color.statusSuccess : Color.statusWarning)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(isEnabled ? Color.statusSuccess.opacity(0.10) : Color.primary.opacity(0.05), in: Capsule())
+        .background(isEnabled ? Color.statusSuccess.opacity(0.10) : Color.statusWarning.opacity(0.12), in: Capsule())
         .accessibilityLabel(isEnabled ? "Screen-share protection is on" : "Screen-share protection is off")
         .accessibilityHint("Controls whether Meeting Flow requests exclusion from macOS window sharing")
     }

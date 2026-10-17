@@ -55,7 +55,7 @@ struct AuthGateView: View {
                         HStack(spacing: 6) {
                             featurePill(icon: "waveform", label: "Live transcription")
                             featurePill(icon: "sparkles", label: "AI answers")
-                            featurePill(icon: "eye.slash", label: "Invisible")
+                            featurePill(icon: "eye.slash", label: "Stealth mode")
                         }
                         .opacity(isVisible || reduceMotion ? 1 : 0)
                     }
@@ -76,9 +76,12 @@ struct AuthGateView: View {
                         )
 
                     // ── Footer ───────────────────────────────────────
-                    Text("By continuing you agree to our Terms of Service and Privacy Policy.")
+                    // Real links: the policy names read as plain text with no
+                    // way to open what was being agreed to.
+                    Text(.init("By continuing you agree to our [Terms of Service](https://meetingflow.app/terms) and [Privacy Policy](https://meetingflow.app/privacy)."))
                         .font(.system(size: 10.5))
                         .foregroundStyle(footerTextColor)
+                        .tint(Color.brandOrangeSoft)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: 320)
                         .padding(.top, 16)

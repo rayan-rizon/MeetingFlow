@@ -45,8 +45,8 @@ public class MacPresentationContractTests
     }
 
     [Theory]
-    [InlineData("AppearanceSettingsView.swift", 2)]
-    [InlineData("AudioModelSettingsView.swift", 1)]
+    [InlineData("AppearanceSettingsView.swift", 3)]
+    [InlineData("AudioModelSettingsView.swift", 2)]
     public void SettingsSectionsFollowMacNavigationOrder(string macFile, int tab)
     {
         var source = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MacSource", macFile));

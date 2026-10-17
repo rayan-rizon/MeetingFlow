@@ -7,20 +7,29 @@ import SwiftUI
 /// Accessible from menu bar → Settings… (⌘,).
 struct SettingsView: View {
 
+    // Raw values are the identifiers other code opens tabs with; the names
+    // people read are `displayName`. Meetings leads: it is where people go
+    // after every call, not a setting.
     public enum SettingsTab: String, CaseIterable {
+        case historyAndData     = "History & Data"
         case interviewSetup    = "Interview Setup"
         case audioAndModels    = "Audio & Models"
         case appearance         = "Appearance"
         case mobileSync         = "Mobile Sync"
-        case historyAndData     = "History & Data"
         case subscription       = "Subscription"
 
         var displayName: String {
             switch self {
+            case .historyAndData: "Meetings"
             case .appearance: "Overlay & Assistance"
+            case .mobileSync: "Phone Companion"
+            case .subscription: "Plan & Billing"
             default: rawValue
             }
         }
+
+        /// Destinations under the "Settings" heading in the sidebar.
+        static var settingsTabs: [SettingsTab] { allCases.filter { $0 != .historyAndData } }
 
         var icon: String {
             switch self {
@@ -42,7 +51,7 @@ struct SettingsView: View {
             case .appearance:
                 "Tune the overlay, shortcuts, and in-meeting assistance."
             case .mobileSync:
-                "Mirror live guidance privately to a phone on your local network."
+                "Read live answers on your phone, over your own Wi-Fi."
             case .historyAndData:
                 "Browse meetings, reports, and local data controls."
             case .subscription:
@@ -75,43 +84,36 @@ struct SettingsView: View {
         HStack(spacing: 0) {
             // Keep every settings section reachable at every supported size.
             // Explicit buttons share the same mouse, keyboard and VoiceOver path.
-            ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(SettingsTab.allCases, id: \.self) { tab in
-                        Button {
-                            selectTab(tab)
-                        } label: {
-                            HStack(spacing: 10) {
-                                Image(systemName: tab.icon)
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(tab == selectedTab ? Color.primary : .secondary)
-                                    .frame(width: 20)
-                                Text(tab.displayName)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.9)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundStyle(tab == selectedTab ? .primary : .secondary)
-                                Spacer(minLength: 0)
-                            }
+            VStack(spacing: 0) {
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        navigationButton(.historyAndData)
+
+                        Text("SETTINGS")
+                            .font(.system(size: 10, weight: .semibold))
+                            .tracking(0.8)
+                            .foregroundStyle(.secondary)
                             .padding(.horizontal, 14)
-                            .frame(minHeight: 40)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, 14)
+                            .padding(.bottom, 2)
+                            .accessibilityAddTraits(.isHeader)
+
+                        ForEach(SettingsTab.settingsTabs, id: \.self) { tab in
+                            navigationButton(tab)
                         }
-                        .buttonStyle(SettingsNavigationButtonStyle(
-                            isSelected: tab == selectedTab,
-                            selectionNamespace: selectionNamespace
-                        ))
-                        .accessibilityLabel(tab.displayName)
-                        .accessibilityValue(tab == selectedTab ? "Selected" : "Not selected")
-                        .accessibilityAddTraits(tab == selectedTab ? [.isSelected] : [])
-                        .accessibilityHint("Shows \(tab.displayName) settings")
                     }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .animation(reduceMotion || !animateTabChanges ? nil : SettingsMotion.selection, value: selectedTab)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .animation(reduceMotion || !animateTabChanges ? nil : SettingsMotion.selection, value: selectedTab)
+                .scrollIndicators(.visible)
+
+                Divider().opacity(0.5)
+                // Who is signed in and how much is left, on every page. The
+                // account used to appear only at the foot of the billing page.
+                SettingsAccountFooter { selectTab(.subscription) }
+                    .padding(12)
             }
-            .scrollIndicators(.visible)
             .frame(width: 244)
             .background(.thinMaterial)
             Divider()
@@ -146,6 +148,36 @@ struct SettingsView: View {
                 selectTab(tab)
             }
         }
+    }
+
+    private func navigationButton(_ tab: SettingsTab) -> some View {
+        Button {
+            selectTab(tab)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: tab.icon)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(tab == selectedTab ? Color.primary : .secondary)
+                    .frame(width: 20)
+                Text(tab.displayName)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(tab == selectedTab ? .primary : .secondary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 40)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(SettingsNavigationButtonStyle(
+            isSelected: tab == selectedTab,
+            selectionNamespace: selectionNamespace
+        ))
+        .accessibilityLabel(tab.displayName)
+        .accessibilityValue(tab == selectedTab ? "Selected" : "Not selected")
+        .accessibilityAddTraits(tab == selectedTab ? [.isSelected] : [])
+        .accessibilityHint("Shows \(tab.displayName)")
     }
 
     private func selectTab(_ tab: SettingsTab) {
@@ -301,8 +333,6 @@ private struct SettingsNavigationButtonStyle: ButtonStyle {
 private enum SettingsMotion {
     // A critically damped spring can retarget midway through a fast tab change.
     static let selection = Animation.interpolatingSpring(mass: 1, stiffness: 500, damping: 44)
-    static let entrance = Animation.timingCurve(0.23, 1, 0.32, 1, duration: 0.20)
-    static let stagger = 0.025
 }
 
 private struct SettingsEntranceEnabledKey: EnvironmentKey {
@@ -346,24 +376,14 @@ struct SettingsPageSections<Content: View>: View {
 /// an incoming one. Removing a tab also removes all pending local animations.
 private struct SettingsSectionEntrance: ViewModifier {
     var order: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.settingsEntranceEnabled) private var entranceEnabled
-    @State private var hasAppeared = false
-
-    private var isSettled: Bool { hasAppeared || reduceMotion || !entranceEnabled }
 
     func body(content: Content) -> some View {
+        // The new page is simply there. Switching pages happens many times a
+        // session, and a recorded fade showed the glass cards at full strength
+        // a frame before their text (glass ignores parent opacity), so the
+        // page appeared to assemble itself. The sidebar pill's slide is the
+        // only motion: it shows where you went.
         content
-            .opacity(isSettled ? 1 : 0.65)
-            .offset(y: isSettled ? 0 : 6)
-            .onAppear {
-                // Cap at three beats: the entire page settles within 275 ms,
-                // even when it contains many sections below the viewport.
-                let delay = Double(min(order, 3)) * SettingsMotion.stagger
-                withAnimation(reduceMotion || !entranceEnabled ? nil : SettingsMotion.entrance.delay(delay)) {
-                    hasAppeared = true
-                }
-            }
     }
 }
 

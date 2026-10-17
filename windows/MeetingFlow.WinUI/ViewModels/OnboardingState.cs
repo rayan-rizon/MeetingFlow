@@ -17,6 +17,11 @@ public sealed class OnboardingState
             && (Role == "Other" ? !string.IsNullOrWhiteSpace(CustomRole) : !string.IsNullOrWhiteSpace(Role)),
         _ => true
     };
+    /// <summary>Why Continue is unavailable, said instead of leaving a dim button (macOS parity).</summary>
+    public string? BlockedReason => Step != OnboardingStep.Personalize || CanProceed ? null
+        : string.IsNullOrWhiteSpace(Role) ? "Pick a role to continue"
+        : Role == "Other" && string.IsNullOrWhiteSpace(CustomRole) ? "Type your role to continue"
+        : "Pick your experience to continue";
     public string PrimaryLabel => Step switch
     {
         OnboardingStep.Permissions => MicrophoneGranted ? "Continue" : "Continue anyway",

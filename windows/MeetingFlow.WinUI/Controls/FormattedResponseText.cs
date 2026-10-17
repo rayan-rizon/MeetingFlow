@@ -55,9 +55,10 @@ public sealed class FormattedResponseText : ContentControl
         if (string.IsNullOrEmpty(text)) return;
 
         var lines = text.Split('\n');
-        foreach (var rawLine in lines)
+        var leadIndex = LeadLineIndex(lines);
+        for (var index = 0; index < lines.Length; index++)
         {
-            var line = rawLine.TrimEnd();
+            var line = lines[index].TrimEnd();
 
             if (string.IsNullOrWhiteSpace(line))
             {
@@ -85,11 +86,30 @@ public sealed class FormattedResponseText : ContentControl
             }
             else
             {
+                if (index == leadIndex) paragraph.FontWeight = FontWeights.SemiBold;
                 AddFormattedInlines(paragraph, line);
             }
 
             _rtb.Blocks.Add(paragraph);
         }
+    }
+
+    /// <summary>
+    /// The short opening line to emphasise ("Start with impact and containment."),
+    /// so the gist reads in one glance (macOS FormattedResponseText.emphasizeLeadLine).
+    /// Only once finished (more text follows it), at most 120 characters, not a
+    /// bullet, and not already styled by the model. -1 when there is none.
+    /// </summary>
+    internal static int LeadLineIndex(string[] lines)
+    {
+        if (lines.Length < 2) return -1;
+        var lead = lines[0].Trim();
+        if (lead.Length == 0 || lead.Length > 120) return -1;
+        if (lead.StartsWith("- ") || lead.StartsWith("• ") || lead.StartsWith("* ") || Regex.IsMatch(lead, @"^\d+\.\s")) return -1;
+        if (lead.Contains('*') || lead.Contains('`')) return -1;
+        for (var i = 1; i < lines.Length; i++)
+            if (!string.IsNullOrWhiteSpace(lines[i])) return 0;
+        return -1;
     }
 
     private void AddFormattedInlines(Paragraph paragraph, string text)

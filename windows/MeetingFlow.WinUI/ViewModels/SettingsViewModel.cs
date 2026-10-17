@@ -20,16 +20,18 @@ namespace MeetingFlow.WinUI.ViewModels;
 public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 {
     // ── Tab indices — must match the 6-item sidebar order in SettingsWindow.xaml ──
-    //   0 Interview Setup · 1 Audio & Models · 2 Appearance ·
-    //   3 Mobile Sync · 4 History & Data · 5 Subscription
-    public const int ProfileTabIndex = 0;
-    public const int AudioTabIndex = 1;
-    public const int AppearanceTabIndex = 2;
-    public const int MobileSyncTabIndex = 3;
-    public const int HistoryTabIndex = 4;
+    //   0 Meetings · 1 Interview Setup · 2 Audio & Models ·
+    //   3 Overlay & Assistance · 4 Phone Companion · 5 Plan & Billing
+    // (macOS parity: Meetings leads, apart from the settings pages.)
+    public const int HistoryTabIndex = 0;
+    public const int ProfileTabIndex = 1;
+    public const int AudioTabIndex = 2;
+    public const int AppearanceTabIndex = 3;
+    public const int MobileSyncTabIndex = 4;
     public const int SubscriptionTabIndex = 5;
 
-    private int _selectedTabIndex;
+    // Settings still opens on Interview Setup, not on Meetings.
+    private int _selectedTabIndex = ProfileTabIndex;
     private string _promoCode = string.Empty;
     private string _promoMessage = string.Empty;
     private bool _promoIsSuccess;
@@ -108,6 +110,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(SessionStatsText));
         OnPropertyChanged(nameof(MicrophoneStatus));
+        OnPropertyChanged(nameof(MicrophoneDeviceLine));
         OnPropertyChanged(nameof(SystemAudioStatus));
     }
 
@@ -188,6 +191,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         {
             if (!SetField(ref _historyFilterIndex, value)) return;
             OnPropertyChanged(nameof(IsHistoryFilterActive));
+            OnPropertyChanged(nameof(HistoryFilterLabel));
             NotifyHistoryChanged();
         }
     }
@@ -195,7 +199,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public IReadOnlyList<SessionHistoryItem> VisibleSessions => Sessions.Where(item =>
     {
         var query = HistorySearchQuery.Trim();
-        bool matchesQuery = query.Length == 0 || item.ProfileName.Contains(query, StringComparison.OrdinalIgnoreCase);
+        bool matchesQuery = query.Length == 0
+            || item.DisplayTitle.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.ProfileName.Contains(query, StringComparison.OrdinalIgnoreCase);
         bool matchesFilter = HistoryFilterIndex switch
         {
             1 => item.HasReport,
@@ -206,7 +212,17 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }).ToList();
 
     public string VisibleSessionCountText => VisibleSessions.Count.ToString();
-    public string HistorySummaryText => $"{Sessions.Count} sessions · {Sessions.Count(s => s.HasReport)} reports ready";
+    public string HistorySummaryText
+    {
+        get
+        {
+            var meetings = Sessions.Count;
+            var reports = Sessions.Count(s => s.HasReport);
+            return $"{meetings} {(meetings == 1 ? "meeting" : "meetings")} · {reports} {(reports == 1 ? "report" : "reports")} ready";
+        }
+    }
+
+    public string HistoryFilterLabel => HistoryFilterIndex switch { 1 => "Reports", 2 => "Transcripts", _ => "All" };
     public string SessionStatsText => $"Cache: {ResponseCache.Shared.Count} entries";
     public string CacheStatusText => $"{ResponseCache.Shared.Count} entries | {ResponseCache.Shared.EstimatedSizeBytes / 1024.0:F0} KB";
 
@@ -243,10 +259,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public bool HasSelectedSession => _selectedSession is not null;
     public bool HasAnySessions => Sessions.Count > 0;
-    public string SelectedSessionProfile => _selectedSession?.ProfileName ?? string.Empty;
+    public string SelectedSessionProfile => _selectedSession?.DisplayTitle ?? string.Empty;
     public string SelectedSessionDateLine => _selectedSession is { } s
         ? $"{s.DateText} · {s.QuestionCountText}" : string.Empty;
-    public string SelectedSessionDateText => _selectedSession?.Date.ToString("MMM d, yyyy") ?? string.Empty;
+    public string SelectedSessionDateText
+    {
+        get
+        {
+            if (_selectedSession is null) return string.Empty;
+            var date = _selectedSession.Date.ToString("MMM d, yyyy, h:mm tt");
+            var profile = (_selectedSession.ProfileName ?? string.Empty).Trim();
+            return profile.Length == 0 || profile == "Default Profile" ? date : $"{date} · {profile}";
+        }
+    }
     public bool IsHistoryFilterActive => HistoryFilterIndex != 0;
     public string SelectedSessionStartedText => _selectedSession?.TimeText ?? "—";
     public string SelectedSessionTurnsText => _selectedSession is { } s ? s.Session.Turns.Count.ToString() : "—";
@@ -293,6 +318,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public void RefreshProfileFields()
     {
         OnPropertyChanged(nameof(Role));
+        OnPropertyChanged(nameof(ExperienceLevel));
+        OnPropertyChanged(nameof(Industry));
         OnPropertyChanged(nameof(CompanyName));
         OnPropertyChanged(nameof(JobDescription));
         OnPropertyChanged(nameof(JobPostURL));
@@ -371,6 +398,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    public void RenameActiveProfile(string name)
+    {
+        var trimmed = (name ?? string.Empty).Trim();
+        if (trimmed.Length == 0) return;
+        UpdateActiveProfile(p => p.ProfileName = trimmed);
+        RefreshProfileFields();
+        NotifyProfileStateChanged();
+    }
+
     public void DeleteActiveProfile()
     {
         if (!CanDeleteActiveProfile) return;
@@ -383,6 +419,18 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         get => ProfileManager.Shared.ActiveProfile.Role;
         set { UpdateActiveProfile(p => p.Role = value ?? string.Empty); OnPropertyChanged(); }
+    }
+
+    public string ExperienceLevel
+    {
+        get => ProfileManager.Shared.ActiveProfile.ExperienceLevel;
+        set { UpdateActiveProfile(p => p.ExperienceLevel = value ?? string.Empty); OnPropertyChanged(); }
+    }
+
+    public string Industry
+    {
+        get => ProfileManager.Shared.ActiveProfile.Industry;
+        set { UpdateActiveProfile(p => p.Industry = value ?? string.Empty); OnPropertyChanged(); }
     }
 
     public string CompanyName
@@ -694,10 +742,42 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string TranscriptionRoutingModeDescription => AppPreferences.Shared.TranscriptionRoutingMode switch
     {
-        "cloud_quality" => "Both audio lanes use the selected cloud engine and consume cloud credits.",
-        "local_privacy" => "Both audio lanes stay on this PC and use no transcription credits.",
-        _ => "Your microphone uses local Whisper; interviewer audio uses live Soniox."
+        "cloud_quality" => "Both sides use the cloud engine you choose below, for the best accuracy. Uses the most credits.",
+        "local_privacy" => "Both sides are transcribed on this PC and transcription uses no credits. AI answers still use the cloud.",
+        _ => "Your voice is transcribed on this PC; the other side uses live cloud captions."
     };
+
+    /// <summary>"Your voice · Microphone (Realtek Audio)": the input Windows will use.</summary>
+    public string MicrophoneDeviceLine
+    {
+        get
+        {
+            try
+            {
+                using var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+                using var device = enumerator.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Capture, NAudio.CoreAudioApi.Role.Communications);
+                return $"Your voice · {device.FriendlyName}";
+            }
+            catch
+            {
+                return "Your voice";
+            }
+        }
+    }
+
+    /// <summary>"Balanced · Multilingual (base)": what the choice means, model name last (macOS parity).</summary>
+    public static string WhisperModelTitle(string? model)
+    {
+        if (string.IsNullOrEmpty(model)) return string.Empty;
+        var speed = model switch
+        {
+            "tiny.en" or "distil-small.en" => "Lightweight",
+            "base.en" or "base" => "Balanced",
+            _ => "Higher detail",
+        };
+        var language = model.EndsWith(".en", StringComparison.Ordinal) ? "English" : "Multilingual";
+        return $"{speed} · {language} ({model})";
+    }
 
     public bool IsSmartSaverRouting => AppPreferences.Shared.TranscriptionRoutingMode == "smart_saver";
     public bool ShowSTTEnginePicker => !IsSmartSaverRouting;
@@ -1169,6 +1249,33 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string CurrentUserEmail => SupabaseService.Shared.CurrentUser?.Email ?? "—";
     public string CurrentUserName => SupabaseService.Shared.CurrentUser?.FullName ?? "—";
 
+    /// <summary>The part of the address before "@": it reads in full in the 244 px sidebar.</summary>
+    public string AccountDisplayName
+    {
+        get
+        {
+            var email = SupabaseService.Shared.CurrentUser?.Email ?? string.Empty;
+            var at = email.IndexOf('@');
+            return at > 0 ? email[..at] : (email.Length > 0 ? email : "Signed in");
+        }
+    }
+
+    public string AccountInitial => AccountDisplayName.Length > 0 ? AccountDisplayName[..1].ToUpperInvariant() : "•";
+
+    /// <summary>"Premium · ~19 h left": time, not credits (macOS parity).</summary>
+    public string AccountPlanLine
+    {
+        get
+        {
+            var plan = Sub.CurrentPlan?.Name ?? "Free";
+            if (Sub.CreditLimit < 0) return $"{plan} · Unlimited";
+            var remaining = Math.Max(0, Sub.CreditLimit - Sub.CreditsUsed - Sub.PendingLocalCredits) + Sub.PackCreditsAvailable;
+            return remaining <= 0
+                ? $"{plan} · No time left"
+                : $"{plan} · {MeetingTimeText.Describe(remaining).Replace("about ", "~")} left";
+        }
+    }
+
     public string AccountStatusText => IsAuthenticated
         ? $"Signed in as {CurrentUserEmail}"
         : "Not signed in — sign in to use AI and cloud features";
@@ -1296,7 +1403,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string CancellationActionText => Sub.Subscription?.CancelAtPeriodEnd == true
         ? "Renew subscription" : "Cancel subscription";
-    public Visibility CancellationActionVisibility => !Sub.IsFreePlan &&
+    // Only a Stripe-billed subscription has a period end; a plan granted
+    // directly has nothing to cancel or manage, so those actions would only fail.
+    private bool HasBillingPeriod => !string.IsNullOrEmpty(Sub.Subscription?.CurrentPeriodEnd);
+    public Visibility BillingPeriodVisibility => HasBillingPeriod ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility CancellationActionVisibility => !Sub.IsFreePlan && HasBillingPeriod &&
         (Sub.Subscription?.Status is "active" or "trialing" or "past_due")
         ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1310,7 +1421,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
                     ? $"Ends {date.LocalDateTime:MMM d}"
                     : $"Renews {date.LocalDateTime:MMM d}";
             }
-            return "Plan access · billing details unavailable";
+            return "Plan active";
         }
     }
 
@@ -1445,6 +1556,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         ClampSelectedModelToPlan();
         OnPropertyChanged(nameof(PlanBadgeText));
         OnPropertyChanged(nameof(PlanNameText));
+        OnPropertyChanged(nameof(AccountPlanLine));
         OnPropertyChanged(nameof(PlanDescriptionText));
         OnPropertyChanged(nameof(QuestionsUsedText));
         OnPropertyChanged(nameof(CreditsUsedText));
@@ -1460,6 +1572,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SubscriptionRenewalText));
         OnPropertyChanged(nameof(CancellationActionText));
         OnPropertyChanged(nameof(CancellationActionVisibility));
+        OnPropertyChanged(nameof(BillingPeriodVisibility));
         OnPropertyChanged(nameof(CreditUsageSummaryText));
         OnPropertyChanged(nameof(CreditsLeftText));
         OnPropertyChanged(nameof(RequestsThisPeriodText));
@@ -1680,6 +1793,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CurrentUserEmail));
         OnPropertyChanged(nameof(CurrentUserName));
         OnPropertyChanged(nameof(AccountStatusText));
+        OnPropertyChanged(nameof(AccountDisplayName));
+        OnPropertyChanged(nameof(AccountInitial));
+        OnPropertyChanged(nameof(AccountPlanLine));
         OnPropertyChanged(nameof(CreditPackPurchaseAvailable));
     }
 

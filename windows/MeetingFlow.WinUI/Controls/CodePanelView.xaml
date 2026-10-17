@@ -79,9 +79,14 @@
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="{x:Bind ShowInsightHeader, Mode=OneWay}"><local:AppIcon Glyph="screen" FontSize="11"/><TextBlock Text="Screen insight" FontSize="12" FontWeight="SemiBold"/></StackPanel>
                 <!-- Copy button -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <!-- Labelled (macOS parity): a bare circular arrow beside Close read as
+                     "refresh the capture", not "write another solution". -->
                 <Button Click="RegenerateButton_Click" IsEnabled="{x:Bind CanRegenerate, Mode=OneWay}" Visibility="{x:Bind ShowRegenerate, Mode=OneWay}"
-                        Width="28" Height="28" Padding="0" CornerRadius="14" AutomationProperties.Name="Regenerate solution" ToolTipService.ToolTip="Regenerate solution">
-                    <local:AppIcon Glyph="refresh" FontSize="12"/>
+                        Height="28" Padding="10,0" CornerRadius="14" AutomationProperties.Name="Regenerate solution" ToolTipService.ToolTip="Write a different solution">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <local:AppIcon Glyph="refresh" FontSize="11"/>
+                        <TextBlock Text="Regenerate" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
                 </Button>
                 <Button Click="CopyButton_Click" IsEnabled="{x:Bind CanCopy, Mode=OneWay}"
                     AutomationProperties.Name="Copy code to clipboard"
@@ -129,8 +134,9 @@
                         <Border Visibility="{x:Bind HasAsk, Mode=OneWay}" Background="#1534D399" CornerRadius="10" Padding="12,9">
                             <StackPanel Spacing="4"><TextBlock Text="ASK" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource AccentGreen}"/><TextBlock Text="{x:Bind Ask, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True"/></StackPanel>
                         </Border>
-                        <Border Visibility="{x:Bind HasWatchOut, Mode=OneWay}" Background="#15FF5500" CornerRadius="10" Padding="12,9">
-                            <StackPanel Spacing="4"><TextBlock Text="WATCH" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource AccentOrange}"/><TextBlock Text="{x:Bind WatchOut, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True"/></StackPanel>
+                        <!-- Warning amber, not brand orange (macOS parity): brand orange is for actions. -->
+                        <Border Visibility="{x:Bind HasWatchOut, Mode=OneWay}" Background="#15FBBF24" CornerRadius="10" Padding="12,9">
+                            <StackPanel Spacing="4"><TextBlock Text="WATCH" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource StatusWarning}"/><TextBlock Text="{x:Bind WatchOut, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True"/></StackPanel>
                         </Border>
                         <!-- Problem statement -->
                         <StackPanel Spacing="4" Visibility="{x:Bind HasProblem, Mode=OneWay}">

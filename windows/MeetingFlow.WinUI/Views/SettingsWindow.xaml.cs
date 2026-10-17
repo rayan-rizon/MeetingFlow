@@ -37,8 +37,177 @@ public sealed partial class SettingsWindow : Window
         if (sender is Button { DataContext: PlanCardModel plan })
         {
             if (!ViewModel.IsAuthenticated) ViewModel.SignInCommand.Execute(null);
+            else if (plan.IsLowerTier && !plan.CanUpgrade) ShowPlanChangeDialog(plan);
             else ViewModel.UpgradePlanCommand.Execute(plan.Id);
         }
+    }
+
+    private enum PlanChangePhase { Loading, Review, Confirming, Done, Unavailable }
+
+    /// <summary>
+    /// Moves a subscriber to a lower plan without leaving the app: reviews the
+    /// change with the server, says exactly when it takes effect, and schedules
+    /// it for the end of the paid period. Used to open the billing website.
+    /// macOS parity: <c>PlanChangeSheet</c>.
+    /// </summary>
+    private async void ShowPlanChangeDialog(PlanCardModel plan)
+    {
+        string interval = ViewModel.IsAnnualBilling ? "annual" : "monthly";
+        var body = new StackPanel { Spacing = 14, MinWidth = 380, MaxWidth = 420 };
+        var dialog = new ContentDialog
+        {
+            Title = $"Switch to {plan.Name}",
+            Content = body,
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            RequestedTheme = RootGrid.ActualTheme,
+            XamlRoot = Content.XamlRoot,
+        };
+
+        var phase = PlanChangePhase.Loading;
+        PlanChangePreview? preview = null;
+        bool contactSupport = false;
+
+        string? EndDate() =>
+            preview?.EndsAt is { } raw && DateTimeOffset.TryParse(raw, out var date)
+                ? date.LocalDateTime.ToString("MMM d, yyyy") : null;
+        string When() => EndDate() is { } end ? $"on {end}" : "at your next renewal";
+
+        TextBlock Paragraph(string text) => new()
+        {
+            Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, Foreground = SettingsBrush("TextSecondary"),
+        };
+
+        UIElement ComparisonRow(string label, string planName, int? amount, string? rowInterval)
+        {
+            var row = new Grid { ColumnSpacing = 10 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new TextBlock { Text = label, FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Medium, Foreground = SettingsBrush("TextMuted"), VerticalAlignment = VerticalAlignment.Center });
+            var name = new TextBlock { Text = planName, FontSize = 13, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(name, 1);
+            row.Children.Add(name);
+            if (amount is { } cents)
+            {
+                var price = new TextBlock
+                {
+                    Text = SubscriptionService.Shared.FormatPrice(cents) + (rowInterval == "year" ? "/yr" : "/mo"),
+                    FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center,
+                };
+                Grid.SetColumn(price, 2);
+                row.Children.Add(price);
+            }
+            return row;
+        }
+
+        string Explanation(PlanChangePreview p)
+        {
+            if (p.CanSchedule)
+                return $"You keep {p.CurrentPlan} and its credits until then. {plan.Name} starts {When()}, and nothing is charged today.";
+            if (p.Cancelling)
+                return "Your subscription is set to end, so it can't be switched here. Renew it in Billing first.";
+            if (p.HasSchedule)
+                return $"A plan change is already scheduled{(p.PendingPlan is { } pending ? $" ({pending})" : "")}. Review it in Billing.";
+            return "This change has to be confirmed in Billing.";
+        }
+
+        void Render(string? message = null)
+        {
+            body.Children.Clear();
+            switch (phase)
+            {
+                case PlanChangePhase.Loading:
+                    var loading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, MinHeight = 80 };
+                    loading.Children.Add(new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center });
+                    loading.Children.Add(new TextBlock { Text = "Checking your subscription…", FontSize = 12, Foreground = SettingsBrush("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+                    body.Children.Add(loading);
+                    dialog.PrimaryButtonText = string.Empty;
+                    break;
+                case PlanChangePhase.Review or PlanChangePhase.Confirming when preview is not null:
+                    var comparison = new StackPanel { Spacing = 10, Padding = new Thickness(12) };
+                    comparison.Children.Add(ComparisonRow("Now", preview.CurrentPlan, preview.CurrentAmount, preview.CurrentInterval));
+                    comparison.Children.Add(ComparisonRow("From " + (EndDate() ?? "renewal"), preview.TargetPlan ?? plan.Name, preview.TargetAmount, preview.TargetInterval));
+                    body.Children.Add(new Border { Child = comparison, CornerRadius = new CornerRadius(10), Background = new SolidColorBrush(Color.FromArgb(0x14, 0x80, 0x80, 0x80)) });
+                    body.Children.Add(Paragraph(Explanation(preview)));
+                    dialog.PrimaryButtonText = phase == PlanChangePhase.Confirming ? "Switching…"
+                        : preview.CanSchedule ? "Confirm Switch" : "Open Billing";
+                    dialog.IsPrimaryButtonEnabled = phase != PlanChangePhase.Confirming;
+                    break;
+                case PlanChangePhase.Done:
+                    var done = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+                    done.Children.Add(new FontIcon { Glyph = "\uE73E", FontSize = 14, Foreground = SafeBrush("AccentGreen") });
+                    done.Children.Add(new TextBlock { Text = message ?? "Done.", TextWrapping = TextWrapping.Wrap, FontSize = 12.5, FontWeight = Microsoft.UI.Text.FontWeights.Medium, MaxWidth = 380 });
+                    body.Children.Add(done);
+                    dialog.PrimaryButtonText = string.Empty;
+                    dialog.CloseButtonText = "Done";
+                    break;
+                default:
+                    body.Children.Add(Paragraph(message ?? "Couldn't check your subscription. Try again."));
+                    dialog.PrimaryButtonText = contactSupport ? "Contact Support" : string.Empty;
+                    dialog.IsPrimaryButtonEnabled = true;
+                    break;
+            }
+        }
+
+        string UnavailableMessage(Exception error)
+        {
+            // 404: no Stripe subscription behind this plan (granted directly).
+            contactSupport = BillingActions.ServerStatus(error) == 404;
+            if (contactSupport)
+                return $"Your {ViewModel.PlanNameText} plan isn't billed through a subscription, so it can't be switched here. Contact support to change it.";
+            return BillingActions.ServerMessage(error)
+                ?? ErrorPresentation.Message(error, "Couldn't check your subscription. Try again.");
+        }
+
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            if (phase == PlanChangePhase.Review && preview is { CanSchedule: true } reviewed)
+            {
+                // Keep the dialog open through the server call and show the result in place.
+                args.Cancel = true;
+                var deferral = args.GetDeferral();
+                phase = PlanChangePhase.Confirming;
+                Render();
+                try
+                {
+                    await BillingActions.SchedulePlanChangeAsync(plan.Id, interval, reviewed.Version);
+                    phase = PlanChangePhase.Done;
+                    Render($"Done. You'll move to {plan.Name} {When()}.");
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Core.Error("Failed to schedule plan change", ex);
+                    phase = PlanChangePhase.Unavailable;
+                    Render(UnavailableMessage(ex));
+                }
+                deferral.Complete();
+            }
+            else if (phase == PlanChangePhase.Review)
+            {
+                ViewModel.OpenBillingPortalCommand.Execute(null);
+            }
+            else if (phase == PlanChangePhase.Unavailable && contactSupport)
+            {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = "https://meetingflow.app/contact", UseShellExecute = true });
+            }
+        };
+
+        Render();
+        var shown = dialog.ShowAsync();
+        try
+        {
+            preview = await BillingActions.PreviewPlanChangeAsync(plan.Id, interval);
+            phase = PlanChangePhase.Review;
+            Render();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to preview plan change", ex);
+            phase = PlanChangePhase.Unavailable;
+            Render(UnavailableMessage(ex));
+        }
+        await shown;
     }
 
     private void PackAction_Click(object sender, RoutedEventArgs e)
@@ -52,10 +221,34 @@ public sealed partial class SettingsWindow : Window
     public SettingsViewModel ViewModel { get; }
 
 
+    /// Set by the control bar's "New Profile…" before Settings opens; the
+    /// window consumes it once its content can host a dialog.
+    public static bool PendingNewProfile { get; set; }
+
+    private void ConsumePendingNewProfile()
+    {
+        if (!PendingNewProfile || RootGrid?.XamlRoot is null) return;
+        PendingNewProfile = false;
+        DispatcherQueue.TryEnqueue(() => AddProfileBtn_Click(this, new RoutedEventArgs()));
+    }
+
     public SettingsWindow()
     {
         ViewModel = new SettingsViewModel();
         this.InitializeComponent();
+        RootGrid.Loaded += (_, _) => ConsumePendingNewProfile();
+        // Phone Companion: the card opens in one motion and the code arrives in place
+        // (macOS parity) instead of placeholder → spinner row → card at another height.
+        CompanionReadyPanel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (element, _) =>
+        {
+            if (((UIElement)element).Visibility == Visibility.Visible)
+                AnimationHelper.Reveal((UIElement)element, TimeSpan.FromMilliseconds(280), rise: 6);
+        });
+        CompanionQrImage.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (element, _) =>
+        {
+            if (((UIElement)element).Visibility == Visibility.Visible)
+                AnimationHelper.Reveal((UIElement)element, TimeSpan.FromMilliseconds(220), rise: 0);
+        });
 
         Title = "Settings — Meeting Flow";
 
@@ -164,6 +357,8 @@ public sealed partial class SettingsWindow : Window
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)
                 RoutingModeBox.SelectedIndex = ViewModel.SelectedTranscriptionRoutingIndex;
+            UpdateRoutingCards();
+            WhisperModelBox.ItemLabel = item => SettingsViewModel.WhisperModelTitle(item as string);
             if (STTEngineBox is not null) STTEngineBox.SelectedIndex = ViewModel.SelectedSTTEngineIndex;
         }
         catch (Exception ex)
@@ -324,6 +519,38 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    private void AccountPlanBilling_Click(object sender, RoutedEventArgs e) =>
+        SelectTab(SettingsViewModel.SubscriptionTabIndex);
+
+    private async void AccountSignOut_Click(object sender, RoutedEventArgs e)
+    {
+        if (await ConfirmDestructiveAsync(
+                "Sign out of Meeting Flow?",
+                "You can sign back in at any time.",
+                "Sign Out"))
+        {
+            ViewModel.SignOutCommand.Execute(null);
+        }
+    }
+
+    private async void RenameProfileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var nameBox = new TextBox { Text = ViewModel.ActiveProfileName, MinWidth = 260 };
+        nameBox.SelectAll();
+        var dialog = new ContentDialog
+        {
+            Title = "Rename Profile",
+            Content = nameBox,
+            PrimaryButtonText = "Save",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = RootGrid.XamlRoot,
+            RequestedTheme = RootGrid.ActualTheme
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        ViewModel.RenameActiveProfile(nameBox.Text);
+    }
+
     private async void DeleteProfileBtn_Click(object sender, RoutedEventArgs e)
     {
         if (!ViewModel.CanDeleteActiveProfile) return;
@@ -344,6 +571,7 @@ public sealed partial class SettingsWindow : Window
 
         ViewModel.SetTranscriptionRoutingMode(
             ViewModel.TranscriptionRoutingModeValues[RoutingModeBox.SelectedIndex]);
+        UpdateRoutingCards();
 
         _initializingSelections = true;
         try
@@ -352,6 +580,113 @@ public sealed partial class SettingsWindow : Window
                 STTEngineBox.SelectedIndex = ViewModel.SelectedSTTEngineIndex;
         }
         finally { _initializingSelections = false; }
+    }
+
+    private void RoutingCard_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag } && int.TryParse(tag, out var index) && RoutingModeBox is not null)
+            RoutingModeBox.SelectedIndex = index; // runs RoutingModeBox_SelectionChanged
+    }
+
+    /// <summary>Selected mode: brand-tinted fill and stroke; others neutral.</summary>
+    private void UpdateRoutingCards()
+    {
+        var selected = ViewModel.SelectedTranscriptionRoutingIndex;
+        var cards = new[] { RoutingCard0, RoutingCard1, RoutingCard2 };
+        for (var i = 0; i < cards.Length; i++)
+        {
+            if (cards[i] is null) continue;
+            var on = i == selected;
+            cards[i].Background = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(26, 0xFF, 0x55, 0x00) : Windows.UI.Color.FromArgb(9, 0xFF, 0xFF, 0xFF));
+            cards[i].BorderBrush = new SolidColorBrush(on ? Windows.UI.Color.FromArgb(140, 0xFF, 0x55, 0x00) : Windows.UI.Color.FromArgb(26, 0xFF, 0xFF, 0xFF));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(cards[i], on ? "Selected" : string.Empty);
+        }
+    }
+
+    // ── Microphone test (macOS parity): a few seconds of level, then stop. ──
+    private NAudio.CoreAudioApi.WasapiCapture? _micTest;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _micTestTimer;
+    private bool _micTestHeard;
+
+    private void MicTestButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_micTest is not null || App.Current?.IsMicrophoneCapturing == true) return;
+        try
+        {
+            var capture = new NAudio.CoreAudioApi.WasapiCapture();
+            var isFloat = capture.WaveFormat.Encoding == NAudio.Wave.WaveFormatEncoding.IeeeFloat;
+            var channels = Math.Max(1, capture.WaveFormat.Channels);
+            capture.DataAvailable += (_, args) =>
+            {
+                // Peak of channel 0 only: never converts, so multi-channel inputs cannot zero it.
+                double peak = 0;
+                var bytesPerSample = isFloat ? 4 : 2;
+                var frame = bytesPerSample * channels;
+                for (var offset = 0; offset + bytesPerSample <= args.BytesRecorded; offset += frame)
+                {
+                    var sample = isFloat
+                        ? Math.Abs(BitConverter.ToSingle(args.Buffer, offset))
+                        : Math.Abs(BitConverter.ToInt16(args.Buffer, offset) / 32768.0);
+                    if (sample > peak) peak = sample;
+                }
+                var db = 20 * Math.Log10(Math.Max(peak, 0.00001));
+                var level = Math.Clamp((db + 50) / 40, 0, 1);
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_micTest is null) return;
+                    MicTestLevel.Value = level;
+                    if (level > 0.45 && !_micTestHeard)
+                    {
+                        _micTestHeard = true;
+                        MicTestLabel.Text = "Hearing you";
+                        MicTestLabel.Foreground = SafeBrush("StatusSuccess");
+                    }
+                });
+            };
+            _micTest = capture;
+            _micTestHeard = false;
+            MicTestLabel.Text = "Say something…";
+            MicTestLabel.Foreground = SafeBrush("TextSecondary");
+            MicTestPanel.Visibility = Visibility.Visible;
+            MicTestButton.Visibility = Visibility.Collapsed;
+            capture.StartRecording();
+
+            _micTestTimer = DispatcherQueue.CreateTimer();
+            _micTestTimer.Interval = TimeSpan.FromSeconds(6);
+            _micTestTimer.IsRepeating = false;
+            _micTestTimer.Tick += (_, _) => StopMicTest();
+            _micTestTimer.Start();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Microphone test failed: {ex.Message}");
+            StopMicTest();
+            MicTestLabel.Text = "Couldn't open the microphone";
+            MicTestPanel.Visibility = Visibility.Visible;
+        }
+    }
+
+    /// <summary>A themed brush that never throws when the key is missing.</summary>
+    private static Brush SafeBrush(string key)
+    {
+        if (Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush) return brush;
+        return new SolidColorBrush(Microsoft.UI.Colors.Gray);
+    }
+
+    private void StopMicTest()
+    {
+        _micTestTimer?.Stop();
+        _micTestTimer = null;
+        var capture = _micTest;
+        _micTest = null;
+        if (capture is not null)
+        {
+            try { capture.StopRecording(); } catch { }
+            capture.Dispose();
+        }
+        MicTestLevel.Value = 0;
+        MicTestPanel.Visibility = Visibility.Collapsed;
+        MicTestButton.Visibility = Visibility.Visible;
     }
 
     private void STTEngineBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -478,6 +813,7 @@ public sealed partial class SettingsWindow : Window
         {
             // OnViewModelPropertyChanged loads History / refreshes Subscription for the new tab.
             ViewModel.SelectedTabIndex = index;
+            ConsumePendingNewProfile();
         }
         catch (Exception ex)
         {
@@ -569,6 +905,10 @@ public sealed partial class SettingsWindow : Window
             // Persist to the ACTIVE PROFILE — this is what the AI runtime reads.
             // (Mirrors macOS InterviewSetupView.parseRawText writing to activeProfile.)
             var profile = ProfileManager.Shared.ActiveProfile;
+            var changed = new System.Collections.Generic.List<string>();
+            if (!string.IsNullOrWhiteSpace(result.Role) && result.Role != profile.Role) changed.Add("role");
+            if (!string.IsNullOrWhiteSpace(result.ExperienceLevel) && result.ExperienceLevel != profile.ExperienceLevel) changed.Add("level");
+            if (!string.IsNullOrWhiteSpace(result.Industry) && result.Industry != profile.Industry) changed.Add("industry");
             if (!string.IsNullOrWhiteSpace(result.Role)) profile.Role = result.Role;
             // Keep the full text. The parser's summary is 2-3 sentences; replacing
             // the CV with it left the answer model without the employers, metrics,
@@ -593,12 +933,27 @@ public sealed partial class SettingsWindow : Window
             finally { _initializingSelections = false; }
 
             AppLogger.Core.Info("Resume auto-filled successfully.");
+            ProfileParseErrorText.Visibility = Visibility.Collapsed;
+            ProfileParseConfirmText.Text = changed.Count == 0
+                ? "✓ Résumé read. Nothing new to fill in."
+                : "✓ Updated your " + JoinNatural(changed) + " below.";
+            ProfileParseConfirmText.Visibility = Visibility.Visible;
         }
         catch (Exception ex)
         {
             AppLogger.Core.Error("AI resume parsing failed", ex);
+            ProfileParseConfirmText.Visibility = Visibility.Collapsed;
+            ProfileParseErrorText.Text = "Couldn't read that résumé. Try again or paste the text instead.";
+            ProfileParseErrorText.Visibility = Visibility.Visible;
         }
     }
+
+    private static string JoinNatural(System.Collections.Generic.IReadOnlyList<string> parts) => parts.Count switch
+    {
+        1 => parts[0],
+        2 => $"{parts[0]} and {parts[1]}",
+        _ => string.Join(", ", parts.Take(parts.Count - 1)) + $" and {parts[^1]}",
+    };
 
     // macOS: the "/yr billed annually" caption arrives with .move(edge: .top).combined(with: .opacity).
     private void BillingDetail_Loaded(object sender, RoutedEventArgs e)
@@ -631,12 +986,12 @@ public sealed partial class SettingsWindow : Window
             .FirstOrDefault(element => element.Visibility == Visibility.Visible);
         if (page is null) return;
         var sections = page is Panel panel ? panel.Children.OfType<FrameworkElement>() : new[] { page };
-        int order = 0;
+        // Page content appears at once; only the sidebar capsule slides. The
+        // staggered fade-and-rise read as the page jumping on every switch,
+        // which people do many times a session (macOS parity). Still called so
+        // a section left mid-animation is settled.
         foreach (var section in sections.Where(element => element.Visibility == Visibility.Visible))
-        {
-            AnimationHelper.RevealSettingsSection(section, Math.Min(order, 3) * 10, animatePointerSelection);
-            order++;
-        }
+            AnimationHelper.RevealSettingsSection(section, animate: false);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -697,13 +1052,26 @@ public sealed partial class SettingsWindow : Window
     {
         if (NoSessionsPanel is null) return;
         bool none = ViewModel.Sessions.Count == 0;
-        NoSessionsTitle.Text = none ? "No meetings saved yet" : "No sessions match";
+        var query = (ViewModel.HistorySearchQuery ?? string.Empty).Trim();
+        // Says what was searched and offers the way back (macOS parity).
+        NoSessionsTitle.Text = none ? "No meetings saved yet"
+            : query.Length > 0 ? $"No meetings match “{query}”" : "No meetings in this view";
         NoSessionsLabel.Text = none
             ? "Completed meetings will appear here with their transcript and report."
-            : "Try a different profile name or clear the current filter.";
+            : query.Length > 0 ? "Search looks at each meeting's first question and profile name."
+            : "Nothing matches the current filter.";
+        NoSessionsIcon.Glyph = none ? "\uE81C" : "\uE721";
+        NoSessionsShowAll.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
         NoSessionsPanel.Visibility = ViewModel.VisibleSessions.Count == 0
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private void NoSessionsShowAll_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.HistorySearchQuery = string.Empty;
+        ViewModel.HistoryFilterIndex = 0;
+        HistoryFilterIcon.Foreground = SettingsBrush("TextSecondary");
     }
 
     private void HistoryFilterFlyout_Opening(object? sender, object e)
@@ -805,8 +1173,8 @@ public sealed partial class SettingsWindow : Window
             Margin = new Thickness(0, 0, 0, 4),
         };
         legend.Children.Add(TranscriptLegendItem("You", Color.FromArgb(255, 16, 185, 129)));
-        legend.Children.Add(TranscriptLegendItem("Interviewer", Color.FromArgb(255, 91, 155, 255)));
-        legend.Children.Add(TranscriptLegendItem("AI assist", Color.FromArgb(255, 168, 85, 247)));
+        legend.Children.Add(TranscriptLegendItem("Speaker", Color.FromArgb(255, 91, 155, 255)));
+        legend.Children.Add(TranscriptLegendItem("AI answer", Color.FromArgb(255, 168, 85, 247)));
         legend.Children.Add(new TextBlock
         {
             Text = "Select text to copy",
@@ -855,7 +1223,15 @@ public sealed partial class SettingsWindow : Window
         }
 
         DateTime? previousStamp = null;
-        var allTurns = Models.HistoryTranscript.Expand(item.Session.Turns).ToList();
+        // Without back-to-back repeats: an answer recorded twice (a retry, a regenerated
+        // copy) showed as two identical bubbles (macOS parity).
+        var allTurns = new System.Collections.Generic.List<ConversationTurn>();
+        foreach (var expanded in Models.HistoryTranscript.Expand(item.Session.Turns))
+        {
+            if (allTurns.Count > 0 && allTurns[^1].Speaker == expanded.Speaker
+                && (allTurns[^1].Text ?? string.Empty).Trim() == (expanded.Text ?? string.Empty).Trim()) continue;
+            allTurns.Add(expanded);
+        }
         int renderVersion = ++_transcriptRenderVersion;
         int nextTurn = 0;
 
@@ -877,7 +1253,8 @@ public sealed partial class SettingsWindow : Window
 
             // macOS SessionDetailView: AI is the soft brand orange, the interviewer is info blue,
             // the candidate is success green, and unattributed microphone audio is brand orange.
-            string labelText = isAi ? "AI ASSISTANT" : isInterviewer ? "INTERVIEWER" : isUnattributed ? "MIC · UNATTRIBUTED" : "YOU";
+            // Same names as the live overlay: "Speaker", "You", "AI answer".
+            string labelText = isAi ? "AI ANSWER" : isInterviewer ? "SPEAKER" : isUnattributed ? "MIC · UNATTRIBUTED" : "YOU";
             Color roleColor = isAi ? Color.FromArgb(255, 0xFF, 0x9D, 0x5C)
                 : isInterviewer ? Color.FromArgb(255, 91, 155, 255)
                 : isUnattributed ? Color.FromArgb(255, 0xFF, 0x55, 0x00)
@@ -1205,6 +1582,7 @@ public sealed partial class SettingsWindow : Window
     private void Window_Closed(object sender, WindowEventArgs args)
     {
         _resumeWindowClosed = true;
+        StopMicTest();
         _windowSizeConstraints.Dispose();
         try
         {
@@ -1240,6 +1618,42 @@ public sealed partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLogger.Core.Error("Failed to open the cancellation page", ex);
+            // Its own title and reason; it used to fail silently (macOS said "Checkout Failed").
+            string message = BillingActions.ServerStatus(ex) == 404
+                ? "This plan isn't billed through a subscription, so there is nothing to cancel here. Contact support if you want to change it."
+                : BillingActions.ServerMessage(ex)
+                    ?? ErrorPresentation.Message(ex, "Couldn't open the cancellation page. Check your connection and try again.");
+            var dialog = new ContentDialog
+            {
+                Title = "Couldn't Open Cancellation",
+                Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = "Contact Support",
+                CloseButtonText = "OK",
+                DefaultButton = ContentDialogButton.Close,
+                RequestedTheme = RootGrid.ActualTheme,
+                XamlRoot = Content.XamlRoot,
+            };
+            if (await dialog.ShowAsync() == ContentDialogResult.Primary)
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = "https://meetingflow.app/contact", UseShellExecute = true });
         }
+    }
+
+    /// <summary>
+    /// The promo field stays behind a quiet link: an always-open code box sent
+    /// people away from checkout to hunt for a code they don't have (macOS parity).
+    /// </summary>
+    private void PromoReveal_Click(object sender, RoutedEventArgs e)
+    {
+        PromoRevealLink.Visibility = Visibility.Collapsed;
+        PromoCard.Visibility = Visibility.Visible;
+        AnimationHelper.Reveal(PromoCard, TimeSpan.FromMilliseconds(240), rise: 4);
+        PromoCodeInput.Focus(FocusState.Programmatic);
+    }
+
+    private void PromoCard_Loaded(object sender, RoutedEventArgs e)
+    {
+        bool open = !string.IsNullOrEmpty(ViewModel.PromoCode) || !string.IsNullOrEmpty(ViewModel.PromoMessage);
+        PromoCard.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        PromoRevealLink.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
     }
 }

@@ -36,15 +36,20 @@ public struct HistoryDataView: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 5) {
-                        Text("History & data")
+                        Text("Meetings")
                             .font(.system(size: 22, weight: .bold, design: .rounded))
-                        Text("Browse your meetings, revisit the conversation, and keep useful reports close at hand.")
+                        Text("Every meeting with its transcript and report. Data controls are at the bottom.")
                             .font(.system(size: 12, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                     }
 
+                    // Sized to the window rather than a fixed band, so the
+                    // list and transcript use the space the user gave them
+                    // and the page itself scrolls only to reach Data management.
                     SessionHistoryView()
-                        .frame(minHeight: 560, idealHeight: 600, maxHeight: 680)
+                        .containerRelativeFrame(.vertical) { height, _ in
+                            min(900, max(520, height - 150))
+                        }
 
                     ModernSettingsSection("Data management", icon: "internaldrive") {
                         VStack(alignment: .leading, spacing: 16) {

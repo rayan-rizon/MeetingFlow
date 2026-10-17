@@ -50,6 +50,15 @@ enum MeetingCreditEstimate {
         return "about \(hours) h \(remainder) min"
     }
 
+    /// Planning figure for a plan or pack, at the default Smart Saver rate:
+    /// "~20 h", "~2 h 25 min". The engine in use can change the real figure,
+    /// which is why every caller labels it as an estimate.
+    static func approximateMeetingTime(credits: Double) -> String? {
+        guard credits > 0 else { return nil }
+        let minutes = credits / AppConfig.estimatedMixedCreditsPerMinute
+        return describe(minutes: minutes).replacingOccurrences(of: "about ", with: "~")
+    }
+
     /// Fewer than this many minutes left reads as urgent.
     static let urgentMinutes = 3.0
 }

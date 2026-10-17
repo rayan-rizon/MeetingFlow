@@ -201,6 +201,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             EventBus.Shared.PublishSettingsOpenRequested());
         OpenProfileSettingsCommand = new WinUIRelayCommand(() =>
             EventBus.Shared.PublishSettingsOpenRequested("profile"));
+        NewProfileCommand = new WinUIRelayCommand(() =>
+            EventBus.Shared.PublishSettingsOpenRequested("profile-new"));
         ShowAuthGateCommand = new WinUIRelayCommand(() =>
             EventBus.Shared.PublishOpenAuthRequested());
         QuitCommand = new WinUIRelayCommand(() =>
@@ -370,8 +372,19 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string StreamingQuestion
     {
         get => _streamingQuestion;
-        private set => SetField(ref _streamingQuestion, value);
+        private set
+        {
+            if (SetField(ref _streamingQuestion, value))
+            {
+                OnPropertyChanged(nameof(ActiveQuestionLine));
+                OnPropertyChanged(nameof(HasActiveQuestion));
+            }
+        }
     }
+
+    /// The question the current answer is for, shown as one line above it.
+    public string ActiveQuestionLine => (_streamingQuestion ?? string.Empty).Trim();
+    public bool HasActiveQuestion => ActiveQuestionLine.Length > 0;
 
     public bool ShowUndoToast
     {
@@ -785,7 +798,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             : Brush(0xFF, 0x9A, 0x9A, 0x9A);
 
     public string PopoverStealthSubtitle =>
-        AppPreferences.Shared.StealthMode ? "Hidden from screen sharing" : "Visible to screen sharing";
+        AppPreferences.Shared.StealthMode ? "Hidden from screen shares" : "Visible in screen shares";
 
     // ED1A Hide / E7B3 RedEye ≈ eye.slash.fill / eye.fill
     public string PopoverStealthGlyph => AppPreferences.Shared.StealthMode ? "" : "";
@@ -793,7 +806,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public SolidColorBrush PopoverStealthSubtitleBrush =>
         AppPreferences.Shared.StealthMode
             ? Brush(0xFF, 0x62, 0xCF, 0x91)
-            : Brush(0xFF, 0x9A, 0x9A, 0x9A);
+            // Off is a risk the user should notice: warning amber, not grey.
+            : Brush(0xFF, 0xFB, 0xBF, 0x24);
 
     public void NotifyPopoverRowsChanged()
     {
@@ -858,6 +872,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         foreach (var profile in ProfileManager.Shared.Profiles)
             ProfileChoices.Add(new ProfileChoice(profile.Id, profile.ProfileName, profile.Id == activeId));
         OnPropertyChanged(nameof(ShowManageProfiles));
+        OnPropertyChanged(nameof(CanCreateProfile));
     }
 
     /// <summary>Active profile name shown on the Profile chip.</summary>
@@ -922,6 +937,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public WinUIRelayCommand SignOutCommand { get; private set; } = null!;
     public WinUIRelayCommand OpenFullSettingsCommand { get; private set; } = null!;
     public WinUIRelayCommand OpenProfileSettingsCommand { get; private set; } = null!;
+    public WinUIRelayCommand NewProfileCommand { get; private set; } = null!;
+    public bool CanCreateProfile => SubscriptionService.Shared.CanCreateProfile;
     public WinUIRelayCommand ShowAuthGateCommand { get; private set; } = null!;
     public WinUIRelayCommand QuitCommand { get; private set; } = null!;
 
@@ -1049,9 +1066,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ShowMoreResponses)); OnPropertyChanged(nameof(ShowAlternatesLoading));
         OnPropertyChanged(nameof(ShowGenerateAlternates)); OnPropertyChanged(nameof(CanGenerateAlternates));
         OnPropertyChanged(nameof(AlternateIndexText)); OnPropertyChanged(nameof(AlternativesError));
+        OnPropertyChanged(nameof(ShowFooter));
     }
 
-    public bool ShowFooter => !ShowMeetingReport && HasResponse;
+    /// The footer only carries answer alternates now; with the category chip
+    /// moved to the answer header, it would otherwise be an empty strip.
+    public bool ShowFooter => !ShowMeetingReport && HasResponse
+        && (ShowMoreResponses || ShowAlternatesLoading || ShowGenerateAlternates || !string.IsNullOrEmpty(AlternativesError));
     public string TranscriptToggleText => IsExpanded ? "Hide" : "Show/Hide";
     public string ToggleButtonText => IsListening ? "Stop Meeting" : "Start Meeting";
     public string ToggleButtonIcon => IsListening ? "Pause" : "Play";
@@ -2163,6 +2184,19 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             {
                 if (matchesSearch || item.IsPinned) FilteredTranscriptItems.Add(item);
             }
+        }
+        OnPropertyChanged(nameof(SearchMatchText));
+    }
+
+    /// "3 lines" / "No matches" beside the search field (macOS parity).
+    public string SearchMatchText
+    {
+        get
+        {
+            if (!IsSearching || string.IsNullOrWhiteSpace(SearchQuery)) return string.Empty;
+            var count = TranscriptItems.Count(item =>
+                item.Text.IndexOf(SearchQuery, StringComparison.OrdinalIgnoreCase) >= 0);
+            return count == 0 ? "No matches" : $"{count} {(count == 1 ? "line" : "lines")}";
         }
     }
 

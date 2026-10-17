@@ -9,6 +9,8 @@ struct TranscriptSearchBar: View {
     @Binding var searchQuery: String
     @Binding var isSearching: Bool
     var pinnedCount: Int
+    /// Lines that contain the query; nil while the field is empty.
+    var matchCount: Int? = nil
 
     @FocusState private var isFocused: Bool
 
@@ -29,6 +31,15 @@ struct TranscriptSearchBar: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .focused($isFocused)
+
+            if let matchCount {
+                Text(matchCount == 0 ? "No matches" : "\(matchCount) \(matchCount == 1 ? "line" : "lines")")
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+                    .accessibilityLabel(matchCount == 0 ? "No matches" : "\(matchCount) matching lines")
+            }
 
             if !searchQuery.isEmpty {
                 Button {
@@ -58,7 +69,7 @@ struct TranscriptSearchBar: View {
             Button(action: dismissSearch) {
                 Text("Done")
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.statusInfo)
+                    .foregroundStyle(.primary)
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)

@@ -35,13 +35,37 @@ struct SessionHistoryView: View {
             }
 
             let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesQuery = query.isEmpty || summary.profileName.localizedCaseInsensitiveContains(query)
+            let matchesQuery = query.isEmpty
+                || summary.displayTitle.localizedCaseInsensitiveContains(query)
+                || summary.profileName.localizedCaseInsensitiveContains(query)
             return matchesFilter && matchesQuery
         }
     }
 
     private var reportCount: Int {
         store.summaries.filter(\.hasReport).count
+    }
+
+    private var trimmedQuery: String {
+        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var noMatchTitle: String {
+        trimmedQuery.isEmpty ? "No meetings in this view" : "No meetings match “\(trimmedQuery)”"
+    }
+
+    private var noMatchMessage: String {
+        if trimmedQuery.isEmpty { return "Nothing is \(filter.rawValue.lowercased())." }
+        return filter == .all
+            ? "Search looks at each meeting's first question and profile name."
+            : "Search looks in \(filter.rawValue.lowercased()) only."
+    }
+
+    private var historyCountLine: String {
+        let meetings = store.summaries.count
+        let meetingWord = meetings == 1 ? "meeting" : "meetings"
+        let reportWord = reportCount == 1 ? "report" : "reports"
+        return "\(meetings) \(meetingWord) · \(reportCount) \(reportWord) ready"
     }
 
     var body: some View {
@@ -55,11 +79,21 @@ struct SessionHistoryView: View {
                     message: "Completed meetings will appear here with their transcript and report."
                 )
             } else if filteredSummaries.isEmpty {
+                // Says what was searched and offers the way back, instead of a
+                // filter glyph that read as a second filter control.
                 HistoryEmptyState(
-                    icon: "line.3.horizontal.decrease.circle",
-                    title: "No sessions match",
-                    message: "Try a different profile name or clear the current filter."
+                    icon: "magnifyingglass",
+                    title: noMatchTitle,
+                    message: noMatchMessage,
+                    actionTitle: "Show all meetings",
+                    action: {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            searchQuery = ""
+                            filter = .all
+                        }
+                    }
                 )
+                .transition(.opacity)
             } else {
                 let layout = isCompact
                     ? AnyLayout(VStackLayout(spacing: 0))
@@ -112,7 +146,7 @@ struct SessionHistoryView: View {
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                 }
 
-                Text("\(store.summaries.count) sessions · \(reportCount) reports ready")
+                Text(historyCountLine)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
@@ -124,11 +158,20 @@ struct SessionHistoryView: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(.secondary)
-                    TextField("Search profiles", text: $searchQuery)
+                    TextField("Search meetings", text: $searchQuery)
                         .textFieldStyle(.plain)
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .frame(width: 126)
-                        .accessibilityLabel("Search meeting profiles")
+                        .accessibilityLabel("Search meetings")
+                    if !searchQuery.isEmpty {
+                        Button { searchQuery = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
+                    }
                 }
                 .padding(.horizontal, 9)
                 .padding(.vertical, 7)
@@ -147,12 +190,31 @@ struct SessionHistoryView: View {
                         }
                     }
                 } label: {
-                    Image(systemName: "line.3.horizontal.decrease.circle")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(filter == .all ? .secondary : Color.brandOrange)
-                        .frame(width: 30, height: 30)
+                    // One control: the glyph plus the active filter name. The
+                    // borderless menu's own chevron used to sit apart at the
+                    // far edge and read as a second, separate filter.
+                    HStack(spacing: 5) {
+                        Image(systemName: "line.3.horizontal.decrease")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(filter == .all ? "All" : (filter == .withReports ? "Reports" : "Transcripts"))
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .foregroundStyle(filter == .all ? Color.secondary : Color.brandOrange)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .background(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .stroke(Color.settingsStroke.opacity(0.7), lineWidth: 0.6)
+                    }
                 }
-                .menuStyle(.borderlessButton)
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.plain)
+                .fixedSize()
                 .help("Filter meeting history")
                 .accessibilityLabel("Filter meeting history")
                 .accessibilityValue(filter.rawValue)
@@ -241,12 +303,14 @@ private struct HistoryEmptyState: View {
     let icon: String
     let title: String
     let message: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
 
     var body: some View {
         VStack(spacing: 11) {
             Image(systemName: icon)
                 .font(.system(size: 30, weight: .medium))
-                .foregroundStyle(Color.brandOrange.opacity(0.78))
+                .foregroundStyle(.secondary)
             Text(title)
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
             Text(message)
@@ -254,6 +318,11 @@ private struct HistoryEmptyState: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 280)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(.pill)
+                    .padding(.top, 4)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(30)
@@ -270,9 +339,10 @@ private struct SessionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text(summary.profileName)
+                Text(summary.displayTitle)
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .help(summary.displayTitle)
 
                 Spacer(minLength: 4)
 
@@ -285,7 +355,7 @@ private struct SessionRow: View {
             }
 
             HStack(spacing: 7) {
-                Text(summary.date, format: .dateTime.month(.abbreviated).day().hour().minute())
+                Text(rowSubtitle)
                     .font(.system(size: 9.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -318,6 +388,15 @@ private struct SessionRow: View {
         .animation(.easeInOut(duration: 0.16), value: isSelected)
         .onHover { isHovering = $0 }
     }
+
+    /// Date, then the profile when it says something ("Acme SWE" yes,
+    /// "Default Profile" no).
+    private var rowSubtitle: String {
+        let date = summary.date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+        let profile = summary.profileName.trimmingCharacters(in: .whitespaces)
+        guard !profile.isEmpty, profile != "Default Profile" else { return date }
+        return "\(date) · \(profile)"
+    }
 }
 
 private struct SessionDetailView: View {
@@ -328,6 +407,13 @@ private struct SessionDetailView: View {
     enum DetailTab: String, CaseIterable {
         case transcript = "Transcript"
         case report = "Report"
+    }
+
+    private var detailSubtitle: String {
+        let date = session.date.formatted(date: .abbreviated, time: .shortened)
+        let profile = session.profileName.trimmingCharacters(in: .whitespaces)
+        guard !profile.isEmpty, profile != "Default Profile" else { return date }
+        return "\(date) · \(profile)"
     }
 
     var body: some View {
@@ -343,10 +429,11 @@ private struct SessionDetailView: View {
                 .frame(width: 38, height: 38)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(session.profileName)
+                    Text(session.summary.displayTitle)
                         .font(.system(size: 17, weight: .bold, design: .rounded))
                         .lineLimit(1)
-                    Text(session.date.formatted(date: .abbreviated, time: .omitted))
+                        .help(session.summary.displayTitle)
+                    Text(detailSubtitle)
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
@@ -399,6 +486,11 @@ private struct SessionDetailView: View {
                                 .fill(selectedTab == tab ? Color.statusInfo : Color.clear)
                                 .frame(height: 2)
                         }
+                        // The whole tab is the target, not just its glyphs: a
+                        // plain button only hit-tests what it draws, so the
+                        // empty half of each tab ignored clicks.
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(isDisabled)
@@ -459,14 +551,15 @@ private struct SessionDetailView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         transcriptLegend
 
-                        ForEach(Array(session.turns.enumerated()), id: \.element.id) { index, turn in
+                        ForEach(Array(visibleTurns.enumerated()), id: \.element.id) { index, turn in
                     let isInterviewer = turn.speaker == .interviewer
                     let isAI = turn.speaker == .ai
                     let isUnattributed = turn.transcriptSource == .microphoneOnly
                     let isLeft = isInterviewer || isAI || isUnattributed
-                    let roleLabel = isAI ? "AI ASSISTANT" : (isInterviewer ? "INTERVIEWER" : (isUnattributed ? "MIC · UNATTRIBUTED" : "YOU"))
+                    // Same names as the live overlay: "Speaker", "You", "AI answer".
+                    let roleLabel = isAI ? "AI ANSWER" : (isInterviewer ? "SPEAKER" : (isUnattributed ? "MIC · UNATTRIBUTED" : "YOU"))
                     let roleColor = isAI ? Color.brandOrangeSoft : (isInterviewer ? Color.statusInfo : (isUnattributed ? Color.brandOrange : Color.statusSuccess))
-                    let previousTurn = index > 0 ? session.turns[index - 1] : nil
+                    let previousTurn = index > 0 ? visibleTurns[index - 1] : nil
                     let shouldShowTimestamp = previousTurn.map {
                         !Calendar.current.isDate(turn.timestamp, equalTo: $0.timestamp, toGranularity: .minute)
                     } ?? true
@@ -525,11 +618,27 @@ private struct SessionDetailView: View {
         }
     }
 
+    /// The saved turns without back-to-back repeats: an answer that was
+    /// recorded twice (a retry, a regenerated copy) showed as two identical
+    /// bubbles.
+    private var visibleTurns: [ConversationTurn] {
+        var result: [ConversationTurn] = []
+        for turn in session.turns {
+            if let last = result.last, last.speaker == turn.speaker,
+               last.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                   == turn.text.trimmingCharacters(in: .whitespacesAndNewlines) {
+                continue
+            }
+            result.append(turn)
+        }
+        return result
+    }
+
     private var transcriptLegend: some View {
         HStack(spacing: 12) {
             transcriptLegendItem("You", color: .statusSuccess)
-            transcriptLegendItem("Interviewer", color: .statusInfo)
-            transcriptLegendItem("AI assist", color: .brandOrangeSoft)
+            transcriptLegendItem("Speaker", color: .statusInfo)
+            transcriptLegendItem("AI answer", color: .brandOrangeSoft)
             Spacer(minLength: 0)
             Text("Select text to copy")
                 .font(.system(size: 9, weight: .medium, design: .rounded))

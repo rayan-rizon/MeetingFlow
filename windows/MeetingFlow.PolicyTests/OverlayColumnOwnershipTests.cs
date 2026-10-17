@@ -25,7 +25,7 @@ public class OverlayColumnOwnershipTests
         var document = Load();
         var newSession = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "NewSessionButton");
         Assert.Null(newSession.Attribute("IsEnabled"));
-        var clear = document.Descendants().Single(e => e.Attribute("ToolTipService.ToolTip")?.Value == "Clear Transcript");
+        var clear = document.Descendants().Single(e => e.Attribute("ToolTipService.ToolTip")?.Value == "Clear session (you can undo)");
         Assert.Equal("{Binding CanClearSession}", clear.Attribute("IsEnabled")?.Value);
     }
 

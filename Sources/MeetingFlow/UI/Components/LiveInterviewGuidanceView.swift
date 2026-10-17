@@ -129,6 +129,12 @@ private struct GuidanceCue: View {
 private struct AnswerCoverageView: View {
     let coverage: AnswerCoverageState
 
+    private var missingSummary: String? {
+        let missing = coverage.items.filter { !$0.isCovered }.map(\.text)
+        guard !missing.isEmpty, missing.count < coverage.items.count else { return nil }
+        return "Still to cover: " + missing.joined(separator: ", ")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
@@ -143,17 +149,39 @@ private struct AnswerCoverageView: View {
 
             FlowLayout(spacing: 5) {
                 ForEach(coverage.items) { item in
-                    Text(item.text)
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
-                        .foregroundStyle(item.isCovered ? .statusSuccess : .secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule()
-                                .fill(item.isCovered ? Color.statusSuccess.opacity(0.12) : Color.primary.opacity(0.05))
-                        )
-                        .accessibilityLabel("\(item.text), \(item.isCovered ? "covered" : "not covered")")
+                    // State reads from the glyph as well as the colour, so it
+                    // survives colour blindness and a dimmed backdrop.
+                    HStack(spacing: 3) {
+                        Image(systemName: item.isCovered ? "checkmark" : "circle.dashed")
+                            .font(.system(size: 7.5, weight: .heavy))
+                        Text(item.text)
+                            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                    }
+                    .foregroundStyle(item.isCovered ? .statusSuccess : .secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(
+                        Capsule()
+                            .fill(item.isCovered ? Color.statusSuccess.opacity(0.12) : Color.primary.opacity(0.05))
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(item.isCovered ? Color.clear : Color.primary.opacity(0.14),
+                                          style: StrokeStyle(lineWidth: 0.6, dash: [2, 2]))
+                    )
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(item.text), \(item.isCovered ? "covered" : "not covered")")
                 }
+            }
+
+            // Name what is still missing: "3/4" alone left the reader to work
+            // out which chip was the grey one mid-answer.
+            if let missing = missingSummary {
+                Text(missing)
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
             }
         }
         .accessibilityElement(children: .contain)

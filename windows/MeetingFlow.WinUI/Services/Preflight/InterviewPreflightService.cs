@@ -63,7 +63,7 @@ public static class InterviewPreflightService
                 "Transcription",
                 UsesLocalDraftLane()
                     ? OfflineModelResources.SetupDetail(WhisperState.Shared.Phase, WhisperState.Shared.FailureMessage, UsesCloudInterviewerLane())
-                    : online ? "Cloud transcription is selected · uses credits." : "Reconnect before using cloud transcription.",
+                    : online ? "Live cloud captions · uses credits" : "Reconnect before using cloud transcription.",
                 UsesLocalDraftLane()
                     ? (WhisperState.Shared.IsModelReady ? InterviewPreflightState.Ready : InterviewPreflightState.Limited)
                     : (online ? InterviewPreflightState.Ready : InterviewPreflightState.NeedsAttention)),
@@ -84,7 +84,7 @@ public static class InterviewPreflightService
                 "AI access",
                 aiReady
                     ? "Account and credits ready · model checked when needed"
-                    : "Account or available credits need attention",
+                    : "Answers may not arrive — sign in or add credits",
                 aiReady ? InterviewPreflightState.Ready : InterviewPreflightState.Limited),
             new(
                 "Screen context",

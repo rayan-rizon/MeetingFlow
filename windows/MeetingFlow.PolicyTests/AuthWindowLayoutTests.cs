@@ -33,7 +33,7 @@ public sealed class AuthWindowLayoutTests
         var names = NamedElements(LoadAuthWindow());
 
         // macOS AuthGateView: featurePill(waveform, "Live transcription"),
-        // (sparkles, "AI answers"), (eye.slash, "Invisible").
+        // (sparkles, "AI answers"), (eye.slash, "Stealth mode").
         Assert.Contains("PillTranscription", names);
         Assert.Contains("PillAnswers", names);
         Assert.Contains("PillInvisible", names);
@@ -41,7 +41,7 @@ public sealed class AuthWindowLayoutTests
         string xaml = LoadAuthWindow().ToString();
         Assert.Contains("Live transcription", xaml, StringComparison.Ordinal);
         Assert.Contains("AI answers", xaml, StringComparison.Ordinal);
-        Assert.Contains("Invisible", xaml, StringComparison.Ordinal);
+        Assert.Contains("Stealth mode", xaml, StringComparison.Ordinal);
     }
 
     [Fact]

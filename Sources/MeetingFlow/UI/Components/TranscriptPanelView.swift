@@ -436,9 +436,10 @@ struct TranscriptPanelView: View {
                 Text("\(contextManager.pinnedTurnIDs.count) pinned")
                     .font(.system(size: 9, weight: .semibold, design: .rounded))
                     .contentTransition(.numericText())
+                // Say what the click does. A bare "×" read as "unpin all".
                 if showingOnlyPinned {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 7, weight: .bold))
+                    Text("· Show all")
+                        .font(.system(size: 9, weight: .semibold, design: .rounded))
                 }
             }
             .foregroundStyle(Color.brandOrange)
@@ -469,7 +470,8 @@ struct TranscriptPanelView: View {
                 TranscriptSearchBar(
                     searchQuery: $searchQuery,
                     isSearching: $isSearching,
-                    pinnedCount: contextManager.pinnedTurnIDs.count
+                    pinnedCount: contextManager.pinnedTurnIDs.count,
+                    matchCount: searchQuery.isEmpty ? nil : filteredHistory.count
                 )
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -719,9 +721,12 @@ private struct TranscriptRowHeader<Trailing: View>: View {
 
     var body: some View {
         HStack(spacing: 6) {
+            // Time and status sit beside the name on both sides, next to the
+            // bubble they describe. Pushed to the far edge, "You" had its time
+            // on the left and "Speaker" on the right of an identical row.
             if speaker.isTrailing {
-                trailing
                 Spacer(minLength: 4)
+                trailing
                 liveTag
                 name
                 icon
@@ -729,8 +734,8 @@ private struct TranscriptRowHeader<Trailing: View>: View {
                 icon
                 name
                 liveTag
-                Spacer(minLength: 4)
                 trailing
+                Spacer(minLength: 4)
             }
         }
     }

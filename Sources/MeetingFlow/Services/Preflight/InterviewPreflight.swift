@@ -149,7 +149,7 @@ public enum InterviewPreflightEngine {
             checks.append(check("transcription", "Transcription", detail, "waveform.and.mic", state))
         case .nova3, .deepgramFlux, .soniox:
             let detail = inputs.networkOnline
-                ? "\(inputs.transcriptionEngine.displayName) · uses credits"
+                ? "Live cloud captions · uses credits"
                 : "Waiting for an internet connection"
             checks.append(check(
                 "transcription",
@@ -187,7 +187,7 @@ public enum InterviewPreflightEngine {
             "AI access",
             inputs.aiReady
                 ? "Account and credits ready · model checked when needed"
-                : "Account or available credits need attention",
+                : "Answers may not arrive — sign in or add credits",
             "sparkles",
             inputs.aiReady ? .ready : .limited
         ))

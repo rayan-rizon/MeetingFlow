@@ -33,6 +33,7 @@ struct OverlayView: View {
     @State private var showUndoToast = false
     @State private var undoSnapshot: (history: [ConversationTurn], responses: [AIResponse])? = nil
     @State private var undoDismissTask: DispatchWorkItem? = nil
+    @State private var undoCountdown: CGFloat = 1
     @State private var hovering      = false
     @State private var showReasoningHints = false
     @State private var showCaptureUpgradePrompt = false
@@ -165,7 +166,7 @@ struct OverlayView: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 4)
-                                .background(Capsule().fill(Color.statusInfo.opacity(0.7)))
+                                .background(Capsule().fill(Color.brandOrange))
                         }
                         .buttonStyle(.plain)
                     }
@@ -179,11 +180,24 @@ struct OverlayView: View {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(.ultraThinMaterial)
                         }
+                        // Neutral: clearing was the user's own choice, not an
+                        // error, so the toast must not look like a warning.
                         .overlay(
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(Color.brandOrange.opacity(0.35), lineWidth: 0.5)
+                                .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
                         )
                     )
+                    // How long Undo stays available.
+                    .overlay(alignment: .bottomLeading) {
+                        GeometryReader { geo in
+                            Capsule()
+                                .fill(Color.brandOrange.opacity(0.55))
+                                .frame(width: max(0, geo.size.width - 20) * undoCountdown, height: 2)
+                                .offset(x: 10, y: geo.size.height - 3)
+                        }
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
                     .padding(.horizontal, 12)
                     .transition(.move(edge: .top).combined(with: .opacity))
                 }
@@ -299,8 +313,7 @@ struct OverlayView: View {
                 // report check the category chip and "Generate alternates" button
                 // stayed on screen underneath the session report — leftover chrome
                 // from a screen the user had already left.
-                if (responseManager.currentResponse != nil || responseManager.isGenerating)
-                    && reportService.currentReport == nil {
+                if footerHasContent && reportService.currentReport == nil {
                     Divider().opacity(0.05).padding(.horizontal, 12)
                     footerBar
                         .padding(.horizontal, 14)
@@ -423,9 +436,9 @@ struct OverlayView: View {
 
     private var headerActionsBody: some View {
         HStack(spacing: 8) {
-                TranscriptActionButton(icon: isFocusMode ? "eye.fill" : "eye",
+                TranscriptActionButton(icon: "textformat.size",
                                      color: isFocusMode ? .statusInfo : .secondary,
-                                     tooltip: "Focus Mode (Enlarge text)",
+                                     tooltip: isFocusMode ? "Large text: on" : "Large text",
                                      isActive: isFocusMode,
                                      action: {
                                          withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
@@ -457,14 +470,6 @@ struct OverlayView: View {
                                      })
                 .opacity(hasPersistentHistory ? 1.0 : 0.4)
                 .disabled(!hasPersistentHistory)
-
-                TranscriptActionButton(icon: clearConfirm ? "trash.fill" : "trash",
-                                     color: clearConfirm ? .statusDanger : .secondary,
-                                     tooltip: "Clear transcript",
-                                     isActive: false,
-                                     action: { clearTranscript() })
-                .opacity(hasTranscriptContent ? 1.0 : 0.4)
-                .disabled(!hasTranscriptContent)
 
                 TranscriptActionButton(icon: copyConfirm ? "checkmark" : "doc.on.doc",
                                      color: copyConfirm ? .statusSuccess : .secondary,
@@ -565,6 +570,23 @@ struct OverlayView: View {
                     )
                     .transition(.badge)
                 }
+
+                // Clear sits last, set apart from Copy: the two used to be
+                // neighbours, and a near-miss on Copy wiped the session.
+                Rectangle()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(width: 1, height: 16)
+                    .padding(.horizontal, 2)
+                    .accessibilityHidden(true)
+
+                TranscriptActionButton(icon: clearConfirm ? "trash.fill" : "trash",
+                                     color: clearConfirm ? .statusDanger : .secondary,
+                                     tooltip: "Clear session (you can undo)",
+                                     isActive: false,
+                                     action: { clearTranscript() })
+                .opacity(hasTranscriptContent ? 1.0 : 0.4)
+                .disabled(!hasTranscriptContent)
+
             }
     }
 
@@ -806,13 +828,23 @@ struct OverlayView: View {
                 Image(systemName: "sparkles")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.statusInfo)
-                Text("AI RESPONSE")
+                Text("AI ANSWER")
                     .font(.system(size: 10, weight: .bold, design: .rounded))
                     .foregroundStyle(.secondary.opacity(0.9))
                     .tracking(1.2)
+                Spacer(minLength: 8)
+                // The question type belongs to the answer it describes. In the
+                // footer it sat alone in the window's bottom corner, far from
+                // the text it labels.
+                if let category = responseManager.currentResponse?.questionCategory,
+                   reportService.currentReport == nil {
+                    CategoryBadge(category: category)
+                        .transition(.badge)
+                }
             }
             .padding(.horizontal, 22)
             .padding(.top, 14)
+            .animation(OverlayMotion.swap(OverlayMotion.fast), value: responseManager.currentResponse?.questionCategory)
 
             Group {
                 ScrollViewReader { proxy in
@@ -1021,16 +1053,54 @@ struct OverlayView: View {
     private var activeResponseSection: some View {
         if hasActiveResponse {
             VStack(alignment: .leading, spacing: 6) {
-                Text("CURRENT ANSWER")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(.statusInfo)
-                    .tracking(1.0)
+                // Which question this answer is for, in the line that used to
+                // repeat the panel title. The transcript may be hidden, scrolled
+                // or already on the next question.
+                activeQuestionLine
                     .padding(.horizontal, 4)
 
                 activeResponseBlock
             }
             .transition(.revealRise)
         }
+    }
+
+    private var activeQuestionText: String? {
+        if let question = responseManager.streamingQuestionText?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !question.isEmpty {
+            return question
+        }
+        let question = responseManager.displayedResponse?.questionText?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (question?.isEmpty ?? true) ? nil : question
+    }
+
+    /// One line, the same height with or without a question, so the answer
+    /// below never moves when the question arrives.
+    private var activeQuestionLine: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if let question = activeQuestionText {
+                Text("Q")
+                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.statusInfo)
+                Text(question)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(question)
+            } else {
+                Text("CURRENT ANSWER")
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(.statusInfo)
+                    .tracking(1.0)
+            }
+        }
+        .frame(minHeight: 14, alignment: .leading)
+        .transition(.textSwap)
+        .id(activeQuestionText ?? "")
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: activeQuestionText)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(activeQuestionText.map { "Answer to: \($0)" } ?? "Current answer")
     }
 
     /// Extracted into a separate struct so SwiftUI only re-evaluates this body
@@ -1283,7 +1353,7 @@ struct OverlayView: View {
                     .padding(.horizontal, 40)
 
                 if !sttService.isListening {
-                    Text("Tip: Use ⌥Space to show or hide the transcript panel")
+                    Text("Tip: Press \(ToggleHotkeyBinding.current.displayName) to show or hide the overlay")
                         .font(.system(size: 10.5, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                         .padding(.top, 4)
@@ -1347,11 +1417,20 @@ struct OverlayView: View {
 
     // ── Footer ────────────────────────────────────────────────────────
 
+    /// The footer now only carries answer alternatives. With the category chip
+    /// moved into the answer header, an answer without alternates would leave a
+    /// divider over an empty row.
+    private var footerHasContent: Bool {
+        guard responseManager.currentResponse != nil else { return false }
+        return !responseManager.alternatives.isEmpty
+            || responseManager.isGeneratingAlternatives
+            || responseManager.canLoadAlternativesOnDemand
+            || responseManager.alternativeErrorMessage != nil
+    }
+
     private var footerBar: some View {
         HStack(spacing: 8) {
-            if let response = responseManager.currentResponse {
-                CategoryBadge(category: response.questionCategory)
-
+            if responseManager.currentResponse != nil {
                 Spacer()
 
                 // More responses button (consolidates alternatives + regenerate)
@@ -1544,10 +1623,12 @@ struct OverlayView: View {
             responses: responseManager.responseHistory
         )
 
+        undoCountdown = 1
         withAnimation(.spring(response: 0.25)) {
             clearConfirm = true
             showUndoToast = true
         }
+        withAnimation(.linear(duration: 5.0)) { undoCountdown = 0 }
         ResponseManager.shared.startNewSession()
         hasShownTranscriptPane = false
 

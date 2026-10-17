@@ -762,21 +762,31 @@
                                                         </ItemsRepeater.ItemTemplate>
                                                     </ItemsRepeater>
                                                     </ScrollViewer>
-                                                    <!-- macOS shows this only once there is more than one profile. -->
-                                                    <StackPanel Spacing="10" Visibility="{Binding ShowManageProfiles, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                        <Border Height="1" Opacity="0.12">
+                                                    <!-- Always offered, so a single "Default Profile" is not a dead end (macOS parity). -->
+                                                    <StackPanel Spacing="2">
+                                                        <Border Height="1" Opacity="0.12" Margin="0,0,0,8">
                                                             <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                         </Border>
+                                                        <Button Command="{Binding NewProfileCommand}"
+                                                                Click="ProfileChoice_Click"
+                                                                Visibility="{Binding CanCreateProfile, Converter={StaticResource BoolToVisibilityConverter}}"
+                                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                                Background="Transparent" BorderThickness="0"
+                                                                Padding="10,5" CornerRadius="6" AutomationProperties.Name="New profile">
+                                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                <controls:AppIcon Glyph="plus-circle" FontSize="12" Width="16" Foreground="{StaticResource TextPrimary}"/>
+                                                                <TextBlock Text="New Profile…" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                                            </StackPanel>
+                                                        </Button>
                                                         <Button Command="{Binding OpenProfileSettingsCommand}"
                                                                 Click="ProfileChoice_Click"
-                                                                HorizontalAlignment="Stretch"
-                                                                HorizontalContentAlignment="Left"
+                                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                                                                 Background="Transparent" BorderThickness="0"
-                                                                Padding="10,5" CornerRadius="6" AutomationProperties.Name="Manage profiles in Settings">
+                                                                Padding="10,5" CornerRadius="6" AutomationProperties.Name="Edit profiles in Settings">
                                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                                 <controls:AppIcon Glyph="&#xE9E9;" FontSize="12" Width="16"
                                                                                   Foreground="{StaticResource TextSecondary}"/>
-                                                                <TextBlock Text="Manage Profiles in Settings"
+                                                                <TextBlock Text="Edit Profiles…"
                                                                            FontSize="13" FontWeight="Medium"
                                                                            Foreground="{StaticResource TextSecondary}"/>
                                                             </StackPanel>
@@ -1356,11 +1366,12 @@
                                     CornerRadius="14"
                                     Background="Transparent"
                                     BorderThickness="0"
-                                    ToolTipService.ToolTip="Focus Mode" AutomationProperties.Name="Toggle focus mode">
+                                    ToolTipService.ToolTip="Large text" AutomationProperties.Name="Toggle large text">
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
+                                    <!-- Text-size glyph: an eye read as "visibility/stealth", not "enlarge text" (macOS uses textformat.size). -->
                                     <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE7B3;"
+                                              Glyph="&#xE8D2;"
                                               FontSize="13"
                                               Foreground="{StaticResource TextSecondary}"
                                               HorizontalAlignment="Center"
@@ -1388,24 +1399,6 @@
                                     <Ellipse Fill="#14FFFFFF"/>
                                     <controls:AppIcon FontFamily="Segoe Fluent Icons"
                                               Glyph="&#xE721;"
-                                              FontSize="13"
-                                              Foreground="{StaticResource TextSecondary}"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center"/>
-                                </Grid>
-                            </Button>
-                            <!-- Clear -->
-                            <Button Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding CanClearSession}"
-                                    Width="28" Height="28"
-                                    Padding="0"
-                                    CornerRadius="14"
-                                    Background="Transparent"
-                                    BorderThickness="0"
-                                    ToolTipService.ToolTip="Clear Transcript" AutomationProperties.Name="Clear transcript">
-                                <Grid Width="28" Height="28">
-                                    <Ellipse Fill="#14FFFFFF"/>
-                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                              Glyph="&#xE74D;"
                                               FontSize="13"
                                               Foreground="{StaticResource TextSecondary}"
                                               HorizontalAlignment="Center"
@@ -1511,6 +1504,27 @@
                                                   Foreground="{StaticResource AccentBlue}"/>
                                 </Grid>
                             </Button>
+                            <!-- Clear sits last, set apart from Copy (macOS parity): as neighbours,
+                                 a near-miss on Copy wiped the session. -->
+                            <Rectangle Width="1" Height="16" Margin="2,0" VerticalAlignment="Center"
+                                       Fill="#1FFFFFFF" AutomationProperties.AccessibilityView="Raw"/>
+                            <Button Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ClearHistoryCommand}" IsEnabled="{Binding CanClearSession}"
+                                    Width="28" Height="28"
+                                    Padding="0"
+                                    CornerRadius="14"
+                                    Background="Transparent"
+                                    BorderThickness="0"
+                                    ToolTipService.ToolTip="Clear session (you can undo)" AutomationProperties.Name="Clear session">
+                                <Grid Width="28" Height="28">
+                                    <Ellipse Fill="#14FFFFFF"/>
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
+                                              Glyph="&#xE74D;"
+                                              FontSize="13"
+                                              Foreground="{StaticResource TextSecondary}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center"/>
+                                </Grid>
+                            </Button>
                         </StackPanel>
 
                         <!-- Timer + Status badge -->
@@ -1555,7 +1569,11 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="2" Text="{Binding SearchMatchText}" FontSize="10" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Margin="6,0"
+                                       AutomationProperties.LiveSetting="Polite"/>
                             <controls:AppIcon Grid.Column="0"
                                       FontFamily="Segoe Fluent Icons"
                                       Glyph="&#xE721;"
@@ -1565,12 +1583,12 @@
                                       VerticalAlignment="Center"/>
                             <TextBox Grid.Column="1"
                                      x:Name="SearchBox"
-                                     PlaceholderText="SEARCH"
+                                     PlaceholderText="Search transcript…"
                                      Text="{Binding SearchQuery, Mode=TwoWay}"
                                      BorderThickness="0"
                                      Background="Transparent"
                                      FontSize="12"/>
-                            <Button Grid.Column="2"
+                            <Button Grid.Column="3"
                                     Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ToggleSearchCommand}"
                                     Background="Transparent"
                                     BorderThickness="0"
@@ -1597,6 +1615,14 @@
                         <Border.BorderBrush>
                             <SolidColorBrush Color="#FFFFFF" Opacity="0.12"/>
                         </Border.BorderBrush>
+                        <Grid>
+                        <!-- How long Undo stays available (animated in code-behind). -->
+                        <Rectangle x:Name="UndoCountdownBar" Height="2" RadiusX="1" RadiusY="1"
+                                   VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="0,0,0,-4"
+                                   Fill="#8CFF5500" RenderTransformOrigin="0,0.5"
+                                   AutomationProperties.AccessibilityView="Raw">
+                            <Rectangle.RenderTransform><ScaleTransform x:Name="UndoCountdownScale" ScaleX="1"/></Rectangle.RenderTransform>
+                        </Rectangle>
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE74D;" FontSize="12"
                                       Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
@@ -1616,10 +1642,12 @@
                                     CornerRadius="{StaticResource PillRadius}"
                                     BorderThickness="0" AutomationProperties.Name="Undo clearing transcript">
                                 <Button.Background>
-                                    <SolidColorBrush Color="#7DD3FC"/>
+                                    <!-- Brand orange: the action. The toast itself stays neutral. -->
+                                    <SolidColorBrush Color="#FF5500"/>
                                 </Button.Background>
                             </Button>
                         </StackPanel>
+                        </Grid>
                     </Border>
 
                     <!-- ═══ CONTENT AREA (side-by-side) ═══ -->
@@ -1816,8 +1844,11 @@
                                                                 <StackPanel x:Name="TranscriptIdentity" Orientation="Horizontal" Spacing="6">
                                                                     <controls:AppIcon x:Name="TranscriptSpeakerIcon" Glyph="&#xE77B;" FontSize="9" VerticalAlignment="Center"/>
                                                                     <TextBlock x:Name="SpeakerCaption" Text="{Binding SpeakerDisplayName}" FontSize="9" FontWeight="Bold" CharacterSpacing="50"/>
+                                                                    <!-- Time sits beside the name on both sides (macOS parity), not
+                                                                         pushed to the opposite edge of the row. -->
+                                                                    <TextBlock x:Name="TranscriptTimestamp" Text="{Binding TimestampText}" FontSize="9" Opacity="0.5"
+                                                                               FlowDirection="LeftToRight" VerticalAlignment="Center"/>
                                                                 </StackPanel>
-                                                                <TextBlock x:Name="TranscriptTimestamp" Grid.Column="1" Text="{Binding TimestampText}" FontSize="9" Opacity="0.5" Margin="8,0,0,0"/>
                                                             </Grid>
                                                             <Border x:Name="TranscriptBubble" Padding="12,9" CornerRadius="14">
                                                                 <TextBlock x:Name="TranscriptBody" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13"/>
@@ -1862,17 +1893,21 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <!-- Response header — macOS parity: just "✦ AI RESPONSE".
-                                     The question text and category badge are intentionally NOT
-                                     shown here (the question already appears in the transcript
-                                     panel, and the category badge lives in the footer). This
-                                     matches macOS StreamingResponseView and avoids the header
-                                     text/badge overflowing the panel. -->
-                                <StackPanel Grid.Row="0" Orientation="Horizontal" Spacing="6"
+                                <!-- Response header — macOS parity: "✦ AI ANSWER" with the
+                                     question category on the right. The question itself is the
+                                     first line inside the answer column. -->
+                                <Grid Grid.Row="0" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <!-- The category belongs to the answer it labels (macOS parity);
+                                     in the footer it sat alone in the window's corner. -->
+                                <controls:CategoryBadge Grid.Column="1" Category="{Binding QuestionCategory}"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="{Binding HasResponse, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                <StackPanel Orientation="Horizontal" Spacing="6"
                                             VerticalAlignment="Center">
                                     <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="10"
                                               Foreground="{StaticResource AccentBlue}"/>
-                                    <TextBlock Text="AI RESPONSE"
+                                    <TextBlock Text="AI ANSWER"
                                                FontSize="10" FontWeight="Bold"
                                                FontFamily="{StaticResource RoundedFont}"
                                                Foreground="{StaticResource TextSecondary}"
@@ -1884,6 +1919,7 @@
                                                   Width="12" Height="12"
                                                   Foreground="{StaticResource AccentBlue}"/>
                                 </StackPanel>
+                                </Grid>
 
                                 <!-- Response body -->
                                 <ScrollViewer Grid.Row="1"
@@ -1925,7 +1961,20 @@
                                         <!-- Content (streaming + completed) -->
                                         <StackPanel Spacing="8"
                                                     Visibility="{Binding HasResponse, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <TextBlock Text="CURRENT ANSWER" FontSize="9" FontWeight="Bold" CharacterSpacing="120" Foreground="{StaticResource AccentBlue}"/>
+                                            <!-- Which question this answers, in the line that used to repeat
+                                                 the panel title (macOS parity). Falls back to the label. -->
+                                            <Grid MinHeight="14">
+                                                <StackPanel Orientation="Horizontal" Spacing="5"
+                                                            Visibility="{Binding HasActiveQuestion, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                    <TextBlock Text="Q" FontSize="9" FontWeight="Black" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding ActiveQuestionLine}" FontSize="11" FontWeight="Medium"
+                                                               FontFamily="{StaticResource RoundedFont}"
+                                                               Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"
+                                                               MaxLines="1" ToolTipService.ToolTip="{Binding ActiveQuestionLine}"/>
+                                                </StackPanel>
+                                                <TextBlock Text="CURRENT ANSWER" FontSize="9" FontWeight="Bold" CharacterSpacing="120" Foreground="{StaticResource AccentBlue}"
+                                                           Visibility="{Binding HasActiveQuestion, Converter={StaticResource BoolToInverseVisibilityConverter}}"/>
+                                            </Grid>
                                             <Border CornerRadius="14" Padding="12" BorderBrush="#387DD3FC" BorderThickness="0.7" Background="#0C7DD3FC">
                                             <StackPanel x:Name="ActiveResponseContent" Spacing="8">
                                             <StackPanel Visibility="{Binding IsThinking, Converter={StaticResource BoolToVisibilityConverter}}" Spacing="10">
@@ -2158,12 +2207,15 @@
                                         <DataTemplate                                            >
                                             <Grid ColumnSpacing="5" AutomationProperties.Name="{Binding AccessibilityLabel}">
                                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Marker}" FontSize="10" Foreground="{StaticResource AccentGreen}"/>
+                                                <TextBlock Text="{Binding Marker}" FontSize="10" Foreground="{StaticResource AccentGreen}" Opacity="{Binding MarkerOpacity}"/>
                                                 <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsRepeater.ItemTemplate>
                                 </ItemsRepeater>
+                                <TextBlock Text="{Binding LiveAssist.CoverageMissingSummary}" FontSize="9.5" Foreground="{StaticResource TextSecondary}"
+                                           TextTrimming="CharacterEllipsis" MaxLines="1"
+                                           Visibility="{Binding LiveAssist.CoverageMissingSummary, Converter={StaticResource StringToVisibilityConverter}}"/>
                             </StackPanel>
                             <ItemsRepeater ItemsSource="{Binding LiveAssist.ChecklistItems}" AutomationProperties.Name="Question checklist">
                                 <ItemsRepeater.Layout>
@@ -2427,11 +2479,7 @@
                         <StackPanel Grid.Column="0"
                                     Orientation="Horizontal"
                                     Spacing="4">
-                            <!-- Category badge — macOS CategoryBadge (tinted pill + category icon).
-                                 This is the one badge macOS actually draws here, so it stays a chip. -->
-                            <controls:CategoryBadge Category="{Binding QuestionCategory}"
-                                                    VerticalAlignment="Center"
-                                                    Margin="0,0,4,0"/>
+                            <!-- The category badge moved to the answer header (macOS parity). -->
 
                         </StackPanel>
 

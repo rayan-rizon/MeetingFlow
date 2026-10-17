@@ -1099,7 +1099,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             // unlike a silent double-registration, which is not detectable here.
             AppLogger.ui.error("Toggle hotkey \(binding.displayName, privacy: .public) rejected by the system (status \(status))")
             STTService.shared.warningMessage =
-                "The \(binding.displayName) shortcut is unavailable — another app or macOS is using it. Pick a different one in Settings › Appearance."
+                "The \(binding.displayName) shortcut is unavailable — another app or macOS is using it. Pick a different one in Settings › Overlay & Assistance."
         }
     }
 

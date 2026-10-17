@@ -14,6 +14,7 @@ public struct AudioModelSettingsView: View {
     private enum RetryResult { case stillBlocked }
     @ObservedObject private var sttService = STTService.shared
     @StateObject private var whisperState = WhisperState.shared
+    @StateObject private var micTest = MicrophoneTestMeter()
 
     // Transcription & Audio settings
     @AppStorage("transcriptionEngine")    private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
@@ -46,11 +47,19 @@ public struct AudioModelSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Microphone")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Your voice (candidate)")
+                            // Which input is in use. A wrong default (a webcam
+                            // mic, a disconnected headset) was invisible here.
+                            Text(MicrophoneTestMeter.currentInputName.map { "Your voice · \($0)" } ?? "Your voice")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
                         }
                         Spacer()
+
+                        if microphoneGranted {
+                            microphoneLevelControl
+                        }
                         // Previously hardcoded to "Active" — it now tracks the real
                         // authorization and capture state.
                         statusPill(
@@ -216,29 +225,34 @@ public struct AudioModelSettingsView: View {
             // --- SECTION 2: TRANSCRIPTION ENGINE ---
             ModernSettingsSection("Speech Recognition", icon: "ear") {
                 VStack(alignment: .leading, spacing: 16) {
-                    settingPickerRow(
-                        title: "Mode",
-                        description: activeRoutingMode.description
-                    ) {
-                        PillPicker(
-                            options: TranscriptionRoutingMode.allCases.map(\.rawValue),
-                            selection: $transcriptionRoutingMode,
-                            title: { raw in
-                                TranscriptionRoutingMode(rawValue: raw)?.displayName ?? raw
-                            },
-                            width: 220,
-                            accessibilityName: "Transcription routing mode"
-                        )
-                        .onChange(of: transcriptionRoutingMode) { _, newValue in
-                            handleRoutingModeChange(newValue)
+                    // The three modes side by side with what each costs and
+                    // where the audio goes. A dropdown of three names hid the
+                    // trade-off until after the choice was made.
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Mode")
+                            .font(.system(size: 13, weight: .semibold))
+                        HStack(alignment: .top, spacing: 8) {
+                            ForEach(TranscriptionRoutingMode.allCases, id: \.self) { mode in
+                                RoutingModeCard(
+                                    mode: mode,
+                                    isSelected: mode == activeRoutingMode
+                                ) {
+                                    transcriptionRoutingMode = mode.rawValue
+                                }
+                            }
                         }
+                        .accessibilityElement(children: .contain)
+                        .accessibilityLabel("Transcription routing mode")
+                    }
+                    .onChange(of: transcriptionRoutingMode) { _, newValue in
+                        handleRoutingModeChange(newValue)
                     }
 
                     if activeRoutingMode == .smartSaver {
                         HStack(spacing: 10) {
-                            Label("Candidate: Local Whisper", systemImage: "mic.fill")
+                            Label("You: transcribed on this Mac", systemImage: "mic.fill")
                             Spacer()
-                            Label("Interviewer: Soniox", systemImage: "cloud.fill")
+                            Label("Other side: live cloud captions", systemImage: "cloud.fill")
                         }
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.secondary)
@@ -297,27 +311,13 @@ public struct AudioModelSettingsView: View {
                                     options: WhisperModelSize.allCases.map(\.rawValue),
                                     selection: $selectedWhisper,
                                     title: { raw in
-                                        WhisperModelSize(rawValue: raw)?.displayName ?? raw
+                                        WhisperModelSize(rawValue: raw).map(whisperModelTitle) ?? raw
                                     },
                                     width: 220,
                                     accessibilityName: "On-device model size"
                                 )
                                 .onChange(of: selectedWhisper) { _, newValue in
                                     handleModelSizeChange(newValue)
-                                }
-
-                                if let size = WhisperModelSize(rawValue: selectedWhisper) {
-                                    FlowLayout(spacing: 12) {
-                                        Label(size.rawValue.hasSuffix(".en") ? "English optimized" : "Multilingual", systemImage: "character.bubble")
-                                            .foregroundStyle(.statusSuccess)
-                                            .help("Language coverage")
-
-                                        Label(whisperPerformanceHint(for: size), systemImage: "bolt.fill")
-                                            .foregroundColor(.brandOrange)
-                                            .help("Relative on-device workload; actual speed depends on the Mac and utterance length")
-                                    }
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .fixedSize(horizontal: false, vertical: true)
                                 }
 
                                 if whisperState.isDownloading {
@@ -399,6 +399,11 @@ public struct AudioModelSettingsView: View {
         .onAppear {
             enforceAllowedModelSelection()
         }
+        .onDisappear { micTest.stop() }
+        .onChange(of: sttService.isListening) { _, listening in
+            if listening { micTest.stop() }
+        }
+        .animation(.easeOut(duration: 0.18), value: micTest.isRunning)
         .onChange(of: subscriptionService.allowedModels) { _, _ in
             enforceAllowedModelSelection()
         }
@@ -560,9 +565,12 @@ public struct AudioModelSettingsView: View {
         return sttService.isListening ? "Active" : "Ready"
     }
 
+    /// Green for a source that works, amber for one that needs the user. A
+    /// healthy idle source used to be blue while the same "Ready" elsewhere on
+    /// the page was green.
     private var microphoneAccent: Color {
-        guard microphoneGranted else { return .brandOrange }
-        return sttService.isListening ? .statusSuccess : .statusInfo
+        guard microphoneGranted else { return .statusWarning }
+        return .statusSuccess
     }
 
     // MARK: - System Audio Presentation
@@ -575,13 +583,13 @@ public struct AudioModelSettingsView: View {
     /// microphone whose identical "Ready" was blue. `.starting` had the same
     /// problem. The rule now matches the microphone and the state machine:
     /// orange exactly when `SystemAudioStatus.detailMessage` has something to
-    /// say, blue when idle-but-ready, green when actually capturing.
+    /// say, green when ready or capturing.
     private var systemAudioAccent: Color {
         switch systemAudioStatus.state {
         case .active:                                 return .statusSuccess
         case .starting:                               return .statusInfo
-        case .permissionRequired, .failed, .degraded: return .brandOrange
-        case .idle:                                   return enableSystemAudio ? .statusInfo : .secondary
+        case .permissionRequired, .failed, .degraded: return .statusWarning
+        case .idle:                                   return enableSystemAudio ? .statusSuccess : .secondary
         case .disabled:                               return .secondary
         }
     }
@@ -723,6 +731,36 @@ public struct AudioModelSettingsView: View {
         }
     }
 
+    /// "Balanced · Multilingual (base)": what the choice means first, the
+    /// model's own name last for anyone matching it to documentation.
+    private func whisperModelTitle(_ size: WhisperModelSize) -> String {
+        let language = size.rawValue.hasSuffix(".en") ? "English" : "Multilingual"
+        return "\(whisperPerformanceHint(for: size)) · \(language) (\(size.rawValue))"
+    }
+
+    @ViewBuilder
+    private var microphoneLevelControl: some View {
+        if sttService.isListening {
+            // A meeting already owns the microphone: show its live level.
+            MicrophoneLevelBar(level: min(1, max(0, sttService.micLevel / 0.04)))
+        } else if micTest.isRunning {
+            HStack(spacing: 8) {
+                MicrophoneLevelBar(level: micTest.level)
+                Text(micTest.heardSpeech ? "Hearing you" : "Say something…")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(micTest.heardSpeech ? Color.statusSuccess : .secondary)
+                    .frame(width: 84, alignment: .leading)
+            }
+            .transition(.opacity)
+        } else {
+            Button("Test") { micTest.start() }
+                .buttonStyle(.pill)
+                .controlSize(.small)
+                .help("Check the microphone level for a few seconds")
+                .accessibilityLabel("Test microphone")
+        }
+    }
+
     private func whisperPerformanceHint(for size: WhisperModelSize) -> String {
         switch size {
         case .tinyEn, .distilSmallEn: return "Lightweight"
@@ -816,5 +854,93 @@ private struct AttributeLabelStyle: LabelStyle {
                 .foregroundStyle(iconTint)
             configuration.title
         }
+    }
+}
+
+
+// MARK: - Routing mode card
+
+/// One transcription mode with what it costs and where the audio goes, so the
+/// three can be compared at a glance.
+private struct RoutingModeCard: View {
+    let mode: TranscriptionRoutingMode
+    let isSelected: Bool
+    let select: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var isHovered = false
+
+    private var icon: String {
+        switch mode {
+        case .smartSaver: return "leaf.fill"
+        case .cloudQuality: return "cloud.fill"
+        case .localPrivacy: return "lock.laptopcomputer"
+        }
+    }
+
+    private var facts: [(String, String)] {
+        switch mode {
+        case .smartSaver:
+            return [("Credits", "Fewer"), ("Accuracy", "High"), ("Audio", "Yours on this Mac")]
+        case .cloudQuality:
+            return [("Credits", "Most"), ("Accuracy", "Highest"), ("Audio", "Cloud")]
+        case .localPrivacy:
+            return [("Credits", "None"), ("Accuracy", "Good, slower"), ("Audio", "Stays on this Mac")]
+        }
+    }
+
+    var body: some View {
+        Button(action: select) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: icon)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(isSelected ? Color.brandOrange : .secondary)
+                    Text(mode.displayName)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 13))
+                        .foregroundStyle(isSelected ? Color.brandOrange : Color.secondary.opacity(0.5))
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(facts, id: \.0) { fact in
+                        HStack(spacing: 4) {
+                            Text(fact.0)
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 4)
+                            Text(fact.1)
+                                .foregroundStyle(.primary)
+                                .lineLimit(1)
+                        }
+                        .font(.system(size: 10.5, weight: .medium))
+                    }
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isSelected
+                          ? Color.brandOrange.opacity(colorScheme == .dark ? 0.10 : 0.07)
+                          : Color.primary.opacity(isHovered ? 0.06 : 0.035))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(isSelected ? Color.brandOrange.opacity(0.55) : Color.primary.opacity(0.10),
+                                  lineWidth: isSelected ? 1 : 0.6)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
+        .help(mode.description)
+        .accessibilityLabel(mode.displayName)
+        .accessibilityValue(isSelected ? "Selected" : "")
+        .accessibilityHint(mode.description)
+        .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
     }
 }

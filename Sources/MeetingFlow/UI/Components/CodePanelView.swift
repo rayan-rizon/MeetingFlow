@@ -254,11 +254,19 @@ struct CodePanelView: View {
             }
 
             if viewModel.selectedTab == .solution, viewModel.solution != nil {
-                headerIconButton(
-                    systemName: "arrow.trianglehead.2.counterclockwise",
-                    help: "Regenerate solution",
-                    action: viewModel.regenerateSolution
-                )
+                // Labelled: a bare circular-arrows icon beside Close read as
+                // "refresh the capture", not "write another solution".
+                Button(action: viewModel.regenerateSolution) {
+                    Label("Regenerate", systemImage: "arrow.trianglehead.2.counterclockwise")
+                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background(Capsule().fill(Color.primary.opacity(0.06)))
+                }
+                .buttonStyle(.plain)
+                .help("Write a different solution")
+                .accessibilityLabel("Regenerate solution")
             }
 
             headerIconButton(systemName: "xmark", help: "Close capture panel") {
@@ -413,7 +421,7 @@ struct CodePanelView: View {
                     icon: "exclamationmark.triangle.fill",
                     label: "Watch",
                     text: analysis.watchOut,
-                    tint: .brandOrange,
+                    tint: .statusWarning,
                     copyable: false
                 )
             }
@@ -1019,13 +1027,49 @@ struct SyntaxHighlightedCodeView: View {
     let code: String
     let language: String
 
+    private var lineCount: Int {
+        max(1, code.components(separatedBy: "\n").count)
+    }
+
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: true) {
-            Text(attributedCode)
-                .font(.system(size: 12, weight: .regular, design: .monospaced))
-                .textSelection(.enabled)
-                .lineSpacing(3)
-                .padding(12)
+        HStack(alignment: .top, spacing: 0) {
+            // Line numbers, so "line 4" can be said and found. Same font and
+            // spacing as the code, and code never wraps (it scrolls), so the
+            // two columns stay level.
+            if lineCount > 1 {
+                Text((1...lineCount).map(String.init).joined(separator: "\n"))
+                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                    .lineSpacing(3)
+                    .multilineTextAlignment(.trailing)
+                    .foregroundStyle(Color(white: 0.5))
+                    .padding(.vertical, 12)
+                    .padding(.leading, 10)
+                    .padding(.trailing, 8)
+                    .accessibilityHidden(true)
+                Rectangle()
+                    .fill(Color.white.opacity(0.08))
+                    .frame(width: 1)
+            }
+            ScrollView(.horizontal, showsIndicators: true) {
+                Text(attributedCode)
+                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                    .textSelection(.enabled)
+                    .lineSpacing(3)
+                    .padding(12)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if !languageLabel.isEmpty {
+                Text(languageLabel)
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .tracking(0.6)
+                    .foregroundStyle(Color(white: 0.6))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.white.opacity(0.08)))
+                    .padding(6)
+                    .accessibilityLabel("Language: \(language)")
+            }
         }
         .background(Color.black.opacity(0.35))
         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -1035,9 +1079,15 @@ struct SyntaxHighlightedCodeView: View {
         )
     }
 
+    private var languageLabel: String {
+        let trimmed = language.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.lowercased() != "unknown", trimmed.lowercased() != "text" else { return "" }
+        return trimmed.uppercased()
+    }
+
     private var attributedCode: AttributedString {
         var attr = AttributedString(code)
-        attr.foregroundColor = .init(white: 0.85) // Base color
+        attr.foregroundColor = Color(white: 0.85) // Base color
 
         let lang = language.lowercased()
 
@@ -1111,7 +1161,9 @@ struct SyntaxHighlightedCodeView: View {
             // Find the range in the attributed string
             if let start = attr.index(attr.startIndex, offsetByCharacters: code.distance(from: code.startIndex, to: range.lowerBound)),
                let end = attr.index(attr.startIndex, offsetByCharacters: code.distance(from: code.startIndex, to: range.upperBound)) {
-                attr[start..<end].foregroundColor = color
+                // A SwiftUI colour: an NSColor lands in the AppKit attribute
+                // scope, which `Text` ignores — the code rendered all white.
+                attr[start..<end].foregroundColor = Color(nsColor: color)
             }
         }
     }

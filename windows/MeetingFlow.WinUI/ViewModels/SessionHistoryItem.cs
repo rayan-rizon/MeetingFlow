@@ -44,6 +44,34 @@ public sealed class SessionHistoryItem
     public string TimeText      => Date.ToString("h:mm tt");
     public int    QuestionCount => Session.Turns.Count(t => t.Speaker == "interviewer");
     public string QuestionCountText => $"{QuestionCount} Qs";
+
+    /// <summary>
+    /// The first question, shortened — something to tell meetings apart by (macOS parity).
+    /// Every row used to be titled with the profile name ("Default Profile").
+    /// </summary>
+    public string DisplayTitle
+    {
+        get
+        {
+            var first = Session.Turns.FirstOrDefault(t => t.Speaker == "interviewer")?.Text?.Trim();
+            if (string.IsNullOrEmpty(first)) return $"Meeting at {Date:h:mm tt}";
+            if (first.Length <= 60) return first;
+            var cut = first[..60];
+            var space = cut.LastIndexOf(' ');
+            if (space > 20) cut = cut[..space];
+            return cut.TrimEnd(' ', ',', '.', ';', ':') + "…";
+        }
+    }
+
+    /// <summary>Date, then the profile when it says something ("Default Profile" does not).</summary>
+    public string SubtitleText
+    {
+        get
+        {
+            var profile = (ProfileName ?? string.Empty).Trim();
+            return profile.Length == 0 || profile == "Default Profile" ? DateTimeText : $"{DateTimeText} · {profile}";
+        }
+    }
     public bool   HasReport     => Session.Report is not null;
 
     // macOS SessionRow: "Oct 14 at 7:03 PM", then question and turn counts with their own icons.

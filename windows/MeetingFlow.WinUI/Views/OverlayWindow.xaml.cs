@@ -170,6 +170,27 @@ public sealed partial class OverlayWindow : Window
     private static readonly Color OrbOffline = Color.FromArgb(255, 166, 158, 148);
     private static readonly Color OrbError = Color.FromArgb(255, 255, 95, 86);
 
+    private Microsoft.UI.Xaml.Media.Animation.Storyboard? _undoCountdown;
+
+    private void StartUndoCountdown()
+    {
+        _undoCountdown?.Stop();
+        if (UndoToast.Visibility != Visibility.Visible) return;
+        UndoCountdownScale.ScaleX = 1;
+        var drain = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+        {
+            From = 1,
+            To = 0,
+            Duration = new Duration(TimeSpan.FromSeconds(5)),
+            EnableDependentAnimation = false,
+        };
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(drain, UndoCountdownScale);
+        Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(drain, "ScaleX");
+        _undoCountdown = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        _undoCountdown.Children.Add(drain);
+        _undoCountdown.Begin();
+    }
+
     public OverlayWindow()
     {
         ViewModel = new OverlayViewModel();
@@ -182,6 +203,8 @@ public sealed partial class OverlayWindow : Window
             ApplyPanelCornerRadius(CurrentCornerRadius);
         };
         RootGrid.DataContext = ViewModel;
+        // Undo countdown: the bar drains over the same 5 s the view model keeps Undo alive.
+        UndoToast.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => StartUndoCountdown());
         SeparateToolbarFlyout(ProfileChipButton);
         SeparateToolbarFlyout(SettingsGearButton);
         SeparateToolbarFlyout(CaptureWindowButton);
@@ -1067,7 +1090,7 @@ public sealed partial class OverlayWindow : Window
             var (badgeColor, badgeGlyph) = snapshot.OverallState switch
             {
                 InterviewPreflightState.Ready => (Color.FromArgb(255, 0x34, 0xD3, 0x99), "\uE73E"),
-                InterviewPreflightState.Limited => (Color.FromArgb(255, 0xFF, 0x55, 0x00), "\uE7BA"),
+                InterviewPreflightState.Limited => (Color.FromArgb(255, 0xFB, 0xBF, 0x24), "\uE7BA"),
                 _ => (Color.FromArgb(255, 0xF8, 0x71, 0x71), "\uE783"),
             };
 
@@ -1105,7 +1128,13 @@ public sealed partial class OverlayWindow : Window
             });
             headerText.Children.Add(new TextBlock
             {
-                Text = "A quick local check before the first question.",
+                // What the overall state means for the meeting about to start (macOS parity).
+                Text = snapshot.OverallState switch
+                {
+                    InterviewPreflightState.Ready => "A quick local check before the first question.",
+                    InterviewPreflightState.Limited => "You can start now; the items below may limit help.",
+                    _ => "Fix the items below, or the meeting may not be heard.",
+                },
                 FontSize = 11,
                 Foreground = OverlayBrush("TextDimmed"),
                 TextWrapping = TextWrapping.Wrap,
@@ -1116,6 +1145,7 @@ public sealed partial class OverlayWindow : Window
 
             // ── One row per check ──
             var checks = new StackPanel { Spacing = 5 };
+            Flyout? preflightFlyout = null;
             void RenderChecks(InterviewPreflightSnapshot current)
             {
                 checks.Children.Clear();
@@ -1167,7 +1197,7 @@ public sealed partial class OverlayWindow : Window
                 // macOS PreflightCheckRow: a filled status glyph (checkmark / minus circle,
                 // warning triangle) beside a semibold state label in the state colour.
                 var stateColor = check.State == InterviewPreflightState.Ready ? Color.FromArgb(255, 0x34, 0xD3, 0x99)
-                    : check.State == InterviewPreflightState.Limited ? Color.FromArgb(255, 0xFF, 0x55, 0x00)
+                    : check.State == InterviewPreflightState.Limited ? Color.FromArgb(255, 0xFB, 0xBF, 0x24)
                     : Color.FromArgb(255, 0xF8, 0x71, 0x71);
                 var stateBrush = new SolidColorBrush(stateColor);
                 var status = new TextBlock
@@ -1197,7 +1227,16 @@ public sealed partial class OverlayWindow : Window
                 var statePanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
                 statePanel.Children.Add(stateGlyph);
                 statePanel.Children.Add(status);
-                Grid.SetColumn(statePanel, 2); row.Children.Add(statePanel);
+                // A one-click way to resolve the check, in its row (macOS parity):
+                // "Limited" with no way forward left the user to guess where the fix lived.
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                var fix = PreflightFix(check, () => preflightFlyout?.Hide(), () => RenderChecks(InterviewPreflightService.Current()));
+                if (fix is not null)
+                {
+                    Grid.SetColumn(fix, 2);
+                    row.Children.Add(fix);
+                }
+                Grid.SetColumn(statePanel, 3); row.Children.Add(statePanel);
                 checks.Children.Add(new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 5, 8, 5), Background = OverlayBrush("CardBg"), BorderBrush = OverlayBrush("CardBorder"), BorderThickness = new Thickness(.5), Child = row });
             }
             }
@@ -1229,7 +1268,8 @@ public sealed partial class OverlayWindow : Window
 
             var start = new Button
             {
-                Content = "Start interview",
+                // Same words as the control-bar button that opened this.
+                Content = "Start Meeting",
                 Background = new SolidColorBrush(Color.FromArgb(255, 0xFF, 0x55, 0x00)),
                 Foreground = new SolidColorBrush(Colors.White),
                 BorderThickness = new Thickness(0),
@@ -1238,7 +1278,7 @@ public sealed partial class OverlayWindow : Window
                 MinHeight = 28, FontSize = 12,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
             };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(start, "Start interview");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(start, "Start Meeting");
             Grid.SetColumn(start, 2);
             actions.Children.Add(start);
             body.Children.Add(actions);
@@ -1271,6 +1311,7 @@ public sealed partial class OverlayWindow : Window
                 flyout.FlyoutPresenterStyle = style;
             }
 
+            preflightFlyout = flyout;
             bool started = false;
             start.Click += (_, _) => { started = true; flyout.Hide(); };
             cancel.Click += (_, _) => flyout.Hide();
@@ -1297,6 +1338,42 @@ public sealed partial class OverlayWindow : Window
         }
 
         return completion.Task;
+    }
+
+    /// <summary>
+    /// The inline fix for a preflight check that is not ready, or null when there is none.
+    /// </summary>
+    private Button? PreflightFix(InterviewPreflightCheck check, Action closePreflight, Action refresh)
+    {
+        if (check.State == InterviewPreflightState.Ready) return null;
+        (string Title, Action Run)? action = check.Title switch
+        {
+            "Microphone" when check.State == InterviewPreflightState.NeedsAttention =>
+                ("Open Settings", () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(
+                    check.Detail.Contains("Privacy") ? "ms-settings:privacy-microphone" : "ms-settings:sound"))),
+            "Interview audio" when !AppPreferences.Shared.EnableSystemAudio =>
+                ("Turn On", () => { AppPreferences.Shared.EnableSystemAudio = true; refresh(); }),
+            "AI access" when !SupabaseService.Shared.IsAuthenticated =>
+                ("Sign In", () => { closePreflight(); EventBus.Shared.PublishOpenAuthRequested(); }),
+            "AI access" =>
+                ("Add Credits", () => { closePreflight(); EventBus.Shared.PublishSettingsOpenRequested("subscription"); }),
+            _ => null,
+        };
+        if (action is null) return null;
+        var button = new Button
+        {
+            Content = action.Value.Title,
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(9, 3, 9, 3),
+            MinHeight = 24,
+            FontSize = 11,
+            Margin = new Thickness(8, 0, 0, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{action.Value.Title}: {check.Title}");
+        var run = action.Value.Run;
+        button.Click += (_, _) => run();
+        return button;
     }
 
     /// <summary>
@@ -1579,11 +1656,6 @@ public sealed partial class OverlayWindow : Window
             Grid.SetColumn(identity, item.IsSpeaker ? 0 : 1);
             identity.HorizontalAlignment = item.IsSpeaker ? HorizontalAlignment.Left : HorizontalAlignment.Right;
             identity.FlowDirection = item.IsSpeaker ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
-        }
-        if (element.FindName("TranscriptTimestamp") is TextBlock timestamp)
-        {
-            Grid.SetColumn(timestamp, item.IsSpeaker ? 1 : 0);
-            timestamp.HorizontalAlignment = item.IsSpeaker ? HorizontalAlignment.Right : HorizontalAlignment.Left;
         }
         if (element.FindName("TranscriptSpeakerIcon") is Controls.AppIcon icon)
             icon.Foreground = new SolidColorBrush(color);

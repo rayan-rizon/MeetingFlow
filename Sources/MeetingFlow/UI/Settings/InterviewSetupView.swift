@@ -11,6 +11,7 @@ public struct InterviewSetupView: View {
     @State private var importContext: ProfileMutationContext?
     @State private var parseError: String? = nil
     @State private var isFileImporterPresented = false
+    @State private var parseConfirmation: String? = nil
     
     // Language Settings (from AppStorage)
     @AppStorage("onboardingMeetingAudioLanguage") private var meetingAudioLanguage: String = "English"
@@ -31,7 +32,7 @@ public struct InterviewSetupView: View {
                 // --- SECTION 1: YOUR PROFILE ---
                 ModernSettingsSection("Smart Profile Fill", icon: "wand.and.stars") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Paste your Resume or LinkedIn profile here. AI will extract your details automatically.")
+                        Text("Paste your résumé or LinkedIn profile. Answers draw on it, and Parse fills in your role below.")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
                             .lineSpacing(2)
@@ -48,9 +49,34 @@ public struct InterviewSetupView: View {
                             Text(error)
                                 .font(.system(size: 11))
                                 .foregroundStyle(.statusDanger)
+                        } else if let parseConfirmation {
+                            Label(parseConfirmation, systemImage: "checkmark.circle.fill")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.statusSuccess)
+                                .transition(.opacity)
                         }
-                            
+
+                        // What parsing filled in. These were invisible: the
+                        // answers used them, but nothing showed or let you
+                        // correct them.
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("The assistant answers as")
+                                .font(.system(size: 11, weight: .medium))
+                                .foregroundStyle(.secondary)
+                            HStack(spacing: 8) {
+                                compactField("Role", text: profileBinding(\.role), placeholder: "e.g. iOS Engineer")
+                                compactField("Level", text: profileBinding(\.experienceLevel), placeholder: "e.g. Senior")
+                                compactField("Industry", text: profileBinding(\.industry), placeholder: "e.g. Fintech")
+                            }
+                        }
+                        .padding(.top, 2)
+
                         HStack {
+                            if !canParseResume && !isParsing {
+                                Text("Paste or upload a résumé to autofill.")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
                             Spacer()
                             
                             Button(action: {
@@ -343,10 +369,35 @@ public struct InterviewSetupView: View {
             .isEmpty
     }
 
+    /// Field labels read in the primary colour. In secondary grey on the dark
+    /// card they were fainter than the placeholder text under them.
     private func label(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.primary)
+    }
+
+    private func compactField(_ title: String, text: Binding<String>, placeholder: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.secondary)
+            TextField(placeholder, text: text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 12.5))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                )
+                .accessibilityLabel(title)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     /// A `TextEditor` styled to read as a field.
@@ -418,6 +469,7 @@ public struct InterviewSetupView: View {
         parseOperationID = operationID
         isParsing = true
         parseError = nil
+        parseConfirmation = nil
 
         parseTask = Task {
             defer {
@@ -453,8 +505,18 @@ public struct InterviewSetupView: View {
                     // over the CV left the answer model without the employers,
                     // metrics, degree and certifications it is told to answer from.
                     
+                    let changed = [
+                        updatedProfile.role != profileManager.activeProfile.role ? "role" : nil,
+                        updatedProfile.experienceLevel != profileManager.activeProfile.experienceLevel ? "level" : nil,
+                        updatedProfile.industry != profileManager.activeProfile.industry ? "industry" : nil
+                    ].compactMap { $0 }
                     profileManager.saveProfile(updatedProfile)
                     isParsing = false
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        parseConfirmation = changed.isEmpty
+                            ? "Résumé read. Nothing new to fill in."
+                            : "Updated your " + ListFormatter.localizedString(byJoining: changed) + " below."
+                    }
                 }
             } catch {
                 await MainActor.run {
@@ -531,9 +593,9 @@ private struct LanguageSupportNote: View {
 
     private var tint: Color {
         switch level {
-        case .supported: return .green
+        case .supported: return .statusSuccess
         case .supportedWithNote: return .secondary
-        case .unsupported: return .orange
+        case .unsupported: return .statusWarning
         }
     }
 

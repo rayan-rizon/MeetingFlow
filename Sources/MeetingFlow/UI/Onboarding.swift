@@ -195,6 +195,15 @@ struct OnboardingView: View {
 
             Spacer()
 
+            // Say why Continue is unavailable instead of leaving a dim button.
+            if let blockedReason {
+                Text(blockedReason)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .padding(.trailing, 6)
+                    .transition(.opacity)
+            }
+
             Button { primaryAction() } label: {
                 HStack(spacing: 6) {
                     Text(primaryLabel)
@@ -246,6 +255,13 @@ struct OnboardingView: View {
             return isRoleSelected && isExperienceSelected
         default:           return true
         }
+    }
+
+    private var blockedReason: String? {
+        guard step == .personalize, !canProceed else { return nil }
+        if targetRole.isEmpty { return "Pick a role to continue" }
+        if targetRole == "Other" && customRole.isEmpty { return "Type your role to continue" }
+        return "Pick your experience to continue"
     }
 
     private func advance() {
@@ -590,7 +606,9 @@ private struct PersonalizeStep: View {
             .padding(.bottom, 24)
 
             ScrollViewReader { proxy in
-                ScrollView(showsIndicators: false) {
+                // Indicators on and a faded lower edge: the role list and the
+                // experience row run below the footer, and nothing said so.
+                ScrollView(showsIndicators: true) {
                     VStack(alignment: .center, spacing: 22) {
                         VStack(alignment: .center, spacing: 10) {
                             sectionHeading("Languages", detail: "Choose how you speak and read responses.")
@@ -661,7 +679,19 @@ private struct PersonalizeStep: View {
                             .fill(.white.opacity(0.045))
                             .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.09)))
                     )
+                    .padding(.bottom, 24)
                 }
+                .mask(
+                    LinearGradient(
+                        stops: [
+                            .init(color: .black, location: 0),
+                            .init(color: .black, location: 0.9),
+                            .init(color: .black.opacity(0.15), location: 1)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
             }
         }
         .padding(.horizontal, 34)
@@ -823,7 +853,7 @@ private struct HotkeyStep: View {
                     Image(systemName: "eye.slash.fill")
                         .font(.system(size: 16))
                         .foregroundStyle(.white.opacity(0.4))
-                    Text("Not visible in any screen recording")
+                    Text("Hidden from screen shares while Stealth Mode is on")
                         .font(.system(size: 15))
                         .foregroundStyle(.white.opacity(0.45))
                 }
@@ -947,7 +977,7 @@ private struct PreviewStep: View {
                             Image(systemName: "sparkles")
                                 .font(.system(size: 9, weight: .bold))
                                 .foregroundStyle(Color.statusInfo.opacity(0.6))
-                            Text("AI RESPONSE")
+                            Text("AI ANSWER")
                                 .font(.system(size: 9, weight: .bold, design: .rounded))
                                 .foregroundStyle(.secondary.opacity(0.55))
                                 .tracking(0.6)
@@ -955,13 +985,17 @@ private struct PreviewStep: View {
                         
                         if animStep >= 4 {
                             VStack(alignment: .leading, spacing: 8) {
+                                // Both branches swap in place. With the default
+                                // fade they cross-faded, and "Writing your
+                                // answer…" was drawn over the first answer words.
                                 if animStep == 4 {
                                     HStack(spacing: 6) {
                                         ProgressView().scaleEffect(0.5).tint(.statusInfo)
-                                        Text("Architecting answer...")
+                                        Text("Writing your answer…")
                                             .font(.system(size: 9, weight: .medium))
                                             .foregroundStyle(.secondary)
                                     }
+                                    .transition(.identity)
                                 } else {
                                     HStack(alignment: .top, spacing: 6) {
                                         Text("Q:")
@@ -972,11 +1006,13 @@ private struct PreviewStep: View {
                                             .foregroundStyle(.secondary)
                                             .italic()
                                     }
+                                    .transition(.identity)
                                     
                                     Text(streamingText)
                                         .font(.system(size: 10, weight: .medium))
                                         .foregroundStyle(.white.opacity(0.9))
                                         .lineSpacing(4)
+                                        .transition(.identity)
                                 }
                             }
                             .padding(12)
@@ -1015,7 +1051,7 @@ private struct PreviewStep: View {
             VStack(spacing: 8) {
                 demoStep(icon: "1.circle.fill", text: "Click **Start Meeting** in the control bar", active: animStep >= 1)
                 demoStep(icon: "2.circle.fill", text: "Speak naturally — AI answers appear automatically", active: animStep >= 3)
-                demoStep(icon: "3.circle.fill", text: "Press **⌥Space** to show/hide the overlay anytime", active: animStep >= 5)
+                demoStep(icon: "3.circle.fill", text: "Press **\(ToggleHotkeyBinding.current.displayName)** to show/hide the overlay anytime", active: animStep >= 5)
             }
         }
         .onAppear {

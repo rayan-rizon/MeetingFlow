@@ -81,6 +81,14 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         : isLowerTier ? "Downgrade"
         : "Change plan";
     public bool CanChoosePlan => !IsCurrent;
+
+    // A lower tier is a quiet "Switch to …" link, not a full-width grey
+    // "Downgrade" bar that reads as disabled and draws the eye towards leaving.
+    public bool ShowsSwitchLink => SupabaseService.Shared.IsAuthenticated && !IsCurrent && !CanUpgrade && IsLowerTier;
+    public Visibility SwitchLinkVisibility => ShowsSwitchLink ? Visibility.Visible : Visibility.Collapsed;
+    public Visibility PlanButtonVisibility => ShowsSwitchLink ? Visibility.Collapsed : Visibility.Visible;
+    public string SwitchLinkText => $"Switch to {Name}";
+    public string SwitchLinkAutomationName => $"Downgrade to {Name}";
     public string PlanActionText => IsCurrent ? "Current plan" : UpgradeButtonText;
     public Brush PlanActionBrush => new SolidColorBrush(CanUpgrade ? Color.FromArgb(255, 255, 85, 0) : Color.FromArgb(50, 128, 128, 128));
     public Brush PlanSurfaceBrush => new SolidColorBrush(IsCurrent ? Color.FromArgb(30, 52, 211, 153) : Color.FromArgb(18, 128, 128, 128));
@@ -220,7 +228,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         "free" => "A simple way to try Meeting Flow",
         "starter" => "For focused, occasional meetings",
         "pro" => "For frequent interview and work calls",
-        "unlimited" => "For teams that never want to slow down",
+        "unlimited" => "For back-to-back meetings, every week",
         _ => "More room for your meeting workflow",
     };
 
@@ -228,7 +236,9 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     {
         if (credits < 0) return "Unlimited credits";
         string period = perMonth ? " / month" : string.Empty;
-        return $"{credits:N0} credits{period}";
+        // A bare credit count has no scale; the time it buys does (macOS parity).
+        string time = MeetingTimeText.Describe(credits).Replace("about ", "~", StringComparison.Ordinal);
+        return $"{credits:N0} credits{period} · {time}";
     }
 
     /// <summary>macOS planDescription parity: "{credits} credits/mo (≈ {time}) • {models}".</summary>

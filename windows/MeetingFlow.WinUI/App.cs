@@ -332,14 +332,16 @@ public sealed partial class App : Application
             {
                 // The first name in each group is the macOS SettingsTab raw value, so
                 // meetingflow://settings/<Tab> lands on the same destination.
-                "interview setup" or "profile" or "general" or "interview" => 0,
-                "audio & models" or "ai" or "model" or "audio" => 1,
-                "appearance" or "overlay & assistance" => 2,
-                "mobile sync" or "mobile" or "sync" => 3,
-                "history & data" or "history" or "privacy" or "data" => 4,
-                "subscription" or "billing" => 5,
+                "interview setup" or "profile" or "profile-new" or "general" or "interview" => SettingsViewModel.ProfileTabIndex,
+                "audio & models" or "ai" or "model" or "audio" => SettingsViewModel.AudioTabIndex,
+                "appearance" or "overlay & assistance" => SettingsViewModel.AppearanceTabIndex,
+                "mobile sync" or "mobile" or "sync" or "phone companion" => SettingsViewModel.MobileSyncTabIndex,
+                "history & data" or "history" or "privacy" or "data" or "meetings" => SettingsViewModel.HistoryTabIndex,
+                "subscription" or "billing" or "plan & billing" => SettingsViewModel.SubscriptionTabIndex,
                 _ => null
             };
+            if (string.Equals(tab, "profile-new", StringComparison.OrdinalIgnoreCase))
+                Views.SettingsWindow.PendingNewProfile = true;
             _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(tabIndex));
         };
         EventBus.Shared.OnOverlayToggleRequested += ToggleOverlay;

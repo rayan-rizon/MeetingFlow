@@ -1,5 +1,14 @@
 import SwiftUI
 
+/// Profile actions requested from outside Settings (the control bar's profile
+/// popover). A flag rather than a notification: Settings may not exist yet
+/// when the request is made, and the header picks it up when it appears.
+@MainActor
+final class ProfileUIRequests: ObservableObject {
+    static let shared = ProfileUIRequests()
+    @Published var wantsNewProfile = false
+}
+
 public struct ProfileHeaderView: View {
     @ObservedObject private var profileManager = ProfileManager.shared
     @ObservedObject private var subscriptionService = SubscriptionService.shared
@@ -9,6 +18,9 @@ public struct ProfileHeaderView: View {
     @State private var newProfileName = ""
     @State private var profileError: String?
     @State private var isCreatingProfile = false
+    @State private var isRenaming = false
+    @State private var confirmingDelete = false
+    @ObservedObject private var requests = ProfileUIRequests.shared
     
     public init() {}
     
@@ -26,6 +38,39 @@ public struct ProfileHeaderView: View {
         .popover(isPresented: $showingAddProfile) {
             addProfilePopover
         }
+        .confirmationDialog(
+            "Delete “\(profileManager.activeProfile.profileName)”?",
+            isPresented: $confirmingDelete
+        ) {
+            Button("Delete Profile", role: .destructive) {
+                profileManager.deleteProfile(id: profileManager.activeProfile.id)
+            }
+        } message: {
+            Text("Its job details, résumé and answer settings are removed. Meetings already saved stay in History.")
+        }
+        .onAppear(perform: consumeRequests)
+        .onChange(of: requests.wantsNewProfile) { _, _ in consumeRequests() }
+    }
+
+    private func consumeRequests() {
+        guard requests.wantsNewProfile else { return }
+        requests.wantsNewProfile = false
+        guard subscriptionCanAddProfile else { return }
+        beginCreate()
+    }
+
+    private func beginCreate() {
+        profileError = nil
+        isRenaming = false
+        newProfileName = ""
+        showingAddProfile = true
+    }
+
+    private func beginRename() {
+        profileError = nil
+        isRenaming = true
+        newProfileName = profileManager.activeProfile.profileName
+        showingAddProfile = true
     }
 
     private var profileInfoSection: some View {
@@ -67,20 +112,25 @@ public struct ProfileHeaderView: View {
             .accessibilityValue(profileManager.activeProfile.profileName)
             .accessibilityHint("Opens the profile selector")
             
-            if profileManager.profiles.count > 1 {
-                Button(role: .destructive) {
-                    profileManager.deleteProfile(id: profileManager.activeProfile.id)
-                } label: {
-                    Image(systemName: "trash")
-                }
-                .buttonStyle(.pillDestructive)
-                .help("Delete Active Profile")
-            }
-
-            Button {
-                profileError = nil
-                showingAddProfile = true
+            // Rename and delete live together in one menu. Delete used to be a
+            // bare trash button that removed the profile on a single click.
+            Menu {
+                Button("Rename…", action: beginRename)
+                Divider()
+                Button("Delete Profile…", role: .destructive) { confirmingDelete = true }
+                    .disabled(profileManager.profiles.count < 2)
             } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.pill)
+            .fixedSize()
+            .help("Rename or delete this profile")
+            .accessibilityLabel("Profile actions")
+
+            Button(action: beginCreate) {
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 14))
             }
@@ -129,7 +179,7 @@ public struct ProfileHeaderView: View {
 
     private var addProfilePopover: some View {
         VStack(spacing: 16) {
-            Text("New Profile Name")
+            Text(isRenaming ? "Rename Profile" : "New Profile Name")
                 .font(.headline)
             
             TextField("e.g. Google SWE Meeting", text: $newProfileName)
@@ -142,7 +192,7 @@ public struct ProfileHeaderView: View {
                     .foregroundStyle(.red)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: 250, alignment: .leading)
-            } else {
+            } else if !isRenaming {
                 Text(profileLimitDescription)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
@@ -154,9 +204,10 @@ public struct ProfileHeaderView: View {
                     newProfileName = ""
                 }
                 
-                Button("Create") {
-                    createProfile()
+                Button(isRenaming ? "Save" : "Create") {
+                    isRenaming ? renameProfile() : createProfile()
                 }
+                .keyboardShortcut(.defaultAction)
                 .buttonStyle(.borderedProminent)
                 .disabled(newProfileName.trimmingCharacters(in: .whitespaces).isEmpty || isCreatingProfile)
             }
@@ -173,6 +224,17 @@ public struct ProfileHeaderView: View {
         return limit < 0
             ? "Unlimited saved profiles on Premium"
             : "\(profileManager.profiles.count) of \(limit) saved profiles used"
+    }
+
+    private func renameProfile() {
+        let name = newProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        var profile = profileManager.activeProfile
+        profile.profileName = name
+        profileManager.saveProfile(profile)
+        showingAddProfile = false
+        newProfileName = ""
+        isRenaming = false
     }
 
     private func createProfile() {

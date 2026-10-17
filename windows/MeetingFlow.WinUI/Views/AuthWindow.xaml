@@ -156,7 +156,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="4">
                                 <controls:AppIcon Glyph="ph:eye-slash" FontSize="10"
                                           Foreground="{StaticResource AccentOrange}"/>
-                                <TextBlock Text="Invisible" FontSize="10" FontWeight="Medium"
+                                <TextBlock Text="Stealth mode" FontSize="10" FontWeight="Medium"
                                            Foreground="{StaticResource TextDim}"/>
                             </StackPanel>
                         </Border>
@@ -173,12 +173,14 @@
                 <controls:AuthFormView x:Name="AccountForm" Grid.Row="3"/>
 
                 <!-- ── Footer ───────────────────────────────────────────── -->
-                <TextBlock Grid.Row="5"
-                           Text="By continuing you agree to our Terms of Service and Privacy Policy."
-                           FontSize="10.5"
-                           Foreground="{StaticResource FooterText}"
-                           TextAlignment="Center" TextWrapping="Wrap"
-                           MaxWidth="320" HorizontalAlignment="Center"/>
+                <!-- Terms and Privacy are links: agreeing to text you can't open isn't agreeing. -->
+                <RichTextBlock Grid.Row="5"
+                               FontSize="10.5"
+                               Foreground="{StaticResource FooterText}"
+                               TextAlignment="Center" TextWrapping="Wrap"
+                               MaxWidth="320" HorizontalAlignment="Center">
+                    <Paragraph>By continuing you agree to our <Hyperlink NavigateUri="https://meetingflow.app/terms" UnderlineStyle="None">Terms of Service</Hyperlink> and <Hyperlink NavigateUri="https://meetingflow.app/privacy" UnderlineStyle="None">Privacy Policy</Hyperlink>.</Paragraph>
+                </RichTextBlock>
             </Grid>
         </ScrollViewer>
     </Grid>

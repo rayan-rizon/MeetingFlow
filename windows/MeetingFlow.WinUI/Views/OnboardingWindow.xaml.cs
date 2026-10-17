@@ -124,6 +124,8 @@ public sealed partial class OnboardingWindow : Window
     {
         NextBtn.Content = _state.PrimaryLabel + (_state.Step == OnboardingStep.Done ? "" : "   →");
         NextBtn.IsEnabled = _state.CanProceed;
+        BlockedReasonText.Text = _state.BlockedReason ?? string.Empty;
+        BlockedReasonText.Visibility = _state.BlockedReason is null ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(NextBtn, _state.PrimaryLabel);
         AutomationProperties.SetHelpText(NextBtn, $"Step {(int)_state.Step + 1} of 6");
     }
@@ -192,7 +194,7 @@ public sealed partial class OnboardingWindow : Window
         DemoStatusText.Text = _demoTick >= 20 ? "Listening…" : "Ready";
         DemoStatusDot.Fill = Brush(_demoTick >= 20 ? Color.FromArgb(255, 52, 211, 153) : Color.FromArgb(51, 255, 255, 255));
         DemoResponseCard.Opacity = _demoTick >= 42 ? 1 : 0;
-        DemoResponseText.Text = _demoTick < 55 ? "Architecting answer…" : string.Join(" ", DemoAnswer.Split(' ').Take(Math.Max(1, _demoTick - 54)));
+        DemoResponseText.Text = _demoTick < 55 ? "Writing your answer…" : string.Join(" ", DemoAnswer.Split(' ').Take(Math.Max(1, _demoTick - 54)));
     }
     private static SolidColorBrush Brush(Color color) => new(color);
     private static string LanguageCode(string? language) => language switch { "Spanish" => "es", "French" => "fr", "German" => "de", "Japanese" => "ja", "Chinese" => "zh", "Hindi" => "hi", "Portuguese" => "pt", _ => "en" };

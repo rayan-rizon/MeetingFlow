@@ -9,8 +9,11 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
     public let questionCount: Int
     public let durationSeconds: TimeInterval
     public let hasReport: Bool
+    /// The meeting's first question, shortened — something to tell sessions
+    /// apart by. Nil for sessions saved before titles existed.
+    public let title: String?
 
-    public init(id: UUID, date: Date, profileName: String, turnCount: Int, questionCount: Int, durationSeconds: TimeInterval, hasReport: Bool = false) {
+    public init(id: UUID, date: Date, profileName: String, turnCount: Int, questionCount: Int, durationSeconds: TimeInterval, hasReport: Bool = false, title: String? = nil) {
         self.id = id
         self.date = date
         self.profileName = profileName
@@ -18,6 +21,15 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
         self.questionCount = questionCount
         self.durationSeconds = durationSeconds
         self.hasReport = hasReport
+        self.title = title
+    }
+
+    /// What the session list shows: the first question, or the start time
+    /// for older sessions. Every session used to be titled with the profile
+    /// name, so a history of "Default Profile" rows was impossible to scan.
+    public var displayTitle: String {
+        if let title, !title.isEmpty { return title }
+        return "Meeting at \(date.formatted(date: .omitted, time: .shortened))"
     }
 
     // Backward-compatible decoding (existing index files lack hasReport)
@@ -30,6 +42,7 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
         questionCount = try container.decode(Int.self, forKey: .questionCount)
         durationSeconds = try container.decode(TimeInterval.self, forKey: .durationSeconds)
         hasReport = (try? container.decode(Bool.self, forKey: .hasReport)) ?? false
+        title = try? container.decode(String.self, forKey: .title)
     }
 }
 
@@ -78,8 +91,20 @@ public struct InterviewSession: Codable, Identifiable, Sendable, Hashable {
             turnCount: turns.count,
             questionCount: totalQuestions,
             durationSeconds: duration,
-            hasReport: report != nil
+            hasReport: report != nil,
+            title: Self.title(from: turns)
         )
+    }
+
+    /// The first thing the other side asked, trimmed to a list-row length at a
+    /// word boundary.
+    static func title(from turns: [ConversationTurn], limit: Int = 60) -> String? {
+        guard let first = turns.first(where: { $0.speaker == .interviewer })?.text
+            .trimmingCharacters(in: .whitespacesAndNewlines), !first.isEmpty else { return nil }
+        guard first.count > limit else { return first }
+        let cut = first.prefix(limit)
+        let boundary = cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut
+        return boundary.trimmingCharacters(in: .punctuationCharacters.union(.whitespaces)) + "…"
     }
 }
 

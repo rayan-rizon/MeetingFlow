@@ -27,7 +27,29 @@ public struct AppearanceSettingsView: View {
     public var body: some View {
         SettingsPageSections(spacing: 32) {
             
-            // --- SECTION 0: SHORTCUTS ---
+            // --- SECTION 1: SCREEN SHARING ---
+            // First on the page: whether the overlay shows up in a screen share
+            // is the setting with the highest cost when it is wrong.
+            ModernSettingsSection("Screen Sharing", icon: "eye.slash.fill") {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ToggleRow(
+                            title: "Stealth Mode",
+                            description: "Asks macOS to keep the overlay out of screen shares and recordings. Apps that respect macOS window privacy honour it.",
+                            isOn: $isStealthMode
+                        )
+                        StealthProtectionIndicator(isEnabled: isStealthMode)
+                    }
+
+                    ToggleRow(
+                        title: "Click-Through",
+                        description: "Lets clicks pass through the overlay to the app underneath. Toggle live with ⌥⌘P.",
+                        isOn: $isClickThrough
+                    )
+                }
+            }
+
+            // --- SECTION 2: SHORTCUTS ---
             ModernSettingsSection("Shortcuts", icon: "command") {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 10) {
@@ -48,18 +70,18 @@ public struct AppearanceSettingsView: View {
                                 options: ToggleHotkeyBinding.allCases.map(\.rawValue),
                                 selection: $toggleHotkeyRaw,
                                 title: { raw in
-                                    ToggleHotkeyBinding(rawValue: raw)?.displayName ?? raw
+                                    guard let binding = ToggleHotkeyBinding(rawValue: raw) else { return raw }
+                                    switch binding {
+                                    case .optionSpace: return "\(binding.displayName) · default"
+                                    case .controlOptionSpace: return "\(binding.displayName) · fewer clashes"
+                                    default: return binding.displayName
+                                    }
                                 },
-                                width: 150,
+                                width: 220,
                                 accessibilityName: "Show or hide overlay shortcut"
                             )
                         }
 
-                        if let note = ToggleHotkeyBinding(rawValue: toggleHotkeyRaw)?.note {
-                            Text(note)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                        }
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -74,11 +96,7 @@ public struct AppearanceSettingsView: View {
                 }
             }
 
-            // --- SECTION 0b: IN-MEETING ASSISTANCE ---
-            // These two were hand-rolled rather than built from `ToggleRow`, and
-            // so missed its `.controlSize(.small)`. They rendered at AppKit's
-            // regular switch size (38×22) while every other switch on the page
-            // was small (32×18) — two switch sizes in one settings pane.
+            // --- SECTION 3: IN-MEETING ASSISTANCE ---
             ModernSettingsSection("During a Meeting", icon: "person.wave.2") {
                 VStack(alignment: .leading, spacing: 18) {
                     ToggleRow(
@@ -92,10 +110,18 @@ public struct AppearanceSettingsView: View {
                         description: "Plays only when the overlay is hidden.",
                         isOn: $answerReadyChime
                     )
+
+                    ToggleRow(title: "Teleprompter Mode",
+                              description: "Auto-scrolls AI answers at a natural reading pace.",
+                              isOn: $isTeleprompterMode)
+
+                    ToggleRow(title: "Speaking Metronome",
+                              description: "Shows a dot when you speak too fast or too slow.",
+                              isOn: $isMetronomeEnabled)
                 }
             }
 
-            // --- SECTION 1: OVERLAY APPEARANCE ---
+            // --- SECTION 4: OVERLAY APPEARANCE ---
             ModernSettingsSection("Transcript Panel", icon: "macwindow") {
                 VStack(alignment: .leading, spacing: 20) {
                     // Opacity
@@ -143,37 +169,12 @@ public struct AppearanceSettingsView: View {
                             .accessibilityValue("\(Int(transcriptFontSize)) points")
                     }
 
+                    // Both sliders change something you can't see from here;
+                    // this sample shows the result as you drag.
+                    OverlayAppearancePreview(opacity: overlayOpacity, fontSize: transcriptFontSize)
                 }
             }
 
-            // --- SECTION 2: INTERACTION MODES ---
-            ModernSettingsSection("Interaction & Discretion", icon: "eye.slash.fill") {
-                VStack(alignment: .leading, spacing: 20) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ToggleRow(
-                            title: "Stealth Mode",
-                            description: "Keeps the transcript out of supported macOS window-sharing captures.",
-                            isOn: $isStealthMode
-                        )
-                        StealthProtectionIndicator(isEnabled: isStealthMode)
-                    }
-
-                    ToggleRow(
-                        title: "Click-Through",
-                        description: "Lets clicks pass through the overlay to the app underneath. Toggle live with ⌥⌘P.",
-                        isOn: $isClickThrough
-                    )
-
-                    ToggleRow(title: "Teleprompter Mode",
-                              description: "Auto-scrolls AI responses at natural reading pace.", 
-                              isOn: $isTeleprompterMode)
-                    
-                    ToggleRow(title: "Speaking Metronome", 
-                              description: "Visual indicator for your speaking pace.", 
-                              isOn: $isMetronomeEnabled)
-                    
-                }
-            }
             
         }
     }
@@ -216,5 +217,54 @@ public struct AppearanceSettingsView: View {
                 }
             }
         }
+    }
+}
+
+
+/// A transcript line and an answer line over a busy backdrop, drawn at the
+/// chosen panel opacity and font size.
+private struct OverlayAppearancePreview: View {
+    let opacity: Double
+    let fontSize: Double
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            // Stand-in for whatever sits behind the overlay.
+            LinearGradient(
+                colors: [Color(red: 0.20, green: 0.45, blue: 0.85), Color(red: 0.85, green: 0.35, blue: 0.25)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .overlay(alignment: .bottomTrailing) {
+                Text("Your desktop")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .padding(8)
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 5) {
+                    Image(systemName: "person.fill").font(.system(size: 9, weight: .bold))
+                    Text("Speaker").font(.system(size: 11, weight: .semibold, design: .rounded))
+                }
+                .foregroundStyle(Color(red: 0.45, green: 0.68, blue: 1.0))
+                Text("How would you handle a production outage?")
+                    .font(.system(size: fontSize, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill((colorScheme == .dark ? Color.black : Color.white).opacity(opacity))
+            )
+            .padding(14)
+        }
+        .frame(height: 96 + max(0, fontSize - 13) * 2)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Preview at \(Int(opacity * 100)) percent opacity and \(Int(fontSize)) point text")
     }
 }
