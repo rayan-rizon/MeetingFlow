@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -12,9 +13,9 @@ namespace MeetingFlow.WinUI.Services;
 /// </summary>
 public sealed record QuickTopUpPreview(
     string Status, string? Reason, string? PackId, string? PackName,
-    int? Credits, int? AmountCents, string? CardBrand, string? CardLast4)
+    int? Credits, int? AmountCents, string? CardBrand, string? CardLast4, string? RequestId = null)
 {
-    public bool IsReady => Status == "ready" && CardLast4 is not null && AmountCents is not null;
+    public bool IsReady => Status == "ready" && CardLast4 is not null && AmountCents is not null && Guid.TryParse(RequestId, out _);
 
     public string CardLabel => CardLast4 is null
         ? "your saved card"
@@ -31,7 +32,7 @@ public sealed record PlanChangePreview(
     string? TargetInterval, bool CanSchedule);
 
 /// <summary><c>Status</c> is <c>succeeded</c>, <c>processing</c>, <c>declined</c> or <c>use_checkout</c>.</summary>
-public sealed record QuickTopUpResult(string Status, int? Credits, string? Message, string? Reason);
+public sealed record QuickTopUpResult(string Status, int? Credits, string? Message, string? Reason, string? RequestId = null);
 
 /// <summary>
 /// One-tap credit packs (<c>quick-top-up</c>) and the cancellation page with the
@@ -39,10 +40,32 @@ public sealed record QuickTopUpResult(string Status, int? Credits, string? Messa
 /// </summary>
 public static class BillingActions
 {
+    private static string PendingPath => Path.Combine(LocalDataScope.ScopedDirectory(
+        SupabaseService.Shared.CurrentUser?.Id ?? throw new SupabaseException("Not authenticated")), "pending-top-up.txt");
+
+    private static Guid? ReadPending(string path)
+    {
+        if (!File.Exists(path)) return null;
+        return Guid.TryParse(File.ReadAllText(path), out var id) ? id : throw new InvalidDataException("Purchase recovery data is unavailable");
+    }
+
+    public static void AcknowledgeTopUp(Guid requestId)
+    {
+        var path = PendingPath;
+        if (ReadPending(path) == requestId) File.Delete(path);
+    }
+
     public static async Task<QuickTopUpPreview> PreviewTopUpAsync(string packId)
     {
+        if (ReadPending(PendingPath) is { } pendingId)
+        {
+            var result = await TopUpStatusAsync(pendingId);
+            if (result.Status is not ("declined" or "use_checkout" or "ready"))
+                return new QuickTopUpPreview(result.Status == "succeeded" ? "succeeded" : "processing", result.Reason, null, null, result.Credits, null, null, null, pendingId.ToString("D"));
+            AcknowledgeTopUp(pendingId);
+        }
         var json = await SupabaseService.Shared.CallEdgeFunctionAsync("quick-top-up",
-            new Dictionary<string, object> { ["pack_id"] = packId, ["mode"] = "preview" });
+            new Dictionary<string, object> { ["pack_id"] = packId, ["mode"] = "preview", ["protocol_version"] = 2 });
         JsonElement card = default;
         var hasCard = json.TryGetProperty("card", out card) && card.ValueKind == JsonValueKind.Object;
         return new QuickTopUpPreview(
@@ -53,26 +76,47 @@ public static class BillingActions
             Int(json, "credits"),
             Int(json, "amount_cents"),
             hasCard ? Str(card, "brand") : null,
-            hasCard ? Str(card, "last4") : null);
+            hasCard ? Str(card, "last4") : null, Str(json, "request_id"));
     }
 
     /// <summary>Charges the saved card. <paramref name="requestId"/> makes a repeated tap the same charge.</summary>
     public static async Task<QuickTopUpResult> ChargeTopUpAsync(string packId, Guid requestId)
     {
+        var path = PendingPath;
+        if (ReadPending(path) is { } pendingId && pendingId != requestId) return await TopUpStatusAsync(pendingId);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, requestId.ToString("D"));
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
         var json = await SupabaseService.Shared.CallEdgeFunctionAsync("quick-top-up",
             new Dictionary<string, object>
             {
                 ["pack_id"] = packId,
                 ["mode"] = "charge",
                 ["request_id"] = requestId.ToString("D"),
+                ["protocol_version"] = 2,
             });
         var result = new QuickTopUpResult(
-            Str(json, "status") ?? "declined", Int(json, "credits"), Str(json, "message"), Str(json, "reason"));
+            Str(json, "status") ?? "processing", Int(json, "credits"), Str(json, "message"), Str(json, "reason"), Str(json, "request_id"));
         if (result.Status is "succeeded" or "processing")
         {
             try { await SubscriptionService.Shared.RefreshAsync(); }
             catch (Exception ex) { AppLogger.Net.Warning($"Refresh after top-up failed: {ex.Message}"); }
         }
+        else if (result.Status is "declined" or "use_checkout" && ReadPending(path) == requestId) File.Delete(path);
+        return result;
+    }
+
+    public static async Task<QuickTopUpResult> TopUpStatusAsync(Guid requestId)
+    {
+        var json = await SupabaseService.Shared.CallEdgeFunctionAsync("quick-top-up",
+            new Dictionary<string, object> { ["mode"] = "status", ["request_id"] = requestId.ToString("D"), ["protocol_version"] = 2 });
+        var result = new QuickTopUpResult(Str(json, "status") ?? "processing", Int(json, "credits"), Str(json, "message"), Str(json, "reason"), Str(json, "request_id"));
+        if (result.Status == "succeeded") await SubscriptionService.Shared.RefreshAsync();
         return result;
     }
 

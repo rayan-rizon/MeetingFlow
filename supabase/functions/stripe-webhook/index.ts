@@ -11,6 +11,7 @@ import {
   type StripeEventCursor,
 } from "./subscription-event-ordering.ts";
 import { confirmedPurchase, type ConfirmedPurchase } from "./purchase.ts";
+import { fulfillPackPayment, PURCHASE_UUID } from "../_shared/credit-pack-purchases.ts";
 
 async function recordPurchase(db: ReturnType<typeof createClient<any>>, purchase: ConfirmedPurchase | null) {
   if (!purchase) return;
@@ -367,26 +368,10 @@ async function handleCheckoutCompleted(
     }
     await assertPaymentCountryMatchesCurrency(session);
 
-    const { data: pack, error: packError } = await supabase
-      .from("credit_packs")
-      .select("id,price_usd_cents,is_active")
-      .eq("id", packId)
-      .single();
-    if (packError || !pack?.is_active) throw new Error("credit pack is unavailable");
-    const expectedAmount = pack.price_usd_cents;
-    if (session.amount_total !== expectedAmount) {
-      throw new Error(`credit pack amount mismatch for ${packId}`);
-    }
-
-    const { error } = await supabase.rpc("fulfill_credit_pack_purchase", {
-      p_user_id: userId,
-      p_pack_id: packId,
-      p_checkout_session_id: session.id,
-      p_payment_intent_id: typeof session.payment_intent === "string" ? session.payment_intent : "",
-      p_currency: currency,
-      p_amount_cents: session.amount_total,
-    });
-    if (error) throw new Error(`credit pack fulfillment failed: ${error.message}`);
+    const orderId = session.metadata?.order_id;
+    if (orderId !== undefined && (!PURCHASE_UUID.test(orderId) || orderId !== session.metadata.checkout_request_id)) throw new Error("Invalid purchase contract");
+    await fulfillPackPayment(supabase, { userId, packId, orderId, sessionId: session.id,
+      paymentIntentId: session.payment_intent, currency, amount: session.amount_total });
     console.log(`Credit pack fulfilled: ${packId}`);
     await recordPurchase(supabase, confirmedPurchase(session, "checkout", userId, packId, event.created));
     return;
@@ -619,13 +604,7 @@ async function handleQuickTopUpSucceeded(
   const packId = meta.pack_id;
   if (!userId || !packId) throw new Error("quick top-up intent is missing its metadata");
 
-  const { data: pack, error: packError } = await supabase
-    .from("credit_packs")
-    .select("id,price_usd_cents")
-    .eq("id", packId)
-    .single();
-  if (packError || !pack) throw new Error("quick top-up pack is unavailable");
-  if (String(intent.currency).toLowerCase() !== "usd" || intent.amount_received !== pack.price_usd_cents) {
+  if (String(intent.currency).toLowerCase() !== "usd" || intent.amount_received !== intent.amount) {
     throw new Error(`quick top-up amount mismatch for ${packId}`);
   }
 
@@ -635,15 +614,9 @@ async function handleQuickTopUpSucceeded(
     });
     if (admissionError) throw new Error(`Top-up admission reconciliation failed: ${admissionError.message}`);
   }
-  const { error } = await supabase.rpc("fulfill_credit_pack_purchase", {
-    p_user_id: userId,
-    p_pack_id: packId,
-    p_checkout_session_id: intent.id,
-    p_payment_intent_id: intent.id,
-    p_currency: "USD",
-    p_amount_cents: intent.amount_received,
-  });
-  if (error) throw new Error(`quick top-up fulfillment failed: ${error.message}`);
+  if (meta.order_id !== undefined && (!PURCHASE_UUID.test(meta.order_id) || meta.order_id !== meta.request_id)) throw new Error("Invalid purchase contract");
+  await fulfillPackPayment(supabase, { userId, packId, orderId: meta.order_id,
+    sessionId: intent.id, paymentIntentId: intent.id, currency: "USD", amount: intent.amount_received });
   await recordPurchase(supabase, confirmedPurchase(intent, "topup", userId, packId, event.created));
 }
 
@@ -911,10 +884,26 @@ Deno.serve(async (req: Request) => {
         break;
       }
 
-      case "charge.dispute.created": {
-        const dispute = event.data.object;
-        await handlePackReversal(supabase, dispute.payment_intent, 1);
-        await cancelDisputedSubscription(supabase, dispute.payment_intent, dispute.id);
+      case "charge.dispute.created":
+      case "charge.dispute.updated":
+      case "charge.dispute.closed":
+      case "charge.dispute.funds_reinstated": {
+        // Read the current outcome; an old created event must never reopen a
+        // won dispute, and a won dispute must not undo a genuine refund.
+        const dispute = await stripeGet(`/disputes/${event.data.object.id}`);
+        const charge = await stripeGet(`/charges/${dispute.charge}`);
+        if (!(charge.amount > 0) || !Number.isSafeInteger(charge.amount_refunded) || charge.payment_intent !== dispute.payment_intent) {
+          throw new Error("Dispute refund reconciliation unavailable");
+        }
+        const { error } = await supabase.rpc("update_credit_pack_dispute", {
+          p_payment_intent_id: dispute.payment_intent, p_dispute_id: dispute.id,
+          p_status: dispute.status, p_event_created: event.created,
+          p_actual_refund_share: charge.amount_refunded / charge.amount,
+        });
+        if (error) throw new Error(`Dispute reconciliation failed: ${error.message}`);
+        if (eventType === "charge.dispute.created" && !["won", "warning_closed"].includes(dispute.status)) {
+          await cancelDisputedSubscription(supabase, dispute.payment_intent, dispute.id);
+        }
         break;
       }
 

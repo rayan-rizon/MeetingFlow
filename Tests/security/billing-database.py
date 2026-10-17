@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -81,6 +82,8 @@ try:
     + function(source("20260927140000*"), "normalized_email"))
     sql(source("20260929225959*"))
     sql("insert into credit_packs(id,name,credits,price_usd_cents,price_bdt_cents) values('boost','Boost',400,499,19900);")
+    sql("insert into credit_pack_reversals(payment_intent_id,refunded_share) values('pi_legacy_dispute',1);")
+    sql(source("*_credit_boost_purchase_integrity.sql"))
     for n in range(1, 31):
         add_user(n)
 
@@ -182,5 +185,104 @@ try:
     for fn in ["admit_quick_top_up(uuid,uuid,text,integer,text,text)", "resolve_quick_top_up(uuid,uuid,text,text)", "fulfill_credit_pack_purchase(uuid,text,text,text,text,integer)", "revoke_credit_pack_purchase(text,double precision)", "finalize_deepgram_stream_usage_lease(uuid,uuid,double precision)", "finalize_deepgram_stream_usage_lease(uuid,uuid)", "admit_free_usage(uuid,text)", "release_uncreated_checkout_promo(uuid,uuid,text)"]:
         assert sql(f"select has_function_privilege('authenticated','{fn}','EXECUTE') or has_function_privilege('anon','{fn}','EXECUTE');") == "f", fn
     print("PASS service-only security function permissions")
+
+    for n in range(1000, 1012):
+        add_user(n)
+    def order(n, source_name='checkout', key=None):
+        key = key or str(uuid.uuid4())
+        sql(f"select prepare_credit_pack_order('{uid(n)}','{key}','boost','{source_name}',499,400,'cus_{n}','pm_{n}','visa','4242');")
+        return key
+    def fulfill(n, key, payment, amount=499):
+        return sql(f"select fulfill_credit_pack_order('{key}','{uid(n)}','{payment}','{payment}','USD',{amount});")
+    def balance(n):
+        return float(sql(f"select available_credits from credit_pack_balances where user_id='{uid(n)}';"))
+    def debt(n):
+        return float(sql(f"select coalesce(sum(reversal_debt),0) from credit_pack_purchases where user_id='{uid(n)}';"))
+
+    frozen = order(1000)
+    sql(f"select prepare_credit_pack_order('{uid(1001)}','{frozen}','boost','checkout',499,400);",fails=True)
+    sql("update credit_packs set name='Changed',credits=900,price_usd_cents=999,is_active=false where id='boost';")
+    assert fulfill(1000,frozen,'pi_frozen')=='t' and balance(1000)==400
+    assert sql(f"select fulfill_credit_pack_purchase('{uid(1001)}','boost','cs_legacy','pi_legacy','USD',499);")=='t'
+    assert balance(1001)==400
+    sql("update credit_packs set name='Boost',credits=400,price_usd_cents=499,is_active=true where id='boost';")
+    changed = order(1002)
+    sql(f"select fulfill_credit_pack_order('{changed}','{uid(1002)}','cs_bad','pi_bad','USD',500);",fails=True)
+    sql(f"select fulfill_credit_pack_order('{changed}','{uid(1002)}','cs_bad','pi_bad','BDT',499);",fails=True)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        grants=list(pool.map(lambda _:fulfill(1002,changed,'pi_once'),range(16)))
+    assert grants.count('t')==1 and balance(1002)==400
+    print('PASS immutable offers / hidden legacy packs / owner and amount checks / concurrent fulfillment')
+
+    quoted=order(1003,'quick_top_up')
+    with concurrent.futures.ThreadPoolExecutor(max_workers=12) as pool:
+        dispatched=list(pool.map(lambda _:sql(f"select dispatch_credit_pack_order('{uid(1003)}','{quoted}');"),range(16)))
+    assert dispatched.count('t')==1
+    another=order(1003,'quick_top_up')
+    assert sql(f"select dispatch_credit_pack_order('{uid(1003)}','{another}');")=='f'
+    assert sql(f"select count(*) from quick_top_up_attempts where user_id='{uid(1003)}';")=='1'
+    assert json.loads(sql(f"select find_unsettled_credit_pack_attempt('{uid(1003)}');"))['request_id']==quoted
+    expired=order(1004,'quick_top_up')
+    sql(f"update credit_pack_orders set expires_at=now()-interval '1 second' where id='{expired}';")
+    assert sql(f"select dispatch_credit_pack_order('{uid(1004)}','{expired}');")=='f'
+    print('PASS one dispatch per quote / pending-purchase recovery / expired confirmation refusal')
+
+    key=order(1005); fulfill(1005,key,'pi_debt')
+    sql(f"update credit_pack_balances set available_credits=100 where user_id='{uid(1005)}';")
+    sql("select revoke_credit_pack_purchase('pi_debt',1);")
+    assert balance(1005)==0 and debt(1005)==300
+    # A monthly rollover cannot forgive a durable payment reversal deficit.
+    sql(f"delete from usage_summaries where user_id='{uid(1005)}';")
+    next_key=order(1005); fulfill(1005,next_key,'pi_next')
+    assert balance(1005)==100 and debt(1005)==0
+    assert sql("select revoke_credit_pack_purchase('pi_debt',1);")=='0' and balance(1005)==100
+    key=order(1006); fulfill(1006,key,'pi_usage_refund')
+    sql(f"update credit_pack_balances set available_credits=0 where user_id='{uid(1006)}'; select revoke_credit_pack_purchase('pi_usage_refund',1);")
+    sql(f"update credit_pack_balances set available_credits=available_credits+50 where user_id='{uid(1006)}';")
+    assert balance(1006)==0 and debt(1006)==350
+    print('PASS consumed-credit deficits survive rollover / future grants and usage refunds repay them')
+
+    key=order(1007); fulfill(1007,key,'pi_dispute')
+    sql(f"update credit_pack_balances set available_credits=100 where user_id='{uid(1007)}';")
+    sql("select update_credit_pack_dispute('pi_dispute','dp_one','needs_response',100);")
+    assert balance(1007)==0 and debt(1007)==300
+    next_key=order(1007); fulfill(1007,next_key,'pi_dispute_next')
+    assert balance(1007)==100 and debt(1007)==0
+    sql("select update_credit_pack_dispute('pi_dispute','dp_one','won',102);")
+    assert balance(1007)==500 and debt(1007)==0
+    sql("select update_credit_pack_dispute('pi_dispute','dp_one','needs_response',101); select update_credit_pack_dispute('pi_dispute','dp_one','won',102);")
+    assert balance(1007)==500
+    sql("select update_credit_pack_dispute('pi_early_dispute','dp_early','needs_response',100); select revoke_credit_pack_purchase('pi_early_dispute',0.25); select update_credit_pack_dispute('pi_early_dispute','dp_early','won',102);")
+    key=order(1008); fulfill(1008,key,'pi_early_dispute')
+    assert balance(1008)==300
+    sql("select update_credit_pack_dispute('pi_early_dispute','dp_early','needs_response',101);")
+    assert balance(1008)==300
+    print('PASS won-dispute restoration / permanent refunds retained / duplicate and reordered events')
+
+    legacy_key=order(1010); fulfill(1010,legacy_key,'pi_legacy_dispute')
+    assert balance(1010)==0
+    sql("select update_credit_pack_dispute('pi_legacy_dispute','dp_legacy','won',104);",fails=True)
+    sql("select update_credit_pack_dispute('pi_legacy_dispute','dp_legacy','won',104,0.25);")
+    assert balance(1010)==300
+    print('PASS pre-migration dispute holds require Stripe facts and preserve actual refunds')
+
+    # Exact UPSERT used by refund_usage_credits_v2, concurrent with a reversal
+    # holding the wallet. A BEFORE INSERT trigger must lock wallet before debt.
+    deadlock_key=order(1009); fulfill(1009,deadlock_key,'pi_lock_order')
+    sql(f"update credit_pack_balances set available_credits=0 where user_id='{uid(1009)}'; select revoke_credit_pack_purchase('pi_lock_order',1);")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        first=pool.submit(sql,f"begin; set local statement_timeout='5s'; select 1 from credit_pack_balances where user_id='{uid(1009)}' for update; select pg_sleep(0.3); select apply_credit_pack_reversal('pi_lock_order'); commit;")
+        time.sleep(0.1)
+        second=pool.submit(sql,f"begin; set local statement_timeout='5s'; insert into credit_pack_balances(user_id,available_credits) values('{uid(1009)}',50) on conflict(user_id) do update set available_credits=credit_pack_balances.available_credits+excluded.available_credits,updated_at=now(); commit;")
+        first.result();second.result()
+    assert debt(1009)==350 and balance(1009)==0
+    print('PASS actual provider-refund UPSERT and reversal share wallet-before-debt lock order')
+
+    assert sql('''select count(*) from credit_pack_balances b where abs(b.available_credits-coalesce((select sum(e.available_delta) from credit_pack_wallet_events e where e.user_id=b.user_id),0))>0.0001;''')=='0'
+    assert sql("select has_table_privilege('authenticated','credit_pack_orders','SELECT') or has_table_privilege('authenticated','credit_pack_wallet_events','INSERT');")=='f'
+    assert sql("select has_table_privilege('service_role','credit_pack_wallet_events','UPDATE') or has_table_privilege('service_role','credit_pack_wallet_events','DELETE');")=='f'
+    for fn in ['prepare_credit_pack_order','dispatch_credit_pack_order','fulfill_credit_pack_order','update_credit_pack_dispute','claim_credit_pack_reconciliation','find_unsettled_credit_pack_attempt']:
+        assert sql(f"select bool_or(has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE')) from pg_proc where proname='{fn}';")=='f'
+    print('PASS wallet journal reconciles / service-only contracts / append-only journal permissions')
 finally:
     sql(f'drop database {DB} with (force);', "postgres")

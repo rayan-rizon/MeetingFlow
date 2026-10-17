@@ -21,7 +21,8 @@ struct MeetingTopUpStrip: View {
         case loading(packId: String)
         case confirm(QuickTopUpPreview, requestID: UUID)
         case charging(QuickTopUpPreview)
-        case done(credits: Int)
+        case pending(requestID: UUID)
+        case done(credits: Int, requestID: UUID?)
         case message(String)
     }
 
@@ -74,12 +75,28 @@ struct MeetingTopUpStrip: View {
                     .foregroundStyle(.secondary)
                 Spacer()
             }
-        case .done(let credits):
+        case .done(let credits, let requestID):
             HStack(spacing: 8) {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.statusSuccess)
-                Text("Added \(credits.formatted()) credits. Keep going.")
+                Text("Purchased \(credits.formatted()) credits. Balance updated.")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                 Spacer()
+                Button("Done") {
+                    do {
+                        if let requestID { try subscription.acknowledgeTopUp(requestID: requestID) }
+                        phase = .idle
+                    } catch {
+                        phase = .message("Your purchase is confirmed. We couldn't save its receipt. Check payment before buying again.")
+                    }
+                }.buttonStyle(.plain)
+            }
+        case .pending(let requestID):
+            HStack(spacing: 8) {
+                Text("Checking your purchase. Your card will not be charged again.")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                Spacer()
+                Button("Check payment") { Task { await checkPayment(requestID: requestID) } }
+                    .buttonStyle(.plain)
             }
         case .message(let text):
             HStack(spacing: 8) {
@@ -327,8 +344,13 @@ struct MeetingTopUpStrip: View {
         phase = .loading(packId: pack.id)
         do {
             let preview = try await subscription.quickTopUpPreview(packId: pack.id)
-            if preview.isReady {
-                phase = .confirm(preview, requestID: UUID())
+            if preview.isReady, let requestID = preview.requestID {
+                phase = .confirm(preview, requestID: requestID)
+            } else if preview.status == "processing", let requestID = preview.requestID {
+                phase = .pending(requestID: requestID)
+            } else if preview.status == "succeeded" {
+                await subscription.refresh()
+                phase = .done(credits: preview.credits ?? 0, requestID: preview.requestID)
             } else {
                 await openCheckout(packId: pack.id, reason: preview.reason)
             }
@@ -345,11 +367,9 @@ struct MeetingTopUpStrip: View {
             let result = try await subscription.quickTopUp(packId: packId, requestID: requestID)
             switch result.status {
             case "succeeded":
-                phase = .done(credits: result.credits ?? preview.credits ?? 0)
-                try? await Task.sleep(for: .seconds(3))
-                if case .done = phase { phase = .idle }
+                phase = .done(credits: result.credits ?? preview.credits ?? 0, requestID: result.requestID ?? requestID)
             case "processing":
-                phase = .message("Payment is processing — your credits arrive in a moment.")
+                phase = .pending(requestID: result.requestID ?? requestID)
             case "use_checkout":
                 await openCheckout(packId: packId, reason: result.reason)
             default:
@@ -359,9 +379,23 @@ struct MeetingTopUpStrip: View {
                 )
             }
         } catch {
-            // The request id makes a retry the same charge, so it is safe to try again.
             canContactSupport = true
-            phase = .message("Couldn’t confirm the purchase. Check your credit balance before retrying, or contact support. A retry uses the same purchase request.")
+            phase = .pending(requestID: requestID)
+        }
+    }
+
+    private func checkPayment(requestID: UUID) async {
+        do {
+            let result = try await subscription.quickTopUpStatus(requestID: requestID)
+            if result.status == "succeeded" {
+                phase = .done(credits: result.credits ?? 0, requestID: result.requestID ?? requestID)
+            } else if result.status == "processing" {
+                phase = .pending(requestID: requestID)
+            } else {
+                phase = .message("The purchase was not completed. You can choose a credit pack again.")
+            }
+        } catch {
+            phase = .pending(requestID: requestID)
         }
     }
 

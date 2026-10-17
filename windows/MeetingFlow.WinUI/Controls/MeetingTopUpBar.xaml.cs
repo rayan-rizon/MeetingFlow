@@ -22,7 +22,7 @@ namespace MeetingFlow.WinUI.Controls;
 /// </summary>
 public sealed partial class MeetingTopUpBar : UserControl
 {
-    private enum Phase { Idle, Loading, Confirm, Charging, Done, Message }
+    private enum Phase { Idle, Loading, Confirm, Charging, Pending, Done, Message }
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private Phase _phase = Phase.Idle;
@@ -247,9 +247,20 @@ public sealed partial class MeetingTopUpBar : UserControl
             if (preview.IsReady)
             {
                 _preview = preview;
-                _requestId = Guid.NewGuid();
+                _requestId = Guid.Parse(preview.RequestId!);
                 _phase = Phase.Confirm;
                 RenderConfirm(preview);
+            }
+            else if (preview.Status == "processing" && Guid.TryParse(preview.RequestId, out var pendingId))
+            {
+                _requestId = pendingId;
+                RenderPending();
+            }
+            else if (preview.Status == "succeeded")
+            {
+                await Sub.RefreshAsync();
+                if (Guid.TryParse(preview.RequestId, out var completedId)) _requestId = completedId;
+                ShowPurchaseComplete(preview.Credits ?? 0);
             }
             else
             {
@@ -274,13 +285,12 @@ public sealed partial class MeetingTopUpBar : UserControl
             switch (result.Status)
             {
                 case "succeeded":
-                    _phase = Phase.Done;
-                    RenderMessage($"Added {result.Credits ?? _preview.Credits ?? 0:N0} credits. Keep going.", withOk: false);
-                    await Task.Delay(3000);
-                    if (_phase == Phase.Done) { _phase = Phase.Idle; Evaluate(); }
+                    if (Guid.TryParse(result.RequestId, out var completedId)) _requestId = completedId;
+                    ShowPurchaseComplete(result.Credits ?? _preview.Credits ?? 0);
                     break;
                 case "processing":
-                    ShowMessage("Payment is processing — your credits arrive in a moment.");
+                    if (Guid.TryParse(result.RequestId, out var pendingId)) _requestId = pendingId;
+                    RenderPending();
                     break;
                 case "use_checkout":
                     await OpenCheckoutAsync(packId, result.Reason);
@@ -293,9 +303,50 @@ public sealed partial class MeetingTopUpBar : UserControl
         catch (Exception ex)
         {
             AppLogger.Net.Warning($"Top-up charge failed: {ex.Message}");
-            // The request id makes a retry the same charge, so trying again is safe.
-            ShowMessage("Couldn't reach billing. Nothing was charged twice — try again in a moment.");
+            RenderPending();
         }
+    }
+
+    private void RenderPending()
+    {
+        _phase = Phase.Pending;
+        RenderMessage("Checking your purchase. Your card will not be charged again.", withOk: false);
+        var check = PillButton("Check payment", primary: false);
+        check.Click += async (_, _) =>
+        {
+            check.IsEnabled = false;
+            try
+            {
+                var result = await BillingActions.TopUpStatusAsync(_requestId);
+                if (result.Status == "succeeded") ShowPurchaseComplete(result.Credits ?? 0);
+                else if (result.Status == "processing") RenderPending();
+                else ShowMessage("The purchase was not completed. You can choose a credit pack again.");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Net.Warning($"Top-up status unavailable: {ex.Message}");
+                RenderPending();
+            }
+        };
+        ActionsPanel.Children.Add(check);
+    }
+
+    private void ShowPurchaseComplete(int credits)
+    {
+        _phase = Phase.Done;
+        RenderMessage($"Purchased {credits:N0} credits. Balance updated.", withOk: false);
+        var done = PillButton("Done", primary: false);
+        done.Click += (_, _) =>
+        {
+            try
+            {
+                BillingActions.AcknowledgeTopUp(_requestId);
+                _phase = Phase.Idle;
+                Evaluate();
+            }
+            catch (Exception ex) { ShowMessage(ErrorPresentation.Message(ex, "Your purchase is confirmed. Check payment before buying again.")); }
+        };
+        ActionsPanel.Children.Add(done);
     }
 
     private async Task OpenCheckoutAsync(string packId, string? reason)

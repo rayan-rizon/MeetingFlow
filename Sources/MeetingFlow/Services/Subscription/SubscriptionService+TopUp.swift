@@ -1,5 +1,27 @@
 import Foundation
 
+/// Persist before dispatch and retain until the person acknowledges the receipt.
+/// A successful server grant with a lost response must survive an app restart.
+struct PendingTopUpStore {
+    let fileURL: URL
+
+    func read() throws -> UUID? {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
+        let value = try String(contentsOf: fileURL, encoding: .utf8)
+        guard let id = UUID(uuidString: value) else { throw CocoaError(.fileReadCorruptFile) }
+        return id
+    }
+
+    func save(_ id: UUID) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(id.uuidString.utf8).write(to: fileURL, options: .atomic)
+    }
+
+    func acknowledge(_ id: UUID) throws {
+        if try read() == id { try FileManager.default.removeItem(at: fileURL) }
+    }
+}
+
 /// What one tap would charge: the saved card and the pack's price, or why one
 /// tap is unavailable (`status == "use_checkout"`), in which case the pack is
 /// bought through the normal Checkout page instead.
@@ -16,8 +38,10 @@ public struct QuickTopUpPreview: Decodable, Equatable {
     public let credits: Int?
     public let amount_cents: Int?
     public let card: Card?
+    public let request_id: String?
 
-    public var isReady: Bool { status == "ready" && card != nil && amount_cents != nil }
+    public var requestID: UUID? { request_id.flatMap(UUID.init(uuidString:)) }
+    public var isReady: Bool { status == "ready" && card != nil && amount_cents != nil && requestID != nil }
 
     /// "Visa •••• 4242"
     public var cardLabel: String {
@@ -32,9 +56,19 @@ public struct QuickTopUpResult: Decodable {
     public let credits: Int?
     public let message: String?
     public let reason: String?
+    public let request_id: String?
+    public var requestID: UUID? { request_id.flatMap(UUID.init(uuidString:)) }
 }
 
 extension SubscriptionService {
+    private var pendingTopUpStore: PendingTopUpStore {
+        PendingTopUpStore(fileURL: LocalDataScope.scopedDirectory(for: SupabaseService.shared.currentUser?.id)
+            .appendingPathComponent("pending-top-up.txt"))
+    }
+
+    public func acknowledgeTopUp(requestID: UUID) throws {
+        try pendingTopUpStore.acknowledge(requestID)
+    }
     /// Remaining allowance plus pack credits, or nil on an unlimited plan.
     public var creditsRemainingIncludingPacks: Double? {
         guard creditLimit >= 0 else { return nil }
@@ -57,26 +91,53 @@ extension SubscriptionService {
 
     /// The card and price one tap would use — shown for confirmation first.
     public func quickTopUpPreview(packId: String) async throws -> QuickTopUpPreview {
-        try await SupabaseService.shared.callEdgeFunction(
+        if let pendingID = try pendingTopUpStore.read() {
+            let result = try await quickTopUpStatus(requestID: pendingID)
+            if !["declined", "use_checkout", "ready"].contains(result.status) {
+                return QuickTopUpPreview(status: result.status == "succeeded" ? "succeeded" : "processing", reason: result.reason, pack_id: nil, pack_name: nil,
+                    credits: result.credits, amount_cents: nil, card: nil, request_id: pendingID.uuidString)
+            }
+            // A canceled or never-dispatched quote is safe to replace.
+            try pendingTopUpStore.acknowledge(pendingID)
+        }
+        return try await SupabaseService.shared.callEdgeFunction(
             name: "quick-top-up",
-            body: ["pack_id": packId, "mode": "preview"]
+            body: ["pack_id": packId, "mode": "preview", "protocol_version": 2]
         )
     }
 
     /// Charges the saved card for a pack. `requestID` makes a repeated tap
     /// the same charge rather than a second one.
     public func quickTopUp(packId: String, requestID: UUID) async throws -> QuickTopUpResult {
+        let store = pendingTopUpStore
+        if let pendingID = try store.read(), pendingID != requestID {
+            return try await quickTopUpStatus(requestID: pendingID)
+        }
+        try store.save(requestID)
         let result: QuickTopUpResult = try await SupabaseService.shared.callEdgeFunction(
             name: "quick-top-up",
             body: [
                 "pack_id": packId,
                 "mode": "charge",
                 "request_id": requestID.uuidString.lowercased(),
+                "protocol_version": 2,
             ]
         )
         if result.status == "succeeded" || result.status == "processing" {
             await refresh()
+        } else if ["declined", "use_checkout"].contains(result.status) {
+            try store.acknowledge(requestID)
         }
+        return result
+    }
+
+    /// Observes the existing purchase; this endpoint never creates a charge.
+    public func quickTopUpStatus(requestID: UUID) async throws -> QuickTopUpResult {
+        let result: QuickTopUpResult = try await SupabaseService.shared.callEdgeFunction(
+            name: "quick-top-up",
+            body: ["mode": "status", "request_id": requestID.uuidString.lowercased(), "protocol_version": 2]
+        )
+        if result.status == "succeeded" { await refresh() }
         return result
     }
 

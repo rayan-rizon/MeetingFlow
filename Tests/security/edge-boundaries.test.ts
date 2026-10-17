@@ -3,6 +3,7 @@ import { setClient } from "./supabase-stub.ts";
 
 // No real credentials, provider traffic, Supabase mutation or listening server.
 for (const key of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "OPENROUTER_API_KEY", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]) Deno.env.set(key, "test-only");
+Deno.env.set("LIFECYCLE_EMAIL_WORKER_SECRET", "test-only");
 Deno.env.set("OPENAI_API_KEY", "test-only");
 type Handler = (request: Request) => Promise<Response>;
 const handlers: Handler[] = [];
@@ -11,8 +12,9 @@ Deno.serve = ((handler: Handler) => { handlers.push(handler); }) as typeof Deno.
 await import("../../supabase/functions/ai-proxy/index.ts");
 await import("../../supabase/functions/quick-top-up/index.ts");
 await import("../../supabase/functions/stripe-webhook/index.ts");
+await import("../../supabase/functions/reconcile-credit-packs/index.ts");
 Deno.serve = serve;
-const [ai, topup, webhook] = handlers;
+const [ai, topup, webhook, recoveryWorker] = handlers;
 const user = "11111111-1111-4111-8111-111111111111";
 let calls: string[] = [];
 let writes: Array<{ name: string; args: Record<string, unknown> }> = [];
@@ -86,71 +88,125 @@ Deno.test("flagged input has no paid dispatch; flagged paid vision output is sti
 
 let admissionAllowed = true;
 let admissionError = false;
+let grantError = false;
+let legacyUnsettled = false;
 let paymentResponse: Response | Error;
 let cancelConfirmed = true;
 const requestId = "22222222-2222-4222-8222-222222222222";
+let topupOrder: Record<string, any>;
+let topupAttempt: Record<string, any> | null;
+let granted = false;
+let catalogue = { id: "boost", name: "Boost", credits: 400, price_usd_cents: 499, is_active: true };
+function paidIntent() {
+  return { id: "pi_test", status: "succeeded", amount: 499, amount_received: 499, currency: "usd", customer: "cus_test",
+    metadata: { app: "meeting-flow", source: "quick_top_up", supabase_user_id: user, request_id: requestId, order_id: requestId, pack_id: "boost" } };
+}
 function resetTopup() {
-  reset(); admissionAllowed = true; admissionError = false; cancelConfirmed = true;
-  paymentResponse = Response.json({ id: "pi_test", status: "succeeded", amount: 499 });
+  reset(); admissionAllowed = true; admissionError = false; cancelConfirmed = true; grantError = false; granted = false;legacyUnsettled=false;
+  catalogue = { id: "boost", name: "Boost", credits: 400, price_usd_cents: 499, is_active: true };
+  topupAttempt = null;
+  topupOrder = { id: requestId, user_id: user, pack_id: "boost", source: "quick_top_up", pack_name: "Boost", credits: 400, amount_cents: 499,
+    customer_id: "cus_test", payment_method_id: "pm_test", created_at: new Date().toISOString(), expires_at: new Date(Date.now()+600000).toISOString(),
+    dispatched_at: null, fulfilled_at: null, canceled_at: null };
+  paymentResponse = Response.json(paidIntent());
   setClient({
     auth: { getUser: () => Promise.resolve({ data: { user: { id: user } }, error: null }) },
-    from: (table: string) => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: table === "credit_packs"
-      ? { id: "boost", name: "Boost", credits: 400, price_usd_cents: 499, is_active: true }
-      : { stripe_customer_id: "cus_test" }, error: null }) }) }) }),
+    from: (table: string) => {
+      const filters: Record<string, any> = {}; let values: any;
+      const q: any = {};
+      q.select=q.order=q.limit=()=>q;
+      q.eq=(key:string,value:any)=>{filters[key]=value;return q;};
+      q.is=(key:string,value:any)=>{filters[key]=value;return q;};
+      q.not=(key:string)=>{filters[`not:${key}`]=true;return q;};
+      q.update=(v:any)=>{values=v;return q;};
+      const result=()=>{
+        if(values && table==="credit_pack_orders") Object.assign(topupOrder,values);
+        const data=table==="credit_packs"?catalogue:table==="user_subscriptions"?{stripe_customer_id:"cus_test"}
+          :table==="quick_top_up_attempts"?topupAttempt
+          :table==="credit_pack_purchases"?(granted?{user_id:user,pack_id:"boost",credits_granted:400}:null)
+          :table==="credit_pack_orders"?(filters[`not:dispatched_at`] && !topupOrder.dispatched_at?null:topupOrder):null;
+        return {data,error:null};
+      };
+      q.single=q.maybeSingle=()=>Promise.resolve(result());
+      q.then=(yes:any,no:any)=>Promise.resolve(result()).then(yes,no);
+      return q;
+    },
     rpc: (name: string, args: Record<string, unknown>) => {
-      calls.push(name); writes.push({ name, args });
-      return Promise.resolve({ data: name === "admit_quick_top_up" ? { allowed: admissionAllowed, state: "pending", reason: "daily_limit" } : 0,
-        error: name === "admit_quick_top_up" && admissionError ? { message: "unavailable" } : null });
+      calls.push(name); writes.push({name,args});
+      if(name==="dispatch_credit_pack_order" && admissionAllowed && !admissionError) {
+        topupOrder.dispatched_at=new Date().toISOString();
+        topupAttempt={user_id:user,request_id:requestId,pack_id:"boost",amount_cents:499,customer_id:"cus_test",payment_intent_id:null,created_at:new Date().toISOString()};
+      }
+      if(name==="resolve_quick_top_up" && topupAttempt) topupAttempt.payment_intent_id=args.p_payment_intent_id;
+      if(name==="fulfill_credit_pack_order" && !grantError) {granted=true;topupOrder.fulfilled_at=new Date().toISOString();}
+      return Promise.resolve({data:name==="prepare_credit_pack_order"?topupOrder:name==="dispatch_credit_pack_order"?admissionAllowed
+        :name==="find_unsettled_credit_pack_attempt"?(legacyUnsettled?{request_id:requestId}:null):0,
+        error:name==="dispatch_credit_pack_order"&&admissionError?{message:"unavailable"}:name==="fulfill_credit_pack_order"&&grantError?{message:"grant unavailable"}:null});
     },
   });
-  globalThis.fetch = ((url: unknown, init?: RequestInit) => {
-    const path = String(url); calls.push(path);
-    if (path.includes("/customers/")) return Promise.resolve(Response.json({ metadata: { supabase_user_id: user }, invoice_settings: {
-      default_payment_method: { id: "pm_test", type: "card", card: { last4: "4242", brand: "visa", exp_year: 2099, exp_month: 1 } },
-    } }));
-    if (path.endsWith("/cancel")) return Promise.resolve(Response.json({ id: "pi_test", status: cancelConfirmed ? "canceled" : "processing" }));
-    assert.ok(calls.indexOf("admit_quick_top_up") < calls.indexOf(path));
-    assert.equal(new Headers(init?.headers).get("Idempotency-Key"), `quick-top-up:${user}:${requestId}`);
-    assert.equal(new URLSearchParams(String(init?.body)).get("amount"), "499");
-    if (paymentResponse instanceof Error) return Promise.reject(paymentResponse);
+  globalThis.fetch=((url:unknown,init?:RequestInit)=>{
+    const path=String(url);calls.push(path);
+    if(path.includes("/customers/")) return Promise.resolve(Response.json({metadata:{supabase_user_id:user},invoice_settings:{default_payment_method:{id:"pm_test",customer:"cus_test",type:"card",card:{last4:"4242",brand:"visa",exp_year:2099,exp_month:1}}}}));
+    if(path.endsWith("/cancel")) return Promise.resolve(Response.json({id:"pi_test",status:cancelConfirmed?"canceled":"processing"}));
+    if(path.includes("/payment_intents?")) return Promise.resolve(Response.json({data:[],has_more:false}));
+    if(path.endsWith("/payment_intents/pi_test")) return Promise.resolve(Response.json(paidIntent()));
+    assert.ok(calls.indexOf("dispatch_credit_pack_order")<calls.indexOf(path));
+    assert.equal(new Headers(init?.headers).get("Idempotency-Key"),`quick-top-up:${user}:${requestId}`);
+    assert.equal(new URLSearchParams(String(init?.body)).get("amount"),"499");
+    if(paymentResponse instanceof Error)return Promise.reject(paymentResponse);
     return Promise.resolve(paymentResponse);
   }) as typeof fetch;
 }
-function topupRequest(mode = "charge") { return request("", { pack_id: "boost", mode, request_id: requestId }); }
+function topupRequest(mode="charge"){return request("",{pack_id:"boost",mode,request_id:requestId,protocol_version:2});}
 
-Deno.test("saved-card preview and successful charge preserve the public contract", async () => {
-  resetTopup();
-  assert.equal((await (await topup(topupRequest("preview"))).json()).status, "ready");
-  assert.equal(calls.includes("admit_quick_top_up"), false);
-  resetTopup();
-  assert.deepEqual(await (await topup(topupRequest())).json(), { status: "succeeded", credits: 400 });
-  assert.ok(calls.includes("fulfill_credit_pack_purchase"));
-  assert.equal(writes.find(x => x.name === "resolve_quick_top_up")?.args.p_state, "succeeded");
+Deno.test("saved-card preview binds an immutable purchase and confirmed grant",async()=>{
+  resetTopup(); const preview=await(await topup(topupRequest("preview"))).json();
+  assert.equal(preview.status,"ready");assert.equal(preview.request_id,requestId);
+  assert.equal(calls.includes("dispatch_credit_pack_order"),false);
+  // A catalogue change after confirmation cannot change the quoted amount.
+  catalogue.price_usd_cents=999;catalogue.credits=200;catalogue.is_active=false;
+  assert.deepEqual(await(await topup(topupRequest())).json(),{status:"succeeded",credits:400,request_id:requestId});
+  assert.ok(calls.includes("fulfill_credit_pack_order"));
+  assert.equal(writes.find(x=>x.name==="resolve_quick_top_up")?.args.p_state,"succeeded");
 });
-Deno.test("cap/refusal failure never creates a payment; unknown outcomes stay occupied", async () => {
-  resetTopup(); admissionAllowed = false;
-  assert.equal((await (await topup(topupRequest())).json()).reason, "daily_limit");
-  assert.equal(calls.some(x => x.endsWith("/payment_intents")), false);
-  resetTopup(); admissionError = true;
-  assert.equal((await topup(topupRequest())).status, 503);
-  assert.equal(calls.some(x => x.endsWith("/payment_intents")), false);
-  resetTopup(); paymentResponse = new Error("Unknown transport outcome");
-  assert.equal((await topup(topupRequest())).status, 503);
-  assert.equal(calls.includes("resolve_quick_top_up"), false);
+Deno.test("legacy clients use Checkout; cap and admission errors never charge",async()=>{
+  resetTopup();
+  assert.equal((await(await topup(request("",{pack_id:"boost",mode:"charge",request_id:requestId}))).json()).reason,"confirmation_required");
+  assert.equal(calls.some(x=>x.startsWith("https://")),false);
+  resetTopup();legacyUnsettled=true;
+  assert.equal((await topup(request("",{pack_id:"boost",mode:"preview"}))).status,409);
+  assert.equal(calls.some(x=>x.startsWith("https://")),false);
+  resetTopup();admissionAllowed=false;
+  assert.equal((await(await topup(topupRequest())).json()).reason,"daily_limit");
+  assert.equal(calls.some(x=>x.endsWith("/payment_intents")),false);
+  resetTopup();admissionError=true;
+  assert.equal((await topup(topupRequest())).status,503);
+  assert.equal(calls.some(x=>x.endsWith("/payment_intents")),false);
 });
-Deno.test("processing and 3DS stay pending until confirmed cancellation; definitive rejection releases", async () => {
-  resetTopup(); paymentResponse = Response.json({ id: "pi_test", status: "processing" });
-  assert.equal((await (await topup(topupRequest())).json()).status, "processing");
-  assert.equal(writes.find(x => x.name === "resolve_quick_top_up")?.args.p_state, "pending");
-  for (const confirmed of [false, true]) {
-    resetTopup(); cancelConfirmed = confirmed;
-    paymentResponse = Response.json({ id: "pi_test", status: "requires_action" });
-    assert.equal((await (await topup(topupRequest())).json()).reason, "authentication_required");
-    assert.equal(writes.find(x => x.name === "resolve_quick_top_up")?.args.p_state, confirmed ? "canceled" : "pending");
+Deno.test("ambiguous payment and deferred grant stay processing; status never recharges",async()=>{
+  resetTopup();paymentResponse=new Error("Unknown transport outcome");
+  assert.equal((await(await topup(topupRequest())).json()).status,"processing");
+  assert.equal(calls.includes("resolve_quick_top_up"),false);
+  await topup(topupRequest("status"));
+  assert.equal(calls.filter(x=>x.endsWith("/payment_intents")).length,1);
+  resetTopup();grantError=true;
+  assert.equal((await(await topup(topupRequest())).json()).status,"processing");
+  grantError=false;
+  assert.equal((await(await topup(topupRequest("status"))).json()).status,"succeeded");
+  assert.equal(calls.filter(x=>x.endsWith("/payment_intents")).length,1);
+});
+Deno.test("processing and 3DS only offer Checkout after confirmed cancellation",async()=>{
+  resetTopup();paymentResponse=Response.json({id:"pi_test",status:"processing"});
+  assert.equal((await(await topup(topupRequest())).json()).status,"processing");
+  for(const confirmed of [false,true]){
+    resetTopup();cancelConfirmed=confirmed;paymentResponse=Response.json({id:"pi_test",status:"requires_action"});
+    const result=await(await topup(topupRequest())).json();
+    assert.equal(result.status,confirmed?"use_checkout":"processing");
+    assert.equal(writes.find(x=>x.name==="resolve_quick_top_up")?.args.p_state,confirmed?"canceled":"pending");
   }
-  resetTopup(); paymentResponse = Response.json({ error: { type: "invalid_request_error", message: "Invalid payment method" } }, { status: 400 });
-  assert.equal((await (await topup(topupRequest())).json()).status, "declined");
-  assert.equal(writes.find(x => x.name === "resolve_quick_top_up")?.args.p_state, "canceled");
+  resetTopup();paymentResponse=Response.json({error:{type:"invalid_request_error",message:"Invalid payment method"}},{status:400});
+  assert.equal((await(await topup(topupRequest())).json()).status,"declined");
+  assert.equal(writes.find(x=>x.name==="resolve_quick_top_up")?.args.p_state,"canceled");
 });
 
 async function signedEvent(type: string, object: unknown) {
@@ -263,4 +319,58 @@ Deno.test('invoice notifications isolate foreign prices and queue receipts despi
  assert.equal(writes.some(x=>x.name==='enqueue_lifecycle_email'),false);
  foreign=false;queueError=true;
  assert.equal((await webhook(await signedEvent('invoice.paid',invoice))).status,500);
+});
+
+Deno.test("paid pack webhooks consume the saved contract and never consult the edited catalogue", async () => {
+  reset(); let failGrant = false;
+  setClient({
+    rpc: (name: string, args: Record<string, unknown>) => {
+      writes.push({ name, args });
+      return Promise.resolve({ data: true, error: failGrant && name === "fulfill_credit_pack_order" ? { message: "database unavailable" } : null });
+    },
+    from: (table: string) => {
+      assert.notEqual(table, "credit_packs");
+      const q: any = {};
+      q.select = q.eq = () => q;
+      q.single = () => Promise.resolve({ data: { user_id: user, pack_id: "boost", credits_granted: 660 }, error: null });
+      q.insert = () => Promise.resolve({ error: null });
+      return q;
+    },
+  });
+  const session = { id: "cs_pack", client_reference_id: user, payment_intent: "pi_pack", currency: "usd", amount_total: 499, payment_status: "paid",
+    metadata: { checkout_request_id: requestId, order_id: requestId, purchase_type: "credit_pack", pack_id: "boost" } };
+  assert.equal((await webhook(await signedEvent("checkout.session.completed", session))).status, 200);
+  assert.equal(writes.find((x) => x.name === "fulfill_credit_pack_order")?.args.p_order_id, requestId);
+  writes = [];
+  assert.equal((await webhook(await signedEvent("checkout.session.completed", { ...session, payment_status: "unpaid" }))).status, 200);
+  assert.equal(writes.length, 0);
+  failGrant = true;
+  assert.equal((await webhook(await signedEvent("checkout.session.async_payment_succeeded", session))).status, 500);
+});
+
+Deno.test("won disputes and delayed created events reconcile the current outcome", async () => {
+  reset();
+  setClient({ rpc: (name: string, args: any) => { writes.push({ name, args }); return Promise.resolve({ error: null }); },
+    from: () => ({ insert: () => Promise.resolve({ error: null }) }) });
+  globalThis.fetch = ((url: unknown) => {
+    if(String(url).endsWith("/charges/ch_pack")) return Promise.resolve(Response.json({amount:499,amount_refunded:0,payment_intent:"pi_pack"}));
+    assert.ok(String(url).endsWith("/disputes/dp_won"));
+    return Promise.resolve(Response.json({ id: "dp_won", payment_intent: "pi_pack", charge:"ch_pack", status: "won" }));
+  }) as typeof fetch;
+  for (const event of ["charge.dispute.closed", "charge.dispute.created", "charge.dispute.funds_reinstated"]) {
+    assert.equal((await webhook(await signedEvent(event, { id: "dp_won" }))).status, 200);
+  }
+  assert.equal(writes.filter((x) => x.name === "update_credit_pack_dispute").length, 3);
+  assert.ok(writes.every((x) => x.args.p_status === "won"));
+  assert.equal(writes.some((x) => x.name === "revoke_credit_pack_purchase"), false);
+});
+
+Deno.test("credit recovery worker requires its scheduler secret before accessing jobs", async () => {
+  reset();
+  assert.equal((await recoveryWorker(new Request("https://test.invalid", { method: "POST" }))).status, 401);
+  assert.equal(calls.length, 0);
+  setClient({ rpc: (name: string) => { assert.equal(name, "claim_credit_pack_reconciliation"); return Promise.resolve({ data: [], error: null }); } });
+  const result = await recoveryWorker(new Request("https://test.invalid", { method: "POST", headers: { "x-worker-secret": "test-only" } }));
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { recovered: 0, pending: 0, failed: 0 });
 });

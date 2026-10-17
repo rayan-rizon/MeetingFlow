@@ -332,7 +332,7 @@ Deno.serve(async (req: Request) => {
     const productTable = isPack ? "credit_packs" : "subscription_plans";
     const productId = isPack ? pack_id : plan_id;
     const selectColumns = isPack
-      ? `id, name, price_usd_cents, ${priceColumn}`
+      ? `id, name, credits, price_usd_cents, ${priceColumn}`
       : `id, name, price_usd_cents, price_usd_annual_cents, ${priceColumn}`;
     const { data: productData, error: productError } = await supabase
       .from(productTable)
@@ -341,7 +341,7 @@ Deno.serve(async (req: Request) => {
       .eq("is_active", true)
       .single();
     // The catalog projection depends on the server-selected product table.
-    const product = productData as unknown as { id: string; name: string; price_usd_cents: number;
+    const product = productData as unknown as { id: string; name: string; credits?: number; price_usd_cents: number;
       price_usd_annual_cents?: number; stripe_price_id_usd?: string | null; stripe_price_id_usd_annual?: string | null } | null;
 
     if (productError || !product) {
@@ -518,6 +518,14 @@ Deno.serve(async (req: Request) => {
 
     // No Stripe API call occurs before durable per-user admission above.
     if (isPack) {
+      const { data: order, error: orderError } = await supabase.rpc("prepare_credit_pack_order", {
+        p_user_id: userId, p_order_id: requestId, p_pack_id: product.id, p_source: "checkout",
+        p_expected_amount: product.price_usd_cents, p_expected_credits: product.credits,
+      });
+      if (orderError || !order) throw new Error("Could not preserve the credit pack purchase contract");
+      // Retries retain the original offer even when the catalogue was edited.
+      product.name = order.pack_name;
+      product.price_usd_cents = order.amount_cents;
       stripePriceId = await ensureCreditPackPrice(
         supabase,
         product,
@@ -794,6 +802,7 @@ Deno.serve(async (req: Request) => {
     };
 
     if (isPack) {
+      sessionParams["metadata[order_id]"] = requestId;
       sessionParams["metadata[purchase_type]"] = "credit_pack";
       sessionParams["metadata[pack_id]"] = pack_id;
       sessionParams["metadata[supabase_user_id]"] = userId;
@@ -801,6 +810,7 @@ Deno.serve(async (req: Request) => {
       sessionParams["payment_intent_data[metadata][purchase_type]"] =
         "credit_pack";
       sessionParams["payment_intent_data[metadata][pack_id]"] = pack_id;
+      sessionParams["payment_intent_data[metadata][order_id]"] = requestId;
       sessionParams["payment_intent_data[metadata][supabase_user_id]"] = userId;
     } else if (promo?.stripe_coupon_id) {
       sessionParams["discounts[0][coupon]"] = promo.stripe_coupon_id;

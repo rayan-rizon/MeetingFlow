@@ -19,3 +19,7 @@ verify_jwt = false
 # Private scheduler secret is verified inside the worker.
 [functions.purchase-event-worker]
 verify_jwt = false
+
+# Private scheduler credential is checked inside the recovery worker.
+[functions.reconcile-credit-packs]
+verify_jwt = false
