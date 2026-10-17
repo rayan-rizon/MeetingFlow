@@ -1,306 +1,530 @@
+import AppKit
 import SwiftUI
 
 // MARK: - SessionHistoryView
 
+/// Meetings: a dated list on the left, the open meeting on the right.
+///
+/// The page used to be a fixed-height card inside a scrolling settings page,
+/// with its own rail and detail squeezed inside it — three scroll areas, six
+/// levels of headings before the first transcript line, and notes reachable
+/// only through a "Report" tab that was disabled whenever no report existed.
 struct SessionHistoryView: View {
     @ObservedObject private var store = SessionStore.shared
+    @State private var selectedID: UUID?
     @State private var selectedSession: InterviewSession?
-
-    /// The selection the user most recently made. Loading is asynchronous now,
-    /// so a slow read for an earlier click must not overwrite a later one.
-    @State private var pendingSelectionID: UUID?
+    @State private var isLoadingSelection = false
     @State private var searchQuery = ""
-    @State private var isCompact = false
-    @State private var filter: HistoryFilter = .all
-    @Environment(\.colorScheme) private var colorScheme
+    @State private var scope: HistoryScope = .all
+    @State private var pendingDelete: SessionSummary?
+    @FocusState private var listFocused: Bool
 
-    private enum HistoryFilter: String, CaseIterable, Identifiable {
-        case all = "All sessions"
-        case withReports = "With reports"
-        case transcripts = "With transcripts"
-
+    enum HistoryScope: String, CaseIterable, Identifiable {
+        case all = "All"
+        case interviews = "Interviews"
+        case meetings = "Meetings"
         var id: String { rawValue }
-    }
 
-    private var filteredSummaries: [SessionSummary] {
-        store.summaries.filter { summary in
-            let matchesFilter: Bool
-            switch filter {
-            case .all:
-                matchesFilter = true
-            case .withReports:
-                matchesFilter = summary.hasReport
-            case .transcripts:
-                matchesFilter = summary.turnCount > 0
+        func includes(_ summary: SessionSummary) -> Bool {
+            switch self {
+            case .all: true
+            case .interviews: summary.isInterview
+            case .meetings: !summary.isInterview
             }
-
-            let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-            let matchesQuery = query.isEmpty
-                || summary.displayTitle.localizedCaseInsensitiveContains(query)
-                || summary.profileName.localizedCaseInsensitiveContains(query)
-            return matchesFilter && matchesQuery
         }
-    }
-
-    private var reportCount: Int {
-        store.summaries.filter(\.hasReport).count
     }
 
     private var trimmedQuery: String {
         searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private var noMatchTitle: String {
-        trimmedQuery.isEmpty ? "No meetings in this view" : "No meetings match “\(trimmedQuery)”"
+    private var filteredSummaries: [SessionSummary] {
+        store.summaries
+            .filter { scope.includes($0) }
+            .filter { summary in
+                trimmedQuery.isEmpty
+                    || summary.displayTitle.localizedCaseInsensitiveContains(trimmedQuery)
+                    || summary.profileName.localizedCaseInsensitiveContains(trimmedQuery)
+            }
+            .sorted { $0.date > $1.date }
     }
 
-    private var noMatchMessage: String {
-        if trimmedQuery.isEmpty { return "Nothing is \(filter.rawValue.lowercased())." }
-        return filter == .all
-            ? "Search looks at each meeting's first question and profile name."
-            : "Search looks in \(filter.rawValue.lowercased()) only."
+    private var groups: [HistoryDateGroup] {
+        HistoryDateGroup.group(filteredSummaries)
     }
 
-    private var historyCountLine: String {
+    /// Scope chips only earn their space once both kinds of meeting exist.
+    private var showsScopes: Bool {
+        store.summaries.contains(where: \.isInterview) && store.summaries.contains(where: { !$0.isInterview })
+    }
+
+    private var countLine: String {
         let meetings = store.summaries.count
-        let meetingWord = meetings == 1 ? "meeting" : "meetings"
-        let reportWord = reportCount == 1 ? "report" : "reports"
-        return "\(meetings) \(meetingWord) · \(reportCount) \(reportWord) ready"
+        let notes = store.summaries.filter(\.hasNotes).count
+        let base = "\(meetings) meeting\(meetings == 1 ? "" : "s")"
+        return notes == 0 ? base : "\(base) · \(notes) with notes"
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            historyToolbar
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: 264)
+                .background(Color.settingsSurface.opacity(0.5))
+            Divider()
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Color(nsColor: .textBackgroundColor))
+        }
+        .task {
+            store.loadSessions()
+            selectFirstIfNeeded()
+        }
+        .onChange(of: store.summaries) {
+            if let id = selectedID, !store.summaries.contains(where: { $0.id == id }) {
+                selectedID = nil
+                selectedSession = nil
+            }
+            selectFirstIfNeeded()
+        }
+        #if DEBUG
+        // `meetingflow://debug/history-select?index=<n>` — open the nth meeting
+        // in list order, for scripted visual checks.
+        .onReceive(NotificationCenter.default.publisher(for: .debugHistorySelect)) { note in
+            let items = groups.flatMap(\.items)
+            if let index = note.object as? Int, items.indices.contains(index) { select(items[index]) }
+        }
+        #endif
+        .confirmationDialog(
+            "Delete this meeting?",
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            titleVisibility: .visible,
+            presenting: pendingDelete
+        ) { summary in
+            Button("Delete Meeting", role: .destructive) { delete(summary.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { summary in
+            Text("“\(summary.displayTitle)” and its transcript, notes and insights are removed from this Mac. This cannot be undone.")
+        }
+    }
+
+    // MARK: Sidebar
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Meetings")
+                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(countLine)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.numericText())
+                }
+
+                HistorySearchField(text: $searchQuery)
+
+                if showsScopes {
+                    HStack(spacing: 6) {
+                        ForEach(HistoryScope.allCases) { option in
+                            HistoryScopeChip(title: option.rawValue, isSelected: scope == option) {
+                                withAnimation(.easeOut(duration: 0.16)) { scope = option }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 18)
+            .padding(.bottom, 12)
+
+            Divider().opacity(0.6)
 
             if store.summaries.isEmpty {
-                HistoryEmptyState(
-                    icon: "clock.badge.xmark",
-                    title: "No meetings saved yet",
-                    message: "Completed meetings will appear here with their transcript and report."
-                )
+                // The reading pane carries the welcome; one message is enough.
+                Spacer()
             } else if filteredSummaries.isEmpty {
-                // Says what was searched and offers the way back, instead of a
-                // filter glyph that read as a second filter control.
                 HistoryEmptyState(
                     icon: "magnifyingglass",
-                    title: noMatchTitle,
-                    message: noMatchMessage,
+                    title: trimmedQuery.isEmpty ? "Nothing in \(scope.rawValue.lowercased())" : "No match for “\(trimmedQuery)”",
+                    message: "Search looks at meeting titles and profile names.",
                     actionTitle: "Show all meetings",
                     action: {
                         withAnimation(.easeOut(duration: 0.18)) {
                             searchQuery = ""
-                            filter = .all
+                            scope = .all
                         }
                     }
                 )
-                .transition(.opacity)
             } else {
-                let layout = isCompact
-                    ? AnyLayout(VStackLayout(spacing: 0))
-                    : AnyLayout(HStackLayout(spacing: 0))
-                layout {
-                    sessionList
-                    Divider()
-                    selectedSessionDetail
-                }
+                list
             }
-        }
-        .background(Color.settingsInset, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .onGeometryChange(for: Bool.self) { $0.size.width < 700 } action: { isCompact = $0 }
-        .task {
-            store.loadSessions()
-            selectFirstSessionIfNeeded()
-        }
-        .onChange(of: store.summaries) {
-            selectFirstSessionIfNeeded()
         }
     }
 
-    @ViewBuilder
-    private var selectedSessionDetail: some View {
-        if let session = selectedSession {
-            SessionDetailView(session: session) { id in
-                store.deleteSession(id: id)
-                if selectedSession?.id == id {
-                    selectedSession = nil
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2, pinnedViews: [.sectionHeaders]) {
+                    ForEach(groups) { group in
+                        Section {
+                            ForEach(group.items) { summary in
+                                Button {
+                                    listFocused = true
+                                    select(summary)
+                                } label: {
+                                    HistoryRow(summary: summary, isSelected: selectedID == summary.id)
+                                }
+                                .buttonStyle(.plain)
+                                .id(summary.id)
+                                .contextMenu {
+                                    Button("Delete Meeting…", role: .destructive) { pendingDelete = summary }
+                                }
+                                .accessibilityLabel(accessibilityLabel(summary))
+                                .accessibilityAddTraits(selectedID == summary.id ? .isSelected : [])
+                            }
+                        } header: {
+                            HistorySectionHeader(title: group.title)
+                        }
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 14)
+            }
+            .focusable()
+            .focused($listFocused)
+            .focusEffectDisabled()
+            .onMoveCommand { direction in
+                moveSelection(direction == .up ? -1 : (direction == .down ? 1 : 0), proxy: proxy)
+            }
+            .onDeleteCommand {
+                if let id = selectedID, let summary = store.summaries.first(where: { $0.id == id }) {
+                    pendingDelete = summary
                 }
             }
+        }
+    }
+
+    // MARK: Detail
+
+    @ViewBuilder
+    private var detail: some View {
+        if let session = selectedSession, session.id == selectedID {
+            MeetingDetailView(session: session) {
+                pendingDelete = session.summary
+            }
             .id(session.id)
+            .transition(.opacity)
+        } else if isLoadingSelection {
+            ProgressView()
+                .controlSize(.small)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if selectedID != nil {
+            HistoryEmptyState(
+                icon: "exclamationmark.triangle",
+                title: "This meeting couldn’t be opened",
+                message: "Its saved file is missing or unreadable on this Mac."
+            )
+        } else if !store.summaries.isEmpty {
+            HistoryEmptyState(
+                icon: "text.page",
+                title: "Choose a meeting",
+                message: "Its notes, transcript and insights open here."
+            )
         } else {
             HistoryEmptyState(
-                icon: "text.bubble",
-                title: "Choose a meeting",
-                message: "Select a session to open its transcript and report."
+                icon: "sparkles",
+                title: "Your meetings will live here",
+                message: "Start a meeting from the control bar. When it ends you get notes you can share, the full transcript and how the conversation went."
             )
         }
     }
 
-    private var historyToolbar: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.brandOrange)
-                    Text("Meeting history")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                }
-
-                Text(historyCountLine)
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-            }
-
-            Spacer(minLength: 12)
-
-            HStack(spacing: 8) {
-                HStack(spacing: 7) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    TextField("Search meetings", text: $searchQuery)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .frame(width: 126)
-                        .accessibilityLabel("Search meetings")
-                    if !searchQuery.isEmpty {
-                        Button { searchQuery = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 7)
-                .background(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(Color.settingsStroke.opacity(0.7), lineWidth: 0.6)
-                }
-
-                Menu {
-                    ForEach(HistoryFilter.allCases) { option in
-                        Button {
-                            filter = option
-                        } label: {
-                            Label(option.rawValue, systemImage: filter == option ? "checkmark" : "")
-                        }
-                    }
-                } label: {
-                    // One control: the glyph plus the active filter name. The
-                    // borderless menu's own chevron used to sit apart at the
-                    // far edge and read as a second, separate filter.
-                    HStack(spacing: 5) {
-                        Image(systemName: "line.3.horizontal.decrease")
-                            .font(.system(size: 11, weight: .semibold))
-                        Text(filter == .all ? "All" : (filter == .withReports ? "Reports" : "Transcripts"))
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.tertiary)
-                    }
-                    .foregroundStyle(filter == .all ? Color.secondary : Color.brandOrange)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 7)
-                    .background(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .stroke(Color.settingsStroke.opacity(0.7), lineWidth: 0.6)
-                    }
-                }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .buttonStyle(.plain)
-                .fixedSize()
-                .help("Filter meeting history")
-                .accessibilityLabel("Filter meeting history")
-                .accessibilityValue(filter.rawValue)
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 14)
-        .background(Color.settingsSurface.opacity(0.72))
-        .overlay(alignment: .bottom) {
-            Divider()
-        }
-    }
-
-    private var sessionList: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("RECENT SESSIONS")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .tracking(1.0)
-                Spacer()
-                Text("\(filteredSummaries.count)")
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 8)
-
-            ScrollView {
-                LazyVStack(spacing: 5) {
-                    ForEach(filteredSummaries) { summary in
-                        Button {
-                            select(summary)
-                        } label: {
-                            SessionRow(
-                                summary: summary,
-                                isSelected: selectedSession?.id == summary.id
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(sessionAccessibilityLabel(summary))
-                        .accessibilityAddTraits(selectedSession?.id == summary.id ? .isSelected : [])
-                    }
-                }
-                .padding(.horizontal, 9)
-                .padding(.bottom, 12)
-            }
-        }
-        // Keep the archive rail intentionally compact. The transcript is the
-        // primary reading surface and should take the majority of the split
-        // view at both the default and enlarged settings-window sizes.
-        .frame(width: isCompact ? nil : 210)
-        .frame(maxWidth: isCompact ? .infinity : nil)
-        .frame(height: isCompact ? 160 : nil)
-        .frame(maxHeight: isCompact ? nil : .infinity)
-        .layoutPriority(-1)
-        .background(Color.settingsSurface.opacity(0.44))
-    }
+    // MARK: Selection
 
     private func select(_ summary: SessionSummary) {
-        // Reading the session is off-main now, so this hands back on a later
-        // tick. Guard against a slower load for an earlier click overwriting a
-        // later selection the user has already made.
-        pendingSelectionID = summary.id
+        guard selectedID != summary.id || selectedSession == nil else { return }
+        selectedID = summary.id
+        isLoadingSelection = true
+        // Reading the session is off-main, so a slower load for an earlier
+        // click must not overwrite a later selection.
         Task {
             let loaded = await store.loadFullSession(id: summary.id)
-            guard pendingSelectionID == summary.id else { return }
-            selectedSession = loaded
+            guard selectedID == summary.id else { return }
+            withAnimation(.easeOut(duration: 0.15)) {
+                selectedSession = loaded
+                isLoadingSelection = false
+            }
         }
     }
 
-    private func selectFirstSessionIfNeeded() {
-        guard selectedSession == nil, let first = filteredSummaries.first else { return }
+    private func selectFirstIfNeeded() {
+        guard selectedID == nil, let first = filteredSummaries.first else { return }
         select(first)
     }
 
-    private func sessionAccessibilityLabel(_ summary: SessionSummary) -> String {
-        let transcript = summary.turnCount == 0 ? "no transcript" : "\(summary.turnCount) turns"
-        let report = summary.hasReport ? "report ready" : "no report"
-        return "\(summary.profileName), \(summary.date.formatted(date: .abbreviated, time: .shortened)), \(summary.questionCount) questions, \(transcript), \(report)"
+    private func moveSelection(_ offset: Int, proxy: ScrollViewProxy) {
+        let items = groups.flatMap(\.items)
+        guard offset != 0, !items.isEmpty else { return }
+        let current = items.firstIndex(where: { $0.id == selectedID }) ?? -1
+        let next = min(max(current + offset, 0), items.count - 1)
+        guard next != current else { return }
+        select(items[next])
+        proxy.scrollTo(items[next].id)
+    }
+
+    private func delete(_ id: UUID) {
+        let items = groups.flatMap(\.items)
+        let index = items.firstIndex(where: { $0.id == id })
+        store.deleteSession(id: id)
+        guard selectedID == id else { return }
+        selectedID = nil
+        selectedSession = nil
+        // Land on the neighbour, not back at the top of the list.
+        let remaining = items.filter { $0.id != id }
+        if let index, !remaining.isEmpty {
+            select(remaining[min(index, remaining.count - 1)])
+        }
+    }
+
+    private func accessibilityLabel(_ summary: SessionSummary) -> String {
+        var parts = [summary.displayTitle, summary.date.formatted(date: .abbreviated, time: .shortened)]
+        if let duration = HistoryFormat.duration(summary.durationSeconds) { parts.append(duration) }
+        if summary.hasNotes { parts.append("notes ready") }
+        return parts.joined(separator: ", ")
     }
 }
 
-private struct HistoryEmptyState: View {
+// MARK: - Date grouping
+
+struct HistoryDateGroup: Identifiable, Equatable {
+    let id: String
+    let title: String
+    let items: [SessionSummary]
+
+    /// Today, Yesterday, Previous 7 days, Previous 30 days, then by month.
+    /// Expects `summaries` newest first.
+    static func group(_ summaries: [SessionSummary], now: Date = Date(), calendar: Calendar = .current) -> [HistoryDateGroup] {
+        let today = calendar.startOfDay(for: now)
+        var order: [String] = []
+        var titles: [String: String] = [:]
+        var buckets: [String: [SessionSummary]] = [:]
+        for summary in summaries {
+            let day = calendar.startOfDay(for: summary.date)
+            let days = calendar.dateComponents([.day], from: day, to: today).day ?? 0
+            let key: String
+            let title: String
+            switch days {
+            case ..<1: key = "today"; title = "Today"
+            case 1: key = "yesterday"; title = "Yesterday"
+            case 2..<7: key = "week"; title = "Previous 7 Days"
+            case 7..<30: key = "month"; title = "Previous 30 Days"
+            default:
+                let parts = calendar.dateComponents([.year, .month], from: summary.date)
+                key = "\(parts.year ?? 0)-\(parts.month ?? 0)"
+                let sameYear = parts.year == calendar.component(.year, from: now)
+                title = summary.date.formatted(sameYear ? .dateTime.month(.wide) : .dateTime.month(.wide).year())
+            }
+            if buckets[key] == nil { order.append(key); titles[key] = title }
+            buckets[key, default: []].append(summary)
+        }
+        return order.map { HistoryDateGroup(id: $0, title: titles[$0] ?? $0, items: buckets[$0] ?? []) }
+    }
+}
+
+enum HistoryFormat {
+    /// "14 min", "1 h 5 min", "Under 1 min"; nil when nothing was timed.
+    static func duration(_ seconds: TimeInterval) -> String? {
+        guard seconds > 0 else { return nil }
+        let minutes = Int((seconds / 60).rounded())
+        if minutes < 1 { return "Under 1 min" }
+        if minutes < 60 { return "\(minutes) min" }
+        let rest = minutes % 60
+        return rest == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(rest) min"
+    }
+
+    /// The profile only when it tells meetings apart ("Acme SWE" yes,
+    /// "Default Profile" no).
+    static func profile(_ name: String) -> String? {
+        let clean = name.trimmingCharacters(in: .whitespaces)
+        return clean.isEmpty || clean == "Default Profile" ? nil : clean
+    }
+
+    static func offset(_ date: Date, from start: Date?) -> String {
+        let value = max(0, Int(date.timeIntervalSince(start ?? date)))
+        return value >= 3600
+            ? String(format: "%d:%02d:%02d", value / 3600, value % 3600 / 60, value % 60)
+            : String(format: "%d:%02d", value / 60, value % 60)
+    }
+}
+
+/// How each kind of meeting is drawn in the list and the detail header.
+struct MeetingKindStyle {
+    let label: String
+    let icon: String
+    let tint: Color
+
+    init(_ type: MeetingType?) {
+        switch type {
+        case nil, .interview?: (label, icon, tint) = ("Interview", "briefcase.fill", .brandOrange)
+        case .meeting?: (label, icon, tint) = ("Team meeting", "person.3.fill", .statusInfo)
+        case .clientCall?: (label, icon, tint) = ("Client call", "phone.fill", .statusInfo)
+        case .presentation?: (label, icon, tint) = ("Presentation", "person.wave.2.fill", .statusInfo)
+        case .casual?: (label, icon, tint) = ("Conversation", "bubble.left.and.bubble.right.fill", .statusInfo)
+        case .brainstorming?: (label, icon, tint) = ("Brainstorm", "lightbulb.fill", .statusInfo)
+        case .unknown?: (label, icon, tint) = ("Meeting", "waveform", .statusInfo)
+        }
+    }
+}
+
+// MARK: - Sidebar pieces
+
+private struct HistorySearchField: View {
+    @Binding var text: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+            TextField("Search meetings", text: $text)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .accessibilityLabel("Search meetings")
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(PillChrome.fill(colorScheme), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .stroke(PillChrome.stroke(colorScheme), lineWidth: 0.6)
+        }
+    }
+}
+
+private struct HistoryScopeChip: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(isSelected ? Color.brandOrangeSoft : .secondary)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+                .background(
+                    Capsule().fill(isSelected ? Color.brandOrange.opacity(0.14) : PillChrome.fill(colorScheme).opacity(0.6))
+                )
+                .overlay(
+                    Capsule().strokeBorder(isSelected ? Color.brandOrange.opacity(0.35) : Color.clear, lineWidth: 0.7)
+                )
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+private struct HistorySectionHeader: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
+            .padding(.top, 12)
+            .padding(.bottom, 5)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.bar)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+private struct HistoryRow: View {
+    let summary: SessionSummary
+    let isSelected: Bool
+
+    @State private var isHovering = false
+
+    private var kind: MeetingKindStyle { MeetingKindStyle(summary.meetingType) }
+
+    private var meta: String {
+        var parts = [summary.date.formatted(date: .omitted, time: .shortened)]
+        if let duration = HistoryFormat.duration(summary.durationSeconds) { parts.append(duration) }
+        if let profile = HistoryFormat.profile(summary.profileName) { parts.append(profile) }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(kind.tint.opacity(isSelected ? 0.22 : 0.12))
+                Image(systemName: kind.icon)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(kind.tint)
+            }
+            .frame(width: 30, height: 30)
+            .help(kind.label)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(summary.displayTitle)
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Text(meta)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            if summary.hasNotes {
+                Image(systemName: "note.text")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.brandOrangeSoft)
+                    .padding(.top, 2)
+                    .help("Notes ready")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isSelected
+                      ? Color.brandOrange.opacity(0.12)
+                      : (isHovering ? Color.primary.opacity(0.05) : Color.clear))
+        )
+        .overlay(alignment: .leading) {
+            Capsule()
+                .fill(Color.brandOrange)
+                .frame(width: 3)
+                .padding(.vertical, 10)
+                .opacity(isSelected ? 1 : 0)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .animation(.easeOut(duration: 0.14), value: isSelected)
+        .onHover { isHovering = $0 }
+    }
+}
+
+struct HistoryEmptyState: View {
     let icon: String
     let title: String
     let message: String
@@ -308,17 +532,18 @@ private struct HistoryEmptyState: View {
     var action: (() -> Void)? = nil
 
     var body: some View {
-        VStack(spacing: 11) {
+        VStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 30, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(.tertiary)
             Text(title)
                 .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .multilineTextAlignment(.center)
             Text(message)
                 .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 280)
+                .frame(maxWidth: 300)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(.pill)
@@ -326,424 +551,464 @@ private struct HistoryEmptyState: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(30)
+        .padding(28)
     }
 }
 
-private struct SessionRow: View {
-    let summary: SessionSummary
-    let isSelected: Bool
+// MARK: - MeetingDetailView
 
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var isHovering = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Text(summary.displayTitle)
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .lineLimit(2)
-                    .help(summary.displayTitle)
-
-                Spacer(minLength: 4)
-
-                if summary.hasReport {
-                    Image(systemName: "doc.text.fill")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(isSelected ? Color.brandOrangeSoft : Color.statusInfo)
-                        .help("Report available")
-                }
-            }
-
-            HStack(spacing: 7) {
-                Text(rowSubtitle)
-                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 2)
-
-                Label("\(summary.questionCount)", systemImage: "questionmark.bubble")
-                Label("\(summary.turnCount)", systemImage: "text.bubble")
-            }
-            .font(.system(size: 9, weight: .medium, design: .rounded))
-            .foregroundStyle(isSelected ? .secondary : .tertiary)
-            .lineLimit(1)
-        }
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(isSelected
-                      ? Color.statusInfo.opacity(colorScheme == .dark ? 0.18 : 0.12)
-                      : (isHovering ? Color.primary.opacity(0.06) : Color.clear))
-                .overlay(alignment: .leading) {
-                    Capsule()
-                        .fill(isSelected ? Color.statusInfo : Color.clear)
-                        .frame(width: 3)
-                        .padding(.vertical, 8)
-                }
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .animation(.easeInOut(duration: 0.16), value: isSelected)
-        .onHover { isHovering = $0 }
-    }
-
-    /// Date, then the profile when it says something ("Acme SWE" yes,
-    /// "Default Profile" no).
-    private var rowSubtitle: String {
-        let date = summary.date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
-        let profile = summary.profileName.trimmingCharacters(in: .whitespaces)
-        guard !profile.isEmpty, profile != "Default Profile" else { return date }
-        return "\(date) · \(profile)"
-    }
-}
-
-private struct SessionDetailView: View {
+private struct MeetingDetailView: View {
     let session: InterviewSession
-    let onDelete: (UUID) -> Void
-    @State private var selectedTab: DetailTab = .transcript
-    @State private var editedTurns: [ConversationTurn]?
-    @State private var editingSpeaker: ConversationTurn?
+    let onDelete: () -> Void
 
-    enum DetailTab: String, CaseIterable {
+    @ObservedObject private var store = SessionStore.shared
+    @State private var tab: DetailTab
+    @State private var copied: String?
+    @State private var exportFailed = false
+    @Namespace private var tabNamespace
+
+    enum DetailTab: String, CaseIterable, Identifiable {
+        case notes = "Notes"
         case transcript = "Transcript"
-        case report = "Report"
+        case insights = "Insights"
+        var id: String { rawValue }
+        var icon: String {
+            switch self {
+            case .notes: "note.text"
+            case .transcript: "text.alignleft"
+            case .insights: "chart.bar.xaxis"
+            }
+        }
     }
 
-    private var detailSubtitle: String {
-        let date = session.date.formatted(date: .abbreviated, time: .shortened)
-        let profile = session.profileName.trimmingCharacters(in: .whitespaces)
-        guard !profile.isEmpty, profile != "Default Profile" else { return date }
-        return "\(date) · \(profile)"
+    init(session: InterviewSession, onDelete: @escaping () -> Void) {
+        self.session = session
+        self.onDelete = onDelete
+        // Notes first when they exist; they are what people come back for.
+        let hasNotes = session.report?.recap?.hasContent == true
+        _tab = State(initialValue: hasNotes || session.turns.isEmpty ? .notes : .transcript)
+    }
+
+    /// The store's copy, so notes created or speakers renamed here show at once.
+    private var current: InterviewSession {
+        store.sessions.first(where: { $0.id == session.id }) ?? session
+    }
+
+    private var kind: MeetingKindStyle { MeetingKindStyle(current.report?.meetingType) }
+
+    private var tabs: [DetailTab] {
+        current.report == nil ? [.notes, .transcript] : DetailTab.allCases
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(Color.brandOrange.opacity(0.12))
-                    Image(systemName: "text.bubble.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color.brandOrange)
-                }
-                .frame(width: 38, height: 38)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(session.summary.displayTitle)
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .lineLimit(1)
-                        .help(session.summary.displayTitle)
-                    Text(detailSubtitle)
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer(minLength: 12)
-
-                DeleteButton {
-                    onDelete(session.id)
-                }
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 16)
-            .padding(.bottom, 13)
-            .background(Color.settingsSurface.opacity(0.75))
-
-            HStack(spacing: 0) {
-                detailMetric(value: session.date.formatted(date: .omitted, time: .shortened), label: "Started", icon: "clock")
-                detailMetric(value: "\(session.turns.count)", label: "Turns", icon: "text.bubble")
-                detailMetric(value: "\(session.totalQuestions)", label: "Questions", icon: "questionmark.bubble")
-                detailMetric(value: session.report == nil ? "Not ready" : "Ready", label: "Report", icon: session.report == nil ? "doc" : "doc.text.fill")
-            }
-            .padding(.horizontal, 18)
-            .padding(.bottom, 15)
-            .background(Color.settingsSurface.opacity(0.75))
-
-            // Tabs
-            HStack(spacing: 0) {
-                ForEach(DetailTab.allCases, id: \.self) { tab in
-                    let isDisabled = tab == .report && session.report == nil
-                    Button {
-                        if !isDisabled {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                selectedTab = tab
-                            }
-                        }
-                    } label: {
-                        VStack(spacing: 6) {
-                            HStack(spacing: 5) {
-                                Image(systemName: tab == .transcript ? "text.bubble" : "chart.bar.doc.horizontal.fill")
-                                    .font(.system(size: 11, weight: .medium))
-                                Text(tab == .transcript ? "Transcript" : "Report")
-                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                    .lineLimit(1)
-                            }
-                            .foregroundStyle(selectedTab == tab ? .primary : (isDisabled ? .quaternary : .secondary))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-
-                            Rectangle()
-                                .fill(selectedTab == tab ? Color.statusInfo : Color.clear)
-                                .frame(height: 2)
-                        }
-                        // The whole tab is the target, not just its glyphs: a
-                        // plain button only hit-tests what it draws, so the
-                        // empty half of each tab ignored clicks.
-                        .frame(maxWidth: .infinity)
-                        .contentShape(Rectangle())
+            header
+            tabBar
+            #if DEBUG
+                // `meetingflow://debug/history-tab?to=notes|transcript|insights`
+                .onReceive(NotificationCenter.default.publisher(for: .debugHistoryTab)) { note in
+                    if let raw = note.object as? String, let next = DetailTab.allCases.first(where: { $0.rawValue.lowercased() == raw }) {
+                        tab = next
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isDisabled)
-                    .accessibilityLabel(tab.rawValue)
-                    .accessibilityValue(selectedTab == tab ? "Selected" : (isDisabled ? "Unavailable" : "Available"))
-                    .accessibilityHint(isDisabled ? "No report is available for this session" : "Shows the session \(tab.rawValue.lowercased())")
-                    .help(isDisabled ? "No report available for this session" : "")
                 }
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .background(Color.settingsSurface.opacity(0.55))
-
-            Divider()
-
-            // Content
-            Group {
-                switch selectedTab {
-                case .transcript:
-                    transcriptContent
-                case .report:
-                    reportContent
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(NSColor.textBackgroundColor))
-    }
-
-    // MARK: - Markdown Stripping
-
-    private func stripMarkdown(_ text: String) -> String {
-        var t = text
-        // Remove heading markers (## Title -> Title)
-        t = t.replacingOccurrences(of: #"(?m)^#{1,6} +"#, with: "", options: .regularExpression)
-        // Remove bold/italic markers (**word** -> word, *word* -> word)
-        t = t.replacingOccurrences(of: #"\*\*(.+?)\*\*"#, with: "$1", options: .regularExpression)
-        t = t.replacingOccurrences(of: #"\*(.+?)\*"#, with: "$1", options: .regularExpression)
-        t = t.replacingOccurrences(of: #"__(.+?)__"#, with: "$1", options: .regularExpression)
-        t = t.replacingOccurrences(of: #"_(.+?)_"#, with: "$1", options: .regularExpression)
-        // Remove inline code
-        t = t.replacingOccurrences(of: #"`(.+?)`"#, with: "$1", options: .regularExpression)
-        return t.trimmingCharacters(in: .whitespaces)
-    }
-
-    // MARK: - Transcript Tab
-
-    private var transcriptContent: some View {
-        Group {
-            if session.turns.isEmpty {
-                HistoryEmptyState(
-                    icon: "text.bubble",
-                    title: "No transcript captured",
-                    message: "This meeting did not contain a saved spoken exchange."
-                )
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        transcriptLegend
-
-                        ForEach(Array(visibleTurns.enumerated()), id: \.element.id) { index, turn in
-                    let isInterviewer = turn.speaker == .interviewer
-                    let isAI = turn.speaker == .ai
-                    let isUnattributed = turn.transcriptSource == .microphoneOnly
-                    let isLeft = isInterviewer || isAI || isUnattributed
-                    // Same names as the live overlay: "Speaker", "You", "AI answer".
-                    let roleLabel = isAI ? "AI ANSWER" : (turn.speakerIdentityID != nil || turn.speakerName != nil ? turn.displaySpeaker : (isInterviewer ? "SPEAKER" : (isUnattributed ? "MIC · UNATTRIBUTED" : "YOU")))
-                    let roleColor = isAI ? Color.brandOrangeSoft : (isInterviewer ? Color.statusInfo : (isUnattributed ? Color.brandOrange : Color.statusSuccess))
-                    let previousTurn = index > 0 ? visibleTurns[index - 1] : nil
-                    let shouldShowTimestamp = previousTurn.map {
-                        !Calendar.current.isDate(turn.timestamp, equalTo: $0.timestamp, toGranularity: .minute)
-                    } ?? true
-
-                    HStack(alignment: .top, spacing: 10) {
-                        if !isLeft { Spacer(minLength: 40) }
-
-                        VStack(alignment: isLeft ? .leading : .trailing, spacing: 4) {
-                            HStack(spacing: 4) {
-                                Image(systemName: isAI ? "brain.fill" : (isInterviewer ? "person.fill" : "waveform"))
-                                    .font(.system(size: 8, weight: .bold))
-                                    .foregroundStyle(roleColor)
-                                Text(roleLabel)
-                                    .font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(roleColor)
-
-                                if !isAI {
-                                    Button { editingSpeaker = turn } label: { Image(systemName: "person.crop.circle.badge.pencil") }
-                                        .buttonStyle(.plain).help("Name or correct this speaker")
-                                        .accessibilityLabel("Name or correct \(turn.displaySpeaker)")
-                                }
-                                if isInterviewer && turn.questionCategory != .unknown {
-                                    CategoryBadge(category: turn.questionCategory)
-                                }
-                            }
-
-                            let bubbleFill: Color = roleColor.opacity(0.08)
-                            let bubbleStroke: Color = roleColor.opacity(0.18)
-                            let displayText: String = isAI ? stripMarkdown(turn.text) : turn.text
-                            Text(verbatim: displayText)
-                                .font(.system(size: 13, weight: .regular, design: .rounded))
-                                .foregroundStyle(.primary)
-                                .lineSpacing(2)
-                                .textSelection(.enabled)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 12)
-                                        .fill(bubbleFill)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 12)
-                                                .strokeBorder(bubbleStroke, lineWidth: 0.5)
-                                        )
-                                )
-
-                            if shouldShowTimestamp {
-                                Text(turn.timestamp, style: .time)
-                                    .font(.system(size: 9))
-                                    .foregroundStyle(.quaternary)
-                            }
-                        }
-                        .frame(maxWidth: 500, alignment: isLeft ? .leading : .trailing)
-
-                        if isLeft { Spacer(minLength: 40) }
-                    }
-                        }
-                    }
-                    .padding(18)
-                }
-            }
-        }
-        .sheet(item: $editingSpeaker) { turn in
-            SavedSpeakerEditor(turn: turn) { name, allVoice in
-                editedTurns = SessionStore.shared.nameSpeaker(sessionID: session.id, turnID: turn.id, name: name, allMatchingVoice: allVoice)
-                editingSpeaker = nil
-            }
-        }
-        .onChange(of: session.id) { _, _ in editedTurns = nil; editingSpeaker = nil }
-    }
-
-    /// The saved turns without back-to-back repeats: an answer that was
-    /// recorded twice (a retry, a regenerated copy) showed as two identical
-    /// bubbles.
-    private var visibleTurns: [ConversationTurn] {
-        var result: [ConversationTurn] = []
-        for turn in editedTurns ?? session.turns {
-            if let last = result.last, last.speaker == turn.speaker,
-               last.speakerIdentityID == turn.speakerIdentityID, last.speakerName == turn.speakerName,
-               last.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                   == turn.text.trimmingCharacters(in: .whitespacesAndNewlines) {
-                continue
-            }
-            result.append(turn)
-        }
-        return result
-    }
-
-    private var transcriptLegend: some View {
-        HStack(spacing: 12) {
-            transcriptLegendItem("You", color: .statusSuccess)
-            transcriptLegendItem("Speaker", color: .statusInfo)
-            transcriptLegendItem("AI answer", color: .brandOrangeSoft)
-            Spacer(minLength: 0)
-            Text("Select text to copy")
-                .font(.system(size: 9, weight: .medium, design: .rounded))
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.horizontal, 3)
-    }
-
-    private func transcriptLegendItem(_ title: String, color: Color) -> some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(color)
-                .frame(width: 6, height: 6)
-            Text(title)
-                .font(.system(size: 9, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
+            #endif
+            Divider().opacity(0.7)
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
-    private func detailMetric(value: String, label: String, icon: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.brandOrange.opacity(0.8))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value)
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+    // MARK: Header
+
+    /// Actions share the top line with the type and date, so the title and
+    /// its facts get the full width of the pane.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Label(kind.label, systemImage: kind.icon)
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(kind.tint)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(kind.tint.opacity(0.12)))
+                Text(current.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
-                Text(label)
-                    .font(.system(size: 8, weight: .medium, design: .rounded))
-                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 8)
+                copyMenu
+                moreMenu
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
 
-    // MARK: - Report Tab
+            Text(current.summary.displayTitle)
+                .font(.system(size: 21, weight: .bold, design: .rounded))
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { metaItems }
+                VStack(alignment: .leading, spacing: 4) { metaItems }
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 16)
+        .padding(.bottom, 14)
+    }
 
     @ViewBuilder
-    private var reportContent: some View {
-        if let report = session.report {
-            MeetingReportView(report: report, presentation: .embedded)
+    private var metaItems: some View {
+        if let duration = HistoryFormat.duration(current.summary.durationSeconds) {
+            metaItem(duration, icon: "clock")
+        }
+        if current.summary.isInterview, current.totalQuestions > 0 {
+            metaItem("\(current.totalQuestions) question\(current.totalQuestions == 1 ? "" : "s")", icon: "questionmark.bubble")
+        }
+        if let profile = HistoryFormat.profile(current.profileName) {
+            metaItem(profile, icon: "person.text.rectangle")
+        }
+    }
+
+    private func metaItem(_ text: String, icon: String) -> some View {
+        Label(text, systemImage: icon)
+            .font(.system(size: 12, weight: .medium, design: .rounded))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private var copyMenu: some View {
+        Menu {
+            Button("Copy Notes") { copy(current.report?.recap?.plainText, as: "Notes") }
+                .disabled(current.report?.recap?.hasContent != true)
+            Button("Copy Transcript") { copy(transcriptText, as: "Transcript") }
+                .disabled(current.turns.isEmpty)
+        } label: {
+            Label(copied.map { "\($0) copied" } ?? "Copy", systemImage: copied == nil ? "doc.on.doc" : "checkmark")
+                .font(PillChrome.buttonFont)
+                .padding(.horizontal, PillChrome.horizontalPadding)
+                .padding(.vertical, PillChrome.verticalPadding)
+                .modifier(PillSurface())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            if let report = current.report {
+                Button("Export Insights as PDF…") { export(report) }
+                Divider()
+            }
+            Button("Delete Meeting…", role: .destructive, action: onDelete)
+        } label: {
+            Image(systemName: exportFailed ? "exclamationmark.triangle" : "ellipsis")
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 18, height: 18)
+                .padding(PillChrome.verticalPadding)
+                .modifier(PillSurface(circle: true))
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(exportFailed ? "PDF export failed" : "More")
+        .accessibilityLabel("More actions")
+    }
+
+    // MARK: Tabs
+
+    private var tabBar: some View {
+        HStack(spacing: 22) {
+            ForEach(tabs) { option in
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { tab = option }
+                } label: {
+                    VStack(spacing: 7) {
+                        HStack(spacing: 6) {
+                            Image(systemName: option.icon)
+                                .font(.system(size: 11, weight: .semibold))
+                            Text(option.rawValue)
+                                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                            if option == .notes, current.report?.recap?.hasContent == true {
+                                Circle().fill(Color.brandOrange).frame(width: 5, height: 5)
+                            }
+                        }
+                        .foregroundStyle(tab == option ? .primary : .secondary)
+                        ZStack {
+                            Capsule().fill(Color.clear).frame(height: 2)
+                            if tab == option {
+                                Capsule()
+                                    .fill(Color.brandOrange)
+                                    .frame(height: 2)
+                                    .matchedGeometryEffect(id: "tab", in: tabNamespace)
+                            }
+                        }
+                    }
+                    .fixedSize()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(tab == option ? .isSelected : [])
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 24)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch tab {
+        case .notes:
+            if let report = current.report {
+                ScrollView {
+                    ReportMeetingNotesView(report: report)
+                        .frame(maxWidth: 760, alignment: .leading)
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                HistoryEmptyState(
+                    icon: "note.text",
+                    title: "No notes for this meeting",
+                    message: "It was saved before notes existed. The full transcript is still here.",
+                    actionTitle: current.turns.isEmpty ? nil : "Open transcript",
+                    action: { tab = .transcript }
+                )
+            }
+        case .transcript:
+            SavedTranscriptView(session: current)
+        case .insights:
+            if let report = current.report {
+                MeetingReportView(report: report, presentation: .embedded, showsNotes: false)
+            }
+        }
+    }
+
+    // MARK: Actions
+
+    private var transcriptText: String {
+        let start = current.turns.first?.timestamp
+        return current.turns.map { turn in
+            "[\(HistoryFormat.offset(turn.timestamp, from: start))] \(SavedTranscriptView.label(for: turn)): \(turn.text)"
+        }.joined(separator: "\n")
+    }
+
+    private func copy(_ text: String?, as name: String) {
+        guard let text, !text.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        withAnimation(.easeOut(duration: 0.15)) { copied = name }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+            withAnimation(.easeOut(duration: 0.15)) { copied = nil }
+        }
+    }
+
+    private func export(_ report: MeetingReport) {
+        if let url = MeetingReportService.shared.exportToPDF(report: report) {
+            NSWorkspace.shared.selectFile(url.path, inFileViewerRootedAtPath: url.deletingLastPathComponent().path)
         } else {
-            HistoryEmptyState(
-                icon: "doc.text.magnifyingglass",
-                title: "No report available",
-                message: "A report will appear here after the meeting is processed."
-            )
+            exportFailed = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { exportFailed = false }
         }
     }
 }
 
-// MARK: - DeleteButton
+/// The neutral pill chrome for menu labels, which cannot take a ButtonStyle.
+private struct PillSurface: ViewModifier {
+    var circle = false
+    @Environment(\.colorScheme) private var colorScheme
 
-private struct DeleteButton: View {
-    let action: () -> Void
-    @State private var isHovering = false
-    @State private var showConfirmation = false
-    
+    func body(content: Content) -> some View {
+        if circle {
+            content
+                .background(PillChrome.fill(colorScheme), in: Circle())
+                .overlay { Circle().stroke(PillChrome.stroke(colorScheme), lineWidth: 0.8) }
+                .contentShape(Circle())
+        } else {
+            content
+                .background(PillChrome.fill(colorScheme), in: Capsule())
+                .overlay { Capsule().stroke(PillChrome.stroke(colorScheme), lineWidth: 0.8) }
+                .contentShape(Capsule())
+        }
+    }
+}
+
+// MARK: - SavedTranscriptView
+
+/// The saved conversation as a readable document: a time gutter, the speaker
+/// named once per run of turns, and AI answers set apart (or hidden) so what
+/// was actually said reads first.
+private struct SavedTranscriptView: View {
+    let session: InterviewSession
+
+    @AppStorage("history.transcript.showAIAnswers") private var showAIAnswers = true
+    @State private var query = ""
+    @State private var editingSpeaker: ConversationTurn?
+
+    static func label(for turn: ConversationTurn) -> String {
+        if turn.speaker == .ai { return "AI answer" }
+        if turn.speakerIdentityID != nil || turn.speakerName != nil { return turn.displaySpeaker }
+        if turn.speaker == .interviewer { return "Speaker" }
+        return turn.transcriptSource == .microphoneOnly ? "Mic (unattributed)" : "You"
+    }
+
+    private static func color(for turn: ConversationTurn) -> Color {
+        switch turn.speaker {
+        case .ai: .brandOrangeSoft
+        case .interviewer: .statusInfo
+        default: turn.transcriptSource == .microphoneOnly ? .statusWarning : .statusSuccess
+        }
+    }
+
+    private var start: Date? { session.turns.first?.timestamp }
+
+    /// Without back-to-back repeats: an answer recorded twice (a retry, a
+    /// regenerated copy) used to show as two identical blocks.
+    private var turns: [ConversationTurn] {
+        var result: [ConversationTurn] = []
+        for turn in session.turns {
+            if !showAIAnswers && turn.speaker == .ai { continue }
+            if let last = result.last, last.speaker == turn.speaker,
+               last.speakerIdentityID == turn.speakerIdentityID, last.speakerName == turn.speakerName,
+               last.text.trimmingCharacters(in: .whitespacesAndNewlines) == turn.text.trimmingCharacters(in: .whitespacesAndNewlines) {
+                continue
+            }
+            result.append(turn)
+        }
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty ? result : result.filter { $0.text.localizedCaseInsensitiveContains(q) }
+    }
+
     var body: some View {
-        Button {
-            showConfirmation = true
-        } label: {
-            ZStack {
-                Circle()
-                    .fill(isHovering ? Color.statusDanger.opacity(0.15) : Color.clear)
-                    .frame(width: 34, height: 34)
-                
-                Image(systemName: isHovering ? "trash.fill" : "trash")
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(isHovering ? .statusDanger : .secondary)
+        if session.turns.isEmpty {
+            HistoryEmptyState(
+                icon: "text.bubble",
+                title: "No transcript captured",
+                message: "This meeting has no saved speech."
+            )
+        } else {
+            VStack(spacing: 0) {
+                toolbar
+                Divider().opacity(0.5)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        let visible = turns
+                        if visible.isEmpty {
+                            Text("No line contains “\(query)”.")
+                                .font(.system(size: 13, weight: .medium, design: .rounded))
+                                .foregroundStyle(.secondary)
+                                .padding(.top, 24)
+                        }
+                        ForEach(Array(visible.enumerated()), id: \.element.id) { index, turn in
+                            let previous = index > 0 ? visible[index - 1] : nil
+                            let newSpeaker = previous.map { Self.label(for: $0) != Self.label(for: turn) } ?? true
+                            row(turn, showsSpeaker: newSpeaker)
+                                .padding(.top, newSpeaker && index > 0 ? 16 : 6)
+                        }
+                    }
+                    .frame(maxWidth: 760, alignment: .leading)
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
-        .help("Delete Session")
-        .confirmationDialog(
-            "Delete this session?",
-            isPresented: $showConfirmation,
-            titleVisibility: .visible
-        ) {
-            Button("Delete", role: .destructive) {
-                action()
+            .sheet(item: $editingSpeaker) { turn in
+                SavedSpeakerEditor(turn: turn) { name, allVoice in
+                    SessionStore.shared.nameSpeaker(sessionID: session.id, turnID: turn.id, name: name, allMatchingVoice: allVoice)
+                    editingSpeaker = nil
+                }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This will permanently remove the transcript and summary for this interview.")
         }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                TextField("Find in transcript", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .frame(maxWidth: 220)
+            }
+            Spacer(minLength: 8)
+            Toggle(isOn: $showAIAnswers) {
+                Text("Show AI answers")
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+            .toggleStyle(.switch)
+            .controlSize(.mini)
+            .tint(Color.brandOrange)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 9)
+    }
+
+    private func row(_ turn: ConversationTurn, showsSpeaker: Bool) -> some View {
+        let isAI = turn.speaker == .ai
+        let color = Self.color(for: turn)
+        return HStack(alignment: .firstTextBaseline, spacing: 14) {
+            Text(HistoryFormat.offset(turn.timestamp, from: start))
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .frame(width: 44, alignment: .trailing)
+
+            VStack(alignment: .leading, spacing: 4) {
+                if showsSpeaker {
+                    HStack(spacing: 6) {
+                        Text(Self.label(for: turn))
+                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .foregroundStyle(color)
+                        if !isAI {
+                            Button { editingSpeaker = turn } label: {
+                                Image(systemName: "pencil")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Name or correct this speaker")
+                            .accessibilityLabel("Name or correct \(Self.label(for: turn))")
+                        }
+                        if turn.speaker == .interviewer && turn.questionCategory != .unknown {
+                            CategoryBadge(category: turn.questionCategory)
+                        }
+                    }
+                }
+                Text(verbatim: isAI ? MarkdownText.strip(turn.text) : turn.text)
+                    .font(.system(size: 13.5, weight: .regular, design: .rounded))
+                    .foregroundStyle(isAI ? Color.secondary : Color.primary)
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, isAI ? 10 : 0)
+                    .overlay(alignment: .leading) {
+                        if isAI {
+                            Capsule().fill(Color.brandOrange.opacity(0.45)).frame(width: 2)
+                        }
+                    }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+enum MarkdownText {
+    /// Headings, emphasis and inline code markers removed, for plain reading.
+    static func strip(_ text: String) -> String {
+        var t = text
+        t = t.replacingOccurrences(of: #"(?m)^#{1,6} +"#, with: "", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"\*\*(.+?)\*\*"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"\*(.+?)\*"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"__(.+?)__"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"(?<![\p{L}\p{N}])_(.+?)_(?![\p{L}\p{N}])"#, with: "$1", options: .regularExpression)
+        t = t.replacingOccurrences(of: #"`(.+?)`"#, with: "$1", options: .regularExpression)
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
 
@@ -763,7 +1028,14 @@ private struct SavedSpeakerEditor: View {
             if turn.speakerIdentityID != nil { Toggle("Apply to this detected voice", isOn: $allVoice) }
             Text("Voice labels can be wrong. This corrects labels only; original words and action owners stay unchanged.")
                 .font(.caption).foregroundStyle(.secondary)
-            HStack { Button("Cancel") { dismiss() }; Spacer(); Button("Save label") { save(name, allVoice) } }
+            HStack { Button("Cancel") { dismiss() }; Spacer(); Button("Save label") { save(name, allVoice) }.keyboardShortcut(.defaultAction) }
         }.padding(20).frame(width: 380)
     }
 }
+
+#if DEBUG
+extension Notification.Name {
+    static let debugHistorySelect = Notification.Name("MeetingFlow.debugHistorySelect")
+    static let debugHistoryTab = Notification.Name("MeetingFlow.debugHistoryTab")
+}
+#endif

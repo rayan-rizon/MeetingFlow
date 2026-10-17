@@ -137,6 +137,7 @@ private struct EngineActivitySync: ViewModifier {
 
 struct TranscriptPanelView: View {
     @State private var showingMeetingNotes = false
+    @ObservedObject private var profiles = ProfileManager.shared
     @ObservedObject private var replies = ResponseManager.shared
     @ObservedObject private var subscription = SubscriptionService.shared
 
@@ -467,20 +468,29 @@ struct TranscriptPanelView: View {
         .animation(.easeInOut(duration: 0.2), value: showingOnlyPinned)
     }
 
+    /// Live notes are for meetings people need to catch up on mid-call. In an
+    /// interview attention belongs on the answer; notes come after the
+    /// interview, in the report and in Meetings.
+    private var offersLiveNotes: Bool {
+        profiles.activeProfile.meetingType != .interview
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Picker("Meeting content", selection: $showingMeetingNotes) {
-                    Text("Transcript").tag(false)
-                    Text("Meeting notes").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .accessibilityLabel("Meeting content")
-                .frame(maxWidth: 320)
-                Spacer()
-            }.font(.caption).padding(8)
-            if showingMeetingNotes { LiveMeetingNotesView(onShowTranscript: { showingMeetingNotes = false }) }
+            if offersLiveNotes {
+                HStack {
+                    Picker("Meeting content", selection: $showingMeetingNotes) {
+                        Text("Transcript").tag(false)
+                        Text("Meeting notes").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .accessibilityLabel("Meeting content")
+                    .frame(maxWidth: 320)
+                    Spacer()
+                }.font(.caption).padding(8)
+            }
+            if showingMeetingNotes && offersLiveNotes { LiveMeetingNotesView(onShowTranscript: { showingMeetingNotes = false }) }
             else {
                 HStack(alignment: .top, spacing: 8) {
                     Text(replies.skippedReplyNotice ?? "Automatic replies follow the other speaker's questions. Ask AI works for any captured speech.")
@@ -492,7 +502,7 @@ struct TranscriptPanelView: View {
                     .buttonStyle(.bordered)
                     .disabled(contextManager.history.allSatisfy { $0.speaker == .ai } || replies.isGenerating || replies.isGeneratingIntent || !subscription.canStartBillableRequest)
                     .help("Request a reply to the latest captured speech. Uses AI credits.")
-                }.padding(.horizontal, 10).padding(.bottom, 8)
+                }.padding(.horizontal, 10).padding(.top, offersLiveNotes ? 0 : 8).padding(.bottom, 8)
                 transcriptBody
             }
         }

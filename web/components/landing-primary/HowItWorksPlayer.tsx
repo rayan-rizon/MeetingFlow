@@ -12,7 +12,7 @@ import { SiteClip } from "./SiteClip";
  */
 
 const STEPS = [
-  { clip: "context", title: "Add your context", line: "Drop in your résumé and the job post.", label: "Meeting Flow settings: a résumé is dragged in and Parse & Autofill fills the profile." },
+  { clip: "context", title: "Add your context", line: "Add your agenda, client facts or résumé.", label: "Meeting Flow settings: a résumé is dragged in and Parse & Autofill fills the profile." },
   { clip: "join", title: "Start your call", line: "One click when the meeting begins.", label: "A video call with the Meeting Flow control bar; Start Meeting is clicked and the timer runs." },
   { clip: "answer", title: "Get answers live", line: "A reply appears as they ask.", label: "The interviewer asks a question and Meeting Flow writes a suggested answer in its panel." },
   { clip: "report", title: "Review the call", line: "Your report is ready when you hang up.", label: "The session report: questions, talk balance and personal feedback." },

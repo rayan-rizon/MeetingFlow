@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import media from "@/lib/generated/site-media.json";
 
 /** Silent native-app demonstration; phone viewers receive a smaller encode of the full composition. */
 export function HeroProductVideo() {
+  const [failed, setFailed] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const sourceRef = useRef("");
   const posterRef = useRef<HTMLImageElement>(null);
@@ -87,6 +88,9 @@ export function HeroProductVideo() {
         </picture>
         <video
           ref={videoRef}
+          hidden={failed}
+          style={failed ? { display: "none" } : undefined}
+          onError={() => setFailed(true)}
           width={1440}
           height={900}
           autoPlay

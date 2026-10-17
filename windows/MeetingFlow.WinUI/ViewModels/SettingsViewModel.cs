@@ -29,6 +29,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public const int AppearanceTabIndex = 3;
     public const int MobileSyncTabIndex = 4;
     public const int SubscriptionTabIndex = 5;
+    public const int DataPrivacyTabIndex = 6;
 
     // Settings still opens on Interview Setup, not on Meetings.
     private int _selectedTabIndex = ProfileTabIndex;
@@ -144,6 +145,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             ? visible.FirstOrDefault(item => item.Session.Id == id) ?? visible.FirstOrDefault()
             : visible.FirstOrDefault();
         OnPropertyChanged(nameof(SessionCountText));
+        OnPropertyChanged(nameof(SavedMeetingsLine));
         OnPropertyChanged(nameof(HasAnySessions));
         AppLogger.Core.Info($"History: list ready in {timer.ElapsedMilliseconds} ms");
     }
@@ -171,6 +173,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public ObservableCollection<string> SessionHistory { get; } = [];
     public ObservableCollection<SessionHistoryItem> Sessions { get; } = [];
     public string SessionCountText => $"{Sessions.Count} sessions";
+    public string SavedMeetingsLine => $"{Sessions.Count} meeting{(Sessions.Count == 1 ? "" : "s")} with transcripts, notes and reports, encrypted on this PC.";
     private string _historySearchQuery = string.Empty;
     private int _historyFilterIndex;
     public List<string> HistoryFilterOptions { get; } = ["All sessions", "With reports", "With transcripts"];
@@ -284,6 +287,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private void NotifyHistoryChanged()
     {
         OnPropertyChanged(nameof(SessionCountText));
+        OnPropertyChanged(nameof(SavedMeetingsLine));
         OnPropertyChanged(nameof(HasAnySessions));
         OnPropertyChanged(nameof(VisibleSessions));
         OnPropertyChanged(nameof(VisibleSessionCountText));

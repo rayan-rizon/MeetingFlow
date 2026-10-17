@@ -216,6 +216,57 @@ public final class MeetingReportService: ObservableObject {
         insightsError = nil
         currentReport = report
     }
+
+    static let sampleProfileName = "Debug sample"
+
+    /// Saves three sample meetings to history (`meetingflow://debug/seed-history`)
+    /// for checking the Meetings page; `/clear-samples` removes them. Debug only.
+    public func seedSampleHistory() {
+        func build(_ lines: [(SpeakerLabel, String, TimeInterval, QuestionCategory)], endingDaysAgo days: Double,
+                   type: MeetingType, recapJSON: String?, insights: String? = nil) {
+            var clock = Date().addingTimeInterval(-days * 86_400 - lines.map(\.2).reduce(0, +))
+            let start = clock
+            let turns = lines.map { speaker, text, gap, category -> ConversationTurn in
+                clock = clock.addingTimeInterval(gap)
+                return ConversationTurn(speaker: speaker, text: text, timestamp: clock, confidence: 0.95, questionCategory: category)
+            }
+            var report = MeetingReport.build(turns: turns, responses: [], profileName: Self.sampleProfileName,
+                                             sessionCost: 0, inputTokens: 0, outputTokens: 0, sessionStartedAt: nil)
+            report.meetingType = type
+            report.aiInsights = insights
+            if let recapJSON { report.recap = try? MeetingRecapBuilder.parse(recapJSON, turns: turns, startedAt: start) }
+            SessionStore.shared.saveSession(turns: turns, profileName: Self.sampleProfileName, report: report)
+        }
+        let answer = "I owned the rollout end to end. We shipped behind a flag, watched error rates for a week and cut crash reports by forty percent."
+        build([
+            (.interviewer, "Thanks for joining. Tell me about yourself and what you're working on right now.", 15, .behavioral),
+            (.candidate, "I'm an iOS engineer at a payments startup. " + answer, 9, .unknown),
+            (.ai, "**Lead with impact:** I own the checkout experience end to end and recently cut crashes by 40%.", 2, .unknown),
+            (.interviewer, "Walk me through a time you handled a production outage.", 80, .behavioral),
+            (.candidate, "Last spring our sync service failed at peak. I rolled back within ten minutes, then wrote the postmortem and added a canary.", 8, .unknown),
+            (.interviewer, "How would you design a rate limiter for a public API?", 120, .systemDesign),
+            (.candidate, "I'd start with a token bucket per API key, stored in Redis, and return retry-after headers.", 10, .unknown),
+            (.interviewer, "Great. We'll send you the take-home by Friday and the panel will follow next week.", 140, .unknown),
+            (.candidate, "Sounds good. I will send my availability for the panel tonight.", 6, .unknown),
+        ], endingDaysAgo: 0, type: .interview, recapJSON: #"{"title":"Senior iOS engineer first round","summary":[{"text":"Walked through current iOS work and a 40% crash reduction.","source":1,"quote":"I'm an iOS engineer at a payments startup."},{"text":"Discussed a production outage: rollback in ten minutes, postmortem, canary.","source":4,"quote":"I rolled back within ten minutes"},{"text":"Designed a per-key token bucket rate limiter backed by Redis.","source":6,"quote":"token bucket per API key, stored in Redis"}],"decisions":[],"actions":[{"text":"Send the take-home assignment.","source":7,"quote":"We'll send you the take-home by Friday","owner":null,"due":"Friday"},{"text":"Send availability for the panel.","source":8,"quote":"I will send my availability for the panel tonight.","owner":null,"due":"tonight"}],"openQuestions":[]}"#,
+              insights: "• Your outage story was concrete: signal, rollback, follow-up. Lead with that structure every time.\n• The rate limiter answer jumped to implementation. State requirements and limits first.")
+        build([
+            (.interviewer, "Let's go over the renewal. Budget is approved for twelve months, but legal wants the data processing addendum first.", 20, .unknown),
+            (.candidate, "Understood. Alex will send the signed addendum by Wednesday.", 30, .unknown),
+            (.interviewer, "We agreed to keep the current seat count and revisit in Q2.", 60, .unknown),
+            (.interviewer, "Who owns the SSO migration on your side? That's still unclear.", 90, .unknown),
+        ], endingDaysAgo: 1, type: .clientCall, recapJSON: #"{"title":"Acme renewal and addendum","summary":[{"text":"Twelve-month budget is approved; legal needs the data processing addendum.","source":0,"quote":"Budget is approved for twelve months"}],"decisions":[{"text":"Keep the current seat count and revisit in Q2.","source":2,"quote":"We agreed to keep the current seat count and revisit in Q2."}],"actions":[{"text":"Send the signed addendum.","source":1,"quote":"Alex will send the signed addendum by Wednesday.","owner":"Alex","due":"Wednesday"}],"openQuestions":[{"text":"Who owns the SSO migration?","source":3,"quote":"Who owns the SSO migration on your side?"}]}"#)
+        build([
+            (.interviewer, "Quick sync on the launch checklist. Design is done, QA starts Monday.", 10, .unknown),
+            (.candidate, "I still need the final copy for the onboarding screens.", 25, .unknown),
+        ], endingDaysAgo: 12, type: .meeting, recapJSON: nil)
+    }
+
+    public func clearSampleHistory() {
+        for summary in SessionStore.shared.summaries where summary.profileName == Self.sampleProfileName {
+            SessionStore.shared.deleteSession(id: summary.id)
+        }
+    }
     #endif
 
     // MARK: - Dismiss

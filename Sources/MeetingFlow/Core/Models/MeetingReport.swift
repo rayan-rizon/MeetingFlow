@@ -169,6 +169,9 @@ public struct MeetingReport: Codable, Identifiable, Sendable, Hashable {
     public var formattedDuration: String {
         let minutes = Int(durationSeconds) / 60
         let seconds = Int(durationSeconds) % 60
+        if minutes >= 60 {
+            return "\(minutes / 60)h \(minutes % 60)m"
+        }
         if minutes > 0 {
             return "\(minutes)m \(seconds)s"
         }

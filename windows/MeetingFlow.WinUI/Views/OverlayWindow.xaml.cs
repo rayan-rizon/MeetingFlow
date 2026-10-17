@@ -28,7 +28,16 @@ public sealed partial class OverlayWindow : Window
     private void AskAI_Click(object sender, RoutedEventArgs e) => EventBus.Shared.PublishExplicitReplyRequested(sender is Button { Tag: TranscriptItem item } ? item.TurnId : null);
     private void OnReplyRoutingNotice(string? message) => ReplyRoutingNotice.Text = message ?? "Automatic replies follow the other speaker's questions. Ask AI works for any captured speech.";
     private void ShowMeetingNotes_Click(object sender, RoutedEventArgs e) { SetMeetingNotesVisible(true); }
+    /// Live notes are for meetings people need to catch up on mid-call. In an interview
+    /// attention belongs on the answer; notes come afterwards (macOS TranscriptPanelView parity).
+    private static bool OffersLiveNotes => !MeetingModePolicy.IsInterview(ProfileManager.Shared.ActiveProfile.MeetingType);
+    private void ApplyLiveNotesAvailability() {
+        var visibility = OffersLiveNotes ? Visibility.Visible : Visibility.Collapsed;
+        TranscriptModeTab.Visibility = MeetingNotesModeTab.Visibility = visibility;
+        if (!OffersLiveNotes) SetMeetingNotesVisible(false);
+    }
     private void SetMeetingNotesVisible(bool visible) {
+        visible &= OffersLiveNotes;
         TranscriptModeTab.IsChecked = !visible;
         MeetingNotesModeTab.IsChecked = visible;
         TranscriptScrollViewer.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
@@ -229,6 +238,12 @@ public sealed partial class OverlayWindow : Window
         RootGrid.DataContext = ViewModel;
         EventBus.Shared.OnReplyRoutingNotice += OnReplyRoutingNotice;
         LiveNotesPanel.ReviewSpeakersRequested += () => SetMeetingNotesVisible(false);
+        ApplyLiveNotesAvailability();
+        ProfileManager.Shared.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ProfileManager.ActiveProfile))
+                DispatcherQueue.TryEnqueue(ApplyLiveNotesAvailability);
+        };
         // Undo countdown: the bar drains over the same 5 s the view model keeps Undo alive.
         UndoToast.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => StartUndoCountdown());
         SeparateToolbarFlyout(ProfileChipButton);

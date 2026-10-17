@@ -34,6 +34,9 @@ public struct MeetingRecapEntry: Codable, Equatable, Sendable, Identifiable {
 /// Every generated item keeps an exact quote from a captured human turn.
 /// No AI answers are accepted as evidence for a real commitment.
 public struct MeetingRecap: Codable, Equatable, Sendable {
+    /// A short name for the meeting, shown as its title in history. A label,
+    /// not a claim, so it carries no evidence; length-capped on parse.
+    public var title: String? = nil
     public var summary: [MeetingRecapEntry]
     public var decisions: [MeetingRecapEntry]
     public var actions: [MeetingRecapEntry]
@@ -109,19 +112,55 @@ public enum MeetingRecapBuilder {
         return SHA256.hash(data: Data(canonical.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
+    /// Per-section caps. Enough for a long call without letting one section
+    /// crowd the others out, and small enough that 20 items with their quotes
+    /// fit the ai-proxy's 2,048 output-token ceiling.
+    static let sectionLimits = (summary: 6, decisions: 4, actions: 6, openQuestions: 4)
+    static let maxTurnCharacters = 500
+    static let maxTranscriptCharacters = 30_000
+
+    /// Which spoken turns go into the prompt. Short meetings go in whole. Long
+    /// ones keep the opening and the closing (where commitments cluster) and
+    /// sample the middle evenly, so no stretch of the call is silently dropped.
+    static func selectedTurnIndices(_ turns: [ConversationTurn]) -> [Int] {
+        let spoken = turns.indices.filter { turns[$0].speaker != .ai && !turns[$0].text.isEmpty }
+        func cost(_ index: Int) -> Int { min(maxTurnCharacters, turns[index].text.count) + 24 }
+        guard spoken.map(cost).reduce(0, +) > maxTranscriptCharacters else { return spoken }
+        let head = Array(spoken.prefix(12)), tail = Array(spoken.suffix(36))
+        let middle = Array(spoken.dropFirst(12).dropLast(36))
+        var budget = maxTranscriptCharacters - (head + tail).map(cost).reduce(0, +)
+        guard budget > 0, !middle.isEmpty else { return head + tail }
+        let average = max(1, middle.map(cost).reduce(0, +) / middle.count)
+        let fit = min(middle.count, max(1, budget / average))
+        var picked: [Int] = []
+        for step in 0..<fit {
+            let index = middle[step * middle.count / fit]
+            guard budget - cost(index) >= 0 else { break }
+            budget -= cost(index)
+            picked.append(index)
+        }
+        return head + picked + tail
+    }
+
+    static func isPartial(_ turns: [ConversationTurn]) -> Bool {
+        let spokenCount = turns.filter { $0.speaker != .ai && !$0.text.isEmpty }.count
+        return selectedTurnIndices(turns).count < spokenCount
+            || turns.contains { $0.speaker != .ai && $0.text.count > maxTurnCharacters }
+    }
+
     public static func prompt(turns: [ConversationTurn], language: String) -> String {
-        // Include both the opening context and closing commitments on long calls.
-        let spoken = turns.enumerated().filter { $0.element.speaker != .ai && !$0.element.text.isEmpty }
-        let selected = spoken.count > 48 ? Array(spoken.prefix(12)) + Array(spoken.suffix(36)) : spoken
+        let selected = selectedTurnIndices(turns).map { ($0, turns[$0]) }
+        let limits = sectionLimits
         let transcript = selected.map { index, turn in
-            "[\(index)] \(turn.displaySpeaker): \(String(turn.text.prefix(500)))"
+            "[\(index)] \(turn.displaySpeaker): \(String(turn.text.prefix(maxTurnCharacters)))"
         }.joined(separator: "\n")
         return """
         Produce a factual meeting recap in language code \(language). Return only JSON:
-        {"summary":[],"decisions":[],"actions":[],"openQuestions":[]}
+        {"title":"","summary":[],"decisions":[],"actions":[],"openQuestions":[]}
+        title names what the meeting was about in 3 to 7 plain words, like a calendar entry. No names of people, no quotes, no trailing punctuation.
         Each item is {"text":"concise recap","source":0,"quote":"exact transcript quote","owner":null,"due":null}.
         source is the bracketed turn index. quote must be a verbatim substring of that turn.
-        Use at most 4 items per section and 8 items total. Keep text under 120 characters and each quote under 180 characters.
+        Use at most \(limits.summary) summary points, \(limits.decisions) decisions, \(limits.actions) actions and \(limits.openQuestions) open questions. Order summary points as the conversation went. Keep text under 110 characters and each quote under 140 characters.
         Include only supported content; empty arrays are correct.
         A decision must be explicitly agreed, not a suggestion or hypothetical. An action must be an explicit commitment.
         Statements that someone "will send", "will review" or "will prepare" something are explicit commitments; they do not need the words "action item". Capture these actions even if their owner or deadline is unknown.
@@ -140,12 +179,13 @@ public enum MeetingRecapBuilder {
             .replacingOccurrences(of: "```json", with: "").replacingOccurrences(of: "```", with: "")
         var recap = try JSONDecoder().decode(MeetingRecap.self, from: Data(clean.utf8))
         recap.followUpDraft = nil // Generated JSON cannot inject a user-approved draft.
+        recap.title = cleanTitle(recap.title)
         recap.sourceFingerprint = sourceFingerprint(turns)
         recap.generatedAt = Date()
         let originalCount = recap.sections.reduce(0) { $0 + $1.1.count }
-        func validate(_ items: [MeetingRecapEntry]) -> [MeetingRecapEntry] {
+        func validate(_ items: [MeetingRecapEntry], limit: Int) -> [MeetingRecapEntry] {
             var seen = Set<String>()
-            return items.prefix(12).compactMap { item in
+            return items.prefix(16).compactMap { item in
                 guard turns.indices.contains(item.source), turns[item.source].speaker != .ai,
                       !item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                       item.text.count <= 600, item.quote.count >= 8, item.quote.count <= 500,
@@ -164,14 +204,26 @@ public enum MeetingRecapBuilder {
                 result.due = grounded(item.due)
                 result.seconds = max(0, turns[item.source].timestamp.timeIntervalSince(startedAt))
                 return result
-            }.prefix(4).map { $0 }
+            }.prefix(limit).map { $0 }
         }
-        recap.summary = validate(recap.summary)
-        recap.decisions = validate(recap.decisions)
-        recap.actions = validate(recap.actions)
-        recap.openQuestions = validate(recap.openQuestions)
-        recap.isPartial = turns.filter { $0.speaker != .ai }.count > 48 || turns.contains { $0.speaker != .ai && $0.text.count > 500 }
+        let limits = sectionLimits
+        recap.summary = validate(recap.summary, limit: limits.summary)
+        recap.decisions = validate(recap.decisions, limit: limits.decisions)
+        recap.actions = validate(recap.actions, limit: limits.actions)
+        recap.openQuestions = validate(recap.openQuestions, limit: limits.openQuestions)
+        recap.isPartial = isPartial(turns)
         recap.omittedItemCount = originalCount - recap.sections.reduce(0) { $0 + $1.1.count }
         return recap
+    }
+
+    /// One line, no quotes or trailing punctuation, at most 60 characters.
+    static func cleanTitle(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let line = raw.components(separatedBy: .newlines).first ?? ""
+        let trimmed = line.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\"“”'.:;!")))
+        guard trimmed.count >= 3 else { return nil }
+        guard trimmed.count > 60 else { return trimmed }
+        let cut = trimmed.prefix(60)
+        return String(cut.lastIndex(of: " ").map { cut[..<$0] } ?? cut) + "…"
     }
 }

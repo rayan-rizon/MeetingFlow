@@ -54,12 +54,31 @@ public sealed class MeetingReportModel
     public bool HasPaceAssessment => CandidateWordsPerMinute > 0 && CandidateWordTotal >= 40;
     // macOS MeetingReport.paceAssessment: <110 Slow, 110..<170 Natural, otherwise Rushed.
     public string PaceLabel => CandidateWordsPerMinute < 110 ? "Slow" : CandidateWordsPerMinute < 170 ? "Natural" : "Rushed";
-    public string OverviewTitle => !IsInterviewReport ? $"{InterviewerQuestions + CandidateResponses} conversation turns captured" : InterviewerQuestions > 0 && CandidateResponses > 0
-        ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")}, {CandidateResponses} recorded answer{(CandidateResponses == 1 ? "" : "s")}"
-        : InterviewerQuestions > 0 ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")} captured"
-        : CandidateResponses > 0 ? $"{CandidateResponses} answer{(CandidateResponses == 1 ? "" : "s")} captured"
-        : Captures.Count > 0 ? "Screen analysis from this session" : "No spoken exchange captured";
-    public string OverviewSubtitle => TotalMeasuredWords > 0 ? $"{FormattedDuration} of conversation · {TotalMeasuredWords} words measured"
+    public int AnsweredQuestionCount => QuestionsAsked.Count(q => q.AnswerWordCount > 0);
+
+    /// <summary>A plain sentence, not a count of turns (macOS MeetingReportView.overviewDescription).</summary>
+    public string OverviewTitle
+    {
+        get
+        {
+            if (!IsInterviewReport)
+                return TotalMeasuredWords == 0 ? $"{FormattedDuration} of conversation"
+                    : CandidateTalkFraction < 0.35 ? "You mostly listened"
+                    : CandidateTalkFraction > 0.65 ? "You did most of the talking" : "A balanced conversation";
+            int total = QuestionsAsked.Count, answered = AnsweredQuestionCount;
+            if (total > 0 && answered > 0)
+                return answered == total ? $"You answered all {total} question{(total == 1 ? "" : "s")}" : $"You answered {answered} of {total} questions";
+            return InterviewerQuestions > 0 && CandidateResponses > 0
+                ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")}, {CandidateResponses} answer{(CandidateResponses == 1 ? "" : "s")}"
+                : InterviewerQuestions > 0 ? $"{InterviewerQuestions} question{(InterviewerQuestions == 1 ? "" : "s")} captured"
+                : CandidateResponses > 0 ? $"{CandidateResponses} answer{(CandidateResponses == 1 ? "" : "s")} captured"
+                : Captures.Count > 0 ? "Screen analysis from this session" : "No spoken exchange captured";
+        }
+    }
+
+    /// <summary>The figures and the talk ring carry duration and share; the subline adds what they do not.</summary>
+    public string OverviewSubtitle => TotalMeasuredWords > 0
+        ? $"{CandidateWordTotal} words from you, {SpeakerWordTotal} from {(IsInterviewReport ? "the interviewer" : "everyone else")}."
         : Captures.Count > 0 ? $"{FormattedDuration} · {Captures.Count} screen capture{(Captures.Count == 1 ? "" : "s")}"
         : $"{FormattedDuration} · No speech captured";
 
@@ -70,13 +89,14 @@ public sealed class MeetingReportModel
 
     // ── Convenience ─────────────────────────────────────────
 
-    /// <summary>Human-readable duration (e.g. "4m 32s").</summary>
+    /// <summary>Human-readable duration (e.g. "4m 32s", "2h 5m").</summary>
     public string FormattedDuration
     {
         get
         {
             var minutes = (int)DurationSeconds / 60;
             var seconds = (int)DurationSeconds % 60;
+            if (minutes >= 60) return $"{minutes / 60}h {minutes % 60}m";
             return minutes > 0 ? $"{minutes}m {seconds}s" : $"{seconds}s";
         }
     }

@@ -291,10 +291,8 @@ public sealed partial class SettingsWindow : Window
 
         SystemBackdrop = null;
         ApplyAdaptiveSettingsTheme();
-        DetailScrollViewer.SizeChanged += (_, e) =>
-        {
-            if (_embeddedReport is not null) _embeddedReport.Height = Math.Max(240, e.NewSize.Height - 28);
-        };
+        _meetingsPage = new Controls.MeetingsPage(SettingsBrush, () => WinRT.Interop.WindowNative.GetWindowHandle(this));
+        MeetingsHost.Child = _meetingsPage;
 
         var scale = WindowHelper.GetRasterizationScale(this);
         var display = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(appWindow.Id,
@@ -340,6 +338,7 @@ public sealed partial class SettingsWindow : Window
 
     private void SettingsRoot_Loaded(object sender, RoutedEventArgs e)
     {
+        if (ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex) _meetingsPage.Refresh();
         _initializingSelections = true;
         try
         {
@@ -1009,13 +1008,6 @@ public sealed partial class SettingsWindow : Window
             });
         }
 
-        if (e.PropertyName is nameof(SettingsViewModel.VisibleSessions)
-            or nameof(SettingsViewModel.HistorySearchQuery)
-            or nameof(SettingsViewModel.HistoryFilterIndex))
-        {
-            UpdateNoSessionsLabel();
-        }
-
         if (e.PropertyName == nameof(SettingsViewModel.IsAnnualBilling))
             DispatcherQueue.TryEnqueue(AnimateBillingSelection);
 
@@ -1033,8 +1025,11 @@ public sealed partial class SettingsWindow : Window
 
             if (ViewModel.SelectedTabIndex == SettingsViewModel.HistoryTabIndex)
             {
+                _meetingsPage.Refresh();
+            }
+            else if (ViewModel.SelectedTabIndex == SettingsViewModel.DataPrivacyTabIndex)
+            {
                 ViewModel.LoadSessions();
-                UpdateNoSessionsLabel();
             }
             else if (ViewModel.SelectedTabIndex == SettingsViewModel.SubscriptionTabIndex)
             {
@@ -1042,340 +1037,6 @@ public sealed partial class SettingsWindow : Window
             }
         }
 
-        if (e.PropertyName == nameof(SettingsViewModel.SelectedSession))
-        {
-            UpdateSessionDetailPane();
-        }
-    }
-
-    private void UpdateNoSessionsLabel()
-    {
-        if (NoSessionsPanel is null) return;
-        bool none = ViewModel.Sessions.Count == 0;
-        var query = (ViewModel.HistorySearchQuery ?? string.Empty).Trim();
-        // Says what was searched and offers the way back (macOS parity).
-        NoSessionsTitle.Text = none ? "No meetings saved yet"
-            : query.Length > 0 ? $"No meetings match “{query}”" : "No meetings in this view";
-        NoSessionsLabel.Text = none
-            ? "Completed meetings will appear here with their transcript and report."
-            : query.Length > 0 ? "Search looks at each meeting's first question and profile name."
-            : "Nothing matches the current filter.";
-        NoSessionsIcon.Glyph = none ? "\uE81C" : "\uE721";
-        NoSessionsShowAll.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
-        NoSessionsPanel.Visibility = ViewModel.VisibleSessions.Count == 0
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
-    private void NoSessionsShowAll_Click(object sender, RoutedEventArgs e)
-    {
-        ViewModel.HistorySearchQuery = string.Empty;
-        ViewModel.HistoryFilterIndex = 0;
-        HistoryFilterIcon.Foreground = SettingsBrush("TextSecondary");
-    }
-
-    private void HistoryFilterFlyout_Opening(object? sender, object e)
-    {
-        HistoryFilterAll.IsChecked = ViewModel.HistoryFilterIndex == 0;
-        HistoryFilterReports.IsChecked = ViewModel.HistoryFilterIndex == 1;
-        HistoryFilterTranscripts.IsChecked = ViewModel.HistoryFilterIndex == 2;
-    }
-
-    private void HistoryFilterItem_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is FrameworkElement { Tag: string tag } && int.TryParse(tag, out var index))
-            ViewModel.HistoryFilterIndex = index;
-        // macOS tints the funnel brand orange while a filter is applied.
-        HistoryFilterIcon.Foreground = ViewModel.HistoryFilterIndex == 0
-            ? SettingsBrush("TextSecondary")
-            : SettingsBrush("AccentOrange");
-    }
-
-    // macOS DeleteButton: neutral until hovered, then a red tint, a filled can, and a confirmation.
-    private void DeleteSession_PointerEntered(object sender, PointerRoutedEventArgs e)
-    {
-        DeleteSessionButton.Background = new SolidColorBrush(Color.FromArgb(38, 248, 113, 113));
-        DeleteSessionIcon.Glyph = "\uE74D-fill";
-        DeleteSessionIcon.Foreground = SettingsBrush("AccentRed");
-    }
-
-    private void DeleteSession_PointerExited(object sender, PointerRoutedEventArgs e)
-    {
-        DeleteSessionButton.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        DeleteSessionIcon.Glyph = "\uE74D";
-        DeleteSessionIcon.Foreground = SettingsBrush("TextSecondary");
-    }
-
-    private async void DeleteSession_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.SelectedSession is not { } session) return;
-        if (await ConfirmDestructiveAsync(
-                "Delete this session?",
-                "This will permanently remove the transcript and summary for this interview.",
-                "Delete"))
-        {
-            ViewModel.DeleteSessionCommand.Execute(session);
-        }
-    }
-    private void UpdateSessionDetailPane()
-    {
-        if (SessionDetailPane is null || SessionEmptyState is null || DetailContentPanel is null)
-            return;
-
-        var session = ViewModel.SelectedSession;
-        if (session is null)
-        {
-            SessionDetailPane.Visibility = Visibility.Collapsed;
-            SessionEmptyState.Visibility = Visibility.Visible;
-            return;
-        }
-
-        SessionDetailPane.Visibility = Visibility.Visible;
-        SessionEmptyState.Visibility = Visibility.Collapsed;
-
-        // Update tab button states
-        if (ReportTabBtn is not null)
-            ReportTabBtn.IsEnabled = session.HasReport;
-
-        // Default to transcript tab
-        ShowTranscriptContent(session);
-    }
-
-    private static string StripMarkdown(string text)
-    {
-        // Remove heading markers (## Title → Title)
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^#{1,6} +", "");
-        // Remove bold (**text** or __text__)
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"\*\*(.+?)\*\*", "$1");
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"__(.+?)__", "$1");
-        // Remove italic (*text* or _text_)
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"\*(.+?)\*", "$1");
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"_(.+?)_", "$1");
-        // Remove inline code (`text`)
-        text = System.Text.RegularExpressions.Regex.Replace(text, @"`(.+?)`", "$1");
-        return text.Trim();
-    }
-
-    private int _transcriptRenderVersion;
-
-    private void ShowTranscriptContent(SessionHistoryItem item)
-    {
-        if (DetailContentPanel is null) return;
-        _embeddedReport = null;
-        DetailScrollViewer.VerticalScrollMode = ScrollMode.Auto;
-        UpdateHistoryTabs(false);
-        DetailContentPanel.Children.Clear();
-
-        var legend = new Controls.ChipFlowPanel
-        {
-            CenterRows = false,
-            Spacing = 12,
-            Margin = new Thickness(0, 0, 0, 4),
-        };
-        legend.Children.Add(TranscriptLegendItem("You", Color.FromArgb(255, 16, 185, 129)));
-        legend.Children.Add(TranscriptLegendItem("Speaker", Color.FromArgb(255, 91, 155, 255)));
-        legend.Children.Add(TranscriptLegendItem("AI answer", Color.FromArgb(255, 168, 85, 247)));
-        legend.Children.Add(new TextBlock
-        {
-            Text = "Select text to copy",
-            FontSize = 9,
-            Foreground = SettingsBrush("TextMuted"),
-            HorizontalAlignment = HorizontalAlignment.Right,
-        });
-        DetailContentPanel.Children.Add(legend);
-
-        if (item.Session.Turns.Count == 0)
-        {
-            var empty = new StackPanel
-            {
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Spacing = 8,
-                Margin = new Thickness(20, 48, 20, 48),
-            };
-            empty.Children.Add(new Controls.AppIcon
-            {
-                Glyph = "\uE90A",
-                FontSize = 30,
-                Foreground = SettingsBrush("AccentOrange"),
-                HorizontalAlignment = HorizontalAlignment.Center,
-            });
-            empty.Children.Add(new TextBlock
-            {
-                Text = "No transcript captured",
-                FontSize = 15,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = SettingsBrush("TextPrimary"),
-                HorizontalAlignment = HorizontalAlignment.Center,
-            });
-            empty.Children.Add(new TextBlock
-            {
-                Text = "This meeting did not contain a saved spoken exchange.",
-                FontSize = 12,
-                Foreground = SettingsBrush("TextMuted"),
-                TextWrapping = TextWrapping.Wrap,
-                TextAlignment = TextAlignment.Center,
-                MaxWidth = 280,
-                HorizontalAlignment = HorizontalAlignment.Center,
-            });
-            DetailContentPanel.Children.Add(empty);
-            return;
-        }
-
-        DateTime? previousStamp = null;
-        // Without back-to-back repeats: an answer recorded twice (a retry, a regenerated
-        // copy) showed as two identical bubbles (macOS parity).
-        var allTurns = new System.Collections.Generic.List<ConversationTurn>();
-        foreach (var expanded in Models.HistoryTranscript.Expand(item.Session.Turns))
-        {
-            if (allTurns.Count > 0 && allTurns[^1].Speaker == expanded.Speaker
-                && allTurns[^1].SpeakerIdentityId == expanded.SpeakerIdentityId && allTurns[^1].SpeakerName == expanded.SpeakerName
-                && (allTurns[^1].Text ?? string.Empty).Trim() == (expanded.Text ?? string.Empty).Trim()) continue;
-            allTurns.Add(expanded);
-        }
-        int renderVersion = ++_transcriptRenderVersion;
-        int nextTurn = 0;
-
-        // A long session has hundreds of bubbles. Build the first screenful now and the rest in small
-        // low-priority batches, so switching to History never waits on the whole transcript.
-        void RenderBatch()
-        {
-            if (renderVersion != _transcriptRenderVersion) return;
-            int stop = Math.Min(nextTurn + 16, allTurns.Count);
-            for (; nextTurn < stop; nextTurn++)
-            {
-                var turn = allTurns[nextTurn];
-            bool isInterviewer = turn.Speaker == "interviewer";
-            bool isAi = turn.Speaker is "ai" or "assistant";
-            // macOS: microphone audio captured without speaker capture is not proof
-            // the candidate spoke, so it keeps the speaker's side with its own label.
-            bool isUnattributed = !isInterviewer && !isAi && turn.IsUnattributedMicrophone;
-            bool isLeft = isInterviewer || isAi || isUnattributed;
-
-            // macOS SessionDetailView: AI is the soft brand orange, the interviewer is info blue,
-            // the candidate is success green, and unattributed microphone audio is brand orange.
-            // Same names as the live overlay: "Speaker", "You", "AI answer".
-            string labelText = isAi ? "AI ANSWER" : turn.SpeakerIdentityId != null || turn.SpeakerName != null ? turn.DisplaySpeaker : isInterviewer ? "SPEAKER" : isUnattributed ? "MIC · UNATTRIBUTED" : "YOU";
-            Color roleColor = isAi ? Color.FromArgb(255, 0xFF, 0x9D, 0x5C)
-                : isInterviewer ? Color.FromArgb(255, 91, 155, 255)
-                : isUnattributed ? Color.FromArgb(255, 0xFF, 0x55, 0x00)
-                : Color.FromArgb(255, 52, 211, 153);
-            var roleBrush = new SolidColorBrush(roleColor);
-            var hAlign = isLeft ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-            string displayText = isAi ? StripMarkdown(turn.Text) : turn.Text;
-
-            var heading = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = hAlign };
-            heading.Children.Add(new Controls.AppIcon
-            {
-                Glyph = isAi ? "ph:brain-fill" : isInterviewer ? "ph:user-fill" : "ph:waveform",
-                FontSize = 8,
-                Foreground = roleBrush,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-            heading.Children.Add(new TextBlock
-            {
-                Text = labelText,
-                FontSize = 9,
-                FontWeight = Microsoft.UI.Text.FontWeights.Bold,
-                Foreground = roleBrush,
-                VerticalAlignment = VerticalAlignment.Center,
-            });
-            if (!isAi) {
-                var rename = new Button { Content = "Name speaker", FontSize = 9, Padding = new Thickness(4, 0, 4, 0) };
-                rename.Click += async (_, _) => {
-                    string? account = SupabaseService.Shared.CurrentUser?.Id;
-                    var name = new TextBox { Header = "Name (blank resets label)", Text = turn.SpeakerName ?? "", MaxLength = 80 };
-                    var all = new CheckBox { Content = "Apply to this detected voice", IsChecked = turn.SpeakerIdentityId != null, IsEnabled = turn.SpeakerIdentityId != null };
-                    var form = new StackPanel { Spacing = 10 }; form.Children.Add(name); form.Children.Add(all);
-                    form.Children.Add(new TextBlock { Text = "Voice labels can be wrong. Original words and action owners stay unchanged.", TextWrapping = TextWrapping.Wrap });
-                    var dialog = new ContentDialog { XamlRoot = SessionDetailPane.XamlRoot, Title = "Speaker label", Content = form, PrimaryButtonText = "Save label", CloseButtonText = "Cancel" };
-                    if (await dialog.ShowAsync() == ContentDialogResult.Primary && account == SupabaseService.Shared.CurrentUser?.Id && SessionStore.Shared.NameSpeaker(item.Session.Id, turn.Id, name.Text, all.IsChecked == true)) {
-                        foreach (var saved in item.Session.Turns.Where(t => t.Id == turn.Id || (all.IsChecked == true && turn.SpeakerIdentityId != null && t.SpeakerIdentityId == turn.SpeakerIdentityId))) saved.SpeakerName = name.Text.Trim();
-                        UpdateSessionDetailPane();
-                    }
-                };
-                heading.Children.Add(rename);
-            }
-            if (isInterviewer && !string.Equals(turn.QuestionCategory, "unknown", StringComparison.OrdinalIgnoreCase))
-                heading.Children.Add(new Controls.CategoryBadge { Category = turn.QuestionCategory });
-
-            var bubble = new Border
-            {
-                CornerRadius = new CornerRadius(12),
-                Padding = new Thickness(12, 8, 12, 8),
-                MaxWidth = 500,
-                HorizontalAlignment = hAlign,
-                Background = new SolidColorBrush(Color.FromArgb(20, roleColor.R, roleColor.G, roleColor.B)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(46, roleColor.R, roleColor.G, roleColor.B)),
-                BorderThickness = new Thickness(0.5),
-                Child = new TextBlock
-                {
-                    Text = displayText,
-                    FontSize = 13,
-                    LineHeight = 18,
-                    Foreground = SettingsBrush("TextPrimary"),
-                    TextWrapping = TextWrapping.Wrap,
-                    IsTextSelectionEnabled = true,
-                }
-            };
-
-            var row = new StackPanel { Spacing = 4, HorizontalAlignment = hAlign };
-            row.Children.Add(heading);
-            row.Children.Add(bubble);
-
-            // macOS prints the time only when the minute changes.
-            var stamp = turn.Timestamp.ToLocalTime();
-            if (previousStamp is not { } last || stamp.Date != last.Date || stamp.Hour != last.Hour || stamp.Minute != last.Minute)
-            {
-                row.Children.Add(new TextBlock
-                {
-                    Text = stamp.ToString("h:mm tt"),
-                    FontSize = 9,
-                    Foreground = SettingsBrush("TextMuted"),
-                    Opacity = 0.7,
-                    HorizontalAlignment = hAlign,
-                });
-            }
-            previousStamp = stamp;
-            DetailContentPanel.Children.Add(row);
-            }
-            if (nextTurn < allTurns.Count)
-                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, RenderBatch);
-        }
-        RenderBatch();
-    }
-    private StackPanel TranscriptLegendItem(string title, Color color)
-    {
-        var item = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
-        item.Children.Add(new Ellipse
-        {
-            Width = 6,
-            Height = 6,
-            Fill = new SolidColorBrush(color),
-            VerticalAlignment = VerticalAlignment.Center,
-        });
-        item.Children.Add(new TextBlock
-        {
-            Text = title,
-            FontSize = 9,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Foreground = SettingsBrush("TextSecondary"),
-        });
-        return item;
-    }
-
-    // ── Tab button handlers ───────────────────────────────────
-
-    private void TranscriptTabButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.SelectedSession is { } session)
-            ShowTranscriptContent(session);
-    }
-
-    private void ReportTabButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (ViewModel.SelectedSession?.Report is { } report)
-            ShowReportContent(report);
     }
 
     // ── Destructive data actions (macOS HistoryDataView parity: confirm before wiping) ──
@@ -1463,36 +1124,9 @@ public sealed partial class SettingsWindow : Window
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
-    private Controls.MeetingReportPanel? _embeddedReport;
+    private readonly Controls.MeetingsPage _meetingsPage;
 
-    private void UpdateHistoryTabs(bool report)
-    {
-        foreach (var (button, selected) in new[] { (TranscriptTabBtn, !report), (ReportTabBtn, report) })
-        {
-            button.BorderThickness = new Thickness(0, 0, 0, 2);
-            button.BorderBrush = selected ? new SolidColorBrush(Color.FromArgb(255, 91, 155, 255)) : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            var tint = SettingsBrush(!button.IsEnabled ? "TextMuted" : selected ? "TextPrimary" : "TextSecondary");
-            button.Foreground = tint;
-            (button == TranscriptTabBtn ? TranscriptTabIcon : ReportTabIcon).Foreground = tint;
-        }
-    }
-
-    private void ShowReportContent(MeetingReportModel report)
-    {
-        if (DetailContentPanel is null) return;
-        _transcriptRenderVersion++;
-        DetailContentPanel.Children.Clear();
-        UpdateHistoryTabs(true);
-        _embeddedReport = new Controls.MeetingReportPanel
-        {
-            IsEmbedded = true,
-            WindowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this),
-            Height = Math.Max(240, DetailScrollViewer.ActualHeight - 28)
-        };
-        _embeddedReport.SetReport(report, SubscriptionService.Shared.IsFreePlan);
-        DetailScrollViewer.VerticalScrollMode = ScrollMode.Disabled;
-        DetailContentPanel.Children.Add(_embeddedReport);
-    }
+    private void OpenMeetings_Click(object sender, RoutedEventArgs e) => SelectTab(SettingsViewModel.HistoryTabIndex);
 
     private SolidColorBrush SettingsBrush(string key) =>
         RootGrid.Resources[key] as SolidColorBrush ?? new SolidColorBrush(Microsoft.UI.Colors.Gray);
@@ -1573,6 +1207,10 @@ public sealed partial class SettingsWindow : Window
     /// </summary>
     public Visibility IsTabVisible(int tabIndex, int expected)
         => tabIndex == expected ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>x:Bind helper — Collapsed when tabIndex == expected (the page scroll steps aside for Meetings).</summary>
+    public Visibility IsTabHidden(int tabIndex, int expected)
+        => tabIndex == expected ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>x:Bind helper — returns Collapsed when value is true, Visible when false.</summary>
     public Visibility InverseVisibility(bool value) =>

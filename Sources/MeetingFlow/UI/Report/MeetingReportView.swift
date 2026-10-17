@@ -37,6 +37,9 @@ struct MeetingReportView: View {
             ?? (reportService.currentReport?.id == initialReport.id ? reportService.currentReport : nil) ?? initialReport
     }
     let presentation: Presentation
+    /// Meeting history shows notes in their own tab; the post-meeting overlay
+    /// leads with them.
+    let showsNotes: Bool
 
     @ObservedObject private var reportService = MeetingReportService.shared
     @ObservedObject private var store = SessionStore.shared
@@ -52,9 +55,10 @@ struct MeetingReportView: View {
     @State private var exportedPDF = false
     @State private var showExportError = false
 
-    init(report: MeetingReport, presentation: Presentation = .overlay) {
+    init(report: MeetingReport, presentation: Presentation = .overlay, showsNotes: Bool = true) {
         self.initialReport = report
         self.presentation = presentation
+        self.showsNotes = showsNotes
     }
 
     private var totalWords: Int {
@@ -92,39 +96,42 @@ struct MeetingReportView: View {
         VStack(spacing: 0) {
             if presentation == .overlay {
                 headerSection
-            } else {
-                embeddedActions
+                Divider()
+                    .opacity(0.14)
             }
-
-            Divider()
-                .opacity(0.14)
 
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ReportMeetingNotesView(report: report).id("recap")
+                    VStack(alignment: .leading, spacing: 14) {
+                        if showsNotes {
+                            reportSurface {
+                                ReportMeetingNotesView(report: report)
+                            }
+                            .id("recap")
+                        }
                         heroSection.reportEntrance(appeared, step: 0, reduceMotion: reduceMotion)
                             .id("hero")
-                        statTiles.reportEntrance(appeared, step: 1, reduceMotion: reduceMotion)
-                        if report.meetingType == nil || report.meetingType == .interview {
-                            deliverySection.reportEntrance(appeared, step: 2, reduceMotion: reduceMotion)
-                                .id("delivery")
-                            questionMixSection.reportEntrance(appeared, step: 3, reduceMotion: reduceMotion)
-                                .id("mix")
-                            if report.meetingType == nil {
-                                personalizedFeedbackSection.reportEntrance(appeared, step: 4, reduceMotion: reduceMotion)
-                                    .id("feedback")
-                            }
+                        if isInterviewReport && report.meetingType == nil {
+                            // Coaching is the part people act on; it leads the
+                            // analysis instead of trailing the charts.
+                            personalizedFeedbackSection.reportEntrance(appeared, step: 1, reduceMotion: reduceMotion)
+                                .id("feedback")
                         }
-                        questionsSection.reportEntrance(appeared, step: 5, reduceMotion: reduceMotion)
+                        questionsSection.reportEntrance(appeared, step: 2, reduceMotion: reduceMotion)
                             .id("questions")
-                        capturesSection.reportEntrance(appeared, step: 6, reduceMotion: reduceMotion)
+                        if isInterviewReport {
+                            analysisRow.reportEntrance(appeared, step: 3, reduceMotion: reduceMotion)
+                                .id("delivery")
+                        }
+                        capturesSection.reportEntrance(appeared, step: 4, reduceMotion: reduceMotion)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
+                    .frame(maxWidth: presentation == .embedded ? 760 : .infinity, alignment: .leading)
+                    .padding(.horizontal, presentation == .embedded ? 24 : 20)
+                    .padding(.top, presentation == .embedded ? 20 : 12)
                     .padding(.bottom, 28)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .scrollIndicators(.hidden)
+                .scrollIndicators(presentation == .embedded ? .automatic : .hidden)
                 #if DEBUG
                 // `meetingflow://debug/report-scroll?to=<section>` — lets a script
                 // inspect sections below the fold without driving the pointer.
@@ -146,22 +153,32 @@ struct MeetingReportView: View {
         }
     }
 
-    // MARK: - Header
-
-    private var embeddedActions: some View {
-        HStack(spacing: 8) {
-            Text("Report details")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
-
-            Spacer()
-
-            copyButton
-            exportButton
+    /// Delivery and question mix side by side when there is room, stacked
+    /// when the report is shown narrow (the overlay).
+    @ViewBuilder
+    private var analysisRow: some View {
+        let hasDelivery = report.paceAssessment != nil
+        let hasMix = report.sortedCategories.count > 1
+        if hasDelivery && hasMix {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    deliverySection.frame(minWidth: 300, maxHeight: .infinity, alignment: .top)
+                    questionMixSection.frame(minWidth: 260, maxHeight: .infinity, alignment: .top)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 14) {
+                    deliverySection
+                    questionMixSection
+                }
+            }
+        } else if hasDelivery {
+            deliverySection
+        } else if hasMix {
+            questionMixSection
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 6)
     }
+
+    // MARK: - Header
 
     private var headerSection: some View {
         HStack(spacing: 12) {
@@ -186,12 +203,12 @@ struct MeetingReportView: View {
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("Session report")
+                Text(report.recap?.title ?? "Meeting report")
                     .font(.system(size: 16, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
 
                 Text("\(report.date.formatted(date: .abbreviated, time: .shortened)) · \(report.profileName)")
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -240,39 +257,44 @@ struct MeetingReportView: View {
 
     private var heroSection: some View {
         reportSurface(accent: true) {
-            HStack(alignment: .center, spacing: 20) {
-                VStack(alignment: .leading, spacing: 8) {
-                    reportEyebrow("SESSION WRAP-UP", color: .brandOrangeSoft)
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(alignment: .center, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        reportEyebrow(isInterviewReport ? "HOW IT WENT" : "AT A GLANCE", color: .brandOrangeSoft)
 
-                    Text(overviewDescription)
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        Text(overviewDescription)
+                            .font(.system(size: 22, weight: .bold, design: .rounded))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                    Text(overviewSubheadline)
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                        Text(overviewSubheadline)
+                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
 
-                    if !heroPills.isEmpty {
-                        FlowLayout(spacing: 6) {
-                            ForEach(heroPills, id: \.title) { pill in
-                                reportPill(pill.title, icon: pill.icon, color: pill.color)
+                        if !heroPills.isEmpty {
+                            FlowLayout(spacing: 6) {
+                                ForEach(heroPills, id: \.title) { pill in
+                                    reportPill(pill.title, icon: pill.icon, color: pill.color)
+                                }
                             }
+                            .padding(.top, 2)
                         }
-                        .padding(.top, 2)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if totalWords > 0 {
+                        TalkShareRing(
+                            youShare: report.candidateTalkRatio,
+                            drawn: appeared,
+                            reduceMotion: reduceMotion
+                        )
                     }
                 }
 
-                Spacer(minLength: 0)
-
-                if totalWords > 0 {
-                    TalkShareRing(
-                        youShare: report.candidateTalkRatio,
-                        drawn: appeared,
-                        reduceMotion: reduceMotion
-                    )
-                }
+                Divider().opacity(0.5)
+                statTiles
             }
         }
     }
@@ -281,8 +303,9 @@ struct MeetingReportView: View {
         guard report.meetingType == nil || report.meetingType == .interview else { return [] }
         var pills: [(title: String, icon: String, color: Color)] = []
         let total = report.questionsAsked.count
-        if answeredQuestionCount > 0 {
-            pills.append(("\(answeredQuestionCount) of \(total) answered", "checkmark.circle.fill", .statusSuccess))
+        let unanswered = total - answeredQuestionCount - aiAnsweredQuestionCount
+        if unanswered > 0 && answeredQuestionCount > 0 {
+            pills.append(("\(unanswered) without an answer", "minus.circle", .secondary))
         }
         if aiAnsweredQuestionCount > 0 {
             pills.append(("\(aiAnsweredQuestionCount) AI assist\(aiAnsweredQuestionCount == 1 ? "" : "s")", "sparkles", .statusInfo))
@@ -299,11 +322,19 @@ struct MeetingReportView: View {
 
     private var overviewDescription: String {
         if let mode = report.meetingType, mode != .interview {
-            return "\(report.interviewerQuestions + report.candidateResponses) conversation turns captured"
+            guard totalWords > 0 else { return "\(report.formattedDuration) of conversation" }
+            let share = report.candidateTalkRatio
+            return share < 0.35 ? "You mostly listened" : (share > 0.65 ? "You did most of the talking" : "A balanced conversation")
+        }
+        if !report.questionsAsked.isEmpty && answeredQuestionCount > 0 {
+            let total = report.questionsAsked.count
+            return answeredQuestionCount == total
+                ? "You answered all \(total) question\(total == 1 ? "" : "s")"
+                : "You answered \(answeredQuestionCount) of \(total) questions"
         }
         if report.interviewerQuestions > 0 && report.candidateResponses > 0 {
             let questions = report.interviewerQuestions == 1 ? "question" : "questions"
-            let answers = report.candidateResponses == 1 ? "recorded answer" : "recorded answers"
+            let answers = report.candidateResponses == 1 ? "answer" : "answers"
             return "\(report.interviewerQuestions) \(questions), \(report.candidateResponses) \(answers)"
         }
         if report.interviewerQuestions > 0 {
@@ -321,8 +352,13 @@ struct MeetingReportView: View {
     }
 
     private var overviewSubheadline: String {
+        // The figures below and the talk ring carry duration and share; the
+        // subline only adds what they do not.
         if totalWords > 0 {
-            return "\(report.formattedDuration) of conversation · \(totalWords) words measured"
+            let others = report.speakerWordTotal
+            return isInterviewReport
+                ? "\(report.candidateWordTotal) words from you, \(others) from the interviewer."
+                : "\(report.candidateWordTotal) words from you, \(others) from everyone else."
         }
         if !(report.captures ?? []).isEmpty {
             return "\(report.formattedDuration) · \((report.captures ?? []).count) screen capture\((report.captures ?? []).count == 1 ? "" : "s")"
@@ -336,11 +372,11 @@ struct MeetingReportView: View {
     /// when the report is shown somewhere too narrow for a single row.
     private var statTiles: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { statTileContent }
+            HStack(alignment: .top, spacing: 0) { statTileContent }
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 112), spacing: 8)],
+                columns: [GridItem(.adaptive(minimum: 104), spacing: 10)],
                 alignment: .leading,
-                spacing: 8
+                spacing: 12
             ) { statTileContent }
         }
     }
@@ -392,7 +428,7 @@ struct MeetingReportView: View {
                             "\(pace.label) · \(report.candidateWordsPerMinute) wpm",
                             systemImage: pace.isIdeal ? "checkmark.circle.fill" : "exclamationmark.circle.fill"
                         )
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
                         .foregroundStyle(pace.isIdeal ? Color.statusSuccess : Color.brandOrange)
                     }
 
@@ -403,7 +439,7 @@ struct MeetingReportView: View {
                     )
 
                     Text(paceAdvice(pace))
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .font(.system(size: 12.5, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -461,12 +497,12 @@ struct MeetingReportView: View {
         if hasPersonalizedFeedback && SubscriptionService.shared.planId != "free" {
             reportSurface(accent: true) {
                 VStack(alignment: .leading, spacing: 12) {
-                    sectionTitle("Personalized feedback", icon: "sparkles", color: .brandOrangeSoft)
+                    sectionTitle("Coaching for next time", icon: "sparkles", color: .brandOrangeSoft)
 
                     if reportService.isLoadingInsights {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Reviewing the captured conversation…")
-                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .font(.system(size: 12.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                             ShimmerLine(width: 260)
                             ShimmerLine(width: 220)
@@ -477,13 +513,13 @@ struct MeetingReportView: View {
                             ForEach(Array(insightBullets(from: insights).enumerated()), id: \.element) { index, bullet in
                                 HStack(alignment: .top, spacing: 10) {
                                     Text("\(index + 1)")
-                                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                                        .font(.system(size: 11, weight: .bold, design: .rounded))
                                         .foregroundStyle(Color.brandOrangeSoft)
-                                        .frame(width: 18, height: 18)
+                                        .frame(width: 22, height: 22)
                                         .background(Circle().fill(Color.brandOrange.opacity(0.14)))
 
                                     Text(bullet)
-                                        .font(.system(size: 11.5, weight: .regular, design: .rounded))
+                                        .font(.system(size: 13.5, weight: .regular, design: .rounded))
                                         .foregroundStyle(.primary.opacity(0.88))
                                         .lineSpacing(3)
                                         .fixedSize(horizontal: false, vertical: true)
@@ -493,7 +529,7 @@ struct MeetingReportView: View {
                         }
                     } else if let error = reportService.insightsError {
                         Label(error, systemImage: "exclamationmark.circle")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .font(.system(size: 12.5, weight: .medium, design: .rounded))
                             .foregroundStyle(.secondary)
                     }
                 }
@@ -526,7 +562,7 @@ struct MeetingReportView: View {
                         sectionTitle(report.meetingType == nil || report.meetingType == .interview ? "Questions" : "Captured discussion", icon: "text.bubble", color: .brandOrangeSoft)
 
                         Text("\(report.questionsAsked.count)")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
 
@@ -539,7 +575,7 @@ struct MeetingReportView: View {
                                 }
                             }
                             .buttonStyle(.plain)
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .foregroundStyle(Color.brandOrangeSoft)
                         }
                     }
@@ -614,10 +650,10 @@ struct MeetingReportView: View {
                     Circle()
                         .strokeBorder(status.color.opacity(0.45), lineWidth: 0.8)
                     Image(systemName: status.icon)
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(status.color)
                 }
-                .frame(width: 20, height: 20)
+                .frame(width: 22, height: 22)
 
                 if !isLast {
                     Rectangle()
@@ -626,11 +662,11 @@ struct MeetingReportView: View {
                         .frame(maxHeight: .infinity)
                 }
             }
-            .frame(width: 20)
+            .frame(width: 22)
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(question.text)
-                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .font(.system(size: 13.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.primary.opacity(0.92))
                     .fixedSize(horizontal: false, vertical: true)
                     .lineSpacing(2)
@@ -654,9 +690,9 @@ struct MeetingReportView: View {
                         .foregroundStyle(.secondary)
                     }
                 }
-                .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                .font(.system(size: 11, weight: .medium, design: .rounded))
             }
-            .padding(.bottom, isLast ? 0 : 14)
+            .padding(.bottom, isLast ? 0 : 16)
         }
     }
 
@@ -671,7 +707,7 @@ struct MeetingReportView: View {
                     HStack(alignment: .firstTextBaseline) {
                         sectionTitle("Screen captures", icon: "camera.viewfinder", color: .brandOrangeSoft)
                         Text("\(captures.count)")
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
                     }
@@ -698,12 +734,12 @@ struct MeetingReportView: View {
                 Spacer()
 
                 Text(capture.capturedAt, style: .time)
-                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)
             }
 
             Text(capture.problemText)
-                .font(.system(size: 11, weight: .medium, design: .rounded))
+                .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(.primary.opacity(0.9))
                 .fixedSize(horizontal: false, vertical: true)
                 .lineSpacing(2)
@@ -712,10 +748,10 @@ struct MeetingReportView: View {
             if let approach = capture.solutionApproach, !approach.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Approach")
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11, weight: .semibold, design: .rounded))
                         .foregroundStyle(.secondary)
                     Text(approach)
-                        .font(.system(size: 10, weight: .regular, design: .rounded))
+                        .font(.system(size: 12.5, weight: .regular, design: .rounded))
                         .foregroundStyle(.primary.opacity(0.78))
                         .fixedSize(horizontal: false, vertical: true)
                         .lineSpacing(2)
@@ -725,7 +761,7 @@ struct MeetingReportView: View {
 
             if let code = capture.solutionCode, !code.isEmpty {
                 Text(code)
-                    .font(.system(size: 9.5, weight: .regular, design: .monospaced))
+                    .font(.system(size: 11.5, weight: .regular, design: .monospaced))
                     .foregroundStyle(.primary.opacity(0.84))
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
@@ -737,7 +773,7 @@ struct MeetingReportView: View {
                     )
             } else if capture.containsCode {
                 Text("No solution was generated for this capture.")
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
             }
         }
@@ -802,26 +838,26 @@ struct MeetingReportView: View {
 
     private func reportEyebrow(_ title: String, color: Color) -> some View {
         Text(title)
-            .font(.system(size: 9, weight: .bold, design: .rounded))
+            .font(.system(size: 10.5, weight: .bold, design: .rounded))
             .foregroundStyle(color)
-            .tracking(0.8)
+            .tracking(0.9)
     }
 
     private func sectionTitle(_ title: String, icon: String, color: Color) -> some View {
         HStack(spacing: 7) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(color)
 
             Text(title)
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .font(.system(size: 15, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
         }
     }
 
     private func reportPill(_ title: String, icon: String, color: Color) -> some View {
         Label(title, systemImage: icon)
-            .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
             .foregroundStyle(color)
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -832,11 +868,11 @@ struct MeetingReportView: View {
     private func compactFact(_ value: String, label: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(value)
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.primary.opacity(0.86))
             Text(label)
-                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
         }
     }
@@ -1053,7 +1089,7 @@ private struct TalkShareRing: View {
                         .monospacedDigit()
                         .foregroundStyle(.primary)
                     Text("you spoke")
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -1081,7 +1117,7 @@ private struct TalkShareRing: View {
                 .monospacedDigit()
                 .foregroundStyle(.primary.opacity(0.86))
         }
-        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+        .font(.system(size: 11, weight: .semibold, design: .rounded))
     }
 
     private func start() {
@@ -1101,34 +1137,26 @@ private struct StatTile<Value: View>: View {
     @ViewBuilder let value: () -> Value
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                Image(systemName: icon)
-                    .font(.system(size: 9.5, weight: .semibold))
-                Text(label)
-                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(.secondary)
-
+        // Flat figures inside the summary card: the hero already frames them,
+        // so a card per number only repeated the hero's border five times.
+        VStack(alignment: .leading, spacing: 4) {
             value()
-                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .font(.system(size: 20, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 10.5, weight: .semibold))
+                Text(label)
+                    .font(.system(size: 11.5, weight: .medium, design: .rounded))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.secondary)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.primary.opacity(0.04))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.6)
-        )
         .accessibilityElement(children: .combine)
     }
 }
@@ -1217,10 +1245,10 @@ private struct PaceGauge: View {
                     Text("Rushed")
                         .frame(width: width, alignment: .trailing)
                 }
-                .font(.system(size: 9, weight: .medium, design: .rounded))
+                .font(.system(size: 10.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
             }
-            .frame(height: 12)
+            .frame(height: 14)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Speaking pace")
@@ -1254,10 +1282,10 @@ private struct CategoryBar: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(name)
-                .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                .font(.system(size: 12, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-                .frame(width: 92, alignment: .leading)
+                .frame(width: 104, alignment: .leading)
 
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
@@ -1271,7 +1299,7 @@ private struct CategoryBar: View {
             .frame(height: 8)
 
             Text("\(count)")
-                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .foregroundStyle(.primary.opacity(0.86))
                 .frame(width: 22, alignment: .trailing)

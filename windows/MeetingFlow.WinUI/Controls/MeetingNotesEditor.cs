@@ -1,93 +1,370 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using MeetingFlow.WinUI.Models;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Windows.ApplicationModel.DataTransfer;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.UI;
 
 namespace MeetingFlow.WinUI.Controls;
 
-/// <summary>Shared review UI for live notes and saved reports. Drafting is local and free.</summary>
+/// <summary>
+/// The notes themselves: summary, decisions, action items and open questions (macOS MeetingRecapView).
+/// Every item keeps its transcript quote, shown as a quiet time chip (hover for the quote, click
+/// to pin it) instead of an expander under every line. Actions are confirmed and ticked off in
+/// place; only wording, owner and date need the editor. Drafting is local and free.
+/// </summary>
 public sealed class MeetingNotesEditor : StackPanel
 {
     private MeetingRecap _recap;
-    private readonly Action<MeetingRecap> _save;
-    private bool _actionsOnly;
-    public void UpdateRecap(MeetingRecap recap) { _recap = recap; Render(); }
-    public MeetingNotesEditor(MeetingRecap recap, Action<MeetingRecap> save) { _recap = recap; _save = save; Spacing = 10; Render(); }
-    private TextBlock Label(string text, double size = 12) => new() { Text = text, FontSize = size, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-    private void Save(MeetingRecap next) { _recap = next; _save(next); Render(); }
-    private void Render() {
+    private readonly Action<MeetingRecap>? _save;
+    private bool _copied;
+
+    public MeetingNotesEditor(MeetingRecap recap, Action<MeetingRecap>? save)
+    {
+        _recap = recap; _save = save; Spacing = 22; Render();
+    }
+
+    private bool IsEditable => _save is not null;
+    public void UpdateRecap(MeetingRecap recap) { _recap = recap; _copied = false; Render(); }
+    private void Save(MeetingRecap next) { _recap = next; _save?.Invoke(next); Render(); }
+
+    private void Render()
+    {
         Children.Clear();
-        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var copyNotes = new Button { Content = "Copy notes" };
-        copyNotes.Click += (_, _) => { var data = new DataPackage(); data.SetText(_recap.PlainText); Clipboard.SetContent(data); copyNotes.Content = "Copied"; };
-        toolbar.Children.Add(copyNotes);
-        var filter = new ToggleButton { Content = $"Actions ({_recap.Actions.Count})", IsChecked = _actionsOnly };
-        filter.Click += (_, _) => { _actionsOnly = filter.IsChecked == true; Render(); }; toolbar.Children.Add(filter);
-        Children.Add(toolbar);
-        Children.Add(Label($"{_recap.ReviewedActionCount} of {_recap.Actions.Count} actions reviewed · {_recap.CompletedActionCount} completed"));
-        AddDraftControls();
-        Children.Add(Label("Draft from captured speech. Review facts and speaker labels before sharing."));
-        if (_recap.IsPartial == true) Children.Add(Label("Based on excerpts. Other commitments may be missing."));
-        if (_recap.OmittedItemCount > 0) Children.Add(Label("Items without matching transcript evidence were left out."));
-        foreach (var (title, items) in _recap.Sections) {
-            if (_actionsOnly && title != "Action items") continue;
-            Children.Add(Label($"{title} ({items.Count})", 14));
-            if (items.Count == 0) Children.Add(Label("None captured."));
-            foreach (var item in items) {
-                var row = new StackPanel { Spacing = 6, Margin = new Thickness(0, 4, 0, 8) };
-                row.Children.Add(Label(item.ReviewedText + (item.Review?.Completed == true ? " [Completed]" : "")));
-                if (title == "Action items") {
-                    row.Children.Add(Label($"Owner: {item.ReviewedOwner} · Due: {item.ReviewedDue}"));
-                    var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-                    var edit = new Button { Content = item.Review == null ? "Review action" : "Edit action" };
-                    edit.Click += async (_, _) => {
-                        var text = new TextBox { Header = "Action", Text = item.ReviewedText, MaxLength = 600 };
-                        var owner = new TextBox { Header = "Owner (optional)", Text = item.Review?.Owner ?? item.Owner ?? "", MaxLength = 80 };
-                        var due = new TextBox { Header = "Due date (optional)", Text = item.Review?.Due ?? item.Due ?? "", MaxLength = 80 };
-                        var form = new StackPanel { Spacing = 10 }; form.Children.Add(text); form.Children.Add(owner); form.Children.Add(due); form.Children.Add(Label("Your edits are separate from the original evidence.\n“" + item.Quote + "”"));
-                        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Review action item", Content = form, PrimaryButtonText = "Save reviewed action", CloseButtonText = "Cancel" };
-                        text.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(text.Text);
-                        if (await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(text.Text))
-                            Save(_recap with { Actions = _recap.Actions.Select(x => x.Id == item.Id ? x with { Review = new(text.Text.Trim(), owner.Text.Trim(), due.Text.Trim(), x.Review?.Completed ?? false) } : x).ToList() });
-                    };
-                    buttons.Children.Add(edit);
-                    if (item.Review is { } review) {
-                        var done = new Button { Content = review.Completed ? "Reopen" : "Mark complete" };
-                        done.Click += (_, _) => Save(_recap with { Actions = _recap.Actions.Select(x => x.Id == item.Id ? x with { Review = review with { Completed = !review.Completed } } : x).ToList() });
-                        buttons.Children.Add(done);
-                    }
-                    row.Children.Add(buttons);
-                }
-                row.Children.Add(new Expander { Header = $"{item.TimeLabel} · Transcript evidence", HorizontalAlignment = HorizontalAlignment.Stretch, Content = Label("“" + item.Quote + "”") });
-                Children.Add(row);
+        if (_recap.IsPartial == true)
+            Children.Add(NotesUi.Notice("A long meeting: these notes draw on its opening, its close and an even sample of the middle. Check the transcript before relying on them.", NotesUi.Warning));
+
+        bool hasContent = _recap.Sections.Any(section => section.Items.Count > 0);
+        if (!hasContent)
+            Children.Add(NotesUi.Text("Nothing in this conversation needed a note: no decisions, commitments or open questions were captured.", 13, secondary: true));
+
+        if (_recap.Summary.Count > 0)
+            Children.Add(Section("Summary", "ph:list-bullets", null, _recap.Summary.Select(item => Line(item, null, default))));
+        if (_recap.Decisions.Count > 0)
+            Children.Add(Section("Decisions", "ph:check-circle", null, _recap.Decisions.Select(item => Line(item, "ph:check-circle-fill", NotesUi.Success))));
+        if (_recap.Actions.Count > 0)
+            Children.Add(Section("Action items", "ph:check-circle", $"{_recap.CompletedActionCount} of {_recap.Actions.Count} done", _recap.Actions.Select(ActionRow)));
+        if (_recap.OpenQuestions.Count > 0)
+            Children.Add(Section("Open questions", "ph:question", null, _recap.OpenQuestions.Select(item => Line(item, "ph:question-fill", NotesUi.Warning))));
+
+        if (hasContent) Children.Add(Footer());
+    }
+
+    private static StackPanel Section(string title, string glyph, string? trailing, IEnumerable<UIElement> rows)
+    {
+        var panel = new StackPanel { Spacing = 10 };
+        var heading = new Grid { ColumnSpacing = 7 };
+        heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        heading.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        heading.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        heading.Children.Add(new AppIcon { Glyph = glyph, FontSize = 13, Foreground = NotesUi.Brush(NotesUi.BrandSoft), VerticalAlignment = VerticalAlignment.Center });
+        var label = NotesUi.Text(title, 14, bold: true); Grid.SetColumn(label, 1); heading.Children.Add(label);
+        if (trailing is not null)
+        {
+            var count = NotesUi.Text(trailing, 11, secondary: true); count.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(count, 2); heading.Children.Add(count);
+        }
+        panel.Children.Add(heading);
+        var list = new StackPanel { Spacing = 9 };
+        foreach (var row in rows) list.Children.Add(row);
+        panel.Children.Add(list);
+        return panel;
+    }
+
+    private static Grid Line(MeetingRecapEntry item, string? glyph, Color tint)
+    {
+        var row = new Grid { ColumnSpacing = 10 };
+        row.ColumnDefinitions.Add(new() { Width = new GridLength(14) });
+        row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        FrameworkElement marker = glyph is null
+            ? new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 5, Height = 5, Fill = NotesUi.Brush(Color.FromArgb(115, 128, 128, 128)), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 0, 0) }
+            : new AppIcon { Glyph = glyph, FontSize = 12, Foreground = NotesUi.Brush(tint), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
+        row.Children.Add(marker);
+        var text = NotesUi.Text(item.ReviewedText, 14); Grid.SetColumn(text, 1); row.Children.Add(text);
+        var chip = NotesUi.EvidenceChip(item); Grid.SetColumn(chip, 2); row.Children.Add(chip);
+        return row;
+    }
+
+    private Border ActionRow(MeetingRecapEntry item)
+    {
+        bool done = item.Review?.Completed == true, confirmed = item.Review is not null;
+        var row = new Grid { ColumnSpacing = 10 };
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+
+        // A tick is a human decision: it confirms the action as written and marks it done in one step.
+        var tick = new Button
+        {
+            Content = new AppIcon { Glyph = done ? "ph:check-circle-fill" : "ph:circle", FontSize = 17, Foreground = NotesUi.Brush(done ? NotesUi.Success : Color.FromArgb(160, 128, 128, 128)) },
+            Background = NotesUi.Brush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(0),
+            VerticalAlignment = VerticalAlignment.Top, IsEnabled = IsEditable,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(tick, done ? $"Mark {item.ReviewedText} as not done" : $"Mark {item.ReviewedText} as done");
+        ToolTipService.SetToolTip(tick, done ? "Mark as not done" : "Mark as done");
+        tick.Click += (_, _) => Save(_recap with { Actions = _recap.Actions.Select(x => x.Id != item.Id ? x
+            : x with { Review = x.Review is { } r ? r with { Completed = !r.Completed } : new(x.Text, x.Owner ?? "", x.Due ?? "", true) }).ToList() });
+        row.Children.Add(tick);
+
+        var body = new StackPanel { Spacing = 6 };
+        var text = NotesUi.Text(item.ReviewedText, 14, bold: !done, secondary: done);
+        if (done) text.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough;
+        body.Children.Add(text);
+        var facts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        facts.Children.Add(NotesUi.Fact("ph:user", item.ReviewedOwner == "Not assigned" ? "No owner" : item.ReviewedOwner, item.ReviewedOwner == "Not assigned"));
+        facts.Children.Add(NotesUi.Fact("", item.ReviewedDue == "Not specified" ? "No date" : item.ReviewedDue, item.ReviewedDue == "Not specified"));
+        if (IsEditable && !confirmed)
+        {
+            var confirm = NotesUi.LinkButton("Confirm", $"Confirm {item.ReviewedText}");
+            ToolTipService.SetToolTip(confirm, "Confirm this action as written. Confirmed actions go into the follow-up.");
+            confirm.Click += (_, _) => Save(_recap with { Actions = _recap.Actions.Select(x => x.Id == item.Id && x.Review is null
+                ? x with { Review = new(x.Text, x.Owner ?? "", x.Due ?? "", false) } : x).ToList() });
+            facts.Children.Add(confirm);
+        }
+        else if (confirmed && !done) facts.Children.Add(NotesUi.Text("✓ Confirmed", 11, secondary: true));
+        body.Children.Add(facts);
+        Grid.SetColumn(body, 1); row.Children.Add(body);
+
+        if (IsEditable)
+        {
+            var edit = new Button
+            {
+                Content = new AppIcon { Glyph = "", FontSize = 11, Foreground = NotesUi.Brush(Color.FromArgb(170, 128, 128, 128)) },
+                Background = NotesUi.Brush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(5), VerticalAlignment = VerticalAlignment.Top,
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, $"Edit {item.ReviewedText}");
+            ToolTipService.SetToolTip(edit, "Edit wording, owner or due date");
+            edit.Click += async (_, _) => await EditAction(item);
+            Grid.SetColumn(edit, 2); row.Children.Add(edit);
+        }
+        var chip = NotesUi.EvidenceChip(item); chip.VerticalAlignment = VerticalAlignment.Top; Grid.SetColumn(chip, 3); row.Children.Add(chip);
+
+        return new Border { Child = row, Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(10), Background = NotesUi.Brush(Color.FromArgb(10, 128, 128, 128)) };
+    }
+
+    private async System.Threading.Tasks.Task EditAction(MeetingRecapEntry item)
+    {
+        var text = new TextBox { Header = "Action", Text = item.ReviewedText, MaxLength = 600 };
+        var owner = new TextBox { Header = "Owner", PlaceholderText = "Not assigned", Text = item.Review?.Owner ?? item.Owner ?? "", MaxLength = 80 };
+        var due = new TextBox { Header = "Due", PlaceholderText = "Not specified", Text = item.Review?.Due ?? item.Due ?? "", MaxLength = 80 };
+        var form = new StackPanel { Spacing = 12 };
+        form.Children.Add(text); form.Children.Add(owner); form.Children.Add(due);
+        form.Children.Add(NotesUi.Notice($"Said at {item.TimeLabel}: “{item.Quote}”", Color.FromArgb(255, 128, 128, 128)));
+        form.Children.Add(NotesUi.Text("Saving confirms the action. The quote stays as it was said.", 12, secondary: true));
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Edit action", Content = form, PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        text.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(text.Text);
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(text.Text))
+            Save(_recap with { Actions = _recap.Actions.Select(x => x.Id == item.Id ? x with { Review = new(text.Text.Trim(), owner.Text.Trim(), due.Text.Trim(), x.Review?.Completed ?? false) } : x).ToList() });
+    }
+
+    private StackPanel Footer()
+    {
+        var footer = new StackPanel { Spacing = 8 };
+        footer.Children.Add(new Border { Height = 1, Background = NotesUi.Brush(Color.FromArgb(30, 128, 128, 128)) });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var copy = NotesUi.PillButton(_copied ? "Copied" : "Copy notes", _copied ? "" : "ph:copy");
+        copy.Click += (_, _) =>
+        {
+            var data = new DataPackage(); data.SetText(_recap.PlainText); Clipboard.SetContent(data);
+            _copied = true; Render();
+        };
+        buttons.Children.Add(copy);
+        if (IsEditable)
+        {
+            var draft = NotesUi.PillButton(_recap.FollowUpDraft is null ? "Write follow-up" : "Open follow-up", "ph:envelope-simple");
+            ToolTipService.SetToolTip(draft, "A local draft from these notes. No AI credits; nothing is sent.");
+            draft.Click += async (_, _) => await EditDraft(false);
+            buttons.Children.Add(draft);
+            if (_recap.FollowUpDraft is not null)
+            {
+                var rebuild = NotesUi.LinkButton("Rebuild", "Rebuild the follow-up from the current notes");
+                rebuild.VerticalAlignment = VerticalAlignment.Center;
+                rebuild.Click += async (_, _) => await EditDraft(true);
+                buttons.Children.Add(rebuild);
             }
         }
+        footer.Children.Add(buttons);
+        if (IsEditable && _recap.Actions.Count > 0)
+            footer.Children.Add(NotesUi.Text(_recap.ReviewedActionCount == 0
+                ? "Confirm an action to include it in the follow-up."
+                : $"The follow-up includes the {_recap.ReviewedActionCount} confirmed action{(_recap.ReviewedActionCount == 1 ? "" : "s")}.", 11, secondary: true));
+        return footer;
     }
-    private void AddDraftControls() {
-        Children.Add(Label("Follow-up draft", 14));
-        Children.Add(Label("No extra AI credits. Only reviewed actions are included. Nothing is sent automatically."));
-        var draft = new Button { Content = _recap.FollowUpDraft == null ? "Create follow-up draft" : "Open saved draft" };
-        draft.Click += async (_, _) => await EditDraft(false); Children.Add(draft);
-        if (_recap.FollowUpDraft != null) { var rebuild = new Button { Content = "Rebuild from current notes" }; rebuild.Click += async (_, _) => await EditDraft(true); Children.Add(rebuild); }
-    }
-    private async System.Threading.Tasks.Task EditDraft(bool rebuild) {
-        var text = new TextBox { Text = rebuild ? _recap.SuggestedFollowUp : _recap.FollowUpDraft ?? _recap.SuggestedFollowUp, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxLength = 12000, MinHeight = 220, MaxHeight = 350 };
-        var content = new StackPanel { Spacing = 10 }; content.Children.Add(Label("Check names, dates and decisions before sharing.")); content.Children.Add(text);
-        var copy = new Button { Content = "Copy draft" }; copy.Click += (_, _) => { var data = new DataPackage(); data.SetText(text.Text); Clipboard.SetContent(data); copy.Content = "Copied"; }; content.Children.Add(copy);
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Review follow-up draft", Content = content, PrimaryButtonText = "Save draft", CloseButtonText = "Close" };
+
+    private async System.Threading.Tasks.Task EditDraft(bool rebuild)
+    {
+        var text = new TextBox { Text = rebuild ? _recap.SuggestedFollowUp : _recap.FollowUpDraft ?? _recap.SuggestedFollowUp, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxLength = 12000, MinHeight = 240, MaxHeight = 360 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(text, "Follow-up draft");
+        var content = new StackPanel { Spacing = 10 };
+        content.Children.Add(NotesUi.Text("Check names, dates and decisions before sharing. Nothing is sent from here.", 12, secondary: true));
+        content.Children.Add(text);
+        var copy = NotesUi.PillButton("Copy", "ph:copy");
+        copy.Click += (_, _) => { var data = new DataPackage(); data.SetText(text.Text); Clipboard.SetContent(data); copy.Content = NotesUi.PillContent("Copied", ""); };
+        content.Children.Add(copy);
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Follow-up draft", Content = content, PrimaryButtonText = "Save draft", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary };
         string original = text.Text;
         bool discardConfirmed = false;
-        text.TextChanged += (_, _) => { copy.Content = "Copy draft"; discardConfirmed = false; dialog.CloseButtonText = "Close"; };
-        dialog.Closing += (_, args) => {
-            if (args.Result == ContentDialogResult.None && text.Text != original && !discardConfirmed) {
+        text.TextChanged += (_, _) => { copy.Content = NotesUi.PillContent("Copy", "ph:copy"); discardConfirmed = false; dialog.CloseButtonText = "Close"; };
+        dialog.Closing += (_, args) =>
+        {
+            if (args.Result == ContentDialogResult.None && text.Text != original && !discardConfirmed)
+            {
                 args.Cancel = true; discardConfirmed = true;
                 dialog.CloseButtonText = "Discard changes";
-                content.Children.Insert(0, Label("Unsaved changes. Save the draft, or choose Discard changes to close."));
+                content.Children.Insert(0, NotesUi.Notice("Unsaved changes. Save the draft, or choose Discard changes to close.", NotesUi.Warning));
             }
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Save(_recap with { FollowUpDraft = text.Text });
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Save(_recap with { FollowUpDraft = text.Text.Length > 12000 ? text.Text[..12000] : text.Text });
+    }
+}
+
+/// <summary>Small building blocks shared by the notes surfaces. Ink follows the theme; accents are fixed.</summary>
+internal static class NotesUi
+{
+    public static readonly Color Brand = Color.FromArgb(255, 0xFF, 0x55, 0x00);
+    public static readonly Color BrandSoft = Color.FromArgb(255, 0xFF, 0x7A, 0x33);
+    public static readonly Color Success = Color.FromArgb(255, 0x10, 0xB9, 0x81);
+    public static readonly Color Warning = Color.FromArgb(255, 0xF5, 0x9E, 0x0B);
+    public static readonly Color Info = Color.FromArgb(255, 0x38, 0xBD, 0xF8);
+
+    public static SolidColorBrush Brush(Color color) => new(color);
+
+    public static TextBlock Text(string value, double size, bool bold = false, bool secondary = false) => new()
+    {
+        Text = value, FontSize = size, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true, LineHeight = size * 1.4,
+        FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, Opacity = secondary ? 0.68 : 1,
+    };
+
+    public static Border Notice(string text, Color tint)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        row.Children.Add(new AppIcon { Glyph = "ph:info", FontSize = 12, Foreground = Brush(tint), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) });
+        var label = Text(text, 12, secondary: true); label.MaxWidth = 640; row.Children.Add(label);
+        return new Border { Child = row, Padding = new Thickness(12, 9, 12, 9), CornerRadius = new CornerRadius(10), Background = Brush(Color.FromArgb(23, tint.R, tint.G, tint.B)) };
+    }
+
+    public static Border Fact(string glyph, string value, bool missing)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        row.Children.Add(new AppIcon { Glyph = glyph, FontSize = 10, VerticalAlignment = VerticalAlignment.Center, Opacity = missing ? 0.45 : 0.7 });
+        var text = Text(value, 11); text.Opacity = missing ? 0.45 : 0.7; text.IsTextSelectionEnabled = false; row.Children.Add(text);
+        return new Border { Child = row, Padding = new Thickness(7, 2, 7, 2), CornerRadius = new CornerRadius(10), Background = Brush(Color.FromArgb((byte)(missing ? 8 : 16), 128, 128, 128)) };
+    }
+
+    /// <summary>Where an item came from: the moment in the meeting, with the exact quote on hover and on click.</summary>
+    public static Button EvidenceChip(MeetingRecapEntry item)
+    {
+        var chip = new Button
+        {
+            Content = new TextBlock { Text = item.TimeLabel, FontSize = 10.5, FontFamily = new FontFamily("Cascadia Mono, Consolas"), Opacity = 0.7 },
+            Padding = new Thickness(6, 1, 6, 1), MinHeight = 0, MinWidth = 0, CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(0),
+            Background = Brush(Color.FromArgb(14, 128, 128, 128)), VerticalAlignment = VerticalAlignment.Top,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, $"Said at {item.TimeLabel}. Show the quote.");
+        ToolTipService.SetToolTip(chip, $"“{item.Quote}”");
+        var flyout = new StackPanel { Spacing = 6, MaxWidth = 300 };
+        flyout.Children.Add(Text($"Said at {item.TimeLabel}", 11, bold: true, secondary: true));
+        flyout.Children.Add(Text($"“{item.Quote}”", 13));
+        chip.Flyout = new Flyout { Content = flyout };
+        return chip;
+    }
+
+    public static StackPanel PillContent(string label, string glyph)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
+        row.Children.Add(new AppIcon { Glyph = glyph, FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(new TextBlock { Text = label, FontSize = 13, FontWeight = FontWeights.Medium, VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
+    public static Button PillButton(string label, string glyph)
+    {
+        var button = new Button { Content = PillContent(label, glyph), CornerRadius = new CornerRadius(15), Padding = new Thickness(12, 5, 12, 5) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
+        return button;
+    }
+
+    public static Button ProminentButton(string label)
+    {
+        var button = new Button
+        {
+            Content = label, CornerRadius = new CornerRadius(15), Padding = new Thickness(14, 5, 14, 5), FontWeight = FontWeights.SemiBold,
+            Background = Brush(Brand), Foreground = Brush(Microsoft.UI.Colors.White), BorderThickness = new Thickness(0),
+        };
+        return button;
+    }
+
+    public static HyperlinkButton LinkButton(string label, string name)
+    {
+        var link = new HyperlinkButton { Content = label, Padding = new Thickness(2, 0, 2, 0), FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brush(BrandSoft) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(link, name);
+        return link;
+    }
+
+    public static Border Tag(string text, Color tint) => new()
+    {
+        Child = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeights.SemiBold, Foreground = Brush(tint) },
+        Padding = new Thickness(7, 2, 7, 2), CornerRadius = new CornerRadius(10), Background = Brush(Color.FromArgb(33, tint.R, tint.G, tint.B)),
+        VerticalAlignment = VerticalAlignment.Center,
+    };
+
+    /// <summary>"How notes work" in one place, behind an info button, instead of caption lines stacked above the notes.</summary>
+    public static Button InfoButton(IEnumerable<string> lines)
+    {
+        var body = new StackPanel { Spacing = 8, MaxWidth = 320 };
+        body.Children.Add(Text("About these notes", 13, bold: true));
+        foreach (var line in lines) body.Children.Add(Text("•  " + line, 12, secondary: true));
+        var button = new Button
+        {
+            Content = new AppIcon { Glyph = "ph:info", FontSize = 14, Opacity = 0.7 },
+            Background = Brush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(4),
+            Flyout = new Flyout { Content = body }, VerticalAlignment = VerticalAlignment.Center,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "About these notes");
+        ToolTipService.SetToolTip(button, "About these notes");
+        return button;
+    }
+
+    public static readonly string[] Basics =
+    [
+        "Drafted by AI from the captured speech. Check names, numbers and dates before sharing.",
+        "Every point links to the moment it was said. Hover a time to see the exact quote.",
+        "Only what people said counts as evidence, never the AI's own answers.",
+        "Voice labels are estimates. Correct speakers in the transcript and update the notes.",
+    ];
+
+    public static string Credits(bool canUseAi) => canUseAi
+        ? "Creating or updating notes uses AI credits. Reading, editing, copying and the follow-up draft are free and stay on this PC."
+        : "AI notes are part of Pro and Premium.";
+
+    public static Border PlanPrompt()
+    {
+        var body = new StackPanel { Spacing = 6 };
+        body.Children.Add(Text("Notes come with Pro", 14, bold: true));
+        body.Children.Add(Text("A summary, decisions, action items and open questions from every meeting, each linked to the moment it was said.", 12, secondary: true));
+        var plans = PillButton("See plans", "ph:sparkle");
+        plans.Click += (_, _) => Services.EventBus.Shared.PublishSettingsOpenRequested("Subscription");
+        body.Children.Add(plans);
+        return new Border
+        {
+            Child = body, Padding = new Thickness(14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(0.7),
+            Background = Brush(Color.FromArgb(18, 255, 85, 0)), BorderBrush = Brush(Color.FromArgb(51, 255, 85, 0)),
+        };
+    }
+
+    public static StackPanel Skeleton()
+    {
+        var panel = new StackPanel { Spacing = 12 };
+        foreach (var width in new[] { 120.0, 420, 380, 300, 110, 360, 260 })
+            panel.Children.Add(new Border { Width = width, Height = 10, CornerRadius = new CornerRadius(5), HorizontalAlignment = HorizontalAlignment.Left, Background = Brush(Color.FromArgb(26, 128, 128, 128)) });
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(panel, "Writing notes");
+        return panel;
     }
 }

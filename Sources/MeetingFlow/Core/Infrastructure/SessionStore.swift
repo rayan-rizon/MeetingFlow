@@ -9,11 +9,16 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
     public let questionCount: Int
     public let durationSeconds: TimeInterval
     public let hasReport: Bool
-    /// The meeting's first question, shortened — something to tell sessions
-    /// apart by. Nil for sessions saved before titles existed.
+    /// The notes' title when notes exist, else the meeting's first question,
+    /// shortened — something to tell sessions apart by. Nil for sessions saved
+    /// before titles existed.
     public let title: String?
+    /// Nil for sessions saved before the type was recorded; those were
+    /// interviews, the only mode at the time.
+    public let meetingType: MeetingType?
+    public let hasNotes: Bool
 
-    public init(id: UUID, date: Date, profileName: String, turnCount: Int, questionCount: Int, durationSeconds: TimeInterval, hasReport: Bool = false, title: String? = nil) {
+    public init(id: UUID, date: Date, profileName: String, turnCount: Int, questionCount: Int, durationSeconds: TimeInterval, hasReport: Bool = false, title: String? = nil, meetingType: MeetingType? = nil, hasNotes: Bool = false) {
         self.id = id
         self.date = date
         self.profileName = profileName
@@ -22,7 +27,11 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
         self.durationSeconds = durationSeconds
         self.hasReport = hasReport
         self.title = title
+        self.meetingType = meetingType
+        self.hasNotes = hasNotes
     }
+
+    public var isInterview: Bool { meetingType == nil || meetingType == .interview }
 
     /// What the session list shows: the first question, or the start time
     /// for older sessions. Every session used to be titled with the profile
@@ -43,6 +52,8 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
         durationSeconds = try container.decode(TimeInterval.self, forKey: .durationSeconds)
         hasReport = (try? container.decode(Bool.self, forKey: .hasReport)) ?? false
         title = try? container.decode(String.self, forKey: .title)
+        meetingType = try? container.decode(MeetingType.self, forKey: .meetingType)
+        hasNotes = (try? container.decode(Bool.self, forKey: .hasNotes)) ?? false
     }
 }
 
@@ -92,7 +103,9 @@ public struct InterviewSession: Codable, Identifiable, Sendable, Hashable {
             questionCount: totalQuestions,
             durationSeconds: duration,
             hasReport: report != nil,
-            title: Self.title(from: turns)
+            title: report?.recap?.title ?? Self.title(from: turns),
+            meetingType: report?.meetingType,
+            hasNotes: report?.recap?.hasContent == true
         )
     }
 
@@ -187,6 +200,11 @@ public final class SessionStore: ObservableObject {
         let updated = InterviewSession(id: old.id, date: old.date, profileName: old.profileName, turns: old.turns, report: report)
         sessions[index] = updated
         persistSession(updated)
+        // New notes bring a title and the notes badge; keep the list in step.
+        if let row = summaries.firstIndex(where: { $0.id == updated.id }), summaries[row] != updated.summary {
+            summaries[row] = updated.summary
+            persistIndex()
+        }
     }
 
     /// User corrections patch existing account-scoped history only.
@@ -254,6 +272,12 @@ public final class SessionStore: ObservableObject {
         if let current = sessions.first(where: { $0.id == id }) { return current }
         // Saved-report edits use this cache as their existence and ownership guard.
         sessions.append(loaded)
+        // Index rows written by older builds lack the type, notes badge and
+        // notes title. Opening a meeting brings its row up to date.
+        if let row = summaries.firstIndex(where: { $0.id == id }), summaries[row] != loaded.summary {
+            summaries[row] = loaded.summary
+            persistIndex()
+        }
         return loaded
     }
 

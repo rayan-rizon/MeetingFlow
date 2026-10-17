@@ -336,8 +336,9 @@ public sealed partial class App : Application
                 "audio & models" or "ai" or "model" or "audio" => SettingsViewModel.AudioTabIndex,
                 "appearance" or "overlay & assistance" => SettingsViewModel.AppearanceTabIndex,
                 "mobile sync" or "mobile" or "sync" or "phone companion" => SettingsViewModel.MobileSyncTabIndex,
-                "history & data" or "history" or "privacy" or "data" or "meetings" => SettingsViewModel.HistoryTabIndex,
+                "history & data" or "history" or "meetings" => SettingsViewModel.HistoryTabIndex,
                 "subscription" or "billing" or "plan & billing" => SettingsViewModel.SubscriptionTabIndex,
+                "data & privacy" or "privacy" or "data" => SettingsViewModel.DataPrivacyTabIndex,
                 _ => null
             };
             if (string.Equals(tab, "profile-new", StringComparison.OrdinalIgnoreCase))

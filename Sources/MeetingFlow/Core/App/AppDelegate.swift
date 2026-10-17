@@ -620,6 +620,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             // A sample post-meeting report, for checking the report UI.
             MeetingReportService.shared.showSampleReport()
             NotificationCenter.default.post(name: .showTranscript, object: nil)
+        case "/seed-history":
+            MeetingReportService.shared.seedSampleHistory()
+        case "/clear-samples":
+            MeetingReportService.shared.clearSampleHistory()
+        case "/history-select", "/history-tab":
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            if path == "/history-select", let index = items.first(where: { $0.name == "index" })?.value.flatMap(Int.init) {
+                NotificationCenter.default.post(name: .debugHistorySelect, object: index)
+            } else if let tab = items.first(where: { $0.name == "to" })?.value {
+                NotificationCenter.default.post(name: .debugHistoryTab, object: tab)
+            }
         case "/report-scroll":
             let section = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "to" })?.value ?? "hero"

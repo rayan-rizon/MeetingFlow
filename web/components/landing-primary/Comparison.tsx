@@ -27,6 +27,7 @@ type CapabilityRow = {
 type RivalInfo = {
   name: string;
   tag: string;
+  source: string;
   icon: React.ReactNode;
 };
 
@@ -44,6 +45,7 @@ const MEETING_FLOW_MARK = (
 const RIVALS: RivalInfo[] = [
   {
     name: "Cluely",
+    source: "https://cluely.com/pricing",
     tag: "Meeting AI",
     icon: (
       <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[linear-gradient(180deg,#5b6cf9_0%,#3b46e0_100%)] text-white shadow-[0_2px_8px_rgba(79,70,229,0.28)] outline-1 -outline-offset-1 outline-white/15">
@@ -59,6 +61,7 @@ const RIVALS: RivalInfo[] = [
   },
   {
     name: "Final Round AI",
+    source: "https://www.finalroundai.com/",
     tag: "Interview copilot",
     icon: (
       <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#141519] shadow-[0_2px_8px_rgba(0,0,0,0.4)] outline-1 -outline-offset-1 outline-white/12">
@@ -78,6 +81,7 @@ const RIVALS: RivalInfo[] = [
   },
   {
     name: "LockedIn AI",
+    source: "https://www.lockedinai.com/pricing",
     tag: "Interview copilot",
     icon: (
       <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#0A1019] shadow-[0_2px_8px_rgba(0,0,0,0.45)] outline-1 -outline-offset-1 outline-white/12">
@@ -112,6 +116,7 @@ const RIVALS: RivalInfo[] = [
   },
   {
     name: "Otter.ai",
+    source: "https://otter.ai/pricing",
     tag: "Meeting transcription",
     icon: (
       <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#144fff] text-white shadow-[0_2px_8px_rgba(20,79,255,0.3)] outline-1 -outline-offset-1 outline-white/15">
@@ -152,7 +157,7 @@ const CAPABILITIES: CapabilityRow[] = [
       { kind: "yes", label: "All calls" },
       { kind: "partial", label: "Interviews" },
       { kind: "partial", label: "Interviews" },
-      { kind: "partial", label: "Scheduled" },
+      { kind: "yes", label: "Meetings" },
     ],
   },
   {
@@ -163,7 +168,7 @@ const CAPABILITIES: CapabilityRow[] = [
       { kind: "yes", label: "Yes" },
       { kind: "yes", label: "Yes" },
       { kind: "yes", label: "Yes" },
-      { kind: "no", label: "Post-call" },
+      { kind: "partial", label: "AI Chat" },
     ],
   },
   {
@@ -171,7 +176,7 @@ const CAPABILITIES: CapabilityRow[] = [
     hint: "OS-level capture exclusion",
     us: { kind: "yes", label: "Free & paid" },
     them: [
-      { kind: "partial", label: "$75/mo tier" },
+      { kind: "partial", label: "$149.99/mo tier" },
       { kind: "partial", label: "Paid only" },
       { kind: "partial", label: "Desktop only" },
       { kind: "no", label: "Visible" },
@@ -185,7 +190,7 @@ const CAPABILITIES: CapabilityRow[] = [
       { kind: "yes", label: "Yes" },
       { kind: "yes", label: "Yes" },
       { kind: "yes", label: "Yes" },
-      { kind: "no", label: "Uses bot" },
+      { kind: "partial", label: "App or bot" },
     ],
   },
   {
@@ -193,10 +198,10 @@ const CAPABILITIES: CapabilityRow[] = [
     hint: "Optional 100% local mode",
     us: { kind: "yes", label: "Included" },
     them: [
-      { kind: "no", label: "Cloud only" },
-      { kind: "no", label: "Cloud only" },
-      { kind: "no", label: "Cloud only" },
-      { kind: "no", label: "Cloud only" },
+      { kind: "partial", label: "Not stated" },
+      { kind: "partial", label: "Not stated" },
+      { kind: "partial", label: "Not stated" },
+      { kind: "partial", label: "Not stated" },
     ],
   },
   {
@@ -205,24 +210,24 @@ const CAPABILITIES: CapabilityRow[] = [
     us: { kind: "yes", label: "Screen & code" },
     them: [
       { kind: "yes", label: "Screen" },
-      { kind: "partial", label: "Resume" },
-      { kind: "partial", label: "Resume" },
+      { kind: "yes", label: "Screen & code" },
+      { kind: "partial", label: "Coding support" },
       { kind: "no", label: "None" },
     ],
   },
   {
     name: "Starting price",
-    hint: "Published monthly plan",
+    hint: "Published entry paid plan; billing varies",
     us: {
       kind: "price",
       label: "$9.99 / mo",
       detail: "Free plan included",
     },
     them: [
-      { kind: "price", label: "$20 / mo", detail: "Visible on free" },
-      { kind: "price", label: "$148 / mo", detail: "5-min trial" },
-      { kind: "price", label: "$30 / mo", detail: "Limited trial" },
-      { kind: "price", label: "$17 / mo", detail: "Free uses bot" },
+      { kind: "price", label: "$19.99 / mo", detail: "Pro · monthly" },
+      { kind: "price", label: "From $25 / mo", detail: "Billing varies · live requires Pro" },
+      { kind: "price", label: "See plans", detail: "Price depends on selected plan" },
+      { kind: "price", label: "$16.99 / mo", detail: "Pro · monthly · free plan available" },
     ],
   },
 ];
@@ -378,7 +383,7 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
                     {rival.icon}
                     <div>
                       <span className="block font-display text-sm font-semibold tracking-[-0.015em] text-ink">
-                        {rival.name}
+                        <a href={rival.source} target="_blank" rel="noopener noreferrer" className="underline decoration-white/20 underline-offset-4 hover:decoration-white/60">{rival.name}</a>
                       </span>
                       <span className="mt-0.5 block text-xs font-normal text-ink-secondary">
                         {rival.tag}
@@ -445,7 +450,7 @@ function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
             {MEETING_FLOW_MARK}<div><span className="block text-sm font-semibold text-white">Meeting Flow</span><span className="mt-1 block text-xs text-brand-200">All-call AI copilot</span></div>
           </div>
           <div className="flex min-w-0 flex-col items-start gap-3 p-4 sm:flex-row sm:items-center">
-            {rival.icon}<div><span className="block text-sm font-semibold text-white">{rival.name}</span><span className="mt-1 block text-xs text-ink-secondary">{rival.tag}</span></div>
+            {rival.icon}<div><a href={rival.source} target="_blank" rel="noopener noreferrer" className="block text-sm font-semibold text-white underline decoration-white/20 underline-offset-4">{rival.name}</a><span className="mt-1 block text-xs text-ink-secondary">{rival.tag}</span></div>
           </div>
         </div>
         <dl className="divide-y divide-white/10">
@@ -475,7 +480,7 @@ function ComparisonFooter() {
       <div className="flex items-center gap-2 text-xs text-ink-secondary">
         <ShieldCheck className="size-3.5 shrink-0 text-brand-300" strokeWidth={1.75} aria-hidden="true" />
         <p>
-          Based on published individual plans as of September 2026.
+          Checked against official pages on 17 October 2026. Prices are in USD; billing periods and limits vary. “Not stated” means the source did not confirm it.
         </p>
       </div>
       <Link

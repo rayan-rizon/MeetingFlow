@@ -21,6 +21,7 @@ export function SiteClip({ name, play = true, loop = false, label, className, on
   onTimeUpdate?: (progress: number) => void;
   onCanAnimate?: (canAnimate: boolean) => void;
 }) {
+  const [failed, setFailed] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const posterRef = useRef<HTMLImageElement>(null);
@@ -89,6 +90,9 @@ export function SiteClip({ name, play = true, loop = false, label, className, on
       </picture>
     <video
       ref={ref}
+      hidden={failed}
+          style={failed ? { display: "none" } : undefined}
+      onError={() => { setFailed(true); onCanAnimate?.(false); }}
       aria-label={label}
       muted
       playsInline

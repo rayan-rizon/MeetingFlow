@@ -17,6 +17,7 @@ struct SettingsView: View {
         case appearance         = "Appearance"
         case mobileSync         = "Mobile Sync"
         case subscription       = "Subscription"
+        case dataPrivacy        = "Data & Privacy"
 
         var displayName: String {
             switch self {
@@ -40,6 +41,7 @@ struct SettingsView: View {
             case .mobileSync:        return "iphone.and.arrow.forward"
             case .historyAndData:    return "clock.arrow.circlepath"
             case .subscription:      return "creditcard.fill"
+            case .dataPrivacy:       return "lock.shield"
             }
         }
 
@@ -54,9 +56,11 @@ struct SettingsView: View {
             case .mobileSync:
                 "Read live answers on your phone, over your own Wi-Fi."
             case .historyAndData:
-                "Browse meetings, reports, and local data controls."
+                "Browse meetings with their notes, transcript and insights."
             case .subscription:
                 "Review usage, plans, billing, and credit boosts."
+            case .dataPrivacy:
+                "Clear cached answers, reset this Mac, or delete your account."
             }
         }
 
@@ -119,6 +123,14 @@ struct SettingsView: View {
             .background(.thinMaterial)
             Divider()
             // Content
+            if selectedTab == .historyAndData {
+                // A list and a reading pane that each scroll on their own; a
+                // page scroll around them made three nested scroll areas.
+                HistoryDataView()
+                    .modifier(SettingsSectionEntrance(order: 0))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(nsColor: .windowBackgroundColor))
+            } else {
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 24) {
                     if !selectedTab.rendersOwnHeader {
@@ -139,6 +151,7 @@ struct SettingsView: View {
             .scrollIndicators(.visible)
             .background(Color(nsColor: .windowBackgroundColor))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .environment(\.settingsEntranceEnabled, animateTabChanges)
         .frame(minWidth: DesktopWindowLayout.settingsMinimum.width, idealWidth: 980, maxWidth: DesktopWindowLayout.settingsMaximum.width,
@@ -238,6 +251,7 @@ struct SettingsView: View {
         case .mobileSync:        MobileSyncView()
         case .historyAndData:    HistoryDataView()
         case .subscription:      SubscriptionView()
+        case .dataPrivacy:       DataPrivacySettingsView()
         }
     }
 }
