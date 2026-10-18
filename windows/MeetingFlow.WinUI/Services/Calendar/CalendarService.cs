@@ -1,0 +1,376 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using MeetingFlow.WinUI.Models;
+
+namespace MeetingFlow.WinUI.Services;
+
+internal sealed record CloudCalendarConnection(string Id, string Provider, string AccountEmail, string Status)
+{
+    public bool NeedsReconnect => Status == "needs_reauth";
+
+    public CalendarSource Source => CalendarSourceText.Parse(Provider);
+}
+
+/// <summary>The server's wire shapes, parsed in one place so a change on either side is a one-place edit.</summary>
+internal static class CloudCalendarWire
+{
+    public static string String(JsonElement element, string name) =>
+        element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+
+    public static (List<CloudCalendarConnection> Connections, HashSet<string> Available) ParseList(JsonElement root)
+    {
+        var connections = new List<CloudCalendarConnection>();
+        if (root.TryGetProperty("connections", out var rows) && rows.ValueKind == JsonValueKind.Array)
+            foreach (var row in rows.EnumerateArray())
+                connections.Add(new CloudCalendarConnection(
+                    String(row, "id"), String(row, "provider"), String(row, "account_email"), String(row, "status")));
+
+        var available = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (root.TryGetProperty("available", out var names) && names.ValueKind == JsonValueKind.Array)
+            foreach (var name in names.EnumerateArray())
+                if (name.ValueKind == JsonValueKind.String && name.GetString() is { } text) available.Add(text);
+        return (connections, available);
+    }
+
+    public static List<CalendarMeeting> ParseEvents(JsonElement root)
+    {
+        var meetings = new List<CalendarMeeting>();
+        if (!root.TryGetProperty("events", out var events) || events.ValueKind != JsonValueKind.Array) return meetings;
+        foreach (var item in events.EnumerateArray())
+        {
+            if (!TryDate(String(item, "start"), out var start) || !TryDate(String(item, "end"), out var end)) continue;
+            var attendees = new List<CalendarAttendee>();
+            if (item.TryGetProperty("attendees", out var people) && people.ValueKind == JsonValueKind.Array)
+                foreach (var person in people.EnumerateArray())
+                    attendees.Add(new CalendarAttendee(
+                        String(person, "name"), String(person, "email"),
+                        person.TryGetProperty("self", out var self) && self.ValueKind == JsonValueKind.True));
+            meetings.Add(new CalendarMeeting(
+                String(item, "id"), String(item, "title"), start, end, attendees,
+                String(item, "notes"), String(item, "location"), CalendarSourceText.Parse(String(item, "source"))));
+        }
+        return meetings;
+    }
+
+    public static bool TryDate(string text, out DateTimeOffset value) =>
+        DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out value);
+
+    public static string Iso(DateTimeOffset value) => value.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+}
+
+/// <summary>
+/// Google Calendar and Outlook accounts connected to the user's Meeting Flow account. Provider
+/// tokens live on the server; this only asks the <c>calendar-oauth</c> and <c>calendar-events</c>
+/// functions. macOS parity: <c>CloudCalendarService</c>.
+/// </summary>
+internal sealed class CloudCalendarService
+{
+    public static readonly CloudCalendarService Shared = new();
+
+    public enum FetchKind { Skipped, Fetched, Throttled, Failed }
+
+    public sealed record Fetch(FetchKind Kind, List<CalendarMeeting> Meetings);
+
+    public event Action? Changed;
+
+    public IReadOnlyList<CloudCalendarConnection> Connections { get; private set; } = [];
+    public IReadOnlySet<string> Available { get; private set; } = new HashSet<string>();
+    public bool IsBusy { get; private set; }
+    public string? LastError { get; private set; }
+
+    public bool HasConnections => Connections.Count > 0;
+    public IEnumerable<CloudCalendarConnection> NeedingReconnect => Connections.Where(c => c.NeedsReconnect);
+
+    private CloudCalendarService() { }
+
+    public bool Offers(CalendarSource source) => Available.Contains(source == CalendarSource.Google ? "google" : "microsoft");
+
+    public async Task RefreshConnectionsAsync()
+    {
+        if (!SupabaseService.Shared.IsAuthenticated) { Reset(); return; }
+        try
+        {
+            var root = await SupabaseService.Shared.CallEdgeFunctionAsync("calendar-oauth", new { action = "list" });
+            var (connections, available) = CloudCalendarWire.ParseList(root);
+            Connections = connections;
+            Available = available;
+            Changed?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            // Offline, or the functions are not deployed yet: keep what was shown.
+            AppLogger.Net.Warning($"Calendar connections unavailable: {ex.GetType().Name}");
+        }
+    }
+
+    public void Reset()
+    {
+        Connections = [];
+        Available = new HashSet<string>();
+        LastError = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Opens the provider's sign-in in the default browser. The browser returns to
+    /// <c>meetingflow://calendar?status=…</c>, which <see cref="HandleCallbackAsync"/> reads.
+    /// </summary>
+    public async Task ConnectAsync(CalendarSource source)
+    {
+        if (IsBusy) return;
+        // The provider's sign-in page is a browser window that Stealth Mode cannot hide from a screen share.
+        if (AppPreferences.Shared.StealthMode)
+        {
+            SetError("Turn Stealth Mode off to sign in, so the sign-in page isn't visible to others. You can turn it back on afterwards.");
+            return;
+        }
+        IsBusy = true;
+        LastError = null;
+        Changed?.Invoke();
+        try
+        {
+            var root = await SupabaseService.Shared.CallEdgeFunctionAsync(
+                "calendar-oauth", new { action = "start", provider = source == CalendarSource.Google ? "google" : "microsoft" });
+            var url = CloudCalendarWire.String(root, "url");
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+                throw new InvalidOperationException("The server returned no sign-in address.");
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Net.Warning($"Calendar connect failed: {ex.GetType().Name}");
+            SetError(FriendlyMessage(ex, source));
+        }
+        finally
+        {
+            IsBusy = false;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Reads the result the server put on the return link and reloads the list.</summary>
+    public async Task HandleCallbackAsync(Uri uri)
+    {
+        var query = uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+            .Select(pair => pair.Split('=', 2))
+            .ToDictionary(p => Uri.UnescapeDataString(p[0]), p => p.Length > 1 ? Uri.UnescapeDataString(p[1].Replace('+', ' ')) : string.Empty);
+        var status = query.GetValueOrDefault("status") ?? string.Empty;
+        AppLogger.Net.Info($"Calendar callback status={status}");
+
+        if (status == "connected")
+        {
+            LastError = null;
+            await RefreshConnectionsAsync();
+            await CalendarService.Shared.RefreshNowAsync();
+        }
+        else if (status != "cancelled")
+        {
+            SetError("Couldn't connect that calendar. Try again.");
+        }
+        Changed?.Invoke();
+    }
+
+    public async Task DisconnectAsync(CloudCalendarConnection connection)
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        Changed?.Invoke();
+        try
+        {
+            await SupabaseService.Shared.CallEdgeFunctionAsync("calendar-oauth", new { action = "disconnect", id = connection.Id });
+            Connections = Connections.Where(c => c.Id != connection.Id).ToList();
+            await CalendarService.Shared.RefreshNowAsync();
+        }
+        catch
+        {
+            SetError($"Couldn't disconnect {connection.AccountEmail}. Check your connection and try again.");
+        }
+        finally
+        {
+            IsBusy = false;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Meetings in the window from every connected account. Never throws.</summary>
+    public async Task<Fetch> FetchMeetingsAsync(DateTimeOffset from, DateTimeOffset to)
+    {
+        if (!SupabaseService.Shared.IsAuthenticated || !HasConnections) return new Fetch(FetchKind.Skipped, []);
+        try
+        {
+            var root = await SupabaseService.Shared.CallEdgeFunctionAsync(
+                "calendar-events", new { from = CloudCalendarWire.Iso(from), to = CloudCalendarWire.Iso(to) });
+            // Accounts that stopped working show up as "reconnect" without another request.
+            if (root.TryGetProperty("connections", out var states) && states.ValueKind == JsonValueKind.Array)
+            {
+                var status = states.EnumerateArray().ToDictionary(s => CloudCalendarWire.String(s, "id"), s => CloudCalendarWire.String(s, "status"));
+                Connections = Connections.Select(c => status.TryGetValue(c.Id, out var next) ? c with { Status = next } : c).ToList();
+                Changed?.Invoke();
+            }
+            return new Fetch(FetchKind.Fetched, CloudCalendarWire.ParseEvents(root));
+        }
+        catch (SupabaseException ex) when (ex.StatusCode == 429)
+        {
+            // One call per 5 s: the list we have is seconds old, so this is not a failure.
+            return new Fetch(FetchKind.Throttled, []);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Net.Warning($"Calendar events failed: {ex.GetType().Name}");
+            return new Fetch(FetchKind.Failed, []);
+        }
+    }
+
+    internal static string FriendlyMessage(Exception ex, CalendarSource source)
+    {
+        var name = CalendarSourceText.Label(source);
+        if (ex is SupabaseException { StatusCode: 404 or 503 }) return $"{name} isn't set up on the server yet.";
+        if (ex is SupabaseException { StatusCode: 429 }) return "Please wait a moment and try again.";
+        return $"Couldn't reach {name}. Check your connection and try again.";
+    }
+
+    private void SetError(string message)
+    {
+        LastError = message;
+        Changed?.Invoke();
+    }
+}
+
+/// <summary>
+/// Today's meetings from every connected account: refreshes on launch, on a timer and on demand,
+/// and keeps the last good list when a refresh fails. macOS parity: <c>CalendarService</c>
+/// (Google and Outlook only; Windows has no on-device calendar source).
+/// </summary>
+internal sealed class CalendarService
+{
+    public static readonly CalendarService Shared = new();
+
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMinutes(5);
+
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private Timer? _timer;
+    private List<CalendarMeeting> _cloud = [];
+    private bool _started;
+
+    public event Action? Changed;
+
+    public IReadOnlyList<CalendarMeeting> Today { get; private set; } = [];
+    public IReadOnlyList<CalendarMeeting> Tomorrow { get; private set; } = [];
+    public bool IsRefreshing { get; private set; }
+    public DateTimeOffset? LastUpdated { get; private set; }
+    public bool LastRefreshFailed { get; private set; }
+
+    /// <summary>True from Start to Stop. Start on a card is refused meanwhile, so a profile is never swapped under a live meeting.</summary>
+    public bool IsMeetingActive { get; private set; }
+
+    public bool HasLoaded => LastUpdated is not null;
+    public TodayState Content => TodayContent.Resolve(Today, HasLoaded, LastRefreshFailed);
+
+    private CalendarService() { }
+
+    /// <summary>Loads connections and meetings, then keeps them fresh. Safe to call again.</summary>
+    public void Start()
+    {
+        if (_started) return;
+        _started = true;
+        SupabaseService.Shared.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(SupabaseService.IsAuthenticated)) return;
+            if (SupabaseService.Shared.IsAuthenticated) _ = RefreshNowAsync(reloadConnections: true);
+            else Clear();
+        };
+        CloudCalendarService.Shared.Changed += () => Changed?.Invoke();
+        // The plan arrives after launch; rows change from basic to smart prep when it does.
+        SubscriptionService.Shared.PropertyChanged += (_, _) =>
+        {
+            Changed?.Invoke();
+            _ = CalendarMeetingTypeResolver.Shared.ResolveAsync(Today.Concat(Tomorrow).ToList());
+        };
+        EventBus.Shared.OnSessionEvent += evt =>
+        {
+            IsMeetingActive = CaptureLifecyclePolicy.IsMeetingActive(IsMeetingActive, evt.Type);
+            Changed?.Invoke();
+        };
+        _timer = new Timer(_ => _ = RefreshNowAsync(), null, PollInterval, PollInterval);
+        _ = RefreshNowAsync(reloadConnections: true);
+    }
+
+    private void Clear()
+    {
+        _cloud = [];
+        Today = [];
+        Tomorrow = [];
+        LastUpdated = null;
+        LastRefreshFailed = false;
+        CloudCalendarService.Shared.Reset();
+        CalendarMeetingTypeResolver.Shared.Reset();
+        Changed?.Invoke();
+    }
+
+    /// <summary>The refresh button. Ignored while one is running.</summary>
+    public async Task RefreshNowAsync(bool reloadConnections = false)
+    {
+        if (!await _gate.WaitAsync(0)) return;
+        try
+        {
+            IsRefreshing = true;
+            Changed?.Invoke();
+            if (reloadConnections || !CloudCalendarService.Shared.HasConnections)
+                await CloudCalendarService.Shared.RefreshConnectionsAsync();
+
+            var now = DateTimeOffset.Now;
+            var (from, to) = CalendarDay.Window(now);
+            var fetched = await CloudCalendarService.Shared.FetchMeetingsAsync(from, to);
+            var failed = false;
+            switch (fetched.Kind)
+            {
+                case CloudCalendarService.FetchKind.Fetched: _cloud = fetched.Meetings; break;
+                case CloudCalendarService.FetchKind.Failed: failed = true; break;
+            }
+
+            // A failed or throttled fetch keeps the last good list, so a dropped connection doesn't empty the screen.
+            IEnumerable<CalendarMeeting> live = CloudCalendarService.Shared.HasConnections
+                ? _cloud.Where(m => m.End > now)
+                : Array.Empty<CalendarMeeting>();
+            var (today, tomorrow) = CalendarDay.Partition(CalendarMerge.Merge(live), now);
+            Today = today;
+            Tomorrow = tomorrow;
+            LastRefreshFailed = failed;
+            // A signed-out or unconnected user has nothing to load, which is a loaded, empty list.
+            LastUpdated = now;
+            // Unclear kinds get a second opinion when the user asked for one.
+            _ = CalendarMeetingTypeResolver.Shared.ResolveAsync(Today.Concat(Tomorrow).ToList());
+        }
+        finally
+        {
+            IsRefreshing = false;
+            _gate.Release();
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Put what the event tells us on the active profile, then start the meeting like the Start button.</summary>
+    public void StartMeeting(CalendarMeeting meeting)
+    {
+        if (IsMeetingActive) return;
+        var profiles = ProfileManager.Shared;
+        // A half-typed edit would otherwise be overwritten by the saved copy.
+        profiles.FlushPendingSave();
+        // Filling the profile from the event is smart prep, for paid plans; a free plan still
+        // starts the meeting, with the profile as it is.
+        if (CalendarSmartPrep.IsUnlocked())
+        {
+            var profile = profiles.ActiveProfile;
+            if (CalendarMeetingHeuristics.Apply(CalendarMeetingHeuristics.Prefill(meeting, CalendarMeetingTypeResolver.Shared.TypeFor(meeting)), profile))
+                profiles.SaveProfile(profile);
+        }
+        EventBus.Shared.PublishMeetingToggleRequested(true);
+    }
+}

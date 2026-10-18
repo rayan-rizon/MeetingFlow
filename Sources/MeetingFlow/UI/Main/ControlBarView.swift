@@ -46,6 +46,13 @@ struct ControlBarView: View {
             barWidth = width
         }
         .animation(Self.minimizeAnimation, value: isMinimized)
+        // "Start" on a calendar event: the same start check as the button.
+        .onReceive(NotificationCenter.default.publisher(for: .startMeetingRequested)) { _ in
+            guard !sttService.isListening else { return }
+            // The start check hangs off the full bar's button.
+            isMinimized = false
+            toggleMeeting()
+        }
     }
 
     /// Matches the native panel's frame animation (duration and ease), so the

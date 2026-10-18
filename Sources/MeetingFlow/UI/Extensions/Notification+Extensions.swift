@@ -30,6 +30,8 @@ extension Notification.Name {
     /// Put the cursor in the overlay's "steer or ask" note field.
     static let answerNoteFocusRequested = Notification.Name("answerNoteFocusRequested")
     #if DEBUG
+    /// `meetingflow://debug/calendar-sheet`: open the Calendars sheet.
+    static let debugOpenCalendarSources = Notification.Name("debugOpenCalendarSources")
     /// `meetingflow://debug/fix-question`: open the question correction field.
     static let debugBeginQuestionFix = Notification.Name("debugBeginQuestionFix")
     /// `meetingflow://debug/search?q=…`: open transcript search with a query.
@@ -54,4 +56,9 @@ enum MeetingShortcut {
     static let noteLabel = "⌥⌘N"
     static let answerNowLabel = "⌥⌘↩"
     static let selectAreaLabel = "⌥⌘A"
+}
+
+extension Notification.Name {
+    /// Open the start-meeting check on the control bar, as if Start had been pressed.
+    static let startMeetingRequested = Notification.Name("startMeetingRequested")
 }

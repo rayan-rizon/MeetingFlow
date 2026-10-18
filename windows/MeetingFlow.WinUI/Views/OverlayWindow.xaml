@@ -1164,6 +1164,57 @@
                             </Grid>
                         </Border>
 
+                        <!-- ═══ CALENDAR REMINDER BANNER (lowest priority) ═══ -->
+                        <Border Grid.Row="0"
+                                x:Name="ReminderBanner"
+                                Visibility="{Binding ShowReminderBanner, Converter={StaticResource BoolToVisibilityConverter}}"
+                                CornerRadius="{StaticResource SmallCardRadius}"
+                                Padding="12,6"
+                                Margin="0,0,0,4"
+                                BorderThickness="0,1,0,0">
+                            <Border.Background>
+                                <SolidColorBrush Color="#FFFFFF" Opacity="0.07"/>
+                            </Border.Background>
+                            <Border.BorderBrush>
+                                <SolidColorBrush Color="#FFFFFF" Opacity="0.16"/>
+                            </Border.BorderBrush>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="{Binding ReminderMessage}"
+                                           Foreground="{StaticResource TextPrimary}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           MaxLines="0"
+                                           VerticalAlignment="Center"/>
+                                <Button Grid.Column="1"
+                                        Content="Start"
+                                        Command="{Binding StartReminderCommand}"
+                                        AutomationProperties.Name="Start this meeting"
+                                        Background="{StaticResource AccentOrange}"
+                                        Foreground="White"
+                                        BorderThickness="0"
+                                        CornerRadius="12"
+                                        Padding="10,3"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center"/>
+                                <Button Grid.Column="2"
+                                        Command="{Binding DismissReminderCommand}"
+                                        AutomationProperties.Name="Dismiss reminder"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Padding="4"
+                                        VerticalAlignment="Center">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="9"
+                                              Foreground="{StaticResource TextDimmed}"/>
+                                </Button>
+                            </Grid>
+                        </Border>
+
 </StackPanel>
 </ScrollViewer>
                     <Border Grid.Row="2"

@@ -133,6 +133,20 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.ClickThrough = value);
     }
 
+    /// <summary>Opt-in: ask the AI what kind of meeting an unclear event is (macOS <c>calendarAIMeetingType</c>). Off by default.</summary>
+    public bool CalendarAIMeetingType
+    {
+        get => _data.CalendarAIMeetingType;
+        set => Update(d => d.CalendarAIMeetingType = value);
+    }
+
+    /// <summary>The "meeting starts in 5 min" banner in the overlay (macOS <c>calendarRemindersEnabled</c>).</summary>
+    public bool CalendarRemindersEnabled
+    {
+        get => _data.CalendarRemindersEnabled;
+        set => Update(d => d.CalendarRemindersEnabled = value);
+    }
+
     public bool AutoSuggest
     {
         get => _data.AutoSuggest;
@@ -526,6 +540,8 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public double TranscriptFontSize { get; set; } = 14.0;
         public bool StealthMode { get; set; } = true;
         public bool ClickThrough { get; set; }
+        public bool CalendarRemindersEnabled { get; set; } = true;
+        public bool CalendarAIMeetingType { get; set; }
         public bool AutoSuggest { get; set; } = true;
         public bool EnableSystemAudio { get; set; }
         public bool TeleprompterMode { get; set; }

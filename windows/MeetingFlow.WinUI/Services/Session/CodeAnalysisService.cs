@@ -211,12 +211,23 @@ public sealed class CodeAnalysisService
         return SendProxyRequestAsync("openrouter_generate", model, JsonSerializer.Serialize(body), ct);
     }
 
+    /// <summary>
+    /// A short, non-streaming generation for small background jobs, such as the calendar's meeting-type
+    /// label. Background priority yields to anything the user is waiting on.
+    /// </summary>
+    internal static Task<string> GenerateShortTextAsync(string prompt, string system, int maxTokens, CancellationToken ct)
+    {
+        var body = new { prompt, system_instruction = system, temperature = 0.0, max_output_tokens = maxTokens };
+        return SendProxyRequestAsync("openrouter_generate", AppConfig.PrimaryGeminiModel, JsonSerializer.Serialize(body), ct, background: true);
+    }
+
     private static async Task<string> SendProxyRequestAsync(
         string requestType,
         string model,
         string bodyJson,
         CancellationToken ct,
-        bool requestedModel = true)
+        bool requestedModel = true,
+        bool background = false)
     {
         var token = await SupabaseService.Shared.GetAccessTokenAsync(forceRefresh: false);
         using var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
@@ -230,6 +241,7 @@ public sealed class CodeAnalysisService
         // limit is not enforced per profile.
         if (requestedModel) request.Headers.Add("x-requested-model", model);
         if (ProxyProfileIdentifier.Current() is { } profileId) request.Headers.Add("x-profile-id", profileId);
+        if (background) request.Headers.Add("x-request-priority", "background");
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
 
         using var response = await Http.SendAsync(request, ct);

@@ -168,6 +168,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             EventBus.Shared.PublishRetryLastResponseRequested();
         });
         DismissWarningCommand = new WinUIRelayCommand(() => WarningMessage = string.Empty);
+        StartReminderCommand = new WinUIRelayCommand(() => CalendarReminderCenter.Shared.StartCurrent());
+        DismissReminderCommand = new WinUIRelayCommand(() => CalendarReminderCenter.Shared.Dismiss());
         RequestScreenCaptureCommand = new WinUIRelayCommand(() => EventBus.Shared.PublishScreenCaptureRequested());
         ReturnToLatestAnswerCommand = new WinUIRelayCommand(() =>
         {
@@ -233,6 +235,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnWarning += HandleWarning;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
+        CalendarReminderCenter.Shared.Changed += HandleReminderChanged;
+        CalendarReminderCenter.Shared.Start();
         EventBus.Shared.OnSystemAudioStateChanged += NotifyPopoverRowsChanged;
         ProfileManager.Shared.Profiles.CollectionChanged += (_, _) => RefreshProfileChoices();
         ProfileManager.Shared.PropertyChanged += (_, _) => RefreshProfileChoices();
@@ -350,10 +354,28 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(ShowBanner));
         OnPropertyChanged(nameof(ShowWarningBanner));
+        OnPropertyChanged(nameof(ShowReminderBanner));
     }
 
-    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning);
+    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning || HasReminder);
     public bool ShowWarningBanner => ShowBanner && !HasError && HasWarning;
+
+    // ── Calendar reminder ────────────────────────────────────
+    // "Your meeting starts in 4 min" with a Start button (macOS UnifiedView reminder banner). It is the
+    // lowest-priority banner: an error or a warning replaces it, and it returns when they clear.
+
+    private string _reminderMessage = string.Empty;
+    public string ReminderMessage
+    {
+        get => _reminderMessage;
+        private set { if (SetField(ref _reminderMessage, value)) { OnPropertyChanged(nameof(HasReminder)); NotifyBannerChanged(); } }
+    }
+    public bool HasReminder => !string.IsNullOrEmpty(ReminderMessage);
+    public bool ShowReminderBanner => ShowBanner && !HasError && !HasWarning && HasReminder;
+    public ICommand StartReminderCommand { get; private set; } = null!;
+    public ICommand DismissReminderCommand { get; private set; } = null!;
+
+    private void HandleReminderChanged() => EventBus.DispatchUI(() => ReminderMessage = CalendarReminderCenter.Shared.Message);
 
     private bool _canRetryLastResponse;
     public bool CanRetryLastResponse
@@ -2446,6 +2468,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnWarning -= HandleWarning;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
+        CalendarReminderCenter.Shared.Changed -= HandleReminderChanged;
         EventBus.Shared.OnSystemAudioStateChanged -= NotifyPopoverRowsChanged;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady -= PresentReport;

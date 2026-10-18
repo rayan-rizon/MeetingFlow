@@ -417,15 +417,18 @@ struct MeetingKindStyle {
     let icon: String
     let tint: Color
 
+    /// One neutral tint for every kind: the icon and the label already say which
+    /// it is, and an orange badge on an orange wash was hard to read.
     init(_ type: MeetingType?) {
+        let quiet = Color.settingsSecondary
         switch type {
-        case nil, .interview?: (label, icon, tint) = ("Interview", "briefcase.fill", .brandOrange)
-        case .meeting?: (label, icon, tint) = ("Team meeting", "person.3.fill", .statusInfo)
-        case .clientCall?: (label, icon, tint) = ("Client call", "phone.fill", .statusInfo)
-        case .presentation?: (label, icon, tint) = ("Presentation", "person.wave.2.fill", .statusInfo)
-        case .casual?: (label, icon, tint) = ("Conversation", "bubble.left.and.bubble.right.fill", .statusInfo)
-        case .brainstorming?: (label, icon, tint) = ("Brainstorm", "lightbulb.fill", .statusInfo)
-        case .unknown?: (label, icon, tint) = ("Meeting", "waveform", .statusInfo)
+        case nil, .interview?: (label, icon, tint) = ("Interview", "briefcase.fill", quiet)
+        case .meeting?: (label, icon, tint) = ("Team meeting", "person.3.fill", quiet)
+        case .clientCall?: (label, icon, tint) = ("Client call", "phone.fill", quiet)
+        case .presentation?: (label, icon, tint) = ("Presentation", "person.wave.2.fill", quiet)
+        case .casual?: (label, icon, tint) = ("Conversation", "bubble.left.and.bubble.right.fill", quiet)
+        case .brainstorming?: (label, icon, tint) = ("Brainstorm", "lightbulb.fill", quiet)
+        case .unknown?: (label, icon, tint) = ("Meeting", "waveform", quiet)
         }
     }
 }
@@ -475,14 +478,14 @@ private struct HistoryScopeChip: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
-                .foregroundStyle(isSelected ? Color.brandOrangeSoft : .secondary)
+                .foregroundStyle(isSelected ? Color.primary : .secondary)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 5)
                 .background(
-                    Capsule().fill(isSelected ? Color.brandOrange.opacity(0.14) : PillChrome.fill(colorScheme).opacity(0.6))
+                    Capsule().fill(isSelected ? Color.primary.opacity(0.14) : PillChrome.fill(colorScheme).opacity(0.6))
                 )
                 .overlay(
-                    Capsule().strokeBorder(isSelected ? Color.brandOrange.opacity(0.35) : Color.clear, lineWidth: 0.7)
+                    Capsule().strokeBorder(isSelected ? Color.primary.opacity(0.22) : Color.clear, lineWidth: 0.7)
                 )
                 .contentShape(Capsule())
         }
@@ -551,7 +554,7 @@ private struct HistoryRow: View {
             if summary.hasNotes {
                 Image(systemName: "note.text")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Color.brandOrangeSoft)
+                    .foregroundStyle(Color.settingsSecondary)
                     .padding(.top, 2)
                     .help("Notes ready")
             }
@@ -561,7 +564,7 @@ private struct HistoryRow: View {
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(isSelected
-                      ? Color.brandOrange.opacity(0.12)
+                      ? Color.primary.opacity(0.09)
                       : (isHovering ? Color.primary.opacity(0.05) : Color.clear))
         )
         .overlay(alignment: .leading) {

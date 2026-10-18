@@ -23,3 +23,9 @@ verify_jwt = false
 # Private scheduler credential is checked inside the recovery worker.
 [functions.reconcile-credit-packs]
 verify_jwt = false
+
+# Google and Microsoft send the user's browser back here with `code` and
+# `state`, and a browser redirect cannot carry a JWT. The signed `state` (GET)
+# and the user's token (POST) are checked inside the function.
+[functions.calendar-oauth]
+verify_jwt = false

@@ -1,5 +1,13 @@
 import SwiftUI
 
+extension Color {
+    /// Descriptions and captions on settings surfaces. The system `.secondary`
+    /// is about 55% and drops to roughly 3:1 on the lifted glass cards, which is
+    /// what made the helper text hard to read. This stays above 4.5:1 in both
+    /// appearances and still sits clearly below the primary label.
+    static let settingsSecondary = Color.primary.opacity(0.74)
+}
+
 public struct ModernSettingsSection<Content: View>: View {
     let title: String
     let icon: String?

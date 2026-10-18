@@ -9,6 +9,9 @@ struct WarningBannerView: View {
     /// Screen Recording grant, for one — cannot be resolved anywhere inside the
     /// app, so sending the user to the app's own settings is a dead end.
     var showsAction: Bool = true
+    /// SF Symbol for a notice that is neither a warning nor an error, such as
+    /// a calendar reminder. Defaults to the warning triangle.
+    var icon: String? = nil
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
     var onDismiss: (() -> Void)? = nil
@@ -21,7 +24,7 @@ struct WarningBannerView: View {
                     .fill((isError ? Color.statusDanger : Color.brandOrange).opacity(0.15))
                     .frame(width: 28, height: 28)
                 
-                Image(systemName: isError ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill")
+                Image(systemName: icon ?? (isError ? "exclamationmark.octagon.fill" : "exclamationmark.triangle.fill"))
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(isError ? Color.statusDanger : Color.brandOrange)
             }

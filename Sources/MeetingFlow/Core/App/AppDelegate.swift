@@ -702,6 +702,44 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 UserDefaults.standard.set(minimized, forKey: "isControlBarMinimized")
             }
             NotificationCenter.default.post(name: .controlBarMinimized, object: minimized)
+        case "/overlay":
+            // Brings the floating panel forward, for screenshots of the banners.
+            UnifiedWindowController.shared.show()
+        case "/seed-calendar":
+            // Sample meetings in memory only; no calendar is read or written.
+            // `?kind=tomorrow|empty|loading` shows the other strip states.
+            let kind = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "kind" })?.value ?? "today"
+            CalendarService.shared.debugSeedSampleMeetings(kind: kind)
+        case "/calendar-start":
+            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "id" })?.value ?? "dbg-2"
+            CalendarService.shared.debugStartSample(id: id)
+        case "/calendar-connect":
+            // `?provider=google|microsoft`: starts the real sign-in. Stealth must
+            // be off for it to open, so this turns it off; `/stealth?on=1` after.
+            let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "provider" })?.value ?? "google"
+            if let provider = CloudCalendarProvider(rawValue: name) {
+                UserDefaults.standard.set(false, forKey: "isStealthMode")
+                Task { @MainActor in await CloudCalendarService.shared.connect(provider) }
+            }
+        case "/calendar-refresh":
+            Task { @MainActor in
+                await CloudCalendarService.shared.refreshConnections()
+                CalendarService.shared.refreshNow()
+            }
+        case "/calendar-ai":
+            // `/debug/calendar-ai?on=1|0`: the opt-in, without the consent sheet.
+            let on = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "on" })?.value ?? "1"
+            CalendarMeetingTypeResolver.shared.isEnabled = on != "0"
+        case "/calendar-sheet":
+            NotificationCenter.default.post(name: .debugOpenCalendarSources, object: nil)
+        case "/calendar-restore":
+            CalendarService.shared.debugRestoreProfile()
+        case "/clear-calendar":
+            CalendarService.shared.debugClearSampleMeetings()
         default:
             AppLogger.app.info("Ignored debug URL \(path, privacy: .public)")
         }

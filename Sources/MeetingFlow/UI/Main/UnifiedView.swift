@@ -10,6 +10,7 @@ struct UnifiedView: View {
     @ObservedObject private var sttService = STTService.shared
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @ObservedObject private var responseManager = ResponseManager.shared
+    @ObservedObject private var calendarReminder = CalendarReminderCenter.shared
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -28,6 +29,7 @@ struct UnifiedView: View {
             || sttService.warningMessage != nil
             || responseManager.lastErrorMessage != nil
             || showsPermissionBanner
+            || calendarReminder.current != nil
     }
 
     var body: some View {
@@ -85,6 +87,18 @@ struct UnifiedView: View {
                         withAnimation(.easeOut(duration: 0.2)) {
                             responseManager.dismissError()
                         }
+                    }
+                )
+            } else if calendarReminder.current != nil {
+                // Lowest priority: never hides an error that needs attention.
+                WarningBannerView(
+                    message: calendarReminder.message,
+                    isError: false,
+                    icon: "calendar",
+                    actionTitle: "Start",
+                    action: { calendarReminder.startCurrent() },
+                    onDismiss: {
+                        withAnimation(.easeOut(duration: 0.2)) { calendarReminder.dismiss() }
                     }
                 )
             }

@@ -143,6 +143,7 @@ public sealed class MeetingsPage : UserControl
         _countLine.Foreground = _ink("TextSecondary");
         heading.Children.Add(_countLine);
         top.Children.Add(heading);
+        top.Children.Add(new TodayMeetingsStrip(_ink));
         _search.CornerRadius = new CornerRadius(9);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_search, "Search meetings");
         top.Children.Add(_search);

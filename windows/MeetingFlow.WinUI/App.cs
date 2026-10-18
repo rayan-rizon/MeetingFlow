@@ -961,6 +961,7 @@ public sealed partial class App : Application
 
     /// <summary>
     /// Routes a meetingflow:// URI to the appropriate handler.
+    ///   meetingflow://calendar        — Google / Outlook calendar sign-in result
     ///
     /// Supported paths:
     ///   meetingflow://auth/callback   — Supabase OAuth redirect
@@ -982,6 +983,23 @@ public sealed partial class App : Application
                 try { await SupabaseService.Shared.HandleOAuthCallbackAsync(uri.ToString()); }
                 catch (Exception ex) { AppLogger.Auth.Error("OAuth callback failed", ex); }
             });
+        // meetingflow://calendar?status=connected — the calendar-oauth function sends the browser here
+        // after a Google / Outlook sign-in. It carries a result word only, never a token.
+        if (uri.Host.Equals("calendar", StringComparison.OrdinalIgnoreCase))
+        {
+            AppLogger.Core.Info("URL activation: calendar sign-in returned");
+            _dispatcherQueue?.TryEnqueue(async () =>
+            {
+                try
+                {
+                    await CloudCalendarService.Shared.HandleCallbackAsync(uri);
+                    ShowSettingsWindow(tabIndex: SettingsViewModel.HistoryTabIndex);
+                }
+                catch (Exception ex) { AppLogger.Net.Warning($"Calendar callback failed: {ex.GetType().Name}"); }
+            });
+            return;
+        }
+
             return;
         }
 

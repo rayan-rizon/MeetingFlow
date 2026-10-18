@@ -41,6 +41,7 @@ public struct HistoryDataView: View {
                     .background(Color.statusWarning.opacity(0.10))
                     Divider()
                 }
+                TodayMeetingsStrip()
                 SessionHistoryView()
             }
         }

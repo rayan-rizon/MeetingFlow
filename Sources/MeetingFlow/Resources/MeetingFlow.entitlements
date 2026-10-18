@@ -22,6 +22,10 @@
     <key>com.apple.security.device.audio-input</key>
     <true/>
 
+    <!-- Calendars: read today's meetings through EventKit (read-only use) -->
+    <key>com.apple.security.personal-information.calendars</key>
+    <true/>
+
     <!-- User-selected files (read-only — for importing config / templates) -->
     <key>com.apple.security.files.user-selected.read-only</key>
     <true/>

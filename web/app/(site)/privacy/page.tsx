@@ -15,6 +15,7 @@ const TOC = [
   { id: "controller", label: "Who we are" },
   { id: "audio", label: "Meeting audio" },
   { id: "collect", label: "What we collect" },
+  { id: "calendar", label: "Calendars" },
   { id: "basis", label: "Why we may hold it" },
   { id: "processors", label: "Processors" },
   { id: "transfers", label: "International transfers" },
@@ -34,7 +35,7 @@ export default function PrivacyPage() {
       eyebrow="Legal"
       title="Privacy policy"
       intro="Meeting Flow listens to meetings, so the honest version of this page matters more than the boilerplate. Here is exactly what is collected, where your audio goes, who else touches it, and how to get rid of it."
-      updated="13 October 2026"
+      updated="19 October 2026"
       toc={TOC}
     >
       <h2 id="summary">Summary</h2>
@@ -49,6 +50,11 @@ export default function PrivacyPage() {
           leaves your machine at all.
         </li>
         <li>Transcripts are not stored on our servers. Meeting reports are built and kept on your device.</li>
+        <li>
+          If you connect a Google or Outlook calendar, we read your events to
+          show today&apos;s meetings. We store only an encrypted access key, never
+          your events, and you can disconnect at any time.
+        </li>
         <li>We never sell personal data, and we do not use your content to train models.</li>
         <li>You can delete your account and everything attached to it from the dashboard, immediately.</li>
       </ul>
@@ -151,6 +157,91 @@ export default function PrivacyPage() {
         </li>
       </ul>
 
+      <h2 id="calendar">Calendars</h2>
+      <p>
+        You can show today&apos;s meetings in the app and start each one with its
+        type, company and agenda already filled in. This is optional and off until
+        you turn it on. There are two ways to do it.
+      </p>
+
+      <h3>The calendars already on your Mac</h3>
+      <ul>
+        <li>
+          The macOS app can read the calendars set up in the Calendar app, after
+          you grant access in the macOS permission prompt. Events are read on
+          your device and are not sent to us.
+        </li>
+      </ul>
+
+      <h3>Google Calendar and Outlook accounts you connect</h3>
+      <ul>
+        <li>
+          <strong>What we ask for.</strong> Read-only access to your calendar
+          events (Google: <code>calendar.events.readonly</code>; Microsoft:{" "}
+          <code>Calendars.Read</code>), and your account email so we can show
+          which account is connected. We cannot create, change or delete events.
+        </li>
+        <li>
+          <strong>What we store.</strong> An encrypted refresh token, the
+          connected account&apos;s email address and the connection status. We do
+          not store your events: they are fetched when the app asks, passed to
+          your device, and discarded.
+        </li>
+        <li>
+          <strong>What we read.</strong> For each event of the day: title, start
+          and end time, attendees&apos; names and email addresses, location, and
+          the start of the description (used to find a Zoom, Meet or Teams link).
+        </li>
+        <li>
+          <strong>Disconnecting.</strong> Disconnect any account in the app under
+          Meetings, then the Today menu, then Manage calendars. We delete the
+          stored token and revoke it with Google. You can also remove Meeting Flow
+          at{" "}
+          <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>{" "}
+          or{" "}
+          <a href="https://account.microsoft.com/privacy/app-access">account.microsoft.com/privacy/app-access</a>.
+          Deleting your Meeting Flow account removes every stored connection.
+        </li>
+      </ul>
+
+      <h3>How calendar data is used, either way</h3>
+      <ul>
+        <li>
+          <strong>How it is used.</strong> To show your meetings and to fill in
+          your context profile when you press Start on one: its type, the other
+          side&apos;s company (taken from attendees&apos; email domains) and an
+          agenda line made from the title and attendees. That profile is stored
+          on your device. Like the rest of your context profile, it is sent to our
+          model providers only to generate answers during a meeting you start.
+        </li>
+        <li>
+          <strong>Optional AI for unclear meetings.</strong> Most meetings are
+          recognised on your device from their title and who is invited. If you
+          turn on &ldquo;Use AI for unclear meetings&rdquo; (off by default, paid
+          plans only), then for an event that is not clear we send our AI service
+          its title, its length and the company domains of the other people
+          invited, and it replies with one word: the kind of meeting. We never
+          send names, email addresses, notes, locations or meeting links. The
+          request is used only to give you that label, is not used to train
+          models, and uses a small amount of your credits. You can turn it off at
+          any time.
+        </li>
+        <li>
+          <strong>What we do not do.</strong> We do not sell calendar data, use it
+          for advertising, let people read it, or use it to train models. We do
+          not use it for anything other than the features described here.
+        </li>
+      </ul>
+
+      <p>
+        Meeting Flow&apos;s use and transfer to any other app of information
+        received from Google APIs will adhere to the{" "}
+        <a href="https://developers.google.com/terms/api-services-user-data-policy">
+          Google API Services User Data Policy
+        </a>
+        , including the Limited Use requirements.
+      </p>
+
       <h2 id="basis">Why we may hold it</h2>
       <p>
         For users in the UK, EU and other regions with equivalent law, our legal
@@ -242,6 +333,7 @@ export default function PrivacyPage() {
         <li><strong>Account and subscription records</strong> — for as long as the account exists.</li>
         <li><strong>Usage and billing counters</strong> — 24 months, for billing accuracy, support and dispute resolution.</li>
         <li><strong>Service health events</strong> — 90 days.</li>
+        <li><strong>Calendar connections</strong> — the encrypted token and account email, until you disconnect or delete your account. Events are not stored.</li>
         <li><strong>Context profile</strong> — encrypted on your device until you change or clear it in the desktop app. Profile content is sent only when needed to generate an answer.</li>
         <li>
           <strong>On deletion</strong> — everything tied to your user id is
