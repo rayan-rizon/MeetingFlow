@@ -298,13 +298,10 @@ struct SubscriptionView: View {
             } label: {
                 Text("Sign in")
                     .font(.system(size: 11.5, weight: .semibold))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(Color.brandOrange)
-                    .foregroundStyle(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    .padding(.horizontal, 2)
+                    .padding(.vertical, 1)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pillProminent)
             .accessibilityHint("Opens the sign-in window")
         }
         .padding(12)
@@ -686,12 +683,16 @@ struct SubscriptionView: View {
                         .foregroundColor(.statusSuccess)
                     Text("Current plan")
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.primary.opacity(0.85))
                     Spacer()
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 7)
-                .meetingFlowRoundedGlass(cornerRadius: 9, tint: Color.statusSuccess.opacity(0.08))
+                .padding(.vertical, 9)
+                // A status, not a control: a quiet green capsule with a hairline,
+                // the same shape as the action buttons on the cards beside it
+                // but without their orange, so it can't be mistaken for one.
+                .background(Capsule().fill(Color.statusSuccess.opacity(0.14)))
+                .overlay(Capsule().strokeBorder(Color.statusSuccess.opacity(0.35), lineWidth: 0.75))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Current plan: \(plan.name)")
             } else if auth.isAuthenticated && !canUpgrade
@@ -723,38 +724,7 @@ struct SubscriptionView: View {
                 .accessibilityLabel("Downgrade to \(plan.name)")
                 .accessibilityHint("Reviews switching to the \(plan.name) plan")
             } else {
-                Button(action: {
-                    if auth.isAuthenticated {
-                        upgradeAction(plan)
-                    } else {
-                        (NSApp.delegate as? AppDelegate)?.showAuthGate()
-                    }
-                }) {
-                    HStack(spacing: 4) {
-                        Spacer()
-                        if upgradingPlanId == plan.id {
-                            ProgressView()
-                                .controlSize(.mini)
-                                .scaleEffect(0.6)
-                            Text("Opening…")
-                        } else {
-                            Text(auth.isAuthenticated
-                                 ? (canUpgrade ? "Upgrade" : (plan.sort_order < (subscriptionService.currentPlan?.sort_order ?? 0) ? "Downgrade" : "Change plan"))
-                                 : "Get Started")
-                        }
-                        Spacer()
-                    }
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .frame(maxWidth: .infinity)
-                }
-                .controlSize(.large)
-                .meetingFlowGlassButtonStyle(prominent: canUpgrade)
-                .buttonBorderShape(.capsule)
-                .disabled(upgradingPlanId != nil)
-                .accessibilityLabel(auth.isAuthenticated
-                                    ? (canUpgrade ? "Upgrade to \(plan.name)" : (plan.sort_order < (subscriptionService.currentPlan?.sort_order ?? 0) ? "Downgrade to \(plan.name)" : "Change to \(plan.name)"))
-                                    : "Get started with \(plan.name)")
-                .accessibilityHint("Opens checkout for the \(plan.name) plan")
+                planActionButton(plan, canUpgrade: canUpgrade)
             }
         }
         .padding(14)
@@ -766,6 +736,68 @@ struct SubscriptionView: View {
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: isAnnualBilling)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(plan.name) plan")
+    }
+
+    private func planActionNames(_ plan: PlanRow, canUpgrade: Bool) -> (title: String, accessibilityName: String) {
+        if !auth.isAuthenticated {
+            return ("Get Started", "Get started with \(plan.name)")
+        }
+        if canUpgrade {
+            return ("Upgrade", "Upgrade to \(plan.name)")
+        }
+        let isLowerTier = plan.sort_order < (subscriptionService.currentPlan?.sort_order ?? 0)
+        return isLowerTier
+            ? ("Downgrade", "Downgrade to \(plan.name)")
+            : ("Change plan", "Change to \(plan.name)")
+    }
+
+    /// Get Started / Upgrade / Change plan on a plan card. A separate function
+    /// because inline, the card body was too large for the type checker.
+    @ViewBuilder
+    private func planActionButton(_ plan: PlanRow, canUpgrade: Bool) -> some View {
+        let (actionTitle, actionAccessibilityName) = planActionNames(plan, canUpgrade: canUpgrade)
+
+        let tap: () -> Void = {
+            if auth.isAuthenticated {
+                upgradeAction(plan)
+            } else {
+                (NSApp.delegate as? AppDelegate)?.showAuthGate()
+            }
+        }
+        let isOpening = upgradingPlanId == plan.id
+        let label = HStack(spacing: 4) {
+            Spacer()
+            if isOpening {
+                ProgressView()
+                    .controlSize(.mini)
+                    .scaleEffect(0.6)
+                Text("Opening…")
+            } else {
+                Text(actionTitle)
+            }
+            Spacer()
+        }
+        .font(.system(size: 10.5, weight: .semibold))
+        .frame(maxWidth: .infinity)
+
+        // Upgrading is the card's one primary action, so it gets the brand pill
+        // used everywhere else; sideways moves stay a neutral pill. The glass
+        // style filled the prominent case with a muted orange that matched no
+        // other button in the app.
+        Group {
+            if canUpgrade {
+                Button(action: tap) { label.padding(.vertical, 3) }
+                    .buttonStyle(.pillProminent)
+            } else {
+                // `.buttonBorderShape(.capsule)` is ignored by the glass style, which
+                // drew these as small-radius rectangles beside the pill above.
+                Button(action: tap) { label.padding(.vertical, 3) }
+                    .buttonStyle(.pill)
+            }
+        }
+        .disabled(upgradingPlanId != nil)
+        .accessibilityLabel(actionAccessibilityName)
+        .accessibilityHint("Opens checkout for the \(plan.name) plan")
     }
 
     private func planCardBadge(

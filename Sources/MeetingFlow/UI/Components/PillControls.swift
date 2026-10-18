@@ -64,18 +64,71 @@ struct PillButtonStyle: ButtonStyle {
 /// the fill to AppKit: it blends the tint with its own material, so the same
 /// `brandOrange` came out visibly duller than a capsule filled with that colour
 /// directly. Two "primary orange" buttons in the app did not match each other.
+///
+/// Same surface as the Start Meeting and Sign In buttons: light from above, a
+/// touch of depth below, and an inset hairline. Disabled, it drops the orange
+/// for the neutral pill chrome — the old 45%-opacity orange composited into a
+/// muddy brown that read as a rendering bug rather than "not available yet".
 struct PillProminentButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
     func makeBody(configuration: Configuration) -> some View {
+        PillProminentBody(configuration: configuration)
+    }
+}
+
+/// The body lives in its own view because a `ButtonStyle` cannot hold `@State`,
+/// and hover needs it: the button brightens under the pointer and dims a little
+/// when pressed, so it answers to the cursor like the Start Meeting button does.
+private struct PillProminentBody: View {
+    let configuration: ButtonStyleConfiguration
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    var body: some View {
         configuration.label
             .font(PillChrome.buttonFont)
-            .foregroundStyle(.white)
+            .foregroundStyle(isEnabled ? Color.white : Color.primary.opacity(0.4))
             .padding(.horizontal, PillChrome.horizontalPadding)
             .padding(.vertical, PillChrome.verticalPadding)
-            .background(Color.brandOrange, in: Capsule())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.78 : 1.0) : 0.45)
+            .background {
+                if isEnabled {
+                    ZStack {
+                        Capsule().fill(Color.brandOrange)
+                        Capsule().fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(isHovered ? 0.24 : 0.16), .clear, Color.black.opacity(0.10)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                    }
+                } else {
+                    Capsule().fill(PillChrome.fill(colorScheme))
+                }
+            }
+            .overlay {
+                Capsule().strokeBorder(
+                    isEnabled
+                        ? AnyShapeStyle(LinearGradient(
+                            colors: [Color.white.opacity(isHovered ? 0.55 : 0.42), Color.white.opacity(0.06), Color.black.opacity(0.18)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ))
+                        : AnyShapeStyle(PillChrome.stroke(colorScheme)),
+                    lineWidth: isEnabled ? 1 : 0.8
+                )
+            }
+            // A soft, short shadow lifts the enabled button off the card.
+            .shadow(color: Color.brandOrange.opacity(isEnabled ? (isHovered ? 0.34 : 0.20) : 0),
+                    radius: isHovered ? 6 : 3, y: isHovered ? 3 : 2)
+            .opacity(isEnabled && configuration.isPressed ? 0.82 : 1.0)
+            .scaleEffect(isEnabled && configuration.isPressed ? 0.98 : 1.0)
             .contentShape(Capsule())
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
+            .onHover { isHovered = $0 }
     }
 }
 

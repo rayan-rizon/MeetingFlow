@@ -90,7 +90,28 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     public string SwitchLinkText => $"Switch to {Name}";
     public string SwitchLinkAutomationName => $"Downgrade to {Name}";
     public string PlanActionText => IsCurrent ? "Current plan" : UpgradeButtonText;
-    public Brush PlanActionBrush => new SolidColorBrush(CanUpgrade ? Color.FromArgb(255, 255, 85, 0) : Color.FromArgb(50, 128, 128, 128));
+    // Same orange surface as the control bar and auth buttons: lit from above
+    // (#FF7029 = brand orange + white@0.16), shaded below (#E64D00 = + black@0.10),
+    // with an inset hairline. "Current plan" is a status, so it is a quiet green
+    // instead of the neutral grey, and never reads as an orange action.
+    public Brush PlanActionBrush => CanUpgrade
+        ? Vertical(Color.FromArgb(255, 255, 112, 41), Color.FromArgb(255, 255, 85, 0), Color.FromArgb(255, 230, 77, 0))
+        : new SolidColorBrush(IsCurrent ? Color.FromArgb(36, 52, 211, 153) : Color.FromArgb(50, 128, 128, 128));
+    public Brush PlanActionEdgeBrush => CanUpgrade
+        ? Vertical(Color.FromArgb(107, 255, 255, 255), Color.FromArgb(15, 255, 255, 255), Color.FromArgb(46, 0, 0, 0))
+        : new SolidColorBrush(IsCurrent ? Color.FromArgb(89, 52, 211, 153) : Color.FromArgb(36, 255, 255, 255));
+
+    private static LinearGradientBrush Vertical(Color top, Color middle, Color bottom) => new()
+    {
+        StartPoint = new Windows.Foundation.Point(0.5, 0),
+        EndPoint = new Windows.Foundation.Point(0.5, 1),
+        GradientStops =
+        {
+            new GradientStop { Color = top, Offset = 0 },
+            new GradientStop { Color = middle, Offset = 0.5 },
+            new GradientStop { Color = bottom, Offset = 1 },
+        },
+    };
     public Brush PlanSurfaceBrush => new SolidColorBrush(IsCurrent ? Color.FromArgb(30, 52, 211, 153) : Color.FromArgb(18, 128, 128, 128));
     public string CurrentLabel => "CURRENT PLAN";
     public Visibility ShowCurrentLabel => IsCurrent ? Visibility.Visible : Visibility.Collapsed;

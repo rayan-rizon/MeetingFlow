@@ -33,11 +33,23 @@
             <SolidColorBrush x:Key="AccentBlue" Color="#7DD3FC"/>
             <SolidColorBrush x:Key="AccentGreen" Color="#34D399"/>
             <SolidColorBrush x:Key="AccentOrange" Color="#FF5500"/>
+            <!-- Brand-orange button surface shared with the control bar and auth form: lit from
+                 above (#FF7029 = orange + white@0.16), shaded below (#E64D00 = orange + black@0.10),
+                 inset 1pt hairline bright on top and faintly dark underneath. -->
+            <LinearGradientBrush x:Key="PrimaryPillFill" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#FF7029" Offset="0"/><GradientStop Color="#FF5500" Offset="0.5"/><GradientStop Color="#E64D00" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="PrimaryPillFillHover" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#FF7C3B" Offset="0"/><GradientStop Color="#FF6020" Offset="0.5"/><GradientStop Color="#EC5300" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="PrimaryPillEdge" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#6BFFFFFF" Offset="0"/><GradientStop Color="#0FFFFFFF" Offset="0.5"/><GradientStop Color="#2E000000" Offset="1"/>
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="AccentRed" Color="#F87171"/>
             <SolidColorBrush x:Key="AccentPurple" Color="#C084FC"/>
             <SolidColorBrush x:Key="TextPrimary" Color="#F5F5F7"/>
-            <SolidColorBrush x:Key="TextSecondary" Color="#B3FFFFFF"/>
-            <SolidColorBrush x:Key="TextMuted" Color="#66FFFFFF"/>
+            <SolidColorBrush x:Key="TextSecondary" Color="#D1FFFFFF"/>
+            <SolidColorBrush x:Key="TextMuted" Color="#A6FFFFFF"/>
             <!-- Sidebar glyphs. macOS renders every nav icon in the same neutral tone and lets
                  the selected row's fill carry the state; the Windows port had tinted each one a
                  different accent, which read as six unrelated features rather than one list. -->
@@ -404,10 +416,18 @@
                         </Grid>
                     </Button>
                     <Button Content="Sign In" HorizontalAlignment="Stretch" CornerRadius="14" MinHeight="32"
-                            FontSize="12" FontWeight="SemiBold" Background="{StaticResource AccentOrange}" Foreground="White" BorderThickness="0"
+                            FontSize="12" FontWeight="SemiBold" Background="{StaticResource PrimaryPillFill}" Foreground="White"
+                            BorderThickness="1" BorderBrush="{StaticResource PrimaryPillEdge}"
                             Command="{x:Bind ViewModel.SignInCommand}"
                             Visibility="{x:Bind InverseVisibility(ViewModel.IsAuthenticated), Mode=OneWay}"
-                            AutomationProperties.Name="Sign in"/>
+                            AutomationProperties.Name="Sign in">
+                        <Button.Resources>
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
+                                <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
+                                <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
+                            </Button.Resources>
+                    </Button>
                 </Grid>
             </Grid>
         </Border>
@@ -563,10 +583,17 @@
                                         HorizontalAlignment="Stretch"
                                         Padding="12,6"
                                         CornerRadius="14"
-                                        Background="{StaticResource AccentOrange}"
-                                        BorderThickness="0"
+                                        Background="{StaticResource PrimaryPillFill}"
+                                        BorderBrush="{StaticResource PrimaryPillEdge}"
+                                        BorderThickness="1"
                                         Foreground="White"
                                         FontWeight="SemiBold">
+                                    <Button.Resources>
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
+                                <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
+                                <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
+                            </Button.Resources>
                                     <Button.ContentTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
@@ -1572,8 +1599,16 @@
                                            FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                             </StackPanel>
                             <Button Grid.Column="2" Content="Sign in" Command="{x:Bind ViewModel.SignInCommand}"
-                                    Background="{StaticResource AccentOrange}" Foreground="White"
-                                    BorderThickness="0" Padding="14,7" FontSize="11.5" FontWeight="SemiBold"/>
+                                    Background="{StaticResource PrimaryPillFill}" Foreground="White"
+                                    BorderBrush="{StaticResource PrimaryPillEdge}"
+                                    BorderThickness="1" CornerRadius="15" Padding="14,7" FontSize="11.5" FontWeight="SemiBold">
+                                <Button.Resources>
+                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
+                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
+                                    <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
+                                    <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
+                                </Button.Resources>
+                            </Button>
                         </Grid>
                     </Border>
 
@@ -1722,6 +1757,7 @@
                                                         CommandParameter="{x:Bind Id}"
                                                         HorizontalAlignment="Stretch"
                                                         Background="{x:Bind PlanActionBrush}"
+                                                        BorderBrush="{x:Bind PlanActionEdgeBrush}" BorderThickness="1"
                                                         Foreground="White"
                                                         FontWeight="SemiBold"
                                                         Padding="0,6" FontSize="10.5" MinHeight="30"
