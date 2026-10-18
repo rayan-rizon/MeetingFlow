@@ -3,6 +3,24 @@
     <channel>
         <title>MeetingFlow</title>
         <item>
+            <title>1.0.1-beta.3</title>
+            <pubDate>Mon, 19 Oct 2026 04:43:39 +0600</pubDate>
+            <sparkle:version>372</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.3</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 3</h2>
+<p>For Apple silicon Macs running macOS 14 or later.</p>
+<ul>
+<li>See today's meetings with a Start action and an in-app reminder.</li>
+<li>Clearer audio, screen sharing, shortcut and Phone Companion settings.</li>
+<li>More consistent buttons in sign-in, onboarding and Settings.</li>
+<li>The Settings window stays hidden from screen shares in Stealth Mode.</li>
+</ul>
+]]></description>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.3.dmg" length="64545110" type="application/octet-stream" sparkle:edSignature="AVl3d/ZDqU2PbiLllNoPfDZa88dYAGQxtGKti+kHL/c04yhoScp3zUn8+2n54shDQqLKk/TKiFKQhg/XMgT9BQ=="/>
+        </item>
+        <item>
             <title>1.0.1-beta.2</title>
             <pubDate>Sun, 18 Oct 2026 18:15:28 +0600</pubDate>
             <sparkle:version>362</sparkle:version>

@@ -15,6 +15,18 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1-beta.3",
+    date: "2026-10-19",
+    title: "Today's meetings and clearer settings",
+    summary: "See today's meetings in the app and start with the meeting details ready, alongside clearer settings and sign-in screens.",
+    changes: [
+      { kind: "added", text: "Today's meetings appear in Meetings, with a Start action and an in-app reminder before they begin." },
+      { kind: "improved", text: "Clearer controls and guidance for audio, screen sharing, shortcuts and Phone Companion." },
+      { kind: "improved", text: "More consistent buttons across sign-in, onboarding and Settings." },
+      { kind: "fixed", text: "The Settings window stays hidden from screen shares while Stealth Mode is on." },
+    ],
+  },
+  {
     version: "1.0.1-beta.2",
     date: "2026-10-18",
     title: "Calmer overlay, phone controls and screen questions",
