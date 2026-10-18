@@ -1,27 +1,35 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
-IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
-  <channel>
-    <title>Meeting Flow Beta</title>
-    <item>
-      <title>1.0.1-beta.1</title>
-      <pubDate>Fri, 16 Oct 2026 14:50:17 GMT</pubDate>
-      <sparkle:version>348</sparkle:version>
-      <sparkle:shortVersionString>1.0.1-beta.1</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <description>&lt;h2&gt;Meeting Flow 1.0.1 Beta 1&lt;/h2&gt;
-&lt;p&gt;macOS beta for Apple silicon Macs running macOS 14 or later.&lt;/p&gt;
-&lt;ul&gt;
-&lt;li&gt;Clearer first-run guidance and recovery messages.&lt;/li&gt;
-&lt;li&gt;Updated desktop settings and responsive overlay layouts.&lt;/li&gt;
-&lt;li&gt;Dedicated beta update feed.&lt;/li&gt;
-&lt;/ul&gt;
-</description>
-      <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.1.dmg" length="63146726" type="application/octet-stream" sparkle:edSignature="6ppvT3qI0ALNr6zDM4lOTJWNr8OZHKOwlCXGK8egDXo83/uPQEUiBE77KcCJ7Grr5yixD+zXsbs7HES0HQnQAQ=="></enclosure>
-    </item>
-  </channel>
-</rss><!-- sparkle-signatures:
-edSignature: +Kbt6B2TnXqY26wH4r7jF2h9F2XnZ6DWgSzIAzri6tqeWNoHp4RSFhXrm88dObhhNPf+abrXACdjoZjWuc5sDw==
-length: 1474
--->
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>MeetingFlow</title>
+        <item>
+            <title>1.0.1-beta.2</title>
+            <pubDate>Sun, 18 Oct 2026 18:15:28 +0600</pubDate>
+            <sparkle:version>362</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.2.dmg" length="65193519" type="application/octet-stream" sparkle:edSignature="37OZ4YPec953rmXIYKsbQ86Q0PRRMlqxLv77tLQKAptR3yhgLVEKmYLQFtOLUo7akLlrKtn20FGefG8NEv/MDg=="/>
+            <sparkle:deltas>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow362-348.delta" sparkle:deltaFrom="348" length="3111066" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="Iu7Qu5WAhazzqw+MtaJR4eQDhz4RUKitmbEEJyQceh4fgr2RjfR3I3ERWgLyVK1DE5civxD6ay3imtmRMtGuDQ=="/>
+            </sparkle:deltas>
+        </item>
+        <item>
+            <title>1.0.1-beta.1</title>
+            <pubDate>Fri, 16 Oct 2026 20:42:56 +0600</pubDate>
+            <sparkle:version>348</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 1</h2>
+<p>macOS beta for Apple silicon Macs running macOS 14 or later.</p>
+<ul>
+<li>Clearer first-run guidance and recovery messages.</li>
+<li>Updated desktop settings and responsive overlay layouts.</li>
+<li>Dedicated beta update feed.</li>
+</ul>
+]]></description>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.1.dmg" length="63146726" type="application/octet-stream" sparkle:edSignature="6ppvT3qI0ALNr6zDM4lOTJWNr8OZHKOwlCXGK8egDXo83/uPQEUiBE77KcCJ7Grr5yixD+zXsbs7HES0HQnQAQ=="/>
+        </item>
+    </channel>
+</rss>
