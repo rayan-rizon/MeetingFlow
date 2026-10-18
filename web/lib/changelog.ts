@@ -15,22 +15,6 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
-    version: "1.0.1-beta.2",
-    date: "2026-10-18",
-    title: "Calmer overlay, phone controls and screen questions",
-    summary: "A cleaner, readable overlay at a standard size, more ways to ask about your screen, and a phone mirror you can control.",
-    changes: [
-      { kind: "added", text: "Ask about up to four screenshots at once; select an area with ⌥⌘A at any time." },
-      { kind: "added", text: "Phone mirror can capture your Mac's screen, ask questions and refine answers." },
-      { kind: "added", text: "Choose when answers appear: questions only, everything said, or only when you ask." },
-      { kind: "added", text: "Open a follow-up email from your meeting notes in your mail app." },
-      { kind: "improved", text: "A standard 880pt overlay that stays readable at any opacity; widen it slightly if you like." },
-      { kind: "improved", text: "Stealth mode now also hides quick settings and menus from screen sharing, and keeps the app out of the Dock." },
-      { kind: "fixed", text: "Videos and music no longer cut out with Bluetooth headphones during a meeting." },
-      { kind: "fixed", text: "A crash a few seconds into some meetings, and English questions answered in another language." },
-    ],
-  },
-  {
     version: "1.0.1-beta.1",
     date: "2026-10-16",
     title: "macOS beta release",
