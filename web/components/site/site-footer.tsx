@@ -22,7 +22,10 @@ const navigation: { title: string; links: FooterLink[] }[] = [
     links: [
       { label: "How it works", href: "/#how-it-works" },
       { label: "Features", href: "/#features" },
-      { label: "Live Copilot", href: "/#features" },
+      { label: "AI interview assistant", href: "/ai-interview-assistant" },
+      { label: "Interview copilot", href: "/interview-copilot" },
+      { label: "Client calls", href: "/freelance-client-calls" },
+      { label: "Compare alternatives", href: "/compare" },
       { label: "Pricing", href: "/pricing" },
       // Derived from the release notes so the footer never advertises a stale version.
       { label: "Changelog", href: "/changelog", badge: `v${RELEASES[0].version}`, badgeTone: "brand" },

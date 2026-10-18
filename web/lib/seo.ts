@@ -223,3 +223,94 @@ export function websiteJsonLd() {
     inLanguage: "en-US",
   };
 }
+
+/* ────────────────────────────────────────────────────────────────────────────
+   Page-level structured data
+   ──────────────────────────────────────────────────────────────────────────── */
+
+/**
+ * The product entity. The homepage declares the full SoftwareApplication
+ * (features, offers) under this `@id`; every other page points at it instead
+ * of repeating the offer list, so there is one product record to keep correct.
+ */
+export const PRODUCT_ID = absoluteUrl("/#software");
+
+export type Crumb = { name: string; path: string };
+
+export function breadcrumbJsonLd(crumbs: Crumb[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: crumbs.map((crumb, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: crumb.name,
+      item: absoluteUrl(crumb.path),
+    })),
+  };
+}
+
+export function faqJsonLd(items: readonly { q: string; a: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    isPartOf: { "@id": WEBSITE_ID },
+    mainEntity: items.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: { "@type": "Answer", text: item.a },
+    })),
+  };
+}
+
+/**
+ * A marketing page that is *about* the product. `dateModified` is the date the
+ * copy was last reviewed, not the build date, so it only moves when the page
+ * content does.
+ */
+export function webPageJsonLd({
+  path,
+  name,
+  description,
+  dateModified,
+}: {
+  path: string;
+  name: string;
+  description: string;
+  dateModified: string;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": absoluteUrl(`${path}#webpage`),
+    url: absoluteUrl(path),
+    name,
+    description,
+    inLanguage: "en-US",
+    dateModified,
+    isPartOf: { "@id": WEBSITE_ID },
+    publisher: { "@id": ORGANIZATION_ID },
+    about: { "@id": PRODUCT_ID },
+  };
+}
+
+export function itemListJsonLd(items: readonly { name: string; path: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    itemListElement: items.map((item, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: item.name,
+      url: absoluteUrl(item.path),
+    })),
+  };
+}
+
+/** Editorial targeting for the search-landing pages (meta keywords do not rank). */
+export function keywordsForLanding(page: {
+  primaryKeyword: string;
+  secondaryKeywords: string[];
+}): string[] {
+  return [page.primaryKeyword, ...page.secondaryKeywords];
+}

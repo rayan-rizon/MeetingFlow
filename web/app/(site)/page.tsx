@@ -7,6 +7,7 @@ import { appConfig, absoluteUrl } from "@/lib/config";
 import {
   HOME_SEO,
   ORGANIZATION_ID,
+  PRODUCT_ID,
   WEBSITE_ID,
   keywordsFor,
   pageMetadata,
@@ -42,6 +43,7 @@ async function structuredData() {
   const productJsonLd = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
+    "@id": PRODUCT_ID,
     name: appConfig.name,
     applicationCategory: "BusinessApplication",
     applicationSubCategory: "AI meeting assistant",

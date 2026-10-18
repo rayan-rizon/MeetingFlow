@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { appConfig } from "@/lib/config";
+import { COMPARE_SLUGS } from "@/lib/seo-pages";
 
 /** Public routes only — anything behind auth is excluded here and in robots.ts. */
 const routes: {
@@ -10,6 +11,15 @@ const routes: {
   { path: "", priority: 1, changeFrequency: "weekly" },
   { path: "/download", priority: 0.9, changeFrequency: "weekly" },
   { path: "/pricing", priority: 0.9, changeFrequency: "weekly" },
+  { path: "/ai-interview-assistant", priority: 0.9, changeFrequency: "monthly" },
+  { path: "/interview-copilot", priority: 0.9, changeFrequency: "monthly" },
+  { path: "/freelance-client-calls", priority: 0.8, changeFrequency: "monthly" },
+  { path: "/compare", priority: 0.8, changeFrequency: "monthly" },
+  ...COMPARE_SLUGS.map((slug) => ({
+    path: `/compare/${slug}`,
+    priority: 0.7,
+    changeFrequency: "monthly" as const,
+  })),
   { path: "/changelog", priority: 0.6, changeFrequency: "weekly" },
   { path: "/help", priority: 0.7, changeFrequency: "monthly" },
   { path: "/security", priority: 0.5, changeFrequency: "monthly" },
