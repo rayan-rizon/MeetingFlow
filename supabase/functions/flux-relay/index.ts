@@ -99,6 +99,9 @@ function openProviderSocket(
 }
 
 Deno.serve(async (request) => {
+  // The client captures throughout authentication as well as lease admission.
+  // Include both in the audio budget when its buffered frames arrive at once.
+  const startedAt = Date.now();
   if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
     return json({ error: "WebSocket upgrade required" }, 426);
   }
@@ -145,7 +148,6 @@ Deno.serve(async (request) => {
     ? "flux-general-en"
     : "flux-general-multi";
 
-  const startedAt = Date.now();
   let finalizationPromise: Promise<void> | null = null;
   let healthRecorded = false;
 
@@ -399,6 +401,10 @@ Deno.serve(async (request) => {
     const onUpstreamOpen = () => {
       mark("upstream_open");
       console.log(`timing flux-relay ${engine} ${lane} ${timingMarks.join(",")}`);
+      // Nova authenticates during the HTTP upgrade. Unlike Flux it sends no
+      // Connected frame; Metadata is a shutdown summary, not startup readiness.
+      // This also covers silent lanes and sockets opened during admission.
+      if (engine === "nova3") void recordHealth("ok");
       for (const frame of pendingAudio.drain()) {
         if (relayClosed || upstream?.readyState !== WebSocket.OPEN) break;
         upstream.send(frame);
@@ -462,7 +468,8 @@ Deno.serve(async (request) => {
       }
       try {
         const frame = JSON.parse(event.data);
-        if (frame?.type === "Connected" || frame?.type === "Metadata") {
+        if (frame?.type === "Connected" || (engine === "nova3" &&
+          ["Results", "SpeechStarted", "UtteranceEnd"].includes(frame?.type))) {
           void recordHealth("ok");
         }
       } catch {
@@ -480,7 +487,7 @@ Deno.serve(async (request) => {
     // one dead socket counts as one incident rather than two.
     let failureRecorded = false;
     async function recordUpstreamFailure(fallback: string) {
-      if (failureRecorded || healthRecorded) return;
+      if (failureRecorded || healthRecorded || relayClosed) return;
       failureRecorded = true;
       if (engine === "soniox") {
         await recordHealth("error", fallback);
@@ -504,7 +511,7 @@ Deno.serve(async (request) => {
       closeRelay(1011, "Transcription provider unavailable");
     };
     upstream.onclose = () => {
-      if (!healthRecorded) {
+      if (!healthRecorded && !relayClosed) {
         void recordUpstreamFailure("UPSTREAM_CLOSED_BEFORE_READY");
       }
       clearTimeout(lifetime);

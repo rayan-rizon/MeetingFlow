@@ -1,0 +1,198 @@
+import { strict as assert } from "node:assert";
+
+// Exercise the real relay handler with only its external boundaries replaced.
+// In particular, Nova sends Results (not Flux's Connected) before client close.
+class Socket extends EventTarget {
+  static CONNECTING = 0;
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+  readyState = 0;
+  bufferedAmount = 0;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  sent: unknown[] = [];
+  send(data: unknown) {
+    this.sent.push(data);
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+    this.dispatchEvent(new Event("open"));
+  }
+  message(data: string) {
+    this.onmessage?.(new MessageEvent("message", { data }));
+  }
+  close() {
+    if (this.readyState >= 2) return;
+    this.readyState = 3;
+    this.onclose?.();
+    this.dispatchEvent(new Event("close"));
+  }
+}
+
+async function fixture(engine = "nova3", preopened = false, slowAuth = false) {
+  let clock = 0;
+  const events: { status: string; error_code: string | null }[] = [];
+  const client = new Socket();
+  let provider!: Socket;
+  let handler!: (request: Request) => Promise<Response>;
+  let lifecycle: Promise<void> | undefined;
+  const runtime = globalThis as any;
+  const originalRuntime = runtime.EdgeRuntime;
+  runtime.EdgeRuntime = {
+    waitUntil: (task: Promise<void>) => {
+      lifecycle = task;
+    },
+  };
+  runtime.__relayTest = {
+    WebSocket: class extends Socket {
+      constructor(..._args: unknown[]) {
+        super();
+        provider = this;
+        if (preopened) queueMicrotask(() => this.open());
+      }
+    },
+    Date: class extends Date {
+      static override now() {
+        return clock;
+      }
+    },
+    Deno: {
+      env: { get: () => "test" },
+      serve: (callback: typeof handler) => {
+        handler = callback;
+      },
+      upgradeWebSocket: () => ({ socket: client, response: new Response() }),
+    },
+    createClient: () => ({
+      auth: {
+        getUser: () => {
+          if (slowAuth) clock += 8_300;
+          return Promise.resolve({ data: { user: { id: "test" } } });
+        },
+      },
+      rpc: (name: string) => {
+        if (slowAuth && name === "admit_free_usage") clock += 3_500;
+        return Promise.resolve({
+          data: name === "start_deepgram_stream_usage_lease"
+            ? [{ allowed: true, lease_id: "lease" }]
+            : null,
+        });
+      },
+      from: () => ({
+        insert: (event: typeof events[number]) => {
+          events.push(event);
+          return Promise.resolve({});
+        },
+      }),
+    }),
+  };
+  const sourceURL = new URL("./index.ts", import.meta.url);
+  const source = (await Deno.readTextFile(sourceURL))
+    .replace(/^import "jsr:.*\n/m, "")
+    .replace(/^import \{ createClient \} from .*\n/m, "")
+    .replace(
+      /from "(\.[^"]+)"/g,
+      (_match, path) => `from "${new URL(path, sourceURL)}"`,
+    );
+  const file = await Deno.makeTempFile({ suffix: ".ts" });
+  await Deno.writeTextFile(
+    file,
+    `const { Deno, WebSocket, createClient, Date } = (globalThis as any).__relayTest;\n${source}`,
+  );
+  await import(`file://${file}`);
+  await Deno.remove(file);
+  await handler(
+    new Request(`https://relay.test?engine=${engine}`, {
+      headers: { upgrade: "websocket", authorization: "Bearer test" },
+    }),
+  );
+  client.open();
+  return {
+    events,
+    client,
+    get provider() {
+      return provider;
+    },
+    async cleanup() {
+      client.close();
+      await lifecycle;
+      runtime.EdgeRuntime = originalRuntime;
+      delete runtime.__relayTest;
+    },
+  };
+}
+
+Deno.test("Nova successful upgrade and Results are healthy before normal client close", async () => {
+  const f = await fixture();
+  try {
+    f.provider.open();
+    f.provider.message(
+      JSON.stringify({
+        type: "Results",
+        channel: { alternatives: [{ transcript: "Hello" }] },
+      }),
+    );
+    assert.deepEqual(f.events.map((e) => e.status), ["ok"]);
+    f.client.close();
+    assert.deepEqual(f.events.map((e) => e.status), ["ok"]);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+Deno.test("Nova preconnected socket is healthy even on a silent lane", async () => {
+  const f = await fixture("nova3", true);
+  try {
+    assert.deepEqual(f.events.map((e) => e.status), ["ok"]);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+Deno.test("client cancellation before provider readiness is not a provider outage", async () => {
+  const f = await fixture("soniox");
+  try {
+    f.client.close();
+    assert.deepEqual(f.events, []);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+Deno.test("provider rejection still records exactly one failure", async () => {
+  const f = await fixture("soniox");
+  try {
+    f.provider.open();
+    f.provider.message(
+      JSON.stringify({ error_code: 401, error_type: "unauthenticated" }),
+    );
+    assert.deepEqual(f.events.map((e) => [e.status, e.error_code]), [[
+      "error",
+      "PROVIDER_AUTH_FAILED",
+    ]]);
+  } finally {
+    await f.cleanup();
+  }
+});
+
+Deno.test("slow authentication does not reject valid buffered startup audio", async () => {
+  // Production: 8.3s auth + 3.5s admission, followed by a 9.6s PCM burst.
+  const f = await fixture("nova3", true, true);
+  try {
+    for (let i = 0; i < 120; i++) {
+      f.client.onmessage?.(
+        new MessageEvent("message", { data: new ArrayBuffer(2560) }),
+      );
+    }
+    // Let the relay's serialized asynchronous frame chain drain.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(f.provider.sent.length, 120);
+    assert.equal(f.client.readyState, Socket.OPEN);
+  } finally {
+    await f.cleanup();
+  }
+});
