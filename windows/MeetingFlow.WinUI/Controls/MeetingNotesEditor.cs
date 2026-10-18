@@ -198,31 +198,67 @@ public sealed class MeetingNotesEditor : StackPanel
         return footer;
     }
 
+    /// <summary>
+    /// The follow-up email (macOS FollowUpDraftEditor): a subject line, the message with a
+    /// word count, and Copy / Save / Email. Stored as before, "Subject: …" then the body.
+    /// </summary>
     private async System.Threading.Tasks.Task EditDraft(bool rebuild)
     {
-        var text = new TextBox { Text = rebuild ? _recap.SuggestedFollowUp : _recap.FollowUpDraft ?? _recap.SuggestedFollowUp, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxLength = 12000, MinHeight = 240, MaxHeight = 360 };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(text, "Follow-up draft");
-        var content = new StackPanel { Spacing = 10 };
-        content.Children.Add(NotesUi.Text("Check names, dates and decisions before sharing. Nothing is sent from here.", 12, secondary: true));
-        content.Children.Add(text);
+        var (initialSubject, initialBody) = FollowUpEmail.Compose(rebuild ? _recap.SuggestedFollowUp : _recap.FollowUpDraft ?? _recap.SuggestedFollowUp);
+        var subject = new TextBox { Header = "Subject", Text = initialSubject, MaxLength = 300 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(subject, "Email subject");
+        var message = new TextBox { Header = "Message", Text = initialBody, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxLength = 12000, MinHeight = 220, MaxHeight = 340 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(message, "Follow-up message");
+        var words = NotesUi.Text(string.Empty, 11, secondary: true);
+        void CountWords() => words.Text = $"{message.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length} words";
+        CountWords();
+        string Stored() => $"Subject: {subject.Text.Trim()}\n\n{message.Text}";
+
+        var content = new StackPanel { Spacing = 12, MinWidth = 480 };
+        content.Children.Add(NotesUi.Text("Written from your meeting notes. Check names, dates and decisions before you send it. Email opens a draft in your mail app; nothing is sent until you press Send there.", 12, secondary: true));
+        content.Children.Add(subject);
+        content.Children.Add(message);
+        var footer = new Grid { ColumnSpacing = 8 };
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        words.VerticalAlignment = VerticalAlignment.Center;
+        footer.Children.Add(words);
         var copy = NotesUi.PillButton("Copy", "ph:copy");
-        copy.Click += (_, _) => { var data = new DataPackage(); data.SetText(text.Text); Clipboard.SetContent(data); copy.Content = NotesUi.PillContent("Copied", ""); };
-        content.Children.Add(copy);
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Follow-up draft", Content = content, PrimaryButtonText = "Save draft", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary };
-        string original = text.Text;
+        copy.Click += (_, _) => { var data = new DataPackage(); data.SetText(message.Text); Clipboard.SetContent(data); copy.Content = NotesUi.PillContent("Copied", ""); };
+        Grid.SetColumn(copy, 1);
+        footer.Children.Add(copy);
+        var email = NotesUi.PillButton("Open email", "ph:envelope-simple");
+        ToolTipService.SetToolTip(email, "Save, then open this as a new email in your mail app");
+        Grid.SetColumn(email, 2);
+        footer.Children.Add(email);
+        content.Children.Add(footer);
+
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Follow-up email", Content = content, PrimaryButtonText = "Save draft", CloseButtonText = "Close", DefaultButton = ContentDialogButton.Primary };
+        string original = Stored();
         bool discardConfirmed = false;
-        text.TextChanged += (_, _) => { copy.Content = NotesUi.PillContent("Copy", "ph:copy"); discardConfirmed = false; dialog.CloseButtonText = "Close"; };
+        void Edited() { copy.Content = NotesUi.PillContent("Copy", "ph:copy"); discardConfirmed = false; dialog.CloseButtonText = "Close"; CountWords(); }
+        subject.TextChanged += (_, _) => Edited();
+        message.TextChanged += (_, _) => Edited();
+        email.Click += async (_, _) =>
+        {
+            Save(_recap with { FollowUpDraft = Clamp(Stored()) });
+            original = Stored();
+            if (FollowUpEmail.MailtoUri(Stored()) is { } uri) await Windows.System.Launcher.LaunchUriAsync(uri);
+        };
         dialog.Closing += (_, args) =>
         {
-            if (args.Result == ContentDialogResult.None && text.Text != original && !discardConfirmed)
+            if (args.Result == ContentDialogResult.None && Stored() != original && !discardConfirmed)
             {
                 args.Cancel = true; discardConfirmed = true;
                 dialog.CloseButtonText = "Discard changes";
                 content.Children.Insert(0, NotesUi.Notice("Unsaved changes. Save the draft, or choose Discard changes to close.", NotesUi.Warning));
             }
         };
-        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Save(_recap with { FollowUpDraft = text.Text.Length > 12000 ? text.Text[..12000] : text.Text });
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary) Save(_recap with { FollowUpDraft = Clamp(Stored()) });
     }
+
+    private static string Clamp(string text) => text.Length > 12000 ? text[..12000] : text;
 }
 
 /// <summary>Small building blocks shared by the notes surfaces. Ink follows the theme; accents are fixed.</summary>
@@ -366,5 +402,33 @@ internal static class NotesUi
             panel.Children.Add(new Border { Width = width, Height = 10, CornerRadius = new CornerRadius(5), HorizontalAlignment = HorizontalAlignment.Left, Background = Brush(Color.FromArgb(26, 128, 128, 128)) });
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(panel, "Writing notes");
         return panel;
+    }
+}
+
+/// <summary>Hands a follow-up draft to the mail app as a new, unsent message (macOS FollowUpEmail).</summary>
+public static class FollowUpEmail
+{
+    public const string DefaultSubject = "Follow-up from our meeting";
+
+    /// <summary>A draft that starts with "Subject: …" gives the email its subject; that line leaves the body.</summary>
+    public static (string Subject, string Body) Compose(string draft)
+    {
+        var trimmed = (draft ?? string.Empty).Trim();
+        var lines = trimmed.Split('\n');
+        if (lines.Length > 0 && lines[0].TrimStart().StartsWith("subject:", StringComparison.OrdinalIgnoreCase))
+        {
+            var subject = lines[0].Trim()["subject:".Length..].Trim();
+            var body = string.Join("\n", lines.Skip(1)).Trim();
+            return (subject.Length == 0 ? DefaultSubject : subject, body);
+        }
+        return (DefaultSubject, trimmed);
+    }
+
+    public static Uri? MailtoUri(string draft)
+    {
+        var (subject, body) = Compose(draft);
+        // CRLF line breaks, as RFC 6068 asks; mail apps keep the paragraphs.
+        var encodedBody = Uri.EscapeDataString(body.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+        return Uri.TryCreate($"mailto:?subject={Uri.EscapeDataString(subject)}&body={encodedBody}", UriKind.Absolute, out var uri) ? uri : null;
     }
 }

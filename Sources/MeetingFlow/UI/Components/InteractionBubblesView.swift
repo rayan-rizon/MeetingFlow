@@ -23,10 +23,20 @@ struct InteractionBubblesView: View {
     var body: some View {
         if isVisible {
             VStack(alignment: .leading, spacing: 5) {
-                Text("REFINE ANSWER")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(.secondary.opacity(0.8))
-                    .tracking(0.9)
+                HStack(spacing: 6) {
+                    Text("REFINE ANSWER")
+                        .font(.system(size: 9, weight: .bold, design: .rounded))
+                        .foregroundStyle(.secondary.opacity(0.8))
+                        .tracking(0.9)
+                    Spacer(minLength: 6)
+                    // One hint for the whole row; each chip carries its number.
+                    // Shortcuts exist only while a meeting runs (not observed:
+                    // STTService republishes on every partial word).
+                    if STTService.shared.isListening {
+                        KeyHint("⌥⌘ 1–\(InteractionIntent.available(for: profileManager.activeProfile.meetingType).count)")
+                            .help("Press ⌥⌘ and a chip's number to use it without the mouse")
+                    }
+                }
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     refineControls
@@ -53,6 +63,7 @@ struct InteractionBubblesView: View {
             ForEach(Array(InteractionIntent.available(for: profileManager.activeProfile.meetingType).enumerated()), id: \.element.id) { index, intent in
                 IntentBubbleButton(
                     intent: intent,
+                    number: STTService.shared.isListening && index < MeetingShortcut.refineKeyCodes.count ? index + 1 : nil,
                     isEnabled: subscriptionService.canTapIntentBubble &&
                                subscriptionService.canPerformAction("intentBubble"),
                     isLoading: false
@@ -85,6 +96,8 @@ struct InteractionBubblesView: View {
 private struct IntentBubbleButton: View {
 
     let intent: InteractionIntent
+    /// The ⌥⌘ number that runs this chip during a meeting.
+    var number: Int? = nil
     let isEnabled: Bool
     let isLoading: Bool
     let action: () -> Void
@@ -107,6 +120,14 @@ private struct IntentBubbleButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
+                if let number {
+                    Text("\(number)")
+                        .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .frame(width: 13, height: 13)
+                        .background(Circle().fill(accentColor.opacity(0.16)))
+                        .accessibilityHidden(true)
+                }
                 if isLoading {
                     ProgressView()
                         .controlSize(.mini)
@@ -127,7 +148,7 @@ private struct IntentBubbleButton: View {
                         Capsule()
                             .fill(colorScheme == .dark ? Color.black.opacity(0.32) : Color.white.opacity(0.40))
                         Capsule().fill(accentColor.opacity(isHovered ? 0.12 : 0.05))
-                        Capsule().fill(.thinMaterial)
+                        Capsule().fill(Color.primary.opacity(0.08))
                     }
                 }
             }
@@ -167,6 +188,7 @@ private struct IntentBubbleButton: View {
                 .onChanged { _ in isPressed = true }
                 .onEnded { _ in isPressed = false }
         )
+        .help(number.map { "\(intent.label) (\(MeetingShortcut.refineLabel($0 - 1)))" } ?? intent.label)
         .accessibilityLabel("\(intent.label) — refine AI response")
         .accessibilityHint(isEnabled ? "Tap to \(intent.label.lowercased()) the current response" : "Cooling down, please wait")
     }
@@ -206,5 +228,5 @@ struct InteractionBubblesLoadingView: View {
     }
     .padding()
     .frame(width: 400)
-    .background(.ultraThinMaterial)
+    .background(Color.primary.opacity(0.06))
 }

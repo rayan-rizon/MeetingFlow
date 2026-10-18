@@ -90,12 +90,29 @@ enum SpokenLanguageDetector {
 
         let recognizer = NLLanguageRecognizer()
         recognizer.processString(text)
-        let hypotheses = recognizer.languageHypotheses(withMaximum: 1)
-        guard let (language, confidence) = hypotheses.first,
+        let hypotheses = recognizer.languageHypotheses(withMaximum: 5)
+        guard let (language, confidence) = hypotheses.max(by: { $0.value < $1.value }),
               confidence >= minimumConfidence else { return resolvedFallback }
 
         let code = baseCode(of: language)
-        return SupportedLanguage.all.contains(where: { $0.code == code }) ? code : resolvedFallback
+        guard SupportedLanguage.all.contains(where: { $0.code == code }) else { return resolvedFallback }
+        guard code != resolvedFallback else { return code }
+        let fallbackShare = hypotheses
+            .filter { baseCode(of: $0.key) == resolvedFallback }
+            .reduce(0) { $0 + $1.value }
+        return Self.isClearSwitch(confidence: confidence, fallbackShare: fallbackShare) ? code : resolvedFallback
+    }
+
+    /// Leaving the meeting's language takes a decisive guess. English questions
+    /// built from words French shares ("Interview question number four.") read
+    /// as 73% French with 22% English, and were answered in French. A sentence
+    /// really spoken in another language scores 0.95+ with the meeting
+    /// language near zero.
+    static let minimumSwitchConfidence = 0.9
+    static let maximumFallbackShareForSwitch = 0.08
+
+    static func isClearSwitch(confidence: Double, fallbackShare: Double) -> Bool {
+        confidence >= minimumSwitchConfidence && fallbackShare <= maximumFallbackShareForSwitch
     }
 
     /// `zh-Hans` / `zh-Hant` -> `zh`; Norwegian Bokmål/Nynorsk -> `no`.

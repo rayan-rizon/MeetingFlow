@@ -61,6 +61,18 @@ public struct ConversationTurn: Codable, Identifiable, Sendable, Hashable {
         self.speakerName = speakerName
     }
 
+    /// The same turn with the words the user corrected (a misheard term).
+    /// Everything else — speaker, time, voice — stays as captured.
+    public func replacingText(_ newText: String) -> ConversationTurn {
+        var copy = ConversationTurn(id: id, speaker: speaker, text: newText, timestamp: timestamp,
+            confidence: confidence, detectedLanguage: detectedLanguage, questionCategory: questionCategory,
+            utteranceIntent: utteranceIntent, transcriptSource: transcriptSource,
+            speakerIdentityID: speakerIdentityID, speakerName: speakerName)
+        copy.voiceNumber = voiceNumber
+        copy.speakerNameAppliesToVoice = speakerNameAppliesToVoice
+        return copy
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, speaker, text, timestamp, confidence, detectedLanguage
         case questionCategory, utteranceIntent, transcriptSource, speakerIdentityID, speakerName, speakerNameAppliesToVoice, voiceNumber

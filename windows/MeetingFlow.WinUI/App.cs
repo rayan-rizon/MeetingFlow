@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Web;
@@ -382,6 +384,7 @@ public sealed partial class App : Application
                 {
                     if (_overlayWindow is not null)
                         WindowStealthManager.Apply(_overlayWindow, AppPreferences.Shared.StealthMode);
+                    if (_settingsWindow is not null) ApplyTaskbarPresence(_settingsWindow);
                 });
             }
             else if (e.PropertyName == nameof(AppPreferences.ClickThrough))
@@ -624,6 +627,118 @@ public sealed partial class App : Application
         _hotkeys.OnToggleClickThrough += () =>
             _dispatcherQueue?.TryEnqueue(() =>
                 AppPreferences.Shared.ClickThrough = !AppPreferences.Shared.ClickThrough);
+        _hotkeys.OnRefineShortcut += index =>
+            _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.RunMeetingAction(index));
+        _hotkeys.OnAnswerNoteShortcut += () =>
+            _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.FocusAnswerNote());
+        _hotkeys.OnAnswerNowShortcut += () => EventBus.Shared.PublishExplicitReplyRequested(null);
+        _hotkeys.OnSelectAreaShortcut += () => _dispatcherQueue?.TryEnqueue(() => AreaCaptureService.Shared.SelectArea());
+        WireCompanionPhone();
+        // A captured area (or why it failed) belongs in the composer: bring it up,
+        // also when Ctrl+Alt+A was pressed with the overlay out of the way.
+        AreaCaptureService.Shared.Changed += () => _dispatcherQueue?.TryEnqueue(() =>
+        {
+            var area = AreaCaptureService.Shared;
+            if (area.AttachmentBase64 is not null || area.ErrorMessage is not null) _overlayWindow?.FocusAnswerNote();
+        });
+    }
+
+    /// <summary>
+    /// macOS DockPresence parity: with stealth on, Settings stays out of the taskbar and
+    /// Alt+Tab, where a shared screen would show it. The overlay is a tool window already.
+    /// </summary>
+    private static void ApplyTaskbarPresence(Microsoft.UI.Xaml.Window window)
+    {
+        try { window.AppWindow.IsShownInSwitchers = !AppPreferences.Shared.StealthMode; }
+        catch (Exception ex) { AppLogger.Core.Warning($"Taskbar presence update failed: {ex.Message}"); }
+    }
+
+    private long _meetingStartedAtMs;
+    private string? _replyNotice;
+
+    /// <summary>
+    /// The phone companion (macOS LocalWebServer.pushState / handleCommandText): what the
+    /// phone shows, and what each verified phone command does.
+    /// </summary>
+    private void WireCompanionPhone()
+    {
+        var server = LocalWebServer.Shared;
+        server.StateProvider = () =>
+        {
+            var vm = _overlayWindow?.ViewModel;
+            var area = AreaCaptureService.Shared;
+            var prefs = AppPreferences.Shared;
+            var listening = vm?.IsListening ?? false;
+            return new Dictionary<string, object?>
+            {
+                ["meeting"] = listening,
+                ["paused"] = false,
+                ["startedAt"] = listening ? _meetingStartedAtMs : 0,
+                ["mode"] = ReplyModePolicy.Title(ReplyModePolicy.Parse(prefs.ReplyMode)),
+                ["chips"] = vm?.MeetingActionChips.Select(chip => chip.Label).ToArray() ?? Array.Empty<string>(),
+                ["generating"] = vm?.IsGenerating ?? false,
+                ["canAnswer"] = ConversationContextManager.Shared.History.Any(turn => turn.Speaker == "interviewer"),
+                ["stealth"] = prefs.StealthMode,
+                ["capturing"] = area.IsSelecting,
+                ["notice"] = _replyNotice,
+                ["error"] = area.ErrorMessage,
+                ["attachment"] = area.AttachmentJpeg is { } latest ? Convert.ToBase64String(latest) : null,
+                ["attachments"] = area.Attachments.Select(Convert.ToBase64String).ToArray(),
+                ["canAddAttachment"] = area.CanAddAttachment,
+            };
+        };
+        server.HistoryProvider = () => (_overlayWindow?.ViewModel.RecentAnswers ?? Array.Empty<ResponseHistoryItem>())
+            .Select(item => new Dictionary<string, object?>
+            {
+                ["id"] = Guid.NewGuid().ToString(),
+                ["text"] = item.Text,
+                ["question"] = item.Question,
+                ["category"] = item.Category,
+            })
+            .ToList();
+        server.CommandReceived += command => _dispatcherQueue?.TryEnqueue(() =>
+        {
+            var vm = _overlayWindow?.ViewModel;
+            var area = AreaCaptureService.Shared;
+            switch (command)
+            {
+                case CompanionCommand.AnswerNow:
+                    EventBus.Shared.PublishExplicitReplyRequested(null);
+                    break;
+                case CompanionCommand.Refine refine:
+                    vm?.RunMeetingAction(refine.Index);
+                    break;
+                case CompanionCommand.Ask ask when vm is not null && vm.CanSendNote:
+                    if (area.AttachmentBase64 is { } image)
+                    {
+                        vm.AskAboutImage(ask.Text, image);
+                        area.Clear();
+                    }
+                    else if (!string.IsNullOrWhiteSpace(ask.Text))
+                    {
+                        vm.SendNote(ask.Text);
+                    }
+                    break;
+                case CompanionCommand.CaptureScreen:
+                    area.CaptureFullScreen();
+                    break;
+                case CompanionCommand.ClearAttachment:
+                    area.Clear();
+                    break;
+            }
+        });
+        AreaCaptureService.Shared.Changed += server.NotifyStateChanged;
+        EventBus.Shared.OnReplyRoutingNotice += notice => { _replyNotice = notice; server.NotifyStateChanged(); };
+        EventBus.Shared.OnIntentGenerationStateChanged += _ => server.NotifyStateChanged();
+        EventBus.Shared.OnSessionEvent += evt =>
+        {
+            if (evt.Type == SessionEventType.Started) _meetingStartedAtMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            server.NotifyStateChanged();
+        };
+        AppPreferences.Shared.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(AppPreferences.ReplyMode) or nameof(AppPreferences.StealthMode)) server.NotifyStateChanged();
+        };
     }
 
     public bool TryChangeOverlayShortcut(string id) =>
@@ -702,6 +817,7 @@ public sealed partial class App : Application
 
             var window = new SettingsWindow();
             _settingsWindow = window;
+            ApplyTaskbarPresence(window);
 
             // Only clear the field if THIS window is still the current one (guards against a
             // late Closed event from a window we already replaced).
@@ -777,6 +893,44 @@ public sealed partial class App : Application
             AppLogger.Core.Warning($"Hiding overlay for settings failed: {ex.Message}");
             _overlayHiddenBySettings = false;
         }
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _appearancePreviewTimer;
+
+    /// <summary>
+    /// Shows the real overlay while an appearance slider in Settings moves, without taking
+    /// focus, and hides it again shortly after the last change if Settings is still open.
+    /// </summary>
+    public void PreviewOverlayAppearance()
+    {
+        if (_overlayWindow is null || _dispatcherQueue is null) return;
+        try
+        {
+            if (_overlayHiddenBySettings && _overlayWindow.AppWindow?.IsVisible != true)
+            {
+                _overlayWindow.AppWindow?.Show(false);
+                WindowHelper.SetTopmost(_overlayWindow, true);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Overlay preview failed: {ex.Message}");
+            return;
+        }
+        _appearancePreviewTimer ??= _dispatcherQueue.CreateTimer();
+        _appearancePreviewTimer.Interval = TimeSpan.FromMilliseconds(1400);
+        _appearancePreviewTimer.IsRepeating = false;
+        _appearancePreviewTimer.Tick -= EndOverlayAppearancePreview;
+        _appearancePreviewTimer.Tick += EndOverlayAppearancePreview;
+        _appearancePreviewTimer.Stop();
+        _appearancePreviewTimer.Start();
+    }
+
+    private void EndOverlayAppearancePreview(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        if (_settingsWindow is null || !_overlayHiddenBySettings) return;
+        try { _overlayWindow?.AppWindow?.Hide(); }
+        catch (Exception ex) { AppLogger.Core.Warning($"Ending overlay preview failed: {ex.Message}"); }
     }
 
     private void RestoreOverlayAfterSettings()
@@ -925,6 +1079,12 @@ public sealed partial class App : Application
     private void HandleSessionEvent(SessionEvent evt)
     {
         AppLogger.Core.Info($"Session event: {evt.Type}");
+        // RegisterHotKey belongs to the thread that owns the overlay window.
+        if (evt.Type is SessionEventType.Started or SessionEventType.Stopped)
+        {
+            var running = evt.Type == SessionEventType.Started;
+            _dispatcherQueue?.TryEnqueue(() => _hotkeys?.SetMeetingShortcutsEnabled(running));
+        }
     }
 
     private void HandleResponseComplete(ResponseCompleteEvent evt)

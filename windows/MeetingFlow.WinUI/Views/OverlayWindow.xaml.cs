@@ -25,8 +25,65 @@ namespace MeetingFlow.WinUI.Views;
 public sealed partial class OverlayWindow : Window
 {
     private void ShowTranscript_Click(object sender, RoutedEventArgs e) { SetMeetingNotesVisible(false); }
+    /// <summary>Opens a small editor on the transcript line (macOS TranscriptRow fix field).</summary>
+    private void FixTranscriptLine_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: TranscriptItem item } button) return;
+        var reanswers = ViewModel.FixReanswers(item);
+        var box = new TextBox { Text = item.Text, TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, Width = 300, MaxHeight = 120 };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, "Corrected words");
+        var save = new Button { Content = reanswers ? "Re-answer" : "Save", IsEnabled = false };
+        var flyout = new Flyout();
+        void Submit()
+        {
+            ViewModel.CorrectTranscriptLine(item, box.Text);
+            flyout.Hide();
+        }
+        box.TextChanged += (_, _) => save.IsEnabled = box.Text.Trim().Length > 0 && box.Text.Trim() != item.Text.Trim();
+        box.KeyDown += (_, args) => { if (args.Key == Windows.System.VirtualKey.Enter && save.IsEnabled) { args.Handled = true; Submit(); } };
+        save.Click += (_, _) => Submit();
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(box);
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.Children.Add(new TextBlock { Text = reanswers ? "Fix the misheard words, then re-answer." : "Fix the misheard words.", FontSize = 11, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+        Grid.SetColumn(save, 1);
+        row.Children.Add(save);
+        panel.Children.Add(row);
+        flyout.Content = panel;
+        flyout.Opened += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectAll(); };
+        flyout.ShowAt(button);
+    }
+
     private void AskAI_Click(object sender, RoutedEventArgs e) => EventBus.Shared.PublishExplicitReplyRequested(sender is Button { Tag: TranscriptItem item } ? item.TurnId : null);
-    private void OnReplyRoutingNotice(string? message) => ReplyRoutingNotice.Text = message ?? "Automatic replies follow the other speaker's questions. Ask AI works for any captured speech.";
+    private void OnReplyRoutingNotice(string? message)
+    {
+        ReplyRoutingNotice.Text = message ?? string.Empty;
+        ReplyRoutingNotice.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        _hasReplyNotice = message is not null;
+        ApplyReplyMode();
+    }
+
+    private bool _hasReplyNotice;
+
+    private void OnReplyModePreferenceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(AppPreferences.ReplyMode)) DispatcherQueue.TryEnqueue(ApplyReplyMode);
+    }
+
+    private void AnswerNow_Click(object sender, RoutedEventArgs e) => EventBus.Shared.PublishExplicitReplyRequested(null);
+
+    /// <summary>The mode menu's label and items, and Answer now's emphasis (macOS ReplyBar).</summary>
+    private void ApplyReplyMode()
+    {
+        var mode = ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode);
+        // Answer now is the primary action when nothing is answered on its own,
+        // or when the last speech was just skipped.
+        bool primary = mode == ReplyMode.OnRequest || _hasReplyNotice;
+        AnswerNowButton.Background = new SolidColorBrush(primary ? Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC) : Color.FromArgb(0x24, 0x7D, 0xD3, 0xFC));
+        AnswerNowButton.Foreground = new SolidColorBrush(primary ? Color.FromArgb(0xFF, 0x0B, 0x12, 0x1A) : Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC));
+    }
     private void ShowMeetingNotes_Click(object sender, RoutedEventArgs e) { SetMeetingNotesVisible(true); }
     /// Live notes are for meetings people need to catch up on mid-call. In an interview
     /// attention belongs on the answer; notes come afterwards (macOS TranscriptPanelView parity).
@@ -57,8 +114,225 @@ public sealed partial class OverlayWindow : Window
         if (sender is Button { Tag: string key }) ViewModel.RequestIntentResponseCommand.Execute(key);
     }
 
+    // ── Answer controls (macOS AnswerControls.swift parity) ──────
+
+    private string _questionBeforeCorrection = string.Empty;
+
+    /// <summary>Edit the question in place when the transcription misheard a word.</summary>
+    private void FixQuestion_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.CanCorrectQuestion) return;
+        _questionBeforeCorrection = ViewModel.ActiveQuestionLine;
+        QuestionCorrectionBox.Text = _questionBeforeCorrection;
+        QuestionLine.Visibility = Visibility.Collapsed;
+        QuestionCorrectionPanel.Visibility = Visibility.Visible;
+        ReanswerButton.IsEnabled = false;
+        QuestionCorrectionBox.Focus(FocusState.Programmatic);
+        QuestionCorrectionBox.SelectAll();
+    }
+
+    private void CloseQuestionCorrection()
+    {
+        QuestionCorrectionPanel.Visibility = Visibility.Collapsed;
+        QuestionLine.Visibility = Visibility.Visible;
+    }
+
+    private void QuestionCorrectionBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var clean = QuestionCorrectionBox.Text.Trim();
+        ReanswerButton.IsEnabled = clean.Length > 0 && clean != _questionBeforeCorrection;
+    }
+
+    private void QuestionCorrectionBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter && ReanswerButton.IsEnabled) { e.Handled = true; Reanswer_Click(sender, e); }
+        else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; CloseQuestionCorrection(); }
+    }
+
+    private void CancelQuestionCorrection_Click(object sender, RoutedEventArgs e) => CloseQuestionCorrection();
+
+    private void Reanswer_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.CorrectQuestion(QuestionCorrectionBox.Text);
+        CloseQuestionCorrection();
+    }
+
+    /// <summary>Ctrl+Alt+N: open the overlay and put the cursor in the note field.</summary>
+    public void FocusAnswerNote()
+    {
+        ViewModel.IsExpanded = true;
+        ViewModel.BeginComposingNote();
+        Activate();
+        DispatcherQueue.TryEnqueue(() => AnswerNoteBox.Focus(FocusState.Keyboard));
+    }
+
+    private void SendAnswerNote()
+    {
+        var text = AnswerNoteBox.Text;
+        var area = AreaCaptureService.Shared;
+        if (!ViewModel.CanSendNote) return;
+        if (area.AttachmentBase64 is { } image)
+        {
+            ViewModel.AskAboutImage(text, image);
+            area.Clear();
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(text)) return;
+            ViewModel.SendNote(text);
+        }
+        AnswerNoteBox.Text = string.Empty;
+    }
+
+    private void SelectArea_Click(object sender, RoutedEventArgs e) => AreaCaptureService.Shared.SelectArea();
+
+    private void RemoveAttachment_Click(object sender, RoutedEventArgs e) => AreaCaptureService.Shared.Clear();
+
+    private bool _hadAttachment;
+
+    /// <summary>Attachment tray, error, placeholder and Send state (macOS AnswerComposer).</summary>
+    private async void UpdateComposer()
+    {
+        var area = AreaCaptureService.Shared;
+        bool hasAttachment = area.AttachmentJpeg is not null;
+        AttachmentTray.Visibility = hasAttachment ? Visibility.Visible : Visibility.Collapsed;
+        AreaErrorText.Text = area.ErrorMessage ?? string.Empty;
+        AreaErrorText.Visibility = area.ErrorMessage is null ? Visibility.Collapsed : Visibility.Visible;
+        SelectAreaLabel.Text = area.IsSelecting ? "Selecting…" : "Select area";
+        SelectAreaButton.IsEnabled = !area.IsSelecting;
+        var count = area.Attachments.Count;
+        AttachmentTitle.Text = count == 1 ? "1 screenshot" : $"{count} screenshots";
+        AttachmentDetail.Text = area.CanAddAttachment
+            ? "Ask about it, or press Send. Select area adds another (up to 4)."
+            : "Ask about them, or press Send. That's the most for one question.";
+        AnswerNoteBox.PlaceholderText = hasAttachment
+            ? (count > 1 ? "Ask about these screenshots, or just press Send" : "Ask about this screenshot, or just press Send")
+            : ViewModel.AnswerNotePlaceholder;
+        AnswerNoteSend.IsEnabled = ViewModel.CanSendNote && (hasAttachment || !string.IsNullOrWhiteSpace(AnswerNoteBox.Text));
+        if (hasAttachment && count != _attachmentCount && area.AttachmentJpeg is { } jpeg)
+        {
+            // A fresh capture means the user is about to ask about it.
+            ViewModel.BeginComposingNote();
+            AnswerNoteBox.Focus(FocusState.Keyboard);
+            try
+            {
+                using var stream = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+                await stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(jpeg));
+                stream.Seek(0);
+                var bitmap = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+                await bitmap.SetSourceAsync(stream);
+                AttachmentThumb.Source = bitmap;
+            }
+            catch { /* the tray still says an area is attached */ }
+        }
+        if (!hasAttachment) AttachmentThumb.Source = null;
+        _hadAttachment = hasAttachment;
+        _attachmentCount = count;
+    }
+
+    private int _attachmentCount;
+
+    private void OnAreaCaptureChanged() => DispatcherQueue.TryEnqueue(UpdateComposer);
+
+    /// <summary>
+    /// Settings you change mid-meeting, one click from the composer (macOS QuickSettingsPanel).
+    /// The overlay sits right behind the flyout, so opacity and text size preview live.
+    /// </summary>
+    /// <summary>
+    /// The few settings worth changing mid-meeting (macOS QuickSettingsPanel): when to
+    /// answer, screen-sharing visibility, opacity and text size. Everything else lives in
+    /// Settings; showing it all here made a quick change a hunt.
+    /// </summary>
+    private void QuickSettingsFlyout_Opening(object sender, object e)
+    {
+        var prefs = AppPreferences.Shared;
+        var mode = ReplyModePolicy.Parse(prefs.ReplyMode);
+        var panel = new StackPanel { Spacing = 10, Width = 300 };
+        TextBlock Caption(string text) => new() { Text = text.ToUpperInvariant(), FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold, CharacterSpacing = 80, Opacity = 0.7 };
+        TextBlock Detail(string text) => new() { Text = text, FontSize = 10.5, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
+        ToggleSwitch Toggle(string title, bool value, Action<bool> set)
+        {
+            var toggle = new ToggleSwitch { Header = title, IsOn = value, OnContent = "", OffContent = "", MinWidth = 0 };
+            toggle.Toggled += (_, _) => set(toggle.IsOn);
+            return toggle;
+        }
+
+        panel.Children.Add(Caption("When to answer"));
+        foreach (var option in ReplyModePolicy.Modes)
+        {
+            var radio = new RadioButton { Content = ReplyModePolicy.Title(option), GroupName = "QuickReplyMode", IsChecked = option == mode };
+            ToolTipService.SetToolTip(radio, ReplyModePolicy.Detail(option));
+            radio.Checked += (_, _) => prefs.ReplyMode = ReplyModePolicy.Key(option);
+            panel.Children.Add(radio);
+        }
+        panel.Children.Add(Caption("Overlay"));
+        panel.Children.Add(Toggle("Hidden from screen sharing", prefs.StealthMode, on => prefs.StealthMode = on));
+
+        var opacityValue = new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right };
+        var opacityHeader = new Grid();
+        opacityHeader.Children.Add(new TextBlock { Text = "Opacity" });
+        opacityHeader.Children.Add(opacityValue);
+        var opacity = new Slider { Minimum = 0.2, Maximum = 1.0, StepFrequency = 0.05, Value = Math.Clamp(prefs.OverlayOpacity, 0.2, 1.0) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(opacity, "Overlay opacity");
+        opacityValue.Text = $"{(int)Math.Round(opacity.Value * 100)}%";
+        opacity.ValueChanged += (_, args) => { prefs.OverlayOpacity = args.NewValue; opacityValue.Text = $"{(int)Math.Round(args.NewValue * 100)}%"; };
+        var ends = new Grid();
+        ends.Children.Add(Detail("See-through"));
+        var solid = Detail("Solid"); solid.HorizontalAlignment = HorizontalAlignment.Right; ends.Children.Add(solid);
+        panel.Children.Add(opacityHeader);
+        panel.Children.Add(opacity);
+        panel.Children.Add(ends);
+
+        var size = new TextBlock { VerticalAlignment = VerticalAlignment.Center, MinWidth = 44, TextAlignment = TextAlignment.Center };
+        void ShowSize() => size.Text = $"{(int)prefs.TranscriptFontSize} pt";
+        ShowSize();
+        Button Step(string label, string name, double delta)
+        {
+            var button = new Button { Content = label, MinWidth = 32, Padding = new Thickness(6, 2, 6, 2) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, name);
+            button.Click += (_, _) => { prefs.TranscriptFontSize = Math.Clamp(prefs.TranscriptFontSize + delta, 10, 24); ShowSize(); };
+            return button;
+        }
+        var sizeRow = new Grid { ColumnSpacing = 6 };
+        sizeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        sizeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        sizeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        sizeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        sizeRow.Children.Add(new TextBlock { Text = "Text size", VerticalAlignment = VerticalAlignment.Center });
+        var minus = Step("−", "Smaller text", -1); Grid.SetColumn(minus, 1); sizeRow.Children.Add(minus);
+        Grid.SetColumn(size, 2); sizeRow.Children.Add(size);
+        var plus = Step("+", "Larger text", 1); Grid.SetColumn(plus, 3); sizeRow.Children.Add(plus);
+        panel.Children.Add(sizeRow);
+
+        var all = new HyperlinkButton { Content = "All settings and shortcuts", Padding = new Thickness(0) };
+        all.Click += (_, _) => _ = Windows.System.Launcher.LaunchUriAsync(new Uri("meetingflow://settings/appearance"));
+        panel.Children.Add(all);
+
+        QuickSettingsFlyout.Content = new ScrollViewer { Content = panel, MaxHeight = 640, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+    }
+
+    private void AnswerNoteBox_KeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; SendAnswerNote(); }
+        else if (e.Key == Windows.System.VirtualKey.Escape)
+        {
+            e.Handled = true;
+            AnswerNoteBox.Text = string.Empty;
+            ViewModel.EndComposingNote();
+        }
+    }
+
+    private void AnswerNoteBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateComposer();
+
+    private void AnswerNoteBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(AnswerNoteBox.Text) && AreaCaptureService.Shared.AttachmentJpeg is null) ViewModel.EndComposingNote();
+    }
+
+    private void AnswerNoteSend_Click(object sender, RoutedEventArgs e) => SendAnswerNote();
+
     private double? _horizontalCenterPhysical;
-    private const int CompactBarWidth = OverlayLayoutPolicy.DefaultWidth;
+    private int CompactBarWidth => ViewModel.IsListening ? OverlayLayoutPolicy.CompactLiveBarWidth : OverlayLayoutPolicy.CompactBarWidth;
     private const int MinExpandedWidth = OverlayLayoutPolicy.MinWidth;
     private const int MinimizedBarWidthIdle = OverlayLayoutPolicy.MinimizedWidth;
     private const int MinimizedBarWidthListening = OverlayLayoutPolicy.MinimizedLiveWidth;
@@ -237,6 +511,10 @@ public sealed partial class OverlayWindow : Window
         };
         RootGrid.DataContext = ViewModel;
         EventBus.Shared.OnReplyRoutingNotice += OnReplyRoutingNotice;
+        AppPreferences.Shared.PropertyChanged += OnReplyModePreferenceChanged;
+        AreaCaptureService.Shared.Changed += OnAreaCaptureChanged;
+        ApplyReplyMode();
+        UpdateComposer();
         LiveNotesPanel.ReviewSpeakersRequested += () => SetMeetingNotesVisible(false);
         ApplyLiveNotesAvailability();
         ProfileManager.Shared.PropertyChanged += (_, e) =>
@@ -571,12 +849,14 @@ public sealed partial class OverlayWindow : Window
     {
         if (NewSessionLabel is null) return;
         var width = AppWindow.Size.Width / RasterizationScale;
-        var labels = width >= 840 ? Visibility.Visible : Visibility.Collapsed;
+        // Full labels from the standard width up (macOS ControlBarDensity), so showing or
+        // hiding the transcript never flips buttons between text and icons.
+        var labels = width >= OverlayLayoutPolicy.MinWidth - 1 ? Visibility.Visible : Visibility.Collapsed;
         NewSessionLabel.Visibility = labels;
         TranscriptButtonLabel.Visibility = labels;
         PauseButtonLabel.Visibility = labels;
         MeetingButtonLabel.Visibility = labels;
-        ProfileNameLabel.Visibility = width >= 900 ? Visibility.Visible : Visibility.Collapsed;
+        ProfileNameLabel.Visibility = width >= OverlayLayoutPolicy.MinWidth - 1 ? Visibility.Visible : Visibility.Collapsed;
         ExpandedElapsedLabel.Visibility = width >= 680 && ViewModel.ShowMeetingElapsed ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -716,15 +996,30 @@ public sealed partial class OverlayWindow : Window
     /// DWM is set to DWMWCP_DONOTROUND so these XAML radii are never clipped by the OS.
     /// Border: only visible when transcript is open (dark specular gradient).
     /// </summary>
+    /// <summary>
+    /// macOS StealthRim parity: a soft silver edge while hidden from screen capture,
+    /// nothing while visible.
+    /// </summary>
+    private void ApplyStealthRim()
+    {
+        if (AppPreferences.Shared.StealthMode)
+        {
+            MainContainer.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0x6B, 0xCC, 0xDE, 0xFF));
+            MainContainer.BorderThickness = new Thickness(1);
+        }
+        else
+        {
+            MainContainer.BorderBrush = null;
+            MainContainer.BorderThickness = new Thickness(0);
+        }
+    }
+
     private void UpdateContainerShape(int cornerRadius, bool showBorder)
     {
         try
         {
             ApplyPanelCornerRadius(cornerRadius);
-
-            MainContainer.BorderThickness = new Thickness(0);
-            MainContainer.BorderBrush = null;
-
+            ApplyStealthRim();
             ApplyWindowRegion(cornerRadius);
         }
         catch { }
@@ -1094,7 +1389,19 @@ public sealed partial class OverlayWindow : Window
                 break;
             case nameof(OverlayViewModel.IsGenerating):
                 if (ViewModel.IsGenerating)
+                {
                     ResponseScrollViewer?.ChangeView(null, 0, null, true);
+                    // A new answer started: the question being corrected is no longer on screen.
+                    CloseQuestionCorrection();
+                }
+                break;
+            case nameof(OverlayViewModel.AnswerNotePlaceholder):
+            case nameof(OverlayViewModel.CanSendNote):
+                UpdateComposer();
+                break;
+            case nameof(OverlayViewModel.IsBrowsingEarlierAnswer):
+                // Stepping to another answer starts it from the top.
+                ResponseScrollViewer?.ChangeView(null, 0, null, true);
                 break;
             case nameof(OverlayViewModel.IsListening):
                 // The collapsed pill gains a clock and a stop button during a meeting, so it
@@ -1102,6 +1409,8 @@ public sealed partial class OverlayWindow : Window
                 // sizing, Windows needs the window driven explicitly.
                 if (ViewModel.IsBarMinimized && !ViewModel.IsExpanded)
                     SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
+                else if (!ViewModel.IsExpanded)
+                    SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
                 UpdateMinimizedDot();
                 break;
             case nameof(OverlayViewModel.HasUnseenAnswer):
@@ -2037,6 +2346,8 @@ public sealed partial class OverlayWindow : Window
     {
         _closed = true;
         EventBus.Shared.OnReplyRoutingNotice -= OnReplyRoutingNotice;
+        AppPreferences.Shared.PropertyChanged -= OnReplyModePreferenceChanged;
+        AreaCaptureService.Shared.Changed -= OnAreaCaptureChanged;
         StopHeightAnimation();
         _teleprompterTimer?.Stop();
         _teleprompterTimer = null;
@@ -2067,6 +2378,7 @@ public sealed partial class OverlayWindow : Window
             case nameof(AppPreferences.StealthMode):
                 // Apply stealth (hide from screen capture) live as the user toggles in Settings.
                 WindowStealthManager.Apply(this, AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
+                ApplyStealthRim();
                 break;
             case nameof(AppPreferences.TeleprompterMode):
                 UpdateTeleprompterTimer();
@@ -2120,8 +2432,10 @@ public sealed partial class OverlayWindow : Window
     {
         try
         {
-            var clamped = Math.Clamp(opacity, 0.5, 1.0);
-            var normalized = (clamped - 0.5) / 0.5;   // 0 at the slider's floor, 1 at the top
+            // 0.2–1.0 (macOS OverlaySurface.opacityRange). The floor used to be 0.5 with a
+            // narrow alpha band, so the slider barely changed anything you could see.
+            var clamped = Math.Clamp(opacity, 0.2, 1.0);
+            var normalized = (clamped - 0.2) / 0.8;   // 0 at the slider's floor, 1 at the top
             bool isDark = ThemeManager.IsDark;
             bool hasBlur = _hasShapedBackdrop;
 
@@ -2134,8 +2448,8 @@ public sealed partial class OverlayWindow : Window
             if (hasBlur)
             {
                 // A real acrylic backdrop does the same job, so the scrim can stay macOS-light.
-                minAlpha = isDark ? 0.20 : 0.16;
-                maxAlpha = isDark ? 0.44 : 0.34;
+                minAlpha = isDark ? 0.06 : 0.05;
+                maxAlpha = isDark ? 0.50 : 0.40;
             }
             else
             {
@@ -2152,7 +2466,7 @@ public sealed partial class OverlayWindow : Window
                 // The two appearances are also not symmetric. Light text on a dark scrim degrades
                 // gracefully; dark text on a light scrim disappears the moment the scrim thins
                 // over a dark wallpaper. Light mode's floor is therefore a legibility constraint.
-                minAlpha = isDark ? 0.72 : 0.78;
+                minAlpha = isDark ? 0.58 : 0.70;
                 maxAlpha = isDark ? 0.94 : 0.96;
             }
 

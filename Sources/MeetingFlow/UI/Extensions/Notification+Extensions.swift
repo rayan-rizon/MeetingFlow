@@ -22,4 +22,33 @@ extension Notification.Name {
     /// object is a Bool (true = a banner is showing). The panel is a fixed size,
     /// so it has to make room for the banner or the control bar gets clipped.
     static let overlayBannerVisibilityChanged = Notification.Name("overlayBannerVisibilityChanged")
+    /// Step through earlier answers — object is an Int (-1 = older, +1 = newer).
+    static let answerBrowseRequested = Notification.Name("answerBrowseRequested")
+    /// Put the cursor in the overlay's "steer or ask" note field.
+    static let answerNoteFocusRequested = Notification.Name("answerNoteFocusRequested")
+    #if DEBUG
+    /// `meetingflow://debug/fix-question`: open the question correction field.
+    static let debugBeginQuestionFix = Notification.Name("debugBeginQuestionFix")
+    /// `meetingflow://debug/search?q=…`: open transcript search with a query.
+    static let debugTranscriptSearch = Notification.Name("debugTranscriptSearch")
+    #endif
+}
+
+/// Meeting shortcuts. Registered only while a meeting runs, so they never take
+/// keys away from other apps the rest of the day.
+enum MeetingShortcut {
+    /// ⌥⌘1 … ⌥⌘5 run the refine buttons in order.
+    static let refineKeyCodes: [UInt32] = [18, 19, 20, 21, 23]
+    static let olderAnswerKeyCode: UInt32 = 33   // [
+    static let newerAnswerKeyCode: UInt32 = 30   // ]
+    static let noteKeyCode: UInt32 = 45          // N
+    static let answerNowKeyCode: UInt32 = 36     // Return
+    /// Select area is the exception: registered at all times, like ⌥⌘S.
+    static let selectAreaKeyCode: UInt32 = 0     // A
+    static func refineLabel(_ index: Int) -> String { "⌥⌘\(index + 1)" }
+    static let olderAnswerLabel = "⌥⌘["
+    static let newerAnswerLabel = "⌥⌘]"
+    static let noteLabel = "⌥⌘N"
+    static let answerNowLabel = "⌥⌘↩"
+    static let selectAreaLabel = "⌥⌘A"
 }

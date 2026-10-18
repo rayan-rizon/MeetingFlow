@@ -57,6 +57,15 @@ public sealed class ConversationTurn
     public string? AiResponse { get; set; }
 
     public bool IsUsable => !string.IsNullOrWhiteSpace(Text) && Text.Trim().Length > 2;
+
+    /// <summary>The same turn with words the user corrected (a misheard term); everything else stays as captured.</summary>
+    public ConversationTurn WithText(string text) => new()
+    {
+        Id = Id, SpeakerIdentityId = SpeakerIdentityId, VoiceNumber = VoiceNumber, SpeakerName = SpeakerName,
+        SpeakerNameAppliesToVoice = SpeakerNameAppliesToVoice, Speaker = Speaker, Text = text, Timestamp = Timestamp,
+        Confidence = Confidence, DetectedLanguage = DetectedLanguage, Source = Source, Category = Category,
+        UtteranceIntent = UtteranceIntent, AiResponse = AiResponse,
+    };
 }
 
 // ── Context Manager ───────────────────────────────────────────────────────────
@@ -255,6 +264,24 @@ public sealed class ConversationContextManager
             _cachedSystemPrompt = null;
             _cachedHistorySection = null;
             AppLogger.Core.Info("Conversation context cleared for new session");
+        }
+        EventBus.DispatchUI(() => HistoryChanged?.Invoke());
+    }
+
+    /// <summary>
+    /// The user corrected words the transcription misheard (macOS correctTurnText).
+    /// The transcript, saved meeting and later prompts all read the corrected text.
+    /// </summary>
+    public void CorrectTurnText(string originalText, string correctedText)
+    {
+        var clean = correctedText.Trim();
+        if (clean.Length == 0 || clean == originalText) return;
+        lock (_lock)
+        {
+            var index = _history.FindLastIndex(t => t.Speaker != "ai" && t.Text == originalText);
+            if (index < 0) return;
+            _history[index] = _history[index].WithText(clean);
+            InvalidatePromptCache();
         }
         EventBus.DispatchUI(() => HistoryChanged?.Invoke());
     }

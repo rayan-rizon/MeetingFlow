@@ -16,7 +16,10 @@ struct SessionHistoryView: View {
     @State private var isLoadingSelection = false
     @State private var searchQuery = ""
     @State private var scope: HistoryScope = .all
-    @State private var pendingDelete: SessionSummary?
+    /// The meeting just deleted, while its Undo is on screen.
+    @State private var undoable: SessionSummary?
+    @State private var undoDismissal: Task<Void, Never>?
+    @State private var showsRecentlyDeleted = false
     @FocusState private var listFocused: Bool
 
     enum HistoryScope: String, CaseIterable, Identifiable {
@@ -93,17 +96,23 @@ struct SessionHistoryView: View {
             let items = groups.flatMap(\.items)
             if let index = note.object as? Int, items.indices.contains(index) { select(items[index]) }
         }
+        // `/debug/history-delete?index=<n>` deletes like the Delete key; `/history-trash` opens Recently Deleted.
+        .onReceive(NotificationCenter.default.publisher(for: .debugHistoryDelete)) { note in
+            let items = groups.flatMap(\.items)
+            if let index = note.object as? Int, items.indices.contains(index) { delete(items[index].id) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .debugHistoryTrash)) { _ in
+            guard !store.recentlyDeleted.isEmpty else { return }
+            showsRecentlyDeleted = true
+            selectedID = nil
+            selectedSession = nil
+        }
         #endif
-        .confirmationDialog(
-            "Delete this meeting?",
-            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
-            titleVisibility: .visible,
-            presenting: pendingDelete
-        ) { summary in
-            Button("Delete Meeting", role: .destructive) { delete(summary.id) }
-            Button("Cancel", role: .cancel) {}
-        } message: { summary in
-            Text("“\(summary.displayTitle)” and its transcript, notes and insights are removed from this Mac. This cannot be undone.")
+        .onChange(of: store.recentlyDeleted.isEmpty) { _, isEmpty in
+            if isEmpty && showsRecentlyDeleted {
+                showsRecentlyDeleted = false
+                selectFirstIfNeeded()
+            }
         }
     }
 
@@ -159,7 +168,28 @@ struct SessionHistoryView: View {
             } else {
                 list
             }
+
+            if let undoable {
+                HistoryUndoBar(title: undoable.displayTitle) { restore(undoable.id) }
+                    .padding(.horizontal, 10)
+                    .padding(.bottom, 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
+            if !store.recentlyDeleted.isEmpty {
+                Divider().opacity(0.6)
+                RecentlyDeletedRow(count: store.recentlyDeleted.count, isSelected: showsRecentlyDeleted) {
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        showsRecentlyDeleted = true
+                        selectedID = nil
+                        selectedSession = nil
+                    }
+                }
+                .padding(8)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: undoable?.id)
+        .animation(.easeOut(duration: 0.2), value: store.recentlyDeleted.isEmpty)
     }
 
     private var list: some View {
@@ -178,7 +208,7 @@ struct SessionHistoryView: View {
                                 .buttonStyle(.plain)
                                 .id(summary.id)
                                 .contextMenu {
-                                    Button("Delete Meeting…", role: .destructive) { pendingDelete = summary }
+                                    Button("Delete Meeting", role: .destructive) { delete(summary.id) }
                                 }
                                 .accessibilityLabel(accessibilityLabel(summary))
                                 .accessibilityAddTraits(selectedID == summary.id ? .isSelected : [])
@@ -198,9 +228,7 @@ struct SessionHistoryView: View {
                 moveSelection(direction == .up ? -1 : (direction == .down ? 1 : 0), proxy: proxy)
             }
             .onDeleteCommand {
-                if let id = selectedID, let summary = store.summaries.first(where: { $0.id == id }) {
-                    pendingDelete = summary
-                }
+                if let id = selectedID { delete(id) }
             }
         }
     }
@@ -209,9 +237,12 @@ struct SessionHistoryView: View {
 
     @ViewBuilder
     private var detail: some View {
-        if let session = selectedSession, session.id == selectedID {
+        if showsRecentlyDeleted {
+            RecentlyDeletedView(onRestore: restore)
+                .transition(.opacity)
+        } else if let session = selectedSession, session.id == selectedID {
             MeetingDetailView(session: session) {
-                pendingDelete = session.summary
+                delete(session.id)
             }
             .id(session.id)
             .transition(.opacity)
@@ -243,6 +274,7 @@ struct SessionHistoryView: View {
     // MARK: Selection
 
     private func select(_ summary: SessionSummary) {
+        showsRecentlyDeleted = false
         guard selectedID != summary.id || selectedSession == nil else { return }
         selectedID = summary.id
         isLoadingSelection = true
@@ -259,7 +291,7 @@ struct SessionHistoryView: View {
     }
 
     private func selectFirstIfNeeded() {
-        guard selectedID == nil, let first = filteredSummaries.first else { return }
+        guard selectedID == nil, !showsRecentlyDeleted, let first = filteredSummaries.first else { return }
         select(first)
     }
 
@@ -273,10 +305,20 @@ struct SessionHistoryView: View {
         proxy.scrollTo(items[next].id)
     }
 
+    /// Deleting is instant and undoable: the meeting goes to Recently Deleted
+    /// for 30 days, so it no longer needs an "are you sure?" first.
     private func delete(_ id: UUID) {
         let items = groups.flatMap(\.items)
         let index = items.firstIndex(where: { $0.id == id })
-        store.deleteSession(id: id)
+        let summary = store.summaries.first(where: { $0.id == id })
+        store.moveToRecentlyDeleted(id: id)
+        undoable = summary
+        undoDismissal?.cancel()
+        undoDismissal = Task {
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled else { return }
+            undoable = nil
+        }
         guard selectedID == id else { return }
         selectedID = nil
         selectedSession = nil
@@ -284,6 +326,17 @@ struct SessionHistoryView: View {
         let remaining = items.filter { $0.id != id }
         if let index, !remaining.isEmpty {
             select(remaining[min(index, remaining.count - 1)])
+        }
+    }
+
+    private func restore(_ id: UUID) {
+        undoDismissal?.cancel()
+        undoable = nil
+        store.restoreDeleted(id: id)
+        if let summary = store.summaries.first(where: { $0.id == id }) {
+            scope = .all
+            selectedID = nil
+            select(summary)
         }
     }
 
@@ -702,7 +755,7 @@ private struct MeetingDetailView: View {
                 Button("Export Insights as PDF…") { export(report) }
                 Divider()
             }
-            Button("Delete Meeting…", role: .destructive, action: onDelete)
+            Button("Delete Meeting", role: .destructive, action: onDelete)
         } label: {
             Image(systemName: exportFailed ? "exclamationmark.triangle" : "ellipsis")
                 .font(.system(size: 13, weight: .semibold))
@@ -818,7 +871,7 @@ private struct MeetingDetailView: View {
 }
 
 /// The neutral pill chrome for menu labels, which cannot take a ButtonStyle.
-private struct PillSurface: ViewModifier {
+struct PillSurface: ViewModifier {
     var circle = false
     @Environment(\.colorScheme) private var colorScheme
 
@@ -1037,5 +1090,7 @@ private struct SavedSpeakerEditor: View {
 extension Notification.Name {
     static let debugHistorySelect = Notification.Name("MeetingFlow.debugHistorySelect")
     static let debugHistoryTab = Notification.Name("MeetingFlow.debugHistoryTab")
+    static let debugHistoryDelete = Notification.Name("MeetingFlow.debugHistoryDelete")
+    static let debugHistoryTrash = Notification.Name("MeetingFlow.debugHistoryTrash")
 }
 #endif

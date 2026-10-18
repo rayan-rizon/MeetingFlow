@@ -58,10 +58,53 @@ struct MeetingFlowCircleGlass: ViewModifier {
 /// The default (95%) sits at the panel's original tint; 100% is a little
 /// firmer, and 50% is nearly clear glass.
 enum OverlaySurface {
-    static let defaultOpacity = 0.95
+    /// See-through by default: the meeting stays visible behind the panel,
+    /// while answers and the transcript keep their own solid reading surfaces.
+    static let defaultOpacity = 0.8
+    static let opacityRange: ClosedRange<Double> = 0.2...1.0
+    /// The answer and transcript text size. 14 pt is macOS's standard reading
+    /// size; 13 read as small at arm's length during a call.
+    static let defaultFontSize: Double = 14
+    static let fontSizeRange: ClosedRange<Double> = 10...24
+
+    /// 0 at the most see-through setting, 1 at solid.
+    static func weight(_ opacity: Double) -> Double {
+        (min(max(opacity, opacityRange.lowerBound), opacityRange.upperBound) - opacityRange.lowerBound)
+            / (opacityRange.upperBound - opacityRange.lowerBound)
+    }
+
+    /// The frosted layer fades with the setting too. It used to stay fully
+    /// frosted at every value, so the slider barely changed anything visible.
+    /// The light blur behind the panel. None in the bottom third of the
+    /// slider (the meeting stays sharp behind it), then growing gently. A fixed floor kept the panel frosted at every setting.
+    static func materialOpacity(_ opacity: Double) -> Double {
+        // None up to 60%, then gentle, capped at 0.5: even at Solid the
+        // panel reads as a calm surface, never as frosted glass.
+        min(0.5, max(0, (weight(opacity) - 0.5) * 1.0))
+    }
+
+    /// The flat surface colour's strength: clearly see-through at the low end,
+    /// near-solid at the top, so the slider visibly changes the panel.
+    static func surfaceAlpha(_ opacity: Double) -> Double {
+        0.08 + weight(opacity) * 0.66
+    }
+
+    /// The transcript and answer columns' own backing. The slider mostly
+    /// changes the panel around them; the text itself keeps a floor that
+    /// stays readable over a busy page (a 14% backing at the low end left
+    /// light-mode text mixed into the dashboard behind it).
+    static func readingSurfaceAlpha(_ opacity: Double) -> Double {
+        0.50 + weight(opacity) * 0.30
+    }
+
+    /// Light mode needs more: dark text over a light, busy page has less
+    /// contrast to spare than light text over a dark one.
+    static func readingSurfaceAlpha(_ opacity: Double, colorScheme: ColorScheme) -> Double {
+        colorScheme == .dark ? readingSurfaceAlpha(opacity) : min(0.96, readingSurfaceAlpha(opacity) + 0.34)
+    }
 
     static func tint(opacity: Double, colorScheme: ColorScheme, increasedContrast: Bool) -> Color {
-        let weight = (min(max(opacity, 0.5), 1.0) - 0.5) / 0.5
+        let weight = weight(opacity)
         let boost = increasedContrast ? 0.14 : 0
         if colorScheme == .dark {
             return .black.opacity(0.08 + weight * 0.26 + boost)   // 0.95 → 0.31
@@ -70,6 +113,10 @@ enum OverlaySurface {
     }
 }
 
+/// The overlay's surface: a flat charcoal (or paper, in light mode) with a
+/// light blur behind it, both following the opacity slider. Liquid Glass was
+/// tried here and read as warped, smeared "liquid" over a video call: its
+/// refraction and heavy frost cannot be turned down far enough.
 struct MeetingFlowOverlayGlass: ViewModifier {
     let cornerRadius: CGFloat
     @Environment(\.colorScheme) private var colorScheme
@@ -78,23 +125,26 @@ struct MeetingFlowOverlayGlass: ViewModifier {
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         if reduceTransparency {
             // Reduce Transparency asks for a solid surface, not lighter glass.
-            content.background(
-                Color(nsColor: .windowBackgroundColor),
-                in: .rect(cornerRadius: cornerRadius, style: .continuous)
-            )
-        } else if #available(macOS 26.0, *) {
-            content.glassEffect(
-                .regular.tint(OverlaySurface.tint(
-                    opacity: overlayOpacity,
-                    colorScheme: colorScheme,
-                    increasedContrast: colorSchemeContrast == .increased
-                )),
-                in: .rect(cornerRadius: cornerRadius)
-            )
+            content.background(Color(nsColor: .windowBackgroundColor), in: shape)
         } else {
+            let boost = colorSchemeContrast == .increased ? 0.12 : 0
+            let alpha = min(1, OverlaySurface.surfaceAlpha(overlayOpacity) + boost)
             content
+                .background {
+                    ZStack {
+                        shape.fill(.ultraThinMaterial)
+                            .opacity(OverlaySurface.materialOpacity(overlayOpacity))
+                        shape.fill(colorScheme == .dark
+                                   ? Color(red: 0.09, green: 0.095, blue: 0.11).opacity(alpha)
+                                   : Color(red: 0.97, green: 0.97, blue: 0.98).opacity(alpha))
+                    }
+                }
+                .overlay {
+                    shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.10 : 0.12), lineWidth: 0.75)
+                }
         }
     }
 }

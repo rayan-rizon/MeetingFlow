@@ -46,7 +46,7 @@ struct StreamingTextView: View {
             // here dimmed the whole answer for a moment as it completed.
             .transition(.identity)
         } else {
-            FormattedResponseText(text: text, fontSize: fontSize, weight: .medium)
+            FormattedResponseText(text: text, fontSize: fontSize)
                 .transition(.identity)
         }
     }
@@ -54,7 +54,7 @@ struct StreamingTextView: View {
     private var streamingAttributed: AttributedString {
         let sanitized = Self.sanitizeStreamingMarkdown(text)
         let attributed = FormattedResponseText.attributedAnswer(sanitized) ?? AttributedString(text)
-        return FormattedResponseText.withEmphasisFonts(attributed, size: fontSize, weight: .medium)
+        return FormattedResponseText.withEmphasisFonts(attributed, size: fontSize, weight: .regular)
     }
 
     /// Closes incomplete Markdown delimiters so partial chunks remain readable.
@@ -113,7 +113,7 @@ private struct StreamingTextWithCaret: View {
             RevealText.render(
                 (
                     RevealText.build(attributed, segments: segments)
-                        .font(.system(size: fontSize, weight: .medium, design: .default))
+                        .font(.system(size: fontSize, weight: .regular, design: .default))
                         .foregroundColor(.primary.opacity(0.95))
                     + Text("\u{258C}")
                         .font(.system(size: fontSize - 1, weight: .light))

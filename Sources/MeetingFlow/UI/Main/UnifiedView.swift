@@ -104,18 +104,14 @@ struct UnifiedView: View {
         // panel height and content shows up as visible empty glass rather than
         // as an invisible region that silently eats clicks.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background {
-            if #unavailable(macOS 26.0) {
-                panelBackground
-            }
-        }
         .clipShape(backgroundShape)
-        .overlay {
-            if #unavailable(macOS 26.0) {
-                panelEdge
-            }
-        }
+        // One flat surface on every macOS version (see MeetingFlowOverlayGlass):
+        // the old glossy sweep, bevel and Liquid Glass read as "liquid".
         .meetingFlowOverlayGlass(cornerRadius: panelCornerRadius)
+        // Stealth is shown by the panel's own edge, not a badge: a cool
+        // shielded rim while hidden from screen sharing, a thin amber one
+        // while visible.
+        .overlay { StealthRim(cornerRadius: panelCornerRadius) }
         // During a resize the window already covers the old and new frames;
         // the surface animates between them here (see
         // `UnifiedWindowController.applyPanelFrame`). Always applied, so view
@@ -143,71 +139,11 @@ struct UnifiedView: View {
         }
     }
     
-    // ── Panel chrome ────────────────────────────────────────────────
-    // Extracted from `body`: inlined, the layered glass stack pushed the whole
-    // view past what the type checker can solve in reasonable time.
 
-    @ViewBuilder
-    private var panelBackground: some View {
-        ZStack {
-            backgroundShape.fill(.thinMaterial)
-            backgroundShape.fill(OverlaySurface.tint(
-                opacity: overlayOpacity,
-                colorScheme: colorScheme,
-                increasedContrast: colorSchemeContrast == .increased
-            ))
-            backgroundShape.fill(liquidSweepGradient)
-            backgroundShape.fill(liquidEdgeGradient)
 
-            if presentation.isTranscriptVisible {
-                backgroundShape.fill(transcriptFloorGradient)
-            }
-        }
-    }
 
-    @ViewBuilder
-    private var panelEdge: some View {
-        Group {
-            backgroundShape
-                .stroke(specularEdgeGradient, lineWidth: colorScheme == .dark ? 1.0 : 1.2)
-            if presentation.isTranscriptVisible {
-                backgroundShape
-                    .stroke(bevelEdgeGradient, lineWidth: colorScheme == .dark ? 2.5 : 3.0)
-            }
-        }
-    }
 
-    private var transcriptFloorGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color.primary.opacity(colorScheme == .light ? 0.015 : 0.025),
-                Color.clear
-            ],
-            startPoint: .bottom,
-            endPoint: .center
-        )
-    }
 
-    private var specularEdgeGradient: LinearGradient {
-        LinearGradient(
-            colors: colorScheme == .dark
-                ? [Color.white.opacity(0.35), Color.white.opacity(0.02), Color.white.opacity(0.1)]
-                : [Color.white.opacity(0.92), Color.white.opacity(0.18), Color.primary.opacity(0.08)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    private var bevelEdgeGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color.white.opacity(colorScheme == .dark ? 0.1 : 0.4),
-                Color.clear
-            ],
-            startPoint: .topLeading,
-            endPoint: .center
-        )
-    }
 
     @ViewBuilder
     private var backgroundShape: some Shape {
@@ -230,28 +166,5 @@ struct UnifiedView: View {
             : .offset(y: -12).combined(with: .opacity)
     }
 
-    private var liquidSweepGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color.white.opacity(colorScheme == .light ? 0.46 : 0.12),
-                Color.white.opacity(colorScheme == .light ? 0.18 : 0.05),
-                Color.brandOrange.opacity(colorScheme == .light ? 0.045 : 0.025),
-                Color.primary.opacity(colorScheme == .light ? 0.025 : 0.045)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
 
-    private var liquidEdgeGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color.white.opacity(colorScheme == .light ? 0.55 : 0.16),
-                Color.clear,
-                Color.white.opacity(colorScheme == .light ? 0.10 : 0.04)
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-    }
 }

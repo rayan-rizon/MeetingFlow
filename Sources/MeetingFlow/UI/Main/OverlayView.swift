@@ -44,11 +44,16 @@ struct OverlayView: View {
     /// pane has appeared, keep the same view mounted through those short gaps.
     @State private var hasShownTranscriptPane = false
 
+    // Answer controls: stepping back through answers, fixing a misheard
+    // question, and the ⌥⌘N note opened before any answer exists.
+    @State private var browsedResponseID: UUID?
+    @State private var isComposingNote = false
+
     // Transcript Search & Pin
     @State private var searchQuery: String = ""
     @State private var isSearching: Bool = false
 
-    @AppStorage("transcriptFontSize")      private var transcriptFontSize: Double = 13.0
+    @AppStorage("transcriptFontSize")      private var transcriptFontSize: Double = OverlaySurface.defaultFontSize
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
     @AppStorage("isFocusMode")              private var isFocusMode: Bool = false
@@ -62,6 +67,7 @@ struct OverlayView: View {
         isGlanceMode && !muteMonitor.isMuted && !liveAssist.glanceBullets.isEmpty
     }
     @Environment(\.colorScheme) var colorScheme
+    @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     
     @State private var teleprompterTimer: Timer?
     @State private var responseAutoScrollTask: Task<Void, Never>?
@@ -92,16 +98,49 @@ struct OverlayView: View {
     private var showsTranscriptPane: Bool {
         hasHumanTranscript || hasShownTranscriptPane
     }
+    /// The answer column also stays up for a whole live meeting: it holds the
+    /// composer, where Answer now and Select area live before any answer exists.
     private var hasResponse: Bool {
         !responseManager.streamingText.isEmpty || 
         responseManager.isGenerating || 
-        !responseManager.responseHistory.isEmpty
+        !responseManager.responseHistory.isEmpty ||
+        isComposingNote ||
+        sttService.isListening
     }
 
     private var hasActiveResponse: Bool {
         !responseManager.streamingText.isEmpty
             || responseManager.isGenerating
             || responseManager.currentResponse != nil
+            || browsedResponse != nil
+    }
+
+    /// The earlier answer being re-read, if any. A new answer always wins.
+    private var browsedResponse: AIResponse? {
+        guard let browsedResponseID, !responseManager.isGenerating, !responseManager.isGeneratingIntent else { return nil }
+        return responseManager.responseHistory.first { $0.id == browsedResponseID }
+    }
+
+    /// 1-based position of the answer on screen among all answers so far.
+    private var answerPosition: Int {
+        let history = responseManager.responseHistory
+        if let browsed = browsedResponse, let index = history.firstIndex(where: { $0.id == browsed.id }) { return index + 1 }
+        if let shown = responseManager.displayedResponse, let index = history.firstIndex(where: { $0.id == shown.id }) { return index + 1 }
+        return history.count
+    }
+
+    private var showsAnswerPager: Bool {
+        responseManager.responseHistory.count > 1 && !responseManager.isGenerating && !responseManager.isGeneratingIntent
+    }
+
+    private func stepAnswer(_ delta: Int) {
+        guard showsAnswerPager else { return }
+        let history = responseManager.responseHistory
+        let target = min(max(answerPosition - 1 + delta, 0), history.count - 1)
+        withAnimation(OverlayMotion.swap(OverlayMotion.fast)) {
+            let latestID = responseManager.displayedResponse?.id ?? history.last?.id
+            browsedResponseID = history[target].id == latestID ? nil : history[target].id
+        }
     }
     
     // Whether there is any content to clear
@@ -178,7 +217,7 @@ struct OverlayView: View {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(Color.primary.opacity(0.04))
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(.ultraThinMaterial)
+                                .fill(Color.primary.opacity(0.06))
                         }
                         // Neutral: clearing was the user's own choice, not an
                         // error, so the toast must not look like a warning.
@@ -281,6 +320,17 @@ struct OverlayView: View {
                         maxHeight: captureVM.showCodePanel ? 240 : .infinity,
                         alignment: .top
                     )
+                    // ⌥⌘N before any answer: open the answer column with just
+                    // the note field, so a question can be typed at any time.
+                    .onReceive(NotificationCenter.default.publisher(for: .answerNoteFocusRequested)) { _ in
+                        withAnimation(OverlayMotion.surface()) { isComposingNote = true }
+                    }
+                    #if DEBUG
+                    .onReceive(NotificationCenter.default.publisher(for: .debugTranscriptSearch)) { note in
+                        isSearching = true
+                        searchQuery = note.object as? String ?? ""
+                    }
+                    #endif
                     .layoutPriority(0)
 
                     // ── Screen insight ───────────────────────────────
@@ -323,7 +373,9 @@ struct OverlayView: View {
             }
         // The window controller owns the panel's size; the overlay only asks not
         // to be squeezed below a readable minimum inside it.
-        .onGeometryChange(for: Bool.self) { $0.size.width < 760 } action: { usesStackedColumns = $0 }
+        // Side by side at the standard overlay width (720); stacked only when
+        // the panel is squeezed well below it.
+        .onGeometryChange(for: Bool.self) { $0.size.width < 600 } action: { usesStackedColumns = $0 }
         .onGeometryChange(for: CGFloat.self) { geometry in
             max(130, geometry.size.height - insightReservedHeight)
         } action: { maximumInsightContentHeight = $0 }
@@ -631,7 +683,7 @@ struct OverlayView: View {
         .background(
             ZStack {
                 Capsule().fill(Color.brandOrange.opacity(0.10))
-                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(Color.primary.opacity(0.06))
             }
             .overlay(
                 Capsule().strokeBorder(Color.brandOrange.opacity(0.30), lineWidth: 0.75)
@@ -833,10 +885,21 @@ struct OverlayView: View {
                     .foregroundStyle(.secondary.opacity(0.9))
                     .tracking(1.2)
                 Spacer(minLength: 8)
+                if showsAnswerPager {
+                    AnswerPager(
+                        position: answerPosition,
+                        count: responseManager.responseHistory.count,
+                        isBrowsing: browsedResponse != nil,
+                        onStep: stepAnswer,
+                        onLatest: { withAnimation(OverlayMotion.swap(OverlayMotion.fast)) { browsedResponseID = nil } }
+                    )
+                    .transition(.opacity)
+                }
                 // The question type belongs to the answer it describes. In the
                 // footer it sat alone in the window's bottom corner, far from
                 // the text it labels.
-                if let category = responseManager.currentResponse?.questionCategory,
+                if browsedResponse == nil,
+                   let category = responseManager.currentResponse?.questionCategory,
                    reportService.currentReport == nil {
                     CategoryBadge(category: category)
                         .transition(.badge)
@@ -845,6 +908,7 @@ struct OverlayView: View {
             .padding(.horizontal, 22)
             .padding(.top, 14)
             .animation(OverlayMotion.swap(OverlayMotion.fast), value: responseManager.currentResponse?.questionCategory)
+            .animation(OverlayMotion.swap(OverlayMotion.fast), value: showsAnswerPager)
 
             Group {
                 ScrollViewReader { proxy in
@@ -858,19 +922,29 @@ struct OverlayView: View {
                             // Only the current answer and its controls size the
                             // window; earlier answers below them just scroll.
                             VStack(alignment: .leading, spacing: 0) {
+                                if !hasActiveResponse && responseManager.responseHistory.isEmpty {
+                                    AnswerEmptyState()
+                                        .transition(.opacity)
+                                }
                                 activeResponseSection
                                     .id("active-response")
                                     .animation(OverlayMotion.surface(OverlayMotion.slow), value: hasActiveResponse)
 
                                 // Focused controls for reshaping the active answer.
-                                InteractionBubblesView(
-                                    responseManager: responseManager,
-                                    subscriptionService: SubscriptionService.shared
-                                )
-                                InteractionBubblesLoadingView(responseManager: responseManager)
+                                // They act on the latest answer, so they step
+                                // aside while an earlier one is being re-read.
+                                if browsedResponse == nil {
+                                    InteractionBubblesView(
+                                        responseManager: responseManager,
+                                        subscriptionService: SubscriptionService.shared
+                                    )
+                                    InteractionBubblesLoadingView(responseManager: responseManager)
 
-                                LiveInterviewGuidanceView()
-                                    .padding(.top, 8)
+                                    // Coverage describes the answer being given now,
+                                    // not the earlier one being re-read.
+                                    LiveInterviewGuidanceView()
+                                        .padding(.top, 8)
+                                }
                             }
                             .padding(.bottom, 10)
                             .measuresScrollContentHeight()
@@ -901,10 +975,16 @@ struct OverlayView: View {
                     }
                     .onChange(of: responseManager.isGenerating) {
                         if responseManager.isGenerating {
+                            browsedResponseID = nil
+                            isComposingNote = false
                             withAnimation(OverlayMotion.surface()) {
                                 proxy.scrollTo("active-response", anchor: .top)
                             }
                         }
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: .answerBrowseRequested)) { note in
+                        stepAnswer(note.object as? Int ?? 0)
+                        proxy.scrollTo("active-response", anchor: .top)
                     }
                     .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("TeleprompterScroll"))) { _ in
                          if isTeleprompterMode {
@@ -931,18 +1011,30 @@ struct OverlayView: View {
                 )
             }
             .animation(.easeInOut(duration: 0.3), value: streamingText.isEmpty)
-        }
-        .background(
-            ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.regularMaterial)
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(colorScheme == .dark ? Color.black.opacity(0.28) : Color.white.opacity(0.70))
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.statusInfo.opacity(colorScheme == .dark ? 0.22 : 0.30), lineWidth: 0.7)
+
+            // Pinned under the answer, not inside its scroll: always in the same
+            // place, however long the answer is. It steers the latest answer, so
+            // it steps aside while an earlier one is being re-read.
+            if browsedResponse == nil && (sttService.isListening || isComposingNote) {
+                AnswerComposer(responseManager: responseManager,
+                               isListening: sttService.isListening,
+                               focusOnAppear: isComposingNote,
+                               onDismiss: { isComposingNote = false })
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 12)
+                    .transition(.opacity)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
+        }
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: browsedResponse == nil)
+        // The same flat reading surface as the transcript side: no blur, no
+        // tinted outline, so the two halves read as one calm panel.
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(colorScheme == .dark
+                      ? Color.black.opacity(OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme))
+                      : Color.white.opacity(OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme)))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
         )
     }
 
@@ -1066,11 +1158,13 @@ struct OverlayView: View {
     }
 
     private var activeQuestionText: String? {
-        if let question = responseManager.streamingQuestionText?.trimmingCharacters(in: .whitespacesAndNewlines),
+        if browsedResponse == nil,
+           let question = responseManager.streamingQuestionText?.trimmingCharacters(in: .whitespacesAndNewlines),
            !question.isEmpty {
             return question
         }
-        let question = responseManager.displayedResponse?.questionText?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let question = (browsedResponse ?? responseManager.displayedResponse)?.questionText?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         return (question?.isEmpty ?? true) ? nil : question
     }
 
@@ -1088,6 +1182,8 @@ struct OverlayView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .help(question)
+                // Misheard words are fixed on the speaker's own line in the
+                // transcript, where they were said (TranscriptRow's pencil).
             } else {
                 Text("CURRENT ANSWER")
                     .font(.system(size: 9, weight: .bold, design: .rounded))
@@ -1107,7 +1203,7 @@ struct OverlayView: View {
     /// on each streaming token change — the rest of OverlayView is untouched.
     @ViewBuilder
     private var activeResponseBlock: some View {
-        if showGlanceBullets && !responseManager.isGenerating {
+        if showGlanceBullets && !responseManager.isGenerating && browsedResponse == nil {
             GlanceBulletsView(
                 bullets: liveAssist.glanceBullets,
                 fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 2.0)
@@ -1115,7 +1211,8 @@ struct OverlayView: View {
         } else {
             StreamingResponseView(
                 responseManager: responseManager,
-                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
+                fontSize: CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0),
+                browsedResponse: browsedResponse
             )
         }
     }
@@ -1157,7 +1254,7 @@ struct OverlayView: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(Color.brandOrange.opacity(0.12))
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(.ultraThinMaterial)
+                                .fill(Color.primary.opacity(0.06))
                         }
                     )
                 }
@@ -1189,7 +1286,7 @@ struct OverlayView: View {
                     .background(
                         ZStack {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(.ultraThinMaterial)
+                                .fill(Color.primary.opacity(0.06))
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .fill(Color.brandOrange.opacity(0.06))
                         }
@@ -1253,7 +1350,7 @@ struct OverlayView: View {
                                     .background(
                                         ZStack {
                                             Capsule()
-                                                .fill(.thinMaterial)
+                                                .fill(Color.primary.opacity(0.08))
                                             Capsule()
                                                 .fill(Color.primary.opacity(colorScheme == .light ? 0.03 : 0.05))
                                         }
@@ -1295,7 +1392,7 @@ struct OverlayView: View {
                 ZStack {
                     // "Liquid" glass effect: heavier material but lower contrast
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(.ultraThinMaterial)
+                        .fill(Color.primary.opacity(0.06))
                     
                     // Very faint organic purple tint (almost gray/neutral)
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -1467,7 +1564,7 @@ struct OverlayView: View {
                         .background(
                             ZStack {
                                 Capsule()
-                                    .fill(.ultraThinMaterial)
+                                    .fill(Color.primary.opacity(0.06))
                                 Capsule()
                                     .fill(Color.primary.opacity(0.05))
                             }
@@ -1494,7 +1591,7 @@ struct OverlayView: View {
                     .background(
                         ZStack {
                             Capsule().fill(colorScheme == .dark ? Color.black.opacity(0.3) : Color.white.opacity(0.4))
-                            Capsule().fill(.ultraThinMaterial)
+                            Capsule().fill(Color.primary.opacity(0.06))
                         }
                     )
                 } else if responseManager.canLoadAlternativesOnDemand {
@@ -1525,7 +1622,7 @@ struct OverlayView: View {
                                 
                                 // 3. Glass material
                                 Capsule()
-                                    .fill(.thinMaterial)
+                                    .fill(Color.primary.opacity(0.08))
                             }
                         )
                         .overlay(
@@ -1827,7 +1924,7 @@ struct GlanceBulletsView: View {
                         .frame(width: 5, height: 5)
                         .offset(y: -2)
                     Text(bullet)
-                        .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+                        .font(.system(size: fontSize, weight: .regular, design: .rounded))
                         .foregroundStyle(.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1867,7 +1964,7 @@ struct LiveFactsStrip: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(
-                        Capsule().fill(.thinMaterial)
+                        Capsule().fill(Color.primary.opacity(0.08))
                     )
                     .overlay(
                         Capsule().strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
@@ -2200,7 +2297,7 @@ struct MetronomeDot: View {
         .padding(.vertical, 4)
         .background(
             ZStack {
-                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(Color.primary.opacity(0.06))
                 Capsule().fill(color.opacity(colorScheme == .light ? 0.08 : 0.06))
                 
                 // Liquid Specular Highlight

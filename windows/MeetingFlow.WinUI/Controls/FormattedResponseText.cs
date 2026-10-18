@@ -36,6 +36,20 @@ public sealed class FormattedResponseText : ContentControl
         set => SetValue(ResponseFontSizeProperty, value);
     }
 
+    /// <summary>
+    /// Tint the line to say first and the example in a finished answer (macOS
+    /// highlightKeyLines). Off for streaming text, so tints never jump.
+    /// </summary>
+    public static readonly DependencyProperty HighlightsKeyLinesProperty =
+        DependencyProperty.Register(nameof(HighlightsKeyLines), typeof(bool), typeof(FormattedResponseText),
+            new PropertyMetadata(false, OnTextChanged));
+
+    public bool HighlightsKeyLines
+    {
+        get => (bool)GetValue(HighlightsKeyLinesProperty);
+        set => SetValue(HighlightsKeyLinesProperty, value);
+    }
+
     private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is FormattedResponseText block) block.RenderMarkdown();
@@ -56,6 +70,7 @@ public sealed class FormattedResponseText : ContentControl
 
         var lines = text.Split('\n');
         var leadIndex = LeadLineIndex(lines);
+        List<KeyLine> keyLines = HighlightsKeyLines ? KeyLines(lines) : new();
         for (var index = 0; index < lines.Length; index++)
         {
             var line = lines[index].TrimEnd();
@@ -82,12 +97,12 @@ public sealed class FormattedResponseText : ContentControl
                 var bulletText = Regex.Replace(line.TrimStart(), @"^[-•]\s|^\d+\.\s", "");
                 paragraph.Margin = new Thickness(12, 2, 0, 2);
                 paragraph.Inlines.Add(new Run { Text = "•  " });
-                AddFormattedInlines(paragraph, bulletText);
+                AddHighlightedInlines(paragraph.Inlines, bulletText, keyLines, index);
             }
             else
             {
                 if (index == leadIndex) paragraph.FontWeight = FontWeights.SemiBold;
-                AddFormattedInlines(paragraph, line);
+                AddHighlightedInlines(paragraph.Inlines, line, keyLines, index);
             }
 
             _rtb.Blocks.Add(paragraph);
@@ -112,7 +127,89 @@ public sealed class FormattedResponseText : ContentControl
         return -1;
     }
 
-    private void AddFormattedInlines(Paragraph paragraph, string text)
+    /// <summary>A stretch of one line to tint: the lead sentence or the first example.</summary>
+    internal readonly record struct KeyLine(int Line, int Start, int Length, bool IsExample);
+
+    private static readonly Regex SentenceEnd = new(@"[.!?](?=\s|$)", RegexOptions.Compiled);
+    private static readonly Regex ExampleSentence = new(
+        @"(?:^|(?<=[.!?]\s))((?:for example|for instance|one example|as an example|a good example|to give an example)\b[^\n]*?[.!?])(?=\s|$)",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    /// <summary>The text a line renders, without its bullet marker.</summary>
+    internal static string DisplayText(string rawLine, out bool isBullet)
+    {
+        var line = rawLine.TrimEnd();
+        var trimmed = line.TrimStart();
+        isBullet = trimmed.StartsWith("- ") || trimmed.StartsWith("• ") || Regex.IsMatch(trimmed, @"^\d+\.\s");
+        return isBullet ? Regex.Replace(trimmed, @"^[-•]\s|^\d+\.\s", "") : line;
+    }
+
+    /// <summary>
+    /// macOS FormattedResponseText.keyLineRanges: the opening sentence (what to say
+    /// first) and the first example sentence. Nothing for a one-sentence answer.
+    /// </summary>
+    internal static List<KeyLine> KeyLines(string[] lines)
+    {
+        var result = new List<KeyLine>();
+        var first = Array.FindIndex(lines, line => !string.IsNullOrWhiteSpace(line));
+        if (first < 0) return result;
+        var leadText = DisplayText(lines[first], out var leadIsBullet);
+        if (!leadIsBullet)
+        {
+            var start = leadText.Length - leadText.TrimStart().Length;
+            var end = SentenceEnd.Match(leadText, start) is { Success: true } stop ? stop.Index + 1 : leadText.Length;
+            var rest = leadText[end..] + string.Join(" ", lines[(first + 1)..]);
+            if (end - start <= 220 && rest.Trim().Length >= 40) result.Add(new KeyLine(first, start, end - start, false));
+        }
+        // The first match that is not the lead: an answer that opens with
+        // "One example is…" has its real example further on.
+        var lead = result.Count > 0 ? result[0] : (KeyLine?)null;
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var text = DisplayText(lines[index], out _);
+            foreach (Match match in ExampleSentence.Matches(text))
+            {
+                var group = match.Groups[1];
+                if (group.Length > 320) continue;
+                var overlapsLead = lead is { } l && l.Line == index &&
+                    group.Index < l.Start + l.Length && l.Start < group.Index + group.Length;
+                if (overlapsLead) continue;
+                result.Add(new KeyLine(index, group.Index, group.Length, true));
+                return result;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// A Run has no background, so the tint is a coloured span — the same way the
+    /// «your name» cues are marked on Windows.
+    /// </summary>
+    private void AddHighlightedInlines(InlineCollection inlines, string text, List<KeyLine> keyLines, int lineIndex)
+    {
+        var position = 0;
+        foreach (var key in keyLines)
+        {
+            if (key.Line != lineIndex || key.Start < position || key.Start + key.Length > text.Length) continue;
+            if (key.Start > position) AddFormattedInlines(inlines, text[position..key.Start]);
+            // Soft tinted text at body weight (macOS KeyLineTone): bold made the line
+            // harder to read and an underline read as a link.
+            var span = new Span { Foreground = AccentBrush(key.IsExample ? "AccentGreen" : "AccentBlue") };
+            AddFormattedInlines(span.Inlines, text.Substring(key.Start, key.Length));
+            inlines.Add(span);
+            position = key.Start + key.Length;
+        }
+        if (position < text.Length) AddFormattedInlines(inlines, text[position..]);
+    }
+
+    private static Brush AccentBrush(string key) =>
+        Application.Current.Resources.TryGetValue(key, out var value) && value is Brush brush
+            ? brush
+            : new SolidColorBrush(key == "AccentGreen"
+                ? Windows.UI.Color.FromArgb(0xFF, 0x62, 0xCF, 0x91)
+                : Windows.UI.Color.FromArgb(0xFF, 0x7D, 0xD3, 0xFC));
+
+    private void AddFormattedInlines(InlineCollection inlines, string text)
     {
         // Parse bold (**text**), italic (*text*), and inline code (`text`)
         var pattern = @"(\*\*(.+?)\*\*)|(\*(.+?)\*)|(`(.+?)`)";
@@ -123,22 +220,23 @@ public sealed class FormattedResponseText : ContentControl
             // Add text before the match
             if (match.Index > lastIndex)
             {
-                AddPlainRuns(paragraph, text[lastIndex..match.Index]);
+                AddPlainRuns(inlines, text[lastIndex..match.Index]);
             }
 
             if (match.Groups[2].Success)
             {
                 // Bold
-                paragraph.Inlines.Add(new Run
+                inlines.Add(new Run
                 {
                     Text = match.Groups[2].Value,
-                    FontWeight = FontWeights.Bold
+                    // Semibold, not bold: emphasis that still reads as body text.
+                    FontWeight = FontWeights.SemiBold
                 });
             }
             else if (match.Groups[4].Success)
             {
                 // Italic
-                paragraph.Inlines.Add(new Run
+                inlines.Add(new Run
                 {
                     Text = match.Groups[4].Value,
                     FontStyle = Windows.UI.Text.FontStyle.Italic
@@ -147,7 +245,7 @@ public sealed class FormattedResponseText : ContentControl
             else if (match.Groups[6].Success)
             {
                 // Inline code
-                paragraph.Inlines.Add(new Run
+                inlines.Add(new Run
                 {
                     Text = match.Groups[6].Value,
                     FontFamily = new FontFamily("Cascadia Code, Consolas"),
@@ -161,7 +259,7 @@ public sealed class FormattedResponseText : ContentControl
         // Add remaining text
         if (lastIndex < text.Length)
         {
-            AddPlainRuns(paragraph, text[lastIndex..]);
+            AddPlainRuns(inlines, text[lastIndex..]);
         }
     }
 
@@ -173,14 +271,14 @@ public sealed class FormattedResponseText : ContentControl
     /// FormattedResponseText.highlightFillInCues). A Run has no background, so the
     /// orange foreground and semibold weight carry the highlight.
     /// </summary>
-    private static void AddPlainRuns(Paragraph paragraph, string text)
+    private static void AddPlainRuns(InlineCollection inlines, string text)
     {
         int last = 0;
         foreach (Match cue in FillInCue.Matches(text))
         {
             if (cue.Index > last)
-                paragraph.Inlines.Add(new Run { Text = text[last..cue.Index] });
-            paragraph.Inlines.Add(new Run
+                inlines.Add(new Run { Text = text[last..cue.Index] });
+            inlines.Add(new Run
             {
                 Text = cue.Value,
                 FontWeight = FontWeights.SemiBold,
@@ -191,6 +289,6 @@ public sealed class FormattedResponseText : ContentControl
             last = cue.Index + cue.Length;
         }
         if (last < text.Length)
-            paragraph.Inlines.Add(new Run { Text = text[last..] });
+            inlines.Add(new Run { Text = text[last..] });
     }
 }

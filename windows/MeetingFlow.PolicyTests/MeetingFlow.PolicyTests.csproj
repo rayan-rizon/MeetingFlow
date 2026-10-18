@@ -29,6 +29,12 @@
     <Compile Include="../MeetingFlow.WinUI/Services/UI/OverlayLayoutPolicy.cs" Link="OverlayLayoutPolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/ViewModels/OnboardingState.cs" Link="OnboardingState.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/OverlayShortcut.cs" Link="OverlayShortcut.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Models/ResponseStyleSample.cs" Link="ResponseStyleSample.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Config/ReplyModePolicy.cs" Link="ReplyModePolicy.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/MicrophoneRoutingPolicy.cs" Link="MicrophoneRoutingPolicy.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Platform/CompanionCommandProtocol.cs" Link="CompanionCommandProtocol.cs" />
+    <Content Include="../../Sources/MeetingFlow/Services/Response/ReplyModePolicy.swift" Link="MacSource/ReplyModePolicy.swift" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../Sources/MeetingFlow/UI/Settings/ResponseStylePreview.swift" Link="MacSource/ResponseStylePreview.swift" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Sources/MeetingFlow/UI/Main/UnifiedWindowController.swift" Link="MacSource/UnifiedWindowController.swift" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Sources/MeetingFlow/UI/Settings/AppearanceSettingsView.swift" Link="MacSource/AppearanceSettingsView.swift" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../Sources/MeetingFlow/UI/Settings/AudioModelSettingsView.swift" Link="MacSource/AudioModelSettingsView.swift" CopyToOutputDirectory="PreserveNewest" />

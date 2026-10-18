@@ -359,7 +359,7 @@
                      left, on every page. The whole card opens the account menu. -->
                 <Grid Grid.Row="2" Margin="12,8,12,12">
                     <Button x:Name="AccountCardButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Padding="9,6" CornerRadius="12" BorderThickness="0.5"
+                            Padding="12,8" MinHeight="48" CornerRadius="24" BorderThickness="0.5"
                             Background="{StaticResource SidebarSelected}" BorderBrush="{StaticResource SidebarSelectedStroke}"
                             Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
                             AutomationProperties.Name="{x:Bind ViewModel.AccountStatusText, Mode=OneWay}"
@@ -381,7 +381,7 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <Grid Width="26" Height="26" VerticalAlignment="Center">
+                            <Grid Width="30" Height="30" VerticalAlignment="Center">
                                 <Ellipse>
                                     <Ellipse.Fill>
                                         <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -675,6 +675,24 @@
 <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="Simple Language" FontSize="13" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/><ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.SimpleLanguage, Mode=TwoWay}" AutomationProperties.Name="Simple Language" OnContent="" OffContent=""/></Grid>
 </StackPanel>
 
+                            <!-- Preview: a sample answer that follows Tone, Length and Bullet Points (macOS ResponseStylePreview). -->
+                            <Border CornerRadius="12" Padding="14" BorderThickness="0.7" BorderBrush="#387DD3FC" Background="#0C7DD3FC"
+                                    AutomationProperties.Name="Preview answer">
+                                <StackPanel Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="PREVIEW" FontSize="9" FontWeight="Bold" CharacterSpacing="100" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{x:Bind ViewModel.StylePreviewLabel, Mode=OneWay}" FontSize="10" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Text="Q" FontSize="9" FontWeight="Black" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{x:Bind ViewModel.StylePreviewQuestion, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <controls:FormattedResponseText MarkdownText="{x:Bind ViewModel.StylePreviewAnswer, Mode=OneWay}"
+                                                                    ResponseFontSize="12.5" HighlightsKeyLines="True"
+                                                                    Foreground="{StaticResource TextPrimary}"/>
+                                </StackPanel>
+                            </Border>
+
                             <StackPanel Spacing="10">
                                 <TextBlock Text="Extra Context / Instructions" FontSize="13" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBox Text="{x:Bind ViewModel.ExtraContext, Mode=TwoWay}"
@@ -778,6 +796,26 @@
                                     </StackPanel>
                                 </Border>
                                 </StackPanel>
+                            </Grid>
+
+                            <!-- A Bluetooth headset's mic drops its playback into call mode (macOS parity). -->
+                            <Grid Padding="10" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="28" Height="28" VerticalAlignment="Center">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7F6;" FontSize="14"
+                                              Foreground="{StaticResource TextMuted}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Use another microphone with Bluetooth headphones" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Keeps music and videos playing smoothly. A Bluetooth mic switches headphones into low-quality call mode." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AvoidBluetoothMicrophone, Mode=TwoWay}"
+                                              OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Use another microphone with Bluetooth headphones"/>
                             </Grid>
 
                             <Border Height="1" Background="{StaticResource Divider}" Opacity="0.3" Margin="0,4"/>
@@ -1078,6 +1116,57 @@
                         </StackPanel>
                     </controls:ModernSettingsSection>
 
+                    <!-- When to Answer (macOS ReplyModeSettings). -->
+                    <controls:ModernSettingsSection Title="When to Answer" IconGlyph="&#xE8BD;">
+                        <StackPanel Spacing="14">
+                            <StackPanel Spacing="2" CornerRadius="10" Padding="4" BorderThickness="0.6" BorderBrush="{StaticResource CardBorder}">
+                                <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsQuestions, Mode=TwoWay}"
+                                             AutomationProperties.Name="Questions only" Padding="10,8" HorizontalAlignment="Stretch">
+                                    <StackPanel Spacing="3">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Questions only" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            <Border CornerRadius="8" Padding="6,1" Background="#24FF5500" VerticalAlignment="Center"><TextBlock Text="Recommended" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/></Border>
+                                        </StackPanel>
+                                        <TextBlock Text="Answers when the other person asks something. Greetings and small talk are skipped." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsEverything, Mode=TwoWay}"
+                                             AutomationProperties.Name="Everything they say" Padding="10,8" HorizontalAlignment="Stretch">
+                                    <StackPanel Spacing="3">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Everything they say" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            
+                                        </StackPanel>
+                                        <TextBlock Text="Answers every time the other person finishes speaking, question or not." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton GroupName="ReplyMode" IsChecked="{x:Bind ViewModel.ReplyIsOnRequest, Mode=TwoWay}"
+                                             AutomationProperties.Name="Only when I ask" Padding="10,8" HorizontalAlignment="Stretch">
+                                    <StackPanel Spacing="3">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="Only when I ask" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                            
+                                        </StackPanel>
+                                        <TextBlock Text="Nothing is answered on its own. Press Answer now or Ctrl+Alt+Enter when you want one." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                </RadioButton>
+                            </StackPanel>
+                            <Grid ColumnSpacing="12" IsHitTestVisible="{x:Bind ViewModel.CanAnswerAfterPause, Mode=OneWay}" Opacity="{x:Bind ViewModel.AnswerAfterPauseOpacity, Mode=OneWay}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="Answer After a Pause" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="{x:Bind ViewModel.AnswerAfterPauseDetail, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <controls:RoundedComboBox x:Name="PauseBox" Grid.Column="1" AutomationProperties.Name="Pause length"
+                                                          ItemsSource="{x:Bind ViewModel.PauseOptions}" SelectionChanged="PauseBox_SelectionChanged"
+                                                          IsEnabled="{x:Bind ViewModel.AnswerAfterPause, Mode=OneWay}"
+                                                          Width="120" CornerRadius="14" Padding="10,4" VerticalAlignment="Center"/>
+                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AnswerAfterPause, Mode=TwoWay}"
+                                              AutomationProperties.Name="Answer after a pause" OnContent="" OffContent="" MinWidth="0"/>
+                            </Grid>
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
+
                     <controls:ModernSettingsSection Title="Shortcuts" IconGlyph="&#xE92E;">
                         <StackPanel Spacing="12">
 
@@ -1120,6 +1209,46 @@
                                 </StackPanel>
                             </Grid>
 
+                            <!-- Meeting-only shortcuts (macOS AppearanceSettingsView parity). -->
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Answer the latest speech now" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5">
+                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
+                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                    <TextBlock Text="Ctrl + Alt + Enter" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
+                                </Border>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Refine the answer" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5">
+                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
+                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                    <TextBlock Text="Ctrl + Alt + 1–5" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
+                                </Border>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Earlier / newer answer" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5">
+                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
+                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                    <TextBlock Text="Ctrl + Alt + [ ]" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
+                                </Border>
+                            </Grid>
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Tell AI what to change, or ask it something" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5">
+                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
+                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                    <TextBlock Text="Ctrl + Alt + N" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="These work only during a meeting, so other apps keep their shortcuts the rest of the time. Select area (Ctrl + Alt + A) works any time."
+                                       FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+
 
                         </StackPanel>
                     </controls:ModernSettingsSection>
@@ -1137,6 +1266,19 @@
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.GlanceMode, Mode=TwoWay}"
                                     AutomationProperties.Name="Glance mode"
+                                              OnContent="" OffContent="" MinWidth="0"/>
+                            </Grid>
+<Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Highlight Key Lines" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Tints the line to say first and the example in each answer." FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.HighlightKeyLines, Mode=TwoWay}"
+                                    AutomationProperties.Name="Highlight key lines"
                                               OnContent="" OffContent="" MinWidth="0"/>
                             </Grid>
 <Grid ColumnSpacing="12">
@@ -1197,8 +1339,8 @@
                                                    Style="{StaticResource ValueBadgeText}"/>
                                     </Border>
                                 </Grid>
-                                <TextBlock Text="How much of your screen shows through the panel. Text always stays solid." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-                                 <Slider Minimum="0.5" Maximum="1.0"
+                                <TextBlock Text="How much of your screen shows through the panel. Text always stays solid. Hold the slider to preview it on the overlay." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                 <Slider Minimum="0.2" Maximum="1.0" ValueChanged="AppearanceSlider_ValueChanged"
                                     AutomationProperties.Name="Overlay opacity"
                                         Value="{x:Bind ViewModel.OverlayOpacity, Mode=TwoWay}"
                                         StepFrequency="0.05"/>
@@ -1215,33 +1357,12 @@
                                                    Style="{StaticResource ValueBadgeText}"/>
                                     </Border>
                                 </Grid>
-                                <Slider Minimum="10" Maximum="24"
+                                <TextBlock Text="Hold the slider to preview it on the overlay." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                <Slider Minimum="10" Maximum="24" ValueChanged="AppearanceSlider_ValueChanged"
                                     AutomationProperties.Name="Transcript font size"
                                         Value="{x:Bind ViewModel.TranscriptFontSize, Mode=TwoWay}"
                                         StepFrequency="1"/>
                             </StackPanel>
-                            <!-- Both sliders change something you can't see from here; this sample
-                                 shows the result as you drag (macOS parity). -->
-                            <Grid Height="96" CornerRadius="10" AutomationProperties.Name="Overlay appearance preview">
-                                <Grid.Background>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                        <GradientStop Color="#FF3373D9" Offset="0"/>
-                                        <GradientStop Color="#FFD95940" Offset="1"/>
-                                    </LinearGradientBrush>
-                                </Grid.Background>
-                                <TextBlock Text="Your desktop" FontSize="10" FontWeight="SemiBold" Foreground="#CCFFFFFF"
-                                           HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8"/>
-                                <Border Margin="14" CornerRadius="10" Padding="12" VerticalAlignment="Center">
-                                    <Border.Background>
-                                        <SolidColorBrush Color="Black" Opacity="{x:Bind ViewModel.OverlayOpacity, Mode=OneWay}"/>
-                                    </Border.Background>
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="Speaker" FontSize="11" FontWeight="SemiBold" Foreground="#FF73ADFF"/>
-                                        <TextBlock Text="How would you handle a production outage?" Foreground="White"
-                                                   FontSize="{x:Bind ViewModel.TranscriptFontSize, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
-                                    </StackPanel>
-                                </Border>
-                            </Grid>
                         </StackPanel>
                     </controls:ModernSettingsSection>
 

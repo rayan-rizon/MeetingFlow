@@ -194,5 +194,5 @@ private struct AnswerCoverageView: View {
     LiveInterviewGuidanceView()
         .padding()
         .frame(width: 420)
-        .background(.ultraThinMaterial)
+        .background(Color.primary.opacity(0.06))
 }

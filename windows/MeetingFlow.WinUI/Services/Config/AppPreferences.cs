@@ -44,6 +44,22 @@ public sealed class AppPreferences : INotifyPropertyChanged
             _data.SelectedModel = AppConfig.PrimaryGeminiModel;
             Persist();
         }
+        // Overlay text used to default below the standard size; raise a stored
+        // smaller size once, then the user's later choice sticks (macOS parity).
+        if (!_data.OverlayTextRaisedToStandard)
+        {
+            var standard = new AppPreferencesData().TranscriptFontSize;
+            if (_data.TranscriptFontSize < standard) _data.TranscriptFontSize = standard;
+            _data.OverlayTextRaisedToStandard = true;
+            Persist();
+        }
+        // One standard overlay width now (macOS overlayWidthResetToStandard): start from it once.
+        if (!_data.OverlayWidthResetToStandard)
+        {
+            _data.OverlayWidth = OverlayLayoutPolicy.DefaultWidth;
+            _data.OverlayWidthResetToStandard = true;
+            Persist();
+        }
         if (_data.TranscriptionEngine == "gpt4o_mini_transcribe")
         {
             _data.TranscriptionEngine = "nova_3";
@@ -145,6 +161,40 @@ public sealed class AppPreferences : INotifyPropertyChanged
     {
         get => _data.GlanceMode;
         set => Update(d => d.GlanceMode = value);
+    }
+
+    /// <summary>When the assistant answers on its own: "questions", "everything" or "onRequest" (macOS replyMode).</summary>
+    public string ReplyMode
+    {
+        get => _data.ReplyMode;
+        set => Update(d => d.ReplyMode = value);
+    }
+
+    /// <summary>Answer a skipped turn once the other person stays quiet (macOS answerAfterPause).</summary>
+    public bool AnswerAfterPause
+    {
+        get => _data.AnswerAfterPause;
+        set => Update(d => d.AnswerAfterPause = value);
+    }
+
+    public double AnswerPauseSeconds
+    {
+        get => _data.AnswerPauseSeconds;
+        set => Update(d => d.AnswerPauseSeconds = value);
+    }
+
+    /// <summary>Tint the line to say first and the example in each finished answer (macOS highlightKeyLines).</summary>
+    public bool HighlightKeyLines
+    {
+        get => _data.HighlightKeyLines;
+        set => Update(d => d.HighlightKeyLines = value);
+    }
+
+    /// <summary>Record from another microphone when the default is a Bluetooth headset (macOS avoidBluetoothMicrophone).</summary>
+    public bool AvoidBluetoothMicrophone
+    {
+        get => _data.AvoidBluetoothMicrophone;
+        set => Update(d => d.AvoidBluetoothMicrophone = value);
     }
 
     public bool AnswerReadyChime
@@ -471,8 +521,9 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public double CodePanelHeight { get; set; } = 340;
         public bool OverlayExpanded { get; set; }
         public bool ControlBarMinimized { get; set; }
-        public double OverlayOpacity { get; set; } = 0.95;
-        public double TranscriptFontSize { get; set; } = 13.0;
+        // See-through by default and the standard 14 pt reading size (macOS OverlaySurface).
+        public double OverlayOpacity { get; set; } = 0.8;
+        public double TranscriptFontSize { get; set; } = 14.0;
         public bool StealthMode { get; set; } = true;
         public bool ClickThrough { get; set; }
         public bool AutoSuggest { get; set; } = true;
@@ -481,12 +532,19 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool MetronomeEnabled { get; set; } = true;
         public bool GlanceMode { get; set; }
         public bool AnswerReadyChime { get; set; }
+        public bool HighlightKeyLines { get; set; } = true;
+        public bool AvoidBluetoothMicrophone { get; set; } = true;
+        public string ReplyMode { get; set; } = "questions";
+        public bool AnswerAfterPause { get; set; }
+        public double AnswerPauseSeconds { get; set; } = 3;
         public bool FocusMode { get; set; }
         public bool AdaptiveModelSelection { get; set; }
         public bool CompanionModeEnabled { get; set; }
         public bool EnableProcessDisguise { get; set; }
         public string SelectedModel { get; set; } = AppConfig.PrimaryGeminiModel;
         public bool AnswerModelMigratedToGpt6Luna { get; set; }
+        public bool OverlayTextRaisedToStandard { get; set; }
+        public bool OverlayWidthResetToStandard { get; set; }
         public string SelectedWhisperModel { get; set; } = "base.en";
         public double GenerationTemperature { get; set; } = AppConfig.GenerationTemperature;
         public int MaxOutputTokens { get; set; } = AppConfig.MaxOutputTokens;

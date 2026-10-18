@@ -341,6 +341,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SelectedOutputLanguageOption));
         OnPropertyChanged(nameof(UseBulletPoints));
         OnPropertyChanged(nameof(SimpleLanguage));
+        NotifyStylePreview();
     }
 
     public string ProfileName
@@ -616,6 +617,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             NotifyMeetingContext();
             OnPropertyChanged(nameof(ShowResponseStyleOptions));
             OnPropertyChanged(nameof(ShowClientCallStyleNote));
+            NotifyStylePreview();
         }
     }
 
@@ -650,6 +652,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         NotifyMeetingContext();
         OnPropertyChanged(nameof(ShowResponseStyleOptions));
         OnPropertyChanged(nameof(ShowClientCallStyleNote));
+        NotifyStylePreview();
     }
 
     // ── Output / Interview Language (macOS SupportedLanguage.all) ──
@@ -688,7 +691,23 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public bool UseBulletPoints
     {
         get => ProfileManager.Shared.ActiveProfile.UseBulletPoints;
-        set { UpdateActiveProfile(p => p.UseBulletPoints = value); OnPropertyChanged(); }
+        set { UpdateActiveProfile(p => p.UseBulletPoints = value); OnPropertyChanged(); NotifyStylePreview(); }
+    }
+
+    // ── Style preview (macOS ResponseStylePreview) ───────────
+    // A sample answer that follows Tone, Length and Bullet Points, so the choice
+    // is something you can see rather than a label you have to guess.
+    private (string Question, string Answer) StylePreview => ResponseStyleSample.Make(
+        Tone, ResponseLength, UseBulletPoints && ShowResponseStyleOptions, MeetingModePolicy.IsInterview(MeetingType));
+    public string StylePreviewQuestion => StylePreview.Question;
+    public string StylePreviewAnswer => StylePreview.Answer;
+    public string StylePreviewLabel => $"{Tone} · {ResponseLength}";
+
+    public void NotifyStylePreview()
+    {
+        OnPropertyChanged(nameof(StylePreviewQuestion));
+        OnPropertyChanged(nameof(StylePreviewAnswer));
+        OnPropertyChanged(nameof(StylePreviewLabel));
     }
 
     public bool SimpleLanguage
@@ -780,16 +799,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         get
         {
-            try
-            {
-                using var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator();
-                using var device = enumerator.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Capture, NAudio.CoreAudioApi.Role.Communications);
-                return $"Your voice · {device.FriendlyName}";
-            }
-            catch
-            {
-                return "Your voice";
-            }
+            string? name = MicrophoneRouting.EffectiveInputName();
+            return name is null ? "Your voice" : $"Your voice · {name}";
         }
     }
 
@@ -1022,6 +1033,57 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         set { AppPreferences.Shared.GlanceMode = value; OnPropertyChanged(); }
     }
 
+    // ── When to Answer (macOS ReplyModeSettings) ─────────────
+    private ReplyMode CurrentReplyMode => ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode);
+    public bool ReplyIsQuestions { get => CurrentReplyMode == ReplyMode.Questions; set { if (value) SetReplyMode(ReplyMode.Questions); } }
+    public bool ReplyIsEverything { get => CurrentReplyMode == ReplyMode.Everything; set { if (value) SetReplyMode(ReplyMode.Everything); } }
+    public bool ReplyIsOnRequest { get => CurrentReplyMode == ReplyMode.OnRequest; set { if (value) SetReplyMode(ReplyMode.OnRequest); } }
+
+    private void SetReplyMode(ReplyMode mode)
+    {
+        if (CurrentReplyMode == mode) return;
+        AppPreferences.Shared.ReplyMode = ReplyModePolicy.Key(mode);
+        foreach (var name in new[] { nameof(ReplyIsQuestions), nameof(ReplyIsEverything), nameof(ReplyIsOnRequest),
+                                     nameof(CanAnswerAfterPause), nameof(AnswerAfterPauseOpacity), nameof(AnswerAfterPauseDetail) })
+            OnPropertyChanged(name);
+    }
+
+    public bool AnswerAfterPause
+    {
+        get => AppPreferences.Shared.AnswerAfterPause;
+        set { AppPreferences.Shared.AnswerAfterPause = value; OnPropertyChanged(); }
+    }
+
+    public bool CanAnswerAfterPause => CurrentReplyMode == ReplyMode.Questions;
+    public double AnswerAfterPauseOpacity => CanAnswerAfterPause ? 1 : 0.55;
+    public string AnswerAfterPauseDetail => CanAnswerAfterPause
+        ? "If something was skipped and they stay quiet, answer it anyway."
+        : "Only for Questions only. The other modes already decide on their own.";
+    public List<string> PauseOptions { get; } = ReplyModePolicy.PauseChoices.Select(seconds => $"After {(int)seconds} s").ToList();
+    public int PauseIndex => Array.IndexOf(ReplyModePolicy.PauseChoices, ReplyModePolicy.ValidPauseSeconds(AppPreferences.Shared.AnswerPauseSeconds));
+    public void SetPauseIndex(int index)
+    {
+        if (index >= 0 && index < ReplyModePolicy.PauseChoices.Length) AppPreferences.Shared.AnswerPauseSeconds = ReplyModePolicy.PauseChoices[index];
+    }
+
+    public bool HighlightKeyLines
+    {
+        get => AppPreferences.Shared.HighlightKeyLines;
+        set { AppPreferences.Shared.HighlightKeyLines = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>Use another microphone when the default is a Bluetooth headset.</summary>
+    public bool AvoidBluetoothMicrophone
+    {
+        get => AppPreferences.Shared.AvoidBluetoothMicrophone;
+        set
+        {
+            AppPreferences.Shared.AvoidBluetoothMicrophone = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(MicrophoneDeviceLine));
+        }
+    }
+
     public bool AnswerReadyChime
     {
         get => AppPreferences.Shared.AnswerReadyChime;
@@ -1104,7 +1166,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         get => AppPreferences.Shared.OverlayOpacity;
         set
         {
-            AppPreferences.Shared.OverlayOpacity = Math.Clamp(value, 0.5, 1.0);
+            AppPreferences.Shared.OverlayOpacity = Math.Clamp(value, 0.2, 1.0);
             OnPropertyChanged();
             OnPropertyChanged(nameof(OverlayOpacityText));
         }

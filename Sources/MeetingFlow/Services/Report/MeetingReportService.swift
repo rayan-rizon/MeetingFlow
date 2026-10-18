@@ -155,28 +155,6 @@ public final class MeetingReportService: ObservableObject {
     }
 
     #if DEBUG
-    public func showSampleMeetingRecap(live: Bool = false) {
-        let start = Date().addingTimeInterval(-120)
-        let turns = [
-            ConversationTurn(speaker: .interviewer, text: "We agreed to ship the smaller scope.", timestamp: start.addingTimeInterval(10), confidence: 1),
-            ConversationTurn(speaker: .candidate, text: "Rayan will send the proposal by Friday.", timestamp: start.addingTimeInterval(35), confidence: 1),
-            ConversationTurn(speaker: .interviewer, text: "Who will review the final design?", timestamp: start.addingTimeInterval(60), confidence: 1)
-        ]
-        insightsTask?.cancel()
-        isLoadingInsights = false
-        insightsError = nil
-        var report = MeetingReport.build(turns: turns, responses: [], profileName: "Sample client call", sessionCost: 0, inputTokens: 0, outputTokens: 0, sessionStartedAt: start)
-        report.meetingType = .clientCall
-        if !live {
-            let json = #"{"summary":[{"text":"The team agreed on a smaller scope.","source":0,"quote":"We agreed to ship the smaller scope."}],"decisions":[{"text":"Ship the smaller scope.","source":0,"quote":"We agreed to ship the smaller scope."}],"actions":[{"text":"Send the proposal.","source":1,"quote":"Rayan will send the proposal by Friday.","owner":"Rayan","due":"Friday"}],"openQuestions":[{"text":"Who will review the final design?","source":2,"quote":"Who will review the final design?"}]}"#
-            report.recap = try? MeetingRecapBuilder.parse(json, turns: turns, startedAt: start)
-        }
-        currentReport = report
-        if live && SubscriptionService.shared.canUseAIInsights {
-            finalizeNotes(for: report, turns: turns)
-        }
-    }
-
     /// Shows a realistic sample report without a meeting, for checking the
     /// report UI (`meetingflow://debug/report`). Not saved, no AI call.
     public func showSampleReport() {
@@ -265,6 +243,9 @@ public final class MeetingReportService: ObservableObject {
     public func clearSampleHistory() {
         for summary in SessionStore.shared.summaries where summary.profileName == Self.sampleProfileName {
             SessionStore.shared.deleteSession(id: summary.id)
+        }
+        for entry in SessionStore.shared.recentlyDeleted where entry.summary.profileName == Self.sampleProfileName {
+            SessionStore.shared.eraseDeleted(id: entry.id)
         }
     }
     #endif

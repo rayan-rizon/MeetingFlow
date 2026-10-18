@@ -352,6 +352,7 @@ public sealed partial class SettingsWindow : Window
             MeetingAudioLangBox.ItemLabel = item => ViewModel.MeetingAudioLanguageLabel(item as string);
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
+            PauseBox.SelectedIndex = ViewModel.PauseIndex;
             OverlayShortcutBox.SelectedItem = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId);
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)
@@ -421,14 +422,27 @@ public sealed partial class SettingsWindow : Window
     {
         if (_initializingSelections) return;
         if (ToneBox?.SelectedItem is string value)
+        {
             ViewModel.SetTone(value);
+            // Deferred: never re-enter the binding engine inside SelectionChanged.
+            DispatcherQueue.TryEnqueue(ViewModel.NotifyStylePreview);
+        }
+    }
+
+    private void PauseBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializingSelections) return;
+        ViewModel.SetPauseIndex(PauseBox.SelectedIndex);
     }
 
     private void LengthBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_initializingSelections) return;
         if (LengthBox?.SelectedItem is string value)
+        {
             ViewModel.SetResponseLength(value);
+            DispatcherQueue.TryEnqueue(ViewModel.NotifyStylePreview);
+        }
     }
 
     private void MeetingTypeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -602,6 +616,17 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    /// <summary>
+    /// Moving the opacity or text-size slider shows the real overlay (macOS
+    /// beginAppearancePreview). Only for a slider the user is touching: bindings set the
+    /// value on load too, and that must not pop the overlay up.
+    /// </summary>
+    private void AppearanceSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (sender is Slider { FocusState: not FocusState.Unfocused } && e.OldValue != e.NewValue)
+            App.Current?.PreviewOverlayAppearance();
+    }
+
     // ── Microphone test (macOS parity): a few seconds of level, then stop. ──
     private NAudio.CoreAudioApi.WasapiCapture? _micTest;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _micTestTimer;
@@ -612,7 +637,12 @@ public sealed partial class SettingsWindow : Window
         if (_micTest is not null || App.Current?.IsMicrophoneCapturing == true) return;
         try
         {
-            var capture = new NAudio.CoreAudioApi.WasapiCapture();
+            NAudio.CoreAudioApi.WasapiCapture capture;
+            using (var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator())
+            {
+                var preferred = MicrophoneRouting.PreferredCaptureDevice(enumerator);
+                capture = preferred is null ? new NAudio.CoreAudioApi.WasapiCapture() : new NAudio.CoreAudioApi.WasapiCapture(preferred);
+            }
             var isFloat = capture.WaveFormat.Encoding == NAudio.Wave.WaveFormatEncoding.IeeeFloat;
             var channels = Math.Max(1, capture.WaveFormat.Channels);
             capture.DataAvailable += (_, args) =>

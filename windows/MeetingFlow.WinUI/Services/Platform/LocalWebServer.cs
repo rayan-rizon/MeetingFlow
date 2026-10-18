@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using MeetingFlow.WinUI.Models;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -45,6 +46,17 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
     private const int HttpRequestBufferBytes = 4096;
     private const int MaxHttpRequestBytes = 16 * 1024;
     private const int MaxWebSocketClients = 8;
+    private readonly CompanionCommandDecoder _commandDecoder = new();
+    private readonly object _commandLock = new();
+
+    /// <summary>Raised (off the UI thread) for each verified command from the phone.</summary>
+    public event Action<CompanionCommand>? CommandReceived;
+
+    /// <summary>Supplies the meeting state the phone shows (macOS LocalWebServer.pushState).</summary>
+    public Func<Dictionary<string, object?>>? StateProvider { get; set; }
+
+    /// <summary>Supplies recent answers for a phone that joins mid-meeting.</summary>
+    public Func<IReadOnlyList<Dictionary<string, object?>>>? HistoryProvider { get; set; }
 
     private LocalWebServer()
     {
@@ -95,6 +107,8 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             EventBus.Shared.OnResponseToken += HandleResponseToken;
             EventBus.Shared.OnResponseGenerationStarted += HandleResponseStarted;
             EventBus.Shared.OnResponseComplete += HandleResponseComplete;
+            EventBus.Shared.OnTranscriptionComplete += HandleTranscriptionComplete;
+            EventBus.Shared.OnPartialTranscription += HandlePartialTranscription;
 
             _ = Task.Run(() => AcceptLoopAsync(_serverCts.Token));
 
@@ -120,6 +134,8 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnResponseToken -= HandleResponseToken;
         EventBus.Shared.OnResponseGenerationStarted -= HandleResponseStarted;
         EventBus.Shared.OnResponseComplete -= HandleResponseComplete;
+        EventBus.Shared.OnTranscriptionComplete -= HandleTranscriptionComplete;
+        EventBus.Shared.OnPartialTranscription -= HandlePartialTranscription;
 
         try
         {
@@ -396,11 +412,71 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             ["type"] = "connected",
             ["message"] = "Meeting Flow companion connected"
         });
+        if (HistoryProvider?.Invoke() is { } history)
+            _ = BroadcastObjectAsync(new Dictionary<string, object?> { ["type"] = "history", ["answers"] = history });
+        NotifyStateChanged();
+    }
+
+    /// <summary>Sends the phone a fresh meeting state; safe to call from any thread.</summary>
+    public void NotifyStateChanged()
+    {
+        if (ConnectedDevices == 0 || StateProvider is null) return;
+        EventBus.DispatchUI(() =>
+        {
+            try
+            {
+                var state = StateProvider();
+                state["type"] = "state";
+                _ = BroadcastObjectAsync(state);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Warning($"Companion state push failed: {ex.Message}");
+            }
+        });
+    }
+
+    private void HandleTranscriptionComplete(TranscriptionEvent evt)
+    {
+        if (evt.Speaker is SpeakerLabel.Ai || string.IsNullOrWhiteSpace(evt.Text)) return;
+        _ = BroadcastAsync(new Dictionary<string, string>
+        {
+            ["type"] = "transcript_final",
+            ["id"] = (evt.TurnId ?? Guid.NewGuid()).ToString(),
+            ["text"] = evt.Text,
+            ["speaker"] = evt.Speaker == SpeakerLabel.Interviewer ? "Speaker" : "You"
+        });
+    }
+
+    private void HandlePartialTranscription(PartialTranscriptionEvent evt)
+    {
+        if (evt.Speaker is SpeakerLabel.Ai) return;
+        _ = BroadcastAsync(new Dictionary<string, string>
+        {
+            ["type"] = "transcript_partial",
+            ["text"] = evt.Text,
+            ["speaker"] = evt.Speaker == SpeakerLabel.Interviewer ? "Speaker" : "You"
+        });
+    }
+
+    private void HandleCommandText(string text)
+    {
+        var key = _pairingKey;
+        if (key is null) return;
+        CompanionCommand? command;
+        lock (_commandLock) command = _commandDecoder.Decode(text, key);
+        if (command is null) return;
+        AppLogger.Core.Info($"Companion command: {command.GetType().Name}");
+        try { CommandReceived?.Invoke(command); }
+        catch (Exception ex) { AppLogger.Core.Warning($"Companion command failed: {ex.Message}"); }
+        NotifyStateChanged();
     }
 
     private async Task ReceiveLoopAsync(WebSocketClient client, CancellationToken cancellationToken)
     {
         var buffer = new byte[2048];
+        // Commands from the phone can arrive split across reads or several to a read.
+        var pending = new List<byte>();
 
         try
         {
@@ -410,6 +486,12 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
                 if (read <= 0)
                 {
                     break;
+                }
+                pending.AddRange(buffer.AsSpan(0, read).ToArray());
+                while (WebSocketFrameReader.Next(pending) is { } frame)
+                {
+                    if (frame.Opcode == 0x1) HandleCommandText(Encoding.UTF8.GetString(frame.Payload));
+                    else if (frame.Opcode == 0x8) return;
                 }
             }
         }
@@ -448,7 +530,13 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private async Task BroadcastAsync(IReadOnlyDictionary<string, string> payload)
+    private Task BroadcastAsync(IReadOnlyDictionary<string, string> payload) =>
+        BroadcastJsonAsync(JsonSerializer.Serialize(payload));
+
+    private Task BroadcastObjectAsync(IReadOnlyDictionary<string, object?> payload) =>
+        BroadcastJsonAsync(JsonSerializer.Serialize(payload));
+
+    private async Task BroadcastJsonAsync(string json)
     {
         WebSocketClient[] snapshot;
         lock (_clientsLock)
@@ -461,7 +549,6 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        var json = JsonSerializer.Serialize(payload);
         var frameText = EncryptFrameText(Encoding.UTF8.GetBytes(json));
         if (frameText is null)
         {
@@ -602,6 +689,7 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         {
             ["type"] = "generating"
         });
+        NotifyStateChanged();
     }
 
     private void HandleResponseComplete(ResponseCompleteEvent evt)
@@ -610,9 +698,12 @@ public sealed class LocalWebServer : INotifyPropertyChanged, IDisposable
         _ = BroadcastAsync(new Dictionary<string, string>
         {
             ["type"] = "complete",
+            ["id"] = evt.ResponseId.ToString(),
             ["text"] = evt.FullText,
+            ["question"] = ConversationContextManager.Shared.History.LastOrDefault(t => t.Speaker == "interviewer")?.Text ?? string.Empty,
             ["category"] = evt.QuestionCategory
         });
+        NotifyStateChanged();
     }
 
     private void LoadCompanionHtml()

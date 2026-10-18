@@ -146,7 +146,7 @@ struct TranscriptPanelView: View {
     @Binding var searchQuery: String
     @Binding var isSearching: Bool
 
-    @AppStorage("transcriptFontSize") private var transcriptFontSize: Double = 13.0
+    @AppStorage("transcriptFontSize") private var transcriptFontSize: Double = OverlaySurface.defaultFontSize
     /// Focus Mode is a whole-overlay setting, not a response-panel setting. The
     /// response side already applied this bump; the transcript did not, so
     /// "Enlarge text" visibly enlarged only half the screen.
@@ -156,6 +156,7 @@ struct TranscriptPanelView: View {
         CGFloat(transcriptFontSize) + (isFocusMode ? 8.0 : 0.0)
     }
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var showingOnlyPinned = false
@@ -200,9 +201,11 @@ struct TranscriptPanelView: View {
     private var timelineItems: [TranscriptTimelineItem] {
         let committed = filteredHistory.map(TranscriptTimelineItem.committed)
 
-        // Search and pinned-only modes intentionally remain stable snapshots.
+        // Search and pinned-only modes are stable snapshots (no live rows), in
+        // the same newest-first order as the live view. They used to switch to
+        // oldest-first, so opening search turned the transcript upside down.
         guard !isSearching, !showingOnlyPinned else {
-            return TranscriptTimelineItem.chronological(committed)
+            return Array(TranscriptTimelineItem.chronological(committed).reversed())
         }
 
         // A live row whose sentence has just been committed is dropped in the
@@ -462,7 +465,7 @@ struct TranscriptPanelView: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .background(Capsule().fill(.regularMaterial))
+        .background(Capsule().fill(Color.primary.opacity(0.10)))
         .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
         .help(showingOnlyPinned ? "Show the whole transcript" : "Show pinned lines only")
         .animation(.easeInOut(duration: 0.2), value: showingOnlyPinned)
@@ -492,17 +495,6 @@ struct TranscriptPanelView: View {
             }
             if showingMeetingNotes && offersLiveNotes { LiveMeetingNotesView(onShowTranscript: { showingMeetingNotes = false }) }
             else {
-                HStack(alignment: .top, spacing: 8) {
-                    Text(replies.skippedReplyNotice ?? "Automatic replies follow the other speaker's questions. Ask AI works for any captured speech.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Button("Ask AI") {
-                        if let turn = contextManager.history.last(where: { $0.speaker != .ai }) { replies.requestReply(for: turn) }
-                    }
-                    .buttonStyle(.bordered)
-                    .disabled(contextManager.history.allSatisfy { $0.speaker == .ai } || replies.isGenerating || replies.isGeneratingIntent || !subscription.canStartBillableRequest)
-                    .help("Request a reply to the latest captured speech. Uses AI credits.")
-                }.padding(.horizontal, 10).padding(.top, offersLiveNotes ? 0 : 8).padding(.bottom, 8)
                 transcriptBody
             }
         }
@@ -553,9 +545,12 @@ struct TranscriptPanelView: View {
                 .background(
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(colorScheme == .dark
-                              ? Color.black.opacity(0.42)
-                              : Color.white.opacity(0.62))
+                      ? Color.black.opacity(OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme))
+                      : Color.white.opacity(OverlaySurface.readingSurfaceAlpha(overlayOpacity, colorScheme: colorScheme)))
                 )
+                // Rows scrolled past the top end at the card's rounded edge
+                // instead of a hard cut under whatever sits above it.
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .overlay(alignment: .bottomTrailing) {
                     if !contextManager.pinnedTurnIDs.isEmpty && !isSearching {
                         pinnedChip
@@ -840,10 +835,32 @@ private struct TranscriptRow: View {
     @State private var editingSpeaker = false
     @State private var speakerName = ""
     @State private var renameVoice = true
+    @State private var isFixing = false
+    @State private var fixDraft = ""
     @Environment(\.colorScheme) private var colorScheme
 
     private var speaker: TranscriptSpeaker {
         TranscriptSpeaker.committed(turn, colorScheme: colorScheme)
+    }
+
+    private func beginFix() {
+        fixDraft = turn.text
+        withAnimation(OverlayMotion.swap(OverlayMotion.fast)) { isFixing = true }
+    }
+
+    /// Misheard words are corrected on the line where they were said.
+    private var fixField: some View {
+        QuestionCorrectionField(
+            draft: $fixDraft,
+            original: turn.text,
+            reanswers: ResponseManager.shared.fixReanswers(turn),
+            onSubmit: {
+                ResponseManager.shared.correctTranscriptLine(turn, to: fixDraft)
+                isFixing = false
+            },
+            onCancel: { isFixing = false }
+        )
+        .transition(.opacity)
     }
 
     var body: some View {
@@ -866,6 +883,10 @@ private struct TranscriptRow: View {
                         .lineLimit(1)
                         .fixedSize()
 
+                    Button(action: beginFix) {
+                        Image(systemName: "pencil").font(.caption)
+                    }.buttonStyle(.plain).help("Misheard? Fix the words on this line")
+                        .accessibilityLabel("Fix misheard words on this line")
                     Button { speakerName = turn.speakerName ?? ""; editingSpeaker = true } label: {
                         Image(systemName: "person.crop.circle.badge.pencil").font(.caption)
                     }.buttonStyle(.plain).help("Name or correct this speaker")
@@ -878,7 +899,9 @@ private struct TranscriptRow: View {
                 }
             }
 
-            if speaker.isTrailing {
+            if isFixing {
+                fixField
+            } else if speaker.isTrailing {
                 HStack {
                     Spacer(minLength: 40)
                     highlightedText(turn.text)
@@ -929,6 +952,11 @@ private struct TranscriptRow: View {
         }
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)
+        #if DEBUG
+        .onReceive(NotificationCenter.default.publisher(for: .debugBeginQuestionFix)) { _ in
+            if turn.id == ConversationContextManager.shared.history.last(where: { $0.speaker == .interviewer })?.id { beginFix() }
+        }
+        #endif
     }
 
     private var rowBackground: Color {

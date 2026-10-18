@@ -49,7 +49,12 @@ public sealed class AudioCaptureService : IDisposable
         {
             try
             {
-                capture = new WasapiCapture();
+                // A Bluetooth headset's mic would drop its playback into call mode.
+                using (var enumerator = new MMDeviceEnumerator())
+                {
+                    var preferred = MicrophoneRouting.PreferredCaptureDevice(enumerator);
+                    capture = preferred is null ? new WasapiCapture() : new WasapiCapture(preferred);
+                }
                 AppLogger.Audio.Info($"Using WASAPI microphone capture (format: {capture.WaveFormat})");
             }
             catch (Exception wasapiException) when (WaveIn.DeviceCount > 0)

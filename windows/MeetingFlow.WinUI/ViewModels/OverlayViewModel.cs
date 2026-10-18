@@ -169,6 +169,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         });
         DismissWarningCommand = new WinUIRelayCommand(() => WarningMessage = string.Empty);
         RequestScreenCaptureCommand = new WinUIRelayCommand(() => EventBus.Shared.PublishScreenCaptureRequested());
+        ReturnToLatestAnswerCommand = new WinUIRelayCommand(() =>
+        {
+            if (_responseHistory.Count == 0) return;
+            _currentResponseIndex = _responseHistory.Count - 1;
+            ApplyHistoryItem();
+        });
         RequestIntentResponseCommand = new WinUIRelayCommand<string>(intent =>
         {
             if (!string.IsNullOrWhiteSpace(intent))
@@ -255,6 +261,13 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 OnPropertyChanged(nameof(OverlayShortcutHint));
                 OnPropertyChanged(nameof(EmptyStateTip));
                 break;
+            case nameof(AppPreferences.HighlightKeyLines):
+                OnPropertyChanged(nameof(HighlightKeyLines));
+                break;
+            case nameof(AppPreferences.ReplyMode):
+                OnPropertyChanged(nameof(AnswerEmptyTitle));
+                OnPropertyChanged(nameof(AnswerEmptyDetail));
+                break;
             case nameof(AppPreferences.TranscriptFontSize):
                 OnPropertyChanged(nameof(TranscriptFontSize));
                 OnPropertyChanged(nameof(AdjustedTranscriptFontSize));
@@ -301,6 +314,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     public ObservableCollection<TranscriptItem> TranscriptItems { get; } = [];
     public ObservableCollection<TranscriptItem> FilteredTranscriptItems { get; } = [];
+    /// <summary>Recent answers for the phone companion, oldest first.</summary>
+    public IReadOnlyList<ResponseHistoryItem> RecentAnswers =>
+        _responseHistory.Skip(Math.Max(0, _responseHistory.Count - 15)).ToList();
+
     public IReadOnlyList<ResponseHistoryItem> EarlierResponses =>
         _responseHistory.Take(IsGenerating ? _responseHistory.Count : Math.Max(0, _currentResponseIndex))
             .TakeLast(2).Reverse().ToArray();
@@ -383,8 +400,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    /// The question the current answer is for, shown as one line above it.
-    public string ActiveQuestionLine => (_streamingQuestion ?? string.Empty).Trim();
+    /// The question the current answer is for, shown as one line above it. While an
+    /// earlier answer is being re-read, the question that answer was for.
+    public string ActiveQuestionLine => IsBrowsingEarlierAnswer
+        ? _responseHistory[_currentResponseIndex].Question.Trim()
+        : (_streamingQuestion ?? string.Empty).Trim();
     public bool HasActiveQuestion => ActiveQuestionLine.Length > 0;
 
     public bool ShowUndoToast
@@ -476,9 +496,15 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public bool HasSpeakerPartialTranscript => !string.IsNullOrWhiteSpace(SpeakerPartialTranscript);
     public bool HasPartialTranscript => HasCandidatePartialTranscript || HasSpeakerPartialTranscript;
     public bool HasTranscriptContent => TranscriptItems.Count > 0 || HasPartialTranscript;
-    public bool ShowEmptyState => !ShowTranscriptPanel && !HasResponse;
+    public bool ShowEmptyState => !ShowTranscriptPanel && !HasResponse && !_isComposingNote;
     public bool ShowTranscriptPanel => HasTranscriptContent || _hasShownTranscriptPane;
-    public bool ShowResponsePanel => HasResponse;
+    /// The answer column also stays up for a whole live meeting: it holds the composer,
+    /// where Answer now and Select area live before any answer exists (macOS parity).
+    public bool ShowResponsePanel => HasResponse || _isComposingNote || IsListening;
+    public bool ShowAnswerEmptyState => IsListening && !HasResponse;
+    public string AnswerEmptyTitle => ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode) == ReplyMode.OnRequest
+        ? "Answers when you ask" : "Answers will appear here";
+    public string AnswerEmptyDetail => ReplyModePolicy.Detail(ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode));
     public bool ShowContentDivider => ShowTranscriptPanel && ShowResponsePanel;
     public bool ShowOverlayEmptyState => ShowEmptyState && !ShowCodePanel;
     public int TranscriptPanelColumnSpan => ShowResponsePanel ? 1 : 3;
@@ -630,6 +656,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             NotifyGlancePresentationChanged();
             NotifyStatusPresentationChanged();
             OnPropertyChanged(nameof(ShowFollowUpSection));
+            NotifyAnswerControls();
         }
     }
 
@@ -684,7 +711,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             NotifyGlancePresentationChanged();
     }
     public bool ShowLiveFacts => IsListening && LiveAssist.LiveFacts.Count > 0;
-    public bool ShowInterviewGuidance => MeetingModePolicy.IsInterview(ProfileManager.Shared.ActiveProfile.MeetingType) && LiveAssist.HasContent;
+    // Coverage describes the answer being given now, not an earlier one being re-read.
+    public bool ShowInterviewGuidance => MeetingModePolicy.IsInterview(ProfileManager.Shared.ActiveProfile.MeetingType) && LiveAssist.HasContent && !IsBrowsingEarlierAnswer;
     public ScreenCaptureViewModel ScreenCapture => ScreenCaptureViewModel.Shared;
     public bool StealthEnabled => AppPreferences.Shared.StealthMode;
     public double TranscriptFontSize => AppPreferences.Shared.TranscriptFontSize;
@@ -871,6 +899,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public void RefreshProfileChoices()
     {
         OnPropertyChanged(nameof(MeetingActions));
+        OnPropertyChanged(nameof(MeetingActionChips));
         OnPropertyChanged(nameof(ShowInterviewGuidance));
         var activeId = ProfileManager.Shared.ActiveProfile.Id;
         ProfileChoices.Clear();
@@ -882,6 +911,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>Active profile name shown on the Profile chip.</summary>
     public IReadOnlyList<MeetingAction> MeetingActions => MeetingModePolicy.Actions(ProfileManager.Shared.ActiveProfile.MeetingType);
+
+    /// <summary>The refine chips with their Ctrl+Alt number, shown only while a meeting runs.</summary>
+    public IReadOnlyList<MeetingActionChip> MeetingActionChips => MeetingActions
+        .Select((action, index) => MeetingActionChip.For(action, index, IsListening && index < HotkeyService.RefineShortcutCount))
+        .ToArray();
 
     public string ActiveProfileName => ProfileManager.Shared.ActiveProfile.ProfileName;
 
@@ -1215,6 +1249,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(MeetingButtonIsListening));
             OnPropertyChanged(nameof(ShowMeetingElapsed));
             NotifyStatusPresentationChanged();
+            NotifyAnswerControls();
 
             if (value) StartMeetingTimer();
             else StopMeetingTimer();
@@ -1335,6 +1370,139 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public ICommand DismissWarningCommand { get; private set; } = null!;
     public ICommand RequestScreenCaptureCommand { get; private set; } = null!;
     public ICommand RequestIntentResponseCommand { get; private set; } = null!;
+    public ICommand ReturnToLatestAnswerCommand { get; private set; } = null!;
+
+    // ── Answer controls (macOS AnswerControls.swift parity) ──────
+
+    private bool _isComposingNote;
+
+    /// <summary>Ctrl+Alt+1…5: run the refine chip with that number.</summary>
+    public void RunMeetingAction(int index)
+    {
+        var actions = MeetingActions;
+        if (!ShowInteractionBubbles || index < 0 || index >= actions.Count) return;
+        RequestIntentResponseCommand.Execute(actions[index].Key);
+    }
+
+    public bool IsBrowsingEarlierAnswer =>
+        !IsGenerating && _currentResponseIndex >= 0 && _currentResponseIndex < _responseHistory.Count - 1;
+    public bool ShowAnswerPager => _responseHistory.Count > 1 && !IsGenerating && !IsGeneratingIntent;
+    public string AnswerPositionText => $"{Math.Max(1, _currentResponseIndex + 1)} of {_responseHistory.Count}";
+    public bool CanGoToEarlierAnswer => _currentResponseIndex > 0;
+    public bool CanGoToNewerAnswer => _currentResponseIndex < _responseHistory.Count - 1;
+    public bool HighlightKeyLines => AppPreferences.Shared.HighlightKeyLines;
+
+    /// <summary>The question of the latest answer can be corrected while nothing is running.</summary>
+    public bool CanCorrectQuestion =>
+        HasActiveQuestion && !IsBrowsingEarlierAnswer && !IsGenerating && !IsGeneratingIntent && _responseHistory.Count > 0;
+
+    public void CorrectQuestion(string corrected)
+    {
+        var clean = corrected.Trim();
+        var original = ActiveQuestionLine;
+        if (!CanCorrectQuestion || clean.Length == 0 || clean == original) return;
+        // The transcript row shows the corrected words too; the saved meeting gets them
+        // from the conversation history the engine corrects.
+        if (TranscriptItems.LastOrDefault(item => item.IsSpeaker && item.Text.Trim() == original) is { } row) row.Text = clean;
+        StreamingQuestion = clean;
+        EventBus.Shared.PublishQuestionCorrectionRequested(clean);
+    }
+
+    /// <summary>Fixing this line also re-answers it: it is the question behind the answer on screen.</summary>
+    public bool FixReanswers(TranscriptItem item) =>
+        item.IsSpeaker && CanCorrectQuestion && item.Text.Trim() == ActiveQuestionLine &&
+        ReferenceEquals(TranscriptItems.LastOrDefault(row => row.IsSpeaker), item);
+
+    /// <summary>
+    /// Fix misheard words on any transcript line (macOS correctTranscriptLine): the question
+    /// behind the current answer is answered again; any other line is only corrected, free.
+    /// </summary>
+    public void CorrectTranscriptLine(TranscriptItem item, string corrected)
+    {
+        var clean = corrected.Trim();
+        var original = item.Text;
+        if (clean.Length == 0 || clean == original.Trim()) return;
+        if (FixReanswers(item) && CanSendNote)
+        {
+            CorrectQuestion(clean);
+            return;
+        }
+        ConversationContextManager.Shared.CorrectTurnText(original, clean);
+        item.Text = clean;
+    }
+
+    /// <summary>With an answer on screen a note steers it; before any answer it is a question.</summary>
+    public bool NoteSteersCurrentAnswer => _responseHistory.Count > 0 && !string.IsNullOrWhiteSpace(CurrentResponseText);
+    public string AnswerNotePlaceholder => NoteSteersCurrentAnswer
+        ? "Ask anything, or tell AI what to change in this answer"
+        : "Ask anything about the meeting or your screen";
+
+    /// <summary>A question about a selected screen area (macOS askAboutImage).</summary>
+    public void AskAboutImage(string question, string imageBase64)
+    {
+        if (!CanSendNote) return;
+        var clean = question.Trim();
+        StreamingQuestion = clean.Length == 0 ? "About the selected area" : clean;
+        EventBus.Shared.PublishImageQuestionRequested(clean, imageBase64);
+    }
+    public bool ShowAnswerNote => (IsListening || _isComposingNote) && !IsBrowsingEarlierAnswer;
+    public bool CanSendNote => IsOnline && !IsGenerating && !IsGeneratingIntent && SubscriptionService.Shared.CanStartBillableRequest;
+
+    public void SendNote(string note)
+    {
+        var clean = note.Trim();
+        if (clean.Length == 0 || !CanSendNote) return;
+        if (clean.Length > 600) clean = clean[..600];
+        if (NoteSteersCurrentAnswer)
+        {
+            EventBus.Shared.PublishIntentResponseRequested(WindowsResponseManager.NoteIntentPrefix + clean, CurrentResponseText, _variants.ResponseId);
+        }
+        else
+        {
+            StreamingQuestion = clean;
+            EventBus.Shared.PublishTypedQuestionRequested(clean);
+        }
+    }
+
+    /// <summary>Ctrl+Alt+N before any answer: open the answer column with just the note field.</summary>
+    public void BeginComposingNote()
+    {
+        if (_isComposingNote) return;
+        _isComposingNote = true;
+        NotifyResponseChanged();
+    }
+
+    public void EndComposingNote()
+    {
+        if (!_isComposingNote) return;
+        _isComposingNote = false;
+        NotifyResponseChanged();
+    }
+
+    private void NotifyAnswerControls()
+    {
+        OnPropertyChanged(nameof(IsBrowsingEarlierAnswer));
+        OnPropertyChanged(nameof(ShowAnswerPager));
+        OnPropertyChanged(nameof(AnswerPositionText));
+        OnPropertyChanged(nameof(CanGoToEarlierAnswer));
+        OnPropertyChanged(nameof(CanGoToNewerAnswer));
+        OnPropertyChanged(nameof(ActiveQuestionLine));
+        OnPropertyChanged(nameof(HasActiveQuestion));
+        OnPropertyChanged(nameof(CanCorrectQuestion));
+        OnPropertyChanged(nameof(NoteSteersCurrentAnswer));
+        OnPropertyChanged(nameof(AnswerNotePlaceholder));
+        OnPropertyChanged(nameof(ShowAnswerNote));
+        OnPropertyChanged(nameof(CanSendNote));
+        OnPropertyChanged(nameof(ShowInteractionBubbles));
+        OnPropertyChanged(nameof(MeetingActionChips));
+        OnPropertyChanged(nameof(ShowInterviewGuidance));
+        OnPropertyChanged(nameof(ShowAnswerEmptyState));
+        OnPropertyChanged(nameof(AnswerEmptyTitle));
+        OnPropertyChanged(nameof(AnswerEmptyDetail));
+        OnPropertyChanged(nameof(ShowResponsePanel));
+        // Stepping between answers changes the text in the answer slot.
+        OnPropertyChanged(nameof(CompletedResponseText));
+    }
     public ICommand SendFollowUpCommand { get; private set; } = null!;
 
     private void ToggleOverlayExpanded()
@@ -1446,6 +1614,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(ThinkingPhaseText));
             OnPropertyChanged(nameof(ShowInteractionBubbles));
             NotifyAlternatives();
+            NotifyAnswerControls();
         }
     }
 
@@ -1928,9 +2097,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
         _activeResponseId = evt.ResponseId;
+        // A refinement replaces the answer it reshapes and keeps that answer's question.
+        var refinedQuestion = evt.IsRefinement && _responseHistory.Count > 0 ? _responseHistory[^1].Question : null;
         var primaryResponse = new ResponseHistoryItem
         {
             Text = evt.FullText,
+            Question = refinedQuestion ?? ActiveQuestionLine,
             Category = evt.QuestionCategory,
             LatencyMs = evt.LatencyMs,
             EstimatedTokens = evt.EstimatedOutputTokens
@@ -1948,6 +2120,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             _currentResponseIndex = _responseHistory.Count - 1;
         _streamingBuffer = string.Empty;
         IsGenerating = false;
+        _isComposingNote = false;
         CanRetryLastResponse = false;
         QuestionCategory = evt.QuestionCategory;
         LatencyText = $"{evt.LatencyMs:F0} ms";
@@ -2143,6 +2316,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(EarlierResponses));
         OnPropertyChanged(nameof(HasEarlierResponses));
         OnPropertyChanged(nameof(ResponseIndexText));
+        NotifyAnswerControls();
         NotifyOverlayStateChanged();
     }
 
@@ -2183,10 +2357,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void UpdateFilteredTranscripts()
     {
         FilteredTranscriptItems.Clear();
-        // macOS's live timeline is newest first, aligned with the current AI
-        // answer. Search and pinned views remain chronological snapshots.
-        var items = IsSearching || IsShowingOnlyPinned
-            ? TranscriptItems.AsEnumerable() : TranscriptItems.Reverse();
+        // Newest first everywhere, aligned with the current AI answer. Search and
+        // pinned views used to switch to oldest first, so opening search turned
+        // the transcript upside down.
+        var items = TranscriptItems.Reverse();
         foreach (var item in items)
         {
             if (IsShowingOnlyPinned && !item.IsPinned) continue;
@@ -2304,7 +2478,18 @@ public class TranscriptItem : INotifyPropertyChanged
     private string? _speakerName;
     public string? SpeakerName { get => _speakerName; set { _speakerName = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SpeakerDisplayName))); } }
 
-    public string Text { get; set; } = string.Empty;
+    private string _text = string.Empty;
+    /// <summary>Notifies so a question corrected with "Fix" updates in place.</summary>
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value) return;
+            _text = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
+        }
+    }
     public SpeakerLabel Speaker { get; set; } = SpeakerLabel.Candidate;
     public DateTime Timestamp { get; set; } = DateTime.Now;
 
@@ -2347,10 +2532,23 @@ public class TranscriptItem : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
+/// <summary>A refine chip as drawn: its label plus the number Ctrl+Alt runs it with.</summary>
+public sealed record MeetingActionChip(string Key, string Label, string Number, string ToolTip)
+{
+    public bool HasNumber => Number.Length > 0;
+
+    public static MeetingActionChip For(MeetingAction action, int index, bool numbered) =>
+        numbered
+            ? new(action.Key, action.Label, (index + 1).ToString(), $"{action.Label} (Ctrl+Alt+{index + 1})")
+            : new(action.Key, action.Label, string.Empty, action.Label);
+}
+
 /// <summary>A historical AI response for response navigation.</summary>
 public class ResponseHistoryItem
 {
     public string Text { get; set; } = string.Empty;
+    /// <summary>The question this answer was for, so stepping back shows the right one.</summary>
+    public string Question { get; set; } = string.Empty;
     public string Category { get; set; } = "General";
     public double LatencyMs { get; set; }
     public int EstimatedTokens { get; set; }

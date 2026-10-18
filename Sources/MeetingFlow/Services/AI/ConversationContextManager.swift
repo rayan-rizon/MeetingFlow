@@ -112,6 +112,17 @@ public final class ConversationContextManager: ObservableObject {
         invalidatePromptCache()
     }
 
+    /// The user corrected words the transcription misheard. The saved transcript,
+    /// notes and later answers all read the corrected text.
+    public func correctTurnText(turnID: UUID, text: String) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, let index = history.firstIndex(where: { $0.id == turnID }),
+              history[index].speaker != .ai, history[index].text != clean else { return }
+        history[index] = history[index].replacingText(clean)
+        recalculateTokenEstimate()
+        invalidatePromptCache()
+    }
+
     /// Clear all conversation history (new session).
     public func clear() {
         voiceNumbers.removeAll()

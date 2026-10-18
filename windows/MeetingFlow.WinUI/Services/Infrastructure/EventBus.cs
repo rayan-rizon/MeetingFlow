@@ -92,6 +92,12 @@ public sealed class EventBus
 
     /// <summary>User requested a focused rewrite of the current AI response.</summary>
     public event Action<IntentResponseRequest>? OnIntentResponseRequested;
+    /// <summary>The user fixed misheard words in the question; answer the corrected text.</summary>
+    public event Action<string>? OnQuestionCorrectionRequested;
+    /// <summary>A question typed into the overlay before any answer exists.</summary>
+    public event Action<string>? OnTypedQuestionRequested;
+    /// <summary>A question about a selected screen area: (question, JPEG base64).</summary>
+    public event Action<string, string>? OnImageQuestionRequested;
     public event Action<bool>? OnIntentGenerationStateChanged;
     public event Action<Guid>? OnAlternativesRequested;
     public event Action<AlternativesEvent>? OnAlternativesUpdated;
@@ -248,6 +254,12 @@ public sealed class EventBus
 
     public void PublishIntentResponseRequested(string intent, string? displayedAnswer = null, Guid responseId = default)
         => DispatchUI(() => OnIntentResponseRequested?.Invoke(new(intent, displayedAnswer, responseId)));
+
+    public void PublishQuestionCorrectionRequested(string corrected) => DispatchUI(() => OnQuestionCorrectionRequested?.Invoke(corrected));
+
+    public void PublishTypedQuestionRequested(string question) => DispatchUI(() => OnTypedQuestionRequested?.Invoke(question));
+
+    public void PublishImageQuestionRequested(string question, string imageBase64) => DispatchUI(() => OnImageQuestionRequested?.Invoke(question, imageBase64));
 
     /// <summary>Publishes extracted screen context text from OCR/Vision.</summary>
     public void PublishScreenContextUpdated(string context)

@@ -11,13 +11,17 @@ struct StreamingResponseView: View {
     @Environment(\.colorScheme) var colorScheme
     @ObservedObject var responseManager: ResponseManager
     let fontSize: CGFloat
+    /// An earlier answer the user stepped back to. Shown in the answer's own
+    /// slot, so reading it again looks exactly like reading it the first time.
+    var browsedResponse: AIResponse? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("highlightKeyLines") private var highlightKeyLines = true
 
     static let thinkingPhrases = ["Reading the question…", "Drafting your answer…", "Picking the key points…"]
 
-    private var streamingText: String { responseManager.streamingText }
-    private var displayedResponse: AIResponse? { responseManager.displayedResponse }
+    private var streamingText: String { browsedResponse == nil ? responseManager.streamingText : "" }
+    private var displayedResponse: AIResponse? { browsedResponse ?? responseManager.displayedResponse }
     private var isVisible: Bool {
         !streamingText.isEmpty || responseManager.isGenerating || displayedResponse != nil
     }
@@ -31,7 +35,7 @@ struct StreamingResponseView: View {
     /// Which slot is showing: thinking, answer text, or nothing. Animating on
     /// this (not on the text) animates only the hand-overs between them.
     private var contentPhase: Int {
-        if responseManager.isGenerating && streamingText.isEmpty { return 0 }
+        if browsedResponse == nil && responseManager.isGenerating && streamingText.isEmpty { return 0 }
         return (!streamingText.isEmpty || displayedResponse != nil) ? 1 : 2
     }
 
@@ -41,7 +45,7 @@ struct StreamingResponseView: View {
             // Note: Question is NOT shown here - it's already visible in the transcript panel
             // This avoids visual duplication and keeps the AI panel focused on the answer
             ZStack(alignment: .topLeading) {
-                if responseManager.isGenerating && streamingText.isEmpty {
+                if browsedResponse == nil && responseManager.isGenerating && streamingText.isEmpty {
                     // Thinking state: a narrated status line over placeholder
                     // lines in the answer's own font size, so the hand-over to
                     // real words is a cross-blur in place rather than a jump.
@@ -76,7 +80,8 @@ struct StreamingResponseView: View {
                             )
                             .transition(.identity)
                         } else if let response = displayedResponse {
-                            FormattedResponseText(text: response.text, fontSize: fontSize)
+                            FormattedResponseText(text: response.text, fontSize: fontSize,
+                                                  highlightsKeyLines: highlightKeyLines)
                                 .transition(.identity)
                         }
                     }
@@ -92,35 +97,9 @@ struct StreamingResponseView: View {
             .smoothHeight()
         }
         .padding(.top, 12)
-        .background(
-            ZStack {
-                // The active answer needs a readable adaptive foundation even
-                // when the overlay is over a bright desktop or moving meeting UI.
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.regularMaterial)
-                
-                // Stronger than historical response cards: this is the answer
-                // the user is acting on right now.
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(colorScheme == .dark ? Color.black.opacity(0.44) : Color.white.opacity(0.78))
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.statusInfo.opacity(colorScheme == .light ? 0.06 : 0.04))
-            }
-        )
-        .overlay(
-            ZStack {
-                 // Crisp Specular Edge
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(Color.white.opacity(colorScheme == .light ? 0.34 : 0.12), lineWidth: 0.6)
-                
-                // Tinted Border
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(
-                        Color.statusInfo.opacity(colorScheme == .light ? 0.48 : 0.24),
-                        lineWidth: 0.6
-                    )
-            }
-        )
+        // No card of its own: the answer sits on the answer column's surface.
+        // A second frosted, outlined box inside the column read as clutter
+        // and stacked a second blur on the text.
         .shadow(color: Color.statusInfo.opacity(0.08), radius: 10, x: 0, y: 4)
         .padding(.bottom, 12)
         .opacity(isVisible ? 1 : 0)

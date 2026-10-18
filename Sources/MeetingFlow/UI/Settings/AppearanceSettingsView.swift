@@ -4,8 +4,8 @@ import CoreImage.CIFilterBuiltins
 
 public struct AppearanceSettingsView: View {
     // Overlay Appearance
-    @AppStorage("overlayOpacity")           private var overlayOpacity: Double = 0.95
-    @AppStorage("transcriptFontSize")       private var transcriptFontSize: Double = 13.0
+    @AppStorage("overlayOpacity")           private var overlayOpacity: Double = OverlaySurface.defaultOpacity
+    @AppStorage("transcriptFontSize")       private var transcriptFontSize: Double = OverlaySurface.defaultFontSize
     
     // Interaction Modes
     @AppStorage("isStealthMode")            private var isStealthMode: Bool = true
@@ -20,6 +20,7 @@ public struct AppearanceSettingsView: View {
     // In-meeting assistance
     @AppStorage("answerReadyChime")         private var answerReadyChime: Bool = false
     @AppStorage("isGlanceMode")             private var isGlanceMode: Bool = false
+    @AppStorage("highlightKeyLines")        private var highlightKeyLines: Bool = true
 
 
     public init() {}
@@ -47,6 +48,11 @@ public struct AppearanceSettingsView: View {
                         isOn: $isClickThrough
                     )
                 }
+            }
+
+            // --- WHEN TO ANSWER ---
+            ModernSettingsSection("When to Answer", icon: "text.bubble") {
+                ReplyModeSettings()
             }
 
             // --- SECTION 2: SHORTCUTS ---
@@ -90,6 +96,24 @@ public struct AppearanceSettingsView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        hotkeyRow(label: "Select an area of the screen to ask about", keys: ["⌥", "⌘", "A"])
+                        Text("Works any time, in or out of a meeting.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        hotkeyRow(label: "Answer the latest speech now", keys: ["⌥", "⌘", "↩"])
+                        hotkeyRow(label: "Refine the answer", keys: ["⌥", "⌘", "1–5"])
+                        hotkeyRow(label: "Earlier / newer answer", keys: ["⌥", "⌘", "[ ]"])
+                        hotkeyRow(label: "Tell AI what to change, or ask it something", keys: ["⌥", "⌘", "N"])
+                        Text("These work only during a meeting, so other apps keep their shortcuts the rest of the time.")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
                 .onChange(of: toggleHotkeyRaw) { _, _ in
                     UnifiedWindowController.shared.registerToggleHotkey()
@@ -103,6 +127,12 @@ public struct AppearanceSettingsView: View {
                         title: "Glance Mode",
                         description: "Show short key points instead of full answers.",
                         isOn: $isGlanceMode
+                    )
+
+                    ToggleRow(
+                        title: "Highlight Key Lines",
+                        description: "Tints the line to say first and the example in each answer.",
+                        isOn: $highlightKeyLines
                     )
 
                     ToggleRow(
@@ -130,7 +160,7 @@ public struct AppearanceSettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Window Opacity")
                                     .font(.system(size: 13, weight: .medium))
-                                Text("How much of your screen shows through the panel. Text always stays solid.")
+                                Text("How much of your screen shows through the panel. Text always stays solid. Hold the slider to preview it on the overlay.")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                             }
@@ -143,7 +173,10 @@ public struct AppearanceSettingsView: View {
                                 .background(Color.primary.opacity(0.05))
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
-                        Slider(value: $overlayOpacity, in: 0.5...1.0, step: 0.05)
+                        // Holding the slider brings up the real overlay, so the
+                        // change is seen on the panel itself, not on a sample.
+                        Slider(value: $overlayOpacity, in: OverlaySurface.opacityRange, step: 0.05,
+                               onEditingChanged: previewOverlay)
                             .controlSize(.regular)
                             .accessibilityLabel("Transcript panel opacity")
                             .accessibilityValue("\(Int(overlayOpacity * 100)) percent")
@@ -152,8 +185,13 @@ public struct AppearanceSettingsView: View {
                     // Font Size
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Text("Transcript Font Size")
-                                .font(.system(size: 13, weight: .medium))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Transcript Font Size")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Hold the slider to preview it on the overlay.")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                            }
                             Spacer()
                             Text("\(Int(transcriptFontSize))pt")
                                 .font(.system(size: 11, design: .monospaced))
@@ -163,15 +201,12 @@ public struct AppearanceSettingsView: View {
                                 .background(Color.primary.opacity(0.05))
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                         }
-                        Slider(value: $transcriptFontSize, in: 10...24, step: 1)
+                        Slider(value: $transcriptFontSize, in: OverlaySurface.fontSizeRange, step: 1,
+                               onEditingChanged: previewOverlay)
                             .controlSize(.regular)
                             .accessibilityLabel("Transcript font size")
                             .accessibilityValue("\(Int(transcriptFontSize)) points")
                     }
-
-                    // Both sliders change something you can't see from here;
-                    // this sample shows the result as you drag.
-                    OverlayAppearancePreview(opacity: overlayOpacity, fontSize: transcriptFontSize)
                 }
             }
 
@@ -180,6 +215,14 @@ public struct AppearanceSettingsView: View {
     }
 
     // MARK: - Components
+
+    private func previewOverlay(_ editing: Bool) {
+        if editing {
+            AppearancePreviewController.shared.begin()
+        } else {
+            AppearancePreviewController.shared.end()
+        }
+    }
 
     private func ToggleRow(title: String, description: String, isOn: Binding<Bool>) -> some View {
         HStack(alignment: .top) {
@@ -220,51 +263,3 @@ public struct AppearanceSettingsView: View {
     }
 }
 
-
-/// A transcript line and an answer line over a busy backdrop, drawn at the
-/// chosen panel opacity and font size.
-private struct OverlayAppearancePreview: View {
-    let opacity: Double
-    let fontSize: Double
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            // Stand-in for whatever sits behind the overlay.
-            LinearGradient(
-                colors: [Color(red: 0.20, green: 0.45, blue: 0.85), Color(red: 0.85, green: 0.35, blue: 0.25)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .overlay(alignment: .bottomTrailing) {
-                Text("Your desktop")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.8))
-                    .padding(8)
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 5) {
-                    Image(systemName: "person.fill").font(.system(size: 9, weight: .bold))
-                    Text("Speaker").font(.system(size: 11, weight: .semibold, design: .rounded))
-                }
-                .foregroundStyle(Color(red: 0.45, green: 0.68, blue: 1.0))
-                Text("How would you handle a production outage?")
-                    .font(.system(size: fontSize, design: .rounded))
-                    .foregroundStyle(.primary)
-                    .lineLimit(2)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill((colorScheme == .dark ? Color.black : Color.white).opacity(opacity))
-            )
-            .padding(14)
-        }
-        .frame(height: 96 + max(0, fontSize - 13) * 2)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Preview at \(Int(opacity * 100)) percent opacity and \(Int(fontSize)) point text")
-    }
-}

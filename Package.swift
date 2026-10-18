@@ -44,7 +44,15 @@ let package = Package(
                 // The legacy interface is deprecated in the macOS 27 SDK.
                 .unsafeFlags([
                     "-Xcc", "-DACCELERATE_NEW_LAPACK",
-                    "-Xcc", "-DACCELERATE_LAPACK_ILP64"
+                    "-Xcc", "-DACCELERATE_LAPACK_ILP64",
+                    // Swift 6 inserts a runtime "on the main actor?" check into
+                    // every main-actor closure handed to a pre-concurrency API.
+                    // On macOS 27.0.1 with the 6.4 toolchain that check itself
+                    // crashes (EXC_BAD_ACCESS in SerialExecutor._isSameExecutor)
+                    // from SwiftUI TimelineView redraws on the main thread, which
+                    // took the app down mid-meeting. Compile-time isolation
+                    // checking is unchanged; only the runtime trap is removed.
+                    "-Xfrontend", "-disable-dynamic-actor-isolation"
                 ])
             ],
             linkerSettings: [

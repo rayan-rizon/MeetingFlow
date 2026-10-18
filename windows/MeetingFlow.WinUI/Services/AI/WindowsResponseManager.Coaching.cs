@@ -18,6 +18,9 @@ internal sealed partial class WindowsResponseManager
     public void HandlePartialTranscription(PartialTranscriptionEvent evt)
     {
         string text = evt.Text.Trim();
+        // Someone is speaking: the pause a skipped turn was waiting for has not come.
+        if (text.Length > 0) CancelPauseAnswer();
+        if (!ReplyModePolicy.AllowsSpeculation(ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode))) return;
         if (!CanStartSpeculation(evt, text)) return;
 
         // macOS handlePartialTranscription: a partial is only worth a speculative

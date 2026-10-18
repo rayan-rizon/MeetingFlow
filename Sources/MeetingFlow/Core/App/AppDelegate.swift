@@ -73,6 +73,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         subscribeToAuthState()
         observeSessionRestoreCompletion()
         observeScreenRecordingPermissionGrant()
+        observeStealthForDockPresence()
 
         // Touch the in-meeting assistance service so its subscriptions exist
         // before the first session — it is otherwise lazily created and would
@@ -421,7 +422,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func dismissAuthGate() {
         authWindow?.close()
         authWindow = nil
-        NSApp.setActivationPolicy(.accessory)
+        refreshDockPresence()
     }
 
     nonisolated static func shouldResetSettings(
@@ -555,6 +556,37 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             stt.resumeListening()
         case "/show":
             NotificationCenter.default.post(name: .showTranscript, object: nil)
+        case "/opacity":
+            // `?v=0.2` … `1.0`, as the overlay's opacity slider sets it.
+            if let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "v" })?.value.flatMap(Double.init) {
+                UserDefaults.standard.set(min(max(value, 0.2), 1.0), forKey: "overlayOpacity")
+            }
+        case "/preview-appearance":
+            // What holding the opacity / text-size slider in Settings does.
+            if URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "end" }) != nil {
+                AppearancePreviewController.shared.end()
+            } else {
+                AppearancePreviewController.shared.begin()
+            }
+        case "/companion":
+            // Starts the phone server and puts its pairing URL on the clipboard,
+            // so the phone page can be driven from a browser for end-to-end checks.
+            LocalWebServer.shared.start()
+            Task { @MainActor in
+                for _ in 0..<20 where LocalWebServer.shared.localURL == nil {
+                    try? await Task.sleep(for: .milliseconds(150))
+                }
+                if let url = LocalWebServer.shared.localURL {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(url.absoluteString, forType: .string)
+                }
+            }
+        case "/search":
+            let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "q" })?.value ?? ""
+            NotificationCenter.default.post(name: .debugTranscriptSearch, object: query)
         case "/toggle":
             // Same as the Show/Hide Transcript button.
             NotificationCenter.default.post(name: .toggleTranscript, object: nil)
@@ -620,10 +652,32 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             // A sample post-meeting report, for checking the report UI.
             MeetingReportService.shared.showSampleReport()
             NotificationCenter.default.post(name: .showTranscript, object: nil)
+        case "/seed-answers":
+            ResponseManager.shared.seedSampleAnswers()
+            NotificationCenter.default.post(name: .showTranscript, object: nil)
+        case "/answer-step":
+            let by = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "by" })?.value.flatMap(Int.init) ?? -1
+            NotificationCenter.default.post(name: .answerBrowseRequested, object: by)
+        case "/note":
+            UnifiedWindowController.shared.focusAnswerNote()
+        case "/fix-question":
+            NotificationCenter.default.post(name: .debugBeginQuestionFix, object: nil)
+        case "/stealth":
+            // Screenshots of the overlay need stealth off; `?on=1` puts it back.
+            let on = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "on" })?.value != "0"
+            UserDefaults.standard.set(on, forKey: "isStealthMode")
         case "/seed-history":
             MeetingReportService.shared.seedSampleHistory()
         case "/clear-samples":
             MeetingReportService.shared.clearSampleHistory()
+        case "/history-delete":
+            let index = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "index" })?.value.flatMap(Int.init) ?? 0
+            NotificationCenter.default.post(name: .debugHistoryDelete, object: index)
+        case "/history-trash":
+            NotificationCenter.default.post(name: .debugHistoryTrash, object: nil)
         case "/history-select", "/history-tab":
             let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
             if path == "/history-select", let index = items.first(where: { $0.name == "index" })?.value.flatMap(Int.init) {
@@ -1184,6 +1238,32 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Window Presentation
 
+    /// Applies `DockPresence` to the windows open right now. `settingsOpen`
+    /// overrides the window check while Settings is being shown or closed.
+    func refreshDockPresence(settingsOpen: Bool? = nil) {
+        let policy = DockPresence.policy(
+            stealth: UserDefaults.standard.bool(forKey: "isStealthMode"),
+            signInOrOnboardingOpen: authWindow != nil || onboardingWindow != nil,
+            settingsOpen: settingsOpen ?? (settingsWindow?.isVisible == true)
+        )
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        // Leaving the Dock deactivates nothing by itself; keep Settings in front.
+        if policy == .accessory, let settingsWindow, settingsWindow.isVisible {
+            NSApp.activate(ignoringOtherApps: true)
+            settingsWindow.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    private func observeStealthForDockPresence() {
+        UserDefaults.standard.publisher(for: \.isStealthMode)
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshDockPresence() }
+            .store(in: &cancellables)
+    }
+
     public func showOnboarding() {
         guard onboardingWindow == nil else {
             onboardingWindow?.makeKeyAndOrderFront(nil)
@@ -1239,6 +1319,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 AppLogger.app.info("Onboarding window closed: completed=\(UserDefaults.standard.bool(forKey: "onboardingComplete"), privacy: .public)")
                 self.onboardingWindow = nil
+                self.refreshDockPresence()
                 UnifiedWindowController.shared.show()
                 if !SupabaseService.shared.isAuthenticated {
                     self.showAuthGate(initiatedByUser: false)
@@ -1280,8 +1361,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             // An LSUIElement app can order a window above another app without
             // actually becoming active. Use a regular activation policy while
             // Settings is open so sidebar rows, keyboard focus, and VoiceOver
-            // actions target Meeting Flow.
-            NSApp.setActivationPolicy(.regular)
+            // actions target Meeting Flow. With stealth on it stays out of
+            // the Dock (see `DockPresence`); activation still brings it forward.
+            refreshDockPresence(settingsOpen: true)
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             existing.makeKey()
@@ -1337,7 +1419,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // 1. Temporarily become a regular app before activation. An accessory
         // app may render the window but remain non-frontmost, making visible
         // Settings feel inert.
-        NSApp.setActivationPolicy(.regular)
+        refreshDockPresence(settingsOpen: true)
         NSApp.activate(ignoringOtherApps: true)
         
         // 2. Make the window key and front
@@ -1366,7 +1448,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 UnifiedWindowController.shared.setInteractionEnabled(true)
                 // Restore the menu-bar-only lifecycle once the supplementary
                 // window is gone.
-                NSApp.setActivationPolicy(.accessory)
+                self?.refreshDockPresence(settingsOpen: false)
             }
         }
     }

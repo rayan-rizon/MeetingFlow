@@ -24,6 +24,8 @@ public final class AudioCaptureService: ObservableObject {
 
     private var audioEngine: AVAudioEngine?
     private var inputNode: AVAudioInputNode?
+    /// Set instead of the engine when a non-default microphone is recorded.
+    private var deviceCapture: DeviceMicrophoneCapture?
     private let outputFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32,
         sampleRate: AppConfig.audioSampleRate,
@@ -37,11 +39,11 @@ public final class AudioCaptureService: ObservableObject {
         qos: .userInitiated
     )
     private var cancellables = Set<AnyCancellable>()
-    private var audioConverter: AVAudioConverter?
 
     /// Debounced restart after an `AVAudioEngineConfigurationChange`. Declared
     /// here rather than beside its handler because `stopCapture` cancels it.
     private var reconfigurationTask: Task<Void, Never>?
+    private var restartLimiter = MicrophoneRestartLimiter()
     private let processingState = ProcessingState(
         chunkSize: Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)
     )
@@ -96,6 +98,25 @@ public final class AudioCaptureService: ObservableObject {
         }
         guard !isCapturing else { return }
 
+        let targetFormat = self.outputFormat
+        // Conversion follows each buffer's own format (see `ConverterCache`).
+        let converterCache = ConverterCache()
+
+        // A Bluetooth headset's mic would drop its playback into call mode, so
+        // another microphone is recorded instead, through a capture session.
+        if let device = MicrophoneRouting.preferredDevice(),
+           let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { [weak self] samples, frames, channels, rate in
+               self?.process(RawFrames(samples: samples, frameCount: AVAudioFrameCount(frames),
+                                       channelCount: channels, sampleRate: rate),
+                             targetFormat: targetFormat, converters: converterCache)
+           }) {
+            capture.start()
+            deviceCapture = capture
+            isCapturing = true
+            AppLogger.audio.info("Audio capture started — \(device.name, privacy: .public) via capture session → 16kHz")
+            return
+        }
+
         let engine = AVAudioEngine()
         let input = engine.inputNode
         let hardwareFormat = input.outputFormat(forBus: 0)
@@ -104,21 +125,10 @@ public final class AudioCaptureService: ObservableObject {
             throw AppError.audioInputUnavailable
         }
 
-        let targetFormat = self.outputFormat
-        
-        if hardwareFormat.sampleRate != AppConfig.audioSampleRate || hardwareFormat.channelCount != 1 {
-            self.audioConverter = AVAudioConverter(from: hardwareFormat, to: targetFormat)
-        } else {
-            self.audioConverter = nil
-        }
-        
-        let localConverter = self.audioConverter
-        let processingQueue = self.processingQueue
-        let processingState = self.processingState
 
         // Install tap — fires on AVAudioEngine's private thread.
         // Keep extraction, metering, chunk assembly, and event publication off-main.
-        input.installTap(onBus: 0, bufferSize: 4096, format: hardwareFormat) { [weak self] buffer, _ in
+        input.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
             guard let self else { return }
             // The engine reuses `buffer` as soon as this closure returns, so the
             // data has to be copied here — but *only* copied. Format conversion
@@ -128,29 +138,7 @@ public final class AudioCaptureService: ObservableObject {
             // latency charged directly to transcription, and the allocator locks
             // it takes are shared with the rest of the process. Copy here,
             // convert on `processingQueue`.
-            let rawFrames = self.copyFrames(from: buffer)
-            processingQueue.async { [weak self] in
-                guard let self else { return }
-                let samples = self.convertFrames(rawFrames,
-                                                 hardwareFormat: hardwareFormat,
-                                                 targetFormat: targetFormat,
-                                                 converter: localConverter)
-                let result = processingState.process(samples: samples)
-                guard !result.isEmpty else { return }
-
-                if processingState.shouldPublishLevel() {
-                    Task { @MainActor [weak self] in
-                        self?.inputLevel = result.level
-                    }
-                }
-
-                EventBus.shared.publish(.audioLevel(rms: result.rms))
-                EventBus.shared.publish(.audioPitchReady(pitch: result.zcr))
-
-                for chunk in result.chunks {
-                    EventBus.shared.publish(.audioChunkReady(AudioChunk(samples: chunk)))
-                }
-            }
+            self.process(self.copyFrames(from: buffer), targetFormat: targetFormat, converters: converterCache)
         }
 
         do {
@@ -167,6 +155,31 @@ public final class AudioCaptureService: ObservableObject {
         AppLogger.audio.info("Audio capture started — hardware: \(hardwareFormat.sampleRate, privacy: .public)Hz → 16kHz")
     }
 
+    /// Converts, meters, chunks and publishes one copied buffer, off the
+    /// capture thread. Shared by the engine tap and `DeviceMicrophoneCapture`.
+    nonisolated private func process(_ rawFrames: RawFrames, targetFormat: AVAudioFormat, converters: ConverterCache) {
+        let processingState = self.processingState
+        processingQueue.async { [weak self] in
+            guard let self else { return }
+            let samples = self.convertFrames(rawFrames, targetFormat: targetFormat, converters: converters)
+            let result = processingState.process(samples: samples)
+            guard !result.isEmpty else { return }
+
+            if processingState.shouldPublishLevel() {
+                Task { @MainActor [weak self] in
+                    self?.inputLevel = result.level
+                }
+            }
+
+            EventBus.shared.publish(.audioLevel(rms: result.rms))
+            EventBus.shared.publish(.audioPitchReady(pitch: result.zcr))
+
+            for chunk in result.chunks {
+                EventBus.shared.publish(.audioChunkReady(AudioChunk(samples: chunk)))
+            }
+        }
+    }
+
     public func stopCapture() {
         guard isCapturing else { return }
         // A route-change recovery may be sitting in its 2-second debounce. It
@@ -176,11 +189,12 @@ public final class AudioCaptureService: ObservableObject {
         // so cancelling here never cancels the recovery in progress.
         reconfigurationTask?.cancel()
         reconfigurationTask = nil
+        deviceCapture?.stop()
+        deviceCapture = nil
         inputNode?.removeTap(onBus: 0)
         audioEngine?.stop()
         audioEngine = nil
         inputNode   = nil
-        audioConverter = nil
         isCapturing = false
         let processingQueue = self.processingQueue
         let processingState = self.processingState
@@ -199,6 +213,7 @@ public final class AudioCaptureService: ObservableObject {
         var samples: [Float]
         var frameCount: AVAudioFrameCount
         var channelCount: Int
+        var sampleRate: Double = 0
     }
 
     /// Copy the tap buffer's samples out. Called on the audio thread, so it does
@@ -225,29 +240,43 @@ public final class AudioCaptureService: ObservableObject {
                 )
             }
         }
-        return RawFrames(samples: samples, frameCount: frameCount, channelCount: channelCount)
+        return RawFrames(samples: samples, frameCount: frameCount, channelCount: channelCount,
+                         sampleRate: buffer.format.sampleRate)
     }
 
     /// Convert copied frames to the pipeline's target format. Runs on
     /// `processingQueue`, never on the audio thread.
     nonisolated private func convertFrames(
         _ raw: RawFrames,
-        hardwareFormat: AVAudioFormat,
         targetFormat: AVAudioFormat,
-        converter: AVAudioConverter?
+        converters: ConverterCache
     ) -> [Float] {
-        guard raw.frameCount > 0, raw.channelCount > 0 else { return [] }
+        guard raw.frameCount > 0, raw.channelCount > 0, raw.sampleRate > 0 else { return [] }
 
-        if hardwareFormat.sampleRate == AppConfig.audioSampleRate && hardwareFormat.channelCount == 1 {
+        // Multi-channel mics (the MacBook's own presents 3 capsules) become one
+        // channel here, never inside AVAudioConverter: it turns a discrete
+        // 3→1 downmix into pure silence without reporting an error.
+        var raw = raw
+        if raw.channelCount > 1 {
+            let channel = converters.channelSelector.select(raw.samples, channels: raw.channelCount)
+            raw = RawFrames(samples: MicrophoneChannelSelector.extract(channel, from: raw.samples, channels: raw.channelCount),
+                            frameCount: raw.frameCount, channelCount: 1, sampleRate: raw.sampleRate)
+        }
+
+        if raw.sampleRate == AppConfig.audioSampleRate {
             return raw.samples
         }
 
-        guard let sourceBuffer = makeBuffer(from: raw, format: hardwareFormat),
+        guard let sourceFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                               sampleRate: raw.sampleRate,
+                                               channels: AVAudioChannelCount(raw.channelCount),
+                                               interleaved: false),
+              let sourceBuffer = makeBuffer(from: raw, format: sourceFormat),
               let resampled = resample(
                   buffer: sourceBuffer,
-                  from: hardwareFormat,
+                  from: sourceFormat,
                   to: targetFormat,
-                  converter: converter
+                  converter: converters.converter(from: sourceFormat, to: targetFormat)
               ) else {
             return []
         }
@@ -264,9 +293,13 @@ public final class AudioCaptureService: ObservableObject {
         buffer.frameLength = raw.frameCount
 
         let frames = Int(raw.frameCount)
+        // Never write more channels than the buffer has: one extra channel is
+        // a write through a pointer past the end of `floatChannelData`.
+        let channels = min(raw.channelCount, Int(format.channelCount))
+        guard raw.samples.count >= frames * raw.channelCount else { return nil }
         raw.samples.withUnsafeBufferPointer { source in
             guard let base = source.baseAddress else { return }
-            for channel in 0..<raw.channelCount {
+            for channel in 0..<channels {
                 cblas_scopy(
                     frames,
                     base.advanced(by: channel), raw.channelCount,
@@ -347,11 +380,14 @@ public final class AudioCaptureService: ObservableObject {
         guard isCapturing else { return }
         AppLogger.audio.warning("Audio engine reconfigured — triggered restart with debounce")
         
+        // Repeated route changes back off instead of restarting every two
+        // seconds: each restart is an audible gap in whatever else is playing.
+        let settleSeconds: UInt64 = restartLimiter.allowRestart() ? 2 : 10
         reconfigurationTask?.cancel()
         reconfigurationTask = Task {
             // Wait for system audio route to settle (headphone plug-in can fire multiple times)
             // 2 seconds is safer for slower Bluetooth/Headset switches
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            try? await Task.sleep(nanoseconds: settleSeconds * 1_000_000_000)
             guard !Task.isCancelled else { return }
             
             await MainActor.run {
@@ -390,6 +426,21 @@ private struct AudioProcessingResult {
     let chunks: [[Float]]
 
     var isEmpty: Bool { chunks.isEmpty && rms == 0 && zcr == 0 && level == 0 }
+}
+
+/// The converter for the format buffers are arriving in, rebuilt when that
+/// format changes. Used only on the capture service's processing queue.
+private final class ConverterCache: @unchecked Sendable {
+    private var source: AVAudioFormat?
+    private var converter: AVAudioConverter?
+    var channelSelector = MicrophoneChannelSelector()
+
+    func converter(from format: AVAudioFormat, to target: AVAudioFormat) -> AVAudioConverter? {
+        if let converter, let source, source == format { return converter }
+        source = format
+        converter = AVAudioConverter(from: format, to: target)
+        return converter
+    }
 }
 
 /// Queue-confined audio processing state for meter updates and fixed-size chunking.

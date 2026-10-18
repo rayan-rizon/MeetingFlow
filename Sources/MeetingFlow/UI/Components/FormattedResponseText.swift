@@ -1,9 +1,15 @@
+import AppKit
 import SwiftUI
 
 struct FormattedResponseText: View {
     let text: String
     let fontSize: CGFloat
-    var weight: Font.Weight = .medium
+    /// Regular, like any text meant to be read: medium on a translucent
+    /// overlay made every answer look bold.
+    var weight: Font.Weight = .regular
+    /// Tint the line to say first and the example, so a finished answer can be
+    /// read at a glance. Off while text streams: highlights must not jump.
+    var highlightsKeyLines = false
 
     var body: some View {
         Group {
@@ -20,7 +26,80 @@ struct FormattedResponseText: View {
     }
 
     private var parsedMarkdown: AttributedString? {
-        Self.attributedAnswer(text).map { Self.withEmphasisFonts($0, size: fontSize, weight: weight) }
+        Self.attributedAnswer(text, highlightsKeyLines: highlightsKeyLines)
+            .map { Self.withEmphasisFonts($0, size: fontSize, weight: weight) }
+    }
+
+    /// The opening sentence (what to say first) and the first example
+    /// sentence, as ranges in `plain`. Nil when there is nothing worth marking:
+    /// a one-sentence answer is all "key line".
+    static func keyLineRanges(in plain: String) -> (lead: Range<String.Index>?, example: Range<String.Index>?) {
+        let full = NSRange(plain.startIndex..., in: plain)
+        var lead: Range<String.Index>?
+        let trimmedStart = plain.firstIndex(where: { !$0.isWhitespace }) ?? plain.startIndex
+        if !plain[trimmedStart...].hasPrefix("•"),
+           let end = try? NSRegularExpression(pattern: #"[.!?](?=\s|$)|\n"#),
+           let match = end.firstMatch(in: plain, range: NSRange(trimmedStart..., in: plain)),
+           let stop = Range(match.range, in: plain) {
+            let upper = plain[stop] == "\n" ? stop.lowerBound : stop.upperBound
+            let sentence = trimmedStart..<upper
+            let rest = plain[upper...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if plain[sentence].count <= 220, rest.count >= 40 { lead = sentence }
+        }
+        var example: Range<String.Index>?
+        let examplePattern = #"(?:^|(?<=[.!?]\s))(?:•\s)?((?:for example|for instance|one example|as an example|a good example|to give an example)\b[^\n]*?[.!?])(?=\s|$)"#
+        // The first match that is not the lead: an answer that opens with
+        // "One example is…" has its real example further on.
+        if let regex = try? NSRegularExpression(pattern: examplePattern, options: [.caseInsensitive, .anchorsMatchLines]) {
+            example = regex.matches(in: plain, range: full).lazy
+                .compactMap { Range($0.range(at: 1), in: plain) }
+                .first { range in plain[range].count <= 320 && (lead.map { !$0.overlaps(range) } ?? true) }
+        }
+        return (lead, example)
+    }
+
+    static func highlightKeyLines(in attributed: inout AttributedString) {
+        let plain = String(attributed.characters)
+        let ranges = keyLineRanges(in: plain)
+        for (range, tone) in [(ranges.lead, KeyLineTone.lead), (ranges.example, KeyLineTone.example)] {
+            guard let range,
+                  let lower = AttributedString.Index(range.lowerBound, within: attributed),
+                  let upper = AttributedString.Index(range.upperBound, within: attributed) else { continue }
+            // Tinted text on the faintest wash. A strong fill (0.32) lowered
+            // the contrast of the very words it marked, and an underline read
+            // as a link and cluttered every line; soft colour alone is enough
+            // to find the line at a glance.
+            attributed[lower..<upper].foregroundColor = tone.text
+            attributed[lower..<upper].backgroundColor = tone.wash
+        }
+    }
+
+    /// Pale on the dark overlay, deeper on a light one, so the marked line
+    /// keeps the same contrast as the rest of the answer.
+    enum KeyLineTone {
+        case lead, example
+
+        var text: Color {
+            switch self {
+            case .lead: Self.adaptive(dark: NSColor(red: 0.66, green: 0.84, blue: 1.00, alpha: 1),
+                                      light: NSColor(red: 0.07, green: 0.34, blue: 0.68, alpha: 1))
+            case .example: Self.adaptive(dark: NSColor(red: 0.66, green: 0.92, blue: 0.76, alpha: 1),
+                                         light: NSColor(red: 0.07, green: 0.45, blue: 0.24, alpha: 1))
+            }
+        }
+
+        var wash: Color {
+            switch self {
+            case .lead: Color(red: 0.40, green: 0.65, blue: 1.00).opacity(0.08)
+            case .example: Color(red: 0.35, green: 0.85, blue: 0.55).opacity(0.08)
+            }
+        }
+
+        private static func adaptive(dark: NSColor, light: NSColor) -> Color {
+            Color(nsColor: NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            })
+        }
     }
 
     /// Gives bold and italic runs a font of their own.
@@ -35,7 +114,8 @@ struct FormattedResponseText: View {
             let strong = intent.contains(.stronglyEmphasized)
             let italic = intent.contains(.emphasized)
             guard strong || italic else { continue }
-            var font = Font.system(size: size, weight: strong ? .bold : weight, design: .default)
+            // Semibold, not bold: emphasis that still reads as body text.
+            var font = Font.system(size: size, weight: strong ? .semibold : weight, design: .default)
             if italic { font = font.italic() }
             result[run.range].font = font
         }
@@ -50,12 +130,14 @@ struct FormattedResponseText: View {
     /// therefore kept as literal "•" lines, and a bullet the model wrote in the
     /// middle of a line ("…customers. • Being a role model…") is moved onto its
     /// own line. Bold and italics still render.
-    static func attributedAnswer(_ text: String) -> AttributedString? {
+    static func attributedAnswer(_ text: String, highlightsKeyLines: Bool = false) -> AttributedString? {
         guard var attributed = try? AttributedString(
             markdown: displayLines(text),
             options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         ) else { return nil }
         emphasizeLeadLine(in: &attributed)
+        if highlightsKeyLines { highlightKeyLines(in: &attributed) }
+        // Last, so a fill-in cue inside a key line keeps its own warning colour.
         highlightFillInCues(in: &attributed)
         return attributed
     }

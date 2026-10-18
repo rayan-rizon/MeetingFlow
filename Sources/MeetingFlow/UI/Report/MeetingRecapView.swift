@@ -517,51 +517,156 @@ private struct FollowUpDraftRequest: Identifiable {
     let text: String
 }
 
+/// Hands a follow-up draft to the user's mail app as a new, unsent message.
+enum FollowUpEmail {
+    static let defaultSubject = "Follow-up from our meeting"
+
+    /// A draft that starts with "Subject: …" gives the email its subject;
+    /// that line is then left out of the body.
+    static func compose(_ draft: String) -> (subject: String, body: String) {
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = trimmed.components(separatedBy: .newlines)
+        if let first = lines.first, first.lowercased().hasPrefix("subject:") {
+            let subject = first.dropFirst("subject:".count).trimmingCharacters(in: .whitespaces)
+            let body = lines.dropFirst().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            return (subject.isEmpty ? defaultSubject : subject, body)
+        }
+        return (defaultSubject, trimmed)
+    }
+
+    static func mailtoURL(_ draft: String) -> URL? {
+        let (subject, body) = compose(draft)
+        var components = URLComponents()
+        components.scheme = "mailto"
+        components.queryItems = [URLQueryItem(name: "subject", value: subject), URLQueryItem(name: "body", value: body)]
+        return components.url
+    }
+
+    @MainActor
+    static func open(_ draft: String) {
+        let (subject, body) = compose(draft)
+        // The system's compose service works with any mail app and has no
+        // URL length limit; mailto is the fallback.
+        if let service = NSSharingService(named: .composeEmail), service.canPerform(withItems: [body]) {
+            service.subject = subject
+            service.perform(withItems: [body])
+        } else if let url = mailtoURL(draft) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+}
+
 private struct FollowUpDraftEditor: View {
     let save: (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var text: String
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var subject: String
+    @State private var message: String
     @State private var copied = false
     @State private var confirmDiscard = false
     private let originalText: String
+
     init(initialText: String, save: @escaping (String) -> Void) {
         self.save = save
         originalText = initialText
-        _text = State(initialValue: initialText)
+        let parts = FollowUpEmail.compose(initialText)
+        _subject = State(initialValue: parts.subject)
+        _message = State(initialValue: parts.body)
     }
+
+    /// Stored as before: a "Subject:" line, a blank line, then the body.
+    private var text: String { "Subject: \(subject.trimmingCharacters(in: .whitespaces))\n\n\(message)" }
+    private var hasChanges: Bool { FollowUpEmail.compose(text) != FollowUpEmail.compose(originalText) }
+    private var wordCount: Int { message.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count }
+
+    private var fieldBackground: some View {
+        RoundedRectangle(cornerRadius: 10, style: .continuous)
+            .fill(Color.primary.opacity(colorScheme == .dark ? 0.05 : 0.04))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.75))
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Follow-up draft").font(.system(size: 17, weight: .bold, design: .rounded))
-            Text("Check names, dates and decisions before sharing. Nothing is sent from here.")
-                .font(.system(size: 12, design: .rounded)).foregroundStyle(.secondary)
-            TextEditor(text: $text)
-                .font(.system(size: 13))
-                .scrollContentBackground(.hidden)
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.04)))
-                .frame(minHeight: 240)
-                .accessibilityLabel("Follow-up draft")
-            HStack {
-                Button("Close") { if text == originalText { dismiss() } else { confirmDiscard = true } }
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "envelope.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Color.statusInfo)
+                    .frame(width: 34, height: 34)
+                    .background(Circle().fill(Color.statusInfo.opacity(0.14)))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Follow-up email").font(.system(size: 17, weight: .bold, design: .rounded))
+                    Text("Written from your meeting notes. Check names, dates and decisions before you send it.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Subject").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                TextField("Subject", text: $subject)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13, weight: .medium))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(fieldBackground)
+                    .accessibilityLabel("Email subject")
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Message").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(wordCount) words")
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .foregroundStyle(.tertiary)
+                }
+                TextEditor(text: $message)
+                    .font(.system(size: 13))
+                    .lineSpacing(3)
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .background(fieldBackground)
+                    .frame(minHeight: 220)
+                    .accessibilityLabel("Follow-up message")
+            }
+
+            HStack(spacing: 8) {
+                Button("Close") { if hasChanges { confirmDiscard = true } else { dismiss() } }
                     .buttonStyle(.pill)
                 Spacer()
-                Button(copied ? "Copied" : "Copy") {
+                Button {
                     NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(text, forType: .string)
+                    NSPasteboard.general.setString(message, forType: .string)
                     copied = true
+                } label: {
+                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .buttonStyle(.pill)
                 Button("Save draft") { save(text) }
-                    .buttonStyle(.pillProminent)
-                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(.pill)
+                Button {
+                    save(text)
+                    FollowUpEmail.open(text)
+                } label: {
+                    Label("Open email", systemImage: "paperplane.fill")
+                        .fixedSize()
+                }
+                .buttonStyle(.pillProminent)
+                .keyboardShortcut(.defaultAction)
+                .help("Save, then open this as a new email in your mail app. Nothing is sent until you press Send there.")
             }
-        }.padding(20).frame(width: 520, height: 420)
-            .interactiveDismissDisabled(text != originalText)
-            .confirmationDialog("Discard unsaved draft changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
-                Button("Discard changes", role: .destructive) { dismiss() }
-                Button("Keep editing", role: .cancel) { }
-            }
-            .onChange(of: text) { _, _ in copied = false }
+        }
+        .padding(22)
+        .frame(width: 560, height: 520)
+        .interactiveDismissDisabled(hasChanges)
+        .confirmationDialog("Discard unsaved draft changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+            Button("Discard changes", role: .destructive) { dismiss() }
+            Button("Keep editing", role: .cancel) { }
+        }
+        .onChange(of: message) { _, _ in copied = false }
     }
 }
 

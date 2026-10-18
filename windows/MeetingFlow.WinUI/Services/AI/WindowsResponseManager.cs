@@ -338,6 +338,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
             _silenceSuggestionsCts?.Dispose();
             _silenceSuggestionsCts = null;
         }
+        // Any new speech, from either side, ends the wait for a pause.
+        CancelPauseAnswer();
         var audioTimestamp = evt.AudioStartedAt ?? DateTime.UtcNow;
         TurnAnalysis? analysis = null;
         var category = "General";
@@ -403,6 +405,18 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
         if (string.IsNullOrWhiteSpace(evt.Text)) return;
 
+        // macOS ReplyMode: "Only when I ask" answers nothing on its own; "Everything
+        // they say" answers every finished turn without asking the question router.
+        var mode = ReplyModePolicy.Parse(AppPreferences.Shared.ReplyMode);
+        if (!ReplyModePolicy.AnswersAutomatically(mode)) return;
+        int words = ReplyModePolicy.WordCount(evt.Text);
+        if (ReplyModePolicy.BypassesRouting(mode, isOtherSpeaker: true, isMicrophoneOnly: false, words))
+        {
+            EventBus.Shared.PublishReplyRoutingNotice(null);
+            await GenerateResponseAsync(evt.Text, category, evt.DetectedLanguage, new TurnAnalysis(UtteranceIntent.Question, category));
+            return;
+        }
+
         // Final speech supersedes any still-running partial classification, but an
         // already-generated speculative answer stays eligible for reuse.
         lock (_requestLock) _lastPartialDecisionWordCount = 0;
@@ -417,7 +431,11 @@ internal sealed partial class WindowsResponseManager : IDisposable
         if (route.Decision.Route is not (LiveTurnRoute.Answer or LiveTurnRoute.Brief))
         {
             DiscardSpeculativeResponse();
-            EventBus.Shared.PublishReplyRoutingNotice("No automatic reply for this speech. Use Ask AI to request one.");
+            var pauseSeconds = ReplyModePolicy.ValidPauseSeconds(AppPreferences.Shared.AnswerPauseSeconds);
+            bool waitsForPause = ReplyModePolicy.WaitsForPause(mode, AppPreferences.Shared.AnswerAfterPause, isOtherSpeaker: true, words);
+            EventBus.Shared.PublishReplyRoutingNotice(ReplyModePolicy.SkippedNotice(
+                route.Decision.Route == LiveTurnRoute.Wait, waitsForPause ? pauseSeconds : null));
+            if (waitsForPause) SchedulePauseAnswer(evt.Text, category, evt.DetectedLanguage, pauseSeconds);
             return;
         }
         EventBus.Shared.PublishReplyRoutingNotice(null);
@@ -564,10 +582,71 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _lastFailedRequest = null;
     }
 
+    private CancellationTokenSource? _pauseAnswerCts;
+
+    /// <summary>The other person is talking again, or someone answered: a pause has not happened.</summary>
+    internal void CancelPauseAnswer()
+    {
+        CancellationTokenSource? pending;
+        lock (_requestLock) { pending = _pauseAnswerCts; _pauseAnswerCts = null; }
+        if (pending is null) return;
+        pending.Cancel();
+        pending.Dispose();
+        EventBus.Shared.PublishReplyRoutingNotice(null);
+    }
+
+    /// <summary>
+    /// "Answer after a pause" (macOS schedulePauseAnswer): answer a skipped turn when it is
+    /// still the latest thing said and nobody has spoken for <paramref name="seconds"/>.
+    /// New finals cancel through HandleTurnAsync, new partials through HandlePartialTranscription.
+    /// </summary>
+    private void SchedulePauseAnswer(string skippedText, string category, string language, double seconds)
+    {
+        var cts = new CancellationTokenSource();
+        lock (_requestLock)
+        {
+            _pauseAnswerCts?.Cancel();
+            _pauseAnswerCts = cts;
+        }
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(TimeSpan.FromSeconds(seconds), cts.Token); }
+            catch (OperationCanceledException) { return; }
+            var latest = SnapshotSessionTurns().LastOrDefault(turn => turn.Speaker != "ai");
+            bool generating;
+            lock (_requestLock)
+            {
+                generating = _activeGenerationCts is not null;
+                if (!ReferenceEquals(_pauseAnswerCts, cts)) return;
+                _pauseAnswerCts = null;
+            }
+            EventBus.Shared.PublishReplyRoutingNotice(null);
+            if (cts.IsCancellationRequested || latest is null || !_networkMonitor.IsConnected ||
+                !SubscriptionService.Shared.CanStartBillableRequest ||
+                !ReplyModePolicy.PauseAnswerStillValid(skippedText, latest.Text,
+                    string.Equals(latest.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase),
+                    someoneSpeaking: false, isGenerating: generating))
+                return;
+            AppLogger.AI.Info($"Answering a skipped turn after {seconds}s of quiet");
+            await GenerateResponseAsync(latest.Text, category, language, new TurnAnalysis(UtteranceIntent.Question, category));
+        });
+    }
+
     public async Task RequestReplyAsync(Guid? turnId)
     {
+        CancelPauseAnswer();
         var turns = ConversationContextManager.Shared.History;
-        var selected = turnId is { } id ? turns.LastOrDefault(t => t.Id == id && t.Speaker != "ai") : turns.LastOrDefault(t => t.Speaker != "ai");
+        // Answer now answers the other person's latest line only, never the candidate's
+        // own speech (macOS latestTurnToAnswer).
+        var selected = turnId is { } id
+            ? turns.LastOrDefault(t => t.Id == id && t.Speaker != "ai")
+            : turns.LastOrDefault(t => t.Speaker == "interviewer");
+        if (selected is null && turnId is null)
+        {
+            // Your own speech is never answered (macOS answerLatestSpeech).
+            EventBus.Shared.PublishReplyRoutingNotice("Nothing to answer yet. Answer now answers what the other person says.");
+            return;
+        }
         if (selected is null || !selected.IsUsable || !SubscriptionService.Shared.CanStartBillableRequest) return;
         lock (_requestLock) { if (_activeGenerationCts != null) return; }
         if (!SubscriptionService.Shared.TryBeginRegeneration()) return;

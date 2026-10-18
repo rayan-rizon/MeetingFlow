@@ -101,7 +101,7 @@ private struct AccountCardLabel: View {
             Text(initial)
                 .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundStyle(.white)
-                .frame(width: 26, height: 26)
+                .frame(width: 30, height: 30)
                 .background(
                     Circle().fill(LinearGradient(
                         colors: [Color.brandOrange, Color.brandOrange.opacity(0.7)],
@@ -132,13 +132,14 @@ private struct AccountCardLabel: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(minHeight: 48)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .meetingFlowRoundedGlass(cornerRadius: 12)
+        .contentShape(Capsule())
+        .meetingFlowCapsuleGlass()
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            Capsule()
                 .fill(Color.primary.opacity(isHovered ? (colorScheme == .dark ? 0.06 : 0.04) : 0))
                 .allowsHitTesting(false)
         }

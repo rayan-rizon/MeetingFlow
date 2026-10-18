@@ -127,7 +127,7 @@ public sealed class ScreenCaptureService
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(IntPtr window);
 
-    private static byte[] EncodeDownscaledJpeg(Image source)
+    internal static byte[] EncodeDownscaledJpeg(Image source)
     {
         var scale = Math.Min(1.0, (double)MaxImageDimension / Math.Max(source.Width, source.Height));
         var targetWidth = Math.Max(1, (int)(source.Width * scale));

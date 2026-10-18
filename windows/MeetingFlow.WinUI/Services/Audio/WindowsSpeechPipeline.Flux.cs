@@ -39,11 +39,12 @@ internal sealed partial class WindowsSpeechPipeline
         }
         catch (Exception ex)
         {
+            AppLogger.STT.Error($"Streaming authentication failed: {ex.Message}");
             foreach (var lane in lanes)
             {
                 await FallBackToBatchAsync(
                     lane,
-                    $"Live streaming transcription is unavailable for {LaneName(lane)}; using batch transcription. {ex.Message}",
+                    $"Live transcription is unavailable for {LaneName(lane)}. Choose another transcription model in Settings → Audio & Models.",
                     refreshUsage: false).ConfigureAwait(false);
             }
             return;
@@ -72,15 +73,16 @@ internal sealed partial class WindowsSpeechPipeline
         }
         catch (Exception ex)
         {
+            AppLogger.STT.Error($"Streaming connection failed ({lane}): {ex.Message}");
             await FallBackToBatchAsync(
                 lane,
-                $"Live streaming transcription is unavailable for {LaneName(lane)}; using batch transcription. {ex.Message}",
+                $"Live transcription is unavailable for {LaneName(lane)}. Choose another transcription model in Settings → Audio & Models.",
                 refreshUsage: false).ConfigureAwait(false);
         }
     }
 
     private static string LaneName(SpeakerLabel lane) =>
-        lane == SpeakerLabel.Candidate ? "your microphone" : "the speaker";
+        lane == SpeakerLabel.Candidate ? "your microphone" : "meeting audio";
 
     private Action<DeepgramFluxEvent> FluxHandlerFor(SpeakerLabel lane) =>
         lane == SpeakerLabel.Candidate ? HandleCandidateFluxEvent : HandleSpeakerFluxEvent;
@@ -163,7 +165,7 @@ internal sealed partial class WindowsSpeechPipeline
         if (!_fluxLanes.IsRequired(source)) return;
         _ = FallBackToBatchAsync(
             source,
-            $"Live streaming transcription dropped for {LaneName(source)}; using batch transcription for it for this meeting.");
+            $"Live transcription was interrupted for {LaneName(source)}. Choose another transcription model in Settings → Audio & Models.");
     }
 
     private void ActivateFluxLane(SpeakerLabel source)
@@ -453,7 +455,7 @@ internal sealed partial class WindowsSpeechPipeline
             _fluxLanes.EndResume(lane);
             await FallBackToBatchAsync(
                 lane,
-                $"Live streaming transcription could not resume for {LaneName(lane)}; using batch transcription for it for this meeting.")
+                $"Live transcription could not reconnect for {LaneName(lane)}. Choose another transcription model in Settings → Audio & Models.")
                 .ConfigureAwait(false);
         }
     }

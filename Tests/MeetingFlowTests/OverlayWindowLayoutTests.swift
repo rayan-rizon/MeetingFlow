@@ -112,7 +112,8 @@ final class OverlayWindowLayoutTests: XCTestCase {
     }
 
     func testMinimumWidthSupportsCompactToolbar() {
-        XCTAssertLessThan(OverlayWindowLayout.minWidth, OverlayWindowLayout.defaultWidth)
+        // The standard width is also the minimum (see testStandardWidthKeepsFullToolbarLabels).
+        XCTAssertLessThanOrEqual(OverlayWindowLayout.minWidth, OverlayWindowLayout.defaultWidth)
         XCTAssertGreaterThanOrEqual(OverlayWindowLayout.minWidth, 560)
     }
 
@@ -395,9 +396,9 @@ final class OverlayWindowLayoutTests: XCTestCase {
 
     @MainActor
     func testBarOnlyWidthLeavesRoomForTheFullToolbarContent() {
-        // The default bar retains its full labels; narrower windows use compact controls.
+        // The default bar retains its full labels at the standard width.
         XCTAssertEqual(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.defaultWidth)
-        XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minWidth)
+        XCTAssertGreaterThanOrEqual(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minWidth)
         XCTAssertGreaterThan(OverlayWindowLayout.barOnlyWidth, OverlayWindowLayout.minimizedWidth * 4)
     }
 
@@ -480,5 +481,15 @@ final class OverlayWindowLayoutTests: XCTestCase {
             from: NSRect(x: 200, y: 900, width: 1_040, height: 44), within: laptop, height: 2_000
         )
         XCTAssertEqual(expanded.height, 850)
+    }
+}
+
+extension OverlayWindowLayoutTests {
+    /// One standard width: the bar shows full labels at the overlay's
+    /// smallest width, so hiding or showing the transcript never flips them.
+    func testStandardWidthKeepsFullToolbarLabels() {
+        XCTAssertEqual(OverlayWindowLayout.defaultWidth, OverlayWindowLayout.minWidth)
+        XCTAssertTrue(ControlBarDensity(width: OverlayWindowLayout.minWidth).showsActionLabels)
+        XCTAssertTrue(ControlBarDensity(width: OverlayWindowLayout.minWidth).showsProfileName)
     }
 }

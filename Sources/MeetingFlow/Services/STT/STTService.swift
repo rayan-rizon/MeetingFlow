@@ -112,9 +112,9 @@ public final class STTService: ObservableObject {
     private var candidateAttributionDeferralStartedAt: Date?
 
     static let streamingUnavailableWarning =
-        "Live streaming transcription is unavailable; using the slower batch engine for this meeting."
+        "Live transcription is unavailable. Choose another transcription model in Settings → Audio & Models."
     static let streamingDroppedWarning =
-        "Live streaming transcription dropped; using the slower batch engine."
+        "Live transcription was interrupted. Choose another transcription model in Settings → Audio & Models."
 
     /// When the last speech segment ended (for continuation detection).
     /// If new speech starts within `continuationWindow` of the last segment end,

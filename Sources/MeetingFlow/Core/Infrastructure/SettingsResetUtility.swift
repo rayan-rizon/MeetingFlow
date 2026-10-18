@@ -7,6 +7,9 @@ public enum SettingsResetUtility {
     /// Set once every stored model preference has been moved to GPT-6 Luna.
     /// Later explicit choices (e.g. DeepSeek for its faster first word) stick.
     static let lunaMigrationKey = "answerModelMigratedToGpt6Luna"
+    /// Set once overlay text below the standard size has been raised to it.
+    static let standardTextSizeMigrationKey = "overlayTextRaisedToStandard"
+    static let standardOverlayWidthMigrationKey = "overlayWidthResetToStandard"
 
     /// Keeps existing installations on the current provider model after a model slug changes.
     @MainActor
@@ -25,6 +28,24 @@ public enum SettingsResetUtility {
                   GeminiModel(rawValue: selected) == nil {
             defaults.set(GeminiModel.gpt6Luna.rawValue, forKey: "selectedModel")
         }
+        // The overlay used to default to 12–13 pt, which reads small on a
+        // translucent panel. Raise a stored size below the standard once;
+        // anything the user picks afterwards sticks.
+        if !defaults.bool(forKey: standardTextSizeMigrationKey) {
+            let stored = defaults.object(forKey: "transcriptFontSize") as? Double
+            if let stored, stored < OverlaySurface.defaultFontSize {
+                defaults.set(OverlaySurface.defaultFontSize, forKey: "transcriptFontSize")
+                AppLogger.app.info("Raised overlay text from \(stored, privacy: .public) pt to the standard size")
+            }
+            defaults.set(true, forKey: standardTextSizeMigrationKey)
+        }
+        // The overlay now has one standard width (720). Wider saved widths
+        // made the bar stretch with an empty middle; start from the standard
+        // once, then the user's own resizing sticks.
+        if !defaults.bool(forKey: standardOverlayWidthMigrationKey) {
+            defaults.removeObject(forKey: "overlayWidth")
+            defaults.set(true, forKey: standardOverlayWidthMigrationKey)
+        }
         if defaults.string(forKey: "transcriptionEngine") == "gpt4o_mini_transcribe" {
             defaults.set(TranscriptionEngine.nova3.rawValue, forKey: "transcriptionEngine")
             AppLogger.app.info("Migrated cloud transcription preference to Nova-3")
@@ -37,8 +58,8 @@ public enum SettingsResetUtility {
         let defaults = UserDefaults.standard
         
         // --- Overlay & UI Settings ---
-        defaults.set(0.95, forKey: "overlayOpacity")
-        defaults.set(13.0, forKey: "transcriptFontSize")
+        defaults.set(OverlaySurface.defaultOpacity, forKey: "overlayOpacity")
+        defaults.set(OverlaySurface.defaultFontSize, forKey: "transcriptFontSize")
         defaults.set(true, forKey: "isStealthMode")
         defaults.set(false, forKey: "isClickThrough")
         defaults.set(false, forKey: "isTeleprompterMode")

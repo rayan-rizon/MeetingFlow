@@ -168,6 +168,103 @@ public sealed class SessionStore
         }
     }
 
+    // ── Recently Deleted (macOS SessionStore.moveToRecentlyDeleted parity) ──
+    //
+    // A deleted meeting moves to sessions/deleted/ for RecentlyDeletedDays, sealed as
+    // before, so a slip of the Delete key is never permanent. The file's write time is
+    // when it was deleted. LoadAll and Load only read the top folder, so a deleted
+    // meeting can be neither opened nor edited until it is restored.
+
+    public const int RecentlyDeletedDays = 30;
+
+    private string DeletedDirectory => Path.Combine(SessionsDirectory, "deleted");
+
+    public void MoveToRecentlyDeleted(Guid id)
+    {
+        lock (_lock)
+        {
+            _failedSaves.Remove(id);
+            if (Load(id) is not { } session) return;
+            try
+            {
+                Directory.CreateDirectory(DeletedDirectory);
+                var target = Path.Combine(DeletedDirectory, $"session_{id:N}.json");
+                LocalDataProtection.WriteFile(target, JsonSerializer.SerializeToUtf8Bytes(session), SessionContext(_currentScopeId, target));
+                File.Delete(Path.Combine(SessionsDirectory, $"session_{id:N}.json"));
+                AppLogger.Core.Info($"Session moved to Recently Deleted: {id}");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error($"Failed to move session {id} to Recently Deleted", ex);
+            }
+        }
+    }
+
+    /// <summary>Deleted meetings, newest deletion first. Expired ones are erased on the way.</summary>
+    public List<DeletedMeeting> LoadRecentlyDeleted()
+    {
+        var result = new List<DeletedMeeting>();
+        lock (_lock)
+        {
+            if (!Directory.Exists(DeletedDirectory)) return result;
+            foreach (var file in Directory.GetFiles(DeletedDirectory, "session_*.json"))
+            {
+                try
+                {
+                    var deletedAt = File.GetLastWriteTimeUtc(file);
+                    if (DeletedMeeting.IsExpired(deletedAt, DateTime.UtcNow)) { File.Delete(file); continue; }
+                    var opened = LocalDataProtection.ReadFile(file, SessionContext(_currentScopeId, file));
+                    if (JsonSerializer.Deserialize<MeetingSession>(opened.Data) is { } session)
+                        result.Add(new DeletedMeeting(session, deletedAt));
+                }
+                catch { /* skip corrupted files */ }
+            }
+        }
+        return result.OrderByDescending(entry => entry.DeletedAtUtc).ToList();
+    }
+
+    public bool RestoreDeleted(Guid id)
+    {
+        lock (_lock)
+        {
+            var path = Path.Combine(DeletedDirectory, $"session_{id:N}.json");
+            try
+            {
+                if (!File.Exists(path)) return false;
+                var opened = LocalDataProtection.ReadFile(path, SessionContext(_currentScopeId, path));
+                if (JsonSerializer.Deserialize<MeetingSession>(opened.Data) is not { } session) return false;
+                Save(session);
+                if (_failedSaves.ContainsKey(id)) return false;
+                File.Delete(path);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Core.Error($"Failed to restore session {id}", ex);
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Erase one deleted meeting now.</summary>
+    public void EraseDeleted(Guid id)
+    {
+        lock (_lock)
+        {
+            try { File.Delete(Path.Combine(DeletedDirectory, $"session_{id:N}.json")); }
+            catch (Exception ex) { AppLogger.Core.Error($"Failed to erase session {id}", ex); }
+        }
+    }
+
+    public void EmptyRecentlyDeleted()
+    {
+        lock (_lock)
+        {
+            try { if (Directory.Exists(DeletedDirectory)) Directory.Delete(DeletedDirectory, true); }
+            catch (Exception ex) { AppLogger.Core.Error("Failed to empty Recently Deleted", ex); }
+        }
+    }
+
     public void DeleteAll()
     {
         lock (_lock)
@@ -317,6 +414,17 @@ public sealed class SessionStore
 
     private static string SessionContext(string scopeId, string path) =>
         $"session:{scopeId}:{Path.GetFileName(path).ToLowerInvariant()}";
+}
+
+/// <summary>A meeting in Recently Deleted and when it was deleted.</summary>
+public sealed record DeletedMeeting(MeetingSession Session, DateTime DeletedAtUtc)
+{
+    public static bool IsExpired(DateTime deletedAtUtc, DateTime nowUtc) =>
+        (nowUtc - deletedAtUtc).TotalDays >= SessionStore.RecentlyDeletedDays;
+
+    /// <summary>Whole days left before it is erased; 0 on its last day.</summary>
+    public int DaysLeft(DateTime nowUtc) =>
+        Math.Max(0, (int)(SessionStore.RecentlyDeletedDays - (nowUtc - DeletedAtUtc).TotalDays));
 }
 
 public class MeetingSession

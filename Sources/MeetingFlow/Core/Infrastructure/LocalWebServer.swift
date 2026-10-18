@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Network
 import Combine
@@ -56,6 +57,9 @@ public final class LocalWebServer: ObservableObject {
     private var pairingKeyData: Data?
     private var pairingKey: String?
     private var pairingChallenge: String?
+    /// Unparsed bytes per phone connection: commands can arrive split or batched.
+    private var inboundBuffers: [ObjectIdentifier: Data] = [:]
+    private var commandDecoder = CompanionCommandDecoder()
 
     // MARK: - Public API
 
@@ -335,6 +339,8 @@ public final class LocalWebServer: ObservableObject {
                                 "time": timeString
                             ])
                         }
+                        self?.pushHistory()
+                        self?.pushState()
                         self?.startReceivingWebSocket(connection)
                     }
                 } else {
@@ -381,13 +387,159 @@ public final class LocalWebServer: ObservableObject {
             // not parse frames, and for liveness it does not need to — the
             // distinction that matters is "heard from" versus "silent".
             if let data, !data.isEmpty {
-                Task { @MainActor in self.markActivity(on: connection) }
+                Task { @MainActor in
+                    self.markActivity(on: connection)
+                    self.readFrames(data, from: connection)
+                }
             }
             // Continue receiving
             Task { @MainActor [weak self] in
                 self?.startReceivingWebSocket(connection)
             }
         }
+    }
+
+    // MARK: - Commands from the phone
+
+    private func readFrames(_ data: Data, from connection: NWConnection) {
+        let id = ObjectIdentifier(connection)
+        var buffer = inboundBuffers[id, default: Data()]
+        buffer.append(data)
+        do {
+            while let frame = try WebSocketFrameReader.next(from: &buffer) {
+                switch frame.opcode {
+                case WebSocketFrameReader.Opcode.text.rawValue:
+                    if let text = String(data: frame.payload, encoding: .utf8) { handleCommandText(text) }
+                case WebSocketFrameReader.Opcode.close.rawValue:
+                    inboundBuffers[id] = nil
+                    removeConnection(connection)
+                    return
+                case WebSocketFrameReader.Opcode.ping.rawValue:
+                    var pong = Data([0x8A, UInt8(min(frame.payload.count, 125))])
+                    pong.append(frame.payload.prefix(125))
+                    connection.send(content: pong, completion: .contentProcessed { _ in })
+                default:
+                    break
+                }
+            }
+            inboundBuffers[id] = buffer
+        } catch {
+            AppLogger.app.warning("LocalWebServer: closing a phone connection that sent an invalid frame")
+            inboundBuffers[id] = nil
+            removeConnection(connection)
+        }
+    }
+
+    private func handleCommandText(_ text: String) {
+        guard let key = pairingKeyData, let command = commandDecoder.decode(text, key: key) else {
+            AppLogger.app.debug("LocalWebServer: ignored an unsigned or stale phone command")
+            return
+        }
+        AppLogger.app.info("LocalWebServer: phone command \(String(describing: command), privacy: .public)")
+        let responses = ResponseManager.shared
+        switch command {
+        case .answerNow:
+            responses.answerLatestSpeech()
+        case .refine(let index):
+            let intents = InteractionIntent.available(for: ProfileManager.shared.activeProfile.meetingType)
+            guard intents.indices.contains(index) else { return }
+            responses.generateIntentResponse(intent: intents[index])
+        case .ask(let text):
+            AreaCaptureService.shared.sendComposed(text)
+        case .captureScreen:
+            AreaCaptureService.shared.captureFullScreen()
+        case .clearAttachment:
+            AreaCaptureService.shared.clear()
+        }
+        // Commands that change nothing (no credits, nothing to answer) still
+        // get a fresh state, so the phone never waits on a spinner.
+        scheduleStatePush()
+    }
+
+    // MARK: - Meeting state for the phone
+
+    private var statePushTask: Task<Void, Never>?
+
+    private func scheduleStatePush() {
+        statePushTask?.cancel()
+        statePushTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            self?.pushState()
+        }
+    }
+
+    /// Everything the phone shows besides the transcript and answer text.
+    private func pushState() {
+        let stt = STTService.shared
+        let responses = ResponseManager.shared
+        let area = AreaCaptureService.shared
+        let intents = InteractionIntent.available(for: ProfileManager.shared.activeProfile.meetingType)
+        var state: [String: Any] = [
+            "type": "state",
+            "meeting": stt.isListening,
+            "paused": stt.isListening && stt.isPaused,
+            "startedAt": stt.listeningStartedAt.map { Int($0.timeIntervalSince1970 * 1000) } ?? 0,
+            "mode": ReplyMode.current.title,
+            "chips": intents.map(\.label),
+            "generating": responses.isGenerating || responses.isGeneratingIntent,
+            "canAnswer": responses.canAnswerLatestSpeech,
+            "stealth": UserDefaults.standard.bool(forKey: "isStealthMode"),
+            "capturing": area.isSelecting,
+        ]
+        if let notice = responses.skippedReplyNotice { state["notice"] = notice }
+        if let error = area.errorMessage { state["error"] = error }
+        let thumbnails = area.attachments.compactMap { Self.phoneThumbnail($0.thumbnail) }
+        if !thumbnails.isEmpty {
+            state["attachments"] = thumbnails
+            state["attachment"] = thumbnails.last
+        }
+        state["canAddAttachment"] = area.canAddAttachment
+        pushJSON(state)
+    }
+
+    /// A small JPEG of the attached capture, enough to recognise it on a phone.
+    private static func phoneThumbnail(_ image: NSImage) -> String? {
+        let width: CGFloat = 360
+        let height = max(1, (image.size.height / max(image.size.width, 1)) * width)
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(height),
+                                         bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                         colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        image.draw(in: NSRect(x: 0, y: 0, width: width, height: height))
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.6])?.base64EncodedString()
+    }
+
+    /// Recent answers, so a phone that joins mid-meeting can page through them.
+    private func pushHistory() {
+        let items: [[String: Any]] = ResponseManager.shared.responseHistory.suffix(15).map { response in
+            ["id": response.id.uuidString, "text": response.text,
+             "question": response.questionText ?? "", "category": response.questionCategory.displayName]
+        }
+        pushJSON(["type": "history", "answers": items])
+    }
+
+    private func subscribeToState() {
+        let stt = STTService.shared
+        let responses = ResponseManager.shared
+        let area = AreaCaptureService.shared
+        let triggers: [AnyPublisher<Void, Never>] = [
+            stt.$isListening.map { _ in () }.eraseToAnyPublisher(),
+            stt.$isPaused.map { _ in () }.eraseToAnyPublisher(),
+            responses.$isGenerating.map { _ in () }.eraseToAnyPublisher(),
+            responses.$isGeneratingIntent.map { _ in () }.eraseToAnyPublisher(),
+            responses.$skippedReplyNotice.map { _ in () }.eraseToAnyPublisher(),
+            area.$attachments.map { _ in () }.eraseToAnyPublisher(),
+            area.$errorMessage.map { _ in () }.eraseToAnyPublisher(),
+            area.$isSelecting.map { _ in () }.eraseToAnyPublisher(),
+            NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).map { _ in () }.eraseToAnyPublisher(),
+        ]
+        Publishers.MergeMany(triggers)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] in self?.scheduleStatePush() }
+            .store(in: &cancellables)
     }
 
     // MARK: - Liveness
@@ -426,6 +578,7 @@ public final class LocalWebServer: ObservableObject {
     private func removeConnection(_ connection: NWConnection) {
         connection.cancel()
         lastActivity.removeValue(forKey: ObjectIdentifier(connection))
+        inboundBuffers.removeValue(forKey: ObjectIdentifier(connection))
         wsConnections.removeAll { $0 === connection }
         connectedDevices = wsConnections.count
         AppLogger.app.info("LocalWebServer: WebSocket disconnected. Total: \(self.connectedDevices, privacy: .public)")
@@ -450,7 +603,7 @@ public final class LocalWebServer: ObservableObject {
         dead.forEach { removeConnection($0) }
     }
 
-    private func pushJSON(_ dict: [String: String]) {
+    private func pushJSON(_ dict: [String: Any]) {
         guard !wsConnections.isEmpty else { return }
         guard let data = try? JSONSerialization.data(withJSONObject: dict),
               let frameText = encryptedFrameText(for: data) else { return }
@@ -473,6 +626,7 @@ public final class LocalWebServer: ObservableObject {
     private func subscribeToEvents() {
         // Start heartbeat ping to detect dead connections
         startHeartbeat()
+        subscribeToState()
 
         EventBus.shared.subscribeToResponseTokens { [weak self] token, _ in
             Task { @MainActor in
@@ -496,7 +650,9 @@ public final class LocalWebServer: ObservableObject {
                 case .responseComplete(let response):
                     // Flush any remaining tokens before sending the complete event
                     self?.flushPendingTokens()
-                    self?.pushJSON(["type": "complete", "text": response.text, "category": response.questionCategory.displayName])
+                    self?.pushJSON(["type": "complete", "id": response.id.uuidString, "text": response.text,
+                                    "question": response.questionText ?? "",
+                                    "category": response.questionCategory.displayName])
                 case .responseGenerationStarted:
                     self?.pushJSON(["type": "generating"])
                 case .transcriptionPartial(let text, _, let speaker):

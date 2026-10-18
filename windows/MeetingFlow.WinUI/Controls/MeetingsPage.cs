@@ -42,6 +42,13 @@ public sealed class MeetingsPage : UserControl
     private DetailTab _tab = DetailTab.Notes;
     private SessionHistoryItem? _selected;
     private int _renderVersion;
+    // Recently Deleted (macOS RecentlyDeletedView parity).
+    private List<DeletedMeeting> _deleted = [];
+    private bool _showsDeleted;
+    private readonly Border _undoBar = new() { Visibility = Visibility.Collapsed, Margin = new Thickness(10, 0, 10, 8) };
+    private readonly Grid _trashEntry = new() { Visibility = Visibility.Collapsed };
+    private readonly DispatcherTimer _undoTimer = new() { Interval = TimeSpan.FromSeconds(6) };
+    private Guid? _undoableId;
 
     public MeetingsPage(Func<string, SolidColorBrush> ink, Func<IntPtr> windowHandle)
     {
@@ -55,6 +62,7 @@ public sealed class MeetingsPage : UserControl
         Grid.SetColumn(_detail, 2); root.Children.Add(_detail);
         Content = root;
         _search.TextChanged += (_, _) => RebuildList();
+        _undoTimer.Tick += (_, _) => HideUndo();
         _listScroll.KeyDown += OnListKeyDown;
         Loaded += (_, _) => EventBus.Shared.OnMeetingInsightsChanged += OnInsightsChanged;
         Unloaded += (_, _) => EventBus.Shared.OnMeetingInsightsChanged -= OnInsightsChanged;
@@ -81,7 +89,10 @@ public sealed class MeetingsPage : UserControl
         var keep = _selected?.Id;
         _items.Clear();
         _items.AddRange(SessionStore.Shared.LoadAll().Select(session => new SessionHistoryItem(session)).OrderByDescending(item => item.Date));
+        _deleted = SessionStore.Shared.LoadRecentlyDeleted();
+        if (_deleted.Count == 0) _showsDeleted = false;
         RebuildList();
+        if (_showsDeleted) { RenderDeleted(); return; }
         var visible = VisibleItems();
         Select(visible.FirstOrDefault(item => item.Id == keep) ?? visible.FirstOrDefault());
     }
@@ -123,6 +134,8 @@ public sealed class MeetingsPage : UserControl
         var sidebar = new Grid { Background = _ink("SidebarBg") };
         sidebar.RowDefinitions.Add(new() { Height = GridLength.Auto });
         sidebar.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
+        sidebar.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        sidebar.RowDefinitions.Add(new() { Height = GridLength.Auto });
 
         var top = new StackPanel { Spacing = 12, Padding = new Thickness(16, 18, 16, 12), BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 0, 0, 0.5) };
         var heading = new StackPanel { Spacing = 3 };
@@ -139,6 +152,8 @@ public sealed class MeetingsPage : UserControl
         _listScroll.Content = _list;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_listScroll, "Meetings list");
         Grid.SetRow(_listScroll, 1); sidebar.Children.Add(_listScroll);
+        Grid.SetRow(_undoBar, 2); sidebar.Children.Add(_undoBar);
+        Grid.SetRow(_trashEntry, 3); sidebar.Children.Add(_trashEntry);
         return sidebar;
     }
 
@@ -155,9 +170,10 @@ public sealed class MeetingsPage : UserControl
         foreach (var scope in Enum.GetValues<Scope>())
             _scopes.Children.Add(ScopeChip(scope));
 
+        RebuildTrashEntry();
         _list.Children.Clear();
         var visible = VisibleItems();
-        if (_items.Count == 0) { ShowDetailEmpty(); return; }
+        if (_items.Count == 0) { if (!_showsDeleted) ShowDetailEmpty(); return; }
         if (visible.Count == 0)
         {
             var query = (_search.Text ?? string.Empty).Trim();
@@ -239,8 +255,8 @@ public sealed class MeetingsPage : UserControl
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, string.Join(", ", parts));
         row.Click += (_, _) => { Select(item); _listScroll.Focus(FocusState.Programmatic); };
         var menu = new MenuFlyout();
-        var delete = new MenuFlyoutItem { Text = "Delete Meeting…" };
-        delete.Click += async (_, _) => await ConfirmDelete(item);
+        var delete = new MenuFlyoutItem { Text = "Delete Meeting" };
+        delete.Click += (_, _) => Delete(item);
         menu.Items.Add(delete);
         row.ContextFlyout = menu;
         return row;
@@ -253,13 +269,14 @@ public sealed class MeetingsPage : UserControl
         int index = _selected is null ? -1 : visible.FindIndex(item => item.Id == _selected.Id);
         if (e.Key == VirtualKey.Down) { Select(visible[Math.Min(index + 1, visible.Count - 1)]); e.Handled = true; }
         else if (e.Key == VirtualKey.Up) { Select(visible[Math.Max(index - 1, 0)]); e.Handled = true; }
-        else if (e.Key == VirtualKey.Delete && _selected is { } item) { _ = ConfirmDelete(item); e.Handled = true; }
+        else if (e.Key == VirtualKey.Delete && _selected is { } item) { Delete(item); e.Handled = true; }
     }
 
     // ── Selection & detail ────────────────────────────────────
 
     private void Select(SessionHistoryItem? item)
     {
+        if (item is not null) _showsDeleted = false;
         bool changed = _selected?.Id != item?.Id;
         _selected = item;
         if (changed && item is not null)
@@ -364,8 +381,8 @@ public sealed class MeetingsPage : UserControl
             moreMenu.Items.Add(export);
             moreMenu.Items.Add(new MenuFlyoutSeparator());
         }
-        var delete = new MenuFlyoutItem { Text = "Delete Meeting…" };
-        delete.Click += async (_, _) => await ConfirmDelete(item);
+        var delete = new MenuFlyoutItem { Text = "Delete Meeting" };
+        delete.Click += (_, _) => Delete(item);
         moreMenu.Items.Add(delete);
         more.Flyout = moreMenu;
         Grid.SetColumn(more, 3); top.Children.Add(more);
@@ -586,24 +603,186 @@ public sealed class MeetingsPage : UserControl
 
     // ── Actions ───────────────────────────────────────────────
 
-    private async System.Threading.Tasks.Task ConfirmDelete(SessionHistoryItem item)
+    /// <summary>
+    /// Deleting is instant and undoable: the meeting goes to Recently Deleted for 30
+    /// days, so it no longer needs an "are you sure?" first (macOS parity).
+    /// </summary>
+    private void Delete(SessionHistoryItem item)
     {
-        var dialog = new ContentDialog
-        {
-            XamlRoot = XamlRoot, Title = "Delete this meeting?",
-            Content = new TextBlock { Text = $"“{item.DisplayTitle}” and its transcript, notes and insights are removed from this PC. This cannot be undone.", TextWrapping = TextWrapping.Wrap },
-            PrimaryButtonText = "Delete Meeting", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
-        };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         var visible = HistoryFormat.Group(VisibleItems(), DateTime.Now).SelectMany(group => group.Items).ToList();
         int index = visible.FindIndex(candidate => candidate.Id == item.Id);
-        SessionStore.Shared.Delete(item.Session.Id);
+        SessionStore.Shared.MoveToRecentlyDeleted(item.Session.Id);
         _items.RemoveAll(candidate => candidate.Id == item.Id);
+        _deleted = SessionStore.Shared.LoadRecentlyDeleted();
+        ShowUndo(item);
         if (_selected?.Id != item.Id) { RebuildList(); return; }
         // Land on the neighbour, not back at the top of the list.
         var remaining = visible.Where(candidate => candidate.Id != item.Id).ToList();
         _selected = null;
         Select(remaining.Count == 0 ? null : remaining[Math.Min(Math.Max(index, 0), remaining.Count - 1)]);
+    }
+
+    // ── Recently Deleted ──────────────────────────────────────
+
+    private void ShowUndo(SessionHistoryItem item)
+    {
+        _undoableId = item.Id;
+        var grid = new Grid { ColumnSpacing = 8 };
+        grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        grid.Children.Add(new AppIcon { Glyph = "ph:trash", FontSize = 12, Foreground = _ink("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+        var text = new StackPanel { Spacing = 1 };
+        text.Children.Add(Label("Meeting deleted", 12, bold: true, wrap: false));
+        text.Children.Add(Label(item.DisplayTitle, 11, "TextSecondary", wrap: false));
+        Grid.SetColumn(text, 1); grid.Children.Add(text);
+        var undo = new Button { Content = "Undo", CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 4, 12, 4), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
+        undo.KeyboardAccelerators.Add(new KeyboardAccelerator { Key = VirtualKey.Z, Modifiers = VirtualKeyModifiers.Control });
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(undo, "Undo delete");
+        undo.Click += (_, _) => Restore(item.Id);
+        Grid.SetColumn(undo, 2); grid.Children.Add(undo);
+        _undoBar.Child = grid;
+        _undoBar.Padding = new Thickness(12, 9, 12, 9);
+        _undoBar.CornerRadius = new CornerRadius(11);
+        _undoBar.Background = _ink("CardBg");
+        _undoBar.BorderBrush = _ink("CardBorder");
+        _undoBar.BorderThickness = new Thickness(0.6);
+        _undoBar.Visibility = Visibility.Visible;
+        _undoTimer.Stop();
+        _undoTimer.Start();
+    }
+
+    private void HideUndo()
+    {
+        _undoTimer.Stop();
+        _undoableId = null;
+        _undoBar.Visibility = Visibility.Collapsed;
+    }
+
+    private void Restore(Guid id)
+    {
+        if (_undoableId == id) HideUndo();
+        if (!SessionStore.Shared.RestoreDeleted(id)) return;
+        _showsDeleted = false;
+        _scope = Scope.All;
+        _items.Clear();
+        _items.AddRange(SessionStore.Shared.LoadAll().Select(session => new SessionHistoryItem(session)).OrderByDescending(item => item.Date));
+        _deleted = SessionStore.Shared.LoadRecentlyDeleted();
+        Select(_items.FirstOrDefault(item => item.Id == id));
+    }
+
+    /// <summary>"Recently Deleted · 3" at the foot of the list, like the folder of the same name in Notes and Photos.</summary>
+    private void RebuildTrashEntry()
+    {
+        _trashEntry.Children.Clear();
+        _trashEntry.Visibility = _deleted.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_deleted.Count == 0) return;
+        var grid = new Grid { ColumnSpacing = 10 };
+        grid.ColumnDefinitions.Add(new() { Width = new GridLength(30) });
+        grid.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        grid.Children.Add(new AppIcon { Glyph = "ph:trash", FontSize = 13, Foreground = _ink(_showsDeleted ? "AccentOrange" : "TextSecondary"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        var title = Label("Recently Deleted", 13, bold: true, wrap: false); Grid.SetColumn(title, 1); grid.Children.Add(title);
+        var count = Label(_deleted.Count.ToString(), 11, "TextSecondary", bold: true, wrap: false); Grid.SetColumn(count, 2); grid.Children.Add(count);
+        var entry = new Button
+        {
+            Content = grid, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(0),
+            Margin = new Thickness(8), Background = new SolidColorBrush(_showsDeleted ? Color.FromArgb(31, 255, 85, 0) : Microsoft.UI.Colors.Transparent),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(entry, $"Recently Deleted, {_deleted.Count} meeting{(_deleted.Count == 1 ? "" : "s")}");
+        entry.Click += (_, _) => { _showsDeleted = true; _selected = null; RebuildList(); RenderDeleted(); };
+        _trashEntry.Children.Add(new Border { Height = 0.5, VerticalAlignment = VerticalAlignment.Top, Background = _ink("CardBorder") });
+        _trashEntry.Children.Add(entry);
+    }
+
+    private void RenderDeleted()
+    {
+        _renderVersion++;
+        _detail.Children.Clear();
+        _header = null;
+        var layout = new Grid();
+        layout.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        layout.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
+
+        var header = new Grid { ColumnSpacing = 12, Padding = new Thickness(28, 24, 28, 16), BorderBrush = _ink("CardBorder"), BorderThickness = new Thickness(0, 0, 0, 0.5) };
+        header.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        header.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var heading = new StackPanel { Spacing = 4 };
+        var title = Label("Recently Deleted", 21, bold: true);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
+        heading.Children.Add(title);
+        heading.Children.Add(Label($"Meetings stay here for {SessionStore.RecentlyDeletedDays} days, then they’re erased from this PC.", 12, "TextSecondary"));
+        header.Children.Add(heading);
+        var eraseAll = new Button { Content = "Erase All…", CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 5, 12, 5), VerticalAlignment = VerticalAlignment.Top };
+        eraseAll.Click += async (_, _) =>
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot, Title = "Erase all deleted meetings?",
+                Content = new TextBlock { Text = "Their transcripts, notes and insights are removed from this PC. This can’t be undone.", TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = $"Erase {_deleted.Count} Meeting{(_deleted.Count == 1 ? "" : "s")}", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            SessionStore.Shared.EmptyRecentlyDeleted();
+            Refresh();
+        };
+        Grid.SetColumn(eraseAll, 1); header.Children.Add(eraseAll);
+        layout.Children.Add(header);
+
+        var rows = new StackPanel { Spacing = 2, Padding = new Thickness(18, 12, 18, 12) };
+        foreach (var entry in _deleted) rows.Children.Add(DeletedRow(entry));
+        var scroll = new ScrollViewer { Content = rows, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        Grid.SetRow(scroll, 1); layout.Children.Add(scroll);
+        _detail.Children.Add(layout);
+    }
+
+    private Grid DeletedRow(DeletedMeeting entry)
+    {
+        var item = new SessionHistoryItem(entry.Session);
+        var kind = item.Kind;
+        var row = new Grid { ColumnSpacing = 12, Padding = new Thickness(10, 9, 10, 9) };
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.Children.Add(new Border
+        {
+            Width = 30, Height = 30, CornerRadius = new CornerRadius(8),
+            Background = new SolidColorBrush(Color.FromArgb(26, kind.Tint.R, kind.Tint.G, kind.Tint.B)),
+            Child = new AppIcon { Glyph = kind.Glyph, FontSize = 13, Foreground = new SolidColorBrush(Color.FromArgb(180, kind.Tint.R, kind.Tint.G, kind.Tint.B)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+        });
+        var days = entry.DaysLeft(DateTime.UtcNow);
+        var text = new StackPanel { Spacing = 3 };
+        text.Children.Add(Label(item.DisplayTitle, 13, bold: true, wrap: false));
+        var meta = Label($"{item.Date:MMM d, h:mm tt} · {(days == 0 ? "erased today" : $"{days} day{(days == 1 ? "" : "s")} left")}", 11, "TextSecondary", wrap: false);
+        if (days <= 3) meta.Foreground = new SolidColorBrush(NotesUi.Warning);
+        text.Children.Add(meta);
+        Grid.SetColumn(text, 1); row.Children.Add(text);
+        var restore = new Button { Content = "Restore", CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 4, 12, 4), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(restore, $"Restore {item.DisplayTitle}");
+        restore.Click += (_, _) => Restore(item.Id);
+        Grid.SetColumn(restore, 2); row.Children.Add(restore);
+        var more = new Button { Content = new AppIcon { Glyph = "\ue712", FontSize = 13 }, Width = 30, Height = 30, Padding = new Thickness(0), CornerRadius = new CornerRadius(15), VerticalAlignment = VerticalAlignment.Center };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, "More actions");
+        var menu = new MenuFlyout();
+        var erase = new MenuFlyoutItem { Text = "Erase Now…" };
+        erase.Click += async (_, _) =>
+        {
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot, Title = "Erase this meeting now?",
+                Content = new TextBlock { Text = $"“{item.DisplayTitle}” is removed from this PC. This can’t be undone.", TextWrapping = TextWrapping.Wrap },
+                PrimaryButtonText = "Erase Meeting", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            SessionStore.Shared.EraseDeleted(item.Id);
+            Refresh();
+        };
+        menu.Items.Add(erase);
+        more.Flyout = menu;
+        Grid.SetColumn(more, 3); row.Children.Add(more);
+        return row;
     }
 
     private static void CopyText(string? text)

@@ -85,6 +85,16 @@ final class LanguageHandlingTests: XCTestCase {
         XCTAssertEqual(SpokenLanguageDetector.detect("Okay, thanks", fallback: "fr"), "fr")
     }
 
+    /// English built from words French shares used to be answered in French.
+    func testEnglishMadeOfSharedWordsStaysInTheMeetingLanguage() {
+        for text in ["Interview question number four.", "Introduction question, please.",
+                     "Mission critical information question.", "Restaurant reservation confirmation."] {
+            XCTAssertEqual(SpokenLanguageDetector.detect(text, fallback: "en"), "en", text)
+        }
+        XCTAssertEqual(SpokenLanguageDetector.detect("Pourquoi voulez-vous ce poste?", fallback: "en"), "fr")
+        XCTAssertEqual(SpokenLanguageDetector.detect("¿Cuál es tu mayor fortaleza en el trabajo?", fallback: "en"), "es")
+    }
+
     func testAutoDetectFallsBackToEnglishNotTheLiteralAuto() {
         XCTAssertEqual(SpokenLanguageDetector.detect("Hmm", fallback: WhisperModelResolver.automaticLanguageCode), "en")
     }
@@ -261,28 +271,31 @@ final class ControlBarDensityTests: XCTestCase {
     }
 
     func testLabelsSurviveUntilTheyReallyDoNotFit() {
-        XCTAssertEqual(ControlBarDensity(width: 899), .balanced)
-        XCTAssertEqual(ControlBarDensity(width: 840), .balanced)
-        XCTAssertTrue(ControlBarDensity(width: 850).showsActionLabels)
-        XCTAssertFalse(ControlBarDensity(width: 850).showsProfileName)
+        // The standard width (720) and up show everything; the overlay can't
+        // be narrower, so hiding the transcript never changes the labels.
+        XCTAssertEqual(ControlBarDensity(width: 720), .full)
+        XCTAssertEqual(ControlBarDensity(width: 719), .balanced)
+        XCTAssertEqual(ControlBarDensity(width: 660), .balanced)
+        XCTAssertTrue(ControlBarDensity(width: 680).showsActionLabels)
+        XCTAssertFalse(ControlBarDensity(width: 680).showsProfileName)
     }
 
     func testIconsOnlyBelowTheLabelledMinimum() {
-        XCTAssertEqual(ControlBarDensity(width: 839), .compact)
-        XCTAssertFalse(ControlBarDensity(width: 820).showsActionLabels)
-        XCTAssertTrue(ControlBarDensity(width: 820).showsElapsedTime)
+        XCTAssertEqual(ControlBarDensity(width: 659), .compact)
+        XCTAssertFalse(ControlBarDensity(width: 600).showsActionLabels)
+        XCTAssertTrue(ControlBarDensity(width: 600).showsElapsedTime)
     }
 
     func testTheNarrowestBarDropsTheTimerToo() {
-        XCTAssertEqual(ControlBarDensity(width: 679), .minimal)
-        XCTAssertFalse(ControlBarDensity(width: 640).showsElapsedTime)
+        XCTAssertEqual(ControlBarDensity(width: 559), .minimal)
+        XCTAssertFalse(ControlBarDensity(width: 520).showsElapsedTime)
     }
 
     func testDensityOnlyEverShrinksAsTheBarNarrows() {
         // Walking from wide to narrow, a feature that has gone never returns,
         // and the profile name always goes before the action labels do.
         var seenNoName = false, seenNoLabels = false, seenNoTimer = false
-        for width in stride(from: 1200.0, through: 600.0, by: -5.0) {
+        for width in stride(from: 1200.0, through: 500.0, by: -5.0) {
             let d = ControlBarDensity(width: CGFloat(width))
             if seenNoName { XCTAssertFalse(d.showsProfileName, "\(width)") }
             if seenNoLabels { XCTAssertFalse(d.showsActionLabels, "\(width)") }
@@ -315,6 +328,8 @@ final class OverlayWidthDefaultsTests: XCTestCase {
 
     func testARealUserChosenWidthIsKept() {
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1000), 1000)
-        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 700), 700)
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 800), 800)
+        // Below the standard width a saved value falls back to it.
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 650), OverlayWindowLayout.defaultWidth)
     }
 }

@@ -59,6 +59,9 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnTranscriptionConfigurationChanged += RefreshTranscriptionConfiguration;
         EventBus.Shared.OnFinalizeMeetingNotesRequested += _responseManager.FinalizeMeetingNotes;
         EventBus.Shared.OnIntentResponseRequested += HandleIntentResponseRequested;
+        EventBus.Shared.OnQuestionCorrectionRequested += HandleQuestionCorrectionRequested;
+        EventBus.Shared.OnTypedQuestionRequested += HandleTypedQuestionRequested;
+        EventBus.Shared.OnImageQuestionRequested += HandleImageQuestionRequested;
         EventBus.Shared.OnAlternativesRequested += HandleAlternativesRequested;
         EventBus.Shared.OnSilenceSuggestionsRequested += HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError += HandleError;
@@ -270,6 +273,9 @@ public sealed class MeetingSessionService : IDisposable
         EventBus.Shared.OnTranscriptionConfigurationChanged -= RefreshTranscriptionConfiguration;
         EventBus.Shared.OnFinalizeMeetingNotesRequested -= _responseManager.FinalizeMeetingNotes;
         EventBus.Shared.OnIntentResponseRequested -= HandleIntentResponseRequested;
+        EventBus.Shared.OnQuestionCorrectionRequested -= HandleQuestionCorrectionRequested;
+        EventBus.Shared.OnTypedQuestionRequested -= HandleTypedQuestionRequested;
+        EventBus.Shared.OnImageQuestionRequested -= HandleImageQuestionRequested;
         EventBus.Shared.OnAlternativesRequested -= HandleAlternativesRequested;
         EventBus.Shared.OnSilenceSuggestionsRequested -= HandleSilenceSuggestionsRequested;
         EventBus.Shared.OnError -= HandleError;
@@ -313,6 +319,12 @@ public sealed class MeetingSessionService : IDisposable
     }
 
     private async void HandleExplicitReplyRequested(Guid? turnId) => await _responseManager.RequestReplyAsync(turnId);
+
+    private async void HandleQuestionCorrectionRequested(string corrected) => await _responseManager.CorrectQuestionAsync(corrected);
+
+    private async void HandleTypedQuestionRequested(string question) => await _responseManager.AnswerTypedQuestionAsync(question);
+
+    private async void HandleImageQuestionRequested(string question, string imageBase64) => await _responseManager.AskAboutImageAsync(question, imageBase64);
 
     private void HandleAlternativesRequested(Guid responseId) => _responseManager.GenerateAlternatives(responseId);
 

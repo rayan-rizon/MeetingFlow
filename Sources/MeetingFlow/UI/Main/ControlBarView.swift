@@ -579,7 +579,7 @@ struct ControlBarView: View {
                                     endPoint: .bottomTrailing
                                 )
                             )
-                        Capsule().fill(.ultraThinMaterial)
+                        Capsule().fill(Color.primary.opacity(0.06))
                     }
                 }
             }
@@ -743,21 +743,34 @@ private struct MeetingButtonSheen: View {
 
 /// Monospaced mm:ss (or h:mm:ss) counter for the active meeting.
 ///
-/// Driven by a `TimelineView` rather than a `Timer` so it stops updating when the
-/// control bar is off screen and needs no manual invalidation.
+/// Ticks from a main-actor task, not a `TimelineView`. The `TimelineView`
+/// content closure is main-actor isolated and passed to a nonisolated SwiftUI
+/// parameter, so every redraw ran Swift's dynamic "am I on the main actor?"
+/// check. On macOS 27.0.1 that check jumped to a bad address from this
+/// timeline's update, crashing the app ~10–50 s into every meeting. A task
+/// started by `.task` is already on the main actor, so nothing is checked,
+/// and SwiftUI still cancels it when the bar leaves the screen.
 struct MeetingElapsedLabel: View {
     let startedAt: Date
+    @State private var now = Date()
 
     var body: some View {
-        TimelineView(.periodic(from: startedAt, by: 1)) { context in
-            Text(Self.formatted(context.date.timeIntervalSince(startedAt)))
-                .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.primary.opacity(0.7))
-                .monospacedDigit()
-                .accessibilityLabel("Meeting running for \(Self.spokenDuration(context.date.timeIntervalSince(startedAt)))")
-        }
-        .help("Time elapsed since the meeting started")
-        .fixedSize(horizontal: true, vertical: false)
+        Text(Self.formatted(now.timeIntervalSince(startedAt)))
+            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+            .foregroundStyle(.primary.opacity(0.7))
+            .monospacedDigit()
+            .accessibilityLabel("Meeting running for \(Self.spokenDuration(now.timeIntervalSince(startedAt)))")
+            .help("Time elapsed since the meeting started")
+            .fixedSize(horizontal: true, vertical: false)
+            .task(id: startedAt) {
+                while !Task.isCancelled {
+                    now = Date()
+                    // Wake just after the next whole second, so the counter
+                    // turns over in step with the clock.
+                    let intoSecond = now.timeIntervalSince(startedAt).truncatingRemainder(dividingBy: 1)
+                    try? await Task.sleep(for: .seconds(max(0.05, 1 - intoSecond + 0.01)))
+                }
+            }
     }
 
     static func formatted(_ interval: TimeInterval) -> String {
@@ -939,7 +952,7 @@ struct ControlBarProfilePopover: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(colorScheme == .light ? Color.white.opacity(0.4) : Color.black.opacity(0.3))
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(Color.primary.opacity(0.06))
             }
         )
         .overlay(
@@ -994,7 +1007,6 @@ struct ControlBarProfilePopover: View {
 struct ControlBarSettingsPopover: View {
     @Environment(\.colorScheme) var colorScheme
     @Binding var isPresented: Bool
-    @AppStorage("enableSystemAudio") private var enableSystemAudio: Bool = true
     @AppStorage("isStealthMode") private var isStealthMode: Bool = true
     @ObservedObject private var auth = SupabaseService.shared
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
@@ -1008,33 +1020,6 @@ struct ControlBarSettingsPopover: View {
                 .padding(.bottom, 10)
 
             VStack(alignment: .leading, spacing: 2) {
-                toggleRow(
-                    title: "System Audio",
-                    subtitle: systemAudioSubtitle,
-                    subtitleColor: systemAudioStatus.needsAttention ? .brandOrange : .secondary,
-                    icon: systemAudioStatus.needsAttention ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                    isOn: $enableSystemAudio
-                )
-                .onChange(of: enableSystemAudio) { _, newValue in
-                    Task { @MainActor in
-                        guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
-                        guard newValue else {
-                            appDelegate.stopSystemAudioCapture()
-                            SystemAudioStatus.shared.setDisabled()
-                            return
-                        }
-                        guard STTService.shared.isListening else {
-                            if SystemAudioStatus.hasScreenRecordingPermission() {
-                                SystemAudioStatus.shared.setIdle()
-                            } else {
-                                SystemAudioStatus.shared.setFailure(AppError.audioPermissionDenied)
-                            }
-                            return
-                        }
-                        await appDelegate.startSystemAudioCapture()
-                    }
-                }
-
                 // Surfaced here too so the user doesn't have to open full settings
                 // to learn that speaker capture silently failed.
                 if systemAudioStatus.needsAttention {
@@ -1091,16 +1076,6 @@ struct ControlBarSettingsPopover: View {
                     appDelegate.showSettings()
                 }
 
-                #if DEBUG
-                actionRow(title: "Preview Meeting Recap", icon: "text.bubble", color: .secondary) {
-                    MeetingReportService.shared.showSampleMeetingRecap()
-                    NotificationCenter.default.post(name: .showTranscript, object: nil)
-                }
-                actionRow(title: "Generate Sample Recap", icon: "sparkles", color: .secondary) {
-                    MeetingReportService.shared.showSampleMeetingRecap(live: true)
-                    NotificationCenter.default.post(name: .showTranscript, object: nil)
-                }
-                #endif
 
                 actionRow(title: "Quit Meeting Flow", icon: "power", color: .secondary) {
                     NSApplication.shared.terminate(nil)
@@ -1146,17 +1121,6 @@ struct ControlBarSettingsPopover: View {
             .opacity(colorScheme == .light ? 0.3 : 0.12)
             .padding(.vertical, 8)
             .padding(.horizontal, 6)
-    }
-
-    private var systemAudioSubtitle: String {
-        switch systemAudioStatus.state {
-        case .permissionRequired: return "Permission needed"
-        case .failed:             return "Capture failed"
-        case .degraded:           return "Reconnecting…"
-        case .active:             return "Capturing speaker"
-        case .disabled:           return "Off"
-        default:                  return "Speaker's voice"
-        }
     }
 
     /// Icon column + title/subtitle + switch. Shares its insets with
@@ -1301,9 +1265,11 @@ enum ControlBarDensity: Hashable, Sendable {
     /// The narrowest bar: icon-only and no elapsed time.
     case minimal
 
-    static let fullMinimumWidth: CGFloat = 900
-    static let balancedMinimumWidth: CGFloat = 840
-    static let compactMinimumWidth: CGFloat = 680
+    /// Full labels at the standard overlay width and up, so showing or
+    /// hiding the transcript never flips buttons between text and icons.
+    static let fullMinimumWidth: CGFloat = OverlayWindowLayout.minWidth
+    static let balancedMinimumWidth: CGFloat = 660
+    static let compactMinimumWidth: CGFloat = 560
 
     init(width: CGFloat) {
         switch width {

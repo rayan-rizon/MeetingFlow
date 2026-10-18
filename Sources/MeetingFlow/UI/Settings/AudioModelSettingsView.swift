@@ -21,6 +21,7 @@ public struct AudioModelSettingsView: View {
     @AppStorage("transcriptionRoutingMode") private var transcriptionRoutingMode = TranscriptionRoutingMode.smartSaver.rawValue
     @AppStorage("selectedWhisper")        private var selectedWhisper = WhisperModelResolver.resolvedModel().rawValue
     @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = true
+    @AppStorage(MicrophoneRouting.avoidBluetoothKey) private var avoidBluetoothMicrophone = true
     
     // AI Model settings
     @AppStorage("selectedModel")          private var selectedModel = GeminiModel.deepSeekV4Flash.rawValue
@@ -67,6 +68,30 @@ public struct AudioModelSettingsView: View {
                             color: microphoneAccent,
                             filled: sttService.isListening
                         )
+                    }
+                    .padding(10)
+
+                    // Opening a Bluetooth headset's mic drops its playback into
+                    // call mode, so videos and music cut out during a meeting.
+                    HStack(spacing: 12) {
+                        Image(systemName: "headphones")
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Use the Mac's microphone with Bluetooth headphones")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("Keeps music and videos playing smoothly. A Bluetooth mic switches headphones into low-quality call mode.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $avoidBluetoothMicrophone)
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .accessibilityLabel("Use the Mac's microphone with Bluetooth headphones")
                     }
                     .padding(10)
 

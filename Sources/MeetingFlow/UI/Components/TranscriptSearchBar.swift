@@ -84,8 +84,12 @@ struct TranscriptSearchBar: View {
                         .strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5)
                 )
         )
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
+        // Same inset as the transcript card below, with a gap under it: flush
+        // against the card, the half-scrolled top line read as running into
+        // the search field.
+        .padding(.horizontal, 8)
+        .padding(.top, 4)
+        .padding(.bottom, 8)
         .onAppear { isFocused = true }
         // Escape is what every other macOS search field does; without it the
         // only way out of search was to find and click "Done".

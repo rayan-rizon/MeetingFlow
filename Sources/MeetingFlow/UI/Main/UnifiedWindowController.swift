@@ -91,6 +91,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var hotKeyRefDown: EventHotKeyRef?
     private var hotKeyRefCapture: EventHotKeyRef?
     private var hotKeyRefClickThrough: EventHotKeyRef?
+    private var hotKeyRefSelectArea: EventHotKeyRef?
+    /// Refine, answer-browse and note shortcuts; only while a meeting runs.
+    private var meetingHotKeyRefs: [EventHotKeyRef] = []
     private var eventHandlerRef: EventHandlerRef?
     private var cancellables = Set<AnyCancellable>()
     /// Minimizing collapses the whole overlay to the pill. This remembers that
@@ -541,6 +544,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         if UserDefaults.standard.bool(forKey: "isControlBarMinimized") {
             return OverlayWindowLayout.minimizedWidth(isLive: STTService.shared.isListening)
         }
+        // The bar keeps the overlay's width, so hiding the transcript never
+        // changes the bar's size or its labels.
         return OverlayWindowLayout.preferredWidth(saved: UserDefaults.standard.overlayWidth)
     }
 
@@ -666,14 +671,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 lockPanelSize(to: frame.size)
                 return
             }
-            panel.minSize = NSSize(
-                width: min(OverlayWindowLayout.minWidth, availableWidth),
-                height: frame.height
-            )
-            panel.maxSize = NSSize(
-                width: min(OverlayWindowLayout.maxWidth, availableWidth),
-                height: frame.height
-            )
+            panel.minSize = NSSize(width: min(OverlayWindowLayout.minWidth, availableWidth), height: frame.height)
+            panel.maxSize = NSSize(width: min(OverlayWindowLayout.maxWidth, availableWidth), height: frame.height)
             return
         }
         let availableHeight = OverlayWindowLayout.availableHeight(within: visibleFrame)
@@ -852,11 +851,21 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .removeDuplicates()
             .dropFirst()
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                guard let self, self.isBarMinimized else { return }
+            .sink { [weak self] listening in
+                self?.setMeetingHotkeysRegistered(listening)
+                guard let self, self.isBarMinimized || !self.presentation.isTranscriptVisible else { return }
                 self.refreshCollapsedBarFrame()
                 self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
             }
+            .store(in: &cancellables)
+
+        // A captured area (or the reason it failed) belongs in the composer:
+        // bring it up, also when ⌥⌘A was pressed with the overlay out of the way.
+        AreaCaptureService.shared.$attachments.map { !$0.isEmpty }
+            .merge(with: AreaCaptureService.shared.$errorMessage.map { $0 != nil })
+            .filter { $0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.focusAnswerNote() }
             .store(in: &cancellables)
     }
 
@@ -1041,6 +1050,12 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 case 3...6: UnifiedWindowController.shared.moveOverlay(direction: hotKeyID.id)
                 case 7: EventBus.shared.publish(.screenCaptureRequested)
                 case 8: UnifiedWindowController.shared.toggleClickThrough()
+                case 11...15: UnifiedWindowController.shared.runRefineShortcut(Int(hotKeyID.id) - 11)
+                case 16: NotificationCenter.default.post(name: .answerBrowseRequested, object: -1)
+                case 17: NotificationCenter.default.post(name: .answerBrowseRequested, object: 1)
+                case 18: UnifiedWindowController.shared.focusAnswerNote()
+                case 19: ResponseManager.shared.answerLatestSpeech()
+                case 20: AreaCaptureService.shared.selectArea()
                 default: break
                 }
             }
@@ -1063,6 +1078,10 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         RegisterEventHotKey(UInt32(125), moveModifiers, downID, GetApplicationEventTarget(), 0, &hotKeyRefDown)
         RegisterEventHotKey(UInt32(1), moveModifiers, captureID, GetApplicationEventTarget(), 0, &hotKeyRefCapture)
         RegisterEventHotKey(UInt32(35), moveModifiers, clickThroughID, GetApplicationEventTarget(), 0, &hotKeyRefClickThrough)
+        // ⌥⌘A works at any time, like ⌥⌘S: a question about the screen does
+        // not wait for a meeting to start.
+        let selectAreaID = EventHotKeyID(signature: 0x4D464D53, id: 20)
+        RegisterEventHotKey(MeetingShortcut.selectAreaKeyCode, moveModifiers, selectAreaID, GetApplicationEventTarget(), 0, &hotKeyRefSelectArea)
 
         registerToggleHotkey()
     }
@@ -1101,6 +1120,40 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             STTService.shared.warningMessage =
                 "The \(binding.displayName) shortcut is unavailable — another app or macOS is using it. Pick a different one in Settings › Overlay & Assistance."
         }
+    }
+
+    /// ⌥⌘1–5 and friends take keys from every other app while registered, so
+    /// they exist only for the length of a meeting.
+    private func setMeetingHotkeysRegistered(_ registered: Bool) {
+        meetingHotKeyRefs.forEach { UnregisterEventHotKey($0) }
+        meetingHotKeyRefs.removeAll()
+        guard registered else { return }
+        let modifiers = UInt32(optionKey | cmdKey)
+        var keys: [(UInt32, UInt32)] = MeetingShortcut.refineKeyCodes.enumerated().map { (UInt32(11 + $0.offset), $0.element) }
+        keys += [(16, MeetingShortcut.olderAnswerKeyCode), (17, MeetingShortcut.newerAnswerKeyCode), (18, MeetingShortcut.noteKeyCode),
+                 (19, MeetingShortcut.answerNowKeyCode)]
+        for (id, keyCode) in keys {
+            var ref: EventHotKeyRef?
+            let hotKeyID = EventHotKeyID(signature: 0x4D464D53, id: id)
+            if RegisterEventHotKey(keyCode, modifiers, hotKeyID, GetApplicationEventTarget(), 0, &ref) == noErr, let ref {
+                meetingHotKeyRefs.append(ref)
+            }
+        }
+    }
+
+    fileprivate func runRefineShortcut(_ index: Int) {
+        let intents = InteractionIntent.available(for: ProfileManager.shared.activeProfile.meetingType)
+        guard intents.indices.contains(index) else { return }
+        ResponseManager.shared.generateIntentResponse(intent: intents[index])
+    }
+
+    /// The panel is non-activating: it takes the keyboard without pulling the
+    /// meeting app out of focus, so typing a note never shows on a shared screen.
+    func focusAnswerNote() {
+        guard let panel else { return }
+        if isBarMinimized || !presentation.isTranscriptVisible { setTranscriptVisible(true) }
+        panel.makeKeyAndOrderFront(nil)
+        NotificationCenter.default.post(name: .answerNoteFocusRequested, object: nil)
     }
 
     private func moveOverlay(direction: UInt32) {
@@ -1151,7 +1204,10 @@ enum OverlayWindowLayout {
     /// The full labelled toolbar needs room for the active Meeting state (the
     /// stop action and elapsed time are wider than its idle state). This is a
     /// comfortable default; smaller windows adapt their toolbar and columns.
-    static let defaultWidth: CGFloat = 920
+    /// One standard width for the bar and the overlay: showing or hiding
+    /// the transcript grows the panel downward only, and the bar keeps the
+    /// same full labels in both states.
+    static let defaultWidth: CGFloat = 720
     static let barOnlyWidth: CGFloat = defaultWidth
     static let defaultHeight: CGFloat = 580
     /// A transcript without an AI answer should not claim an entire desktop-
@@ -1174,8 +1230,8 @@ enum OverlayWindowLayout {
         return CodePanelResizeBehavior.clamped(preferred) + 180
     }
     /// Below 900pt the toolbar keeps the primary action labelled and renders
-    /// secondary actions as accessible icons. Content columns stack below 760pt.
-    static let minWidth: CGFloat = 640
+    /// secondary actions as accessible icons. Content columns stack below 600pt.
+    static let minWidth: CGFloat = 720
     static let maxWidth: CGFloat = 1_200
     /// Smallest safe expanded surface: 44pt control bar + 200pt overlay body
     /// + 16pt breathing room. Keeping this below the actual SwiftUI content
@@ -1403,8 +1459,8 @@ extension UserDefaults {
     @objc dynamic var overlayWidth: Double { double(forKey: "overlayWidth") }
     @objc dynamic var overlayHeight: Double { double(forKey: "overlayHeight") }
     @objc dynamic var overlayOpacity: Double {
-        let storedOpacity = object(forKey: "overlayOpacity") as? Double ?? 0.95
-        return min(max(storedOpacity, 0.5), 1.0)
+        let storedOpacity = object(forKey: "overlayOpacity") as? Double ?? OverlaySurface.defaultOpacity
+        return min(max(storedOpacity, OverlaySurface.opacityRange.lowerBound), OverlaySurface.opacityRange.upperBound)
     }
     @objc dynamic var isStealthMode: Bool { bool(forKey: "isStealthMode") }
 }

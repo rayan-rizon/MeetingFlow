@@ -57,6 +57,29 @@ public struct SessionSummary: Codable, Identifiable, Sendable, Hashable {
     }
 }
 
+/// A meeting the user deleted, kept for `SessionStore.recentlyDeletedDays`
+/// so a slip of the Delete key is never permanent.
+public struct DeletedSession: Codable, Identifiable, Sendable, Hashable {
+    public let summary: SessionSummary
+    public let deletedAt: Date
+    public var id: UUID { summary.id }
+
+    public init(summary: SessionSummary, deletedAt: Date) {
+        self.summary = summary
+        self.deletedAt = deletedAt
+    }
+
+    /// Whole days left before it is erased; 0 on its last day.
+    public func daysLeft(now: Date = Date()) -> Int {
+        let expiry = deletedAt.addingTimeInterval(TimeInterval(SessionStore.recentlyDeletedDays) * 86_400)
+        return max(0, Int(expiry.timeIntervalSince(now) / 86_400))
+    }
+
+    public func isExpired(now: Date = Date()) -> Bool {
+        now.timeIntervalSince(deletedAt) >= TimeInterval(SessionStore.recentlyDeletedDays) * 86_400
+    }
+}
+
 /// Represents a complete, saved interview session.
 public struct InterviewSession: Codable, Identifiable, Sendable, Hashable {
     public let id: UUID
@@ -135,6 +158,10 @@ public final class SessionStore: ObservableObject {
     @Published public private(set) var sessions: [InterviewSession] = []
 
     @Published public private(set) var persistenceError: String?
+    /// Deleted meetings, newest deletion first. Their files stay on disk,
+    /// sealed as before, until they expire or are erased.
+    @Published public private(set) var recentlyDeleted: [DeletedSession] = []
+    public nonisolated static let recentlyDeletedDays = 30
     private var failedWrites: [UUID: InterviewSession] = [:]
     private var indexWriteFailed = false
 
@@ -146,6 +173,7 @@ public final class SessionStore: ObservableObject {
     private let writeProtectedData: @Sendable (Data, URL, String) throws -> Void
     private var sessionsDir: URL
     private var indexURL: URL
+    private var deletedIndexURL: URL { indexURL.deletingLastPathComponent().appendingPathComponent("deleted_index.json") }
     private var legacyFileURL: URL
     private var currentScopeID: String
     private let persistenceQueue = DispatchQueue(label: "com.meetingflow.sessionstore.persistence", qos: .utility)
@@ -297,10 +325,54 @@ public final class SessionStore: ObservableObject {
         persistIndex()
     }
 
+    /// What the Delete key and "Delete Meeting" do: the meeting leaves the
+    /// list but can be restored for `recentlyDeletedDays`.
+    public func moveToRecentlyDeleted(id: UUID, now: Date = Date()) {
+        guard let summary = summaries.first(where: { $0.id == id }) else { return }
+        failedWrites.removeValue(forKey: id)
+        summaries.removeAll(where: { $0.id == id })
+        sessions.removeAll(where: { $0.id == id })
+        recentlyDeleted.removeAll(where: { $0.id == id })
+        recentlyDeleted.insert(DeletedSession(summary: summary, deletedAt: now), at: 0)
+        persistIndex()
+        persistDeletedIndex()
+    }
+
+    public func restoreDeleted(id: UUID) {
+        guard let entry = recentlyDeleted.first(where: { $0.id == id }) else { return }
+        recentlyDeleted.removeAll(where: { $0.id == id })
+        summaries.append(entry.summary)
+        summaries.sort { $0.date > $1.date }
+        persistIndex()
+        persistDeletedIndex()
+    }
+
+    /// Erase one deleted meeting now. Its transcript file is removed.
+    public func eraseDeleted(id: UUID) {
+        guard recentlyDeleted.contains(where: { $0.id == id }) else { return }
+        recentlyDeleted.removeAll(where: { $0.id == id })
+        removeSessionFile(id: id)
+        persistDeletedIndex()
+    }
+
+    public func emptyRecentlyDeleted() {
+        let ids = recentlyDeleted.map(\.id)
+        recentlyDeleted.removeAll()
+        ids.forEach(removeSessionFile(id:))
+        persistDeletedIndex()
+    }
+
+    private func removeSessionFile(id: UUID) {
+        let fileURL = sessionsDir.appendingPathComponent("\(id.uuidString).json")
+        persistenceQueue.async { try? FileManager.default.removeItem(at: fileURL) }
+    }
+
     public func clearAll() {
         failedWrites.removeAll()
         summaries.removeAll()
         sessions.removeAll()
+        recentlyDeleted.removeAll()
+        persistDeletedIndex()
         // Same ordering requirement as `deleteSession`, and more acute: this
         // removes the whole directory, which an in-flight `persistSession`
         // would otherwise recreate underneath it.
@@ -325,6 +397,7 @@ public final class SessionStore: ObservableObject {
         currentScopeID = scopeID
         summaries = []
         sessions = []
+        recentlyDeleted = []
 
         let appDir = LocalDataScope.scopedDirectory(scopeID: scopeID)
         try? FileManager.default.createDirectory(at: appDir, withIntermediateDirectories: true, attributes: nil)
@@ -339,6 +412,7 @@ public final class SessionStore: ObservableObject {
     public func wipeAllData() {
         summaries = []
         sessions = []
+        recentlyDeleted = []
         let appDir = LocalDataScope.scopedDirectory(scopeID: LocalDataScope.signedOutScope)
         // Persisted writes and destructive removal share one FIFO queue. A save
         // queued before this call therefore cannot recreate wiped session data.
@@ -365,6 +439,7 @@ public final class SessionStore: ObservableObject {
     // MARK: - Index-Based Loading
 
     private func loadIndex() {
+        loadDeletedIndex()
         let targetIndexURL = indexURL
         let targetSessionsDir = sessionsDir
         let targetLegacyURL = legacyFileURL
@@ -502,6 +577,47 @@ public final class SessionStore: ObservableObject {
         }
     }
 
+    private func loadDeletedIndex() {
+        let targetURL = deletedIndexURL
+        let targetSessionsDir = sessionsDir
+        let scopeID = currentScopeID
+        persistenceQueue.async {
+            guard let payload = try? Data(contentsOf: targetURL),
+                  let opened = try? LocalDataProtection.open(payload, context: Self.deletedIndexContext(scopeID: scopeID)),
+                  let decoded = try? JSONDecoder().decode([DeletedSession].self, from: opened.data) else { return }
+            let now = Date()
+            let expired = decoded.filter { $0.isExpired(now: now) }
+            for entry in expired {
+                try? FileManager.default.removeItem(at: targetSessionsDir.appendingPathComponent("\(entry.id.uuidString).json"))
+            }
+            let kept = decoded.filter { !$0.isExpired(now: now) }.sorted { $0.deletedAt > $1.deletedAt }
+            Task { @MainActor in
+                guard self.currentScopeID == scopeID else { return }
+                self.recentlyDeleted = kept
+                if !expired.isEmpty { self.persistDeletedIndex() }
+            }
+        }
+    }
+
+    private func persistDeletedIndex() {
+        let snapshot = recentlyDeleted
+        let write = writeProtectedData
+        let targetURL = deletedIndexURL
+        let scopeID = currentScopeID
+        persistenceQueue.async {
+            do {
+                if snapshot.isEmpty {
+                    try? FileManager.default.removeItem(at: targetURL)
+                    return
+                }
+                let data = try JSONEncoder().encode(snapshot)
+                try write(data, targetURL, Self.deletedIndexContext(scopeID: scopeID))
+            } catch {
+                AppLogger.app.error("Failed to persist recently deleted meetings: \(error.localizedDescription)")
+            }
+        }
+    }
+
     private func persistIndex() {
         let snapshot = summaries
         let write = writeProtectedData
@@ -558,6 +674,10 @@ public final class SessionStore: ObservableObject {
 
     nonisolated private static func sessionContext(scopeID: String, id: UUID) -> String {
         "session:\(scopeID):\(id.uuidString.lowercased())"
+    }
+
+    nonisolated private static func deletedIndexContext(scopeID: String) -> String {
+        "session-deleted-index:\(scopeID)"
     }
 
     nonisolated private static func indexContext(scopeID: String) -> String {

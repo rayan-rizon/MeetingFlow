@@ -218,6 +218,14 @@ public struct InterviewSetupView: View {
                             }
                         }
 
+                        ResponseStylePreview(
+                            tone: profileManager.activeProfile.tone,
+                            length: profileManager.activeProfile.length,
+                            bullets: profileManager.activeProfile.useBulletPoints
+                                && profileManager.activeProfile.meetingType != .clientCall,
+                            isInterview: profileManager.activeProfile.meetingType == .interview
+                        )
+
                         VStack(alignment: .leading, spacing: 6) {
                             label("Extra Context / Instructions")
                             fieldEditor(
