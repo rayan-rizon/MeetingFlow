@@ -50,7 +50,7 @@ test("macOS beta CTA identifies the version and links to its immutable artifact"
   const cta = buildDownloadCta("Macintosh");
   assert.equal(mac?.beta, true);
   assert.equal(mac?.version, appConfig.downloads.macVersion);
-  assert.match(cta.label, /beta/);
+  assert.match(cta.detail, /Beta/);
   assert.ok(cta.detail.includes(appConfig.downloads.macVersion));
   assert.equal(cta.href, `https://downloads.meetingflowapp.com/mac/MeetingFlow-${mac?.version}.dmg`);
 });
