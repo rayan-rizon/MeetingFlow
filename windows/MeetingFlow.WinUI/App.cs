@@ -384,7 +384,13 @@ public sealed partial class App : Application
                 {
                     if (_overlayWindow is not null)
                         WindowStealthManager.Apply(_overlayWindow, AppPreferences.Shared.StealthMode);
-                    if (_settingsWindow is not null) ApplyTaskbarPresence(_settingsWindow);
+                    if (_settingsWindow is not null)
+                    {
+                        ApplyTaskbarPresence(_settingsWindow);
+                        // Settings is a window of its own, so the overlay's capture exclusion
+                        // never covered it; follow the toggle live, like the overlay does.
+                        WindowStealthManager.Apply(_settingsWindow, AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
+                    }
                 });
             }
             else if (e.PropertyName == nameof(AppPreferences.ClickThrough))
@@ -818,6 +824,7 @@ public sealed partial class App : Application
             var window = new SettingsWindow();
             _settingsWindow = window;
             ApplyTaskbarPresence(window);
+            WindowStealthManager.Apply(window, AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
 
             // Only clear the field if THIS window is still the current one (guards against a
             // late Closed event from a window we already replaced).

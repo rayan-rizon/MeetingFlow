@@ -1390,6 +1390,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let hosting = Self.makeSettingsHostingController(initialTab: initialTab)
         let window = SettingsWindow(contentViewController: hosting)
         window.delegate = window
+        window.followStealthMode()
         window.title = "Meeting Flow Settings"
         window.styleMask = Self.settingsWindowStyleMask
         window.titlebarAppearsTransparent = true
