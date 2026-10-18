@@ -36,7 +36,7 @@ final class AppearancePreviewController {
     func end() {
         if let panel {
             NSAnimationContext.runAnimationGroup({ $0.duration = 0.15; panel.animator().alphaValue = 0 },
-                                                completionHandler: { panel.orderOut(nil) })
+                                                completionHandler: { Task { @MainActor in panel.orderOut(nil) } })
         }
         if let settings = hiddenSettings {
             NSAnimationContext.runAnimationGroup { $0.duration = 0.15; settings.animator().alphaValue = 1 }
