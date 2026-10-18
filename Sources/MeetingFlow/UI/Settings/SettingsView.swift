@@ -50,11 +50,11 @@ struct SettingsView: View {
             case .interviewSetup:
                 "Shape the meeting context and the way assistance responds."
             case .audioAndModels:
-                "Choose capture sources, transcription routing, and answer intelligence."
+                "Audio sources, transcription and AI models."
             case .appearance:
                 "Tune the overlay, shortcuts, and in-meeting assistance."
             case .mobileSync:
-                "Read live answers on your phone, over your own Wi-Fi."
+                "Live answers on your phone, over your own Wi-Fi."
             case .historyAndData:
                 "Browse meetings with their notes, transcript and insights."
             case .subscription:

@@ -778,7 +778,7 @@
                 <StackPanel Spacing="32"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 2), Mode=OneWay}">
-                    <StackPanel Spacing="4"><TextBlock Text="Audio &amp; Models" Style="{StaticResource PageTitle}"/><TextBlock Text="Choose capture sources, transcription routing, and answer intelligence." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4"><TextBlock Text="Audio &amp; Models" Style="{StaticResource PageTitle}"/><TextBlock Text="Audio sources, transcription and AI models." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- Model Selection -->
                     <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.ShowOfflineModelFailure, Mode=OneWay}">
@@ -838,7 +838,7 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="Use another microphone with Bluetooth headphones" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Keeps music and videos playing smoothly. A Bluetooth mic switches headphones into low-quality call mode." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Avoids the low-quality call mode a Bluetooth mic forces on headphones." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AvoidBluetoothMicrophone, Mode=TwoWay}"
                                               OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
@@ -875,7 +875,7 @@
                             <Grid ColumnSpacing="8" Margin="4,12,4,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <controls:AppIcon Glyph="&#xE946;" FontSize="11" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Top"/>
-                                <TextBlock Grid.Column="1" Text="System audio captures the speaker's voice through your selected Windows playback device."
+                                <TextBlock Grid.Column="1" Text="Captures the speaker's voice from your selected playback device."
                                            FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                             </Grid>
                         </StackPanel>
@@ -1113,7 +1113,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Stealth Mode" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Asks Windows to keep the overlay out of screen shares and recordings. Apps that respect Windows capture exclusion honour it." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Hides the overlay from screen shares and recordings, in apps that honour Windows capture exclusion." TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.StealthMode, Mode=TwoWay}"
                                     AutomationProperties.Name="Stealth mode"
@@ -1124,7 +1124,7 @@
                                     Visibility="{x:Bind InverseVisibility(ViewModel.StealthMode), Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <controls:AppIcon Glyph="&#xE7BA;" FontSize="10" Foreground="{StaticResource StatusWarning}"/>
-                                    <TextBlock Text="Off — the overlay appears when you share your screen" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarning}"/>
+                                    <TextBlock Text="Off — the overlay shows when you share your screen" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource StatusWarning}"/>
                                 </StackPanel>
                             </Border>
                             <Grid ColumnSpacing="12">
@@ -1134,7 +1134,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Click-Through" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Lets clicks pass through the overlay to the app underneath. Toggle live with Ctrl+Alt+P." FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Clicks pass through the overlay. Toggle with Ctrl+Alt+P." FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ClickThrough, Mode=TwoWay}"
                                     AutomationProperties.Name="Click-through"
@@ -1200,7 +1200,7 @@
                             <Grid ColumnSpacing="16">
 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
 <StackPanel Spacing="2"><TextBlock Text="Show / Hide Overlay" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-<TextBlock Text="If another app uses this shortcut, choose a different one." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
+<TextBlock Text="Pick another if it clashes with an app." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
 <controls:RoundedComboBox Grid.Column="1" x:Name="OverlayShortcutBox" Width="180" ItemsSource="{x:Bind ViewModel.OverlayShortcutOptions}" DisplayMemberPath="DisplayName" SelectionChanged="OverlayShortcutBox_SelectionChanged" AutomationProperties.Name="Show or hide overlay shortcut"/>
 </Grid>
 <TextBlock x:Name="OverlayShortcutError" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{StaticResource AccentRed}" FontSize="11" AutomationProperties.LiveSetting="Polite"/>
@@ -1212,7 +1212,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Move transcript panel" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="You can also click and drag the overlay itself."
+                                    <TextBlock Text="Or drag the overlay itself."
                                                FontSize="11" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
@@ -1273,7 +1273,7 @@
                                     <TextBlock Text="Ctrl + Alt + N" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
                                 </Border>
                             </Grid>
-                            <TextBlock Text="These work only during a meeting, so other apps keep their shortcuts the rest of the time. Select area (Ctrl + Alt + A) works any time."
+                            <TextBlock Text="Active only during a meeting. Select area (Ctrl + Alt + A) works any time."
                                        FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
 
 
@@ -1849,7 +1849,7 @@
                 <StackPanel Spacing="32"
                             VerticalAlignment="Top"
                             Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 4), Mode=OneWay}">
-                    <StackPanel Spacing="4"><TextBlock Text="Phone Companion" Style="{StaticResource PageTitle}"/><TextBlock Text="Read live answers on your phone, over your own Wi-Fi." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
+                    <StackPanel Spacing="4"><TextBlock Text="Phone Companion" Style="{StaticResource PageTitle}"/><TextBlock Text="Live answers on your phone, over your own Wi-Fi." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
                     <!-- "Connection", not a second "Phone Companion" under the page title. -->
                     <controls:ModernSettingsSection Title="Connection" IconGlyph="&#xE8CB;">
@@ -1863,7 +1863,7 @@
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="Turn On Phone Companion" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Shows live answers in your phone's browser. Your phone must be on the same Wi-Fi as this PC; a new link is made each time you turn it on." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Shows live answers in your phone's browser. Same Wi-Fi needed; new link each time." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" MinWidth="0"
                                     AutomationProperties.Name="Phone Companion"
@@ -1878,7 +1878,7 @@
                                     <controls:AppIcon Glyph="&#xED14;" FontSize="30" Foreground="{StaticResource TextDimmed}"
                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
-                                <TextBlock Text="Turn on Phone Companion and a QR code appears here. Scan it with your phone's camera."
+                                <TextBlock Text="Turn it on to show a QR code, then scan it with your phone."
                                            FontSize="11.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"
                                            VerticalAlignment="Center" MaxWidth="420"/>
                             </StackPanel>
@@ -1938,9 +1938,9 @@
 
                     <controls:ModernSettingsSection Title="Security &amp; Privacy" IconGlyph="&#xE72E;">
                         <controls:AdaptiveCardPanel MaximumColumns="3" MinimumCardWidth="170" Spacing="12">
-                            <StackPanel Spacing="4"><TextBlock Text="Stays on your Wi-Fi" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Your PC talks to your phone directly. Nothing goes through our servers." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
-                            <StackPanel Spacing="4"><TextBlock Text="Only your phone" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Each link carries a private key, so other devices on the network can't read it." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
-                            <StackPanel Spacing="4"><TextBlock Text="Gone when off" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Turning it off disconnects the phone and the old link stops working." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
+                            <StackPanel Spacing="4"><TextBlock Text="Stays on your Wi-Fi" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Direct to your phone. Nothing touches our servers." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
+                            <StackPanel Spacing="4"><TextBlock Text="Only your phone" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Each link has a private key; other devices can't read it." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
+                            <StackPanel Spacing="4"><TextBlock Text="Gone when off" FontSize="11" FontWeight="SemiBold"/><TextBlock Text="Turning it off disconnects the phone and ends the link." FontSize="10" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/></StackPanel>
                         </controls:AdaptiveCardPanel>
                     </controls:ModernSettingsSection>
 

@@ -79,9 +79,9 @@ public struct AudioModelSettingsView: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 28, height: 28)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Use the Mac's microphone with Bluetooth headphones")
+                            Text("Use the Mac's mic with Bluetooth headphones")
                                 .font(.system(size: 13, weight: .medium))
-                            Text("Keeps music and videos playing smoothly. A Bluetooth mic switches headphones into low-quality call mode.")
+                            Text("Avoids the low-quality call mode a Bluetooth mic forces on headphones.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -91,7 +91,7 @@ public struct AudioModelSettingsView: View {
                             .toggleStyle(.switch)
                             .labelsHidden()
                             .controlSize(.small)
-                            .accessibilityLabel("Use the Mac's microphone with Bluetooth headphones")
+                            .accessibilityLabel("Use the Mac's mic with Bluetooth headphones")
                     }
                     .padding(10)
 
@@ -236,7 +236,7 @@ public struct AudioModelSettingsView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.statusInfo.opacity(0.8))
                             .padding(.top, 1)
-                        Text("System audio captures the speaker's voice for accurate speaker detection. Requires Screen Recording permission.")
+                        Text("Captures the speaker's voice. Needs Screen Recording permission.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .lineSpacing(2)

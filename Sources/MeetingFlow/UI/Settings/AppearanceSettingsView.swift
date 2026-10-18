@@ -37,7 +37,7 @@ public struct AppearanceSettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ToggleRow(
                             title: "Stealth Mode",
-                            description: "Asks macOS to keep the overlay out of screen shares and recordings. Apps that respect macOS window privacy honour it.",
+                            description: "Hides the overlay from screen shares and recordings, in apps that honour macOS window privacy.",
                             isOn: $isStealthMode
                         )
                         StealthProtectionIndicator(isEnabled: isStealthMode)
@@ -45,7 +45,7 @@ public struct AppearanceSettingsView: View {
 
                     ToggleRow(
                         title: "Click-Through",
-                        description: "Lets clicks pass through the overlay to the app underneath. Toggle live with ⌥⌘P.",
+                        description: "Clicks pass through the overlay. Toggle with ⌥⌘P.",
                         isOn: $isClickThrough
                     )
                 }
@@ -64,7 +64,7 @@ public struct AppearanceSettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Show / Hide Overlay")
                                     .font(.system(size: 13, weight: .medium))
-                                Text("If another app uses this shortcut, choose a different one.")
+                                Text("Pick another if it clashes with an app.")
                                     .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -93,14 +93,14 @@ public struct AppearanceSettingsView: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         hotkeyRow(label: "Move transcript panel", keys: ["⌥", "⌘", "Arrows"])
-                        Text("You can also click and drag the transcript panel itself.")
+                        Text("Or drag the panel itself.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
                         hotkeyRow(label: "Select an area of the screen to ask about", keys: ["⌥", "⌘", "A"])
-                        Text("Works any time, in or out of a meeting.")
+                        Text("Works in or out of a meeting.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                     }
@@ -110,7 +110,7 @@ public struct AppearanceSettingsView: View {
                         hotkeyRow(label: "Refine the answer", keys: ["⌥", "⌘", "1–5"])
                         hotkeyRow(label: "Earlier / newer answer", keys: ["⌥", "⌘", "[ ]"])
                         hotkeyRow(label: "Tell AI what to change, or ask it something", keys: ["⌥", "⌘", "N"])
-                        Text("These work only during a meeting, so other apps keep their shortcuts the rest of the time.")
+                        Text("Active only during a meeting.")
                             .font(.system(size: 11))
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)

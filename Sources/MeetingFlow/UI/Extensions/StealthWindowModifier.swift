@@ -72,7 +72,7 @@ public struct StealthProtectionIndicator: View {
 
     public var body: some View {
         Label {
-            Text(isEnabled ? "Screen-share protection on" : "Off — the overlay appears when you share your screen")
+            Text(isEnabled ? "Screen-share protection on" : "Off — the overlay shows when you share your screen")
                 .font(.system(size: 10.5, weight: .semibold))
         } icon: {
             Image(systemName: isEnabled ? "checkmark.shield.fill" : "shield.slash")

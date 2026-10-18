@@ -27,7 +27,7 @@ public struct MobileSyncView: View {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Turn On Phone Companion")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Shows live answers in your phone's browser. Your phone must be on the same Wi-Fi as this Mac; a new link is made each time you turn it on.")
+                            Text("Shows live answers in your phone's browser. Same Wi-Fi needed; new link each time.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -64,7 +64,7 @@ public struct MobileSyncView: View {
                                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                                         .strokeBorder(Color.primary.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                                 )
-                            Text("Turn on Phone Companion and a QR code appears here. Scan it with your phone's camera.")
+                            Text("Turn it on to show a QR code, then scan it with your phone.")
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -85,17 +85,17 @@ public struct MobileSyncView: View {
                     securityFeature(
                         icon: "wifi",
                         title: "Stays on your Wi-Fi",
-                        description: "Your Mac talks to your phone directly. Nothing goes through our servers."
+                        description: "Direct to your phone. Nothing touches our servers."
                     )
                     securityFeature(
                         icon: "key.fill",
                         title: "Only your phone",
-                        description: "Each link carries a private key, so other devices on the network can't read it."
+                        description: "Each link has a private key; other devices can't read it."
                     )
                     securityFeature(
                         icon: "eye.slash.fill",
                         title: "Gone when off",
-                        description: "Turning it off disconnects the phone and the old link stops working."
+                        description: "Turning it off disconnects the phone and ends the link."
                     )
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,19 +108,19 @@ public struct MobileSyncView: View {
                         number: 1,
                         icon: "switch.2",
                         title: "Turn on Phone Companion",
-                        detail: "Use the switch above. Your phone and Mac must be on the same Wi-Fi."
+                        detail: "Use the switch above, on the same Wi-Fi."
                     )
                     guideStep(
                         number: 2,
                         icon: "qrcode.viewfinder",
                         title: "Scan the QR Code",
-                        detail: "Point your phone's camera at the QR code and open the link."
+                        detail: "Point your camera at the QR code and open the link."
                     )
                     guideStep(
                         number: 3,
                         icon: "sparkles",
                         title: "Read answers on your phone",
-                        detail: "Keep the page open during the meeting; answers appear as they're written."
+                        detail: "Keep the page open during the meeting."
                     )
                 }
             }
