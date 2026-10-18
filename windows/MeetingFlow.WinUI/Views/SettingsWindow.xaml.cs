@@ -621,8 +621,6 @@ public sealed partial class SettingsWindow : Window
     /// beginAppearancePreview). Only for a slider the user is touching: bindings set the
     /// value on load too, and that must not pop the overlay up.
     /// </summary>
-    private void ResetPanelWidth_Click(object sender, RoutedEventArgs e) => ViewModel.ResetPanelWidth();
-
     private void AppearanceSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (sender is Slider { FocusState: not FocusState.Unfocused } && e.OldValue != e.NewValue)

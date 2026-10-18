@@ -19,6 +19,8 @@ enum OnboardingFlowPolicy {
 struct OnboardingView: View {
 
     static let windowContentSize = NSSize(width: 500, height: 600)
+    /// Smallest size at which a step's content and the Continue bar both fit.
+    static let minimumContentSize = NSSize(width: 480, height: 560)
 
     enum Step: Int, CaseIterable {
         case permissions, auth, personalize, hotkey, preview, done
@@ -87,8 +89,6 @@ struct OnboardingView: View {
                 .frame(height: 60)
             }
         }
-        .frame(minWidth: 420, idealWidth: Self.windowContentSize.width, maxWidth: .infinity,
-               minHeight: 400, idealHeight: Self.windowContentSize.height, maxHeight: .infinity)
         .preferredColorScheme(.dark)
         .onAppear {
             permissions.refresh()

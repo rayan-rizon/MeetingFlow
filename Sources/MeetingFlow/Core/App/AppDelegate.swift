@@ -186,10 +186,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Auth Gate
 
     /// Custom window that can become key/main (required for text fields in LSUIElement apps).
-    private class AuthWindow: NSWindow {
-        override var canBecomeKey: Bool { true }
-        override var canBecomeMain: Bool { true }
-    }
+    private final class AuthWindow: MinimumSizeWindow {}
 
     /// Show the full-screen authentication gate.
     ///
@@ -250,6 +247,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
 
         let hosting = NSHostingController(rootView: AuthGateView())
+        // AppKit owns this window's bounds. The default hosting sizing options
+        // rewrite contentMinSize from the SwiftUI view after layout, which is
+        // how the window could be dragged down to a clipped sliver.
+        hosting.sizingOptions = []
         let window = AuthWindow(contentViewController: hosting)
         window.title = "Sign In — Meeting Flow"
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -257,10 +258,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
-        // Sized to the content. The old 580×820 floor left a large empty band
-        // under the card, which read as the card being lost in the window.
-        window.contentMinSize = NSSize(width: 420, height: 400)
-        window.setContentSize(NSSize(width: 460, height: 620))
+        // Standard minimum: the form, hero and footer are never clipped.
+        let minimumSize = AuthGateView.minimumContentSize
+        window.install(minimumContentSize: minimumSize)
+        window.setContentSize(NSSize(width: max(minimumSize.width, 500), height: max(minimumSize.height, 720)))
         window.center()
         DesktopWindowLayout.fit(window)
 
@@ -641,6 +642,28 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard let (decision, _) = await ResponseManager.shared.decideRoute(for: turn) else { return }
                 AppLogger.app.info("ROUTE \(decision.route.rawValue, privacy: .public) by=\(decision.model, privacy: .public) conf=\(String(format: "%.2f", decision.confidence), privacy: .public) :: \(text, privacy: .public)")
             }
+        case "/reply-mode":
+            // `?mode=questions|everything|onRequest[&pause=0|1][&seconds=2|3|5]` — sets
+            // When to Answer for reply-mode checks; the sandboxed preferences
+            // cannot be written from outside the app.
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            if let raw = items.first(where: { $0.name == "mode" })?.value, ReplyMode(rawValue: raw) != nil {
+                UserDefaults.standard.set(raw, forKey: ReplyMode.defaultsKey)
+            }
+            if let pause = items.first(where: { $0.name == "pause" })?.value {
+                UserDefaults.standard.set(pause == "1", forKey: ReplyMode.answerAfterPauseKey)
+            }
+            if let seconds = items.first(where: { $0.name == "seconds" })?.value.flatMap(Double.init) {
+                UserDefaults.standard.set(seconds, forKey: ReplyMode.pauseSecondsKey)
+            }
+            AppLogger.app.info("REPLYMODE mode=\(ReplyMode.current.rawValue, privacy: .public) pause=\(UserDefaults.standard.bool(forKey: ReplyMode.answerAfterPauseKey), privacy: .public) seconds=\(ResponseManager.answerPauseSeconds, privacy: .public)")
+        case "/answer-now":
+            // The ⌥⌘↩ / Answer now path.
+            ResponseManager.shared.answerLatestSpeech()
+            AppLogger.app.info("ANSWERNOW requested")
+        case "/reply-state":
+            let manager = ResponseManager.shared
+            AppLogger.app.info("REPLYSTATE generating=\(manager.isGenerating, privacy: .public) notice=\(manager.skippedReplyNotice ?? "none", privacy: .public) streamingQ=\(manager.streamingQuestionText ?? "none", privacy: .public)")
         case "/engine":
             // `?mode=cloud_quality&engine=deepgram_flux` — the sandboxed
             // preferences cannot be written from outside the app.
@@ -679,29 +702,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             MeetingReportService.shared.seedSampleHistory()
         case "/clear-samples":
             MeetingReportService.shared.clearSampleHistory()
-        case "/history-delete":
-            let index = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "index" })?.value.flatMap(Int.init) ?? 0
-            NotificationCenter.default.post(name: .debugHistoryDelete, object: index)
-        case "/history-trash":
-            NotificationCenter.default.post(name: .debugHistoryTrash, object: nil)
-        case "/history-select", "/history-tab":
-            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            if path == "/history-select", let index = items.first(where: { $0.name == "index" })?.value.flatMap(Int.init) {
-                NotificationCenter.default.post(name: .debugHistorySelect, object: index)
-            } else if let tab = items.first(where: { $0.name == "to" })?.value {
-                NotificationCenter.default.post(name: .debugHistoryTab, object: tab)
-            }
-        case "/report-scroll":
-            let section = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first(where: { $0.name == "to" })?.value ?? "hero"
-            NotificationCenter.default.post(name: .debugReportScroll, object: section)
-        case "/minimize", "/expand":
-            let minimized = path == "/minimize"
-            withAnimation(ControlBarView.minimizeAnimation) {
-                UserDefaults.standard.set(minimized, forKey: "isControlBarMinimized")
-            }
-            NotificationCenter.default.post(name: .controlBarMinimized, object: minimized)
         case "/overlay":
             // Brings the floating panel forward, for screenshots of the banners.
             UnifiedWindowController.shared.show()
@@ -740,6 +740,29 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             CalendarService.shared.debugRestoreProfile()
         case "/clear-calendar":
             CalendarService.shared.debugClearSampleMeetings()
+        case "/history-delete":
+            let index = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "index" })?.value.flatMap(Int.init) ?? 0
+            NotificationCenter.default.post(name: .debugHistoryDelete, object: index)
+        case "/history-trash":
+            NotificationCenter.default.post(name: .debugHistoryTrash, object: nil)
+        case "/history-select", "/history-tab":
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            if path == "/history-select", let index = items.first(where: { $0.name == "index" })?.value.flatMap(Int.init) {
+                NotificationCenter.default.post(name: .debugHistorySelect, object: index)
+            } else if let tab = items.first(where: { $0.name == "to" })?.value {
+                NotificationCenter.default.post(name: .debugHistoryTab, object: tab)
+            }
+        case "/report-scroll":
+            let section = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "to" })?.value ?? "hero"
+            NotificationCenter.default.post(name: .debugReportScroll, object: section)
+        case "/minimize", "/expand":
+            let minimized = path == "/minimize"
+            withAnimation(ControlBarView.minimizeAnimation) {
+                UserDefaults.standard.set(minimized, forKey: "isControlBarMinimized")
+            }
+            NotificationCenter.default.post(name: .controlBarMinimized, object: minimized)
         default:
             AppLogger.app.info("Ignored debug URL \(path, privacy: .public)")
         }
@@ -1322,14 +1345,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
 
         let hosting = NSHostingController(rootView: OnboardingView())
-        let window = NSWindow(contentViewController: hosting)
+        // See `showAuthGate`: default sizing options overwrite contentMinSize.
+        hosting.sizingOptions = []
+        let window = MinimumSizeWindow(contentViewController: hosting)
         window.title = "Welcome to Meeting Flow"
         window.styleMask = [.titled, .closable, .resizable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
-        window.contentMinSize = NSSize(width: 420, height: 400)
+        window.install(minimumContentSize: OnboardingView.minimumContentSize)
         window.setContentSize(OnboardingView.windowContentSize)
         
         // Center against AppKit's active screen. Computing a top offset from

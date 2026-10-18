@@ -4,7 +4,6 @@ import CoreImage.CIFilterBuiltins
 
 public struct AppearanceSettingsView: View {
     // Overlay Appearance
-    @AppStorage("overlayWidth") private var storedOverlayWidth: Double = 0
     @AppStorage("overlayOpacity")           private var overlayOpacity: Double = OverlaySurface.defaultOpacity
     @AppStorage("transcriptFontSize")       private var transcriptFontSize: Double = OverlaySurface.defaultFontSize
     
@@ -65,8 +64,8 @@ public struct AppearanceSettingsView: View {
                                 Text("Show / Hide Overlay")
                                     .font(.system(size: 13, weight: .medium))
                                 Text("Pick another if it clashes with an app.")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Color.settingsSecondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             Spacer(minLength: 16)
@@ -94,15 +93,15 @@ public struct AppearanceSettingsView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         hotkeyRow(label: "Move transcript panel", keys: ["⌥", "⌘", "Arrows"])
                         Text("Or drag the panel itself.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.settingsSecondary)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
                         hotkeyRow(label: "Select an area of the screen to ask about", keys: ["⌥", "⌘", "A"])
                         Text("Works in or out of a meeting.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.settingsSecondary)
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -111,8 +110,8 @@ public struct AppearanceSettingsView: View {
                         hotkeyRow(label: "Earlier / newer answer", keys: ["⌥", "⌘", "[ ]"])
                         hotkeyRow(label: "Tell AI what to change, or ask it something", keys: ["⌥", "⌘", "N"])
                         Text("Active only during a meeting.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Color.settingsSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -162,13 +161,13 @@ public struct AppearanceSettingsView: View {
                                 Text("Window Opacity")
                                     .font(.system(size: 13, weight: .medium))
                                 Text("How much of your screen shows through the panel. Text always stays solid. Hold the slider to preview it on the overlay.")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Color.settingsSecondary)
                             }
                             Spacer()
                             Text("\(Int(overlayOpacity * 100))%")
                                 .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Color.primary.opacity(0.05))
@@ -183,45 +182,6 @@ public struct AppearanceSettingsView: View {
                             .accessibilityValue("\(Int(overlayOpacity * 100)) percent")
                     }
 
-                    // Width: 880 is the standard; a little larger is allowed.
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Panel Width")
-                                    .font(.system(size: 13, weight: .medium))
-                                Text("Standard fits both panels side by side. Make it a little larger if you like; you can also drag the overlay's side edge.")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer()
-                            if panelWidth > OverlayWindowLayout.defaultWidth + 1 {
-                                Button("Standard") { setPanelWidth(OverlayWindowLayout.defaultWidth) }
-                                    .buttonStyle(.pill)
-                                    .controlSize(.small)
-                            }
-                            Text("\(Int(panelWidth)) pt")
-                                .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color.primary.opacity(0.05))
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                        Slider(value: Binding(get: { panelWidth }, set: { setPanelWidth($0) }),
-                               in: OverlayWindowLayout.minWidth...OverlayWindowLayout.maxWidth, step: 20)
-                            .controlSize(.regular)
-                            .accessibilityLabel("Panel width")
-                            .accessibilityValue("\(Int(panelWidth)) points")
-                        HStack {
-                            Text("Standard")
-                            Spacer()
-                            Text("Larger")
-                        }
-                        .font(.system(size: 10))
-                        .foregroundStyle(.secondary)
-                    }
-
                     // Font Size
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
@@ -229,13 +189,13 @@ public struct AppearanceSettingsView: View {
                                 Text("Transcript Font Size")
                                     .font(.system(size: 13, weight: .medium))
                                 Text("Hold the slider to preview it on the overlay.")
-                                    .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Color.settingsSecondary)
                             }
                             Spacer()
                             Text("\(Int(transcriptFontSize))pt")
                                 .font(.system(size: 11, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
                                 .background(Color.primary.opacity(0.05))
@@ -256,15 +216,6 @@ public struct AppearanceSettingsView: View {
 
     // MARK: - Components
 
-    private var panelWidth: CGFloat {
-        OverlayWindowLayout.preferredWidth(saved: storedOverlayWidth)
-    }
-
-    private func setPanelWidth(_ width: CGFloat) {
-        storedOverlayWidth = Double(width)
-        NotificationCenter.default.post(name: .overlayWidthSettingChanged, object: nil)
-    }
-
     private func previewOverlay(_ editing: Bool) {
         if editing {
             AppearancePreviewController.shared.begin()
@@ -279,8 +230,8 @@ public struct AppearanceSettingsView: View {
                 Text(title)
                     .font(.system(size: 13, weight: .medium))
                 Text(description)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.settingsSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 16)
@@ -304,7 +255,7 @@ public struct AppearanceSettingsView: View {
                     if key != keys.last {
                         Text("+")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
                     }
                 }
             }

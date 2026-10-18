@@ -44,7 +44,7 @@ public struct InterviewSetupView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Paste your résumé or LinkedIn profile. Answers draw on it, and Parse fills in your role below.")
                                 .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                                 .lineSpacing(2)
 
                             fieldEditor(
@@ -72,7 +72,7 @@ public struct InterviewSetupView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("The assistant answers as")
                                     .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.settingsSecondary)
                                 HStack(spacing: 8) {
                                     compactField("Role", text: profileBinding(\.role), placeholder: "e.g. iOS Engineer")
                                     compactField("Level", text: profileBinding(\.experienceLevel), placeholder: "e.g. Senior")
@@ -85,7 +85,7 @@ public struct InterviewSetupView: View {
                                 if !canParseResume && !isParsing {
                                     Text("Paste or upload a résumé to autofill.")
                                         .font(.system(size: 11))
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Color.settingsSecondary)
                                 }
                                 Spacer()
 
@@ -187,12 +187,12 @@ public struct InterviewSetupView: View {
 
                         Text("Adaptive: short prompts stay short, while deeper questions can expand up to your selected level.")
                             .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
 
                         if profileManager.activeProfile.meetingType == .clientCall {
                             Text("Client calls always use clear, plain prose so answers sound natural when spoken. Bullet and language styling are applied automatically.")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         } else {
                             VStack(alignment: .leading, spacing: 8) {
@@ -245,7 +245,7 @@ public struct InterviewSetupView: View {
                                 label("Answer Language")
                                 Text("Default language for the AI's answers")
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.settingsSecondary)
                             }
                             Spacer()
                             PillPicker(
@@ -267,7 +267,7 @@ public struct InterviewSetupView: View {
                                 label("Meeting Audio Language")
                                 Text("Choose Auto-detect when speakers may change languages")
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.settingsSecondary)
                             }
                             Spacer()
                             PillPicker(
@@ -325,7 +325,7 @@ public struct InterviewSetupView: View {
                 contextField("Reference facts", \.reference, placeholder: mode.referencePlaceholder)
                 contextField("Constraints / commitments", \.boundaries, placeholder: "Budget, scope, deadlines and anything you cannot promise…")
                 Text("Up to 400 characters per field. Interview résumé and job details are kept separately.")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                    .font(.system(size: 11)).foregroundStyle(Color.settingsSecondary)
             }
         }
     }
@@ -425,7 +425,7 @@ public struct InterviewSetupView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
@@ -650,7 +650,7 @@ private struct LanguageSupportNote: View {
                 .foregroundStyle(tint)
             Text(text)
                 .font(.system(size: 11))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }

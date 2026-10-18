@@ -10,6 +10,17 @@ import { guardBillingMutation, readAuthBody } from "../lib/cloudflare/security";
 import type { SecurityBindings } from "../lib/cloudflare/edge-policy";
 
 const originalFetch = globalThis.fetch;
+
+test("cancelled social login returns a safe retry message and retains the requested plan", async () => {
+  const response = await authCallback(new Request("https://www.meetingflowapp.com/auth/callback?error=access_denied&error_description=private-provider-detail&next=%2Fdashboard%2Fbilling&plan=pro"));
+  const location = new URL(response.headers.get("location")!);
+  assert.equal(location.pathname, "/sign-in");
+  assert.equal(location.searchParams.get("auth_error"), "oauth");
+  assert.equal(location.searchParams.get("next"), "/dashboard/billing?plan=pro#plans");
+  assert.doesNotMatch(location.href, /private-provider-detail/);
+  assert.equal(authState.calls.length, 0);
+});
+
 beforeEach(() => {
   const limiter = { async limit() { return { success: true }; } };
   authState.env = { AUTH_RATE_LIMITER: limiter, AUTH_EMAIL_RATE_LIMITER: limiter,

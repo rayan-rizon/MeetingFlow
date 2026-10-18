@@ -1,4 +1,4 @@
-export type UserOperation = "checkout" | "portal" | "profile" | "reset-email" | "password" | "delete" | "signin" | "signup" | "reset" | "google";
+export type UserOperation = "checkout" | "portal" | "profile" | "reset-email" | "password" | "delete" | "signin" | "signup" | "reset" | "google" | "apple";
 export type UserFailure = {
   message: string;
   recovery: "retry" | "signin" | "reset" | "billing" | "edit" | "reload" | "support";
@@ -17,6 +17,7 @@ const fallback: Record<UserOperation, string> = {
   signup: "We couldn’t create your account. Please try again later.",
   reset: "We couldn’t send a reset link. Please try again later.",
   google: "We couldn’t start Google sign-in. Try again, or use your email and password.",
+  apple: "We couldn’t start Apple sign-in. Try again, or choose another sign-in method.",
 };
 
 // Only these deliberate product messages may cross the service boundary.

@@ -780,7 +780,12 @@ public final class ResponseManager: ObservableObject {
         pauseAnswerTask = nil
 
         let mode = ReplyMode.current
-        guard requested || ReplyModePolicy.answersAutomatically(mode) else { return }
+        guard requested || ReplyModePolicy.answersAutomatically(mode) else {
+            // Nothing is judged in this mode, so a "Not a question" notice left over
+            // from an earlier mode would describe a line it never looked at.
+            skippedReplyNotice = nil
+            return
+        }
         let words = SpokenWordCount.count(turn.text)
         // "Everything they say" answers without asking the question router.
         let explicitlyRequested = requested || ReplyModePolicy.bypassesRouting(

@@ -26,7 +26,7 @@ public struct ModernSettingsSection<Content: View>: View {
                 if let icon = icon {
                     Image(systemName: icon)
                         .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                 }
                 Text(title)
                     .font(.headline)

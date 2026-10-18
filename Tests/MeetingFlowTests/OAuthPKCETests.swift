@@ -1,7 +1,7 @@
 import XCTest
 @testable import MeetingFlow
 
-/// Google sign-in must be bound to the attempt that started it: only a one-use
+/// Social sign-in must be bound to the attempt that started it: only a one-use
 /// code redeemed with that attempt's PKCE verifier may create a session.
 /// Mirrors windows/MeetingFlow.Tests/OAuthRegressionTests.cs.
 final class OAuthPKCETests: XCTestCase {
@@ -30,6 +30,23 @@ final class OAuthPKCETests: XCTestCase {
         XCTAssertEqual(items["redirect_to"], "meetingflow://auth/callback")
         XCTAssertEqual(items["code_challenge"], "challenge-value")
         XCTAssertEqual(items["code_challenge_method"], "s256")
+    }
+
+    func testAppleUsesTheSamePKCEBoundaryAndExactCallbackAsGoogle() throws {
+        for provider in SupabaseService.OAuthProvider.allCases {
+            let verifier = SupabaseService.makeOAuthVerifier()
+            let challenge = SupabaseService.oauthChallenge(for: verifier)
+            let url = try XCTUnwrap(SupabaseService.oauthAuthorizeURL(provider: provider, codeChallenge: challenge))
+            let items = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
+            let query = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+            XCTAssertEqual(query["provider"], provider.rawValue)
+            XCTAssertEqual(query["redirect_to"], "meetingflow://auth/callback")
+            XCTAssertEqual(query["code_challenge"], challenge)
+            XCTAssertEqual(query["code_challenge_method"], "s256")
+            XCTAssertFalse(url.absoluteString.contains(verifier))
+            XCTAssertNil(query["state"])
+            XCTAssertNil(SupabaseService.oauthAuthorizeURL(provider: provider, codeChallenge: ""))
+        }
     }
 
     func testCodeIsReadFromTheCallback() throws {

@@ -29,7 +29,7 @@ public struct MobileSyncView: View {
                                 .font(.system(size: 13, weight: .semibold))
                             Text("Shows live answers in your phone's browser. Same Wi-Fi needed; new link each time.")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 16)
@@ -66,7 +66,7 @@ public struct MobileSyncView: View {
                                 )
                             Text("Turn it on to show a QR code, then scan it with your phone.")
                                 .font(.system(size: 11.5))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         .accessibilityElement(children: .combine)
@@ -169,7 +169,7 @@ public struct MobileSyncView: View {
 
             Text("Scan only on a trusted Wi-Fi network. Turning off Phone Companion invalidates this link.")
                 .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 300)
 
@@ -209,7 +209,7 @@ public struct MobileSyncView: View {
                     Divider().frame(height: 12)
                     Text("Local address: \(host)")
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                 }
             }
             .padding(.horizontal, 14)
@@ -277,14 +277,14 @@ public struct MobileSyncView: View {
             HStack(spacing: 6) {
                 Image(systemName: icon)
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                 Text(title)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.primary)
             }
             Text(description)
                 .font(.system(size: 10))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -305,7 +305,7 @@ public struct MobileSyncView: View {
                 HStack(spacing: 6) {
                     Image(systemName: icon)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                     Text(title)
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.primary)
@@ -313,7 +313,7 @@ public struct MobileSyncView: View {
 
                 Text(detail)
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
             }
         }
     }

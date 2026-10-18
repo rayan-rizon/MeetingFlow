@@ -34,7 +34,7 @@ export async function GET(request: Request) {
   }
   if (failed) {
     const signIn = new URL("/sign-in", origin);
-    signIn.searchParams.set("auth_error", "link");
+    signIn.searchParams.set("auth_error", searchParams.has("error") ? "oauth" : "link");
     if (next.startsWith("/") && !next.startsWith("//")) signIn.searchParams.set("next", next);
     return NextResponse.redirect(signIn);
   }

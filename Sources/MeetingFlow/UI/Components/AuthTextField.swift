@@ -17,6 +17,7 @@ struct AuthTextField: View {
     @Environment(\.colorScheme) private var colorScheme
     @FocusState private var isFocused: Bool
     @State private var revealSecure = false
+    @State private var isHovered = false
 
     private var showsPlainText: Bool { !isSecure || revealSecure }
 
@@ -73,7 +74,18 @@ struct AuthTextField: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(borderColor, lineWidth: 1)
         )
+        // Focus ring: a soft halo outside the border, so the field reads as
+        // active from across the window and not only by a hairline colour.
+        .overlay(
+            RoundedRectangle(cornerRadius: 11.5, style: .continuous)
+                .stroke(Color.brandOrange.opacity(isFocused ? 0.16 : 0), lineWidth: 3)
+                .padding(-1.5)
+                .allowsHitTesting(false)
+        )
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.15), value: isFocused)
+        .animation(.easeOut(duration: 0.15), value: isHovered)
     }
 
     private var textColor: Color {
@@ -91,11 +103,13 @@ struct AuthTextField: View {
     }
 
     private var fieldFill: Color {
-        colorScheme == .light ? Color.black.opacity(0.03) : Color.white.opacity(0.04)
+        if isFocused { return colorScheme == .light ? Color.black.opacity(0.02) : Color.white.opacity(0.06) }
+        return colorScheme == .light ? Color.black.opacity(0.03) : Color.white.opacity(0.04)
     }
 
     private var borderColor: Color {
         if isFocused { return Color.brandOrange.opacity(0.65) }
+        if isHovered { return colorScheme == .light ? Color.black.opacity(0.18) : Color.white.opacity(0.18) }
         return colorScheme == .light ? Color.black.opacity(0.10) : Color.white.opacity(0.10)
     }
 }

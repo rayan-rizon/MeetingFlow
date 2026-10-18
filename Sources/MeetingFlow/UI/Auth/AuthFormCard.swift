@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - AuthFormCard
 
-/// Email/password + Google sign-in card.
+/// Email/password, Google and Apple sign-in card.
 ///
 /// Visual language matches the marketing site and the in-app overlay: one flat
 /// surface, a single hairline, amber reserved for the primary action and focus.
@@ -16,6 +16,12 @@ struct AuthFormCard: View {
 
     private enum Field { case fullName, email, password, confirm }
 
+    /// When true the card's rows arrive one after another on first appearance.
+    /// Off by default: the onboarding step supplies its own entrance.
+    private let staggerEntrance: Bool
+    /// Reports the current tab so a parent can retitle itself in step with it.
+    private let onModeChange: ((Bool) -> Void)?
+
     @State private var isSignUp = false
     @State private var email = ""
     @State private var password = ""
@@ -25,108 +31,174 @@ struct AuthFormCard: View {
     @State private var canContactSupport = false
     @State private var successMessage: String?
     @State private var isSubmitting = false
-    @State private var isSubmitHovered = false
-    @State private var isGoogleSubmitting = false
+    @State private var submittingProvider: SupabaseService.OAuthProvider?
     @State private var showForgotPassword = false
+    @State private var revealed = false
+    @State private var shakeCount: CGFloat = 0
+    @State private var cardSize: CGSize = .zero
+    @State private var glowPoint: CGPoint?
+    @State private var isSubmitHovered = false
+    @Namespace private var tabNamespace
     @FocusState private var focus: Field?
 
-    private var isBusy: Bool { isSubmitting || isGoogleSubmitting }
+    init(staggerEntrance: Bool = false, onModeChange: ((Bool) -> Void)? = nil) {
+        self.staggerEntrance = staggerEntrance
+        self.onModeChange = onModeChange
+    }
+
+    private var isBusy: Bool { isSubmitting || submittingProvider != nil }
+    private var isRevealed: Bool { revealed || !staggerEntrance }
 
     var body: some View {
-        VStack(spacing: 13) {
+        VStack(spacing: 14) {
             modeTabs
+                .reveal(isRevealed, index: 4, reduceMotion: reduceMotion)
 
-            VStack(spacing: 9) {
-                if isSignUp {
+            VStack(spacing: 14) {
+                VStack(spacing: 9) {
+                    if isSignUp {
+                        AuthTextField(
+                            placeholder: "Full name",
+                            text: $fullName,
+                            icon: "person",
+                            contentType: .name
+                        )
+                        .focused($focus, equals: .fullName)
+                        .transition(fieldTransition)
+                    }
+
                     AuthTextField(
-                        placeholder: "Full name",
-                        text: $fullName,
-                        icon: "person",
-                        contentType: .name
+                        placeholder: "Email address",
+                        text: $email,
+                        icon: "envelope",
+                        contentType: .username
                     )
-                    .focused($focus, equals: .fullName)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                }
+                    .focused($focus, equals: .email)
 
-                AuthTextField(
-                    placeholder: "Email address",
-                    text: $email,
-                    icon: "envelope",
-                    contentType: .username
-                )
-                .focused($focus, equals: .email)
-
-                AuthTextField(
-                    placeholder: isSignUp ? "At least 8 characters" : "Password",
-                    text: $password,
-                    icon: "lock",
-                    isSecure: true,
-                    contentType: isSignUp ? .newPassword : .password
-                )
-                .focused($focus, equals: .password)
-
-                // Only once there is something to score — three empty segments
-                // under an untouched field is noise, not feedback.
-                if isSignUp && !password.isEmpty {
-                    passwordStrengthBar
-                        .transition(.opacity)
-                }
-
-                if isSignUp {
                     AuthTextField(
-                        placeholder: "Confirm password",
-                        text: $confirmPassword,
-                        icon: "lock.shield",
+                        placeholder: isSignUp ? "At least 8 characters" : "Password",
+                        text: $password,
+                        icon: "lock",
                         isSecure: true,
-                        contentType: .newPassword
+                        contentType: isSignUp ? .newPassword : .password
                     )
-                    .focused($focus, equals: .confirm)
-                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-                }
+                    .focused($focus, equals: .password)
 
-                if !isSignUp {
-                    HStack {
-                        Spacer()
-                        Button("Forgot password?") { showForgotPassword = true }
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.brandOrange)
-                            .buttonStyle(.plain)
+                    // Only once there is something to score — three empty segments
+                    // under an untouched field is noise, not feedback.
+                    if isSignUp && !password.isEmpty {
+                        passwordStrengthBar
+                            .transition(.opacity)
+                    }
+
+                    if isSignUp {
+                        AuthTextField(
+                            placeholder: "Confirm password",
+                            text: $confirmPassword,
+                            icon: "lock.shield",
+                            isSecure: true,
+                            contentType: .newPassword
+                        )
+                        .focused($focus, equals: .confirm)
+                        .transition(fieldTransition)
+                    }
+
+                    if !isSignUp {
+                        HStack {
+                            Spacer()
+                            Button("Forgot password?") { showForgotPassword = true }
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(.brandOrange)
+                                .buttonStyle(.plain)
+                        }
+                        .transition(.opacity)
                     }
                 }
-            }
+                .modifier(ShakeEffect(travel: reduceMotion ? 0 : 6, animatableData: shakeCount))
 
-            if let error = errorMessage {
-                feedbackRow(icon: "exclamationmark.circle.fill", text: error, tint: .statusDanger)
-                if canContactSupport, let url = URL(string: "https://meetingflow.app/contact") {
-                    Link("Contact support", destination: url)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.brandOrange)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                if let error = errorMessage {
+                    feedbackRow(icon: "exclamationmark.circle.fill", text: error, tint: .statusDanger)
+                    if canContactSupport, let url = URL(string: "https://meetingflow.app/contact") {
+                        Link("Contact support", destination: url)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.brandOrange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .transition(.revealRise)
+                    }
+                }
+                if let success = successMessage {
+                    feedbackRow(icon: "checkmark.circle.fill", text: success, tint: .statusSuccess)
+                }
+
+                submitButton
+            }
+            .reveal(isRevealed, index: 5, reduceMotion: reduceMotion)
+
+            VStack(spacing: 14) {
+                dividerRow
+                HStack(spacing: 9) {
+                    googleButton
+                    appleButton
                 }
             }
-            if let success = successMessage {
-                feedbackRow(icon: "checkmark.circle.fill", text: success, tint: .statusSuccess)
-            }
-
-            submitButton
-            dividerRow
-            googleButton
+            .reveal(isRevealed, index: 6, reduceMotion: reduceMotion)
         }
-        .padding(16)
+        .padding(18)
         .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .fill(cardFill)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(hairline, lineWidth: 1)
         )
+        // A highlight on the border that follows the pointer. Decorative, so
+        // it eases toward the cursor on a critically damped spring and fades
+        // out on leave.
+        .overlay(pointerGlow)
         .shadow(color: Color.black.opacity(colorScheme == .light ? 0.10 : 0.35), radius: 24, y: 12)
+        .reveal(isRevealed, index: 3, reduceMotion: reduceMotion)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let point): glowPoint = point
+            case .ended: glowPoint = nil
+            }
+        }
         // Return submits from any field — previously the form could only be
         // completed by clicking, which is unusual for a two-field login.
         .onSubmit(submit)
-        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.86), value: isSignUp)
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.88), value: isSignUp)
+        .animation(reduceMotion ? nil : OverlayMotion.surface(0.28), value: errorMessage)
+        .animation(reduceMotion ? nil : OverlayMotion.surface(0.28), value: successMessage)
         .sheet(isPresented: $showForgotPassword) { forgotPasswordSheet }
+        .onAppear { revealed = true }
+    }
+
+    private var fieldTransition: AnyTransition {
+        reduceMotion
+            ? .opacity
+            : AnyTransition.crossBlur.combined(with: .scale(scale: 0.96, anchor: .top))
+    }
+
+    @ViewBuilder
+    private var pointerGlow: some View {
+        if !reduceMotion, cardSize.width > 0 {
+            let point = glowPoint ?? CGPoint(x: cardSize.width / 2, y: cardSize.height / 2)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(
+                    RadialGradient(
+                        colors: [Color.brandOrange.opacity(0.65), Color.brandOrange.opacity(0)],
+                        center: UnitPoint(x: point.x / cardSize.width, y: point.y / cardSize.height),
+                        startRadius: 0,
+                        endRadius: 170
+                    ),
+                    lineWidth: 1
+                )
+                .opacity(glowPoint == nil ? 0 : 1)
+                .animation(.spring(response: 0.35, dampingFraction: 1), value: glowPoint)
+                .allowsHitTesting(false)
+        }
     }
 
     // MARK: - Pieces
@@ -136,27 +208,30 @@ struct AuthFormCard: View {
             tab("Sign in", selected: !isSignUp) { setMode(signUp: false) }
             tab("Sign up", selected: isSignUp) { setMode(signUp: true) }
         }
-        .padding(2)
+        .padding(3)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tabTrackFill)
+            RoundedRectangle(cornerRadius: 11, style: .continuous).fill(tabTrackFill)
         )
+        // One indicator that slides between tabs rather than two fills that
+        // cross-fade, so the selection reads as a single object moving.
+        .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.86), value: isSignUp)
     }
 
     private func tab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(selected ? primaryTextColor : secondaryTextColor)
                 .frame(maxWidth: .infinity)
-                .frame(height: 30)
-                .background(
-                    Group {
-                        if selected {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(selectedTabFill)
-                        }
+                .frame(height: 32)
+                .background {
+                    if selected {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(selectedTabFill)
+                            .shadow(color: .black.opacity(colorScheme == .light ? 0.08 : 0.25), radius: 2, y: 1)
+                            .matchedGeometryEffect(id: "selectedTab", in: tabNamespace)
                     }
-                )
+                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -271,29 +346,63 @@ struct AuthFormCard: View {
     }
 
     private var googleButton: some View {
-        Button(action: signInWithGoogle) {
+        Button { signIn(with: .google) } label: {
             HStack(spacing: 8) {
-                if isGoogleSubmitting {
-                    ProgressView().controlSize(.small)
-                } else {
+                ZStack {
                     GoogleLogoView(size: 15)
+                        .opacity(submittingProvider == .google ? 0 : 1)
+                    ProgressView()
+                        .controlSize(.small)
+                        .opacity(submittingProvider == .google ? 1 : 0)
                 }
-                Text("Continue with Google")
+                .frame(width: 16, height: 16)
+                Text("Google")
                     .font(.system(size: 13, weight: .medium))
             }
             .foregroundStyle(primaryTextColor)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .frame(height: 42)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(secondaryButtonFill)
+                RoundedRectangle(cornerRadius: 11, style: .continuous).fill(secondaryButtonFill)
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(hairline, lineWidth: 1)
+                RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(hairline, lineWidth: 1)
             )
-            .opacity(isBusy ? 0.6 : 1)
+            .opacity(isBusy && submittingProvider != .google ? 0.6 : 1)
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressableButtonStyle())
         .disabled(isBusy)
+        .accessibilityLabel("Continue with Google")
+    }
+
+    private var appleButton: some View {
+        Button { signIn(with: .apple) } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    Image(systemName: "apple.logo")
+                        .font(.system(size: 16))
+                        .accessibilityHidden(true)
+                        .opacity(submittingProvider == .apple ? 0 : 1)
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(colorScheme == .light ? .white : .black)
+                        .opacity(submittingProvider == .apple ? 1 : 0)
+                }
+                .frame(width: 16, height: 16)
+                Text("Apple")
+                    .font(.system(size: 13, weight: .medium))
+            }
+            .foregroundStyle(colorScheme == .light ? Color.white : Color.black)
+            .frame(maxWidth: .infinity)
+            .frame(height: 42)
+            .background(colorScheme == .light ? Color.black : Color.white, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .opacity(isBusy && submittingProvider != .apple ? 0.6 : 1)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableButtonStyle())
+        .disabled(isBusy)
+        .accessibilityLabel("Continue with Apple")
     }
 
     private func feedbackRow(icon: String, text: String, tint: Color) -> some View {
@@ -313,22 +422,37 @@ struct AuthFormCard: View {
         .overlay(
             RoundedRectangle(cornerRadius: 9, style: .continuous).stroke(tint.opacity(0.22), lineWidth: 1)
         )
-        .transition(.opacity)
+        .transition(.revealRise)
     }
 
     // MARK: - Style tokens
 
+    /// Press feedback: a small scale-down on a critically damped spring, so
+    /// release settles at full size without wobbling.
     struct PressableButtonStyle: ButtonStyle {
         @Environment(\.accessibilityReduceMotion) var reduceMotion
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.985 : 1))
-                .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+                .scaleEffect(reduceMotion ? 1 : (configuration.isPressed ? 0.97 : 1))
+                .animation(OverlayMotion.press, value: configuration.isPressed)
+        }
+    }
+
+    /// Horizontal shake for a rejected submit. Driven by an animatable
+    /// counter: each whole step is one full shake, ending back at rest.
+    struct ShakeEffect: GeometryEffect {
+        var travel: CGFloat
+        var animatableData: CGFloat
+
+        func effectValue(size: CGSize) -> ProjectionTransform {
+            ProjectionTransform(
+                CGAffineTransform(translationX: travel * sin(animatableData * .pi * 3), y: 0)
+            )
         }
     }
 
     private var cardFill: Color {
-        colorScheme == .light ? Color.white.opacity(0.92) : Color(white: 0.075)
+        colorScheme == .light ? Color.white.opacity(0.92) : Color(white: 0.08)
     }
 
     private var hairline: Color {
@@ -420,6 +544,7 @@ struct AuthFormCard: View {
     private func setMode(signUp: Bool) {
         guard isSignUp != signUp else { return }
         isSignUp = signUp
+        onModeChange?(signUp)
         errorMessage = nil
         canContactSupport = false
         successMessage = nil
@@ -434,20 +559,24 @@ struct AuthFormCard: View {
 
         guard !email.isEmpty, !password.isEmpty else {
             errorMessage = "Please fill in all fields."
+            rejectSubmit()
             return
         }
 
         if isSignUp {
             guard !fullName.isEmpty else {
                 errorMessage = "Please enter your full name."
+                rejectSubmit()
                 return
             }
             guard password.count >= 8 else {
                 errorMessage = "Password must be at least 8 characters."
+                rejectSubmit()
                 return
             }
             guard password == confirmPassword else {
                 errorMessage = "Passwords do not match."
+                rejectSubmit()
                 return
             }
         }
@@ -477,26 +606,33 @@ struct AuthFormCard: View {
         }
     }
 
-    private func signInWithGoogle() {
-        isGoogleSubmitting = true
+    private func signIn(with provider: SupabaseService.OAuthProvider) {
+        guard !isBusy else { return }
+        submittingProvider = provider
         errorMessage = nil
         canContactSupport = false
+        successMessage = nil
 
         Task {
+            defer { submittingProvider = nil }
             do {
-                try await SupabaseService.shared.signInWithGoogle()
-                try? await Task.sleep(nanoseconds: 2 * 1_000_000_000)
-                await MainActor.run { isGoogleSubmitting = false }
-            } catch {
-                await MainActor.run {
-                    presentError(error)
-                    isGoogleSubmitting = false
+                switch provider {
+                case .google: try await auth.signInWithGoogle()
+                case .apple: try await auth.signInWithApple()
                 }
+            } catch {
+                presentError(error)
             }
         }
     }
 
+    private func rejectSubmit() {
+        guard !reduceMotion else { return }
+        withAnimation(.linear(duration: 0.38)) { shakeCount += 1 }
+    }
+
     private func presentError(_ error: Error) {
+        rejectSubmit()
         errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn't complete sign-in. Try again.")
         canContactSupport = ErrorPresentation.shouldContactSupport(for: error)
     }

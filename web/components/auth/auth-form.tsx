@@ -59,6 +59,15 @@ function GoogleIcon({ className }: { className?: string }) {
   );
 }
 
+// Apple mark from Bootstrap Icons (MIT; see THIRD_PARTY_LICENSES.md).
+function AppleIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M11.182.008C11.148-.03 9.923.023 8.857 1.18c-1.066 1.156-.902 2.482-.878 2.516s1.52.087 2.475-1.258.762-2.391.728-2.43m3.314 11.733c-.048-.096-2.325-1.234-2.113-3.422s1.675-2.789 1.698-2.854-.597-.79-1.254-1.157a3.7 3.7 0 0 0-1.563-.434c-.108-.003-.483-.095-1.254.116-.508.139-1.653.589-1.968.607-.316.018-1.256-.522-2.267-.665-.647-.125-1.333.131-1.824.328-.49.196-1.422.754-2.074 2.237-.652 1.482-.311 3.83-.067 4.56s.625 1.924 1.273 2.796c.576.984 1.34 1.667 1.659 1.899s1.219.386 1.843.067c.502-.308 1.408-.485 1.766-.472.357.013 1.061.154 1.782.539.571.197 1.111.115 1.652-.105.541-.221 1.324-1.059 2.238-2.758q.52-1.185.473-1.282" />
+    </svg>
+  );
+}
+
 /* ── Field shell ─────────────────────────────────────────────────────────────
    One wrapper for every input so focus, hover and icon-tint behave identically
    across the form. */
@@ -186,13 +195,16 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
   const [error, setError] = useState<string | null>(() =>
     searchParams.get("auth_error") === "link"
       ? "That link has expired or was already used. Sign in, or request a new one."
-      : searchParams.get("reauth") === "delete"
-        ? "For your security, sign in again to delete your account."
-        : null,
+      : searchParams.get("auth_error") === "oauth"
+        ? "Sign-in wasn’t completed. Try again, or choose another sign-in method."
+        : searchParams.get("reauth") === "delete"
+          ? "For your security, sign in again to delete your account."
+          : null,
   );
   // A sent confirmation or reset email replaces the form with a check-inbox view.
   const [sentTo, setSentTo] = useState<{ email: string; kind: "confirm" | "reset" } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [submittingProvider, setSubmittingProvider] = useState<"google" | "apple" | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [challengeAttempt, setChallengeAttempt] = useState(0);
 
@@ -260,20 +272,23 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
     }
   }
 
-  async function signInWithGoogle() {
+  async function signInWithProvider(provider: "google" | "apple") {
+    if (busy) return;
     setError(null);
     setBusy(true);
+    setSubmittingProvider(provider);
     const redirectTo = absoluteUrl(
       `/auth/callback?next=${encodeURIComponent(postAuthPath)}`,
     );
     try {
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
-        provider: "google", options: { redirectTo },
+        provider, options: { redirectTo },
       });
       if (oauthError) throw oauthError;
     } catch (error) {
-      setError(userFailure("google", error).message);
+      setError(userFailure(provider, error).message);
       setBusy(false);
+      setSubmittingProvider(null);
     }
   }
 
@@ -395,12 +410,24 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
       <Reveal show={!isReset}>
         <button
           type="button"
-          onClick={signInWithGoogle}
+          onClick={() => signInWithProvider("google")}
           disabled={busy}
+          aria-busy={submittingProvider === "google"}
           className="mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-white/[0.1] bg-white/[0.04] px-4 text-[14px] font-semibold text-ink transition-[border-color,background-color] duration-200 hover:border-white/[0.2] hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <GoogleIcon className="size-[18px] shrink-0" />
+          {submittingProvider === "google" ? <Loader2 className="size-[18px] animate-spin" aria-hidden="true" /> : <GoogleIcon className="size-[18px] shrink-0" />}
           Continue with Google
+        </button>
+
+        <button
+          type="button"
+          onClick={() => signInWithProvider("apple")}
+          disabled={busy}
+          aria-busy={submittingProvider === "apple"}
+          className="mt-3 flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl bg-white px-4 text-[14px] font-semibold text-black transition-colors duration-200 hover:bg-white/90 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {submittingProvider === "apple" ? <Loader2 className="size-[18px] animate-spin" aria-hidden="true" /> : <AppleIcon className="size-[18px] shrink-0" />}
+          Continue with Apple
         </button>
 
         <div className="my-5 flex items-center gap-3">

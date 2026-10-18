@@ -52,7 +52,7 @@ public struct AudioModelSettingsView: View {
                             // mic, a disconnected headset) was invisible here.
                             Text(MicrophoneTestMeter.currentInputName.map { "Your voice · \($0)" } ?? "Your voice")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
@@ -76,14 +76,14 @@ public struct AudioModelSettingsView: View {
                     HStack(spacing: 12) {
                         Image(systemName: "headphones")
                             .font(.system(size: 13))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
                             .frame(width: 28, height: 28)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Use the Mac's mic with Bluetooth headphones")
                                 .font(.system(size: 13, weight: .medium))
                             Text("Avoids the low-quality call mode a Bluetooth mic forces on headphones.")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer()
@@ -139,7 +139,7 @@ public struct AudioModelSettingsView: View {
                                 .font(.system(size: 13, weight: .semibold))
                             Text("Speaker's voice (Zoom/Meet/Teams)")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                         }
                         Spacer()
 
@@ -238,7 +238,7 @@ public struct AudioModelSettingsView: View {
                             .padding(.top, 1)
                         Text("Captures the speaker's voice. Needs Screen Recording permission.")
                             .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
                             .lineSpacing(2)
                     }
                     .padding(.top, 12)
@@ -279,7 +279,7 @@ public struct AudioModelSettingsView: View {
                             Label("Other side: live cloud captions", systemImage: "cloud.fill")
                         }
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                         .padding(10)
                         .background(Color.secondary.opacity(0.08))
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -305,7 +305,7 @@ public struct AudioModelSettingsView: View {
 
                     if activeRoutingMode != .localPrivacy && transcriptionEngine == TranscriptionEngine.soniox.rawValue {
                         Text("Includes estimated voice labels. They can split or merge people; use Name speaker to correct them during or after a meeting.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Color.settingsSecondary)
                     }
 
                     // Transcription is roughly 88% of what an assisted minute
@@ -328,7 +328,7 @@ public struct AudioModelSettingsView: View {
                                     .font(.system(size: 13, weight: .semibold))
                                 Text("On-device processing. Accuracy vs memory.")
                                     .font(.system(size: 11))
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Color.settingsSecondary)
                             }
                             // Nudge the label down so it lines up with the picker's text.
                             .padding(.top, 5)
@@ -502,7 +502,7 @@ public struct AudioModelSettingsView: View {
                 if let description, !description.isEmpty {
                     Text(description)
                         .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -804,7 +804,7 @@ public struct AudioModelSettingsView: View {
         HStack(spacing: 6) {
             Text(title)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
             Text(value)
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(color)
@@ -864,7 +864,7 @@ struct EngineCostDisclosure: View {
         VStack(alignment: .leading, spacing: 2) {
             Label(label, systemImage: icon)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .labelStyle(AttributeLabelStyle(iconTint: tint))
             Text(value)
                 .font(.system(size: 11, weight: .medium))
@@ -940,7 +940,7 @@ private struct RoutingModeCard: View {
                     ForEach(facts, id: \.0) { fact in
                         HStack(spacing: 4) {
                             Text(fact.0)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                             Spacer(minLength: 4)
                             Text(fact.1)
                                 .foregroundStyle(.primary)

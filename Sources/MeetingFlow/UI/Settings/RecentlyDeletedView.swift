@@ -12,13 +12,13 @@ struct HistoryUndoBar: View {
         HStack(spacing: 8) {
             Image(systemName: "trash")
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Meeting deleted")
                     .font(.system(size: 12, weight: .semibold, design: .rounded))
                 Text(title)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -66,7 +66,7 @@ struct RecentlyDeletedRow: View {
                 Text("\(count)")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                     .contentTransition(.numericText())
             }
             .padding(.horizontal, 10)
@@ -103,7 +103,7 @@ struct RecentlyDeletedView: View {
                         .accessibilityAddTraits(.isHeader)
                     Text("Meetings stay here for \(SessionStore.recentlyDeletedDays) days, then they’re erased from this Mac.")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                 }
                 Spacer(minLength: 12)
                 Button("Erase All…") { confirmsEraseAll = true }

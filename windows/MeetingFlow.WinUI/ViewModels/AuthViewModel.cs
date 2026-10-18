@@ -10,7 +10,7 @@ using MeetingFlow.WinUI.Services;
 namespace MeetingFlow.WinUI.ViewModels;
 
 /// <summary>
-/// Auth gate ViewModel — sign in, sign up, Google OAuth, password reset.
+/// Auth gate ViewModel — sign in, sign up, Google/Apple OAuth, password reset.
 /// Port of WPF AuthViewModel, adapted for WinUI 3 (no CommandManager).
 /// </summary>
 public sealed class AuthViewModel : INotifyPropertyChanged
@@ -24,6 +24,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     private string? _successMessage;
     private bool _isSubmitting;
     private bool _isGoogleSubmitting;
+    private bool _isAppleSubmitting;
     private bool _showSupportAction;
 
     public AuthViewModel()
@@ -32,7 +33,8 @@ public sealed class AuthViewModel : INotifyPropertyChanged
             IsSignUp = string.Equals(mode, "signup", StringComparison.OrdinalIgnoreCase));
 
         SubmitCommand = new WinUIRelayCommand(() => Submit(), () => !IsBusy);
-        GoogleCommand = new WinUIRelayCommand(() => SignInWithGoogle(), () => !IsBusy);
+        GoogleCommand = new WinUIRelayCommand(() => SignInWithOAuth(false), () => !IsBusy);
+        AppleCommand = new WinUIRelayCommand(() => SignInWithOAuth(true), () => !IsBusy);
         ResetPasswordCommand = new WinUIRelayCommand(() => ResetPassword(), () => !IsBusy);
         CloseCommand = new WinUIRelayCommand(() => CloseRequested?.Invoke());
     }
@@ -43,6 +45,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     public ICommand ToggleModeCommand { get; }
     public WinUIRelayCommand SubmitCommand { get; }
     public WinUIRelayCommand GoogleCommand { get; }
+    public WinUIRelayCommand AppleCommand { get; }
     public WinUIRelayCommand ResetPasswordCommand { get; }
     public ICommand CloseCommand { get; }
 
@@ -139,7 +142,19 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         }
     }
 
-    public bool IsBusy => IsSubmitting || IsGoogleSubmitting;
+    public bool IsAppleSubmitting
+    {
+        get => _isAppleSubmitting;
+        private set
+        {
+            if (!SetField(ref _isAppleSubmitting, value)) return;
+            OnPropertyChanged(nameof(IsBusy));
+            OnPropertyChanged(nameof(IsNotAppleSubmitting));
+            RaiseBusyCommandState();
+        }
+    }
+
+    public bool IsBusy => IsSubmitting || IsGoogleSubmitting || IsAppleSubmitting;
     public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
     public bool ShowSupportAction { get => _showSupportAction; private set => SetField(ref _showSupportAction, value); }
     public bool HasSuccess => !string.IsNullOrEmpty(SuccessMessage);
@@ -149,6 +164,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
 
     /// <summary>The Google mark is swapped for a spinner while OAuth is in flight.</summary>
     public bool IsNotGoogleSubmitting => !IsGoogleSubmitting;
+    public bool IsNotAppleSubmitting => !IsAppleSubmitting;
 
     // ── Password strength ────────────────────────────────────────────────
     // Mirrors `passwordScore` / the strength label in macOS
@@ -264,18 +280,20 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         }
     }
 
-    // ── Google OAuth ──────────────────────────────────────────
-    private async void SignInWithGoogle()
+    // ── OAuth ─────────────────────────────────────────────────
+    private async void SignInWithOAuth(bool apple)
     {
         if (IsBusy) return;
 
         ErrorMessage = null;
         SuccessMessage = null;
-        IsGoogleSubmitting = true;
+        if (apple) IsAppleSubmitting = true;
+        else IsGoogleSubmitting = true;
         try
         {
-            await SupabaseService.Shared.SignInWithGoogleAsync();
-            SuccessMessage = "Browser opened for Google sign-in. Complete it there — this window updates automatically once you're signed in.";
+            if (apple) await SupabaseService.Shared.SignInWithAppleAsync();
+            else await SupabaseService.Shared.SignInWithGoogleAsync();
+            SuccessMessage = "Signed in successfully.";
         }
         catch (Exception ex)
         {
@@ -283,7 +301,8 @@ public sealed class AuthViewModel : INotifyPropertyChanged
         }
         finally
         {
-            IsGoogleSubmitting = false;
+            if (apple) IsAppleSubmitting = false;
+            else IsGoogleSubmitting = false;
         }
     }
 
@@ -386,6 +405,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
     {
         SubmitCommand.RaiseCanExecuteChanged();
         GoogleCommand.RaiseCanExecuteChanged();
+        AppleCommand.RaiseCanExecuteChanged();
         ResetPasswordCommand.RaiseCanExecuteChanged();
     }
 

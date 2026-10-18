@@ -9,6 +9,30 @@ namespace MeetingFlow.Tests;
 
 public sealed class OAuthRegressionTests
 {
+    [Theory]
+    [InlineData("google")]
+    [InlineData("apple")]
+    public void BuildOAuthUrl_BindsBothProvidersToTheRetainedPkceVerifier(string provider)
+    {
+        var verifier = SupabaseService.CreateOAuthVerifier();
+        var challenge = SupabaseService.CreateOAuthChallenge(verifier);
+        var url = new Uri(SupabaseService.BuildOAuthUrl(provider, "nonce", challenge));
+        var query = ParseQuery(url.Query);
+        Assert.Equal(provider, query["provider"]);
+        Assert.Equal("meetingflow://auth/callback", query["redirect_to"]);
+        Assert.Equal(challenge, query["code_challenge"]);
+        Assert.Equal("s256", query["code_challenge_method"]);
+        Assert.DoesNotContain(verifier, url.AbsoluteUri);
+        Assert.False(query.ContainsKey("state"));
+        Assert.Throws<ArgumentException>(() => SupabaseService.BuildOAuthUrl(provider, "nonce", ""));
+    }
+
+    [Fact]
+    public void BuildOAuthUrl_RejectsUnrecognisedProviders()
+    {
+        Assert.Throws<ArgumentException>(() => SupabaseService.BuildOAuthUrl("apple&redirect_to=https://attacker.example", "nonce", "challenge"));
+    }
+
     [Fact]
     public void BuildGoogleOAuthUrl_RequiresPkceWithExactAllowlistedRedirect()
     {

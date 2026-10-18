@@ -26,7 +26,7 @@ struct PlanChangeSheet: View {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                 Text("Switch to \(plan.name)")
                     .font(.system(size: 16, weight: .bold, design: .rounded))
             }
@@ -74,7 +74,7 @@ struct PlanChangeSheet: View {
                 ProgressView().controlSize(.small)
                 Text("Checking your subscription…")
                     .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
             }
             .frame(minHeight: 80)
             buttons(primaryTitle: nil, primaryAction: nil)
@@ -96,7 +96,7 @@ struct PlanChangeSheet: View {
 
             Text(explanation(preview))
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             if preview.can_schedule {
@@ -121,7 +121,7 @@ struct PlanChangeSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(message)
                 .font(.system(size: 12.5))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             if contactSupport {
                 buttons(primaryTitle: "Contact Support", primaryAction: openSupport)
@@ -135,7 +135,7 @@ struct PlanChangeSheet: View {
         HStack {
             Text(label)
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .frame(width: 110, alignment: .leading)
             Text(plan)
                 .font(.system(size: 13, weight: .semibold))

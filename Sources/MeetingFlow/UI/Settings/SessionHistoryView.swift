@@ -127,7 +127,7 @@ struct SessionHistoryView: View {
                         .accessibilityAddTraits(.isHeader)
                     Text(countLine)
                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                         .contentTransition(.numericText())
                 }
 
@@ -443,7 +443,7 @@ private struct HistorySearchField: View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
             TextField("Search meetings", text: $text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
@@ -452,7 +452,7 @@ private struct HistorySearchField: View {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Clear search")
@@ -500,7 +500,7 @@ private struct HistorySectionHeader: View {
     var body: some View {
         Text(title)
             .font(.system(size: 11, weight: .semibold, design: .rounded))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.settingsSecondary)
             .padding(.horizontal, 10)
             .padding(.top, 12)
             .padding(.bottom, 5)
@@ -545,7 +545,7 @@ private struct HistoryRow: View {
                     .multilineTextAlignment(.leading)
                 Text(meta)
                     .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                     .lineLimit(1)
             }
 
@@ -597,7 +597,7 @@ struct HistoryEmptyState: View {
                 .multilineTextAlignment(.center)
             Text(message)
                 .font(.system(size: 12, weight: .medium, design: .rounded))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 300)
             if let actionTitle, let action {
@@ -689,7 +689,7 @@ private struct MeetingDetailView: View {
                     .background(Capsule().fill(kind.tint.opacity(0.12)))
                 Text(current.date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute()))
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 copyMenu
@@ -728,7 +728,7 @@ private struct MeetingDetailView: View {
     private func metaItem(_ text: String, icon: String) -> some View {
         Label(text, systemImage: icon)
             .font(.system(size: 12, weight: .medium, design: .rounded))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.settingsSecondary)
             .lineLimit(1)
             .fixedSize()
     }
@@ -956,7 +956,7 @@ private struct SavedTranscriptView: View {
                         if visible.isEmpty {
                             Text("No line contains “\(query)”.")
                                 .font(.system(size: 13, weight: .medium, design: .rounded))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                                 .padding(.top, 24)
                         }
                         ForEach(Array(visible.enumerated()), id: \.element.id) { index, turn in
@@ -986,7 +986,7 @@ private struct SavedTranscriptView: View {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                 TextField("Find in transcript", text: $query)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
@@ -996,7 +996,7 @@ private struct SavedTranscriptView: View {
             Toggle(isOn: $showAIAnswers) {
                 Text("Show AI answers")
                     .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
             }
             .toggleStyle(.switch)
             .controlSize(.mini)
@@ -1083,7 +1083,7 @@ private struct SavedSpeakerEditor: View {
             TextField("Name (blank resets label)", text: $name).textFieldStyle(.roundedBorder)
             if turn.speakerIdentityID != nil { Toggle("Apply to this detected voice", isOn: $allVoice) }
             Text("Voice labels can be wrong. This corrects labels only; original words and action owners stay unchanged.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color.settingsSecondary)
             HStack { Button("Cancel") { dismiss() }; Spacer(); Button("Save label") { save(name, allVoice) }.keyboardShortcut(.defaultAction) }
         }.padding(20).frame(width: 380)
     }

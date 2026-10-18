@@ -624,9 +624,6 @@ public sealed partial class App : Application
         _hotkeys.OnPrevResponse += () =>
             _dispatcherQueue?.TryEnqueue(() =>
                 _overlayWindow?.ViewModel.PrevResponseCommand.Execute(null));
-        _hotkeys.OnNewSession += () =>
-            _dispatcherQueue?.TryEnqueue(() =>
-                _overlayWindow?.ViewModel.ClearHistoryCommand.Execute(null));
         _hotkeys.OnCaptureScreen += () =>
             _dispatcherQueue?.TryEnqueue(() =>
                 EventBus.Shared.PublishScreenCaptureRequested());
@@ -961,10 +958,10 @@ public sealed partial class App : Application
 
     /// <summary>
     /// Routes a meetingflow:// URI to the appropriate handler.
-    ///   meetingflow://calendar        — Google / Outlook calendar sign-in result
     ///
     /// Supported paths:
     ///   meetingflow://auth/callback   — Supabase OAuth redirect
+    ///   meetingflow://calendar        — Google / Outlook calendar sign-in result
     ///   meetingflow://subscription    — Opens subscription settings tab
     ///   meetingflow://settings        — Opens settings (optional deep-link)
     /// </summary>
@@ -983,6 +980,9 @@ public sealed partial class App : Application
                 try { await SupabaseService.Shared.HandleOAuthCallbackAsync(uri.ToString()); }
                 catch (Exception ex) { AppLogger.Auth.Error("OAuth callback failed", ex); }
             });
+            return;
+        }
+
         // meetingflow://calendar?status=connected — the calendar-oauth function sends the browser here
         // after a Google / Outlook sign-in. It carries a result word only, never a token.
         if (uri.Host.Equals("calendar", StringComparison.OrdinalIgnoreCase))
@@ -997,9 +997,6 @@ public sealed partial class App : Application
                 }
                 catch (Exception ex) { AppLogger.Net.Warning($"Calendar callback failed: {ex.GetType().Name}"); }
             });
-            return;
-        }
-
             return;
         }
 

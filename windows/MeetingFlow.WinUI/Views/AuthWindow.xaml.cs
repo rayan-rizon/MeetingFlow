@@ -19,8 +19,9 @@ public sealed partial class AuthWindow : Window
         ViewModel.CloseRequested += Close;
         ViewModel.PropertyChanged += ModelChanged;
         ThemeManager.Initialize(this);
+        ConstrainWindowSize();
         RootGrid.ActualThemeChanged += (_, _) => ApplyTheme();
-        Closed += (_, _) => { ViewModel.PropertyChanged -= ModelChanged; ThemeManager.Unregister(this); };
+        Closed += (_, _) => { ViewModel.PropertyChanged -= ModelChanged; ThemeManager.Unregister(this); _sizeConstraints?.Dispose(); };
         ApplyTheme(); SetSizeAndCenter();
         RootGrid.Loaded += (_, _) =>
         {
@@ -87,16 +88,69 @@ public sealed partial class AuthWindow : Window
         visual.Properties.StartAnimation("Translation", spring);
     }
 
-    private void ModelChanged(object? sender, PropertyChangedEventArgs e)
+    // macOS AuthGateView.minimumContentSize / the window's default content size.
+    private const int MinClientWidth = 480, MinClientHeight = 680;
+    private const int DefaultClientWidth = 500, DefaultClientHeight = 720;
+    private WindowSizeConstraints? _sizeConstraints;
+
+    // A resizable window with no floor can be dragged down until the form is clipped.
+    // The presenter limit covers the normal case; the native GetMinMaxInfo hook keeps it
+    // when something else changes the presenter later (same pairing as SettingsWindow).
+    private void ConstrainWindowSize()
     {
-        if (e.PropertyName == nameof(AuthViewModel.IsSignUp)) SetSizeAndCenter();
+        var scale = WindowHelper.GetRasterizationScale(this);
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            presenter.IsResizable = true;
+            int frameWidth = AppWindow.Size.Width - AppWindow.ClientSize.Width;
+            int frameHeight = AppWindow.Size.Height - AppWindow.ClientSize.Height;
+            presenter.PreferredMinimumWidth = (int)Math.Ceiling(MinClientWidth * scale) + frameWidth;
+            presenter.PreferredMinimumHeight = (int)Math.Ceiling(MinClientHeight * scale) + frameHeight;
+        }
+        _sizeConstraints = new WindowSizeConstraints(this, MinClientWidth, MinClientHeight, 10000, 10000);
     }
+
+    // The headline follows the tab, so a mode change reads as one event.
+    private async void ModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(AuthViewModel.IsSignUp)) return;
+        var signUp = ViewModel.IsSignUp;
+        void Apply()
+        {
+            HeadlineText.Text = signUp ? "Create your account" : "Welcome back";
+            SubtitleText.Text = signUp
+                ? "Live answers and transcripts in your very next call."
+                : "Sign in to Meeting Flow, your AI meeting co-pilot.";
+        }
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled) { Apply(); return; }
+        FadeHeadline(0, 90);
+        await System.Threading.Tasks.Task.Delay(90);
+        Apply();
+        FadeHeadline(1, 200);
+    }
+
+    private void FadeHeadline(double to, int ms)
+    {
+        var fade = new DoubleAnimation
+        {
+            To = to,
+            Duration = TimeSpan.FromMilliseconds(ms),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(fade, HeadlinePanel);
+        Storyboard.SetTargetProperty(fade, "Opacity");
+        var story = new Storyboard();
+        story.Children.Add(fade);
+        story.Begin();
+    }
+
     private void SetSizeAndCenter()
     {
         var scale = WindowHelper.GetRasterizationScale(this);
         var area = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Nearest).WorkArea;
-        int width = (int)Math.Min(460 * scale, area.Width - 40);
-        int height = (int)Math.Min(620 * scale, area.Height - 40);
+        int width = (int)Math.Min(DefaultClientWidth * scale, area.Width - 40);
+        int height = (int)Math.Min(DefaultClientHeight * scale, area.Height - 40);
         AppWindow.ResizeClient(new Windows.Graphics.SizeInt32(width, height));
         AppWindow.Move(new Windows.Graphics.PointInt32(area.X + (area.Width - AppWindow.Size.Width) / 2, area.Y + (area.Height - AppWindow.Size.Height) / 2));
     }

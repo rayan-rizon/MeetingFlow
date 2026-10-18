@@ -627,7 +627,7 @@
                                         CornerRadius="18"
                                         Padding="0" BorderThickness="0"
                                         Background="Transparent"
-                                        ToolTipService.ToolTip="Start a fresh session and clear the current transcript (Ctrl+N)">
+                                        ToolTipService.ToolTip="Start a fresh session and clear the current transcript (Ctrl+N while the overlay is focused)">
                                     <Border x:Name="NewSessionCapsule"
                                             CornerRadius="18" Padding="9,6" BorderThickness="0.5"
                                             Background="{StaticResource GlassCapsuleFill}"

@@ -74,4 +74,23 @@ extension ReplyModeTests {
         XCTAssertFalse(manager.isGenerating)
         XCTAssertNil(manager.streamingQuestionText)
     }
+
+    /// A "Not a question" notice from Questions only must not outlive a switch to
+    /// Only when I ask: that mode judges nothing, so the notice would describe a
+    /// line it never looked at.
+    @MainActor
+    func testOnlyWhenIAskClearsAStaleSkippedNotice() async {
+        let saved = UserDefaults.standard.string(forKey: ReplyMode.defaultsKey)
+        defer { UserDefaults.standard.set(saved, forKey: ReplyMode.defaultsKey) }
+        let manager = ResponseManager.shared
+        let ack = ConversationTurn(speaker: .interviewer, text: "Okay, thanks.", confidence: 0.95, transcriptSource: .systemAudio)
+
+        UserDefaults.standard.set(ReplyMode.questions.rawValue, forKey: ReplyMode.defaultsKey)
+        await manager.generateResponse(for: ack)
+        XCTAssertNotNil(manager.skippedReplyNotice, "Questions only explains why nothing was answered")
+
+        UserDefaults.standard.set(ReplyMode.onRequest.rawValue, forKey: ReplyMode.defaultsKey)
+        await manager.generateResponse(for: ack)
+        XCTAssertNil(manager.skippedReplyNotice)
+    }
 }

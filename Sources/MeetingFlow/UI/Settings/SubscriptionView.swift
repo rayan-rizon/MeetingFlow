@@ -78,7 +78,7 @@ struct SubscriptionView: View {
                         .foregroundColor(.brandOrange)
                     Text("Join thousands of professionals using Meeting Flow Pro.")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                 }
                 .padding(.top, 6)
             }
@@ -158,7 +158,7 @@ struct SubscriptionView: View {
                  ? "Choose the right amount of room for your next meeting."
                  : "Simple plans for clearer, more confident meetings.")
                 .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .layoutPriority(1)
@@ -288,7 +288,7 @@ struct SubscriptionView: View {
                     .font(.system(size: 14.5, weight: .bold))
                 Text("Sign in to compare plans and start a secure checkout.")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
             }
 
             Spacer(minLength: 8)
@@ -343,11 +343,11 @@ struct SubscriptionView: View {
                                     .foregroundColor(.brandOrange)
                             }
                         }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                     } else {
                         Text(subscriptionStatusLine)
                             .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
                     }
                 }
 
@@ -365,7 +365,7 @@ struct SubscriptionView: View {
 
                             Text("/mo")
                                 .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                         }
 
                         Text(subscriptionService.subscription == nil ? "Plan access" : "Active subscription")
@@ -376,7 +376,7 @@ struct SubscriptionView: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text("Free Tier")
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
                         Text("Upgrade for full access")
                             .font(.system(size: 9.5))
                             .foregroundStyle(.tertiary)
@@ -389,10 +389,10 @@ struct SubscriptionView: View {
 
             if subscriptionService.pendingAIRequests > 0 {
                 Text("AI usage pending · balance updates after processing")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Color.settingsSecondary)
             }
             Text("Charges sync from the server. Interrupted requests may use an estimate. Audio and AI actions use credits separately.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Color.settingsSecondary)
 
             // Usage Bar & Metrics
             VStack(spacing: 7) {
@@ -460,7 +460,7 @@ struct SubscriptionView: View {
                         Text(timeLeftLine(remainingCredits: remaining))
                             .font(.system(size: 10.5, weight: .medium))
                     }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                     .help("Estimated at the default Smart Saver transcription rate. Other engines use credits at different rates.")
 
                     HStack(spacing: 4) {
@@ -470,7 +470,7 @@ struct SubscriptionView: View {
                         Text("\(subscriptionService.usageSummary?.total_requests ?? 0) requests this period")
                             .font(.system(size: 10.5, weight: .medium))
                     }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
 
                     if subscriptionService.packCreditsAvailable > 0 {
                         HStack(spacing: 4) {
@@ -576,12 +576,12 @@ struct SubscriptionView: View {
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                     Text("Every plan includes live assistance and instant meeting recaps.")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                 }
                 Spacer(minLength: 8)
                 Text("Secure checkout")
                     .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
             }
 
             LazyVGrid(
@@ -626,7 +626,7 @@ struct SubscriptionView: View {
                     if plan.price_usd_cents > 0 {
                         Text("/mo")
                             .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
                     }
                 }
 
@@ -641,7 +641,7 @@ struct SubscriptionView: View {
 
             Text(planTagline(for: plan))
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .lineLimit(1)
 
             // Compact Features List
@@ -661,7 +661,7 @@ struct SubscriptionView: View {
                             .help("Hours are an estimate at the default Smart Saver transcription rate.")
                     }
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
 
                 HStack(spacing: 4) {
                     Image(systemName: "person.crop.rectangle.stack")
@@ -670,7 +670,7 @@ struct SubscriptionView: View {
                     Text(plan.max_profiles < 0 ? "Unlimited profiles" : "\(plan.max_profiles) saved profile\(plan.max_profiles == 1 ? "" : "s")")
                         .font(.system(size: 10.5, weight: .medium))
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
 
             }
 
@@ -714,7 +714,7 @@ struct SubscriptionView: View {
                         }
                     }
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 7)
                     .contentShape(Rectangle())
@@ -857,7 +857,7 @@ struct SubscriptionView: View {
                         .foregroundStyle(.primary)
                     Text("Non-expiring credits for heavier meeting days.")
                         .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.settingsSecondary)
                 }
 
                 Spacer()
@@ -884,7 +884,7 @@ struct SubscriptionView: View {
             // Footnote
             Label("Purchases are secured by Stripe. Credits never expire.", systemImage: "lock.shield.fill")
                 .font(.system(size: 9.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
         }
         .padding(14)
         .meetingFlowRoundedGlass(cornerRadius: 16)
@@ -918,7 +918,7 @@ struct SubscriptionView: View {
                 Text(MeetingCreditEstimate.approximateMeetingTime(credits: Double(regionalCredits))
                         .map { "\($0) of meetings · never expires" } ?? "Never expires")
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
 
                 Text(regionalPrice)
                     .font(.system(size: 17, weight: .bold, design: .rounded))
@@ -968,7 +968,7 @@ struct SubscriptionView: View {
             } label: {
                 Label("Have a promo code?", systemImage: "tag")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 4)
@@ -1030,7 +1030,7 @@ struct SubscriptionView: View {
 
             Text("New subscriptions only. Enter your code before checkout; the discount applies to the first payment.")
                 .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
             if let message = promoMessage {
                 HStack(spacing: 4) {
                     Image(systemName: promoIsValid == true ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
@@ -1124,7 +1124,7 @@ struct SubscriptionView: View {
                              : "Cancel subscription")
                             .font(.system(size: 10.5, weight: .medium))
                             .underline()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
                     }
                     .buttonStyle(.plain)
                 }
@@ -1150,7 +1150,7 @@ struct SubscriptionView: View {
                      ? "Your plan stays on with reduced credits for a few days while we retry. Update your card to restore full access."
                      : "Your paid plan is paused until the payment goes through. Update your card to restore it.")
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
             }
 
             Spacer()
@@ -1191,7 +1191,7 @@ struct SubscriptionView: View {
                     .foregroundColor(.brandOrange)
                 Text(subscriptionService.outOfCreditsMessage)
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

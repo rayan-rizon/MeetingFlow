@@ -17,7 +17,7 @@ namespace MeetingFlow.WinUI.Services;
 /// <summary>
 /// Centralized Supabase authentication and API client for Windows.
 /// Windows equivalent of SupabaseService.swift (macOS).
-/// Handles sign-in, sign-up, Google OAuth, session management,
+/// Handles sign-in, sign-up, Google/Apple OAuth, session management,
 /// and authenticated requests to Edge Functions.
 /// </summary>
 public sealed class SupabaseService : INotifyPropertyChanged
@@ -118,8 +118,11 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return user;
     }
 
-    // ── Auth: Google OAuth ────────────────────────────────
-    public async Task SignInWithGoogleAsync()
+    // ── Auth: OAuth ───────────────────────────────────────
+    public Task SignInWithGoogleAsync() => SignInWithOAuthAsync("google");
+    public Task SignInWithAppleAsync() => SignInWithOAuthAsync("apple");
+
+    private async Task SignInWithOAuthAsync(string provider)
     {
         OAuthAttempt attempt;
         lock (_oauthLock)
@@ -134,24 +137,23 @@ public sealed class SupabaseService : INotifyPropertyChanged
             if (_pendingOAuth is { Completion.Task.IsCompleted: false } superseded)
             {
                 superseded.Completion.TrySetException(
-                    new SupabaseException("Google sign-in was restarted."));
+                    new SupabaseException("Sign-in was restarted."));
             }
 
             attempt = new OAuthAttempt();
             _pendingOAuth = attempt;
         }
 
-        var authURL = BuildGoogleOAuthUrl(
+        var authURL = BuildOAuthUrl(
+            provider,
             attempt.Nonce,
             CreateOAuthChallenge(attempt.Verifier));
 
-        // Open the system default browser for the Google handshake. Google blocks OAuth in
+        // Open the system default browser for the provider handshake. Google blocks OAuth in
         // embedded webviews, so a real browser is required. Supabase redirects back to
         // meetingflow://auth/callback, which the OS routes to this app; App.OnAppInstanceActivated
         // → HandleUrlActivation → HandleOAuthCallbackAsync completes the sign-in.
-        // Logged in full: it carries no secret (no state, no PKCE challenge, no token), and when
-        // this handshake goes wrong the exact query string is the single most useful fact.
-        AppLogger.Auth.Info($"Google OAuth authorize URL: {authURL}");
+        AppLogger.Auth.Info($"Starting {provider} OAuth with PKCE.");
 
         try
         {
@@ -172,8 +174,13 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     internal static string BuildGoogleOAuthUrl(
         string oauthNonce,
-        string codeChallenge)
+        string codeChallenge) => BuildOAuthUrl("google", oauthNonce, codeChallenge);
+
+    internal static string BuildOAuthUrl(string provider, string oauthNonce, string codeChallenge)
     {
+        if (provider is not ("google" or "apple"))
+            throw new ArgumentException("Unsupported sign-in provider.", nameof(provider));
+
         if (string.IsNullOrWhiteSpace(oauthNonce))
             throw new ArgumentException("OAuth nonce is required.", nameof(oauthNonce));
 
@@ -182,7 +189,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
         // Keep the exact allow-listed redirect. The retained verifier binds the
         // one-use authorization code to this process and sign-in attempt.
-        return $"{ProjectURL}/auth/v1/authorize?provider=google" +
+        return $"{ProjectURL}/auth/v1/authorize?provider={provider}" +
             $"&redirect_to={Uri.EscapeDataString(RedirectURL)}" +
             $"&code_challenge={Uri.EscapeDataString(codeChallenge)}&code_challenge_method=s256";
     }
@@ -365,7 +372,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
         catch { /* ignore */ }
 
         ClearSession();
-        FailPendingOAuth(new SupabaseException("Google sign-in was cancelled."));
+        FailPendingOAuth(new SupabaseException("Sign-in was cancelled."));
         CurrentUser = null;
         IsAuthenticated = false;
     }

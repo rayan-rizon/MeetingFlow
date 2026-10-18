@@ -17,7 +17,7 @@ public struct HistoryDataView: View {
                     .foregroundStyle(.tertiary)
                 Text("Sign in to see your meetings.")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -29,7 +29,7 @@ public struct HistoryDataView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(message).fixedSize(horizontal: false, vertical: true)
                             Text("Keep Meeting Flow open and retry before signing out.")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                         }
                         .font(.system(size: 12, weight: .medium, design: .rounded))
                         Spacer(minLength: 8)
@@ -71,7 +71,7 @@ public struct DataPrivacySettingsView: View {
                             .font(.system(size: 13, weight: .semibold))
                         Text("\(store.summaries.count) meeting\(store.summaries.count == 1 ? "" : "s") with transcripts, notes and reports, encrypted on this Mac.")
                             .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
                     }
                     Spacer()
                     Button("Open Meetings") {
@@ -89,7 +89,7 @@ public struct DataPrivacySettingsView: View {
                                 .font(.system(size: 13, weight: .semibold))
                             Text("Clear cached AI responses to free up space.")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                         }
                         Spacer()
                         Button(cacheCleared ? "✓ Cleared" : (isClearingCache ? "Clearing…" : "Clear Cache")) {
@@ -110,7 +110,7 @@ public struct DataPrivacySettingsView: View {
                                 .foregroundStyle(.statusDanger)
                             Text("Clears all history, cache, and resets all settings.")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                         }
                         Spacer()
                         Button("Wipe All Data") { showWipeConfirm = true }
@@ -131,7 +131,7 @@ public struct DataPrivacySettingsView: View {
                                 .foregroundStyle(.statusDanger)
                             Text("Permanently deletes your account, usage and saved profiles from our servers, then wipes this Mac.")
                                 .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.settingsSecondary)
                         }
                         Spacer()
                         Button(isDeletingAccount ? "Deleting…" : "Delete Account") { showDeleteAccountConfirm = true }

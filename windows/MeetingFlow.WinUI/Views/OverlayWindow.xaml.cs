@@ -511,6 +511,15 @@ public sealed partial class OverlayWindow : Window
             ApplyPanelCornerRadius(CurrentCornerRadius);
         };
         RootGrid.DataContext = ViewModel;
+        // Ctrl+N starts a new session while the overlay has focus. It used to be a global
+        // hotkey, which took "New" away from every other app.
+        var newSession = new KeyboardAccelerator { Key = Windows.System.VirtualKey.N, Modifiers = Windows.System.VirtualKeyModifiers.Control };
+        newSession.Invoked += (_, args) =>
+        {
+            if (ViewModel.ClearHistoryCommand.CanExecute(null)) ViewModel.ClearHistoryCommand.Execute(null);
+            args.Handled = true;
+        };
+        RootGrid.KeyboardAccelerators.Add(newSession);
         EventBus.Shared.OnReplyRoutingNotice += OnReplyRoutingNotice;
         AppPreferences.Shared.PropertyChanged += OnReplyModePreferenceChanged;
         AreaCaptureService.Shared.Changed += OnAreaCaptureChanged;

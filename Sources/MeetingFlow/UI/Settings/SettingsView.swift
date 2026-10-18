@@ -97,7 +97,7 @@ struct SettingsView: View {
                         Text("SETTINGS")
                             .font(.system(size: 10, weight: .semibold))
                             .tracking(0.8)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.settingsSecondary)
                             .padding(.horizontal, 14)
                             .padding(.top, 14)
                             .padding(.bottom, 2)
@@ -218,7 +218,7 @@ struct SettingsView: View {
 
             Text(tab.subtitle)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.settingsSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)

@@ -12,14 +12,13 @@ public sealed class HotkeyService : IDisposable
 {
     // Default hotkeys matching the macOS app defaults
     public const int HotkeyToggleOverlay = 1;
-    public const int HotkeyStopCapture   = 2;
+    public const int HotkeyStopCapture   = 2;   // meeting-only, Ctrl+Alt+Shift+S
     public const int HotkeyNextResponse  = 3;
     public const int HotkeyPrevResponse  = 4;
     public const int HotkeyMoveLeft      = 5;
     public const int HotkeyMoveRight     = 6;
     public const int HotkeyMoveUp        = 7;
     public const int HotkeyMoveDown      = 8;
-    public const int HotkeyNewSession    = 9;
     public const int HotkeyCaptureScreen = 10;
     public const int HotkeyClickThrough  = 11;
     // Meeting-only (registered while a meeting runs; see SetMeetingShortcutsEnabled).
@@ -44,31 +43,32 @@ public sealed class HotkeyService : IDisposable
         _msgHandler = new NativeMessageHandler(_hwnd, OnHotkeyMessage);
 
         // Register default hotkeys (match macOS defaults)
-        RegisterOverlayShortcut(OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId));
-        Register(HotkeyStopCapture,   ModifierKeys.Ctrl | ModifierKeys.Shift, VirtualKey.S,     StopCapture);
+        var overlayShortcut = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId);
+        if (!RegisterOverlayShortcut(overlayShortcut)) _failedShortcuts.Add(overlayShortcut.DisplayName);
         // Earlier/newer answer used to be Ctrl+Shift+Left/Right, registered all day:
         // that took word selection away from every other app. It is now Ctrl+Alt+[ / ]
         // and exists only during a meeting (macOS ⌥⌘[ / ⌥⌘]).
+        // Stop capture (was Ctrl+Shift+S) and New Session (was Ctrl+N) were global too, and
+        // took "Save As" and "New" from every app. Stop capture is now meeting-only; New
+        // Session is an accelerator on the overlay itself (OverlayWindow).
 
         // Ctrl+Alt+Arrows → Move overlay
-        Register(HotkeyMoveLeft,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Left,  () => OnMoveOverlay?.Invoke(HotkeyMoveLeft));
-        Register(HotkeyMoveRight, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Right, () => OnMoveOverlay?.Invoke(HotkeyMoveRight));
-        Register(HotkeyMoveUp,    ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Up,    () => OnMoveOverlay?.Invoke(HotkeyMoveUp));
-        Register(HotkeyMoveDown,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Down,  () => OnMoveOverlay?.Invoke(HotkeyMoveDown));
-
-        // Ctrl+N → New Session
-        Register(HotkeyNewSession, ModifierKeys.Ctrl, VirtualKey.N, () => OnNewSession?.Invoke());
+        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveLeft,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Left,  () => OnMoveOverlay?.Invoke(HotkeyMoveLeft));
+        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveRight, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Right, () => OnMoveOverlay?.Invoke(HotkeyMoveRight));
+        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveUp,    ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Up,    () => OnMoveOverlay?.Invoke(HotkeyMoveUp));
+        RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveDown,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Down,  () => OnMoveOverlay?.Invoke(HotkeyMoveDown));
 
         // Ctrl+Alt+S → Capture Screen
-        Register(HotkeyCaptureScreen, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.S, () => OnCaptureScreen?.Invoke());
+        RegisterOrWarn("Ctrl + Alt + S", HotkeyCaptureScreen, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.S, () => OnCaptureScreen?.Invoke());
 
         // Ctrl+Alt+P → Toggle click-through (macOS ⌥⌘P parity). Global, so it
         // still fires while the overlay is passing the pointer through.
-        Register(HotkeyClickThrough, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.P, () => OnToggleClickThrough?.Invoke());
+        RegisterOrWarn("Ctrl + Alt + P", HotkeyClickThrough, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.P, () => OnToggleClickThrough?.Invoke());
 
         // Ctrl+Alt+A → Select area. Any time, like Ctrl+Alt+S: a question about
         // the screen does not wait for a meeting (macOS ⌥⌘A).
-        Register(HotkeySelectArea, ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat, VirtualKey.A, () => OnSelectAreaShortcut?.Invoke());
+        RegisterOrWarn("Ctrl + Alt + A", HotkeySelectArea, ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat, VirtualKey.A, () => OnSelectAreaShortcut?.Invoke());
+        ReportRegistrationFailures();
     }
 
     // ── Events ───────────────────────────────────────────────
@@ -78,7 +78,6 @@ public sealed class HotkeyService : IDisposable
     public event Action? OnNextResponse;
     public event Action? OnPrevResponse;
     public event Action<int>? OnMoveOverlay;
-    public event Action? OnNewSession;
     public event Action? OnCaptureScreen;
     public event Action? OnToggleClickThrough;
     /// <summary>0-based index of the refine chip (Ctrl+Alt+1 → 0).</summary>
@@ -94,17 +93,46 @@ public sealed class HotkeyService : IDisposable
     public void SetMeetingShortcutsEnabled(bool enabled)
     {
         for (var id = HotkeyRefineFirst; id <= HotkeyAnswerNow; id++) Unregister(id);
+        Unregister(HotkeyStopCapture);
         if (!enabled || _hwnd == IntPtr.Zero) return;
         const ModifierKeys meeting = ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat;
         for (var index = 0; index < RefineShortcutCount; index++)
         {
             var chip = index;
-            Register(HotkeyRefineFirst + index, meeting, VirtualKey.D1 + (uint)index, () => OnRefineShortcut?.Invoke(chip));
+            RegisterOrWarn("Ctrl + Alt + 1–5", HotkeyRefineFirst + index, meeting, VirtualKey.D1 + (uint)index, () => OnRefineShortcut?.Invoke(chip));
         }
-        Register(HotkeyOlderAnswer, meeting, VirtualKey.OpenBracket, PrevResponse);
-        Register(HotkeyNewerAnswer, meeting, VirtualKey.CloseBracket, NextResponse);
-        Register(HotkeyAnswerNote, meeting, VirtualKey.N, () => OnAnswerNoteShortcut?.Invoke());
-        Register(HotkeyAnswerNow, meeting, VirtualKey.Enter, () => OnAnswerNowShortcut?.Invoke());
+        RegisterOrWarn("Ctrl + Alt + [", HotkeyOlderAnswer, meeting, VirtualKey.OpenBracket, PrevResponse);
+        RegisterOrWarn("Ctrl + Alt + ]", HotkeyNewerAnswer, meeting, VirtualKey.CloseBracket, NextResponse);
+        RegisterOrWarn("Ctrl + Alt + N", HotkeyAnswerNote, meeting, VirtualKey.N, () => OnAnswerNoteShortcut?.Invoke());
+        RegisterOrWarn("Ctrl + Alt + Enter", HotkeyAnswerNow, meeting, VirtualKey.Enter, () => OnAnswerNowShortcut?.Invoke());
+        // Stop capture, kept for the length of a meeting only (it used to be a global Ctrl+Shift+S).
+        RegisterOrWarn("Ctrl + Alt + Shift + S", HotkeyStopCapture, meeting | ModifierKeys.Shift, VirtualKey.S, StopCapture);
+        ReportRegistrationFailures();
+    }
+
+    // ── Registration failures ────────────────────────────────
+
+    // RegisterHotKey fails when another app already owns the combination. Windows gives no
+    // other signal, so without this a shortcut simply did nothing (macOS: STTService.warningMessage).
+    private readonly List<string> _failedShortcuts = new();
+
+    private bool RegisterOrWarn(string label, int id, ModifierKeys modifiers, VirtualKey key, Action handler)
+    {
+        if (Register(id, modifiers, key, handler)) return true;
+        if (!_failedShortcuts.Contains(label)) _failedShortcuts.Add(label);
+        return false;
+    }
+
+    private void ReportRegistrationFailures()
+    {
+        if (_failedShortcuts.Count == 0) return;
+        var names = string.Join(", ", _failedShortcuts);
+        var message = _failedShortcuts.Count == 1
+            ? $"The {names} shortcut is unavailable because another app is using it."
+            : $"These shortcuts are unavailable because another app is using them: {names}.";
+        _failedShortcuts.Clear();
+        AppLogger.Core.Warning(message);
+        EventBus.Shared.PublishWarning(new WarningEvent("Shortcuts", message));
     }
 
     private void ToggleOverlay() => OnToggleOverlay?.Invoke();

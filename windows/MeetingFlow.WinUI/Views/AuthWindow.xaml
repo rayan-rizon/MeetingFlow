@@ -33,7 +33,7 @@
             <SolidColorBrush x:Key="ErrorRed"         Color="#F87171"/>
             <SolidColorBrush x:Key="SuccessGreen"     Color="#34D399"/>
             <SolidColorBrush x:Key="AuthTextPrimary"  Color="#F0FFFFFF"/>
-            <SolidColorBrush x:Key="TextDim"          Color="#73FFFFFF"/>
+            <SolidColorBrush x:Key="TextDim"          Color="#8CFFFFFF"/>
             <SolidColorBrush x:Key="TextMuted"        Color="#73FFFFFF"/>
             <SolidColorBrush x:Key="CardBg"           Color="#FF131313"/>
             <SolidColorBrush x:Key="Hairline"         Color="#1AFFFFFF"/>
@@ -115,51 +115,34 @@
                                AutomationProperties.Name="Meeting Flow"/>
                     </Grid>
 
-                    <StackPanel Spacing="5" HorizontalAlignment="Center">
-                        <TextBlock Text="Meeting Flow"
-                                   FontSize="22" FontWeight="Bold"
+                    <!-- The headline follows the Sign in / Sign up tab (macOS AuthGateView). -->
+                    <StackPanel x:Name="HeadlinePanel" Spacing="5" HorizontalAlignment="Center">
+                        <TextBlock x:Name="HeadlineText" Text="Welcome back"
+                                   FontSize="24" FontWeight="Bold"
                                    FontFamily="Segoe UI Variable Display"
                                    Foreground="{StaticResource AuthTextPrimary}"
                                    HorizontalAlignment="Center"/>
-                        <TextBlock Text="Your AI meeting co-pilot"
-                                   FontSize="12.5"
+                        <TextBlock x:Name="SubtitleText" Text="Sign in to Meeting Flow, your AI meeting co-pilot."
+                                   FontSize="13" TextAlignment="Center" TextWrapping="Wrap"
                                    FontFamily="Segoe UI Variable Small"
                                    Foreground="{StaticResource TextDim}"
                                    HorizontalAlignment="Center"/>
                     </StackPanel>
 
-                    <!-- Feature pills: waveform / sparkles / eye.slash on macOS. -->
-                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                        <Border x:Name="PillTranscription" Background="{StaticResource PillBg}"
-                                BorderBrush="{StaticResource Hairline}" BorderThickness="1"
-                                CornerRadius="14" Padding="8,4">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon Glyph="ph:waveform" FontSize="10"
-                                          Foreground="{StaticResource AccentOrange}"/>
-                                <TextBlock Text="Live transcription" FontSize="10" FontWeight="Medium"
-                                           Foreground="{StaticResource TextDim}"/>
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="PillAnswers" Background="{StaticResource PillBg}"
-                                BorderBrush="{StaticResource Hairline}" BorderThickness="1"
-                                CornerRadius="14" Padding="8,4">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon Glyph="ph:sparkle" FontSize="10"
-                                          Foreground="{StaticResource AccentOrange}"/>
-                                <TextBlock Text="AI answers" FontSize="10" FontWeight="Medium"
-                                           Foreground="{StaticResource TextDim}"/>
-                            </StackPanel>
-                        </Border>
-                        <Border x:Name="PillInvisible" Background="{StaticResource PillBg}"
-                                BorderBrush="{StaticResource Hairline}" BorderThickness="1"
-                                CornerRadius="14" Padding="8,4">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
-                                <controls:AppIcon Glyph="ph:eye-slash" FontSize="10"
-                                          Foreground="{StaticResource AccentOrange}"/>
-                                <TextBlock Text="Stealth mode" FontSize="10" FontWeight="Medium"
-                                           Foreground="{StaticResource TextDim}"/>
-                            </StackPanel>
-                        </Border>
+                    <!-- Feature labels: plain icon + text, no capsule (macOS featureLabel). -->
+                    <StackPanel Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center">
+                        <StackPanel x:Name="PillTranscription" Orientation="Horizontal" Spacing="5">
+                            <controls:AppIcon Glyph="ph:waveform" FontSize="11" Foreground="{StaticResource AccentOrange}"/>
+                            <TextBlock Text="Live transcription" FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextDim}"/>
+                        </StackPanel>
+                        <StackPanel x:Name="PillAnswers" Orientation="Horizontal" Spacing="5">
+                            <controls:AppIcon Glyph="ph:sparkle" FontSize="11" Foreground="{StaticResource AccentOrange}"/>
+                            <TextBlock Text="AI answers" FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextDim}"/>
+                        </StackPanel>
+                        <StackPanel x:Name="PillInvisible" Orientation="Horizontal" Spacing="5">
+                            <controls:AppIcon Glyph="ph:eye-slash" FontSize="11" Foreground="{StaticResource AccentOrange}"/>
+                            <TextBlock Text="Stealth mode" FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextDim}"/>
+                        </StackPanel>
                     </StackPanel>
                 </StackPanel>
 

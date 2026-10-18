@@ -36,8 +36,8 @@ struct ReplyModeSettings: View {
                     Text(mode == .questions
                          ? "If something was skipped and they stay quiet, answer it anyway."
                          : "Only for Questions only. The other modes already decide on their own.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.settingsSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 12)
@@ -49,7 +49,7 @@ struct ReplyModeSettings: View {
                     accessibilityName: "Pause length"
                 )
                 .disabled(!answerAfterPause || mode != .questions)
-                .opacity(answerAfterPause && mode == .questions ? 1 : 0.5)
+                .opacity(answerAfterPause && mode == .questions ? 1 : 0.8)
                 Toggle("", isOn: $answerAfterPause)
                     .toggleStyle(.switch)
                     .labelsHidden()
@@ -57,7 +57,7 @@ struct ReplyModeSettings: View {
                     .accessibilityLabel("Answer after a pause")
             }
             .disabled(mode != .questions)
-            .opacity(mode == .questions ? 1 : 0.55)
+            .opacity(mode == .questions ? 1 : 0.7)
         }
     }
 
@@ -69,7 +69,7 @@ struct ReplyModeSettings: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(selected ? Color.brandOrange : Color.secondary.opacity(0.6))
+                    .foregroundStyle(selected ? Color.brandOrange : Color.primary.opacity(0.45))
                     .frame(width: 18)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 6) {
@@ -86,8 +86,8 @@ struct ReplyModeSettings: View {
                         }
                     }
                     Text(option.detail)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .foregroundStyle(Color.settingsSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 }

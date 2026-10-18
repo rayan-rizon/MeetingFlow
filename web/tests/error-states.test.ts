@@ -11,7 +11,7 @@ async function failureOf(response: Response, operation: UserOperation) {
 }
 
 test("unknown provider, transport and non-JSON failures never become user copy", async () => {
-  for (const operation of ["checkout", "portal", "profile", "reset-email", "password", "delete", "google"] as const) {
+  for (const operation of ["checkout", "portal", "profile", "reset-email", "password", "delete", "google", "apple"] as const) {
     assert.doesNotMatch(userFailure(operation, new Error("private SQL token=secret Failed to fetch")).message, /private|SQL|secret|Failed to fetch/);
   }
   await assert.rejects(readUserResponse(new Response("<html>provider stack trace</html>", { status: 502 }), "checkout"), (error) => {

@@ -121,7 +121,7 @@ private struct AccountCardLabel: View {
                     .truncationMode(.tail)
                 Text(planLine)
                     .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.settingsSecondary)
                     .lineLimit(1)
             }
 

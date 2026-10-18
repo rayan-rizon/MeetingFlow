@@ -10,7 +10,7 @@ import AppKit
 // MARK: - SupabaseService
 
 /// Centralized Supabase authentication and API client.
-/// Handles sign-in, sign-up, Google OAuth, session management,
+/// Handles sign-in, sign-up, Google/Apple OAuth, session management,
 /// and authenticated requests to Edge Functions.
 @MainActor
 public final class SupabaseService: ObservableObject {
@@ -235,17 +235,33 @@ public final class SupabaseService: ObservableObject {
         return user
     }
 
-    // MARK: - Auth: Google OAuth
+    // MARK: - Auth: OAuth
+
+    enum OAuthProvider: String, Sendable, CaseIterable {
+        case google, apple
+    }
 
     public func signInWithGoogle() async throws {
+        try await signIn(with: .google)
+    }
+
+    public func signInWithApple() async throws {
+        try await signIn(with: .apple)
+    }
+
+    private func signIn(with provider: OAuthProvider) async throws {
         // PKCE: the authorization code that comes back is useless without this
         // attempt's verifier, which never leaves the process. Matches Windows.
         let verifier = Self.makeOAuthVerifier()
-        guard let url = Self.googleAuthorizeURL(codeChallenge: Self.oauthChallenge(for: verifier)) else {
+        guard let url = Self.oauthAuthorizeURL(provider: provider, codeChallenge: Self.oauthChallenge(for: verifier)) else {
             throw SupabaseError.invalidURL
         }
 
         #if canImport(AuthenticationServices) && os(macOS)
+        defer {
+            activeAuthSession = nil
+            activeAuthContextProvider = nil
+        }
         let callbackURL = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
             // Run on main actor since ASWebAuthenticationSession presents UI
             DispatchQueue.main.async { [weak self] in
@@ -275,13 +291,11 @@ public final class SupabaseService: ObservableObject {
                 self?.activeAuthSession = session
                 self?.activeAuthContextProvider = contextProvider
 
-                session.start()
+                if !session.start() {
+                    continuation.resume(throwing: SupabaseError.authFailed("Couldn't open sign-in. Try again."))
+                }
             }
         }
-
-        // Clean up
-        activeAuthSession = nil
-        activeAuthContextProvider = nil
 
         try await handleOAuthCallback(callbackURL, verifier: verifier)
         #else
@@ -322,9 +336,14 @@ public final class SupabaseService: ObservableObject {
     }
 
     nonisolated static func googleAuthorizeURL(codeChallenge: String) -> URL? {
+        oauthAuthorizeURL(provider: .google, codeChallenge: codeChallenge)
+    }
+
+    nonisolated static func oauthAuthorizeURL(provider: OAuthProvider, codeChallenge: String) -> URL? {
+        guard !codeChallenge.isEmpty else { return nil }
         var components = URLComponents(string: "\(projectURL)/auth/v1/authorize")
         components?.queryItems = [
-            URLQueryItem(name: "provider", value: "google"),
+            URLQueryItem(name: "provider", value: provider.rawValue),
             URLQueryItem(name: "redirect_to", value: redirectURL),
             URLQueryItem(name: "code_challenge", value: codeChallenge),
             URLQueryItem(name: "code_challenge_method", value: "s256"),
