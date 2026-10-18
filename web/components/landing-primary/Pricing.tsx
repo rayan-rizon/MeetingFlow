@@ -55,15 +55,6 @@ export function Pricing() {
                 )}
               >
                 <div>
-                  {plan.badge ? (
-                    <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap pointer-events-none">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-surface-raised px-3 py-0.5 font-badge text-[11px] font-bold uppercase tracking-wider text-white shadow-[0_2px_8px_rgba(0,0,0,0.3)]">
-                        <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse" />
-                        <span>{plan.badge}</span>
-                      </span>
-                    </div>
-                  ) : null}
-
                   <h3 className="font-display text-lg font-bold tracking-[-0.015em] text-ink">
                     {plan.name}
                   </h3>
@@ -148,20 +139,35 @@ export function Pricing() {
               </article>
             );
 
-            return plan.featured ? (
-              <BorderBeam
+            return (
+              <div
                 key={plan.id}
-                size="md"
-                colorVariant="mono"
-                theme="dark"
-                strength={0.4}
-                className="h-full flex flex-col"
+                className="relative flex h-full flex-col pt-3.5"
               >
-                {card}
-              </BorderBeam>
-            ) : (
-              <div key={plan.id} className="h-full flex flex-col">
-                {card}
+                {plan.badge ? (
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap pointer-events-none">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-[#141414]/90 px-3 py-0.5 text-[11px] font-semibold tracking-[-0.01em] text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_4px_16px_rgba(0,0,0,0.6)] backdrop-blur-xl">
+                      <span className="size-1.5 shrink-0 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse" />
+                      <span>{plan.badge}</span>
+                    </span>
+                  </div>
+                ) : null}
+
+                {plan.featured ? (
+                  <BorderBeam
+                    size="md"
+                    colorVariant="mono"
+                    theme="dark"
+                    strength={0.4}
+                    className="h-full flex flex-col"
+                  >
+                    {card}
+                  </BorderBeam>
+                ) : (
+                  <div className="h-full flex flex-col">
+                    {card}
+                  </div>
+                )}
               </div>
             );
           })}

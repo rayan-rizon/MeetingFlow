@@ -51,12 +51,9 @@ export function AllowanceGauge({
 
   return (
     <div
-      className={cn("relative shrink-0", className)}
-      style={{ width: SIZE, height: SIZE }}
+      className={cn("relative shrink-0 size-[144px] sm:size-[168px]", className)}
     >
       <svg
-        width={SIZE}
-        height={SIZE}
         viewBox={`0 0 ${SIZE} ${SIZE}`}
         role="img"
         aria-label={
@@ -68,6 +65,7 @@ export function AllowanceGauge({
         }
         // Rotated so the 90° gap sits at the bottom, centred.
         style={{ transform: "rotate(135deg)" }}
+        className="size-full"
       >
         <circle
           cx={SIZE / 2}
@@ -102,11 +100,11 @@ export function AllowanceGauge({
         ) : null}
       </svg>
 
-      <div className="absolute inset-0 flex flex-col items-center justify-center pb-3 text-center">
-        <span className="tabular font-display text-[34px] font-bold leading-none text-ink">
+      <div className="absolute inset-0 flex flex-col items-center justify-center pb-2.5 sm:pb-3 text-center">
+        <span className="tabular font-display text-[28px] sm:text-[34px] font-bold leading-none text-ink">
           {headline}
         </span>
-        <span className="mf-eyebrow mt-2 !text-[10px]">
+        <span className="mf-eyebrow mt-1.5 sm:mt-2 !text-[9.5px] sm:!text-[10px]">
           {unlimited ? "unlimited" : "credits left"}
         </span>
       </div>

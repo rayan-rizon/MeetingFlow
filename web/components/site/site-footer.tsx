@@ -148,9 +148,9 @@ function FooterSocialLinks() {
 }
 
 const BADGE_TONE: Record<BadgeTone, string> = {
-  brand: "border-brand-400/25 bg-brand-400/10 text-brand-200",
-  neutral: "border-white/[0.09] bg-white/[0.04] text-ink-secondary",
-  soon: "border-white/[0.07] bg-transparent text-ink-secondary",
+  brand: "border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)] backdrop-blur-md",
+  neutral: "border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-md",
+  soon: "border-white/[0.07] bg-white/[0.02] text-ink-tertiary backdrop-blur-md",
 };
 
 /** One badge shape for the whole footer: a small pill that reads at a glance. */
@@ -166,7 +166,7 @@ function FooterBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full border px-2 text-[10.5px] leading-none font-medium whitespace-nowrap",
+        "inline-flex h-[18px] shrink-0 items-center gap-1 rounded-full border px-2 font-sans text-[10.5px] leading-none font-medium tracking-tight whitespace-nowrap",
         BADGE_TONE[tone],
         className,
       )}

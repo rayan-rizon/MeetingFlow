@@ -58,12 +58,9 @@ function HeaderCta({ cta, size }: { cta: DownloadCta; size: "sm" | "lg" }) {
     );
   }
 
-  const external = cta.href.startsWith("http");
-
   return (
     <Link
-      href={cta.href}
-      {...(external ? { target: "_blank", rel: "noreferrer" } : {})}
+      href={cta.pageHref}
       className={cn(
         downloadButtonClassName,
         lg ? "h-11 w-full text-sm" : "h-8 px-3.5 text-[12px]",
@@ -344,7 +341,7 @@ function HeaderActionButtons({
           href="/dashboard"
           className="hidden h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-3.5 text-[12px] font-semibold text-ink shadow-btn-3d-dark backdrop-blur-md transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active sm:inline-flex"
         >
-          <LayoutDashboard className="size-3.5 text-brand-300" />
+          <LayoutDashboard className="size-3.5 text-brand-400" />
           <span>Dashboard</span>
         </Link>
       ) : (
@@ -372,7 +369,7 @@ function HeaderActionButtons({
         aria-expanded={mobileOpen}
         aria-controls="site-mobile-nav"
         aria-label={mobileOpen ? "Close menu" : "Open menu"}
-        className="flex size-11 shrink-0 items-center justify-center rounded-full border border-white/[0.06] bg-white/[0.03] text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] backdrop-blur-md transition-all duration-200 hover:border-white/[0.09] hover:bg-white/[0.07] active:scale-[0.96] lg:hidden"
+        className="flex size-9 sm:size-10 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-ink shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] backdrop-blur-md transition-[transform,background-color,border-color] duration-150 ease-out hover:border-white/[0.12] hover:bg-white/[0.06] active:scale-[0.96] lg:hidden"
       >
         <AnimatePresence mode="wait" initial={false}>
           {mobileOpen ? (
@@ -384,7 +381,7 @@ function HeaderActionButtons({
               transition={{ duration: 0.15 }}
               className="flex items-center justify-center"
             >
-              <X className="size-3.5" />
+              <X className="size-4.5" strokeWidth={2} />
             </motion.span>
           ) : (
             <motion.span
@@ -395,7 +392,7 @@ function HeaderActionButtons({
               transition={{ duration: 0.15 }}
               className="flex items-center justify-center"
             >
-              <Menu className="size-3.5" />
+              <Menu className="size-4.5" strokeWidth={2} />
             </motion.span>
           )}
         </AnimatePresence>
@@ -546,14 +543,13 @@ export function SiteHeader({
       <header className="fixed inset-x-0 top-0 z-50 pointer-events-none px-3 pt-2.5 sm:px-6 sm:pt-3 flex justify-center">
         <div
           className={cn(
-            "relative mx-auto flex h-(--nav-height) w-full max-w-5xl items-center justify-between gap-3 sm:gap-6 rounded-full px-3 sm:px-4 pointer-events-auto transition-[background-color,border-color,box-shadow] duration-300 ease-out",
-            "after:pointer-events-none after:absolute after:inset-x-12 after:top-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-white/[0.14] after:to-transparent",
+            "relative mx-auto flex w-full origin-top items-center justify-between gap-3 rounded-full border pointer-events-auto transition-[height,max-width,padding,background-color,border-color,box-shadow,transform] duration-300 ease-out transform-gpu",
             scrolled
-              ? "border border-white/[0.08] bg-[#08080a]/70 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.09),0_14px_36px_-6px_rgba(0,0,0,0.85)] backdrop-blur-2xl backdrop-saturate-150"
-              : "border border-white/[0.06] bg-[#08080a]/45 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.07),0_8px_24px_-4px_rgba(0,0,0,0.5)] backdrop-blur-xl backdrop-saturate-150 hover:border-white/[0.09] hover:bg-[#08080a]/60",
+              ? "h-11 max-w-5xl gap-1.5 px-2 sm:px-2.5 border-white/[0.11] bg-[#08080a]/78 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_14px_36px_-8px_rgba(0,0,0,0.8)] backdrop-blur-2xl backdrop-saturate-150"
+              : "h-14 max-w-6xl px-3 sm:px-4 border-white/[0.08] bg-[#08080a]/52 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.09),0_10px_28px_-6px_rgba(0,0,0,0.58)] backdrop-blur-xl backdrop-saturate-150 hover:border-white/[0.12] hover:bg-[#08080a]/64",
           )}
         >
-          {/* Read progress bar at bottom of the capsule */}
+          {/* Read progress bar at bottom of the navbar */}
           <span
             aria-hidden="true"
             className={cn(
@@ -592,7 +588,7 @@ export function SiteHeader({
             onItemClick={() => setMobileOpen(false)}
           />
 
-          {/* Action buttons */}
+          {/* Actions remain inside the same navbar surface. */}
           <HeaderActionButtons
             isAuthenticated={isAuthenticated}
             cta={cta}

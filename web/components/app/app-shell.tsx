@@ -6,14 +6,17 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
+  ArrowRight,
   ChevronRight,
   CreditCard,
+  Crown,
   History,
   LayoutDashboard,
   LogOut,
   Menu,
   PanelLeft,
   ShieldCheck,
+  Zap,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -255,7 +258,22 @@ function SidebarContent({
         ) : null}
       </nav>
 
-      <div className="mt-auto space-y-4">
+      <div className={cn("mt-auto", rail ? "space-y-2" : "space-y-3")}>
+        {onToggleRail ? (
+          <div className="hidden justify-center lg:flex">
+            <button
+              type="button"
+              onClick={onToggleRail}
+              aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
+              title={rail ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!rail}
+              className="grid size-9 place-items-center rounded-lg text-ink-faint transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+            >
+              <PanelLeft aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+        ) : null}
+
         {/* Plan: the tier and how much of it is left, always visible. One
             line and a meter; the header's download button stays the screen's
             only filled call to action. The rail keeps just the way in. */}
@@ -264,33 +282,86 @@ function SidebarContent({
             href="/dashboard/billing"
             onClick={onNavigate}
             title={plan.isPaid ? "Manage plan" : "Upgrade"}
-            className="mx-auto grid size-9 place-items-center rounded-lg text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.96]"
+            className="mx-auto grid size-9 place-items-center rounded-lg text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
           >
-            <CreditCard className="size-4" />
+            {plan.isPaid ? (
+              <Crown className="size-4 text-[#f0d59e]" aria-hidden="true" />
+            ) : (
+              <CreditCard className="size-4" aria-hidden="true" />
+            )}
             <span className="sr-only">
               {plan.isPaid ? "Manage plan" : "Upgrade"}
             </span>
           </Link>
-        ) : (
-          <div className="rounded-xl border border-hairline-subtle bg-white/[0.02] p-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[13.5px] font-semibold text-ink">
-                {plan.name} plan
-              </span>
+        ) : plan.isPaid ? (
+          <div className="relative isolate overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-white/[0.04] via-white/[0.02] to-white/[0.005] px-3 py-2.5 shadow-card backdrop-blur-xl backdrop-saturate-150 transition-colors hover:border-white/[0.1] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-gradient-to-r before:from-transparent before:via-[#f0d59e]/35 before:to-transparent">
+            {/* Header: Plan tier badge & Manage action */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-[#f0d59e]/30 bg-gradient-to-b from-[#f0d59e]/15 to-[#f0d59e]/[0.04] text-[#f0d59e] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.22)]">
+                  <Crown className="size-3" aria-hidden="true" />
+                </span>
+                <span className="truncate text-[12.5px] font-semibold text-ink">
+                  {plan.name} plan
+                </span>
+              </div>
               <Link
                 href="/dashboard/billing"
                 onClick={onNavigate}
-                className="text-[13px] font-medium text-brand-300 transition-colors hover:text-brand-200"
+                className="inline-flex h-6 shrink-0 items-center rounded-md border border-white/[0.08] bg-white/[0.03] px-2 text-[11px] font-medium text-ink-secondary transition-all duration-150 ease-out hover:border-white/[0.14] hover:bg-white/[0.07] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
               >
-                {plan.isPaid ? "Manage" : "Upgrade"}
+                Manage
               </Link>
             </div>
-            <Meter
-              label="Credits"
-              used={plan.creditsUsed}
-              limit={plan.creditLimit}
-              className="mt-3"
-            />
+
+            {/* Resource meter */}
+            <div className="mt-2">
+              <Meter
+                label="Credits"
+                used={plan.creditsUsed}
+                limit={plan.creditLimit}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="relative isolate overflow-hidden rounded-xl border border-white/[0.06] bg-gradient-to-b from-white/[0.04] via-white/[0.02] to-white/[0.005] px-3 py-2.5 shadow-card backdrop-blur-xl backdrop-saturate-150 transition-colors hover:border-white/[0.1]">
+            {/* Header: Plan tier & icon */}
+            <div className="flex items-center gap-1.5">
+              <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-brand-400/20 bg-brand-400/10 text-brand-300">
+                <Zap className="size-3" aria-hidden="true" />
+              </span>
+              <span className="text-[12.5px] font-semibold text-ink">Free plan</span>
+            </div>
+
+            {/* Resource meter */}
+            <div className="mt-2">
+              <Meter
+                label="Credits"
+                used={plan.creditsUsed}
+                limit={plan.creditLimit}
+              />
+            </div>
+
+            {/* Upgrade prompt & CTA */}
+            <div className="mt-2 space-y-2">
+              <p className="text-[11px] leading-snug text-ink-secondary">
+                {plan.creditLimit > 0 && plan.creditsUsed >= plan.creditLimit
+                  ? "You've used all 120 credits. Upgrade for more credits and live assistance."
+                  : "Unlock screen capture, advanced AI models & more credits."}
+              </p>
+
+              <Link
+                href="/dashboard/billing#plans"
+                onClick={onNavigate}
+                className="group flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-3 text-[12px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+              >
+                <span>Upgrade to Pro</span>
+                <ArrowRight
+                  className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
+            </div>
           </div>
         )}
 
@@ -328,34 +399,19 @@ function SidebarContent({
             </Link>
           )}
 
-          {/* Sign out stays a visible row rather than hiding in the avatar
-              menu; collapse shares its line so neither floats on its own. */}
-          <div className={cn("flex items-center", rail ? "flex-col gap-0.5" : "justify-between")}>
-            <button
-              type="button"
-              onClick={onSignOut}
-              title={rail ? "Sign out" : undefined}
-              className={cn(
-                "group flex items-center rounded-xl text-[13.5px] font-medium text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.97]",
-                rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
-              )}
-            >
-              <LogOut className="size-4 shrink-0 text-ink-faint transition-colors group-hover:text-ink-tertiary" />
-              {rail ? <span className="sr-only">Sign out</span> : "Sign out"}
-            </button>
-            {onToggleRail ? (
-              <button
-                type="button"
-                onClick={onToggleRail}
-                aria-label={rail ? "Expand sidebar" : "Collapse sidebar"}
-                title={rail ? "Expand sidebar" : "Collapse sidebar"}
-                aria-expanded={!rail}
-                className="hidden size-10 place-items-center rounded-xl text-ink-faint transition-[color,background-color,scale] duration-150 ease-out hover:bg-white/[0.04] hover:text-ink active:scale-[0.96] lg:grid"
-              >
-                <PanelLeft aria-hidden="true" className="size-4" />
-              </button>
-            ) : null}
-          </div>
+          {/* Sign out */}
+          <button
+            type="button"
+            onClick={onSignOut}
+            title={rail ? "Sign out" : undefined}
+            className={cn(
+              "group flex items-center rounded-xl text-[13.5px] font-medium text-ink-tertiary transition-[color,background-color,scale] duration-150 ease-out hover:bg-danger-dim hover:text-danger active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger",
+              rail ? "mx-auto grid size-9 place-items-center" : "h-10 w-full gap-3 px-3",
+            )}
+          >
+            <LogOut className="size-4 shrink-0 text-ink-faint transition-colors group-hover:text-danger" />
+            {rail ? <span className="sr-only">Sign out</span> : "Sign out"}
+          </button>
         </div>
       </div>
     </div>
@@ -474,12 +530,12 @@ export function AppShell({
 
       {/* ── Content column ──────────────────────────────────────────────── */}
       <div className="lg:ps-(--sidebar-width)">
-        <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-hairline-subtle bg-surface-base/85 px-4 backdrop-blur-xl md:px-6">
+        <header className="sticky top-0 z-20 flex h-13 items-center gap-2.5 border-b border-hairline-subtle bg-surface-base/85 px-3.5 backdrop-blur-xl pt-[env(safe-area-inset-top,0px)] sm:h-12 sm:gap-3 sm:px-6">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Open navigation"
-            className="flex size-11 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink transition-[scale] duration-150 ease-out active:scale-[0.96] lg:hidden"
+            className="flex size-9 items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-ink transition-[scale,background-color] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08] lg:hidden"
           >
             <Menu className="size-4" />
           </button>
@@ -508,7 +564,7 @@ export function AppShell({
               }}
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              className="flex min-h-11 items-center gap-2 rounded-full border border-hairline bg-white/[0.04] py-1 ps-1 pe-2.5 transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08]"
+              className="flex items-center rounded-full border border-hairline bg-white/[0.04] p-0.5 transition-[color,background-color,border-color,scale] duration-150 ease-out active:scale-[0.96] hover:bg-white/[0.08] sm:py-1 sm:ps-1 sm:pe-2.5 sm:gap-2"
             >
               <span className="flex size-7 items-center justify-center rounded-full bg-brand-400 font-mono text-[11px] font-bold text-brand-fg">
                 {user.initials}
@@ -589,7 +645,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main" className="mf-app mx-auto max-w-[1440px] px-4 py-5 md:px-6 md:py-7">
+        <main id="main" className="mf-app mx-auto max-w-[1440px] px-3.5 py-4 sm:px-6 sm:py-6 md:py-7">
           {children}
         </main>
       </div>

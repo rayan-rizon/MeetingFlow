@@ -1,0 +1,108 @@
+.glass {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #050505;
+  --light-x: 0px;
+  --light-y: 0px;
+  --cursor-x: 50%;
+  --cursor-y: 320px;
+}
+
+/* Side lighting gives the glass depth without putting a hot spot under copy. */
+.light {
+  position: absolute;
+  inset: -80px -12% auto;
+  height: 900px;
+  background:
+    radial-gradient(ellipse 18% 44% at 16% 42%, color-mix(in srgb, var(--glass-accent) 48%, transparent), transparent 76%),
+    radial-gradient(ellipse 20% 45% at 84% 30%, color-mix(in srgb, var(--glass-accent) 36%, transparent), transparent 76%),
+    radial-gradient(ellipse 42% 18% at 50% 76%, color-mix(in srgb, var(--glass-accent) 13%, transparent), transparent 80%);
+  translate: var(--light-x) var(--light-y);
+  animation: light-drift 12s cubic-bezier(0.77, 0, 0.175, 1) infinite alternate;
+}
+
+.flutes {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg,
+    rgb(0 0 0 / 48%) 0px,
+    rgb(0 0 0 / 8%) 10px,
+    rgb(255 227 205 / 3%) 22px,
+    rgb(255 227 205 / 7%) 29px,
+    rgb(255 227 205 / 13%) 31px,
+    rgb(0 0 0 / 48%) 33px,
+    rgb(0 0 0 / 30%) 36px);
+  mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 55%, transparent 90%);
+}
+
+.reflection {
+  position: absolute;
+  inset: -80px -12% auto;
+  height: 900px;
+  background: radial-gradient(ellipse 14% 40% at 81% 34%, color-mix(in srgb, var(--glass-warm) 12%, transparent), transparent 72%);
+  translate: var(--light-x) var(--light-y);
+  animation: light-drift 14s cubic-bezier(0.77, 0, 0.175, 1) -6s infinite alternate-reverse;
+  opacity: 0.25;
+  transition: opacity 600ms ease;
+}
+
+.glass[data-active="true"] .reflection { opacity: 0.8; }
+
+/* A local pool of light follows the pointer, striped by the glass ribs. */
+.cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 560px;
+  height: 560px;
+  background: radial-gradient(circle,
+    color-mix(in srgb, var(--glass-warm) 15%, transparent),
+    color-mix(in srgb, var(--glass-accent) 22%, transparent) 24%,
+    color-mix(in srgb, var(--glass-accent) 7%, transparent) 48%,
+    transparent 70%);
+  mask-image: repeating-linear-gradient(90deg, #000 0 25px, rgb(0 0 0 / 35%) 29px, #000 36px);
+  transform: translate3d(calc(var(--cursor-x) - 50%), calc(var(--cursor-y) - 50%), 0);
+  opacity: 0;
+  transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .glass[data-active="true"] .cursor { opacity: 1; }
+}
+
+@keyframes light-drift {
+  from { transform: translate3d(-28px, -18px, 0) scale(0.96); }
+  to { transform: translate3d(36px, 24px, 0) scale(1.06); }
+}
+
+.glass[data-visible="false"] .light,
+.glass[data-visible="false"] .reflection { animation-play-state: paused; }
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 39% 48% at 50% 29%, rgb(0 0 0 / 94%) 12%, rgb(0 0 0 / 75%) 48%, transparent 100%),
+    linear-gradient(to bottom, rgb(0 0 0 / 30%), transparent 24%, #000 82%);
+}
+
+@media (max-width: 640px) {
+  .light, .reflection { height: 820px; inset-inline: -55%; opacity: 0.7; }
+  .scrim {
+    background:
+      radial-gradient(ellipse 60% 48% at 50% 34%, rgb(0 0 0 / 90%), rgb(0 0 0 / 60%) 60%, transparent),
+      linear-gradient(to bottom, rgb(0 0 0 / 25%), transparent 20%, #000 85%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (hover: none) {
+  .light, .reflection { translate: none; }
+  .reflection { transition: none; }
+  .cursor { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .light, .reflection { animation: none; transform: none; }
+}

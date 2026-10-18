@@ -8,9 +8,9 @@ import { FeatureShowcase } from "./FeatureShowcase";
  * width, so the UI is legible) and a row of compact details underneath.
  */
 
-/* Near-black card with a lit top edge; the border warms on hover. */
+/* Elevated card with subtle gradient surface, crisp rim, and responsive hover lift. */
 const CARD =
-  "group relative isolate flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-white/[0.06] bg-[#050506] px-4 py-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] transition-colors duration-300 hover:border-white/[0.12] sm:px-6 sm:py-6";
+  "group relative isolate flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0b0b0f] to-[#060608] px-4 py-5 shadow-card transition-all duration-300 hover:border-white/[0.16] hover:shadow-panel hover:-translate-y-0.5 sm:px-6 sm:py-6";
 
 const PLATFORMS = [ZoomIcon, GoogleMeetIcon, TeamsIcon, WebexIcon, SlackIcon];
 
@@ -32,10 +32,16 @@ export function Features() {
   return (
     <section
       id="features"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-4 py-24 sm:px-6 md:px-10 lg:py-32"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4 py-24 sm:px-6 md:px-10 lg:py-32"
     >
+      {/* ── Section Atmosphere & Depth ────────────────────────────────────── */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-        <div className="absolute top-1/3 right-0 size-[760px] translate-x-1/4 rounded-full bg-[radial-gradient(circle,rgba(255,85,0,0.08),transparent_70%)] blur-3xl" />
+        {/* Warm amber atmosphere on upper right */}
+        <div className="absolute top-1/4 -right-20 h-[650px] w-[650px] rounded-full bg-[radial-gradient(circle,rgba(255,85,0,0.06),transparent_70%)] blur-3xl" />
+        {/* Cool slate ambient depth on lower left */}
+        <div className="absolute top-2/3 -left-20 h-[650px] w-[650px] rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.35),transparent_70%)] blur-3xl" />
+        {/* Architectural dot lattice */}
+        <div className="absolute inset-0 bg-lattice opacity-20 [mask-image:radial-gradient(ellipse_at_center,black_45%,transparent_75%)]" />
       </div>
 
       <div className="mx-auto max-w-content">

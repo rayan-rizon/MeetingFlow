@@ -9,16 +9,25 @@ export function SectionBadge({
 }) {
   return (
     <span
+      data-section-badge
       className={cn(
-        "inline-flex items-center gap-2.5 rounded-full border border-white/[0.08] bg-zinc-900/80 px-3.5 py-1 leading-tight shadow-[0_2px_8px_rgba(0,0,0,0.3)] backdrop-blur-md",
+        "group relative inline-flex items-center gap-2 rounded-full border border-white/[0.12] bg-gradient-to-b from-white/[0.08] via-white/[0.03] to-white/[0.015] px-3.5 py-1 text-xs shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2),0_4px_16px_rgba(0,0,0,0.45)] backdrop-blur-xl transition-[border-color,box-shadow,background-color] duration-200 ease-out hover:border-white/[0.22] hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.3),0_6px_20px_rgba(0,0,0,0.6)] select-none",
         className,
       )}
     >
-      <span className="relative flex size-1.5">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-400 opacity-75" />
-        <span className="relative inline-flex size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.9)]" />
+      {/* Directional top specular hairline reflection */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px rounded-t-full bg-gradient-to-r from-transparent via-white/[0.35] to-transparent"
+      />
+
+      {/* Jewel-like live indicator pip */}
+      <span className="relative flex size-1.5 shrink-0 items-center justify-center">
+        <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_#ff5500] animate-pulse" />
       </span>
-      <span className="font-badge text-[11.5px] font-bold tracking-wide uppercase text-brand-300">
+
+      {/* Refined optical typography */}
+      <span className="text-[11.5px] font-semibold tracking-[-0.01em] text-zinc-200 transition-colors duration-200 group-hover:text-white">
         {children}
       </span>
     </span>

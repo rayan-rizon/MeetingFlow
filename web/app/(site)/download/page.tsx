@@ -10,7 +10,6 @@ import {
 import { keywordsFor, pageMetadata } from "@/lib/seo";
 import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { DownloadButton } from "@/components/site/download-button";
-import { HeroAppReplicaClient } from "@/components/landing-primary/HeroAppReplicaClient";
 import { LandingScrollReveal } from "@/components/landing-primary/LandingScrollReveal";
 import { SectionHeading } from "@/components/landing-primary/SectionHeading";
 import { detectPlatform, getReleases, type PlatformId } from "@/lib/downloads";
@@ -117,126 +116,151 @@ const windowsInstallSteps = [
    Page
    ──────────────────────────────────────────────────────────────────────────── */
 
-export default async function DownloadPage() {
+export default async function DownloadPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ os?: string }>;
+}) {
   const headerList = await headers();
   const userAgent = headerList.get("user-agent") ?? "";
-  const detected = detectPlatform(userAgent);
+  const params = searchParams ? await searchParams : {};
+  const requested = params.os?.startsWith("mac")
+    ? "mac"
+    : params.os?.startsWith("win")
+      ? "windows"
+      : null;
+  const detected = requested ?? detectPlatform(userAgent);
   const releases = getReleases();
 
-  // Offer the visitor's own platform when it has a build; otherwise the
-  // first build that exists. A Windows visitor still sees the Mac button,
-  // but is told plainly where Windows stands right beneath it.
   const yours = releases.find((release) => release.id === detected) ?? null;
   const primary =
-    yours?.status === "live"
-      ? yours
-      : (releases.find((release) => release.status === "live") ?? null);
+    detected ? (yours?.status === "live" ? yours : null) : (releases.find((release) => release.status === "live") ?? null);
   const unavailable = releases.filter((release) => release.status !== "live");
   const windowsAvailable = releases.some((release) => release.id === "windows" && release.status === "live");
   const steps = primary?.id === "windows" ? windowsInstallSteps : installSteps;
+  const autoStart = Boolean(requested && primary);
 
   return (
     <LandingScrollReveal>
       {/* ── Hero ────────────────────────────────────────────────────────── */}
       <section
         data-hero
-        className="relative isolate overflow-hidden bg-grain px-6 pt-32 pb-16 md:px-10 md:pb-24"
+        className="relative isolate overflow-hidden bg-[#030305] bg-grain px-6 pt-32 pb-20 md:px-10 md:pb-28"
       >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-          {/* Clean neutral specular sheen at the top */}
-          <div className="absolute -top-40 left-1/2 h-[500px] w-[900px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_top,rgba(255,255,255,0.035),transparent_65%)]" />
-          {/* Brand glow shifted down behind the interactive app preview & CTA */}
-          <div
-            data-hero-glow
-            className="absolute top-96 left-1/2 h-[650px] w-[1100px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-rgb)/0.15),transparent_65%)]"
-          />
-          <div className="absolute inset-0 bg-lattice opacity-30 [mask-image:radial-gradient(ellipse_at_center,black_50%,transparent_90%)]" />
-          <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-surface-base to-transparent" />
+        {/* ── Section Atmosphere & Depth ────────────────────────────────── */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          {/* Top ambient brand aura */}
+          <div className="absolute -top-28 left-1/2 h-[520px] w-[960px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_top,rgba(255,85,0,0.11),transparent_70%)] blur-2xl" />
+          {/* Central pedestal stage lighting */}
+          <div className="absolute top-1/2 left-1/2 h-[600px] w-[850px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.38),transparent_70%)] blur-3xl" />
+          {/* Architectural dot lattice with smooth radial vignette */}
+          <div className="absolute inset-0 bg-lattice opacity-25 [mask-image:radial-gradient(ellipse_at_center,black_45%,transparent_80%)]" />
+          {/* Bottom fade into next section */}
+          <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#030305] to-transparent" />
         </div>
 
         <div data-hero-copy className="mx-auto flex max-w-content flex-col items-center text-center">
-          {/* The brand mark, crisp against clean dark obsidian foundation */}
-          <div
-            className="animate-rise relative flex size-24 items-center justify-center"
-            style={{ animationDelay: "40ms" }}
-          >
-            <Image
-              src="/logo.svg"
-              alt="Meeting Flow"
-              width={88}
-              height={88}
-              unoptimized
-              priority
-              className="relative size-[88px] drop-shadow-[0_12px_28px_rgba(0,0,0,0.7)]"
-            />
-          </div>
+          {/* Eyebrow badge (Single badge, adaptive state) */}
+          {autoStart ? (
+            <div
+              className="animate-rise inline-flex items-center gap-2 rounded-full border border-ok/25 bg-ok/10 px-3.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-ok backdrop-blur-md"
+              style={{ animationDelay: "40ms" }}
+            >
+              <span className="size-1.5 rounded-full bg-ok shadow-[0_0_8px_rgba(52,211,153,0.9)]" />
+              Download started
+            </div>
+          ) : (
+            <div
+              className="animate-rise inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-3.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-ink-secondary backdrop-blur-md"
+              style={{ animationDelay: "40ms" }}
+            >
+              <span className="size-1.5 rounded-full bg-brand-400 shadow-[0_0_8px_rgba(255,85,0,0.9)]" />
+              Official Desktop Client
+            </div>
+          )}
 
-          <h1
-            className="animate-rise mt-9 font-display text-[clamp(2.6rem,6vw,4.2rem)] leading-[1.04] font-extrabold tracking-[-0.035em] text-balance text-ink"
-            style={{ animationDelay: "120ms" }}
-          >
-            Download <span className="text-gradient-brand">Meeting Flow</span>
-          </h1>
+          {autoStart ? (
+            <h1
+              className="animate-rise mt-6 font-display text-[clamp(2.4rem,6vw,4.2rem)] leading-[1.06] font-extrabold tracking-[-0.035em] text-balance text-ink"
+              style={{ animationDelay: "80ms" }}
+            >
+              Thanks for downloading.
+              <span className="mt-2 block"><span className="text-gradient-brand">A few steps left.</span></span>
+            </h1>
+          ) : (
+            <h1
+              className="animate-rise mt-6 font-display text-[clamp(2.4rem,6vw,4.2rem)] leading-[1.06] font-extrabold tracking-[-0.035em] text-balance text-ink"
+              style={{ animationDelay: "80ms" }}
+            >
+              Download <span className="text-gradient-brand">Meeting Flow</span>
+            </h1>
+          )}
+
           <p
-            className="animate-rise mx-auto mt-5 max-w-[52ch] text-[16px] leading-[1.65] text-pretty text-ink-secondary md:text-[17px]"
-            style={{ animationDelay: "200ms" }}
+            className="animate-rise mx-auto mt-4 max-w-[48ch] text-[16px] leading-[1.65] text-pretty text-ink-secondary md:text-[17.5px]"
+            style={{ animationDelay: "180ms" }}
           >
-            Real-time answers, live transcription and guidance grounded in your
-            documents and screen. Choose your platform below to download Meeting Flow.
+            {autoStart
+              ? "Your download starts by itself. If it did not, start it yourself below."
+              : "Real-time AI answers, live transcription, and guidance grounded in your documents and screen. Free plan included."}
           </p>
 
-          <div className="animate-rise mt-9" style={{ animationDelay: "280ms" }}>
+          {/* Primary CTA button with hero scaling */}
+          <div className="animate-rise mt-8 flex flex-col items-center" style={{ animationDelay: "240ms" }}>
             {primary ? (
-              <DownloadButton href={primary.href} platform={primary.id} name={primary.name} beta={primary.beta} />
+              <div className="flex flex-col items-center gap-3">
+                <DownloadButton href={primary.href} platform={primary.id} name={primary.name} autoStart={autoStart} size="hero" />
+
+                <p className="text-xs text-ink-tertiary">
+                  {primary.requirement}
+                </p>
+              </div>
             ) : (
               <span className="inline-flex h-14 items-center gap-2 rounded-full border border-hairline bg-white/[0.03] px-8 text-[15px] font-semibold text-ink-tertiary">
                 <Clock className="size-4" />
-                The first build is on its way
+                {yours ? `${yours.name} download is coming soon` : "Desktop downloads are coming soon"}
               </span>
             )}
           </div>
 
-          {/* Build facts, the way every download page lists them */}
-          <div
-            className="animate-rise flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[12.5px] text-ink-tertiary"
-            style={{ animationDelay: "340ms" }}
-          >
-            {primary ? <span>{primary.requirement}</span> : null}
-            <span className="hidden text-white/15 sm:inline">|</span>
-            <Link href="/changelog" className="font-semibold text-ink-secondary transition-colors hover:text-brand-300">
-              Release notes
+          {/* Secondary platforms & alternatives */}
+          <div className="animate-rise mt-6 flex flex-wrap items-center justify-center gap-2.5" style={{ animationDelay: "300ms" }}>
+            {unavailable.map((release) => {
+              const Icon = platformIcon[release.id];
+              return (
+                <Link
+                  key={release.id}
+                  href={`#${release.id}`}
+                  className="inline-flex items-center gap-2 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-[12.5px] font-medium text-ink-secondary transition-all duration-200 hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
+                >
+                  <Icon size={14} className="text-ink-tertiary" />
+                  <span>{release.name} (x64) · Coming soon</span>
+                  <ArrowRight className="size-3 text-ink-faint" />
+                </Link>
+              );
+            })}
+            <Link
+              href="/pricing"
+              className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-4 py-2 text-[12.5px] font-medium text-ink-secondary transition-all duration-200 hover:border-white/20 hover:bg-white/[0.06] hover:text-white"
+            >
+              <span>View plans & pricing</span>
+              <ArrowRight className="size-3 text-ink-faint" />
             </Link>
           </div>
 
-          {unavailable.map((release) => {
-            const Icon = platformIcon[release.id];
-            return (
-              <Link
-                key={release.id}
-                href={`#${release.id}`}
-                className="animate-rise mt-5 inline-flex items-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.02] px-4 py-1.5 text-[12.5px] font-medium text-ink-secondary transition-colors hover:border-white/[0.12] hover:text-ink"
-                style={{ animationDelay: "400ms" }}
-              >
-                <Icon size={13} className="text-ink-tertiary" />
-                {release.id === detected
-                  ? `On ${release.name}? Your build is coming soon`
-                  : `${release.name} — coming soon`}
-                <ArrowRight className="size-3" />
-              </Link>
-            );
-          })}
-        </div>
-
-        {/* Product shot, tilting flat as it scrolls in */}
-        <div className="mx-auto max-w-content [perspective:1600px]">
-          <div data-hero-tilt className="will-change-transform">
-            <HeroAppReplicaClient />
-          </div>
         </div>
       </section>
 
       {/* ── Install steps ───────────────────────────────────────────────── */}
-      <section id="install" className="mf-seam scroll-mt-24 px-6 py-24 md:px-10">
+      <section
+        id="install"
+        className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 md:py-24"
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          <div className="absolute top-1/2 left-1/2 h-[500px] w-[900px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.05),transparent_70%)] blur-2xl" />
+          <div className="absolute inset-0 bg-lattice opacity-20 [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_75%)]" />
+        </div>
+
         <div className="mx-auto max-w-content">
           <SectionHeading
             badge="Install"
@@ -245,39 +269,41 @@ export default async function DownloadPage() {
             description="Nothing to configure in a dashboard first — the app walks you through the rest on first launch."
           />
 
-          <ol data-cascade className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <ol data-cascade className="mt-8 grid gap-4 sm:mt-12 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
             {steps.map((step, i) => (
               <li key={step.title} className="flex">
-                <article className="flex w-full flex-col overflow-hidden rounded-[24px] border border-white/[0.07] bg-[#101010]">
-                  {step.image ? <div aria-hidden="true" className="relative aspect-[3/2] overflow-hidden border-b border-white/[0.04] bg-[#202020]">
-                    <Image
-                      src={step.image}
-                      alt=""
-                      fill
-                      sizes="(max-width: 639px) calc(100vw - 48px), (max-width: 767px) calc((100vw - 68px) / 2), (max-width: 1023px) calc((100vw - 100px) / 2), (max-width: 1279px) calc((100vw - 140px) / 4), 285px"
-                      loading="lazy"
-                      className="object-cover"
-                    />
-                    {i === 1 ? (
+                <article className="group flex w-full flex-col overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0c0c10] to-[#070709] shadow-card transition-[transform,box-shadow,border-color] duration-200 ease-out hover:border-white/[0.16] hover:shadow-panel hover:-translate-y-1 active:scale-[0.98] sm:rounded-[24px]">
+                  {step.image ? (
+                    <div aria-hidden="true" className="relative aspect-[16/10] overflow-hidden border-b border-white/[0.06] bg-[#111116] sm:aspect-[3/2]">
                       <Image
-                        src="/images/download/meeting-flow-app-icon-v1.webp"
+                        src={step.image}
                         alt=""
-                        width={384}
-                        height={384}
-                        sizes="(max-width: 639px) 30vw, (max-width: 1023px) 15vw, 100px"
+                        fill
+                        sizes="(max-width: 639px) calc(100vw - 48px), (max-width: 767px) calc((100vw - 68px) / 2), (max-width: 1023px) calc((100vw - 100px) / 2), (max-width: 1279px) calc((100vw - 140px) / 4), 285px"
                         loading="lazy"
-                        className="absolute top-[24%] left-[12%] w-[30%] -rotate-[8deg] drop-shadow-[0_12px_10px_rgba(0,0,0,0.25)]"
+                        className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                       />
-                    ) : null}
-                  </div> : null}
-                  <div className="flex flex-1 flex-col px-5 py-6 xl:px-6">
-                    <p className="text-[11px] font-semibold tracking-[0.08em] text-brand-300 uppercase">
+                      {i === 1 ? (
+                        <Image
+                          src="/images/download/meeting-flow-app-icon-v1.webp"
+                          alt=""
+                          width={384}
+                          height={384}
+                          sizes="(max-width: 639px) 30vw, (max-width: 1023px) 15vw, 100px"
+                          loading="lazy"
+                          className="absolute top-[24%] left-[12%] w-[30%] -rotate-[8deg] drop-shadow-[0_12px_10px_rgba(0,0,0,0.35)]"
+                        />
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div className="flex flex-1 flex-col px-5 py-5 sm:px-5 sm:py-6 xl:px-6">
+                    <p className="text-[10.5px] font-semibold tracking-[0.08em] text-brand-300 uppercase sm:text-[11px]">
                       Step {i + 1}
                     </p>
-                    <h3 className="mt-2 font-display text-[19px] leading-snug font-bold tracking-[-0.025em] text-ink">
+                    <h3 className="mt-1 font-display text-[17px] leading-snug font-bold tracking-[-0.02em] text-ink sm:mt-2 sm:text-[19px] sm:tracking-[-0.025em]">
                       {step.title}
                     </h3>
-                    <p className="mt-2.5 text-[14.5px] leading-[1.65] text-pretty text-ink-secondary">
+                    <p className="mt-1.5 text-[13.5px] leading-[1.6] text-pretty text-ink-secondary sm:mt-2.5 sm:text-[14.5px] sm:leading-[1.65]">
                       {step.body}
                     </p>
                   </div>
@@ -289,7 +315,16 @@ export default async function DownloadPage() {
       </section>
 
       {/* ── System requirements, one card per platform ─────────────────── */}
-      <section id="requirements" className="mf-seam scroll-mt-24 px-6 py-24 md:px-10">
+      <section
+        id="requirements"
+        className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#020204] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 md:py-24"
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          <div className="absolute top-1/3 right-1/4 h-[550px] w-[550px] rounded-full bg-[radial-gradient(circle,rgba(255,85,0,0.05),transparent_70%)] blur-3xl" />
+          <div className="absolute top-2/3 left-1/4 h-[550px] w-[550px] rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.35),transparent_70%)] blur-3xl" />
+          <div className="absolute inset-0 bg-lattice opacity-20 [mask-image:radial-gradient(ellipse_at_center,black_40%,transparent_75%)]" />
+        </div>
+
         <div className="mx-auto max-w-content">
           <SectionHeading
             badge="System requirements"
@@ -298,7 +333,7 @@ export default async function DownloadPage() {
             description="Modest hardware and two audio permissions. Transcription works offline; answers need an internet connection."
           />
 
-          <div data-cascade className="mx-auto mt-14 grid max-w-4xl gap-4 md:grid-cols-2">
+          <div data-cascade className="mx-auto mt-8 grid max-w-4xl gap-4 sm:mt-14 sm:gap-5 md:grid-cols-2">
             {releases.map((release) => {
               const Icon = platformIcon[release.id];
               const live = release.status === "live";
@@ -308,10 +343,10 @@ export default async function DownloadPage() {
                 <article
                   key={release.id}
                   id={release.id}
-                  className={`relative flex scroll-mt-28 flex-col overflow-hidden rounded-[26px] border p-7 ${
+                  className={`group relative flex scroll-mt-28 flex-col overflow-hidden rounded-[22px] border p-5 shadow-card transition-all duration-300 hover:shadow-panel hover:-translate-y-0.5 sm:rounded-[26px] sm:p-7 ${
                     live
-                      ? "border-brand-400/30 bg-gradient-to-b from-brand-400/[0.07] to-[#0a0a0c]"
-                      : "border-white/[0.06] bg-[#0a0a0c]"
+                      ? "border-brand-400/35 bg-gradient-to-b from-brand-400/[0.08] via-[#0c0c0f] to-[#070709]"
+                      : "border-white/[0.08] bg-gradient-to-b from-[#0c0c10] to-[#070709]"
                   }`}
                 >
                   <div className="flex items-center gap-3.5">
@@ -329,7 +364,7 @@ export default async function DownloadPage() {
                         {release.name}
                       </h3>
                       {isYours ? (
-                        <p className="text-[12px] text-brand-300">Your platform</p>
+                        <p className="text-[12px] font-medium text-brand-300">Your platform</p>
                       ) : null}
                     </div>
                     <span
@@ -348,7 +383,7 @@ export default async function DownloadPage() {
                     {platformRequirements[release.id].map((row) => (
                       <div key={row.label} className="flex items-center justify-between gap-4 py-3">
                         <dt className="text-[13px] text-ink-tertiary">{row.label}</dt>
-                        <dd className="text-right text-[13.5px] text-ink">{row.value}</dd>
+                        <dd className="text-right text-[13.5px] font-medium text-ink">{row.value}</dd>
                       </div>
                     ))}
                   </dl>
@@ -360,7 +395,7 @@ export default async function DownloadPage() {
                         className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
                       >
                         <Icon size={15} />
-                        Download{release.beta ? " beta" : ""} for {release.name}
+                        Download for {release.name}
                       </a>
                     ) : (
                       <span className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/[0.06] bg-white/[0.02] text-[13.5px] font-semibold text-ink-tertiary">
@@ -377,8 +412,16 @@ export default async function DownloadPage() {
       </section>
 
       {/* ── Download FAQ ────────────────────────────────────────────────── */}
-      <section id="download-faq" className="mf-seam scroll-mt-24 px-6 py-24 md:px-10">
-        <div className="mx-auto grid max-w-content gap-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-14">
+      <section
+        id="download-faq"
+        className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 md:py-24"
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+          <div className="absolute top-0 left-1/3 h-[450px] w-[700px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.05),transparent_70%)] blur-2xl" />
+          <div className="absolute inset-0 bg-lattice opacity-15" />
+        </div>
+
+        <div className="mx-auto grid max-w-content gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-14">
           <div className="lg:sticky lg:top-24 lg:self-start">
             <SectionHeading
               align="left"
@@ -397,12 +440,12 @@ export default async function DownloadPage() {
             </SectionHeading>
           </div>
 
-          <div data-cascade className="space-y-3">
+          <div data-cascade className="space-y-2.5 sm:space-y-3">
             {faqs(windowsAvailable).map((item) => (
               <details
                 key={item.q}
                 name="download-faq"
-                className="group rounded-2xl border border-white/[0.05] bg-[#09080e]/80 p-5 transition-[border-color,background-color] duration-200 hover:border-white/[0.08] open:border-white/[0.09] open:bg-[#111017]"
+                className="group rounded-2xl border border-white/[0.07] bg-[#09080e]/90 p-4 shadow-card transition-all duration-200 hover:border-white/[0.14] open:border-brand-400/30 open:bg-[#101016] sm:p-5"
               >
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left [&::-webkit-details-marker]:hidden">
                   <span className="font-display text-base font-bold tracking-[-0.015em] text-[#e6e6ec] group-open:text-white">
@@ -419,9 +462,9 @@ export default async function DownloadPage() {
 
       {/* ── Final download bar ──────────────────────────────────────────── */}
       {primary ? (
-        <section className="px-6 pb-24 md:px-10">
+        <section className="relative isolate overflow-hidden bg-[#020204] bg-grain px-6 py-20 md:px-10">
           <div data-cascade className="mx-auto max-w-content">
-            <div className="flex flex-col items-center gap-6 rounded-[28px] border border-white/[0.07] bg-gradient-to-r from-brand-400/[0.1] via-[#0a0a0c] to-[#0a0a0c] p-6 text-center sm:p-8 md:flex-row md:text-left">
+            <div className="flex flex-col items-center gap-6 rounded-[28px] border border-white/[0.1] bg-gradient-to-r from-brand-400/[0.12] via-[#0c0c0f] to-[#070709] p-6 text-center shadow-panel sm:p-8 md:flex-row md:text-left">
               <Image
                 src="/logo.svg"
                 alt=""
@@ -443,7 +486,7 @@ export default async function DownloadPage() {
                 className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
               >
                 {primary.id === "windows" ? <WindowsIcon size={16} /> : <AppleIcon size={16} />}
-                Download{primary.beta ? " beta" : ""} for {primary.name}
+                Download for {primary.name}
               </a>
             </div>
           </div>

@@ -36,23 +36,36 @@ export function SectionHeading({
     <div
       className={cn(
         "mf-enter",
-        centered ? "mx-auto max-w-3xl text-center" : "max-w-2xl",
+        centered
+          ? "mx-auto max-w-3xl text-center"
+          : "mx-auto max-w-2xl text-center lg:mx-0 lg:text-left",
         className,
       )}
     >
-      <SectionBadge className="mb-5">{badge}</SectionBadge>
-      <h2 className="font-display text-[clamp(2.2rem,4.6vw,3.5rem)] leading-[1.08] font-extrabold tracking-[-0.03em] text-balance text-ink">
+      <div
+        className={cn(
+          "mb-4 sm:mb-5",
+          centered ? "flex justify-center" : "flex justify-center lg:justify-start",
+        )}
+      >
+        <SectionBadge>{badge}</SectionBadge>
+      </div>
+      <h2 className="font-display text-[clamp(2.35rem,6.8vw,3.6rem)] leading-[1.08] font-extrabold tracking-[-0.03em] text-balance text-ink">
         {title} <span className="text-gradient-brand">{accent}</span>
       </h2>
       <p
         className={cn(
-          "mt-5 max-w-[56ch] text-[16px] leading-[1.65] text-pretty text-ink-secondary md:text-[17px]",
-          centered && "mx-auto",
+          "mt-3.5 sm:mt-5 max-w-[56ch] text-[15px] sm:text-[16px] leading-[1.65] text-pretty text-ink-secondary md:text-[17px]",
+          centered ? "mx-auto" : "mx-auto lg:mx-0",
         )}
       >
         {description}
       </p>
-      {children ? <div className="mt-7">{children}</div> : null}
+      {children ? (
+        <div className={cn("mt-5 sm:mt-7", centered ? "" : "flex justify-center lg:justify-start")}>
+          {children}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { BatteryLow, CalendarClock, TriangleAlert } from "lucide-react";
 import {
-  Chip,
+  BatteryLow,
+  CalendarClock,
+  Crown,
+  TriangleAlert,
+  Zap,
+} from "lucide-react";
+import {
   Deck,
   DeckHeader,
   MICRO,
@@ -12,7 +17,6 @@ import {
   PageHead,
   Rail,
   RailCell,
-  type SignalTone,
   compact,
   num,
   pct,
@@ -36,20 +40,42 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function statusTone(status: string | null | undefined): SignalTone {
-  if (status === "past_due" || status === "unpaid") return "danger";
-  if (status === "canceled" || status === "incomplete") return "warn";
-  if (status === "trialing") return "info";
-  return "ok";
+function getStatusBadgeConfig(status: string | null | undefined) {
+  if (status === "past_due" || status === "unpaid") {
+    return {
+      label: status.replace("_", " "),
+      dot: "bg-danger shadow-[0_0_6px_rgba(248,113,113,0.5)]",
+      badge: "border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+    };
+  }
+  if (status === "canceled" || status === "incomplete") {
+    return {
+      label: status.replace("_", " "),
+      dot: "bg-warn shadow-[0_0_6px_rgba(251,191,36,0.5)]",
+      badge: "border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+    };
+  }
+  if (status === "trialing") {
+    return {
+      label: "trialing",
+      dot: "bg-info shadow-[0_0_6px_rgba(125,211,252,0.5)]",
+      badge: "border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+    };
+  }
+  return {
+    label: "active",
+    dot: "bg-ok shadow-[0_0_6px_rgba(52,211,153,0.5)]",
+    badge: "border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+  };
 }
 
 function Figure({ label, value }: { label: string; value: string }) {
   return (
-    <div>
-      <dt className={cn(MICRO, MUTED, "normal-case tracking-[0.04em]")}>
+    <div className="min-w-0" title={`${label}: ${value}`}>
+      <dt className={cn(MICRO, MUTED, "truncate normal-case tracking-[0.04em]")}>
         {label}
       </dt>
-      <dd className={cn(NUM, "mt-1 text-[14px] font-semibold text-ink")}>
+      <dd className={cn(NUM, "mt-1 truncate text-[13px] font-semibold text-ink sm:text-[14px]")}>
         {value}
       </dd>
     </div>
@@ -129,16 +155,44 @@ export default async function BillingPage({
         title="Billing"
         description="Your plan, what you have used of it this period, and how to change it."
       >
-        <Chip tone={statusTone(subscription?.status)}>
-          {subscription?.status ?? "active"}
-        </Chip>
-        <Chip tone="brand">{plan?.name ?? "Free"}</Chip>
-        {isPaid ? <Chip>{currency}</Chip> : null}
+        {(() => {
+          const statusCfg = getStatusBadgeConfig(subscription?.status);
+          return (
+            <span
+              className={cn(
+                "inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-medium shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]",
+                statusCfg.badge,
+              )}
+            >
+              <span
+                className={cn("size-1.5 shrink-0 rounded-full", statusCfg.dot)}
+                aria-hidden="true"
+              />
+              <span className="capitalize">{statusCfg.label}</span>
+            </span>
+          );
+        })()}
+        {isPaid ? (
+          <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-white/[0.14] bg-gradient-to-b from-white/[0.08] to-[#f0d59e]/[0.05] px-2.5 text-[11px] font-semibold tracking-[-0.01em] text-[#f0d59e] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] backdrop-blur-md">
+            <Crown className="size-3 text-[#f0d59e]" aria-hidden="true" />
+            <span>{plan?.name ?? "Premium"}</span>
+          </span>
+        ) : (
+          <span className="inline-flex h-6 items-center gap-1.5 rounded-full border border-white/[0.1] bg-gradient-to-b from-white/[0.06] to-white/[0.015] px-2.5 text-[11px] font-medium tracking-[-0.01em] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md">
+            <Zap className="size-3 text-ink-tertiary" aria-hidden="true" />
+            <span>{plan?.name ?? "Free"}</span>
+          </span>
+        )}
+        {isPaid && currency ? (
+          <span className="inline-flex h-6 items-center rounded-full border border-white/[0.1] bg-gradient-to-b from-white/[0.06] to-white/[0.015] px-2.5 text-[10.5px] font-semibold tracking-wide text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] backdrop-blur-md">
+            {currency.toUpperCase()}
+          </span>
+        ) : null}
       </PageHead>
 
       {/* Anything that needs the user's attention comes first. */}
       {pastDue ? (
-        <Deck className="flex items-start gap-3 border-danger/25 bg-danger-dim px-4 py-3">
+        <Deck className="flex items-start gap-3 border-danger/25 bg-danger-dim p-3.5 sm:px-4 sm:py-3">
           <TriangleAlert
             aria-hidden="true"
             className="mt-0.5 size-3.5 shrink-0 text-danger"
@@ -157,7 +211,7 @@ export default async function BillingPage({
       ) : null}
 
       {outOfCredits ? (
-        <Deck className="flex items-start gap-3 border-danger/25 bg-danger-dim px-4 py-3">
+        <Deck className="flex items-start gap-3 border-danger/25 bg-danger-dim p-3.5 sm:px-4 sm:py-3">
           <BatteryLow
             aria-hidden="true"
             className="mt-0.5 size-3.5 shrink-0 text-danger"
@@ -168,11 +222,11 @@ export default async function BillingPage({
             </p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-danger/85">
               Add a{" "}
-              <a href="#credit-packs" className="underline underline-offset-2">
+              <a href="#credit-packs" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
                 credit pack
               </a>{" "}
               to keep going right away, or{" "}
-              <a href="#plans" className="underline underline-offset-2">
+              <a href="#plans" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
                 upgrade your plan
               </a>
               .{resetsAt ? ` Your monthly credits refill on ${formatDate(resetsAt)}.` : ""}{" "}
@@ -182,7 +236,7 @@ export default async function BillingPage({
           </div>
         </Deck>
       ) : runningLow ? (
-        <Deck className="flex items-start gap-3 border-warn/25 bg-warn-dim px-4 py-3">
+        <Deck className="flex items-start gap-3 border-warn/25 bg-warn-dim p-3.5 sm:px-4 sm:py-3">
           <BatteryLow
             aria-hidden="true"
             className="mt-0.5 size-3.5 shrink-0 text-warn"
@@ -193,7 +247,7 @@ export default async function BillingPage({
             </p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-warn/85">
               A{" "}
-              <a href="#credit-packs" className="underline underline-offset-2">
+              <a href="#credit-packs" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
                 credit pack
               </a>{" "}
               never expires and is only used once your allowance runs out.
@@ -204,7 +258,7 @@ export default async function BillingPage({
       ) : null}
 
       {cancelling ? (
-        <Deck className="flex items-start gap-3 border-warn/25 bg-warn-dim px-4 py-3">
+        <Deck className="flex items-start gap-3 border-warn/25 bg-warn-dim p-3.5 sm:px-4 sm:py-3">
           <CalendarClock
             aria-hidden="true"
             className="mt-0.5 size-3.5 shrink-0 text-warn"
@@ -220,7 +274,14 @@ export default async function BillingPage({
         </Deck>
       ) : null}
 
-      {isPaid ? <a href="/billing/change" className="inline-block text-sm text-ink-secondary underline">Review or undo a scheduled plan change</a> : null}
+      {isPaid ? (
+        <a
+          href="/billing/change"
+          className="inline-flex min-h-[44px] items-center text-xs text-ink-secondary underline underline-offset-4 hover:text-ink active:opacity-70"
+        >
+          Review or undo a scheduled plan change
+        </a>
+      ) : null}
 
       <Rail className="lg:grid-cols-4">
         <RailCell
@@ -275,14 +336,14 @@ export default async function BillingPage({
         />
       </Rail>
 
-      <div className="grid grid-cols-12 gap-4">
+      <div className="grid grid-cols-12 gap-3 sm:gap-4">
         <Deck className="col-span-12 lg:col-span-7">
           <DeckHeader
             tone="brand"
             title="This billing period"
             note="Pack credits are used after your monthly allowance is exhausted."
           />
-          <div className="space-y-4 p-4">
+          <div className="space-y-4 p-3.5 sm:p-4">
             <Meter
               label="Monthly credits"
               pct={Math.min(usedShare, 100)}
@@ -298,7 +359,7 @@ export default async function BillingPage({
                 </span>
               }
             />
-            <dl className="grid gap-x-6 gap-y-3 border-t border-hairline-subtle pt-3 sm:grid-cols-3">
+            <dl className="grid grid-cols-3 gap-2 border-t border-hairline-subtle pt-3 sm:gap-x-6 sm:gap-y-3">
               <Figure
                 label="Pack balance"
                 value={`${num(packBalance, Number.isInteger(packBalance) ? 0 : 1)} credits`}
@@ -320,7 +381,7 @@ export default async function BillingPage({
             title="Payment and pricing"
             note="Cards, invoices and receipts live in the Stripe customer portal — we never store card details."
           />
-          <div className="p-4">
+          <div className="p-3.5 sm:p-4">
             <p className={cn(MICRO, MUTED, "mb-2.5")}>
               Credit cost by capability
             </p>
@@ -336,7 +397,7 @@ export default async function BillingPage({
               ].map(([label, price]) => (
                 <div
                   key={label}
-                  className="mf-row-nudge flex items-baseline justify-between gap-3 py-2"
+                  className="mf-row-nudge flex items-baseline justify-between gap-2 py-2 sm:gap-3"
                 >
                   <dt className="text-[12px] text-ink-secondary">{label}</dt>
                   <dd className={cn(NUM, "text-[12px] text-ink")}>{price}</dd>
@@ -347,8 +408,9 @@ export default async function BillingPage({
         </Deck>
       </div>
 
-      <section id="credit-packs" className="space-y-3 scroll-mt-24">
+      <section id="credit-packs" className="space-y-3 scroll-mt-20 sm:scroll-mt-24">
         <PageHead
+          as="h2"
           eyebrow="Add-on balance"
           title="Credit packs"
           description="For a heavy week without moving to a larger monthly plan."
@@ -356,8 +418,9 @@ export default async function BillingPage({
         <CreditPackSelector packs={packs} />
       </section>
 
-      <section id="plans" className="space-y-3 scroll-mt-24">
+      <section id="plans" className="space-y-3 scroll-mt-20 sm:scroll-mt-24">
         <PageHead
+          as="h2"
           eyebrow="Change plan"
           title={isPaid ? "Move to another tier" : "Upgrade"}
           description="Upgrades take effect immediately with prorated billing. Lower plans and switches from annual to monthly billing start when your current paid period ends."

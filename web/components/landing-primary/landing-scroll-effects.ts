@@ -78,7 +78,9 @@ function revealSectionHeaders(container: HTMLElement, SplitText: typeof SplitTex
     const header = section.querySelector<HTMLElement>(".mf-enter");
     if (!header?.querySelector("h2")) return;
 
-    const badge = header.querySelector<HTMLElement>("span.inline-flex");
+    const badge =
+      header.querySelector<HTMLElement>("[data-section-badge]") ||
+      header.querySelector<HTMLElement>("span.inline-flex");
     const heading = header.querySelector<HTMLElement>("h2");
     const rest = Array.from(
       header.querySelectorAll<HTMLElement>(":scope p, :scope a"),
@@ -86,6 +88,9 @@ function revealSectionHeaders(container: HTMLElement, SplitText: typeof SplitTex
 
     const tl = gsap.timeline({
       scrollTrigger: { trigger: header, start: "top 85%", ...PLAY_ONCE },
+      onComplete: () => {
+        if (badge) gsap.set(badge, { clearProps: "all" });
+      },
     });
 
     if (badge) {
@@ -95,7 +100,7 @@ function revealSectionHeaders(container: HTMLElement, SplitText: typeof SplitTex
         scale: 0.85,
         duration: 0.7,
         ease: "back.out(2)",
-        clearProps: "transform",
+        clearProps: "all",
       });
     }
 
@@ -131,7 +136,7 @@ function revealSectionHeaders(container: HTMLElement, SplitText: typeof SplitTex
           duration: 0.9,
           stagger: 0.08,
           ease: EASE_OUT,
-          clearProps: "transform",
+          clearProps: "all",
         },
         "-=0.75",
       );
@@ -209,6 +214,10 @@ function revealComparison(container: HTMLElement) {
     const rows = table.querySelectorAll<HTMLElement>("tbody tr");
     const tl = gsap.timeline({
       scrollTrigger: { trigger: table, start: "top 84%", ...PLAY_ONCE },
+      onComplete: () => {
+        gsap.set(table, { clearProps: "all" });
+        if (rows.length) gsap.set(rows, { clearProps: "all" });
+      },
     });
     tl.from(table, {
       autoAlpha: 0,
@@ -216,12 +225,12 @@ function revealComparison(container: HTMLElement) {
       scale: 0.96,
       duration: 1.1,
       ease: EASE_OUT,
-      clearProps: "transform",
+      clearProps: "all",
     });
     if (rows.length) {
       tl.from(
         rows,
-        { autoAlpha: 0, x: -18, duration: 0.6, stagger: 0.05, ease: "power3.out", clearProps: "transform" },
+        { autoAlpha: 0, x: -18, duration: 0.6, stagger: 0.05, ease: "power3.out", clearProps: "all" },
         "-=0.7",
       );
     }
@@ -233,7 +242,7 @@ function revealComparison(container: HTMLElement) {
       y: 18,
       duration: 0.8,
       ease: EASE_OUT,
-      clearProps: "transform",
+      clearProps: "all",
       scrollTrigger: { trigger: footer, start: "top 92%", ...PLAY_ONCE },
     });
   }

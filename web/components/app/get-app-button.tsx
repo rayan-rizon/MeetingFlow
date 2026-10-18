@@ -52,10 +52,7 @@ export function GetAppButton({
 
   return (
     <Link
-      href={cta.href}
-      {...(cta.href.startsWith("http")
-        ? { target: "_blank", rel: "noreferrer" }
-        : {})}
+      href={cta.pageHref}
       className={cn(
         // Brand fill rather than the previous ghost border: this is the one
         // action on the page that moves someone from "signed up" to "using
@@ -97,10 +94,7 @@ export function GetAppStep({ cta }: { cta: DownloadCta }) {
 
   return (
     <Link
-      href={cta.href}
-      {...(cta.href.startsWith("http")
-        ? { target: "_blank", rel: "noreferrer" }
-        : {})}
+      href={cta.pageHref}
       className="group flex h-full items-start gap-3 px-5 py-4 transition-colors hover:bg-white/[0.03]"
     >
       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-brand-400/30 bg-brand-400/10 text-brand-300 transition-colors group-hover:border-brand-400/50 group-hover:bg-brand-400/15">

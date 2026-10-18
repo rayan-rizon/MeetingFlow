@@ -96,7 +96,13 @@ export type DownloadCta = {
   /** Short line for surfaces with room for one. */
   detail: string;
   href: string;
+  /** Internal landing page that explains the install before handing off to the artifact. */
+  pageHref: string;
 };
+
+export function getDownloadPageHref(platform: PlatformId): string {
+  return `/download?os=${platform === "mac" ? "mac-arm64" : "windows-x64"}`;
+}
 
 export function buildDownloadCta(userAgent: string): DownloadCta {
   const platform = detectPlatform(userAgent);
@@ -107,9 +113,10 @@ export function buildDownloadCta(userAgent: string): DownloadCta {
     return {
       platform: release.id,
       available: true,
-      label: `Download${release.beta ? " beta" : ""} for ${release.name}`,
+      label: `Download for ${release.name}`,
       detail: `${release.beta ? `${release.version} · Beta · ` : ""}${release.requirement}`,
       href: release.href,
+      pageHref: getDownloadPageHref(release.id),
     };
   }
 
@@ -120,6 +127,7 @@ export function buildDownloadCta(userAgent: string): DownloadCta {
       label: `${release.name} — coming soon`,
       detail: `The ${release.name} download is not available yet.`,
       href: "/download",
+      pageHref: `/download#${release.id}`,
     };
   }
 
@@ -130,5 +138,6 @@ export function buildDownloadCta(userAgent: string): DownloadCta {
     label: "Get the desktop app",
     detail: available.length ? `Available for ${available.map((item) => item.name).join(" and ")}.` : "Desktop downloads are coming soon.",
     href: "/download",
+    pageHref: "/download",
   };
 }

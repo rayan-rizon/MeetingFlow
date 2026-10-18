@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { getPlanCatalogue } from "@/lib/plan-catalogue";
 import { PRICING_FAQ } from "@/lib/plans";
 import { WEBSITE_ID, keywordsFor, pageMetadata } from "@/lib/seo";
+import { SectionBadge } from "@/components/landing-primary/SectionBadge";
 import { PricingTable, type DbPlan } from "./pricing-table";
 import { CTASection } from "@/components/landing-primary/CTASection";
 
@@ -35,21 +36,23 @@ export default async function PricingPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
 
-      <section className="relative isolate overflow-hidden bg-grain pt-32 pb-8">
+      <section className="relative isolate overflow-hidden bg-grain pt-28 pb-6 sm:pt-32 sm:pb-8">
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
           <div className="absolute -top-52 left-1/2 h-[520px] w-[960px] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgb(var(--brand-rgb)/0.14),transparent_66%)]" />
           <div className="absolute inset-0 bg-lattice-brand opacity-40" />
           <div className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-surface-base to-transparent" />
         </div>
 
-        <div className="mx-auto max-w-content px-6 text-center md:px-10">
-          <p className="mf-eyebrow">Pricing</p>
-          <h1 className="mx-auto mt-5 max-w-3xl font-display text-[clamp(2.2rem,5.5vw,3.6rem)] leading-[1.06] font-extrabold tracking-tight text-ink">
+        <div className="mx-auto max-w-content px-4 text-center sm:px-6 md:px-10">
+          <div className="flex justify-center">
+            <SectionBadge>Pricing</SectionBadge>
+          </div>
+          <h1 className="mx-auto mt-4 sm:mt-5 max-w-3xl font-display text-[clamp(2.55rem,7.5vw,4.5rem)] leading-[1.06] sm:leading-[1.08] font-extrabold tracking-[-0.035em] text-balance text-ink">
             Pay for the meetings
             <br />
             <span className="text-gradient-brand">that actually matter.</span>
           </h1>
-          <p className="mx-auto mt-6 max-w-xl text-[15px] leading-relaxed text-ink-secondary">
+          <p className="mx-auto mt-3.5 sm:mt-5 max-w-xl text-[14.5px] sm:text-[15px] md:text-base leading-relaxed text-pretty text-ink-secondary">
             Compare AI meeting assistant plans, start free, and upgrade when a week gets heavy. Cancel from the portal in
             two clicks. No seats, no annual lock-in, no sales call.
           </p>

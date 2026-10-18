@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronDown, Minus, ShieldCheck, X } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { cn } from "@/lib/utils";
+import { ArrowRight, Check, Minus, ShieldCheck, X } from "lucide-react";
 
 /* ────────────────────────────────────────────────────────────────────────────
    Accurate Capability Matrix
@@ -245,19 +247,21 @@ function CellSpec({
 }) {
   if (cell.kind === "price") {
     return (
-      <div className="flex flex-col items-start gap-0.5">
+      <div className="flex flex-col items-start gap-1">
         <span
-          className={`tabular-nums font-display text-lg font-semibold tracking-[-0.02em] ${
-            isUs ? "text-brand-300" : "text-ink"
+          className={`tabular-nums font-display text-base sm:text-lg font-bold tracking-tight ${
+            isUs ? "text-white" : "text-zinc-200"
           }`}
         >
           {cell.label}
         </span>
         {cell.detail ? (
           <span
-            className={`text-xs leading-snug ${
-              isUs ? "font-medium text-brand-200" : "text-ink-secondary"
-            }`}
+            className={
+              isUs
+                ? "inline-flex items-center rounded-full border border-brand-400/25 bg-brand-400/10 px-2 py-0.5 text-[10.5px] font-semibold text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]"
+                : "text-[11px] sm:text-xs leading-snug text-zinc-400"
+            }
           >
             {cell.detail}
           </span>
@@ -268,37 +272,43 @@ function CellSpec({
 
   if (isUs) {
     return (
-      <span className="inline-flex items-center gap-2.5 text-[13.5px] font-semibold leading-snug text-ink">
-        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand-400/15 text-brand-300">
-          <Check className="size-3" strokeWidth={2.75} aria-hidden="true" />
+      <span className="inline-flex items-center gap-2 text-[12.5px] sm:text-[13.5px] font-semibold leading-snug text-zinc-100">
+        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-brand-400/35 bg-gradient-to-b from-brand-400/25 via-brand-500/15 to-transparent text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.25),0_0_10px_rgba(255,85,0,0.25)]">
+          <Check className="size-2.5 sm:size-3" strokeWidth={3} aria-hidden="true" />
         </span>
-        <span>{cell.label}</span>
+        <span className="min-w-0">{cell.label}</span>
       </span>
     );
   }
 
   if (cell.kind === "yes") {
     return (
-      <span className="inline-flex items-center gap-2 text-[13.5px] font-medium leading-snug text-ink">
-        <Check className="size-4 shrink-0 text-ok" strokeWidth={2} aria-hidden="true" />
-        <span>{cell.label}</span>
+      <span className="inline-flex items-center gap-2 text-[12.5px] sm:text-[13.5px] font-medium leading-snug text-zinc-200">
+        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-emerald-500/25 bg-emerald-500/10 text-emerald-400">
+          <Check className="size-2.5 sm:size-3" strokeWidth={2.75} aria-hidden="true" />
+        </span>
+        <span className="min-w-0">{cell.label}</span>
       </span>
     );
   }
 
   if (cell.kind === "partial") {
     return (
-      <span className="inline-flex items-center gap-2 text-[13.5px] font-normal leading-snug text-ink-secondary">
-        <Minus className="size-4 shrink-0 text-warn" strokeWidth={2} aria-hidden="true" />
-        <span>{cell.label}</span>
+      <span className="inline-flex items-center gap-2 text-[12px] sm:text-[13px] font-normal leading-snug text-zinc-400">
+        <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-amber-500/25 bg-amber-500/10 text-amber-400">
+          <Minus className="size-2.5 sm:size-3" strokeWidth={2.75} aria-hidden="true" />
+        </span>
+        <span className="min-w-0">{cell.label}</span>
       </span>
     );
   }
 
   return (
-    <span className="inline-flex items-center gap-2 text-[13.5px] font-normal leading-snug text-ink-secondary">
-      <X className="size-4 shrink-0 text-ink-tertiary" strokeWidth={1.75} aria-hidden="true" />
-      <span>{cell.label}</span>
+    <span className="inline-flex items-center gap-2 text-[12px] sm:text-[13px] font-normal leading-snug text-zinc-500">
+      <span className="flex size-4.5 shrink-0 items-center justify-center rounded-full border border-white/[0.08] bg-white/[0.03] text-zinc-500">
+        <X className="size-2.5 sm:size-3" strokeWidth={2.25} aria-hidden="true" />
+      </span>
+      <span className="min-w-0">{cell.label}</span>
     </span>
   );
 }
@@ -309,20 +319,38 @@ function CellSpec({
 
 function ComparisonHeader() {
   return (
-    <div className="mf-enter flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-      <div className="max-w-2xl">
+    <div className="mf-enter flex flex-col items-center text-center lg:items-end lg:text-left gap-6 lg:flex-row lg:justify-between">
+      <div className="mx-auto max-w-2xl lg:mx-0">
         {/* Same type and brand gradient as SectionHeading, so every section title matches. */}
-        <h2 className="font-display text-[clamp(2.2rem,4.6vw,3.5rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-balance text-ink">
+        <h2 className="font-display text-[clamp(2.35rem,6.8vw,3.6rem)] font-extrabold leading-[1.08] tracking-[-0.03em] text-balance text-ink">
           Built for every call, <span className="text-gradient-brand">not just interviews</span>
         </h2>
-        <p className="mt-5 max-w-[56ch] text-base leading-relaxed text-ink-secondary">
+        <p className="mt-3.5 sm:mt-5 max-w-[56ch] mx-auto lg:mx-0 text-[15px] sm:text-base leading-relaxed text-ink-secondary">
           Live, private answers across every meeting—with screen-share stealth included on the free plan.
         </p>
       </div>
-      <div aria-label="Comparison status legend" className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-secondary lg:pb-1">
-        <span className="inline-flex items-center gap-1.5"><Check className="size-4 text-ok" aria-hidden="true" /> Included</span>
-        <span className="inline-flex items-center gap-1.5"><Minus className="size-4 text-warn" aria-hidden="true" /> Limited</span>
-        <span className="inline-flex items-center gap-1.5"><X className="size-4 text-ink-secondary" aria-hidden="true" /> Not available</span>
+      <div
+        aria-label="Comparison status legend"
+        className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[11.5px] font-medium text-zinc-400 lg:justify-start lg:pb-1"
+      >
+        <span className="inline-flex items-center gap-1.5">
+          <span className="flex size-3.5 items-center justify-center rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+            <Check className="size-2" strokeWidth={3} aria-hidden="true" />
+          </span>
+          Included
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="flex size-3.5 items-center justify-center rounded-full border border-amber-500/30 bg-amber-500/10 text-amber-400">
+            <Minus className="size-2" strokeWidth={3} aria-hidden="true" />
+          </span>
+          Limited
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="flex size-3.5 items-center justify-center rounded-full border border-white/[0.1] bg-white/[0.04] text-zinc-500">
+            <X className="size-2" strokeWidth={2.5} aria-hidden="true" />
+          </span>
+          Not available
+        </span>
       </div>
     </div>
   );
@@ -332,8 +360,14 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
   return (
     <div
       data-compare-table
-      className="relative mt-10 hidden overflow-hidden rounded-2xl border border-white/10 bg-[#09090b] lg:block"
+      className="group/matrix relative mt-10 hidden overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0c0d12]/85 via-[#08080b]/75 to-[#050507]/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_20px_50px_-12px_rgba(0,0,0,0.7)] backdrop-blur-xl lg:block"
     >
+      {/* Specular hairline across top edge of glass */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.22] to-transparent"
+      />
+
       <div className="relative">
         <table className="relative z-10 w-full table-fixed border-collapse text-left">
           <caption className="sr-only">
@@ -341,33 +375,40 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
           </caption>
           <colgroup>
             <col className="w-[22%]" />
-            <col className="w-[18%] bg-brand-400/[0.08]" />
+            <col className="w-[18%]" />
             <col className="w-[15%]" />
             <col className="w-[15%]" />
             <col className="w-[15%]" />
             <col className="w-[15%]" />
           </colgroup>
           <thead>
-            <tr className="border-b border-white/10 bg-white/[0.02]">
+            <tr className="border-b border-white/[0.08] bg-white/[0.02]">
               <th
                 scope="col"
                 className="pb-6 ps-6 pe-4 pt-6 align-bottom"
               >
-                <span className="block font-display text-xs font-semibold uppercase tracking-[0.08em] text-ink-secondary">
+                <span className="block font-display text-xs font-semibold uppercase tracking-[0.08em] text-zinc-400">
                   Capability
                 </span>
               </th>
               <th
                 scope="col"
-                className="border-x border-brand-300/15 px-4 py-6 align-bottom"
+                className="relative border-x border-brand-400/20 bg-gradient-to-b from-brand-500/[0.08] via-brand-500/[0.025] to-transparent px-4 py-6 align-bottom"
               >
+                {/* Subtle top amber hairline shine */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-brand-400/0 via-brand-400/50 to-brand-400/0"
+                />
                 <div className="flex flex-col items-start gap-2.5">
-                  {MEETING_FLOW_MARK}
+                  <div className="relative flex size-8 shrink-0 items-center justify-center rounded-xl border border-brand-400/30 bg-gradient-to-b from-brand-400/20 via-brand-500/10 to-transparent p-1 shadow-[0_2px_10px_rgba(255,85,0,0.2),inset_0_1px_0_0_rgba(255,255,255,0.2)]">
+                    {MEETING_FLOW_MARK}
+                  </div>
                   <div>
-                    <span className="block font-display text-sm font-bold tracking-[-0.015em] text-ink">
+                    <span className="block font-display text-sm font-bold tracking-[-0.015em] text-white">
                       Meeting Flow
                     </span>
-                    <span className="mt-0.5 block text-xs font-medium text-brand-300">
+                    <span className="mt-0.5 inline-block text-xs font-semibold text-brand-300">
                       All-call AI copilot
                     </span>
                   </div>
@@ -380,12 +421,21 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
                   className="px-4 py-6 align-bottom"
                 >
                   <div className="flex flex-col items-start gap-2.5">
-                    {rival.icon}
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+                      {rival.icon}
+                    </div>
                     <div>
-                      <span className="block font-display text-sm font-semibold tracking-[-0.015em] text-ink">
-                        <a href={rival.source} target="_blank" rel="noopener noreferrer" className="underline decoration-white/20 underline-offset-4 hover:decoration-white/60">{rival.name}</a>
+                      <span className="block font-display text-[13.5px] font-semibold tracking-[-0.015em] text-zinc-100">
+                        <a
+                          href={rival.source}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline decoration-white/20 underline-offset-4 hover:decoration-white/60 transition-colors"
+                        >
+                          {rival.name}
+                        </a>
                       </span>
-                      <span className="mt-0.5 block text-xs font-normal text-ink-secondary">
+                      <span className="mt-0.5 block text-[11.5px] font-normal text-zinc-400">
                         {rival.tag}
                       </span>
                     </div>
@@ -394,35 +444,52 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.06]">
-            {CAPABILITIES.map(row => row.name === "Starting price" ? { ...row, us: { ...row.us, label: `${startingPrice} / mo` } } : row).map((row) => (
-              <tr
-                key={row.name}
-                className={`group/row transition-colors duration-150 hover:bg-white/[0.03] ${row.us.kind === "price" ? "bg-white/[0.025]" : ""}`}
-              >
-                <th
-                  scope="row"
-                  className="py-5 ps-6 pe-4 align-middle"
+          <tbody className="divide-y divide-white/[0.05]">
+            {CAPABILITIES.map((row) => {
+              const isPrice = row.name === "Starting price";
+              const formattedRow = isPrice
+                ? { ...row, us: { ...row.us, label: `${startingPrice} / mo` } }
+                : row;
+
+              return (
+                <tr
+                  key={row.name}
+                  className={cn(
+                    "group/row transition-colors duration-150 ease-out hover:bg-white/[0.03]",
+                    isPrice && "bg-white/[0.015]",
+                  )}
                 >
-                  <div className="text-sm font-semibold leading-snug text-ink">
-                    {row.name}
-                  </div>
-                  <div className="mt-0.5 text-xs font-normal text-ink-secondary">
-                    {row.hint}
-                  </div>
-                </th>
+                  <th
+                    scope="row"
+                    className="py-4.5 ps-6 pe-4 align-middle font-normal"
+                  >
+                    <div className="text-[13.5px] font-semibold leading-snug text-zinc-100">
+                      {row.name}
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] text-zinc-400 leading-relaxed">
+                      {row.hint}
+                    </div>
+                  </th>
 
-                <td className="border-x border-brand-300/15 px-4 py-5 align-middle">
-                  <CellSpec cell={row.us} isUs />
-                </td>
-
-                {row.them.map((cell, j) => (
-                  <td key={RIVALS[j].name} className="px-4 py-5 align-middle">
-                    <CellSpec cell={cell} />
+                  <td
+                    className={cn(
+                      "border-x border-brand-400/15 px-4 align-middle transition-colors duration-150 group-hover/row:bg-brand-500/[0.06]",
+                      isPrice
+                        ? "bg-gradient-to-b from-brand-500/[0.07] to-brand-500/[0.03] py-5 border-brand-400/25"
+                        : "bg-gradient-to-b from-brand-500/[0.035] to-brand-500/[0.015] py-4.5",
+                    )}
+                  >
+                    <CellSpec cell={formattedRow.us} isUs />
                   </td>
-                ))}
-              </tr>
-            ))}
+
+                  {formattedRow.them.map((cell, j) => (
+                    <td key={RIVALS[j].name} className="px-4 py-4.5 align-middle">
+                      <CellSpec cell={cell} />
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -432,40 +499,187 @@ function ComparisonDesktopTable({ startingPrice }: { startingPrice: string }) {
 
 function ComparisonMobileCards({ startingPrice }: { startingPrice: string }) {
   const [selected, setSelected] = useState(0);
+  const pillContainerRef = useRef<HTMLDivElement>(null);
+  const pillRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const shouldReduceMotion = useReducedMotion();
+
   const rival = RIVALS[selected];
+  const priceRow = CAPABILITIES.find((r) => r.name === "Starting price");
+  const rivalPrice = priceRow?.them[selected] ?? { kind: "price", label: "See plans" };
+  const featureRows = CAPABILITIES.filter((r) => r.name !== "Starting price");
+
   return (
     <div className="mt-8 lg:hidden">
-      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <label htmlFor="comparison-rival" className="text-sm font-medium text-ink-secondary">Compare Meeting Flow with</label>
-        <div className="relative sm:w-64">
-          <select id="comparison-rival" value={selected} onChange={(e) => setSelected(Number(e.target.value))} className="min-h-12 w-full appearance-none rounded-xl border border-white/20 bg-[#111114] py-3 pl-4 pr-10 text-base font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-300">
-            {RIVALS.map((item, i) => <option value={i} key={item.name}>{item.name}</option>)}
-          </select>
-          <ChevronDown className="pointer-events-none absolute right-4 top-1/2 size-4 -translate-y-1/2 text-ink-secondary" aria-hidden="true" />
-        </div>
+      {/* Competitor selector pills with sliding active indicator */}
+      <div
+        ref={pillContainerRef}
+        className="mb-4 flex items-center gap-2 overflow-x-auto pb-1.5 pt-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        role="tablist"
+        aria-label="Compare with competitor"
+      >
+        {RIVALS.map((item, i) => {
+          const isActive = selected === i;
+          return (
+            <button
+              key={item.name}
+              ref={(el) => {
+                pillRefs.current[i] = el;
+              }}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => {
+                setSelected(i);
+                const container = pillContainerRef.current;
+                const pill = pillRefs.current[i];
+                if (container && pill) {
+                  const targetLeft = pill.offsetLeft - container.clientWidth / 2 + pill.offsetWidth / 2;
+                  container.scrollTo({
+                    left: Math.max(0, targetLeft),
+                    behavior: "smooth",
+                  });
+                }
+              }}
+              className={cn(
+                "relative inline-flex shrink-0 items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-semibold tracking-[-0.01em] transition-[color,transform] duration-150 ease-out cursor-pointer select-none active:scale-[0.96] sm:px-4 sm:py-2 sm:text-[13px]",
+                isActive
+                  ? "text-white"
+                  : "text-zinc-400 hover:text-white"
+              )}
+            >
+              {/* Subtle idle border & fill */}
+              <span className="absolute inset-0 rounded-full border border-white/[0.08] bg-white/[0.03] transition-colors duration-150 hover:border-white/20 hover:bg-white/[0.06]" />
+
+              {/* Physical sliding active pill indicator */}
+              {isActive && (
+                <motion.span
+                  layoutId="activeComparisonRivalPill"
+                  className="absolute inset-0 rounded-full border border-white/20 bg-gradient-to-b from-white/[0.12] to-white/[0.04] shadow-[0_2px_12px_rgba(0,0,0,0.5),inset_0_1px_0_0_rgba(255,255,255,0.18)] backdrop-blur-md"
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : {
+                          type: "spring",
+                          stiffness: 420,
+                          damping: 32,
+                        }
+                  }
+                />
+              )}
+
+              {/* Label text placed above the sliding indicator */}
+              <span className="relative z-10">vs {item.name}</span>
+            </button>
+          );
+        })}
       </div>
-      <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#09090b]">
-        <div className="grid grid-cols-2 border-b border-white/10">
-          <div className="flex min-w-0 flex-col items-start gap-3 border-r border-brand-300/20 bg-brand-400/[0.08] p-4 sm:flex-row sm:items-center">
-            {MEETING_FLOW_MARK}<div><span className="block text-sm font-semibold text-white">Meeting Flow</span><span className="mt-1 block text-xs text-brand-200">All-call AI copilot</span></div>
-          </div>
-          <div className="flex min-w-0 flex-col items-start gap-3 p-4 sm:flex-row sm:items-center">
-            {rival.icon}<div><a href={rival.source} target="_blank" rel="noopener noreferrer" className="block text-sm font-semibold text-white underline decoration-white/20 underline-offset-4">{rival.name}</a><span className="mt-1 block text-xs text-ink-secondary">{rival.tag}</span></div>
-          </div>
-        </div>
-        <dl className="divide-y divide-white/10">
-          {CAPABILITIES.map(row => row.name === "Starting price" ? { ...row, us: { ...row.us, label: `${startingPrice} / mo` } } : row).map((row) => (
-            <div key={row.name}>
-              <dt className="bg-white/[0.025] px-4 py-3 text-sm font-semibold text-white">
-                {row.name}<span className="mt-1 block text-xs font-normal text-ink-secondary sm:ml-3 sm:mt-0 sm:inline">{row.hint}</span>
-              </dt>
-              <dd className="grid grid-cols-2">
-                <div className="min-w-0 border-r border-brand-300/20 bg-brand-400/[0.06] px-4 py-4"><span className="sr-only">Meeting Flow: </span><CellSpec cell={row.us} isUs /></div>
-                <div className="min-w-0 px-4 py-4"><span className="sr-only">{rival.name}: </span><CellSpec cell={row.them[selected]} /></div>
-              </dd>
-            </div>
-          ))}
-        </dl>
+
+      {/* 3-Column side-by-side comparison table with refined liquid glass vibe */}
+      <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-b from-[#0c0d12]/85 via-[#08080b]/75 to-[#050507]/90 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_16px_36px_-8px_rgba(0,0,0,0.65)] backdrop-blur-xl">
+        {/* Specular hairline on mobile */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.22] to-transparent"
+        />
+
+        <table className="w-full table-fixed border-collapse text-left">
+          <colgroup>
+            <col className="w-[30%] sm:w-[28%]" />
+            <col className="w-[36%] sm:w-[36%]" />
+            <col className="w-[34%] sm:w-[36%]" />
+          </colgroup>
+          <thead>
+            <tr className="border-b border-white/[0.08] bg-white/[0.02]">
+              <th scope="col" className="p-2.5 sm:p-4 align-bottom">
+                <span className="block font-display text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
+                  Capability
+                </span>
+              </th>
+              <th scope="col" className="relative border-x border-brand-400/20 bg-gradient-to-b from-brand-500/[0.08] via-brand-500/[0.03] to-transparent p-2.5 sm:p-4 align-bottom">
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-brand-400/0 via-brand-400/40 to-brand-400/0"
+                />
+                <div className="flex flex-col items-start gap-2">
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-7 items-center justify-center rounded-lg border border-brand-400/25 bg-gradient-to-b from-brand-400/20 to-brand-500/10 p-0.5 shadow-[0_2px_8px_rgba(255,85,0,0.15)]">
+                      {MEETING_FLOW_MARK}
+                    </div>
+                    <div>
+                      <span className="block font-display text-[13.5px] font-bold text-white leading-tight">Meeting Flow</span>
+                      <span className="block text-[10.5px] font-semibold text-brand-300">All-call AI</span>
+                    </div>
+                  </div>
+                  <div className="mt-1">
+                    <div className="flex items-baseline gap-1">
+                      <span className="font-display text-base sm:text-lg font-bold tracking-tight text-white">{startingPrice}</span>
+                      <span className="text-[11px] text-zinc-400">/ mo</span>
+                    </div>
+                    <span className="inline-block mt-0.5 rounded-full border border-brand-400/25 bg-brand-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-brand-300 leading-tight">Free tier included</span>
+                  </div>
+                </div>
+              </th>
+              <th scope="col" className="p-2.5 sm:p-4 align-bottom">
+                <motion.div
+                  key={`rival-hdr-${selected}`}
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                  className="flex flex-col items-start gap-2"
+                >
+                  <div className="flex items-center gap-2">
+                    <div className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] p-0.5">
+                      {rival.icon}
+                    </div>
+                    <div className="min-w-0">
+                      <a href={rival.source} target="_blank" rel="noopener noreferrer" className="block font-display text-[13.5px] font-bold text-white leading-tight hover:underline truncate">
+                        {rival.name}
+                      </a>
+                      <span className="block text-[10.5px] text-zinc-400 truncate">{rival.tag}</span>
+                    </div>
+                  </div>
+                  <div className="mt-1">
+                    <div className="flex items-baseline gap-1">
+                      <span className="font-display text-base sm:text-lg font-bold tracking-tight text-white">
+                        {rivalPrice.label}
+                      </span>
+                    </div>
+                    {rivalPrice.detail ? (
+                      <span className="block text-[10.5px] text-zinc-400 leading-tight truncate">{rivalPrice.detail}</span>
+                    ) : null}
+                  </div>
+                </motion.div>
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/[0.05]">
+            {featureRows.map((row) => (
+              <tr key={row.name} className="transition-colors duration-150 hover:bg-white/[0.02]">
+                <th scope="row" className="p-2.5 sm:p-4 align-top font-normal">
+                  <span className="block text-[12px] sm:text-[13px] font-semibold text-zinc-100 leading-snug">
+                    {row.name}
+                  </span>
+                  <span className="mt-0.5 block text-[10.5px] sm:text-[11px] text-zinc-400 leading-tight">
+                    {row.hint}
+                  </span>
+                </th>
+                <td className="border-x border-brand-400/15 bg-gradient-to-b from-brand-500/[0.035] to-brand-500/[0.015] p-2.5 sm:p-4 align-top">
+                  <CellSpec cell={row.us} isUs />
+                </td>
+                <td className="p-2.5 sm:p-4 align-top">
+                  <motion.div
+                    key={`rival-cell-${row.name}-${selected}`}
+                    initial={shouldReduceMotion ? false : { opacity: 0, y: 3 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                  >
+                    <CellSpec cell={row.them[selected]} />
+                  </motion.div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

@@ -251,13 +251,13 @@ export default async function UsagePage() {
       </Rail>
 
       <div className="grid grid-cols-12 gap-3">
-        <Deck className="col-span-12 lg:col-span-8">
+        <Deck className="col-span-12 overflow-hidden lg:col-span-8">
           <DeckHeader
             tone="brand"
             title="Credits & transcription per day"
             note="Daily volume trend of AI credit spend and audio minutes."
           />
-          <div className="p-3">
+          <div className="p-3 sm:p-4">
             <DualTrend
               data={trend}
               primaryLabel="Credits"
@@ -273,7 +273,7 @@ export default async function UsagePage() {
             title="This billing period"
             note="Monthly allowance and credit balance breakdown."
           />
-          <div className="space-y-3 p-3">
+          <div className="space-y-3 p-3.5 sm:p-4">
             <Meter
               label="Monthly credits"
               pct={Math.min(periodShare, 100)}
@@ -338,80 +338,143 @@ export default async function UsagePage() {
               here within seconds.
             </Blank>
           ) : (
-            <Grid
-              minWidth={560}
-              columns={[
-                { key: "capability", label: "Capability" },
-                { key: "requests", label: "Requests", align: "right" },
-                { key: "credits", label: "Credits", align: "right" },
-                { key: "share", label: "Share", align: "right" },
-                { key: "last", label: "Last used", align: "right" },
-              ]}
-            >
-              {capabilities.map(([label, stats]) => {
-                const share =
-                  windowCredits > 0 ? (stats.credits / windowCredits) * 100 : 0;
-                return (
-                  <Row key={label} className="mf-row-nudge">
-                    <Cell className="font-semibold text-ink">
-                      <span className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "size-1.5 shrink-0 rounded-full",
-                            stats.tone === "brand"
-                              ? "bg-brand-400"
-                              : stats.tone === "ok"
-                                ? "bg-ok"
-                                : stats.tone === "info"
-                                  ? "bg-info"
-                                  : stats.tone === "warn"
-                                    ? "bg-warn"
-                                    : "bg-ink-faint",
-                          )}
-                        />
-                        {label}
-                      </span>
-                    </Cell>
-                    <Cell align="right" className={NUM}>
-                      {compact(stats.count)}
-                    </Cell>
-                    <Cell align="right" className={cn(NUM, "text-ink")}>
-                      {num(stats.credits, 1)}
-                    </Cell>
-                    <Cell align="right">
-                      <span className="flex items-center justify-end gap-2">
-                        <span className="hidden h-1 w-14 overflow-hidden rounded-full bg-white/[0.07] sm:block">
+            <>
+              {/* Mobile card list: clean, high-density, no horizontal scroll required */}
+              <div className="divide-y divide-hairline-subtle sm:hidden">
+                {capabilities.map(([label, stats]) => {
+                  const share =
+                    windowCredits > 0 ? (stats.credits / windowCredits) * 100 : 0;
+                  return (
+                    <div key={label} className="space-y-1.5 p-3.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-2 text-[13px] font-semibold text-ink">
                           <span
-                            className="mf-grow block h-full rounded-full bg-white/40"
-                            style={{
-                              width: `${
-                                capabilityMax > 0
-                                  ? (stats.credits / capabilityMax) * 100
-                                  : 0
-                              }%`,
-                            }}
+                            aria-hidden="true"
+                            className={cn(
+                              "size-2 shrink-0 rounded-full",
+                              stats.tone === "brand"
+                                ? "bg-brand-400"
+                                : stats.tone === "ok"
+                                  ? "bg-ok"
+                                  : stats.tone === "info"
+                                    ? "bg-info"
+                                    : stats.tone === "warn"
+                                      ? "bg-warn"
+                                      : "bg-ink-faint",
+                            )}
                           />
+                          {label}
                         </span>
-                        <span className={cn(NUM, "w-9 text-right")}>
-                          {share.toFixed(0)}%
-                        </span>
-                      </span>
-                    </Cell>
-                    <Cell
-                      align="right"
-                      className={cn(NUM, "text-ink-secondary")}
-                    >
-                      {ago(stats.last)}
-                    </Cell>
-                  </Row>
-                );
-              })}
-            </Grid>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className={cn(NUM, "text-[13px] font-bold text-ink")}>
+                            {num(stats.credits, 1)} cr
+                          </span>
+                          <span className={cn(NUM, "text-[11px] font-medium text-ink-tertiary")}>
+                            ({share.toFixed(0)}%)
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                        <div
+                          className="mf-grow h-full rounded-full bg-brand-400/80"
+                          style={{
+                            width: `${
+                              capabilityMax > 0
+                                ? (stats.credits / capabilityMax) * 100
+                                : 0
+                            }%`,
+                          }}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-ink-tertiary">
+                        <span>{compact(stats.count)} requests</span>
+                        <span>Last: {ago(stats.last)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden sm:block">
+                <Grid
+                  minWidth={520}
+                  columns={[
+                    { key: "capability", label: "Capability" },
+                    { key: "requests", label: "Requests", align: "right" },
+                    { key: "credits", label: "Credits", align: "right" },
+                    { key: "share", label: "Share", align: "right" },
+                    { key: "last", label: "Last used", align: "right" },
+                  ]}
+                >
+                  {capabilities.map(([label, stats]) => {
+                    const share =
+                      windowCredits > 0 ? (stats.credits / windowCredits) * 100 : 0;
+                    return (
+                      <Row key={label} className="mf-row-nudge">
+                        <Cell className="font-semibold text-ink">
+                          <span className="flex items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "size-1.5 shrink-0 rounded-full",
+                                stats.tone === "brand"
+                                  ? "bg-brand-400"
+                                  : stats.tone === "ok"
+                                    ? "bg-ok"
+                                    : stats.tone === "info"
+                                      ? "bg-info"
+                                      : stats.tone === "warn"
+                                        ? "bg-warn"
+                                        : "bg-ink-faint",
+                              )}
+                            />
+                            {label}
+                          </span>
+                        </Cell>
+                        <Cell align="right" className={NUM}>
+                          {compact(stats.count)}
+                        </Cell>
+                        <Cell align="right" className={cn(NUM, "text-ink")}>
+                          {num(stats.credits, 1)}
+                        </Cell>
+                        <Cell align="right">
+                          <span className="flex items-center justify-end gap-2">
+                            <span className="hidden h-1 w-14 overflow-hidden rounded-full bg-white/[0.07] sm:block">
+                              <span
+                                className="mf-grow block h-full rounded-full bg-white/40"
+                                style={{
+                                  width: `${
+                                    capabilityMax > 0
+                                      ? (stats.credits / capabilityMax) * 100
+                                      : 0
+                                  }%`,
+                                }}
+                              />
+                            </span>
+                            <span className={cn(NUM, "w-9 text-right")}>
+                              {share.toFixed(0)}%
+                            </span>
+                          </span>
+                        </Cell>
+                        <Cell
+                          align="right"
+                          className={cn(NUM, "text-ink-secondary")}
+                        >
+                          {ago(stats.last)}
+                        </Cell>
+                      </Row>
+                    );
+                  })}
+                </Grid>
+              </div>
+            </>
           )}
         </Deck>
 
-        <Deck className="col-span-12 lg:col-span-5">
+        <Deck className="col-span-12 overflow-hidden lg:col-span-5">
           <DeckHeader
             tone="info"
             title="Latest requests"
@@ -428,7 +491,7 @@ export default async function UsagePage() {
                 return (
                   <li
                     key={`${log.created_at}-${index}`}
-                    className="mf-row-nudge flex items-center justify-between gap-3 px-4 py-2 hover:bg-white/[0.02]"
+                    className="mf-row-nudge flex items-center justify-between gap-3 px-3.5 py-2 hover:bg-white/[0.02] sm:px-4"
                   >
                     <span className="flex min-w-0 items-center gap-2">
                       <span
@@ -473,7 +536,7 @@ export default async function UsagePage() {
         </Deck>
       </div>
 
-      <Deck className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+      <Deck className="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:px-4 sm:py-3">
         <div className="flex items-center gap-2.5">
           <Zap aria-hidden="true" className="size-4 shrink-0 text-brand-400" />
           <p className="text-[12px] leading-relaxed text-ink-secondary">

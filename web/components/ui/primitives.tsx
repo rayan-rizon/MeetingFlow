@@ -46,22 +46,25 @@ export function SectionHeader({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between",
+        "flex flex-col gap-1.5 sm:flex-row sm:items-end sm:justify-between sm:gap-2.5",
         className,
       )}
     >
-      <div className="min-w-0">
-        {eyebrow ? <p className="mf-eyebrow mb-1.5">{eyebrow}</p> : null}
-        <h2 className="font-display text-xl font-bold tracking-tight text-ink text-balance">
-          {title}
-        </h2>
+      <div className="min-w-0 flex-1">
+        {eyebrow ? <p className="mf-eyebrow mb-1 sm:mb-1.5">{eyebrow}</p> : null}
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="font-display text-lg font-bold tracking-tight text-ink sm:text-xl text-balance">
+            {title}
+          </h2>
+          {action ? <div className="shrink-0 sm:hidden">{action}</div> : null}
+        </div>
         {description ? (
-          <p className="mt-1 max-w-2xl text-[12.5px] leading-relaxed text-ink-secondary text-pretty">
+          <p className="mt-1 max-w-2xl text-xs sm:text-[12.5px] leading-relaxed text-ink-secondary text-pretty">
             {description}
           </p>
         ) : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? <div className="hidden shrink-0 sm:block">{action}</div> : null}
     </div>
   );
 }
@@ -71,12 +74,12 @@ export function SectionHeader({
 export type StatusTone = "ok" | "warn" | "danger" | "info" | "brand" | "neutral";
 
 const toneStyles: Record<StatusTone, string> = {
-  ok: "border-ok/30 bg-surface-base text-ok shadow-sm",
-  warn: "border-warn/30 bg-surface-base text-warn shadow-sm",
-  danger: "border-danger/30 bg-surface-base text-danger shadow-sm",
-  info: "border-info/30 bg-surface-base text-info shadow-sm",
-  brand: "border-brand-400/40 bg-surface-base text-brand-300 shadow-sm",
-  neutral: "border-hairline bg-surface-base text-ink-secondary shadow-sm",
+  ok: "border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+  warn: "border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+  danger: "border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+  info: "border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] backdrop-blur-md",
+  brand: "border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-brand-500/[0.04] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18)] backdrop-blur-md",
+  neutral: "border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-md",
 };
 
 export function StatusPill({
@@ -95,7 +98,7 @@ export function StatusPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em]",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-sans text-[11px] font-semibold tracking-[-0.01em]",
         toneStyles[tone],
         className,
       )}

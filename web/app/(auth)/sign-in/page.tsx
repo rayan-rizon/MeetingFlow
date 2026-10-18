@@ -27,11 +27,12 @@ const POINTS = [
  */
 function BrandPanel() {
   return (
-    <div className="relative hidden flex-col justify-between overflow-hidden border-r border-white/[0.06] bg-[#08080a] p-10 lg:flex">
-      {/* Lighting */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <div className="absolute -top-32 -left-24 h-96 w-96 rounded-full bg-[radial-gradient(closest-side,rgba(255,85,0,0.22),transparent)]" />
-        <div className="absolute inset-0 bg-lattice opacity-[0.18] [mask-image:radial-gradient(ellipse_at_top_left,black,transparent_70%)]" />
+    <div className="relative hidden flex-col justify-between overflow-hidden border-r border-white/[0.07] bg-gradient-to-b from-[#0a0a0d] via-[#08080a] to-[#050507] p-10 lg:flex">
+      {/* Liquid ambient caustics */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+        <div className="absolute -top-28 -left-20 h-96 w-96 rounded-full bg-[radial-gradient(circle_at_center,rgba(255,115,40,0.12),transparent_70%)] blur-2xl" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/3 -translate-y-1/2 h-80 w-80 rounded-full bg-[radial-gradient(circle_at_center,rgba(255,85,0,0.05),transparent_70%)] blur-3xl" />
+        <div className="absolute inset-0 bg-lattice opacity-[0.14] [mask-image:radial-gradient(ellipse_at_top_left,black,transparent_75%)]" />
       </div>
 
       <div className="relative">
@@ -46,36 +47,83 @@ function BrandPanel() {
         </p>
       </div>
 
-      {/* A live answer, as it appears in the overlay */}
-      <div aria-hidden="true" className="relative my-10 space-y-2.5">
-        <div className="w-[82%] rounded-2xl rounded-bl-md border border-white/[0.07] bg-white/[0.04] px-4 py-3">
-          <p className="text-[11.5px] font-semibold text-sky-400">Sarah · Acme</p>
-          <p className="mt-1 text-[14px] text-ink">Can you match last year&rsquo;s price?</p>
-        </div>
-        <div className="ml-auto w-[92%] rounded-2xl rounded-br-md border border-brand-400/30 bg-[#140c07] px-4 py-3 shadow-[0_16px_40px_-16px_rgba(255,85,0,0.5)]">
-          <p className="flex items-center gap-1.5 text-[11.5px] font-semibold text-brand-300">
-            <SparkleIcon className="size-3.5" />
-            Suggested answer
+      {/* A live answer, as it appears in the private stealth overlay */}
+      <div aria-hidden="true" className="relative my-9 space-y-3">
+        {/* Subtle warm liquid caustic halo */}
+        <div className="pointer-events-none absolute -right-6 top-1/2 h-44 w-60 -translate-y-1/2 rounded-full bg-brand-400/[0.06] blur-3xl" />
+
+        {/* Speaker bubble (Sarah · Acme) - Frosted Liquid Capsule */}
+        <div className="group/bubble relative w-[84%] overflow-hidden rounded-[20px] rounded-bl-md border border-white/[0.09] bg-gradient-to-b from-white/[0.07] via-white/[0.025] to-transparent p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.16),0_8px_24px_-4px_rgba(0,0,0,0.5)] backdrop-blur-2xl transition-transform duration-300 ease-out hover:-translate-y-0.5">
+          {/* Top specular hairline reflection */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.22] to-transparent"
+          />
+          {/* Liquid inner sheen */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.04] via-transparent to-transparent opacity-70"
+          />
+          <div className="relative flex items-center gap-1.5">
+            <span className="size-1.5 rounded-full bg-sky-400/80 shadow-[0_0_6px_rgba(56,189,248,0.7)]" />
+            <p className="text-[11.5px] font-semibold tracking-wide text-ink-secondary">
+              Sarah <span className="text-ink-faint">·</span> Acme
+            </p>
+          </div>
+          <p className="relative mt-1.5 text-[14px] leading-snug text-ink">
+            Can you match last year&rsquo;s price?
           </p>
-          <p className="mt-1 text-[14px] leading-snug text-ink">
+        </div>
+
+        {/* AI Suggested Answer Bubble - Refined Liquid Glass with Specular Rim */}
+        <div className="group/ai relative ml-auto w-[94%] overflow-hidden rounded-[20px] rounded-br-md border border-white/[0.13] bg-gradient-to-b from-white/[0.1] via-white/[0.035] to-brand-500/[0.025] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.24),inset_0_-1px_0_0_rgba(0,0,0,0.35),0_16px_36px_-8px_rgba(0,0,0,0.65)] backdrop-blur-2xl transition-transform duration-300 ease-out hover:-translate-y-0.5">
+          {/* Directional top specular hairline reflection (pure white/champagne gleam, not a colored stroke) */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/[0.35] to-transparent"
+          />
+          {/* Subtle liquid glass angle highlight */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-white/[0.06] via-transparent to-transparent opacity-80"
+          />
+
+          <div className="relative flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-[11.5px] font-semibold tracking-wide text-brand-300">
+              <SparkleIcon className="size-3.5 text-brand-300 drop-shadow-[0_0_6px_rgba(255,140,66,0.5)]" />
+              Suggested answer
+            </p>
+            {/* Subtle live indicator */}
+            <span className="flex items-center gap-1 text-[10.5px] font-medium text-ink-faint">
+              <span className="size-1 rounded-full bg-emerald-400/90 animate-pulse" />
+              Live
+            </span>
+          </div>
+
+          <p className="relative mt-1.5 text-[14px] leading-relaxed text-ink">
             Point to the three seats added at no cost &mdash; per seat, it&rsquo;s
             already 12% lower.
-            <span className="mf-caret ml-0.5 inline-block h-3.5 w-0.5 bg-brand-400 align-middle" />
+            <span className="mf-caret ml-1 inline-block h-3.5 w-0.5 rounded-full bg-brand-400/90 align-middle shadow-[0_0_6px_#ff5500]" />
           </p>
         </div>
-        <p className="flex items-center justify-end gap-1.5 pt-1 text-[12px] text-ink-tertiary">
-          <EyeOff className="size-3.5" />
-          Only you can see this
-        </p>
+
+        {/* Private view chip */}
+        <div className="flex justify-end pt-0.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] px-3 py-1 text-[11px] font-medium text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_2px_8px_rgba(0,0,0,0.3)] backdrop-blur-md">
+            <EyeOff className="size-3 text-ink-secondary" />
+            Only you can see this
+          </span>
+        </div>
       </div>
 
+      {/* Feature bullet list with liquid droplet check indicators */}
       <ul className="relative space-y-2.5">
         {POINTS.map((point) => (
-          <li key={point} className="flex items-center gap-2.5 text-[14px] text-ink-secondary">
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-brand-400/30 bg-brand-400/10 text-brand-300">
-              <Check className="size-3" strokeWidth={3} />
+          <li key={point} className="flex items-center gap-3 text-[14px] text-ink-secondary">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-brand-400 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.18),0_2px_8px_rgba(0,0,0,0.4)] backdrop-blur-md">
+              <Check className="size-3" strokeWidth={2.5} />
             </span>
-            {point}
+            <span>{point}</span>
           </li>
         ))}
       </ul>

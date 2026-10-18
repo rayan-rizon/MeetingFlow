@@ -132,14 +132,23 @@ export default async function DashboardOverviewPage() {
   const showGettingStarted = !hasSession && !gettingStartedDismissed;
 
   return (
-    <div className="mf-stagger space-y-6">
+    <div className="mf-stagger space-y-5 sm:space-y-6">
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-ink text-balance">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-5">
+        <div className="min-w-0">
+          <div className="mb-2 flex flex-wrap items-center gap-2 sm:hidden">
+            <StatusPill
+              tone={subscriptionTone(subscription?.status)}
+              className={PILL}
+            >
+              {(subscription?.status ?? "active").replaceAll("_", " ")}
+            </StatusPill>
+            <StatusPill className={PILL}>{plan?.name ?? "Free"} plan</StatusPill>
+          </div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl text-balance">
             Welcome back, {displayName(user).split(" ")[0]}
           </h1>
-          <p className="mt-1.5 text-sm text-ink-secondary text-pretty">
+          <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary sm:text-sm text-pretty">
             {hasSession
               ? `You have run ${totalSessions.toLocaleString()} ${totalSessions === 1 ? "meeting" : "meetings"} with Meeting Flow.`
               : hasUsage
@@ -147,7 +156,7 @@ export default async function DashboardOverviewPage() {
                 : "A couple of things left before your first assisted meeting."}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="hidden sm:flex items-center gap-2 shrink-0">
           <StatusPill
             tone={subscriptionTone(subscription?.status)}
             className={PILL}
@@ -166,10 +175,10 @@ export default async function DashboardOverviewPage() {
           label="Dismiss getting started"
         >
           <Panel className="overflow-hidden p-0">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-hairline-subtle py-4 pl-5 pr-14">
+            <div className="flex flex-wrap items-center justify-between gap-3.5 border-b border-hairline-subtle py-3.5 pl-4 pr-12 sm:py-4 sm:pl-5 sm:pr-14">
               <div>
                 <p className="mf-eyebrow">Getting started</p>
-                <p className="mt-1.5 font-display text-lg font-bold text-ink">
+                <p className="mt-1 font-display text-base font-bold text-ink sm:mt-1.5 sm:text-lg">
                   {doneCount} of {steps.length} done
                 </p>
               </div>
@@ -202,7 +211,7 @@ export default async function DashboardOverviewPage() {
                 {hasSession ? (
                   <DoneStep title="Run your first meeting" />
                 ) : (
-                  <div className="flex h-full items-start gap-3 px-5 py-4">
+                  <div className="flex h-full items-start gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
                     <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-faint">
                       <MessageSquareText className="size-4" />
                     </span>
@@ -224,14 +233,14 @@ export default async function DashboardOverviewPage() {
       ) : null}
 
       {/* ── Allowance. The gauge is the answer; the rows are the detail. ── */}
-      <Panel className="p-5 sm:p-6">
+      <Panel className="p-4 sm:p-6">
         <SectionHeader
           title="This billing period"
           description="Credits follow provider cost across transcription, answers, vision, reports, and retries."
           action={
             <Link
               href="/dashboard/usage"
-              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-secondary transition-colors hover:text-ink"
+              className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-secondary transition-colors hover:text-ink sm:text-[13px]"
             >
               Usage detail
               <ArrowUpRight className="size-3.5" />
@@ -239,15 +248,14 @@ export default async function DashboardOverviewPage() {
           }
         />
 
-        <div className="mt-6 flex flex-col items-center gap-8 lg:flex-row lg:items-center lg:gap-10">
+        <div className="mt-5 flex flex-col items-center gap-6 sm:mt-6 sm:gap-8 lg:flex-row lg:items-center lg:gap-10">
           <AllowanceGauge
             used={creditsUsed}
             limit={creditLimit}
             packCredits={packCredits}
-            className="-my-2 scale-[0.9] sm:my-0 sm:scale-100"
           />
 
-          <dl className="mf-stagger-tight grid w-full flex-1 gap-x-8 gap-y-5 sm:grid-cols-2">
+          <dl className="mf-stagger-tight grid w-full flex-1 grid-cols-2 gap-2 sm:gap-x-8 sm:gap-y-5">
             {/* Credits left is the gauge's own number, so it is not repeated here. */}
             <Figure
               icon={Zap}
@@ -260,15 +268,15 @@ export default async function DashboardOverviewPage() {
               }
               hint={
                 creditLimit > 0
-                  ? `${Math.round(usedShare * 100)}% of this period's allowance`
-                  : "Unmetered on this plan"
+                  ? `${Math.round(usedShare * 100)}% of limit`
+                  : "Unmetered"
               }
             />
             <Figure
               icon={History}
               label="Refills"
               value={resetsAt ? formatDate(resetsAt) : "Monthly"}
-              hint="Monthly credits reset to the full allowance"
+              hint="Credits reset monthly"
             />
             <Figure
               icon={MessageSquareText}
@@ -280,20 +288,20 @@ export default async function DashboardOverviewPage() {
               icon={Sparkles}
               label="Pack credits"
               value={Math.round(packCredits).toLocaleString()}
-              hint="Never expire. Used after the monthly allowance."
+              hint="Never expire"
             />
           </dl>
         </div>
 
         {nearLimit ? (
-          <div className="mt-6 flex flex-col gap-3 rounded-xl border border-warn/25 bg-warn-dim p-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[13px] text-warn">
+          <div className="mt-5 flex flex-col gap-3 rounded-xl border border-warn/25 bg-warn-dim p-3.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+            <p className="text-xs leading-relaxed text-warn sm:text-[13px]">
               You have used {Math.round(usedShare * 100)}% of your credits.
               Sessions stop when the allowance runs out.
             </p>
             <Link
               href="/dashboard/billing"
-              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-warn px-4 text-xs font-bold text-surface-base transition-opacity hover:opacity-90"
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-warn px-4 text-xs font-bold text-surface-base transition-opacity hover:opacity-90 active:scale-[0.98]"
             >
               Increase limit
             </Link>
@@ -303,7 +311,7 @@ export default async function DashboardOverviewPage() {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         {/* ── Recent sessions ───────────────────────────────────────────── */}
-        <Panel className="p-5">
+        <Panel className="p-4 sm:p-5">
           <SectionHeader
             title="Recent sessions"
             description={
@@ -315,7 +323,7 @@ export default async function DashboardOverviewPage() {
               totalSessions > 0 ? (
                 <Link
                   href="/dashboard/sessions"
-                  className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-300 transition-colors hover:text-brand-200"
+                  className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-brand-300 transition-colors hover:text-brand-200 sm:text-[13px]"
                 >
                   View all
                   <ArrowUpRight className="size-3.5" />
@@ -324,7 +332,7 @@ export default async function DashboardOverviewPage() {
             }
           />
 
-          <div className="mt-5">
+          <div className="mt-4 sm:mt-5">
             {sessions.length === 0 ? (
               <EmptyState
                 icon={History}
@@ -337,26 +345,31 @@ export default async function DashboardOverviewPage() {
                   {sessions.map((session) => (
                     <li
                       key={session.id}
-                      className="mf-row-nudge -mx-2 flex items-center gap-4 rounded-lg px-2 py-3.5 hover:bg-white/[0.02]"
+                      className="group -mx-1.5 flex items-center gap-3 rounded-xl px-2 py-3 transition-colors hover:bg-white/[0.02] active:bg-white/[0.04] sm:-mx-2 sm:gap-4 sm:px-2.5 sm:py-3.5"
                     >
-                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary">
+                      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-hairline-subtle bg-white/[0.03] text-ink-tertiary transition-colors group-hover:border-white/[0.1] group-hover:text-ink-secondary">
                         <MessageSquareText className="size-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13px] font-semibold text-ink">
-                          {session.meeting_type || "General"}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-[13px] font-semibold text-ink">
+                            {session.meeting_type || "General"}
+                          </p>
+                          <span className="inline-flex items-center rounded bg-white/[0.04] px-1.5 py-0.5 text-[10.5px] font-medium text-ink-tertiary sm:hidden">
+                            {session.duration_minutes ?? 0}m
+                          </span>
+                        </div>
                         <p className="mt-0.5 truncate text-xs text-ink-tertiary">
                           {session.summary?.trim() ||
                             `${session.question_count ?? 0} questions answered`}
                         </p>
                       </div>
                       <div className="shrink-0 text-right">
-                        <p className="tabular text-[13px] text-ink-secondary">
+                        <p className="hidden tabular text-[13px] text-ink-secondary sm:block">
                           {session.duration_minutes ?? 0}
                           <span className="text-ink-faint"> min</span>
                         </p>
-                        <p className="text-xs text-ink-faint">
+                        <p className="text-xs tabular text-ink-faint">
                           {formatRelative(
                             session.ended_at ?? session.created_at,
                           )}
@@ -366,12 +379,20 @@ export default async function DashboardOverviewPage() {
                   ))}
                 </ul>
                 {totalMeetingMinutes > 0 ? (
-                  <p className="mt-4 border-t border-hairline-subtle pt-3 text-xs text-ink-faint">
-                    <span className="tabular text-ink-tertiary">
-                      {totalMeetingMinutes}
-                    </span>{" "}
-                    minutes across these {sessions.length} sessions.
-                  </p>
+                  <div className="mt-3.5 flex items-center justify-between border-t border-hairline-subtle pt-3 text-xs text-ink-faint sm:mt-4">
+                    <p>
+                      <span className="tabular font-medium text-ink-tertiary">
+                        {totalMeetingMinutes}
+                      </span>{" "}
+                      minutes across these {sessions.length} sessions.
+                    </p>
+                    <Link
+                      href="/dashboard/sessions"
+                      className="font-medium text-brand-300 transition-colors hover:text-brand-200 sm:hidden"
+                    >
+                      All sessions →
+                    </Link>
+                  </div>
                 ) : null}
               </>
             )}
@@ -381,13 +402,13 @@ export default async function DashboardOverviewPage() {
         {/* ── Aside ─────────────────────────────────────────────────────── */}
         <aside aria-label="Plan and account summary" className="space-y-5">
           {/* Plan first: it is the thing most likely to be acted on. */}
-          <Card className="p-5">
-            <p className="mf-eyebrow mb-4">Plan</p>
+          <Card className="p-4 sm:p-5">
+            <p className="mf-eyebrow mb-3 sm:mb-4">Plan</p>
             <div className="flex items-baseline justify-between gap-3">
               <span className="font-display text-xl font-bold text-ink">
                 {plan?.name ?? "Free"}
               </span>
-              <span className="tabular text-sm text-ink-secondary">
+              <span className="tabular text-sm font-semibold text-ink-secondary">
                 {plan && plan.price_usd_cents > 0
                   ? `${formatMoney(
                       plan.price_usd_cents,
@@ -395,7 +416,7 @@ export default async function DashboardOverviewPage() {
                   : "$0"}
               </span>
             </div>
-            <dl className="mt-4 space-y-2 text-[13px]">
+            <dl className="mt-4 space-y-2.5 text-[13px]">
               <PlanRow
                 label="Credits"
                 value={
@@ -429,7 +450,7 @@ export default async function DashboardOverviewPage() {
             </dl>
             <Link
               href="/dashboard/billing"
-              className="mt-5 flex h-10 w-full items-center justify-center rounded-lg border border-hairline bg-white/[0.04] text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
+              className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-hairline bg-white/[0.04] text-[13px] font-semibold text-ink transition-all hover:bg-white/[0.08] active:scale-[0.98] sm:h-10 sm:rounded-lg"
             >
               {plan && plan.price_usd_cents > 0
                 ? "Manage plan"
@@ -444,7 +465,7 @@ export default async function DashboardOverviewPage() {
 
 function DoneStep({ title }: { title: string }) {
   return (
-    <div className="flex h-full items-start gap-3 px-5 py-4 opacity-60">
+    <div className="flex h-full items-start gap-3 px-4 py-3.5 opacity-60 sm:px-5 sm:py-4">
       <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-ok/30 bg-ok-dim text-ok">
         <Check className="size-4" />
       </span>
@@ -472,23 +493,27 @@ function Figure({
   hint: string;
 }) {
   return (
-    <div>
-      <dt className="flex items-center gap-2">
+    <div className="rounded-xl border border-white/[0.04] bg-white/[0.02] p-2.5 transition-colors hover:border-white/[0.08] sm:border-0 sm:bg-transparent sm:p-0">
+      <dt className="flex items-center gap-1.5 sm:gap-2">
         <Icon className="size-3.5 shrink-0 text-ink-faint" />
-        <span className="text-[12.5px] font-medium text-ink-tertiary">{label}</span>
+        <span className="truncate text-[11.5px] font-medium text-ink-tertiary sm:text-[12.5px]">
+          {label}
+        </span>
       </dt>
-      <dd className="mt-2">
-        <span className="flex items-baseline gap-1.5">
-          <span className="tabular text-2xl font-semibold text-ink">
+      <dd className="mt-1 sm:mt-2">
+        <span className="flex flex-wrap items-baseline gap-1 sm:gap-1.5">
+          <span className="tabular font-display text-lg font-bold text-ink sm:text-2xl">
             {value}
           </span>
           {unit ? (
-            <span className="text-[13px] font-medium text-ink-tertiary">
+            <span className="text-[11px] font-medium text-ink-tertiary sm:text-[13px]">
               {unit}
             </span>
           ) : null}
         </span>
-        <span className="mt-1 block text-xs text-ink-tertiary">{hint}</span>
+        <span className="mt-0.5 sm:mt-1 block truncate text-[10.5px] leading-tight text-ink-tertiary sm:text-xs">
+          {hint}
+        </span>
       </dd>
     </div>
   );

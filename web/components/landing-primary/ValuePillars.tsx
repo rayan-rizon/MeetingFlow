@@ -28,8 +28,18 @@ export function ValuePillars() {
   return (
     <section
       id="why"
-      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.035] bg-[#000000] px-6 py-24 md:px-10 lg:py-28"
+      className="mf-seam relative isolate scroll-mt-24 border-b border-white/[0.04] bg-[#030305] bg-grain px-4.5 py-14 sm:px-6 sm:py-20 md:px-10 lg:py-28"
     >
+      {/* ── Section Atmosphere & Depth ────────────────────────────────────── */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+        {/* Soft top ambient glow linking to hero */}
+        <div className="absolute top-0 left-1/2 h-[480px] w-[920px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(255,85,0,0.06),transparent_70%)] blur-2xl" />
+        {/* Subtle architectural dot lattice with radial vignette */}
+        <div className="absolute inset-0 bg-lattice opacity-25 [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
+        {/* Delicate slate/indigo ambient depth in lower corner */}
+        <div className="absolute -bottom-20 -right-20 h-[500px] w-[600px] rounded-full bg-[radial-gradient(circle,rgba(33,34,53,0.35),transparent_70%)] blur-3xl" />
+      </div>
+
       <div className="mx-auto max-w-content">
         <SectionHeading
           badge="Why Meeting Flow"
@@ -51,27 +61,27 @@ export function ValuePillars() {
           </Link>
         </SectionHeading>
 
-        <div className="mf-cascade mt-14 grid gap-5 md:grid-cols-3">
+        <div className="mf-cascade mt-8 grid gap-4 sm:mt-12 sm:gap-5 md:mt-14 md:grid-cols-3">
           {pillars.map(({ image, title, body }) => (
             <article
               key={title}
-              className="flex flex-col overflow-hidden rounded-[24px] border border-white/[0.07] bg-[#090909]"
+              className="group flex flex-col overflow-hidden rounded-[22px] border border-white/[0.08] bg-gradient-to-b from-[#0c0c10] to-[#070709] shadow-card transition-[transform,box-shadow,border-color] duration-200 ease-out hover:border-white/[0.16] hover:shadow-panel hover:-translate-y-1 active:scale-[0.98] sm:rounded-[24px]"
             >
-              <div aria-hidden="true" className="relative aspect-[3/2] overflow-hidden border-b border-white/[0.05] bg-[#121212]">
+              <div aria-hidden="true" className="relative aspect-[16/10] overflow-hidden border-b border-white/[0.06] bg-[#111116] sm:aspect-[3/2]">
                 <Image
                   src={image}
                   alt=""
                   fill
                   sizes="(max-width: 767px) calc(100vw - 48px), (max-width: 1279px) calc((100vw - 120px) / 3), 384px"
                   loading="lazy"
-                  className="object-cover"
+                  className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                 />
               </div>
-              <div className="flex flex-1 flex-col px-6 py-7">
-                <h3 className="font-display text-[21px] leading-snug font-bold tracking-[-0.025em] text-ink">
+              <div className="flex flex-1 flex-col px-5 py-5 sm:px-6 sm:py-6 md:py-7">
+                <h3 className="font-display text-[18px] leading-snug font-bold tracking-[-0.02em] text-ink sm:text-[19px] md:text-[21px] md:tracking-[-0.025em]">
                   {title}
                 </h3>
-                <p className="mt-3 text-[15px] leading-[1.65] text-pretty text-ink-secondary">
+                <p className="mt-2 text-[14px] leading-[1.6] text-pretty text-ink-secondary sm:mt-2.5 sm:text-[14.5px] md:mt-3 md:text-[15px] md:leading-[1.65]">
                   {body}
                 </p>
               </div>

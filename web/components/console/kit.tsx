@@ -150,12 +150,12 @@ export const SIGNAL_TEXT: Record<SignalTone, string> = {
 };
 
 const CHIP_TONE: Record<SignalTone, string> = {
-  ok: "bg-ok/[0.08] text-ok",
-  warn: "bg-warn/[0.08] text-warn",
-  danger: "bg-danger/[0.08] text-danger",
-  info: "bg-info/[0.08] text-info",
-  brand: "bg-brand-400/[0.08] text-brand-300",
-  idle: "bg-white/[0.05] text-ink-secondary",
+  ok: "border border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md",
+  warn: "border border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md",
+  danger: "border border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md",
+  info: "border border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md",
+  brand: "border border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-brand-500/[0.04] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.16)] backdrop-blur-md",
+  idle: "border border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] backdrop-blur-md",
 };
 
 /**
@@ -173,7 +173,7 @@ export function Chip({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-md px-1.5 py-px font-sans text-[10.5px] font-medium leading-[1.5]",
+        "inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-sans text-[11px] font-semibold tracking-[-0.01em] leading-none",
         CHIP_TONE[tone],
         className,
       )}
@@ -311,7 +311,7 @@ export function Rail({
     <div
       className={cn(
         DECK,
-        "grid grid-cols-2 overflow-hidden divide-x divide-y divide-hairline-subtle sm:grid-cols-3 lg:grid-cols-4",
+        "grid grid-cols-2 overflow-hidden gap-px bg-white/[0.04] p-px [&>*]:bg-surface-overlay sm:grid-cols-3 lg:grid-cols-4",
         className,
       )}
     >
@@ -347,7 +347,7 @@ export function RailCell({
   const head = (
     <div className="flex items-center gap-1.5">
       {live ? <LiveDot /> : null}
-      <span className="truncate font-sans text-[12px] font-medium text-ink-tertiary">
+      <span className="truncate font-sans text-[11.5px] font-medium text-ink-tertiary sm:text-[12px]">
         {label}
       </span>
     </div>
@@ -356,32 +356,32 @@ export function RailCell({
   return (
     <div
       className={cn(
-        "relative min-w-0 px-3.5 py-3",
+        "relative min-w-0 px-3 py-2.5 sm:px-3.5 sm:py-3",
         className,
       )}
     >
       {tip ? <Tip content={tip}>{head}</Tip> : head}
 
-      <p className="mt-1.5 flex items-baseline gap-1.5">
+      <p className="mt-1 flex flex-wrap items-baseline gap-1 sm:mt-1.5 sm:gap-1.5">
         <span
           className={cn(
             NUM,
-            "text-[20px] font-bold leading-none",
+            "text-[18px] font-bold leading-none sm:text-[20px]",
             tone ? SIGNAL_TEXT[tone] : "text-ink",
           )}
         >
           {value}
         </span>
         {unit ? (
-          <span className="text-[11px] font-medium text-ink-secondary">{unit}</span>
+          <span className="text-[10.5px] font-medium text-ink-secondary sm:text-[11px]">{unit}</span>
         ) : null}
         {delta}
       </p>
 
-      {spark ? <div className="mt-2">{spark}</div> : null}
+      {spark ? <div className="mt-1.5 sm:mt-2">{spark}</div> : null}
 
       {sub ? (
-        <p className="mt-1 truncate font-sans text-[11px] font-medium text-ink-tertiary">
+        <p className="mt-0.5 truncate font-sans text-[10.5px] font-medium text-ink-tertiary sm:mt-1 sm:text-[11px]">
           {sub}
         </p>
       ) : null}
@@ -709,23 +709,30 @@ export function PageHead({
   title,
   description,
   children,
+  as: Heading = "h1",
 }: {
   eyebrow?: string;
   title: string;
   description?: string;
   children?: ReactNode;
+  as?: "h1" | "h2" | "h3";
 }) {
   return (
     <header className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
-        {eyebrow ? (
-          <div className="mb-2">
-            <SectionLabel>{eyebrow}</SectionLabel>
-          </div>
-        ) : null}
-        <h1 className="font-display text-[24px] font-extrabold leading-none tracking-tight text-ink text-balance">
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {eyebrow ? (
+            <div className="mb-1.5 sm:mb-2">
+              <SectionLabel>{eyebrow}</SectionLabel>
+            </div>
+          ) : <div />}
+          {children ? (
+            <div className="flex flex-wrap items-center gap-1.5 sm:hidden">{children}</div>
+          ) : null}
+        </div>
+        <Heading className="font-display text-[22px] font-extrabold leading-none tracking-tight text-ink sm:text-[24px] text-balance">
           {title}
-        </h1>
+        </Heading>
         {description ? (
           <p className="mt-1.5 max-w-2xl text-[12px] leading-relaxed text-ink-secondary">
             {description}
@@ -733,7 +740,7 @@ export function PageHead({
         ) : null}
       </div>
       {children ? (
-        <div className="flex shrink-0 items-center gap-2">{children}</div>
+        <div className="hidden shrink-0 items-center gap-2 sm:flex">{children}</div>
       ) : null}
     </header>
   );
