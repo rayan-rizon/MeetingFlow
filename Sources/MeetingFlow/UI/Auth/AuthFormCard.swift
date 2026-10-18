@@ -25,6 +25,7 @@ struct AuthFormCard: View {
     @State private var canContactSupport = false
     @State private var successMessage: String?
     @State private var isSubmitting = false
+    @State private var isSubmitHovered = false
     @State private var isGoogleSubmitting = false
     @State private var showForgotPassword = false
     @FocusState private var focus: Field?
