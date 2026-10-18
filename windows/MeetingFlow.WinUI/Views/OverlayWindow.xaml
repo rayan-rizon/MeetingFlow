@@ -966,10 +966,13 @@
                                                                        Foreground="{StaticResource TextSecondary}"/>
                                                         </StackPanel>
                                                     </Button>
-                                                    <Border Height="1" Opacity="0.12" Margin="6,8">
+                                                    <Border Height="1" Opacity="0.12" Margin="6,8"
+                                                            Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVisibilityConverter}}">
                                                         <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                     </Border>
-                                                    <!-- Account section -->
+                                                    <!-- Account section. Signed out there is nothing here: the
+                                                         control bar already shows a Sign In button in that state,
+                                                         so a second one in this popover was a duplicate. -->
                                                     <!-- macOS only renders this row inside the
                                                          `if auth.isAuthenticated` branch. Leaving
                                                          it always-present put an empty line plus two
@@ -997,24 +1000,6 @@
                                                                        FontSize="13" FontWeight="Medium"
                                                                        FontFamily="{StaticResource RoundedFont}"
                                                                        Foreground="{StaticResource AccentRed}"/>
-                                                        </StackPanel>
-                                                    </Button>
-                                                    <Button Style="{StaticResource SettingsActionRowButtonStyle}"
-                                                            Loaded="SettingsActionRow_Loaded"
-                                                            Command="{Binding ShowAuthGateCommand}"
-                                                            Visibility="{Binding ShowSignIn, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                            HorizontalAlignment="Stretch"
-                                                            HorizontalContentAlignment="Left"
-                                                            AutomationProperties.Name="Sign in">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                                                      Glyph="&#xE1E2;" FontSize="12"
-                                                                      Foreground="{StaticResource AccentOrange}"
-                                                                      Width="16"/>
-                                                            <TextBlock Text="Sign In"
-                                                                       FontSize="13" FontWeight="Medium"
-                                                                       FontFamily="{StaticResource RoundedFont}"
-                                                                       Foreground="{StaticResource AccentOrange}"/>
                                                         </StackPanel>
                                                     </Button>
                                                 </StackPanel>

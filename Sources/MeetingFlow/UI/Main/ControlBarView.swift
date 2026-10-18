@@ -1174,16 +1174,17 @@ struct ControlBarSettingsPopover: View {
                     appDelegate.showSettings()
                 }
 
-
                 actionRow(title: "Quit Meeting Flow", icon: "power", color: .secondary) {
                     NSApplication.shared.terminate(nil)
                 }
             }
 
-            sectionDivider
-
-            // Auth-aware sign-in / sign-out
+            // Account. Signed out there is nothing to show: the control bar
+            // already has a Sign In button in that state, and a second one
+            // here was a duplicate.
             if auth.isAuthenticated {
+                sectionDivider
+
                 VStack(alignment: .leading, spacing: 2) {
                     if let email = auth.currentUser?.email {
                         Text(email)
@@ -1196,12 +1197,6 @@ struct ControlBarSettingsPopover: View {
                     }
                     actionRow(title: "Sign Out", icon: "rectangle.portrait.and.arrow.right", color: .statusDanger) {
                         Task { await SupabaseService.shared.signOut() }
-                    }
-                }
-            } else {
-                actionRow(title: "Sign In", icon: "person.crop.circle.badge.plus", color: .brandOrange) {
-                    if let appDelegate = NSApp.delegate as? AppDelegate {
-                        appDelegate.showAuthGate()
                     }
                 }
             }
