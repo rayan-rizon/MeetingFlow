@@ -466,33 +466,47 @@
                                         AutomationProperties.Name="Sign in"
                                         Visibility="{Binding ShowSignIn, Converter={StaticResource BoolToVisibilityConverter}}"
                                         Command="{Binding ShowAuthGateCommand}"
-                                        CornerRadius="15" Padding="12,6"
+                                        CornerRadius="15" Padding="0"
                                         VerticalAlignment="Center"
                                         BorderThickness="0"
                                         BorderBrush="Transparent">
-                                    <!-- macOS: Capsule().fill(Color.brandOrange) — one flat brand
-                                         colour. The vertical gradient the Windows port used made
-                                         this the only control in either app with a two-tone fill. -->
+                                    <!-- macOS: brandOrange capsule with light from above (white@0.16),
+                                         depth below (black@0.10) and an inset 1pt hairline, bright on
+                                         top and faintly dark underneath. Pre-blended into one gradient
+                                         fill: #FF7029 = orange + white@0.16, #E64D00 = orange + black@0.10. -->
                                     <Button.Background>
-                                        <SolidColorBrush Color="#FF5500"/>
+                                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                                            <GradientStop Color="#FF7029" Offset="0"/>
+                                            <GradientStop Color="#FF5500" Offset="0.5"/>
+                                            <GradientStop Color="#E64D00" Offset="1"/>
+                                        </LinearGradientBrush>
                                     </Button.Background>
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <!-- E8FA "AddFriend" ≈ SF person.crop.circle.badge.plus -->
-                                        <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                                  Glyph="&#xE8FA;"
-                                                  FontSize="14" Foreground="White"/>
-                                        <TextBlock Text="Sign In"
-                                                   FontSize="12" FontWeight="SemiBold"
-                                                   FontFamily="{StaticResource RoundedFont}"
-                                                   Foreground="White"/>
-                                    </StackPanel>
+                                    <Border CornerRadius="15" Padding="12,6" BorderThickness="1">
+                                        <Border.BorderBrush>
+                                            <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                                                <GradientStop Color="#6BFFFFFF" Offset="0"/>
+                                                <GradientStop Color="#0FFFFFFF" Offset="0.5"/>
+                                                <GradientStop Color="#2E000000" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.BorderBrush>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <!-- E8FA "AddFriend" ≈ SF person.crop.circle.badge.plus -->
+                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
+                                                      Glyph="&#xE8FA;"
+                                                      FontSize="14" Foreground="White"/>
+                                            <TextBlock Text="Sign In"
+                                                       FontSize="12" FontWeight="SemiBold"
+                                                       FontFamily="{StaticResource RoundedFont}"
+                                                       Foreground="White"/>
+                                        </StackPanel>
+                                    </Border>
                                 </Button>
 
                                 <!-- Start / Stop Meeting button (authenticated, orange → red capsule) -->
                                 <Grid Grid.Column="1" VerticalAlignment="Center">
                                 <!-- macOS StartMeetingHalo: a 2pt brand ring that breathes outward
                                      (x1.14, y1.45) and fades over 2.2 s while the meeting is idle. -->
-                                <Border x:Name="MeetingButtonHalo" CornerRadius="18" BorderThickness="2"
+                                <Border x:Name="MeetingButtonHalo" CornerRadius="18" BorderThickness="1.5"
                                         IsHitTestVisible="False" Opacity="0" Visibility="Collapsed"
                                         RenderTransformOrigin="0.5,0.5">
                                     <Border.BorderBrush><SolidColorBrush Color="#FF5500"/></Border.BorderBrush>
@@ -513,22 +527,30 @@
                                     <!-- Inner border carries the state color (MeetingButtonBg, mutated in
                                          code-behind) plus a white specular stroke for the glass capsule edge. -->
                                     <Border x:Name="MeetingButtonCapsule"
-                                            CornerRadius="16" Height="32" Padding="16,0" BorderThickness="0.5">
+                                            CornerRadius="16" Height="32" Padding="16,0" BorderThickness="1">
                                         <Border.Background>
                                             <SolidColorBrush x:Name="MeetingButtonBg" Color="#FF5500"/>
                                         </Border.Background>
-                                        <!-- macOS: Capsule().stroke(Color.white.opacity(0.15), lineWidth: 0.5) -->
+                                        <!-- macOS: inset 1pt hairline, white@0.42 (0.55 hovered) on top,
+                                             faint at mid, black@0.18 underneath; UpdateMeetingButtonVisuals
+                                             drives the hovered top stop. -->
                                         <Border.BorderBrush>
-                                            <SolidColorBrush Color="#FFFFFF" Opacity="0.15"/>
+                                            <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                                                <GradientStop x:Name="MeetingButtonEdgeTop" Color="#6BFFFFFF" Offset="0"/>
+                                                <GradientStop Color="#0FFFFFFF" Offset="0.5"/>
+                                                <GradientStop Color="#2E000000" Offset="1"/>
+                                            </LinearGradientBrush>
                                         </Border.BorderBrush>
                                         <Grid>
-                                        <!-- macOS: white@0.10 (0.16 hovered) top-down highlight over the capsule fill. -->
+                                        <!-- macOS: white@0.16 (0.22 hovered) at the top, clear mid, black@0.10 at the
+                                             bottom — light from above, a touch of depth below. -->
                                         <Border x:Name="MeetingButtonHighlight" CornerRadius="16" IsHitTestVisible="False"
                                                 Margin="-16,0,-16,0">
                                             <Border.Background>
                                                 <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                                                    <GradientStop x:Name="MeetingButtonHighlightTop" Color="#1AFFFFFF" Offset="0"/>
-                                                    <GradientStop Color="#00FFFFFF" Offset="1"/>
+                                                    <GradientStop x:Name="MeetingButtonHighlightTop" Color="#29FFFFFF" Offset="0"/>
+                                                    <GradientStop Color="#00FFFFFF" Offset="0.5"/>
+                                                    <GradientStop Color="#1A000000" Offset="1"/>
                                                 </LinearGradientBrush>
                                             </Border.Background>
                                         </Border>
@@ -622,8 +644,8 @@
                                 </Button>
 
                                 <!-- Show / Hide Transcript. macOS names the button for the action
-                                     it performs and swaps text.bubble ↔ text.bubble.fill, and hangs
-                                     the answer-ready dot off its top-trailing corner. -->
+                                     it performs and swaps text.bubble ↔ text.bubble.fill, and puts
+                                     the answer-ready dot on its icon. -->
                                 <Button Grid.Column="4"
                                         x:Name="ShowHideButton"
                                         Style="{StaticResource ChromelessButtonStyle}"
@@ -641,9 +663,22 @@
                                                 Background="{StaticResource GlassCapsuleFill}"
                                                 BorderBrush="{StaticResource GlassCapsuleStroke}">
                                             <StackPanel Orientation="Horizontal" Spacing="7">
-                                                <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                                          Glyph="{Binding TranscriptButtonGlyph}" FontSize="12"
-                                                          Foreground="{StaticResource TextPrimary}"/>
+                                                <!-- macOS: the answer-ready dot sits on the icon, inside the button.
+                                                     Hung off the capsule's corner it was half hidden by the edge. -->
+                                                <Grid>
+                                                    <controls:AppIcon FontFamily="Segoe Fluent Icons"
+                                                              Glyph="{Binding TranscriptButtonGlyph}" FontSize="12"
+                                                              Foreground="{StaticResource TextPrimary}"/>
+                                                    <Ellipse Width="9" Height="9"
+                                                             Fill="{StaticResource AccentOrange}"
+                                                             Stroke="#F2FFFFFF" StrokeThickness="1.5"
+                                                             Margin="0,-4,-5,0"
+                                                             HorizontalAlignment="Right"
+                                                             VerticalAlignment="Top"
+                                                             IsHitTestVisible="False"
+                                                             AutomationProperties.Name="An AI answer is ready"
+                                                             Visibility="{Binding ShowAnswerReadyDot, Converter={StaticResource BoolToVisibilityConverter}}"/>
+                                                </Grid>
                                                 <TextBlock x:Name="TranscriptButtonLabel" Text="{Binding TranscriptButtonText}"
                                                            Width="92" TextAlignment="Center"
                                                            FontSize="12" FontWeight="SemiBold"
@@ -651,20 +686,6 @@
                                                            Foreground="{StaticResource TextPrimary}"/>
                                             </StackPanel>
                                         </Border>
-                                        <!-- macOS: 7pt brandOrange dot ringed by brandOrange@0.35,
-                                             offset (2,2) from the top-trailing corner. -->
-                                        <Ellipse Width="7" Height="7"
-                                                 Fill="{StaticResource AccentOrange}"
-                                                 StrokeThickness="3"
-                                                 Margin="0,-2,-2,0"
-                                                 HorizontalAlignment="Right"
-                                                 VerticalAlignment="Top"
-                                                 AutomationProperties.Name="An AI answer is ready"
-                                                 Visibility="{Binding ShowAnswerReadyDot, Converter={StaticResource BoolToVisibilityConverter}}">
-                                            <Ellipse.Stroke>
-                                                <SolidColorBrush Color="#FF5500" Opacity="0.35"/>
-                                            </Ellipse.Stroke>
-                                        </Ellipse>
                                     </Grid>
                                 </Button>
 

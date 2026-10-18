@@ -5,6 +5,9 @@
  <Grid x:Name="RootGrid" Background="#07070A" RequestedTheme="Dark">
   <Grid.Resources>
    <SolidColorBrush x:Key="OnboardingSecondary" Color="#8CFFFFFF"/>
+   <LinearGradientBrush x:Key="NextBtnFill" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FF7029" Offset="0"/><GradientStop Color="#FF5500" Offset="0.5"/><GradientStop Color="#E64D00" Offset="1"/></LinearGradientBrush>
+   <LinearGradientBrush x:Key="NextBtnFillHover" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#FF7C3B" Offset="0"/><GradientStop Color="#FF6020" Offset="0.5"/><GradientStop Color="#EC5300" Offset="1"/></LinearGradientBrush>
+   <LinearGradientBrush x:Key="NextBtnEdge" StartPoint="0.5,0" EndPoint="0.5,1"><GradientStop Color="#6BFFFFFF" Offset="0"/><GradientStop Color="#0FFFFFFF" Offset="0.5"/><GradientStop Color="#2E000000" Offset="1"/></LinearGradientBrush>
    <Style x:Key="OnboardingTitle" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="Segoe UI Variable Display"/>
     <Setter Property="FontWeight" Value="Bold"/><Setter Property="FontSize" Value="27"/>
@@ -117,8 +120,17 @@
       <StackPanel x:Name="ShortcutKeys" Orientation="Horizontal" Spacing="14" HorizontalAlignment="Center"/>
       <StackPanel Spacing="20"><TextBlock Text="Toggle the Overlay" Style="{StaticResource OnboardingTitle}" FontSize="34"/>
        <TextBlock x:Name="ShortcutDescription" Style="{StaticResource OnboardingSubtitle}" FontSize="17"/></StackPanel>
-      <StackPanel Spacing="20" HorizontalAlignment="Center"><TextBlock Text="Hidden from screen shares while Stealth Mode is on" Style="{StaticResource OnboardingSubtitle}" FontSize="15"/>
-       <TextBlock Text="Open Settings from the control bar or system tray" Style="{StaticResource OnboardingSubtitle}" FontSize="15"/></StackPanel>
+      <!-- macOS: one icon column so both tips line up, left-aligned as a pair. -->
+      <StackPanel Spacing="18" HorizontalAlignment="Center">
+       <StackPanel Orientation="Horizontal" Spacing="14">
+        <controls:AppIcon Glyph="ph:eye-slash" FontSize="16" Width="24" Foreground="#80FFFFFF" VerticalAlignment="Center"/>
+        <TextBlock Text="Hidden from screen shares while Stealth Mode is on" Style="{StaticResource OnboardingSubtitle}" FontSize="15" TextAlignment="Left" Foreground="#99FFFFFF" VerticalAlignment="Center"/>
+       </StackPanel>
+       <StackPanel Orientation="Horizontal" Spacing="14">
+        <controls:AppIcon Glyph="ph:gear-six" FontSize="16" Width="24" Foreground="#80FFFFFF" VerticalAlignment="Center"/>
+        <TextBlock Text="Open Settings from the control bar or system tray" Style="{StaticResource OnboardingSubtitle}" FontSize="15" TextAlignment="Left" Foreground="#99FFFFFF" VerticalAlignment="Center"/>
+       </StackPanel>
+      </StackPanel>
      </StackPanel></Grid>
     </ScrollViewer>
     <ScrollViewer x:Name="PreviewPage" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
@@ -158,7 +170,17 @@
     <Grid><Button x:Name="BackBtn" Content="‹  Back" Background="Transparent" Foreground="#73FFFFFF" BorderThickness="0" Padding="12,8" FontSize="13" HorizontalAlignment="Left" Click="Back_Click"/>
      <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Right">
      <TextBlock x:Name="BlockedReasonText" Visibility="Collapsed" FontSize="12" FontWeight="Medium" Foreground="#80FFFFFF" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
-     <Button x:Name="NextBtn" AutomationProperties.Name="Continue" Background="#FF5500" Foreground="White" BorderThickness="0" CornerRadius="22" Padding="22,10" FontSize="14" FontWeight="SemiBold" Click="Next_Click"/>
+     <!-- macOS: orange capsule lit from above (white@0.16), shaded below (black@0.10), with an
+          inset 1pt hairline bright on top and faintly dark underneath. The default template swaps
+          Background/BorderBrush on hover and press, so those states are given the same gradients. -->
+     <Button x:Name="NextBtn" AutomationProperties.Name="Continue" Background="{StaticResource NextBtnFill}" BorderBrush="{StaticResource NextBtnEdge}" Foreground="White" BorderThickness="1" CornerRadius="22" Padding="22,10" FontSize="14" FontWeight="SemiBold" Click="Next_Click">
+      <Button.Resources>
+       <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="NextBtnFillHover"/>
+       <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="NextBtnFill"/>
+       <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="NextBtnEdge"/>
+       <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="NextBtnEdge"/>
+      </Button.Resources>
+     </Button>
      </StackPanel>
     </Grid>
    </Border>

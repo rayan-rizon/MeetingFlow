@@ -237,15 +237,48 @@ struct ControlBarView: View {
                                 .font(.system(size: 14, weight: .bold, design: .rounded))
                         }
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 6)
+                        // Same height as Start Meeting, which takes this
+                        // slot once signed in, so the bar doesn't change
+                        // height when the user signs in.
+                        .padding(.vertical, 7)
                         .background(
-                            Capsule().fill(Color.brandOrange)
+                            ZStack {
+                                Capsule().fill(Color.brandOrange)
+                                Capsule().fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(isHoveringSignIn ? 0.22 : 0.16),
+                                            .clear,
+                                            Color.black.opacity(0.10)
+                                        ],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                            }
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(isHoveringSignIn ? 0.55 : 0.42),
+                                        Color.white.opacity(0.06),
+                                        Color.black.opacity(0.18)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1
+                            )
                         )
                         .foregroundColor(.white)
-                        .shadow(color: Color.brandOrange.opacity(0.3), radius: isHoveringSignIn ? 8 : 4, y: isHoveringSignIn ? 4 : 2)
-                        .scaleEffect(isHoveringSignIn ? 1.03 : 1.0)
+                        .shadow(color: Color.brandOrange.opacity(isHoveringSignIn ? 0.32 : 0.20),
+                                radius: isHoveringSignIn ? 6 : 2,
+                                y: isHoveringSignIn ? 3 : 2)
+                        .scaleEffect(isHoveringSignIn ? 1.02 : 1.0)
+                        .animation(OverlayMotion.hover, value: isHoveringSignIn)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressScaleButtonStyle())
                     .onHover { h in isHoveringSignIn = h }
                     .fixedSize(horizontal: true, vertical: false)
                     .accessibilityLabel("Sign in")
@@ -273,19 +306,39 @@ struct ControlBarView: View {
                         .background(
                             ZStack {
                                 Capsule().fill(sttService.isListening ? Color.destructiveAction : Color.brandOrange)
-                                // Top highlight brightens on hover.
+                                // Light from above, a touch of depth below; the
+                                // top brightens on hover.
                                 Capsule().fill(
                                     LinearGradient(
-                                        colors: [Color.white.opacity(isHoveringStart ? 0.16 : 0.10), .clear],
+                                        colors: [
+                                            Color.white.opacity(isHoveringStart ? 0.22 : 0.16),
+                                            .clear,
+                                            Color.black.opacity(0.10)
+                                        ],
                                         startPoint: .top,
                                         endPoint: .bottom
                                     )
                                 )
                                 MeetingButtonSheen(isActive: isHoveringStart && !reduceMotion)
-                                Capsule()
-                                    .stroke(Color.white.opacity(isHoveringStart ? 0.30 : 0.15), lineWidth: 0.5)
                             }
                             .clipShape(Capsule())
+                        )
+                        // Inset hairline: bright where the light hits, a faint
+                        // dark edge below. A flat 0.5pt white stroke straddled
+                        // the edge and read as a ragged halo on the glass.
+                        .overlay(
+                            Capsule().strokeBorder(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(isHoveringStart ? 0.55 : 0.42),
+                                        Color.white.opacity(0.06),
+                                        Color.black.opacity(0.18)
+                                    ],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                ),
+                                lineWidth: 1
+                            )
                         )
                         .foregroundColor(.white)
                         .shadow(color: (sttService.isListening ? Color.destructiveAction : Color.brandOrange)
@@ -355,33 +408,20 @@ struct ControlBarView: View {
             }
             
             // Transcript visibility
-            ZStack(alignment: .topTrailing) {
-                controlButton(
-                    title: isTranscriptVisible ? "Hide Transcript" : "Show Transcript",
-                    titleVariants: ["Show Transcript", "Hide Transcript"],
-                    icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
-                    helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (\(ToggleHotkeyBinding.current.displayName))"
-                ) {
-                    NotificationCenter.default.post(name: .toggleTranscript, object: nil)
-                }
-
-                // Answer-ready cue. An answer takes ten to twenty seconds, and
-                // watching a blank panel for that is worse than not looking at
-                // all — so the overlay can stay closed and this says when there
-                // is something in it.
-                if liveAssist.hasUnseenAnswer && !isTranscriptVisible {
-                    Circle()
-                        .fill(Color.brandOrange)
-                        .frame(width: 7, height: 7)
-                        .overlay(
-                            Circle().stroke(Color.brandOrange.opacity(0.35), lineWidth: 3)
-                        )
-                        .offset(x: 2, y: 2)
-                        .transition(.scale.combined(with: .opacity))
-                        .accessibilityLabel("An AI answer is ready")
-                }
+            // Answer-ready cue. An answer takes ten to twenty seconds, and
+            // watching a blank panel for that is worse than not looking at
+            // all — so the overlay can stay closed and this says when there
+            // is something in it. It sits on the icon, inside the button: a dot
+            // hung off the button's corner was half hidden behind the glass edge.
+            controlButton(
+                title: isTranscriptVisible ? "Hide Transcript" : "Show Transcript",
+                titleVariants: ["Show Transcript", "Hide Transcript"],
+                icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
+                helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (\(ToggleHotkeyBinding.current.displayName))",
+                badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil
+            ) {
+                NotificationCenter.default.post(name: .toggleTranscript, object: nil)
             }
-            .animation(.spring(response: 0.32, dampingFraction: 0.7), value: liveAssist.hasUnseenAnswer)
             .animation(.easeInOut(duration: 0.18), value: isTranscriptVisible)
 
             // Pause keeps the meeting open but stops hearing it: no transcript,
@@ -533,11 +573,12 @@ struct ControlBarView: View {
         titleVariants: [String] = [],
         icon: String,
         helpText: String,
+        badge: String? = nil,
         action: @escaping () -> Void
     ) -> some View {
-        ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, showsTitle: !isCompact, action: action)
+        ControlActionButton(title: title, titleVariants: titleVariants, icon: icon, showsTitle: !isCompact, badge: badge, action: action)
             .help(helpText)
-            .accessibilityLabel(title)
+            .accessibilityLabel(badge.map { "\(title), \($0)" } ?? title)
             .accessibilityHint(helpText)
     }
 
@@ -604,6 +645,7 @@ struct ControlBarView: View {
         }
         .buttonStyle(.plain)
         .meetingFlowCapsuleGlass()
+        .controlBarEdge(Capsule(), isHovered: isHoveringProfile)
         .fixedSize(horizontal: true, vertical: false)
         .help("Active profile: \(profileManager.activeProfile.profileName) — click to switch")
         .accessibilityLabel("Active profile: \(profileManager.activeProfile.profileName)")
@@ -630,6 +672,7 @@ struct ControlBarView: View {
         }
         .buttonStyle(.plain)
         .meetingFlowCircleGlass()
+        .controlBarEdge(Circle(), isHovered: isHoveringSettings)
         .help("Quick settings")
         .accessibilityLabel("Settings")
         .accessibilityHint("Opens settings menu")
@@ -695,15 +738,54 @@ private struct PressScaleButtonStyle: ButtonStyle {
     }
 }
 
+/// A hairline edge for glass controls. Glass over a mid-tone wallpaper had
+/// almost no outline, so the buttons' shapes dissolved into the bar; this
+/// catches light along the top and fades out below, brightening on hover.
+private extension View {
+    func controlBarEdge<S: InsettableShape>(_ shape: S, isHovered: Bool) -> some View {
+        overlay {
+            shape
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(isHovered ? 0.34 : 0.22),
+                            Color.white.opacity(0.04)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.75
+                )
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Orange answer-ready dot. The ring is bright so the dot holds its own on
+/// both light and dark glass, where plain orange on orange-brown vanished.
+private struct NotificationDot: View {
+    var body: some View {
+        Circle()
+            .fill(Color.brandOrange)
+            .frame(width: 9, height: 9)
+            .overlay(Circle().strokeBorder(Color.white.opacity(0.95), lineWidth: 1.5))
+            .shadow(color: Color.brandOrange.opacity(0.6), radius: 3)
+            .accessibilityHidden(true)
+    }
+}
+
 /// A soft ring that breathes around the idle Start Meeting button.
 private struct StartMeetingHalo: View {
     let isActive: Bool
     @State private var expanded = false
 
     var body: some View {
+        // Grows by padding rather than scaling, so the ring keeps an even
+        // line width and a true capsule shape; scaling stretched it 1.45x
+        // taller than the bar, which clipped it into a boxy outline.
         Capsule()
-            .stroke(Color.brandOrange.opacity(expanded ? 0 : 0.55), lineWidth: 2)
-            .scaleEffect(x: expanded ? 1.14 : 1.0, y: expanded ? 1.45 : 1.0)
+            .stroke(Color.brandOrange.opacity(expanded ? 0 : 0.40), lineWidth: 1.5)
+            .padding(expanded ? -4 : 0)
             .opacity(isActive ? 1 : 0)
             .allowsHitTesting(false)
             .onAppear { restart() }
@@ -812,16 +894,26 @@ struct ControlActionButton: View {
     /// Stretch to the room the bar has instead of hugging the label.
     var fillsWidth: Bool = false
     var showsTitle: Bool = true
+    /// Accessibility text for a notification dot drawn on the icon; nil hides it.
+    var badge: String? = nil
     let action: () -> Void
-    
+
     @State private var isHovered = false
-    
+
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
                 Image(systemName: icon)
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(.primary.opacity(isHovered ? 1.0 : 0.78))
+                    .overlay(alignment: .topTrailing) {
+                        if badge != nil {
+                            NotificationDot()
+                                .offset(x: 5, y: -4)
+                                .transition(.scale(scale: 0.4).combined(with: .opacity))
+                        }
+                    }
+                    .animation(.spring(response: 0.32, dampingFraction: 0.7), value: badge != nil)
 
                 if showsTitle {
                     label
@@ -836,6 +928,7 @@ struct ControlActionButton: View {
         }
         .buttonStyle(.plain)
         .meetingFlowCapsuleGlass()
+        .controlBarEdge(Capsule(), isHovered: isHovered)
         .accessibilityLabel(title)
         .fixedSize(horizontal: !fillsWidth, vertical: false)
         .scaleEffect(isHovered ? 1.01 : 1.0)

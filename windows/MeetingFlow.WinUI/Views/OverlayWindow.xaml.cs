@@ -2296,11 +2296,11 @@ public sealed partial class OverlayWindow : Window
         if (MeetingButtonIconFill is not null)
             MeetingButtonIconFill.Color = color;
 
-        // macOS: highlight white@0.10 → 0.16 and stroke white@0.15 → 0.30 on hover.
+        // macOS: top highlight white@0.16 → 0.22 and edge top white@0.42 → 0.55 on hover.
         if (MeetingButtonHighlightTop is not null)
-            MeetingButtonHighlightTop.Color = Color.FromArgb(_isMeetingButtonHovered ? (byte)0x29 : (byte)0x1A, 255, 255, 255);
-        if (MeetingButtonCapsule?.BorderBrush is SolidColorBrush stroke)
-            stroke.Opacity = _isMeetingButtonHovered ? 0.30 : 0.15;
+            MeetingButtonHighlightTop.Color = Color.FromArgb(_isMeetingButtonHovered ? (byte)0x38 : (byte)0x29, 255, 255, 255);
+        if (MeetingButtonEdgeTop is not null)
+            MeetingButtonEdgeTop.Color = Color.FromArgb(_isMeetingButtonHovered ? (byte)0x8C : (byte)0x6B, 255, 255, 255);
 
         UpdateMeetingButtonHalo();
     }
@@ -2333,7 +2333,7 @@ public sealed partial class OverlayWindow : Window
 
         MeetingButtonHalo.Visibility = Visibility.Visible;
         var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard { RepeatBehavior = Microsoft.UI.Xaml.Media.Animation.RepeatBehavior.Forever };
-        AddHaloTween(storyboard, MeetingButtonHalo, "Opacity", 0.55, 0);
+        AddHaloTween(storyboard, MeetingButtonHalo, "Opacity", 0.40, 0);
         AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleX", 1.0, 1.10);
         // The bar is 44 DIPs tall and the button 32: anything past ~1.25x is clipped flat at the window edge.
         AddHaloTween(storyboard, MeetingButtonHaloScale, "ScaleY", 1.0, 1.22);

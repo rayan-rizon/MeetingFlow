@@ -217,9 +217,35 @@ struct OnboardingView: View {
                 .padding(.horizontal, 22)
                 .padding(.vertical, 10)
                 .background(
-                    Capsule().fill(canProceed ? Color.brandOrange : Color.white.opacity(0.1))
+                    ZStack {
+                        Capsule().fill(canProceed ? Color.brandOrange : Color.white.opacity(0.1))
+                        // Light from above and a touch of depth below.
+                        if canProceed {
+                            Capsule().fill(
+                                LinearGradient(
+                                    colors: [Color.white.opacity(0.16), .clear, Color.black.opacity(0.10)],
+                                    startPoint: .top,
+                                    endPoint: .bottom
+                                )
+                            )
+                        }
+                    }
                 )
-                .shadow(color: canProceed ? Color.brandOrange.opacity(0.35) : .clear, radius: 10, x: 0, y: 5)
+                // Inset hairline, bright on top and faintly dark underneath,
+                // so the edge stays crisp against the dark card.
+                .overlay(
+                    Capsule().strokeBorder(
+                        LinearGradient(
+                            colors: canProceed
+                                ? [Color.white.opacity(0.42), Color.white.opacity(0.06), Color.black.opacity(0.18)]
+                                : [Color.white.opacity(0.10), Color.white.opacity(0.03)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
+                )
+                .shadow(color: canProceed ? Color.brandOrange.opacity(0.28) : .clear, radius: 8, x: 0, y: 3)
                 .scaleEffect(reduceMotion ? 1.0 : (canProceed ? 1.0 : 0.98))
             }
             .buttonStyle(.plain)
@@ -848,23 +874,27 @@ private struct HotkeyStep: View {
             .padding(.bottom, 60)
 
             // Mini tips
-            VStack(spacing: 20) {
-                HStack(spacing: 16) {
+            // Icons share one fixed-width column so the two rows line up; the
+            // second tip used to repeat ⌘ as both its icon and its first word.
+            VStack(alignment: .leading, spacing: 18) {
+                HStack(spacing: 14) {
                     Image(systemName: "eye.slash.fill")
                         .font(.system(size: 16))
-                        .foregroundStyle(.white.opacity(0.4))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .frame(width: 24)
                     Text("Hidden from screen shares while Stealth Mode is on")
                         .font(.system(size: 15))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundStyle(.white.opacity(0.6))
                 }
-                
-                HStack(spacing: 16) {
-                    Image(systemName: "command")
+
+                HStack(spacing: 14) {
+                    Image(systemName: "gearshape.fill")
                         .font(.system(size: 16))
-                        .foregroundStyle(.white.opacity(0.4))
-                    Text("⌘, opens Settings anytime")
+                        .foregroundStyle(.white.opacity(0.5))
+                        .frame(width: 24)
+                    Text("Press ⌘, to open Settings anytime")
                         .font(.system(size: 15))
-                        .foregroundStyle(.white.opacity(0.45))
+                        .foregroundStyle(.white.opacity(0.6))
                 }
             }
             .opacity(appear || reduceMotion ? 1 : 0)

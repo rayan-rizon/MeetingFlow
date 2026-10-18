@@ -199,28 +199,63 @@ struct AuthFormCard: View {
 
     private var submitButton: some View {
         Button(action: submit) {
-            HStack(spacing: 8) {
-                if isSubmitting {
-                    ProgressView().controlSize(.small).tint(.white)
-                }
+            ZStack {
                 Text(isSignUp ? "Create account" : "Sign in")
                     .font(.system(size: 14, weight: .semibold))
+                    .opacity(isSubmitting ? 0 : 1)
+                    .scaleEffect(isSubmitting ? 0.92 : 1)
+
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(.white)
+                    .opacity(isSubmitting ? 1 : 0)
+                    .scaleEffect(isSubmitting ? 1 : 0.8)
             }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isSubmitting)
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 11)
+            .frame(height: 44)
             .background(
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.brandOrange)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(Color.brandOrange)
+                    // Light from above and a touch of depth below, so the
+                    // button reads as a surface rather than a flat swatch.
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.14), .clear, Color.black.opacity(0.10)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                }
+                .brightness(isSubmitHovered && !isBusy ? 0.05 : 0)
+            )
+            // Inset hairline all the way round: bright on top, faintly dark
+            // underneath. The old top-only edge faded out and left the sides
+            // and bottom undefined against the glow.
+            .overlay(
+                RoundedRectangle(cornerRadius: 11, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.40), Color.white.opacity(0.06), Color.black.opacity(0.18)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1
+                    )
             )
             // A short, tight shadow reads as a raised control. The old 12pt
             // 0.4-opacity amber blur read as a light source.
-            .shadow(color: Color.brandOrange.opacity(0.22), radius: 8, y: 3)
-            .opacity(isBusy ? 0.6 : 1)
+            .shadow(color: Color.brandOrange.opacity(isSubmitHovered && !isBusy ? 0.32 : 0.22), radius: 8, y: 3)
+            .opacity(isBusy && !isSubmitting ? 0.6 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isSubmitHovered)
         }
         .buttonStyle(PressableButtonStyle())
         .disabled(isBusy)
         .keyboardShortcut(.defaultAction)
+        .onHover { isSubmitHovered = $0 }
     }
 
     private var dividerRow: some View {

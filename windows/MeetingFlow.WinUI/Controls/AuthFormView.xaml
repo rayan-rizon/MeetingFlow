@@ -16,10 +16,23 @@
             <SolidColorBrush x:Key="PillBg"           Color="#0DFFFFFF"/>
             <SolidColorBrush x:Key="FooterText"       Color="#47FFFFFF"/>
 
-            <CornerRadius x:Key="CardRadius">16</CornerRadius>
-            <CornerRadius x:Key="ButtonRadius">10</CornerRadius>
-            <CornerRadius x:Key="TabTrackRadius">9</CornerRadius>
-            <CornerRadius x:Key="TabRadius">7</CornerRadius>
+            <!-- Submit button surface (macOS AuthFormCard.submitButton): lit from above
+                 (white@0.14 → #FF6D24), shaded below (black@0.10 → #E64D00), inset 1pt
+                 hairline bright on top and faintly dark underneath. -->
+            <LinearGradientBrush x:Key="AuthSubmitFill" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#FF6D24" Offset="0"/><GradientStop Color="#FF5500" Offset="0.5"/><GradientStop Color="#E64D00" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="AuthSubmitFillHover" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#FF7A38" Offset="0"/><GradientStop Color="#FF5F1A" Offset="0.5"/><GradientStop Color="#EC5300" Offset="1"/>
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="AuthSubmitEdge" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#66FFFFFF" Offset="0"/><GradientStop Color="#0FFFFFFF" Offset="0.5"/><GradientStop Color="#2E000000" Offset="1"/>
+            </LinearGradientBrush>
+
+            <CornerRadius x:Key="CardRadius">18</CornerRadius>
+            <CornerRadius x:Key="ButtonRadius">11</CornerRadius>
+            <CornerRadius x:Key="TabTrackRadius">11</CornerRadius>
+            <CornerRadius x:Key="TabRadius">8</CornerRadius>
             <CornerRadius x:Key="FeedbackRadius">9</CornerRadius>
 
 </UserControl.Resources>
@@ -136,17 +149,26 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Flat amber primary. macOS dropped the gradient + 12pt glow. -->
+                        <!-- Brand-orange primary: subtle top-lit gradient + inset hairline, no glow.
+                             The default template swaps Background/BorderBrush on hover and press,
+                             so those states are given the matching gradients. -->
                         <Button x:Name="SubmitBtn"
                                 Command="{x:Bind ViewModel.SubmitCommand}"
                                 AutomationProperties.Name="{x:Bind ViewModel.SubmitButtonText, Mode=OneWay}"
                                 HorizontalAlignment="Stretch"
                                 HorizontalContentAlignment="Center"
-                                Background="{StaticResource AccentOrange}"
+                                Background="{StaticResource AuthSubmitFill}"
+                                BorderBrush="{StaticResource AuthSubmitEdge}"
                                 Foreground="White"
-                                Padding="0,11"
+                                Height="44" Padding="0"
                                 CornerRadius="{StaticResource ButtonRadius}"
-                                BorderThickness="0">
+                                BorderThickness="1">
+                            <Button.Resources>
+                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="AuthSubmitFillHover"/>
+                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="AuthSubmitFill"/>
+                                <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="AuthSubmitEdge"/>
+                                <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="AuthSubmitEdge"/>
+                            </Button.Resources>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <ProgressRing IsActive="{x:Bind ViewModel.IsSubmitting, Mode=OneWay}"
                                               Visibility="{x:Bind ViewModel.IsSubmitting, Mode=OneWay}"
