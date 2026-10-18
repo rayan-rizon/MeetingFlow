@@ -949,6 +949,7 @@ private struct TranscriptRow: View {
                     editingSpeaker = false
                 } }
             }.padding(16).frame(width: 300)
+            .followsStealthMode()
         }
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)

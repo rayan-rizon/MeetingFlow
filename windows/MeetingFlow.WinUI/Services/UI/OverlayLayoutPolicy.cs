@@ -3,12 +3,13 @@ namespace MeetingFlow.WinUI.Services;
 public static class OverlayLayoutPolicy
 {
     /// <summary>One standard width for the bar and the overlay (macOS defaultWidth / minWidth).</summary>
-    public const int DefaultWidth = 720;
+    public const int DefaultWidth = 880;
     /// <summary>The control bar alone keeps the standard width in both meeting states.</summary>
     public const int CompactBarWidth = DefaultWidth;
     public const int CompactLiveBarWidth = DefaultWidth;
-    public const int MinWidth = 720;
-    public const int MaxWidth = 1200;
+    public const int MinWidth = 880;
+    /// <summary>A little larger than the standard is allowed (macOS maxWidth).</summary>
+    public const int MaxWidth = 1040;
     public const int DefaultHeight = 580;
     public const int MinHeight = 260;
     public const int MaxHeight = 1000;

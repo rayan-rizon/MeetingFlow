@@ -44,6 +44,21 @@ public extension View {
     func stealthModeWindow(isStealthMode: Bool) -> some View {
         self.background(StealthWindowIntrospector(isStealthMode: isStealthMode))
     }
+
+    /// For popovers and other separate windows the overlay opens: they live in
+    /// windows of their own, so the overlay's stealth did not cover them and a
+    /// shared screen showed quick settings while the overlay itself was hidden.
+    func followsStealthMode() -> some View {
+        modifier(FollowsStealthMode())
+    }
+}
+
+private struct FollowsStealthMode: ViewModifier {
+    @AppStorage("isStealthMode") private var isStealthMode = true
+
+    func body(content: Content) -> some View {
+        content.stealthModeWindow(isStealthMode: isStealthMode)
+    }
 }
 
 /// A live status signal reflecting the setting that drives `NSWindow.sharingType`

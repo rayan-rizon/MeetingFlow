@@ -332,7 +332,8 @@ public sealed partial class OverlayWindow : Window
     private void AnswerNoteSend_Click(object sender, RoutedEventArgs e) => SendAnswerNote();
 
     private double? _horizontalCenterPhysical;
-    private int CompactBarWidth => ViewModel.IsListening ? OverlayLayoutPolicy.CompactLiveBarWidth : OverlayLayoutPolicy.CompactBarWidth;
+    /// <summary>The bar keeps the overlay's width (880 standard, up to 1040), so collapsing never shifts it.</summary>
+    private int CompactBarWidth => (int)OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
     private const int MinExpandedWidth = OverlayLayoutPolicy.MinWidth;
     private const int MinimizedBarWidthIdle = OverlayLayoutPolicy.MinimizedWidth;
     private const int MinimizedBarWidthListening = OverlayLayoutPolicy.MinimizedLiveWidth;
@@ -849,14 +850,16 @@ public sealed partial class OverlayWindow : Window
     {
         if (NewSessionLabel is null) return;
         var width = AppWindow.Size.Width / RasterizationScale;
-        // Full labels from the standard width up (macOS ControlBarDensity), so showing or
-        // hiding the transcript never flips buttons between text and icons.
-        var labels = width >= OverlayLayoutPolicy.MinWidth - 1 ? Visibility.Visible : Visibility.Collapsed;
+        // macOS ControlBarDensity: what fits depends on the meeting state. A live bar adds
+        // Stop, the timer and Pause, so at the standard width it shows the profile as an
+        // icon instead of overflowing.
+        bool live = ViewModel.IsListening;
+        var labels = width >= (live ? 760 : 680) ? Visibility.Visible : Visibility.Collapsed;
         NewSessionLabel.Visibility = labels;
         TranscriptButtonLabel.Visibility = labels;
         PauseButtonLabel.Visibility = labels;
         MeetingButtonLabel.Visibility = labels;
-        ProfileNameLabel.Visibility = width >= OverlayLayoutPolicy.MinWidth - 1 ? Visibility.Visible : Visibility.Collapsed;
+        ProfileNameLabel.Visibility = width >= (live ? 860 : 780) ? Visibility.Visible : Visibility.Collapsed;
         ExpandedElapsedLabel.Visibility = width >= 680 && ViewModel.ShowMeetingElapsed ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -1096,6 +1099,18 @@ public sealed partial class OverlayWindow : Window
 
     private int ToPhysicalPixels(double effectivePixels) =>
         Math.Max(1, (int)Math.Round(effectivePixels * RasterizationScale));
+
+    /// <summary>
+    /// Settings › Panel Width (macOS overlayWidthSettingChanged): resize to the saved
+    /// width, 880 standard up to 1040, keeping the current height.
+    /// </summary>
+    public void ApplyPreferredWidth()
+    {
+        if (ViewModel.IsBarMinimized || AppWindow is null) return;
+        var width = OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+        var height = (int)Math.Round(AppWindow.Size.Height / RasterizationScale);
+        SetLogicalWindowSize(width, height);
+    }
 
     private void SetLogicalWindowSize(int width, int height)
     {
@@ -1403,6 +1418,10 @@ public sealed partial class OverlayWindow : Window
                 // Stepping to another answer starts it from the top.
                 ResponseScrollViewer?.ChangeView(null, 0, null, true);
                 break;
+            case nameof(OverlayViewModel.IsExpanded):
+                // Collapsing removes the composer; don't leave quick settings floating alone.
+                if (!ViewModel.IsExpanded) QuickSettingsFlyout.Hide();
+                break;
             case nameof(OverlayViewModel.IsListening):
                 // The collapsed pill gains a clock and a stop button during a meeting, so it
                 // has to be re-sized to its new content — macOS gets this from intrinsic
@@ -1411,6 +1430,7 @@ public sealed partial class OverlayWindow : Window
                     SetLogicalWindowSize(MinimizedBarWidth, MinimizedBarHeight);
                 else if (!ViewModel.IsExpanded)
                     SetLogicalWindowSize(CompactBarWidth, OverlayLayoutPolicy.CollapsedHeight(false, ViewModel.ShowBanner));
+                UpdateControlBarDensity();
                 UpdateMinimizedDot();
                 break;
             case nameof(OverlayViewModel.HasUnseenAnswer):

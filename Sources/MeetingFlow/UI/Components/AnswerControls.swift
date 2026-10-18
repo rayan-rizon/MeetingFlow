@@ -259,6 +259,7 @@ struct AnswerComposer: View {
                 .accessibilityLabel("Quick settings")
                 .popover(isPresented: $showsQuickSettings, arrowEdge: .bottom) {
                     QuickSettingsPanel()
+                        .followsStealthMode()
                 }
                 Button(action: send) {
                     Image(systemName: "arrow.up")
@@ -292,6 +293,12 @@ struct AnswerComposer: View {
         .onReceive(NotificationCenter.default.publisher(for: .answerNoteFocusRequested)) { _ in
             isFocused = true
         }
+        // Hiding the transcript removes the composer; a quick-settings popover
+        // left open stayed on screen pointing at nothing.
+        .onReceive(OverlayPresentationState.shared.$isTranscriptVisible) { visible in
+            if !visible { showsQuickSettings = false }
+        }
+        .onDisappear { showsQuickSettings = false }
         .onAppear { if focusOnAppear { isFocused = true } }
         .onChange(of: isFocused) { _, focused in
             if !focused && text.isEmpty && area.attachments.isEmpty { onDismiss() }

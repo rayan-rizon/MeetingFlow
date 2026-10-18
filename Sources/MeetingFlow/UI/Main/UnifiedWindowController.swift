@@ -113,6 +113,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         subscribeToCodePanelToggle()
         subscribeToMinimize()
         subscribeToMeetingActivity()
+        subscribeToPanelWidthSetting()
         subscribeToBannerVisibility()
         subscribeToReportPresentation()
         subscribeToContentSizeChanges()
@@ -846,6 +847,18 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
 
     /// The live pill carries the timer and stop button, so it is wider than
     /// the idle pill; resize the native panel when a meeting starts or ends.
+    /// Settings › Panel Width writes `overlayWidth`; re-fit the panel to it.
+    private func subscribeToPanelWidthSetting() {
+        NotificationCenter.default.publisher(for: .overlayWidthSettingChanged)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.refreshCollapsedBarFrame()
+                self.reconcilePanelFrame(animated: !self.prefersReducedMotion)
+            }
+            .store(in: &cancellables)
+    }
+
     private func subscribeToMeetingActivity() {
         STTService.shared.$isListening
             .removeDuplicates()
@@ -1207,7 +1220,7 @@ enum OverlayWindowLayout {
     /// One standard width for the bar and the overlay: showing or hiding
     /// the transcript grows the panel downward only, and the bar keeps the
     /// same full labels in both states.
-    static let defaultWidth: CGFloat = 720
+    static let defaultWidth: CGFloat = 880
     static let barOnlyWidth: CGFloat = defaultWidth
     static let defaultHeight: CGFloat = 580
     /// A transcript without an AI answer should not claim an entire desktop-
@@ -1231,8 +1244,11 @@ enum OverlayWindowLayout {
     }
     /// Below 900pt the toolbar keeps the primary action labelled and renders
     /// secondary actions as accessible icons. Content columns stack below 600pt.
-    static let minWidth: CGFloat = 720
-    static let maxWidth: CGFloat = 1_200
+    static let minWidth: CGFloat = 880
+    /// The standard width is also the smallest; users may widen it a little,
+    /// by dragging the edge or with Settings › Panel Width. Far wider only
+    /// stretched the bar with empty space.
+    static let maxWidth: CGFloat = 1_040
     /// Smallest safe expanded surface: 44pt control bar + 200pt overlay body
     /// + 16pt breathing room. Keeping this below the actual SwiftUI content
     /// minimum let the body draw under the bar during a live resize.

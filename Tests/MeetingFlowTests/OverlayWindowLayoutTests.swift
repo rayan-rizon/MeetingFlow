@@ -117,7 +117,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(OverlayWindowLayout.minWidth, 560)
     }
 
-    func testCollapsedPanelResizesHorizontallyButKeepsItsAuthoredHeight() {
+    func testCollapsedPanelResizesWithinItsRangeAndKeepsItsAuthoredHeight() {
         let resized = OverlayWindowLayout.constrainedCollapsedSize(
             NSSize(width: 960, height: 400),
             isMinimized: false,
@@ -325,7 +325,7 @@ final class OverlayWindowLayoutTests: XCTestCase {
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 0), OverlayWindowLayout.defaultWidth)
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 320), OverlayWindowLayout.defaultWidth)
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1_000), 1_000)
-        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1_080), 1_080)
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1_080), OverlayWindowLayout.defaultWidth)
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 9_999), OverlayWindowLayout.defaultWidth)
     }
 
@@ -449,11 +449,13 @@ final class OverlayWindowLayoutTests: XCTestCase {
         )
     }
 
-    func testExpandedFrameUsesSavedReadableWidth() {
+    /// A little larger than the standard is allowed, never more.
+    func testExpandedFrameAllowsALittleLargerThanStandard() {
         let expanded = OverlayWindowLayout.expandedFrame(
             from: barFrame(), within: visible, width: 1_080, height: 580
         )
-        XCTAssertEqual(expanded.width, 1_080)
+        XCTAssertEqual(expanded.width, OverlayWindowLayout.maxWidth)
+        XCTAssertEqual(OverlayWindowLayout.maxWidth, 1_040)
     }
 
     func testLivePillIsWideEnoughForTimerStopAndExpand() {

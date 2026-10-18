@@ -271,31 +271,35 @@ final class ControlBarDensityTests: XCTestCase {
     }
 
     func testLabelsSurviveUntilTheyReallyDoNotFit() {
-        // The standard width (720) and up show everything; the overlay can't
-        // be narrower, so hiding the transcript never changes the labels.
-        XCTAssertEqual(ControlBarDensity(width: 720), .full)
-        XCTAssertEqual(ControlBarDensity(width: 719), .balanced)
-        XCTAssertEqual(ControlBarDensity(width: 660), .balanced)
-        XCTAssertTrue(ControlBarDensity(width: 680).showsActionLabels)
-        XCTAssertFalse(ControlBarDensity(width: 680).showsProfileName)
+        XCTAssertEqual(ControlBarDensity(width: 780), .full)
+        XCTAssertEqual(ControlBarDensity(width: 779), .balanced)
+        XCTAssertTrue(ControlBarDensity(width: 700).showsActionLabels)
+        XCTAssertFalse(ControlBarDensity(width: 700).showsProfileName)
+    }
+
+    /// Idle or live, the standard width shows every label: nothing clips and
+    /// nothing changes when a meeting starts.
+    func testTheStandardWidthShowsEverythingIdleAndLive() {
+        XCTAssertEqual(ControlBarDensity(width: OverlayWindowLayout.defaultWidth), .full)
+        XCTAssertEqual(ControlBarDensity(width: OverlayWindowLayout.defaultWidth, isLive: true), .full)
     }
 
     func testIconsOnlyBelowTheLabelledMinimum() {
-        XCTAssertEqual(ControlBarDensity(width: 659), .compact)
+        XCTAssertEqual(ControlBarDensity(width: 679), .compact)
         XCTAssertFalse(ControlBarDensity(width: 600).showsActionLabels)
         XCTAssertTrue(ControlBarDensity(width: 600).showsElapsedTime)
     }
 
     func testTheNarrowestBarDropsTheTimerToo() {
         XCTAssertEqual(ControlBarDensity(width: 559), .minimal)
-        XCTAssertFalse(ControlBarDensity(width: 520).showsElapsedTime)
+        XCTAssertFalse(ControlBarDensity(width: 500).showsElapsedTime)
     }
 
     func testDensityOnlyEverShrinksAsTheBarNarrows() {
         // Walking from wide to narrow, a feature that has gone never returns,
         // and the profile name always goes before the action labels do.
         var seenNoName = false, seenNoLabels = false, seenNoTimer = false
-        for width in stride(from: 1200.0, through: 500.0, by: -5.0) {
+        for width in stride(from: 1200.0, through: 400.0, by: -5.0) {
             let d = ControlBarDensity(width: CGFloat(width))
             if seenNoName { XCTAssertFalse(d.showsProfileName, "\(width)") }
             if seenNoLabels { XCTAssertFalse(d.showsActionLabels, "\(width)") }
@@ -326,10 +330,10 @@ final class OverlayWidthDefaultsTests: XCTestCase {
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 820), OverlayWindowLayout.defaultWidth)
     }
 
-    func testARealUserChosenWidthIsKept() {
+    /// A saved width inside the 880–1040 range is kept; anything else is the standard.
+    func testSavedWidthsStayWithinTheAllowedRange() {
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1000), 1000)
-        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 800), 800)
-        // Below the standard width a saved value falls back to it.
+        XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 1200), OverlayWindowLayout.defaultWidth)
         XCTAssertEqual(OverlayWindowLayout.preferredWidth(saved: 650), OverlayWindowLayout.defaultWidth)
     }
 }

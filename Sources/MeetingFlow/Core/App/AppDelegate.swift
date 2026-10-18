@@ -570,6 +570,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 AppearancePreviewController.shared.begin()
             }
+        case "/width":
+            // `?v=880…1040`, as Settings › Panel Width sets it.
+            if let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "v" })?.value.flatMap(Double.init) {
+                UserDefaults.standard.set(value, forKey: "overlayWidth")
+                NotificationCenter.default.post(name: .overlayWidthSettingChanged, object: nil)
+            }
         case "/companion":
             // Starts the phone server and puts its pairing URL on the clipboard,
             // so the phone page can be driven from a browser for end-to-end checks.

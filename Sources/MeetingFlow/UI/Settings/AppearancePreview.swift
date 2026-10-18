@@ -15,7 +15,7 @@ final class AppearancePreviewController {
     private var panel: NSPanel?
     private weak var hiddenSettings: NSWindow?
 
-    static let size = NSSize(width: 760, height: 340)
+    static let size = NSSize(width: OverlayWindowLayout.defaultWidth, height: 360)
 
     func begin() {
         if panel == nil { panel = makePanel() }

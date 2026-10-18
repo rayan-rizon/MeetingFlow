@@ -1161,6 +1161,25 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Settings › Panel Width (macOS parity): 880 standard, a little larger allowed.</summary>
+    public double PanelWidth
+    {
+        get => OverlayLayoutPolicy.PreferredWidth(AppPreferences.Shared.OverlayWidth);
+        set
+        {
+            AppPreferences.Shared.OverlayWidth = Math.Clamp(Math.Round(value / 20) * 20, OverlayLayoutPolicy.MinWidth, OverlayLayoutPolicy.MaxWidth);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PanelWidthText));
+        }
+    }
+
+    public string PanelWidthText => $"{(int)PanelWidth} pt";
+
+    public void ResetPanelWidth() => PanelWidth = OverlayLayoutPolicy.DefaultWidth;
+
+    public double PanelMinWidth => OverlayLayoutPolicy.MinWidth;
+    public double PanelMaxWidth => OverlayLayoutPolicy.MaxWidth;
+
     public double OverlayOpacity
     {
         get => AppPreferences.Shared.OverlayOpacity;

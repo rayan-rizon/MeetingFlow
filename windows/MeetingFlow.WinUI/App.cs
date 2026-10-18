@@ -939,6 +939,7 @@ public sealed partial class App : Application
         _overlayHiddenBySettings = false;
         try
         {
+            _overlayWindow.ApplyPreferredWidth();
             _overlayWindow.AppWindow?.Show();
             WindowHelper.SetTopmost(_overlayWindow, true);
         }

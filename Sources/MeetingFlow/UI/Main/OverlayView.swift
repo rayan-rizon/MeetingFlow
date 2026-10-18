@@ -555,6 +555,7 @@ struct OverlayView: View {
                     .disabled(!meetingReady && !isBusy)
                     .popover(isPresented: captureTargetPickerPresentation, arrowEdge: .bottom) {
                         CaptureTargetPickerView(viewModel: captureVM)
+                            .followsStealthMode()
                     }
 
                     // Keep this control the same width for every target. A long
@@ -610,6 +611,7 @@ struct OverlayView: View {
                     )
                     .popover(isPresented: $showCaptureUpgradePrompt, arrowEdge: .bottom) {
                         CaptureUpgradePrompt(isPresented: $showCaptureUpgradePrompt)
+                            .followsStealthMode()
                     }
                 }
 

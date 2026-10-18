@@ -1,6 +1,9 @@
 import Foundation
 
 extension Notification.Name {
+    /// Settings › Panel Width changed `overlayWidth`; the overlay re-fits.
+    static let overlayWidthSettingChanged = Notification.Name("overlayWidthSettingChanged")
+
     /// Post this notification with a string object (matching SettingsTab rawValue) to switch tabs in the settings window.
     static let settingsTabChange = Notification.Name("settingsTabChange")
     

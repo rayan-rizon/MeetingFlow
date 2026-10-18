@@ -4,6 +4,7 @@ import CoreImage.CIFilterBuiltins
 
 public struct AppearanceSettingsView: View {
     // Overlay Appearance
+    @AppStorage("overlayWidth") private var storedOverlayWidth: Double = 0
     @AppStorage("overlayOpacity")           private var overlayOpacity: Double = OverlaySurface.defaultOpacity
     @AppStorage("transcriptFontSize")       private var transcriptFontSize: Double = OverlaySurface.defaultFontSize
     
@@ -182,6 +183,45 @@ public struct AppearanceSettingsView: View {
                             .accessibilityValue("\(Int(overlayOpacity * 100)) percent")
                     }
 
+                    // Width: 880 is the standard; a little larger is allowed.
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Panel Width")
+                                    .font(.system(size: 13, weight: .medium))
+                                Text("Standard fits both panels side by side. Make it a little larger if you like; you can also drag the overlay's side edge.")
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            Spacer()
+                            if panelWidth > OverlayWindowLayout.defaultWidth + 1 {
+                                Button("Standard") { setPanelWidth(OverlayWindowLayout.defaultWidth) }
+                                    .buttonStyle(.pill)
+                                    .controlSize(.small)
+                            }
+                            Text("\(Int(panelWidth)) pt")
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.primary.opacity(0.05))
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        Slider(value: Binding(get: { panelWidth }, set: { setPanelWidth($0) }),
+                               in: OverlayWindowLayout.minWidth...OverlayWindowLayout.maxWidth, step: 20)
+                            .controlSize(.regular)
+                            .accessibilityLabel("Panel width")
+                            .accessibilityValue("\(Int(panelWidth)) points")
+                        HStack {
+                            Text("Standard")
+                            Spacer()
+                            Text("Larger")
+                        }
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                    }
+
                     // Font Size
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
@@ -215,6 +255,15 @@ public struct AppearanceSettingsView: View {
     }
 
     // MARK: - Components
+
+    private var panelWidth: CGFloat {
+        OverlayWindowLayout.preferredWidth(saved: storedOverlayWidth)
+    }
+
+    private func setPanelWidth(_ width: CGFloat) {
+        storedOverlayWidth = Double(width)
+        NotificationCenter.default.post(name: .overlayWidthSettingChanged, object: nil)
+    }
 
     private func previewOverlay(_ editing: Bool) {
         if editing {

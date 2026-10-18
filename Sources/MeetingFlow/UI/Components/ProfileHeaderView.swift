@@ -34,9 +34,11 @@ public struct ProfileHeaderView: View {
         .padding(.bottom, 4)
         .popover(isPresented: $showingProfileMenu, arrowEdge: .bottom) {
             profileSelectionPopover
+                .followsStealthMode()
         }
         .popover(isPresented: $showingAddProfile) {
             addProfilePopover
+                .followsStealthMode()
         }
         .confirmationDialog(
             "Delete “\(profileManager.activeProfile.profileName)”?",

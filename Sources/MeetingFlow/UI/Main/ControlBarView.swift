@@ -6,7 +6,11 @@ import AppKit
 @MainActor
 struct ControlBarView: View {
     let isTranscriptVisible: Bool
-    @State private var density: ControlBarDensity = .full
+    @State private var barWidth: CGFloat = OverlayWindowLayout.defaultWidth
+    /// What fits depends on the meeting state too: a live bar adds Stop, the
+    /// timer and Pause, and at the standard width its labels overflowed and
+    /// clipped the logo and the gear.
+    private var density: ControlBarDensity { ControlBarDensity(width: barWidth, isLive: sttService.isListening) }
     /// Icon-only buttons (the labels no longer fit).
     private var isCompact: Bool { !density.showsActionLabels }
     private var showsElapsedTime: Bool { density.showsElapsedTime }
@@ -36,10 +40,10 @@ struct ControlBarView: View {
                 expandedBar
             }
         }
-        .onGeometryChange(for: ControlBarDensity.self) { geometry in
-            ControlBarDensity(width: geometry.size.width)
-        } action: { newDensity in
-            density = newDensity
+        .onGeometryChange(for: CGFloat.self) { geometry in
+            geometry.size.width
+        } action: { width in
+            barWidth = width
         }
         .animation(Self.minimizeAnimation, value: isMinimized)
     }
@@ -312,6 +316,7 @@ struct ControlBarView: View {
                             service: .shared,
                             onStart: startMeeting
                         )
+                        .followsStealthMode()
                     }
                 }
             }
@@ -385,13 +390,13 @@ struct ControlBarView: View {
                 let pauseHelp = sttService.isPaused
                     ? "Resume listening to the meeting"
                     : "Pause audio capture; requested AI actions still use credits"
-                // Fills the space before the trailing controls, so the bar has
-                // no dead gap in the middle while a meeting is running.
+                // Sized to its label like its neighbours: the overlay has one
+                // fixed width, so there is no gap to fill, and a stretched glass
+                // capsule drew taller than the other buttons.
                 ControlActionButton(
                     title: sttService.isPaused ? "Resume" : "Pause",
                     titleVariants: ["Pause", "Resume"],
                     icon: sttService.isPaused ? "play.fill" : "pause.fill",
-                    fillsWidth: true,
                     showsTitle: !isCompact
                 ) {
                     if sttService.isPaused {
@@ -1265,17 +1270,24 @@ enum ControlBarDensity: Hashable, Sendable {
     /// The narrowest bar: icon-only and no elapsed time.
     case minimal
 
-    /// Full labels at the standard overlay width and up, so showing or
-    /// hiding the transcript never flips buttons between text and icons.
-    static let fullMinimumWidth: CGFloat = OverlayWindowLayout.minWidth
-    static let balancedMinimumWidth: CGFloat = 660
+    /// The widths each level needs, measured from the bar's real content
+    /// ("Default Profile", the icon row below the bar). Both meeting states
+    /// fit everything at the standard overlay width (880).
+    static let fullMinimumWidth: CGFloat = 780
+    static let balancedMinimumWidth: CGFloat = 680
     static let compactMinimumWidth: CGFloat = 560
+    static let liveFullMinimumWidth: CGFloat = 860
+    static let liveBalancedMinimumWidth: CGFloat = 760
+    static let liveCompactMinimumWidth: CGFloat = 620
 
-    init(width: CGFloat) {
+    init(width: CGFloat, isLive: Bool = false) {
+        let full = isLive ? Self.liveFullMinimumWidth : Self.fullMinimumWidth
+        let balanced = isLive ? Self.liveBalancedMinimumWidth : Self.balancedMinimumWidth
+        let compact = isLive ? Self.liveCompactMinimumWidth : Self.compactMinimumWidth
         switch width {
-        case Self.fullMinimumWidth...: self = .full
-        case Self.balancedMinimumWidth...: self = .balanced
-        case Self.compactMinimumWidth...: self = .compact
+        case full...: self = .full
+        case balanced...: self = .balanced
+        case compact...: self = .compact
         default: self = .minimal
         }
     }

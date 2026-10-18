@@ -1345,6 +1345,26 @@
                                         Value="{x:Bind ViewModel.OverlayOpacity, Mode=TwoWay}"
                                         StepFrequency="0.05"/>
                             </StackPanel>
+                            <!-- Panel width (macOS parity): 880 standard, up to 1040. -->
+                            <StackPanel Spacing="8">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="Panel Width" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
+                                    <Button Grid.Column="1" Content="Standard" Click="ResetPanelWidth_Click" FontSize="11" Padding="10,3" MinHeight="26" CornerRadius="12"
+                                            AutomationProperties.Name="Reset panel width to standard"/>
+                                    <Border Grid.Column="2" Style="{StaticResource ValueBadge}">
+                                        <TextBlock Text="{x:Bind ViewModel.PanelWidthText, Mode=OneWay}" Style="{StaticResource ValueBadgeText}"/>
+                                    </Border>
+                                </Grid>
+                                <TextBlock Text="Standard fits both panels side by side. Make it a little larger if you like; you can also drag the overlay's edge." FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                <Slider Minimum="{x:Bind ViewModel.PanelMinWidth}" Maximum="{x:Bind ViewModel.PanelMaxWidth}" StepFrequency="20"
+                                        AutomationProperties.Name="Panel width"
+                                        Value="{x:Bind ViewModel.PanelWidth, Mode=TwoWay}"/>
+                            </StackPanel>
                             <StackPanel Spacing="8">
                                 <Grid>
                                     <Grid.ColumnDefinitions>

@@ -39,7 +39,7 @@ public enum SettingsResetUtility {
             }
             defaults.set(true, forKey: standardTextSizeMigrationKey)
         }
-        // The overlay now has one standard width (720). Wider saved widths
+        // The overlay now has one standard width (880). Wider saved widths
         // made the bar stretch with an empty middle; start from the standard
         // once, then the user's own resizing sticks.
         if !defaults.bool(forKey: standardOverlayWidthMigrationKey) {
