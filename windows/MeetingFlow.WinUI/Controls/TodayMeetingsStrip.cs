@@ -6,6 +6,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -186,6 +187,10 @@ public sealed class TodayMeetingsStrip : UserControl
             remove.Click += async (_, _) => await _cloud.DisconnectAsync(connection);
             menu.Items.Add(remove);
         }
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var hide = new MenuFlyoutItem { Text = "Stop showing today's meetings" };
+        hide.Click += (_, _) => _calendar.SetEnabled(false);
+        menu.Items.Add(hide);
         menu.ShowAt(anchor);
     }
 
@@ -406,7 +411,7 @@ public sealed class TodayMeetingsStrip : UserControl
         {
             _calendar.Content.ToString(), _calendar.Today.Count.ToString(), string.Join(';', today),
             string.Join(';', connections), offers, _cloud.IsBusy.ToString(), _cloud.LastError ?? string.Empty,
-            _calendar.IsMeetingActive.ToString(), CalendarSmartPrep.IsUnlocked().ToString(), CalendarMeetingTypeResolver.Shared.AnswerCount.ToString(), Math.Round(CalendarCreditCheck.CreditsRemaining(SubscriptionService.Shared) ?? -1).ToString(), tomorrow is null ? string.Empty : $"{tomorrow.Title}|{tomorrow.Start.ToUnixTimeSeconds()}",
+            _calendar.IsEnabled.ToString(), _calendar.IsMeetingActive.ToString(), CalendarSmartPrep.IsUnlocked().ToString(), CalendarMeetingTypeResolver.Shared.AnswerCount.ToString(), Math.Round(CalendarCreditCheck.CreditsRemaining(SubscriptionService.Shared) ?? -1).ToString(), tomorrow is null ? string.Empty : $"{tomorrow.Title}|{tomorrow.Start.ToUnixTimeSeconds()}",
         });
     }
 
@@ -416,13 +421,18 @@ public sealed class TodayMeetingsStrip : UserControl
         _skeletonPulse.Children.Clear();
         _body.Children.Clear();
 
-        var connected = _cloud.HasConnections;
+        var enabled = _calendar.IsEnabled;
+        var connected = _cloud.HasConnections && enabled;
         _countChip.Visibility = connected && _calendar.Today.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _count.Text = $"{_calendar.Today.Count} left";
         _header.Visibility = connected ? Visibility.Visible : Visibility.Collapsed;
         _caption.Visibility = connected && _caption.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        if (!connected)
+        if (!enabled)
+        {
+            BuildHidden();
+        }
+        else if (!connected)
         {
             BuildConnectCard();
         }
@@ -486,8 +496,41 @@ public sealed class TodayMeetingsStrip : UserControl
         }
         if (_cloud.Available.Count == 0)
             stack.Children.Add(Label("Calendars aren't available right now.", 11.5, "TextMuted"));
+
+        var footer = new Grid();
+        footer.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        footer.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        var promise = Label("Meeting Flow never changes or shares your events.", 11, "TextSecondary");
+        footer.Children.Add(promise);
+        var notNow = new Button
+        {
+            Content = Label("Not now", 11, "TextSecondary", bold: true, wrap: false),
+            Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(6, 2, 0, 2),
+        };
+        notNow.Click += (_, _) => _calendar.SetEnabled(false);
+        Grid.SetColumn(notNow, 1);
+        footer.Children.Add(notNow);
+        stack.Children.Add(footer);
         card.Child = stack;
         _body.Children.Add(card);
+    }
+
+    private void BuildHidden()
+    {
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        row.Children.Add(Label("Today's meetings are hidden.", 11.5, "TextSecondary"));
+        var show = new Button
+        {
+            Content = Label("Show", 12, bold: true, wrap: false),
+            Padding = new Thickness(12, 4, 12, 4), CornerRadius = new CornerRadius(14),
+        };
+        AutomationProperties.SetName(show, "Show today's meetings");
+        show.Click += (_, _) => _calendar.SetEnabled(true);
+        Grid.SetColumn(show, 1);
+        row.Children.Add(show);
+        _body.Children.Add(row);
     }
 
     private void BuildSkeleton()

@@ -286,6 +286,23 @@ public sealed partial class App : Application
         }
     }
 
+    private async Task StartCalendarMeetingAsync()
+    {
+        var wasHidden = _overlayWindow?.AppWindow?.IsVisible != true;
+        if (_overlayWindow is null) ShowOverlay();
+        else if (wasHidden) _overlayWindow.AppWindow?.Show();
+
+        var viewModel = _overlayWindow?.ViewModel;
+        if (viewModel is null || viewModel.IsListening) return;
+
+        // The pre-start check hangs off the full bar's Start button.
+        var wasMinimized = viewModel.IsBarMinimized;
+        if (wasMinimized) viewModel.IsBarMinimized = false;
+        // The popover anchors to the button, so let the window and bar finish laying out first.
+        if (wasHidden || wasMinimized) await Task.Delay(350);
+        viewModel.ToggleListeningCommand.Execute(null);
+    }
+
     /// <summary>
     /// Show the pre-interview check and wait for the user to start or cancel.
     /// </summary>
@@ -359,6 +376,16 @@ public sealed partial class App : Application
             {
                 if (start) _ = StartMeetingAsync();
                 else _ = StopMeetingAsync();
+            });
+
+        // Start on a calendar event or reminder: bring the control bar back, then press its Start
+        // button, so sign-in, the "Starting…" guard and the pre-start check all behave as they do
+        // for the button (macOS ControlBarView .startMeetingRequested).
+        EventBus.Shared.OnCalendarMeetingStartRequested += () =>
+            _dispatcherQueue?.TryEnqueue(async () =>
+            {
+                try { await StartCalendarMeetingAsync(); }
+                catch (Exception ex) { AppLogger.Core.Error("Calendar start failed", ex); }
             });
 
         // Wire manual screen capture (hotkey / overlay button) to the capture pipeline.

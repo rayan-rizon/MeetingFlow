@@ -275,6 +275,16 @@ internal sealed class CalendarService
 
     private CalendarService() { }
 
+    public bool IsEnabled => AppPreferences.Shared.CalendarTodayEnabled;
+
+    /// <summary>"Stop showing today's meetings" and "Show". Off clears the list and stops reading; on reads again at once.</summary>
+    public void SetEnabled(bool enabled)
+    {
+        AppPreferences.Shared.CalendarTodayEnabled = enabled;
+        if (enabled) _ = RefreshNowAsync(reloadConnections: true);
+        else Clear(keepConnections: true);
+    }
+
     /// <summary>Loads connections and meetings, then keeps them fresh. Safe to call again.</summary>
     public void Start()
     {
@@ -302,14 +312,14 @@ internal sealed class CalendarService
         _ = RefreshNowAsync(reloadConnections: true);
     }
 
-    private void Clear()
+    private void Clear(bool keepConnections = false)
     {
         _cloud = [];
         Today = [];
         Tomorrow = [];
         LastUpdated = null;
         LastRefreshFailed = false;
-        CloudCalendarService.Shared.Reset();
+        if (!keepConnections) CloudCalendarService.Shared.Reset();
         CalendarMeetingTypeResolver.Shared.Reset();
         Changed?.Invoke();
     }
@@ -317,6 +327,8 @@ internal sealed class CalendarService
     /// <summary>The refresh button. Ignored while one is running.</summary>
     public async Task RefreshNowAsync(bool reloadConnections = false)
     {
+        // Hidden by the user: read nothing, keep no events in memory.
+        if (!IsEnabled) return;
         if (!await _gate.WaitAsync(0)) return;
         try
         {
@@ -371,6 +383,9 @@ internal sealed class CalendarService
             if (CalendarMeetingHeuristics.Apply(CalendarMeetingHeuristics.Prefill(meeting, CalendarMeetingTypeResolver.Shared.TypeFor(meeting)), profile))
                 profiles.SaveProfile(profile);
         }
-        EventBus.Shared.PublishMeetingToggleRequested(true);
+        EventBus.Shared.PublishCalendarMeetingStartRequested();
     }
+
+    /// <summary>Meetings the reminder watches: today's and tomorrow's, so a 00:05 meeting still reminds at 23:59 (macOS <c>upcoming</c>).</summary>
+    public IReadOnlyList<CalendarMeeting> Upcoming => Today.Concat(Tomorrow).ToList();
 }

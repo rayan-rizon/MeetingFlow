@@ -122,8 +122,8 @@ internal sealed class CalendarReminderCenter
     {
         CalendarMeeting? meeting = null;
         // Once a meeting is running the reminder has done its job.
-        if (AppPreferences.Shared.CalendarRemindersEnabled && !CalendarService.Shared.IsMeetingActive)
-            meeting = CalendarReminder.Next(CalendarService.Shared.Today, DateTimeOffset.Now, _dismissed);
+        if (AppPreferences.Shared.CalendarRemindersEnabled && CalendarService.Shared.IsEnabled && !CalendarService.Shared.IsMeetingActive)
+            meeting = CalendarReminder.Next(CalendarService.Shared.Upcoming, DateTimeOffset.Now, _dismissed);
 
         var text = meeting is null ? string.Empty : CalendarReminder.Message(meeting, DateTimeOffset.Now);
         var changed = Current?.Id != meeting?.Id || Message != text;

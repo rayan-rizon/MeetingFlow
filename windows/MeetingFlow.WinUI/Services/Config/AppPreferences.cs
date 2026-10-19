@@ -140,6 +140,13 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.CalendarAIMeetingType = value);
     }
 
+    /// <summary>Show today's meetings in the Meetings sidebar (macOS <c>CalendarService.isEnabled</c>). "Stop showing" turns it off.</summary>
+    public bool CalendarTodayEnabled
+    {
+        get => _data.CalendarTodayEnabled;
+        set => Update(d => d.CalendarTodayEnabled = value);
+    }
+
     /// <summary>The "meeting starts in 5 min" banner in the overlay (macOS <c>calendarRemindersEnabled</c>).</summary>
     public bool CalendarRemindersEnabled
     {
@@ -540,6 +547,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public double TranscriptFontSize { get; set; } = 14.0;
         public bool StealthMode { get; set; } = true;
         public bool ClickThrough { get; set; }
+        public bool CalendarTodayEnabled { get; set; } = true;
         public bool CalendarRemindersEnabled { get; set; } = true;
         public bool CalendarAIMeetingType { get; set; }
         public bool AutoSuggest { get; set; } = true;
