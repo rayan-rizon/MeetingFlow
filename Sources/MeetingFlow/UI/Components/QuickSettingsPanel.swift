@@ -43,7 +43,7 @@ struct QuickSettingsPanel: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(Color.statusInfo)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.overlayPress)
         }
         .padding(16)
         .frame(width: 300)
@@ -162,7 +162,7 @@ struct QuickSettingsPanel: View {
                 .frame(width: 22, height: 22)
                 .background(Circle().fill(Color.primary.opacity(0.08)))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.overlayPress)
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.4)
         .accessibilityLabel(icon == "plus" ? "Larger text" : "Smaller text")

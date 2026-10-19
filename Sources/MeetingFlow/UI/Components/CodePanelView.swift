@@ -34,8 +34,8 @@ struct CodePanelView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var copiedProblem = false
-    @State private var copiedSolution = false
+    @State private var copiedProblem = CopyConfirmation()
+    @State private var copiedSolution = CopyConfirmation()
     @AppStorage("codePanelHeight") private var savedCodePanelHeight: Double = 340
     @State private var codePanelHeight: CGFloat = CodePanelResizeBehavior.defaultHeight
     @State private var resizeStartHeight: CGFloat?
@@ -539,7 +539,7 @@ struct CodePanelView: View {
             Spacer(minLength: 0)
 
             if copyable {
-                copyButton(text: text, copied: $copiedProblem)
+                copyButton(text: text, confirmation: copiedProblem)
             }
         }
         .padding(.horizontal, 12)
@@ -787,7 +787,7 @@ struct CodePanelView: View {
                     HStack {
                         sectionLabel("PROBLEM")
                         Spacer()
-                        copyButton(text: result.problemStatement, copied: $copiedProblem)
+                        copyButton(text: result.problemStatement, confirmation: copiedProblem)
                     }
 
                     Text(result.problemStatement)
@@ -856,7 +856,7 @@ struct CodePanelView: View {
                     HStack {
                         sectionLabel("SOLUTION", accent: accent)
                         Spacer()
-                        copyButton(text: sol.code, copied: $copiedSolution)
+                        copyButton(text: sol.code, confirmation: copiedSolution)
                     }
 
                     SyntaxHighlightedCodeView(
@@ -940,28 +940,21 @@ struct CodePanelView: View {
         .padding(.vertical, 30)
     }
 
-    private func copyButton(text: String, copied: Binding<Bool>) -> some View {
+    private func copyButton(text: String, confirmation: CopyConfirmation) -> some View {
         Button {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
-            copied.wrappedValue = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                copied.wrappedValue = false
-            }
+            confirmation.flash()
         } label: {
-            HStack(spacing: 3) {
-                Image(systemName: copied.wrappedValue ? "checkmark" : "doc.on.doc")
-                    .font(.system(size: 9, weight: .bold))
-                Text(copied.wrappedValue ? "Copied" : "Copy")
-                    .font(.system(size: 9, weight: .medium))
-            }
-            .foregroundStyle(copied.wrappedValue ? .statusSuccess : .secondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(Color.primary.opacity(0.06))
-            .clipShape(Capsule())
+            CopyConfirmationLabel(isCopied: confirmation.isShown, idle: "Copy", spacing: 3)
+                .font(.system(size: 9, weight: .medium))
+                .foregroundStyle(confirmation.isShown ? .statusSuccess : .secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .background(Color.primary.opacity(0.06))
+                .clipShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.overlayPress)
     }
 
     private func complexityBadge(label: String, value: String, color: Color) -> some View {

@@ -430,3 +430,79 @@ struct AnswerSkeleton: View {
         .accessibilityHidden(true)
     }
 }
+
+// MARK: - Press feedback
+
+/// Press feedback for bare icon and text controls that have no chrome of their
+/// own (`.plain` gives no pressed state at all). Scale stays subtle because
+/// these are small targets used many times a day; reduced motion swaps the
+/// scale for a dim, like `PillButtonStyle`.
+struct OverlayPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .opacity(configuration.isPressed && reduceMotion ? 0.7 : 1)
+            .animation(OverlayMotion.press, value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == OverlayPressStyle {
+    static var overlayPress: OverlayPressStyle { OverlayPressStyle() }
+}
+
+// MARK: - Copy confirmation
+
+/// The "Copy" → "Copied" beat, shared so every copy button confirms the same
+/// way and puts itself back. A second copy inside the hold restarts the clock
+/// instead of being cut short by the first one's timer.
+@MainActor @Observable
+final class CopyConfirmation {
+    private let hold: Duration
+
+    private(set) var isShown = false
+    private var resetTask: Task<Void, Never>?
+
+    init(hold: Duration = .milliseconds(1500)) {
+        self.hold = hold
+    }
+
+    func flash() {
+        isShown = true
+        resetTask?.cancel()
+        resetTask = Task { [weak self, hold] in
+            try? await Task.sleep(for: hold)
+            guard !Task.isCancelled else { return }
+            self?.isShown = false
+        }
+    }
+
+    /// Back to idle at once, for when the copied text is no longer what is on screen.
+    func reset() {
+        resetTask?.cancel()
+        isShown = false
+    }
+}
+
+/// Icon + word for a copy button. The check replaces the copy glyph in place
+/// and the word swaps with the same blur-fade as every other text swap; the
+/// button resizes on the same curve instead of jumping to the new width.
+struct CopyConfirmationLabel: View {
+    let isCopied: Bool
+    let idle: String
+    var done: String = "Copied"
+    var spacing: CGFloat = 4
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+            Text(isCopied ? done : idle)
+                .id(isCopied)
+                .transition(reduceMotion ? .opacity : .textSwap)
+        }
+        .animation(OverlayMotion.swap(OverlayMotion.quick), value: isCopied)
+    }
+}

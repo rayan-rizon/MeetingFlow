@@ -9,7 +9,7 @@ public struct MobileSyncView: View {
 
     @State private var cachedQRImage: NSImage?
     @State private var cachedURLString: String?
-    @State private var hasCopied: Bool = false
+    @State private var copyConfirmation = CopyConfirmation()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {}
@@ -178,11 +178,7 @@ public struct MobileSyncView: View {
                 Button {
                     if let url { copyConnectionLink(url.absoluteString) }
                 } label: {
-                    Label(
-                        hasCopied ? "Link Copied" : "Copy Link",
-                        systemImage: hasCopied ? "checkmark" : "doc.on.doc"
-                    )
-                    .contentTransition(.opacity)
+                    CopyConfirmationLabel(isCopied: copyConfirmation.isShown, idle: "Copy Link", done: "Link Copied", spacing: 6)
                 }
                 .buttonStyle(.pillProminent)
 
@@ -232,17 +228,7 @@ public struct MobileSyncView: View {
     private func copyConnectionLink(_ urlString: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(urlString, forType: .string)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-            hasCopied = true
-        }
-        Task {
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            await MainActor.run {
-                withAnimation {
-                    hasCopied = false
-                }
-            }
-        }
+        copyConfirmation.flash()
     }
 
     private func qrImage(for urlString: String) -> NSImage? {

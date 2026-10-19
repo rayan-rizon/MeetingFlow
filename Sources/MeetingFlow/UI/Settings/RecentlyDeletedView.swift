@@ -93,6 +93,7 @@ struct RecentlyDeletedView: View {
     @ObservedObject private var store = SessionStore.shared
     @State private var confirmsEraseAll = false
     @State private var pendingErase: DeletedSession?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -122,8 +123,13 @@ struct RecentlyDeletedView: View {
                         DeletedMeetingRow(entry: entry,
                                           onRestore: { onRestore(entry.id) },
                                           onErase: { pendingErase = entry })
+                            .transition(.opacity)
                     }
                 }
+                // Erasing a row fades it out while the rows below slide up into
+                // its place on the shared surface curve, instead of snapping.
+                .animation(reduceMotion ? .easeOut(duration: OverlayMotion.quick) : OverlayMotion.surface(),
+                           value: store.recentlyDeleted.map(\.id))
                 .padding(.horizontal, 18)
                 .padding(.vertical, 12)
             }

@@ -22,7 +22,7 @@ struct AnswerPager: View {
                         .padding(.vertical, 2)
                         .background(Capsule().fill(Color.statusInfo.opacity(0.14)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.overlayPress)
                 .help("Back to the latest answer")
                 .accessibilityLabel("Back to the latest answer")
                 .padding(.trailing, 4)
@@ -50,7 +50,7 @@ struct AnswerPager: View {
                 .frame(width: 20, height: 20)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.overlayPress)
         .foregroundStyle(enabled ? Color.primary.opacity(0.75) : Color.secondary.opacity(0.35))
         .disabled(!enabled)
         .help(help)
@@ -104,7 +104,7 @@ struct QuestionCorrectionField: View {
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 6)
                 Button("Cancel", action: onCancel)
-                    .buttonStyle(.plain)
+                    .buttonStyle(.overlayPress)
                     .font(.system(size: 10.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
                 Button(action: onSubmit) {
@@ -119,7 +119,7 @@ struct QuestionCorrectionField: View {
                     .padding(.vertical, 4)
                     .background(Capsule().fill(hasChange ? Color.statusInfo : Color.primary.opacity(0.08)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.overlayPress)
                 .disabled(!hasChange)
                 .help(reanswers ? "Answer the corrected question (Return)" : "Save the corrected words (Return)")
             }
@@ -254,7 +254,7 @@ struct AnswerComposer: View {
                         .frame(width: 26, height: 26)
                         .background(Circle().fill(Color.primary.opacity(showsQuickSettings ? 0.1 : 0.05)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.overlayPress)
                 .help("Quick settings")
                 .accessibilityLabel("Quick settings")
                 .popover(isPresented: $showsQuickSettings, arrowEdge: .bottom) {
@@ -268,7 +268,7 @@ struct AnswerComposer: View {
                         .frame(width: 26, height: 26)
                         .background(Circle().fill(canSend ? Color.statusInfo : Color.primary.opacity(0.08)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.overlayPress)
                 .disabled(!canSend)
                 .help("Send (Return)")
                 .accessibilityLabel("Send")
@@ -351,7 +351,7 @@ struct AnswerComposer: View {
                                 .frame(width: 16, height: 16)
                                 .background(Circle().fill(Color.black.opacity(0.65)))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.overlayPress)
                         .offset(x: 5, y: -5)
                         .help("Remove this screenshot")
                         .accessibilityLabel("Remove screenshot \(index + 1)")
@@ -368,7 +368,7 @@ struct AnswerComposer: View {
                             .strokeBorder(Color.primary.opacity(0.22), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.overlayPress)
                 .disabled(area.isSelecting)
                 .help("Add another screenshot (\(MeetingShortcut.selectAreaLabel))")
                 .accessibilityLabel("Add another screenshot")
@@ -403,7 +403,7 @@ struct AnswerComposer: View {
             .background(Capsule().fill(isPrimary ? Color.statusInfo : Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06)))
             .overlay(Capsule().strokeBorder(Color.primary.opacity(isPrimary ? 0 : 0.1), lineWidth: 0.5))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.overlayPress)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.45)
         .help(help)

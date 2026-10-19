@@ -17,7 +17,7 @@ struct MeetingRecapView: View {
     @State private var value: MeetingRecap
     @State private var editing: MeetingRecapEntry?
     @State private var draftRequest: FollowUpDraftRequest?
-    @State private var copied = false
+    @State private var copied = CopyConfirmation()
 
     init(recap: MeetingRecap, onChange: ((MeetingRecap) -> Void)? = nil) {
         self.recap = recap
@@ -91,7 +91,7 @@ struct MeetingRecapView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: recap) { _, next in value = next; copied = false }
+        .onChange(of: recap) { _, next in value = next; copied.reset() }
         .sheet(item: $editing) { item in
             MeetingActionEditor(item: item) { review in
                 var next = value
@@ -118,9 +118,9 @@ struct MeetingRecapView: View {
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(value.plainText, forType: .string)
-                    withAnimation(.easeOut(duration: 0.15)) { copied = true }
+                    copied.flash()
                 } label: {
-                    Label(copied ? "Copied" : "Copy notes", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    CopyConfirmationLabel(isCopied: copied.isShown, idle: "Copy notes")
                 }
                 .buttonStyle(.pill)
 
@@ -562,7 +562,7 @@ private struct FollowUpDraftEditor: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var subject: String
     @State private var message: String
-    @State private var copied = false
+    @State private var copied = CopyConfirmation()
     @State private var confirmDiscard = false
     private let originalText: String
 
@@ -640,9 +640,9 @@ private struct FollowUpDraftEditor: View {
                 Button {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(message, forType: .string)
-                    copied = true
+                    copied.flash()
                 } label: {
-                    Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    CopyConfirmationLabel(isCopied: copied.isShown, idle: "Copy")
                 }
                 .buttonStyle(.pill)
                 Button("Save draft") { save(text) }
@@ -666,7 +666,7 @@ private struct FollowUpDraftEditor: View {
             Button("Discard changes", role: .destructive) { dismiss() }
             Button("Keep editing", role: .cancel) { }
         }
-        .onChange(of: message) { _, _ in copied = false }
+        .onChange(of: message) { _, _ in copied.reset() }
     }
 }
 

@@ -30,6 +30,7 @@ struct MeetingTopUpStrip: View {
     @State private var canContactSupport = false
     /// Dismissed for the rest of this meeting.
     @State private var dismissed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isVisible: Bool {
         guard stt.isListening, !dismissed else { return false }
@@ -46,11 +47,11 @@ struct MeetingTopUpStrip: View {
                     .background(background)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 4)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.2), value: isVisible)
-        .animation(.easeOut(duration: 0.2), value: phase)
+        .animation(reduceMotion ? .easeOut(duration: OverlayMotion.quick) : OverlayMotion.surface(), value: isVisible)
+        .animation(reduceMotion ? .easeOut(duration: OverlayMotion.quick) : OverlayMotion.surface(), value: phase)
         .onChange(of: stt.isListening) { _, listening in
             // A new meeting starts with the strip available again.
             if !listening {
@@ -65,8 +66,10 @@ struct MeetingTopUpStrip: View {
         switch phase {
         case .idle, .loading:
             packPicker
+                .transition(phaseSwap)
         case .confirm(let preview, let requestID):
             confirmation(preview, requestID: requestID)
+                .transition(phaseSwap)
         case .charging(let preview):
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
@@ -75,9 +78,10 @@ struct MeetingTopUpStrip: View {
                     .foregroundStyle(.secondary)
                 Spacer()
             }
+            .transition(phaseSwap)
         case .done(let credits, let requestID):
             HStack(spacing: 8) {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.statusSuccess)
+                PurchaseDoneMark()
                 Text("Purchased \(credits.formatted()) credits. Balance updated.")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                 Spacer()
@@ -88,16 +92,18 @@ struct MeetingTopUpStrip: View {
                     } catch {
                         phase = .message("Your purchase is confirmed. We couldn't save its receipt. Check payment before buying again.")
                     }
-                }.buttonStyle(.plain)
+                }.buttonStyle(.overlayPress)
             }
+            .transition(phaseSwap)
         case .pending(let requestID):
             HStack(spacing: 8) {
                 Text("Checking your purchase. Your card will not be charged again.")
                     .font(.system(size: 11, weight: .medium, design: .rounded))
                 Spacer()
                 Button("Check payment") { Task { await checkPayment(requestID: requestID) } }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.overlayPress)
             }
+            .transition(phaseSwap)
         case .message(let text):
             HStack(spacing: 8) {
                 Image(systemName: "info.circle").foregroundStyle(Color.brandOrange)
@@ -112,12 +118,17 @@ struct MeetingTopUpStrip: View {
                         .foregroundStyle(Color.brandOrange)
                 }
                 Button("OK") { phase = .idle }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.overlayPress)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .foregroundStyle(Color.brandOrange)
             }
+            .transition(phaseSwap)
         }
     }
+
+    /// One step of the purchase flow handing over to the next, in the same
+    /// vocabulary as every other text swap in the overlay.
+    private var phaseSwap: AnyTransition { reduceMotion ? .opacity : .textSwap }
 
     // MARK: - Low-credit presentation
     //
@@ -224,7 +235,7 @@ struct MeetingTopUpStrip: View {
                     .foregroundStyle(.secondary)
                     .frame(width: 18, height: 18)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.overlayPress)
             .help("Hide for this meeting")
             .accessibilityLabel("Hide low credit notice for this meeting")
         }
@@ -264,7 +275,7 @@ struct MeetingTopUpStrip: View {
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Color.brandOrange.opacity(0.45), lineWidth: 0.5))
             .foregroundStyle(Color.brandOrange)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.overlayPress)
         .disabled(phase != .idle)
         .help("Add \(pack.credits.formatted()) credits for \(price(pack.price_usd_cents))")
         .accessibilityLabel("Add \(pack.credits.formatted()) credits for \(price(pack.price_usd_cents))")
@@ -290,7 +301,7 @@ struct MeetingTopUpStrip: View {
                 .foregroundStyle(Color.brandOrange)
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(.overlayPress)
         .menuIndicator(.hidden)
         .fixedSize()
         .disabled(phase != .idle)
@@ -319,7 +330,7 @@ struct MeetingTopUpStrip: View {
                     .padding(.vertical, 4)
                     .background(Capsule().fill(Color.brandOrange))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.overlayPress)
             .keyboardShortcut(.defaultAction)
         }
     }
@@ -428,4 +439,22 @@ struct MeetingTopUpStrip: View {
 private extension String {
     /// Upper-cases only the first character ("about 12 min" -> "About 12 min").
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
+}
+
+/// The check that confirms a purchase. It arrives from `badgeScale` rather than
+/// from nothing, so the one rare, high-stakes beat in this strip reads as
+/// something landing instead of something blinking on.
+private struct PurchaseDoneMark: View {
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .foregroundStyle(Color.statusSuccess)
+            .scaleEffect(shown || reduceMotion ? 1 : OverlayMotion.badgeScale)
+            .opacity(shown ? 1 : 0)
+            .onAppear {
+                withAnimation(reduceMotion ? .easeOut(duration: OverlayMotion.quick) : OverlayMotion.surface()) { shown = true }
+            }
+    }
 }
