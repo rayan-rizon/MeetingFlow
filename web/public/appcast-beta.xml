@@ -3,6 +3,23 @@
     <channel>
         <title>MeetingFlow</title>
         <item>
+            <title>1.0.1-beta.4</title>
+            <pubDate>Tue, 20 Oct 2026 01:45:26 +0600</pubDate>
+            <sparkle:version>377</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.4</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 4</h2>
+<p>For Apple silicon Macs running macOS 14 or later.</p>
+<ul>
+<li>About &amp; Support brings version details, updates, help and diagnostics together.</li>
+<li>Clearer audio setup with Speech Recognition prompts shown when needed in Settings.</li>
+<li>Your microphone transcript keeps the You label while system audio is captured.</li>
+<li>Calmer AI preparation messages and steadier transcript controls.</li>
+</ul>]]></description>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.4.dmg" length="64598262" type="application/octet-stream" sparkle:edSignature="bXHB753VQz3W+eNeMylgI24usEAZld2aXBgMtUzfLAlkcY3lL6sKrBSs2ceBRjTkvCULHyGvcawtPeoU8gulCw=="/>
+        </item>
+        <item>
             <title>1.0.1-beta.3</title>
             <pubDate>Mon, 19 Oct 2026 04:43:39 +0600</pubDate>
             <sparkle:version>372</sparkle:version>
