@@ -107,10 +107,9 @@ the dashboard still shows it after deploying.
 - Microsoft: the default calendar only (`/me/calendarView`).
 - Windows shows Google and Outlook meetings in the Meetings sidebar (`TodayMeetingsStrip`), with the
   same Start prefill, refresh and empty states. It has no on-device calendar source, so only connected
-  accounts appear. The Windows code is written against the same server functions but has not been built
-  on Windows yet: run `dotnet test windows/MeetingFlow.Tests` there before shipping, and look at the
-  Meetings sidebar and the overlay reminder banner once (`CalendarReminderCenter` in
-  `Services/Calendar/CalendarInsights.cs`).
+  accounts appear. The Windows code builds (MSBuild, x64) and its calendar tests pass (2026-10-20), and
+  the app starts with it. Still to look at once with a connected account: the Meetings sidebar and the
+  overlay reminder banner (`CalendarReminderCenter` in `Services/Calendar/CalendarInsights.cs`).
 - Polling every 5 minutes and on app activation. Push notifications
   (Google watch channels, Graph subscriptions) would need a public webhook and
   renewal jobs; not worth it for a desktop app that polls cheaply.

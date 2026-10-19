@@ -148,6 +148,13 @@ public sealed class EventBus
     public event Action<bool>? OnMeetingToggleRequested;
     public event Action? OnMeetingPauseRequested;
 
+    /// <summary>
+    /// Start pressed on a calendar event or reminder. Unlike <see cref="OnMeetingToggleRequested"/>, the
+    /// overlay may be hidden or minimized, so the App brings the bar back first (macOS: ControlBarView
+    /// <c>.startMeetingRequested</c>).
+    /// </summary>
+    public event Action? OnCalendarMeetingStartRequested;
+
     /// <summary>Auth window open requested (from settings, deep link, etc.).</summary>
     public event Action? OnOpenAuthRequested;
 
@@ -316,6 +323,9 @@ public sealed class EventBus
     /// <summary>Request the App to start (true) or stop (false) the meeting session.</summary>
     public void PublishMeetingToggleRequested(bool start)
         => DispatchUI(() => OnMeetingToggleRequested?.Invoke(start));
+
+    public void PublishCalendarMeetingStartRequested()
+        => DispatchUI(() => OnCalendarMeetingStartRequested?.Invoke());
 
     public void PublishMeetingPauseRequested()
         => DispatchUI(() => OnMeetingPauseRequested?.Invoke());
