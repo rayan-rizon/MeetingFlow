@@ -957,6 +957,9 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     // "Show/Hide" with one icon, so the control never told you which way it would go.
     public string TranscriptButtonText => IsExpanded ? "Hide Transcript" : "Show Transcript";
 
+    /// <summary>The word of <see cref="TranscriptButtonText"/> that changes; the button draws "Transcript" separately.</summary>
+    public string TranscriptButtonHead => IsExpanded ? "Hide" : "Show";
+
     /// <summary>Segoe Fluent equivalents of SF Symbols text.bubble.fill / text.bubble.</summary>
     public string TranscriptButtonGlyph => IsExpanded ? "\uE90A-fill" : "\uE90A"; // text.bubble.fill ↔ text.bubble
 
@@ -1307,6 +1310,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged();
             OnPropertyChanged(nameof(TranscriptToggleText));
             OnPropertyChanged(nameof(TranscriptButtonText));
+            OnPropertyChanged(nameof(TranscriptButtonHead));
             OnPropertyChanged(nameof(TranscriptButtonGlyph));
             OnPropertyChanged(nameof(ShowAnswerReadyDot));
             if (clearedMinimizedState)

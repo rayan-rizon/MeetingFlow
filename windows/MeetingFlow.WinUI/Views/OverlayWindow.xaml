@@ -679,11 +679,27 @@
                                                              AutomationProperties.Name="An AI answer is ready"
                                                              Visibility="{Binding ShowAnswerReadyDot, Converter={StaticResource BoolToVisibilityConverter}}"/>
                                                 </Grid>
-                                                <TextBlock x:Name="TranscriptButtonLabel" Text="{Binding TranscriptButtonText}"
-                                                           Width="92" TextAlignment="Center"
-                                                           FontSize="12" FontWeight="SemiBold"
-                                                           FontFamily="{StaticResource RoundedFont}"
-                                                           Foreground="{StaticResource TextPrimary}"/>
+                                                <!-- macOS ControlActionButton titleVariants: only the first word
+                                                     changes. It sits in a slot as wide as the wider of "Show" and
+                                                     "Hide", left-aligned, and "Transcript" is its own static
+                                                     label, so the shared word never slides sideways when the
+                                                     text is centred in a fixed box. -->
+                                                <StackPanel x:Name="TranscriptButtonLabel" Orientation="Horizontal" Spacing="4">
+                                                    <Grid>
+                                                        <TextBlock Text="Show" Opacity="0" IsHitTestVisible="False"
+                                                                   FontSize="12" FontWeight="SemiBold"
+                                                                   FontFamily="{StaticResource RoundedFont}"/>
+                                                        <TextBlock Text="{Binding TranscriptButtonHead}"
+                                                                   HorizontalAlignment="Left"
+                                                                   FontSize="12" FontWeight="SemiBold"
+                                                                   FontFamily="{StaticResource RoundedFont}"
+                                                                   Foreground="{StaticResource TextPrimary}"/>
+                                                    </Grid>
+                                                    <TextBlock Text="Transcript"
+                                                               FontSize="12" FontWeight="SemiBold"
+                                                               FontFamily="{StaticResource RoundedFont}"
+                                                               Foreground="{StaticResource TextPrimary}"/>
+                                                </StackPanel>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
