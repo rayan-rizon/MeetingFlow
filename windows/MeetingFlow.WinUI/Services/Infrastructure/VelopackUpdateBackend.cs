@@ -10,6 +10,7 @@ internal sealed class VelopackUpdateBackend : IAppUpdateBackend
 
     public bool IsInstalled => _manager.IsInstalled;
     public bool HasPendingUpdate => _manager.UpdatePendingRestart is not null;
+    public string? PendingVersion => _manager.UpdatePendingRestart?.Version?.ToString();
 
     public async Task DownloadLatestAsync(CancellationToken cancellationToken)
     {

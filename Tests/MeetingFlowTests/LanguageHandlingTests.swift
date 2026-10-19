@@ -178,7 +178,7 @@ final class LanguageHandlingTests: XCTestCase {
     func testSettingsAndTheMeetingAgreeOnTheEngine() {
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .smartSaver, selected: .whisper), .soniox)
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .deepgramFlux), .deepgramFlux)
-        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .whisper), .nova3)
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .whisper), .soniox)
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .soniox), .whisper)
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation), .appleDictation)
     }

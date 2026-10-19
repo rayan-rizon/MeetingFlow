@@ -8,7 +8,7 @@ public static class SpeechLaneRouting
     public static string Engine(string mode, string selected, bool interviewer) => mode switch
     {
         "smart_saver" => interviewer ? "soniox" : "whisper",
-        "cloud_quality" => selected is "soniox" or "deepgram_flux" or "nova_3" ? selected : "nova_3",
+        "cloud_quality" => selected is "soniox" or "deepgram_flux" or "nova_3" ? selected : "soniox",
         _ => "whisper",
     };
     public static bool IsStreaming(string mode, string selected, bool interviewer) => Engine(mode, selected, interviewer) is "soniox" or "deepgram_flux" or "nova_3";

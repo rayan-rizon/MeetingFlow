@@ -57,14 +57,41 @@ final class MeetingWarmupService: ObservableObject {
                     STTService.shared.warningMessage = message
                 }
                 AppLogger.ai.info("Meeting warm-up ready — model primed=\(result.modelReady, privacy: .public) in \(result.modelMilliseconds ?? -1, privacy: .public)ms")
+                // "AI ready" is good news worth a moment, not a permanent fixture.
+                try? await Task.sleep(nanoseconds: Self.readyLingerNanoseconds)
+                guard !Task.isCancelled else { return }
+                self?.state = .idle
             } catch is CancellationError {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
-                let message = (error as? AppError)?.errorDescription ?? error.localizedDescription
-                self?.state = .failed(message)
-                AppLogger.ai.error("Meeting warm-up failed: \(message, privacy: .public)")
+                if Self.isActionable(error) {
+                    let message = (error as? AppError)?.errorDescription ?? error.localizedDescription
+                    self?.state = .failed(message)
+                    AppLogger.ai.error("Meeting warm-up failed: \(message, privacy: .public)")
+                } else {
+                    // The warm-up only primes a cache; the meeting works without it. A
+                    // slow or dropped request is not the user's problem, and an orange
+                    // "The request timed out." over a healthy meeting reads as a broken
+                    // one — so stand down quietly and let the first answer pay for it.
+                    self?.state = .idle
+                    AppLogger.ai.notice("Meeting warm-up skipped: \(error.localizedDescription, privacy: .public)")
+                }
             }
+        }
+    }
+
+    nonisolated static let readyLingerNanoseconds: UInt64 = 4_000_000_000
+
+    /// Only a problem the user can act on belongs on screen: sign-in, email
+    /// verification, plan or credits. Timeouts, dropped connections, provider
+    /// overload and pacing limits fix themselves and never block an answer.
+    nonisolated static func isActionable(_ error: Error) -> Bool {
+        switch error as? AppError {
+        case .invalidAPIKey, .emailVerificationRequired, .planUpgradeRequired:
+            return true
+        default:
+            return false
         }
     }
 

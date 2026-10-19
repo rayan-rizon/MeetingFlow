@@ -15,6 +15,19 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1-beta.4",
+    date: "2026-10-20",
+    title: "About, updates and clearer audio setup",
+    summary: "Version details, updates and support now share one place, with calmer meeting preparation and clearer transcription setup.",
+    changes: [
+      { kind: "added", text: "About & Support brings version details, update controls, help and diagnostics together in Settings." },
+      { kind: "improved", text: "Speech Recognition permission is requested when needed in Settings, without interrupting a cloud meeting for optional captions." },
+      { kind: "improved", text: "AI preparation messages clear automatically, and temporary warm-up failures no longer flag a healthy meeting." },
+      { kind: "fixed", text: "Your microphone transcript keeps the You label while system audio is captured." },
+      { kind: "fixed", text: "The control bar stays steady when showing or hiding the transcript." },
+    ],
+  },
+  {
     version: "1.0.1-beta.3",
     date: "2026-10-19",
     title: "Today's meetings and clearer settings",

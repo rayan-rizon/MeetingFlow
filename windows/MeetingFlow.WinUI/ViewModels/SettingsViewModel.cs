@@ -30,6 +30,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public const int MobileSyncTabIndex = 4;
     public const int SubscriptionTabIndex = 5;
     public const int DataPrivacyTabIndex = 6;
+    public const int AboutTabIndex = 7;
 
     // Settings still opens on Interview Setup, not on Meetings.
     private int _selectedTabIndex = ProfileTabIndex;
@@ -88,6 +89,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         });
 
         CopyConnectionLinkCommand = new WinUIRelayCommand(CopyConnectionLink);
+        CheckForUpdatesCommand = new WinUIRelayCommand(CheckForUpdatesOrRestart);
+        EmailSupportCommand = new WinUIRelayCommand(() => OpenExternal(AppSupport.SupportEmailUri(DiagnosticsText())));
+        OpenLinkCommand = new WinUIRelayCommand<string>(url => { if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) OpenExternal(uri); });
+        CopyDiagnosticsCommand = new WinUIRelayCommand(CopyDiagnostics);
+        if (App.Current?.Updates is { } updates) updates.StatusChanged += HandleUpdateStatusChanged;
         OpenCompanionBrowserCommand = new WinUIRelayCommand(async () =>
         {
             if (LocalWebServer.Shared.IsRunning && LocalWebServer.Shared.LocalUrl is { } url)
@@ -843,7 +849,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             AppPreferences.Shared.TranscriptionEngine = "whisper";
         else if (value == "cloud_quality" &&
                  AppPreferences.Shared.TranscriptionEngine is not ("nova_3" or "deepgram_flux" or "soniox"))
-            AppPreferences.Shared.TranscriptionEngine = "nova_3";
+            AppPreferences.Shared.TranscriptionEngine = "soniox";
         else if (value == "local_privacy")
             AppPreferences.Shared.TranscriptionEngine = "whisper";
 
@@ -1313,6 +1319,113 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             CompanionQrImage = null;
         }
         OnPropertyChanged(nameof(CompanionQrImage));
+    }
+
+    // ── About & Support (macOS AboutSupportView) ─────────────────────────────
+    private readonly Microsoft.UI.Dispatching.DispatcherQueue _uiQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+    private Microsoft.UI.Xaml.DispatcherTimer? _diagnosticsCopyTimer;
+    private bool _diagnosticsCopied;
+
+    public ICommand CheckForUpdatesCommand { get; }
+    public ICommand EmailSupportCommand { get; }
+    public ICommand OpenLinkCommand { get; }
+    public ICommand CopyDiagnosticsCommand { get; }
+
+    public string AppVersionLine => "Version " + AppSupport.CurrentVersion();
+    public string EmailSupportDetail => $"Opens a message to {AppSupport.SupportEmail} with your version and system details filled in.";
+    public string CopyDiagnosticsLabel => _diagnosticsCopied ? "Copied!" : "Copy";
+
+    private static AutoUpdateService? Updater => App.Current?.Updates;
+
+    public string UpdateHeadline
+    {
+        get
+        {
+            if (Updater is not { IsEnabled: true } updates) return "Updates come with the installed release";
+            if (updates.HasPendingUpdate)
+                return updates.PendingVersion is { Length: > 0 } version ? $"Version {version} is ready to install" : "An update is ready to install";
+            return updates.IsChecking ? "Checking for updates…" : "You’re up to date";
+        }
+    }
+
+    public string UpdateDetail
+    {
+        get
+        {
+            if (Updater is not { IsEnabled: true } updates)
+                return "This build can’t update itself. Download the latest installer from meetingflowapp.com.";
+            if (updates.Status.StartsWith("Update failed", StringComparison.Ordinal)) return updates.Status;
+            if (updates.HasPendingUpdate)
+                return App.Current?.IsSessionRunning == true
+                    ? "It will install when you quit after the meeting."
+                    : "Restart Meeting Flow to finish updating, or it installs when you quit.";
+            return updates.LastCheckedAt is { } at
+                ? $"Last checked {at.LocalDateTime:t}. Meeting Flow also checks every few hours."
+                : "Meeting Flow checks for updates every few hours.";
+        }
+    }
+
+    public string UpdateButtonLabel => Updater is { HasPendingUpdate: true } ? "Restart to Update" : "Check for Updates";
+    public bool CanCheckForUpdates => Updater is { IsEnabled: true, IsChecking: false };
+
+    private void HandleUpdateStatusChanged()
+    {
+        void Raise()
+        {
+            OnPropertyChanged(nameof(UpdateHeadline));
+            OnPropertyChanged(nameof(UpdateDetail));
+            OnPropertyChanged(nameof(UpdateButtonLabel));
+            OnPropertyChanged(nameof(CanCheckForUpdates));
+        }
+
+        if (!_uiQueue.HasThreadAccess) _uiQueue.TryEnqueue(Raise);
+        else Raise();
+    }
+
+    private async void CheckForUpdatesOrRestart()
+    {
+        if (Updater is not { } updates) return;
+        if (updates.HasPendingUpdate)
+        {
+            App.Current?.RestartToApplyUpdate();
+            HandleUpdateStatusChanged();
+            return;
+        }
+
+        await updates.CheckAsync();
+    }
+
+    private string DiagnosticsText() => AppSupport.Diagnostics(
+        AppSupport.CurrentVersion(),
+        AppSupport.OsDescription(),
+        AppSupport.Architecture(),
+        AppPreferences.Shared.TranscriptionRoutingMode,
+        AppPreferences.Shared.TranscriptionEngine,
+        Updater?.IsEnabled == true);
+
+    private void CopyDiagnostics()
+    {
+        try
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(DiagnosticsText());
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            _diagnosticsCopied = true; OnPropertyChanged(nameof(CopyDiagnosticsLabel));
+            _diagnosticsCopyTimer?.Stop();
+            _diagnosticsCopyTimer = new Microsoft.UI.Xaml.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _diagnosticsCopyTimer.Tick += (_, _) => { _diagnosticsCopyTimer.Stop(); _diagnosticsCopied = false; OnPropertyChanged(nameof(CopyDiagnosticsLabel)); };
+            _diagnosticsCopyTimer.Start();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Failed to copy diagnostics", ex);
+        }
+    }
+
+    private static void OpenExternal(Uri uri)
+    {
+        try { _ = Windows.System.Launcher.LaunchUriAsync(uri); }
+        catch (Exception ex) { AppLogger.Core.Error($"Failed to open {uri.Scheme} link", ex); }
     }
 
     private void CopyConnectionLink()
@@ -1895,6 +2008,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public void Dispose()
     {
+        if (App.Current?.Updates is { } updates) updates.StatusChanged -= HandleUpdateStatusChanged;
+        _diagnosticsCopyTimer?.Stop();
         EventBus.Shared.OnWarning -= HandleStorageWarning;
         WhisperState.Shared.PropertyChanged -= HandleWhisperChanged;
         SupabaseService.Shared.PropertyChanged -= HandleSupabaseStateChanged;

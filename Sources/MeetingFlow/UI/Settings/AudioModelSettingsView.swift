@@ -657,6 +657,11 @@ public struct AudioModelSettingsView: View {
             if engine == .whisper {
                 try? await WhisperEngine.shared.loadModel(WhisperModelResolver.compatibleModel(requested), retry: true)
             }
+            // Ask for Speech Recognition here, where the user just chose an engine that
+            // uses it, instead of over their first live meeting.
+            if engine == .appleDictation || engine == .nova3 {
+                await AppleSpeechEngine.requestAuthorizationIfNeeded()
+            }
         }
     }
 
@@ -680,7 +685,7 @@ public struct AudioModelSettingsView: View {
             handleEngineChange(TranscriptionEngine.whisper.rawValue)
         case .cloudQuality:
             if TranscriptionEngine(rawValue: transcriptionEngine)?.runsOnDevice != false {
-                transcriptionEngine = TranscriptionEngine.nova3.rawValue
+                transcriptionEngine = TranscriptionEngine.soniox.rawValue
             }
         case .localPrivacy:
             if TranscriptionEngine(rawValue: transcriptionEngine)?.runsOnDevice != true {

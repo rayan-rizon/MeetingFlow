@@ -34,6 +34,7 @@ public sealed class MeetingWarmupService : INotifyPropertyChanged
     public const double LowCreditThreshold = 16;
 
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan ReadyLinger = TimeSpan.FromSeconds(4);
 
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(15) };
     private CancellationTokenSource? _cts;
@@ -113,12 +114,18 @@ public sealed class MeetingWarmupService : INotifyPropertyChanged
             }
 
             AppLogger.AI.Info($"Meeting warm-up ready — model primed={result.ModelReady} in {result.ModelMilliseconds?.ToString() ?? "-1"}ms");
+
+            // "AI ready" is good news worth a moment, not a permanent fixture.
+            await Task.Delay(ReadyLinger, cts.Token);
+            if (!cts.IsCancellationRequested) State = WarmupState.Idle;
         }
         catch (OperationCanceledException)
         {
-            // Superseded by a retry or the end of the meeting.
+            // Superseded by a retry or the end of the meeting. A request that timed
+            // out is not: it must not leave "Preparing AI…" on screen.
+            if (!cts.IsCancellationRequested) StandDown("the request timed out");
         }
-        catch (Exception ex)
+        catch (UserFacingException ex)
         {
             if (cts.IsCancellationRequested) return;
             FailureMessage = ex.Message;
@@ -126,6 +133,22 @@ public sealed class MeetingWarmupService : INotifyPropertyChanged
             AppLogger.AI.Error($"Meeting warm-up failed: {ex.Message}");
             EventBus.Shared.PublishWarning(new WarningEvent("AI", ex.Message));
         }
+        catch (Exception ex)
+        {
+            if (!cts.IsCancellationRequested) StandDown(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// The warm-up only primes a cache; the meeting works without it. A slow or
+    /// dropped request is not the user's problem, so stand down quietly and let the
+    /// first answer pay for it instead of flagging a healthy meeting as broken.
+    /// </summary>
+    private void StandDown(string reason)
+    {
+        FailureMessage = null;
+        State = WarmupState.Idle;
+        AppLogger.AI.Warning($"Meeting warm-up skipped: {reason}");
     }
 
     internal readonly record struct WarmupResult(
@@ -171,7 +194,14 @@ public sealed class MeetingWarmupService : INotifyPropertyChanged
         string body = await response.Content.ReadAsStringAsync(timeout.Token);
         if (!response.IsSuccessStatusCode)
         {
-            throw new UserFacingException(ErrorMessageFor((int)response.StatusCode, body));
+            // Sign-in, verification, plan and credits are the user's to fix and are
+            // shown. Overload, pacing and server hiccups fix themselves and are not.
+            if ((int)response.StatusCode is 401 or 403 or 426 || ((int)response.StatusCode == 429 && WindowsResponseManager.IsCreditsExhausted(body)))
+            {
+                throw new UserFacingException(ErrorMessageFor((int)response.StatusCode, body));
+            }
+
+            throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
         }
 
         return Parse(body);

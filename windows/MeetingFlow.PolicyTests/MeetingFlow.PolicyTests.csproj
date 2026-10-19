@@ -20,6 +20,7 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/ErrorPresentation.cs" Link="ErrorPresentation.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/OfflineModelResources.cs" Link="OfflineModelResources.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/AutoUpdateService.cs" Link="AutoUpdateService.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Infrastructure/AppSupport.cs" Link="AppSupport.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
     <PackageReference Include="xunit" Version="2.9.0" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />

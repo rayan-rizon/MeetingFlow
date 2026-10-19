@@ -116,15 +116,17 @@ public final class StatusBarController {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        if UpdateService.shared.isEnabled {
-            let updateItem = NSMenuItem(
-                title: "Check for Updates…",
-                action: #selector(UpdateService.checkForUpdates(_:)),
-                keyEquivalent: ""
-            )
-            updateItem.target = UpdateService.shared
-            menu.addItem(updateItem)
-        }
+        let updateItem = NSMenuItem(
+            title: "Check for Updates…",
+            action: #selector(UpdateService.checkForUpdates(_:)),
+            keyEquivalent: ""
+        )
+        updateItem.target = UpdateService.shared
+        menu.addItem(updateItem)
+
+        let supportItem = NSMenuItem(title: "Help & Support…", action: #selector(openSupport), keyEquivalent: "")
+        supportItem.target = self
+        menu.addItem(supportItem)
 
         menu.addItem(.separator())
 
@@ -228,6 +230,11 @@ public final class StatusBarController {
     @objc private func openSettings() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
         appDelegate.showSettings()
+    }
+
+    @objc private func openSupport() {
+        guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
+        appDelegate.showSupport()
     }
 
     @objc private func quit() {

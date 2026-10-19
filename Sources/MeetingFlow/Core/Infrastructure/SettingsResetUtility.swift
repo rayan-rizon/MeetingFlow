@@ -47,8 +47,8 @@ public enum SettingsResetUtility {
             defaults.set(true, forKey: standardOverlayWidthMigrationKey)
         }
         if defaults.string(forKey: "transcriptionEngine") == "gpt4o_mini_transcribe" {
-            defaults.set(TranscriptionEngine.nova3.rawValue, forKey: "transcriptionEngine")
-            AppLogger.app.info("Migrated cloud transcription preference to Nova-3")
+            defaults.set(TranscriptionEngine.soniox.rawValue, forKey: "transcriptionEngine")
+            AppLogger.app.info("Migrated cloud transcription preference to Soniox")
         }
     }
     

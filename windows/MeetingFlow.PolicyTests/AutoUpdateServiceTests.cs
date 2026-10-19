@@ -17,6 +17,17 @@ public class AutoUpdateServiceTests
     }
 
     [Fact]
+    public async Task SuccessfulCheckRecordsWhenItFinished()
+    {
+        var backend = new Backend { UpdateAvailable = false };
+        using var service = new AutoUpdateService(backend, _ => { });
+        Assert.Null(service.LastCheckedAt);
+        await service.CheckAsync();
+        Assert.NotNull(service.LastCheckedAt);
+        Assert.False(service.IsChecking);
+    }
+
+    [Fact]
     public void FailedInstallDoesNotPreventNormalShutdown()
     {
         var backend = new Backend { HasPendingUpdate = true, ApplyFailure = new IOException("Locked") };

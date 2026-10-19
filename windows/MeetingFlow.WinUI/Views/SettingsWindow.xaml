@@ -358,6 +358,14 @@
                         </StackPanel>
                     </ListBoxItem>
 
+                    <!-- 7: About &amp; Support -->
+                    <ListBoxItem Padding="0" AutomationProperties.Name="About &amp; Support">
+                        <StackPanel Orientation="Horizontal" Spacing="10" Padding="14,0" MinHeight="40" VerticalAlignment="Center">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE946;" FontSize="15" Width="20" Foreground="{StaticResource NavIcon}"/>
+                            <TextBlock Text="About &amp; Support" Style="{StaticResource NavText}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </ListBoxItem>
+
                 </ListBox>
                     <!-- Meetings sits above the settings pages (macOS parity); the heading
                          sits in the gap left by Interview Setup's top margin. -->
@@ -1536,6 +1544,93 @@
                                         Background="#FFEF4444" Foreground="White"
                                         VerticalAlignment="Center"/>
                             </Grid>
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
+                </StackPanel>
+
+                <!-- ══════════════════════════════════════════════ -->
+                <!-- 7: About & Support (macOS AboutSupportView)   -->
+                <!-- ══════════════════════════════════════════════ -->
+                <StackPanel Spacing="20"
+                            VerticalAlignment="Top"
+                            Visibility="{x:Bind IsTabVisible(ViewModel.SelectedTabIndex, 7), Mode=OneWay}">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="About &amp; Support" Style="{StaticResource PageTitle}"/>
+                        <TextBlock Text="Version, updates, and how to get help."
+                                   FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <controls:ModernSettingsSection Title="Meeting Flow" IconGlyph="&#xE946;">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Meeting Flow" FontSize="16" FontWeight="Bold" Foreground="{StaticResource TextPrimary}"/>
+                            <TextBlock Text="{x:Bind ViewModel.AppVersionLine, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" IsTextSelectionEnabled="True"/>
+                            <TextBlock Text="© 2026 Meeting Flow" FontSize="11" Foreground="{StaticResource TextMuted}"/>
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
+
+                    <controls:ModernSettingsSection Title="Updates" IconGlyph="&#xE895;">
+                        <Grid ColumnSpacing="12" AutomationProperties.LiveSetting="Polite">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="{x:Bind ViewModel.UpdateHeadline, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{x:Bind ViewModel.UpdateDetail, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Content="{x:Bind ViewModel.UpdateButtonLabel, Mode=OneWay}"
+                                    Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
+                                    IsEnabled="{x:Bind ViewModel.CanCheckForUpdates, Mode=OneWay}"
+                                    CornerRadius="14" VerticalAlignment="Center"/>
+                        </Grid>
+                    </controls:ModernSettingsSection>
+
+                    <controls:ModernSettingsSection Title="Support" IconGlyph="&#xE897;">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Email support" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="{x:Bind ViewModel.EmailSupportDetail}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Email Support" Command="{x:Bind ViewModel.EmailSupportCommand}" CornerRadius="14" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Border Background="{StaticResource Divider}" Height="1" Margin="0,2"/>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Help center" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Setup guides and answers to common questions." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Open Help" Command="{x:Bind ViewModel.OpenLinkCommand}" CommandParameter="https://meetingflowapp.com/help" CornerRadius="14" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Border Background="{StaticResource Divider}" Height="1" Margin="0,2"/>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Copy diagnostics" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Version, Windows and transcription settings. No meeting content or account details." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="{x:Bind ViewModel.CopyDiagnosticsLabel, Mode=OneWay}" Command="{x:Bind ViewModel.CopyDiagnosticsCommand}" CornerRadius="14" VerticalAlignment="Center"/>
+                            </Grid>
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
+
+                    <controls:ModernSettingsSection Title="Resources" IconGlyph="&#xE71B;">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Content="What’s New" Command="{x:Bind ViewModel.OpenLinkCommand}" CommandParameter="https://meetingflowapp.com/changelog" CornerRadius="14"/>
+                            <Button Content="Privacy Policy" Command="{x:Bind ViewModel.OpenLinkCommand}" CommandParameter="https://meetingflowapp.com/privacy" CornerRadius="14"/>
+                            <Button Content="Terms of Service" Command="{x:Bind ViewModel.OpenLinkCommand}" CommandParameter="https://meetingflowapp.com/terms" CornerRadius="14"/>
+                            <Button Content="Website" Command="{x:Bind ViewModel.OpenLinkCommand}" CommandParameter="https://meetingflowapp.com" CornerRadius="14"/>
                         </StackPanel>
                     </controls:ModernSettingsSection>
                 </StackPanel>

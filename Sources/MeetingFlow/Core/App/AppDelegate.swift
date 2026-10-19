@@ -122,11 +122,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let appMenu = NSMenu()
         appMenuItem.submenu = appMenu
         appMenu.addItem(withTitle: "About Meeting Flow", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        if UpdateService.shared.isEnabled {
-            let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(UpdateService.checkForUpdates(_:)), keyEquivalent: "")
-            updateItem.target = UpdateService.shared
-            appMenu.addItem(updateItem)
-        }
+        let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(UpdateService.checkForUpdates(_:)), keyEquivalent: "")
+        updateItem.target = UpdateService.shared
+        appMenu.addItem(updateItem)
+        let supportItem = NSMenuItem(title: "Help & Support…", action: #selector(showSupport), keyEquivalent: "")
+        supportItem.target = self
+        appMenu.addItem(supportItem)
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "Hide Meeting Flow", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
@@ -1423,6 +1424,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // allowing a narrower window than the Settings content can render.
         hosting.sizingOptions = []
         return hosting
+    }
+
+    @objc func showSupport() {
+        showSettings(tabIdentifier: SettingsView.SettingsTab.about.rawValue)
     }
 
     public func showSettings(tabIdentifier: String? = nil) {

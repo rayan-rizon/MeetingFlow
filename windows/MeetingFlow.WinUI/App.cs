@@ -42,6 +42,7 @@ public sealed partial class App : Application
     private MeetingSessionService? _session;
     private int _questionsAnswered;
     private AutoUpdateService? _updates;
+    internal AutoUpdateService? Updates => _updates;
 
     public App()
     {
@@ -341,6 +342,7 @@ public sealed partial class App : Application
                 "history & data" or "history" or "meetings" => SettingsViewModel.HistoryTabIndex,
                 "subscription" or "billing" or "plan & billing" => SettingsViewModel.SubscriptionTabIndex,
                 "data & privacy" or "privacy" or "data" => SettingsViewModel.DataPrivacyTabIndex,
+                "about & support" or "about" or "support" or "help" or "updates" => SettingsViewModel.AboutTabIndex,
                 _ => null
             };
             if (string.Equals(tab, "profile-new", StringComparison.OrdinalIgnoreCase))
@@ -569,13 +571,16 @@ public sealed partial class App : Application
             {
                 if (updates.HasPendingUpdate)
                 {
-                    if (!IsSessionRunning) ShutdownApplication(restartForUpdate: true);
-                    else updateItem.Text = "Update ready — installs when you quit after the meeting";
+                    if (!RestartToApplyUpdate()) updateItem.Text = "Update ready — installs when you quit after the meeting";
                 }
                 else await updates.CheckAsync();
             };
             menu.Items.Add(updateItem);
         }
+
+        var supportItem = new MenuFlyoutItem { Text = "Help & Support..." };
+        supportItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(SettingsViewModel.AboutTabIndex));
+        menu.Items.Add(supportItem);
 
         menu.Items.Add(new MenuFlyoutSeparator());
 
@@ -1157,6 +1162,17 @@ public sealed partial class App : Application
     }
 
     // ── Cleanup ──────────────────────────────────────────────
+    /// <summary>
+    /// Restarts into a downloaded update. Never interrupts a live meeting: the
+    /// update then installs when the app quits afterwards. Returns whether it restarted.
+    /// </summary>
+    internal bool RestartToApplyUpdate()
+    {
+        if (_updates is not { HasPendingUpdate: true } || IsSessionRunning) return false;
+        ShutdownApplication(restartForUpdate: true);
+        return true;
+    }
+
     private void ShutdownApplication(bool restartForUpdate = false)
     {
         EventBus.Shared.PublishAppWillTerminate();

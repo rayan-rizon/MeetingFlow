@@ -950,7 +950,10 @@ public final class STTService: ObservableObject {
             turn.finalState = .streaming
 
         case .turnEnded(let text, let confidence, let speakerID):
-            turn.speakerIdentityID = speakerID
+            // Diarization labels other people. With the meeting's audio captured, the
+            // microphone lane is the candidate themself: a provider "speaker 1" there
+            // is their own voice, not a stranger, and must stay "You".
+            turn.speakerIdentityID = (source == .systemAudio || !isSystemAudioServiceRunning) ? speakerID : nil
             let pipeline = source == .microphone ? micPipeline : systemPipeline
             defer {
                 if source == .microphone { resetVoiceAnalysis() }
@@ -1255,7 +1258,7 @@ public final class STTService: ObservableObject {
         // Say so in the UI, not only the log. Without the on-device lane the live
         // transcript can trail a speaker by many seconds, and "the app is slow" is
         // not something a user can act on — "grant this permission" is.
-        if isListening, warningMessage == nil, !AppleSpeechEngine.isAuthorized {
+        if isListening, warningMessage == nil, AppleSpeechEngine.isDeniedOrRestricted {
             warningMessage = "Live captions are delayed: Meeting Flow needs Speech Recognition access to transcribe as you speak. Grant it in System Settings › Privacy & Security › Speech Recognition."
         }
     }
@@ -1276,10 +1279,10 @@ public final class STTService: ObservableObject {
                 isModelLoading = true
             }
             if !microphoneLoaded {
-                try? await AppleSpeechEngine.microphone.loadModel()
+                try? await AppleSpeechEngine.microphone.loadModel(promptIfNeeded: announce)
             }
             if !systemAudioLoaded {
-                try? await AppleSpeechEngine.systemAudio.loadModel()
+                try? await AppleSpeechEngine.systemAudio.loadModel(promptIfNeeded: announce)
             }
             if announce {
                 isModelLoading = false

@@ -35,3 +35,16 @@ final class LowCreditWarningTests: XCTestCase {
         )
     }
 }
+
+final class WarmupFailureVisibilityTests: XCTestCase {
+    func testOnlyAccountProblemsAreShownToTheUser() {
+        XCTAssertTrue(MeetingWarmupService.isActionable(AppError.invalidAPIKey))
+        XCTAssertTrue(MeetingWarmupService.isActionable(AppError.planUpgradeRequired(message: nil)))
+        XCTAssertTrue(MeetingWarmupService.isActionable(AppError.emailVerificationRequired(message: nil)))
+        // A slow or dropped warm-up must not flag a healthy meeting as broken.
+        XCTAssertFalse(MeetingWarmupService.isActionable(URLError(.timedOut)))
+        XCTAssertFalse(MeetingWarmupService.isActionable(AppError.timeout(after: 12)))
+        XCTAssertFalse(MeetingWarmupService.isActionable(AppError.modelOverloaded))
+        XCTAssertFalse(MeetingWarmupService.isActionable(AppError.rateLimitExceeded(retryAfter: 5)))
+    }
+}

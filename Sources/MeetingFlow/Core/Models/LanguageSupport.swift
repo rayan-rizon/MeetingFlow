@@ -15,7 +15,7 @@ extension TranscriptionRoutingMode {
         case .smartSaver:
             return .soniox
         case .cloudQuality:
-            return selected.runsOnDevice ? .nova3 : selected
+            return selected.runsOnDevice ? .soniox : selected
         case .localPrivacy:
             return selected.runsOnDevice ? selected : .whisper
         }

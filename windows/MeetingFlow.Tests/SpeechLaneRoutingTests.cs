@@ -11,7 +11,7 @@ public sealed class SpeechLaneRoutingTests
     [InlineData("cloud_quality", "deepgram_flux", true, "deepgram_flux")]
     [InlineData("local_privacy", "soniox", false, "whisper")]
     [InlineData("local_privacy", "soniox", true, "whisper")]
-    [InlineData("cloud_quality", "whisper", true, "nova_3")]
+    [InlineData("cloud_quality", "whisper", true, "soniox")]
     public void RoutingMatchesMacAndKeepsPrivateMicrophoneLocal(string mode, string selected, bool interviewer, string expected)
     {
         Assert.Equal(expected, SpeechLaneRouting.Engine(mode, selected, interviewer));

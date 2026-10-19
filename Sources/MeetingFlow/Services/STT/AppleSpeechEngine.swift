@@ -197,8 +197,28 @@ public actor AppleSpeechEngine {
 
     // MARK: - Setup
 
-    /// Request permissions and prepare the engine.
-    public func loadModel() async throws {
+    /// Asks for Speech Recognition now if it has never been asked. Called when
+    /// the user picks an engine that uses it, so the system prompt appears in
+    /// Settings rather than in the middle of their first meeting.
+    @discardableResult
+    nonisolated static func requestAuthorizationIfNeeded() async -> Bool {
+        guard SFSpeechRecognizer.authorizationStatus() == .notDetermined else { return isAuthorized }
+        return await withCheckedContinuation { continuation in
+            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+        }
+    }
+
+    /// The user (or policy) has refused Speech Recognition. Not the same as
+    /// "never asked", which a cloud meeting must stay quiet about.
+    nonisolated static var isDeniedOrRestricted: Bool {
+        let status = SFSpeechRecognizer.authorizationStatus()
+        return status == .denied || status == .restricted
+    }
+
+    /// Prepare the engine. `promptIfNeeded` is false for the on-device draft
+    /// lane under a cloud engine: a permission dialog over a live interview, for
+    /// an enhancement the cloud transcript does not depend on, is the wrong trade.
+    public func loadModel(promptIfNeeded: Bool = true) async throws {
         let status = SFSpeechRecognizer.authorizationStatus()
         
         switch status {
@@ -206,11 +226,11 @@ public actor AppleSpeechEngine {
             self.isLoaded = true
             AppLogger.stt.info("AppleSpeechEngine loaded (authorized)")
         case .notDetermined:
-            let granted = await withCheckedContinuation { continuation in
-                SFSpeechRecognizer.requestAuthorization { authStatus in
-                    continuation.resume(returning: authStatus == .authorized)
-                }
+            guard promptIfNeeded else {
+                AppLogger.stt.info("AppleSpeechEngine skipped — Speech Recognition not granted yet, not prompting")
+                throw AppError.audioPermissionDenied
             }
+            let granted = await Self.requestAuthorizationIfNeeded()
             if granted {
                 self.isLoaded = true
                 AppLogger.stt.info("AppleSpeechEngine loaded (permissions granted)")

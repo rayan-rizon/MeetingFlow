@@ -243,7 +243,9 @@ internal sealed partial class WindowsSpeechPipeline
             return;
         }
 
-        _voiceIdentities[source] = identity;
+        // Diarization labels other people. With the meeting's audio captured, the
+        // microphone lane is the candidate themself and must stay "You".
+        _voiceIdentities[source] = source == SpeakerLabel.Interviewer || !_systemAudio.IsCapturing ? identity : null;
         var turn = TurnFor(source);
         turn.SetSpeechActive(false);
         if (source == SpeakerLabel.Interviewer)

@@ -62,7 +62,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         }
         if (_data.TranscriptionEngine == "gpt4o_mini_transcribe")
         {
-            _data.TranscriptionEngine = "nova_3";
+            _data.TranscriptionEngine = "soniox";
             Persist();
         }
     }

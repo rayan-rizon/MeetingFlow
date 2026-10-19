@@ -18,6 +18,7 @@ struct SettingsView: View {
         case mobileSync         = "Mobile Sync"
         case subscription       = "Subscription"
         case dataPrivacy        = "Data & Privacy"
+        case about              = "About & Support"
 
         var displayName: String {
             switch self {
@@ -42,6 +43,7 @@ struct SettingsView: View {
             case .historyAndData:    return "clock.arrow.circlepath"
             case .subscription:      return "creditcard.fill"
             case .dataPrivacy:       return "lock.shield"
+            case .about:             return "info.circle"
             }
         }
 
@@ -61,6 +63,8 @@ struct SettingsView: View {
                 "Review usage, plans, billing, and credit boosts."
             case .dataPrivacy:
                 "Clear cached answers, reset this Mac, or delete your account."
+            case .about:
+                "Version, updates, and how to get help."
             }
         }
 
@@ -252,6 +256,7 @@ struct SettingsView: View {
         case .historyAndData:    HistoryDataView()
         case .subscription:      SubscriptionView()
         case .dataPrivacy:       DataPrivacySettingsView()
+        case .about:             AboutSupportView()
         }
     }
 }

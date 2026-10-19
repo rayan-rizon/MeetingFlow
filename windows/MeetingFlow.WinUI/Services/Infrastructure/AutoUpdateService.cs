@@ -4,6 +4,8 @@ internal interface IAppUpdateBackend
 {
     bool IsInstalled { get; }
     bool HasPendingUpdate { get; }
+    /// <summary>Version of the downloaded update waiting for a restart, when known.</summary>
+    string? PendingVersion => null;
     Task DownloadLatestAsync(CancellationToken cancellationToken);
     void ApplyOnExit(bool restart);
 }
@@ -27,6 +29,10 @@ internal sealed class AutoUpdateService : IDisposable
     public string Status { get; private set; }
     public bool IsEnabled => _backend.IsInstalled;
     public bool HasPendingUpdate => _backend.HasPendingUpdate;
+    public string? PendingVersion => _backend.PendingVersion;
+    public bool IsChecking { get; private set; }
+    /// <summary>When the last check finished without an error.</summary>
+    public DateTimeOffset? LastCheckedAt { get; private set; }
     public event Action? StatusChanged;
 
     public void Start()
@@ -51,8 +57,10 @@ internal sealed class AutoUpdateService : IDisposable
         if (!IsEnabled || _stopping || !await _check.WaitAsync(0).ConfigureAwait(false)) return;
         try
         {
+            IsChecking = true;
             SetStatus("Checking for updates...");
             await _backend.DownloadLatestAsync(_stop.Token).ConfigureAwait(false);
+            LastCheckedAt = DateTimeOffset.Now;
             if (!_stopping)
                 SetStatus(HasPendingUpdate ? "Update ready — restart (or install on quit)" : "Up to date — check again");
         }
@@ -62,7 +70,12 @@ internal sealed class AutoUpdateService : IDisposable
             _log($"Update check failed (will retry): {ex.Message}");
             if (!_stopping) SetStatus("Update failed. " + ErrorPresentation.Message(ex, "Your installed app is still available. Check for updates again, or download the installer from meetingflow.app."));
         }
-        finally { _check.Release(); }
+        finally
+        {
+            IsChecking = false;
+            _check.Release();
+            if (!_stopping) StatusChanged?.Invoke();
+        }
     }
 
     public void ApplyOnExit(bool restart = false)
