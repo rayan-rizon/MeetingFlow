@@ -193,6 +193,14 @@ struct ControlBarView: View {
             .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
+    /// Gap between bar items. The live bar (Stop, timer, Pause, full labels) is
+    /// as wide as the 880pt panel allows, and at 8pt gaps its minimum width
+    /// came out a few points over it: the overflow was centred, so the whole bar
+    /// sat ~3pt left of its padding until a Show/Hide Transcript resize pinned
+    /// the surface to the window, then slid back — a visible side-to-side shift
+    /// on every toggle. Keep the live minimum comfortably inside the panel.
+    private static let itemSpacing: CGFloat = 7
+
     private var controlBarContent: some View {
         Group {
             if #available(macOS 26.0, *) {
@@ -206,7 +214,7 @@ struct ControlBarView: View {
     }
 
     private var controlBarContentBody: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: Self.itemSpacing) {
             // App logo — also the window's drag handle.
             DraggableLogoView(size: 24)
 
@@ -962,8 +970,11 @@ struct ControlActionButton: View {
             HStack(spacing: 4) {
                 // Fixed slot: sized by every variant's first word, so neither
                 // the button nor the shared word moves when the word changes.
-                // Trailing-aligned so the word always sits against its noun.
-                ZStack(alignment: split.tail.isEmpty ? .leading : .trailing) {
+                // Leading-aligned so the word starts where the icon's gap ends
+                // in both states: trailing alignment pushed the shorter word
+                // ("Hide") about 5pt to the right of "Show", so the label
+                // wobbled sideways on every toggle.
+                ZStack(alignment: .leading) {
                     ForEach(titleVariants, id: \.self) { variant in
                         Text(variant.split(separator: " ", maxSplits: 1).first.map(String.init) ?? variant)
                             .hidden()
