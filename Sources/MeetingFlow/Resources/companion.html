@@ -138,6 +138,50 @@
     .send.ready { background: var(--info); color: #08131f; }
     .send svg { width: 18px; height: 18px; }
 
+    /* Screen tab: the capture panel, mirrored */
+    .shot-head { display: flex; align-items: center; gap: 8px; margin: 2px 2px 8px; color: var(--muted); font-size: 12.5px; min-width: 0; }
+    .shot-head .src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    .kind { flex: none; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: rgba(255,255,255,0.08); }
+    .shot-status { margin-left: auto; flex: none; display: flex; align-items: center; gap: 6px; }
+    .shot-status .spin { width: 8px; height: 8px; border-radius: 50%; background: var(--info); animation: pulse 0.9s infinite; }
+    .headline { font-size: 19px; font-weight: 650; line-height: 1.35; margin: 2px 2px 12px; letter-spacing: -0.01em; }
+    .callout { border-radius: 14px; padding: 11px 13px; margin: 0 0 10px; font-size: 16px; line-height: 1.5; border: 1px solid var(--line); background: var(--surface); }
+    .callout .label { display: block; margin-bottom: 3px; font-size: 10.5px; }
+    .callout.say { background: rgba(124, 196, 255, 0.10); border-color: rgba(124, 196, 255, 0.28); }
+    .callout.say .label { color: var(--info); }
+    .callout.ask { background: rgba(74, 222, 128, 0.09); border-color: rgba(74, 222, 128, 0.25); }
+    .callout.ask .label { color: var(--ok); }
+    .callout.watch { background: rgba(251, 191, 36, 0.09); border-color: rgba(251, 191, 36, 0.25); }
+    .callout.watch .label { color: var(--warn); }
+    .callout.fix { background: rgba(74, 222, 128, 0.09); border-color: rgba(74, 222, 128, 0.25); }
+    .callout.fix .label { color: var(--ok); }
+    .points { margin: 0 0 12px; padding: 0; list-style: none; }
+    .points li { position: relative; padding: 5px 0 5px 14px; font-size: 15.5px; line-height: 1.45; }
+    .points li::before { content: ""; position: absolute; left: 2px; top: 9px; bottom: 9px; width: 3px; border-radius: 2px; background: var(--kind, var(--info)); opacity: 0.6; }
+    .points .arrow { color: var(--kind, var(--info)); font-weight: 700; }
+    .section { margin: 14px 2px 6px; }
+    .text { font-size: 15.5px; line-height: 1.55; margin: 0 2px 8px; white-space: pre-wrap; }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+    .pills span { padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--surface); border: 1px solid var(--line); }
+    .pills .good { color: var(--ok); border-color: rgba(74, 222, 128, 0.3); }
+    .pills .bad { color: var(--warn); border-color: rgba(251, 191, 36, 0.3); }
+    .code { background: #0f1116; border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; padding: 10px 0; margin: 0 0 10px; -webkit-overflow-scrolling: touch; }
+    .code .ln { display: flex; white-space: pre; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 13px; line-height: 1.6; padding-right: 14px; min-width: max-content; }
+    .code .ln i { flex: none; width: 34px; padding-right: 10px; text-align: right; color: var(--faint); font-style: normal; user-select: none; }
+    .code .ln.changed { background: rgba(74, 222, 128, 0.12); }
+    .code .ln.changed i { color: var(--ok); }
+    .list { margin: 0 0 8px; padding-left: 20px; font-size: 15px; line-height: 1.5; }
+    .list li { margin: 3px 0; }
+    .note { border-radius: 14px; padding: 11px 13px; margin: 10px 0; background: var(--surface); border: 1px solid var(--line); font-size: 15.5px; line-height: 1.5; white-space: pre-wrap; }
+    .note .label { display: block; margin-bottom: 4px; color: var(--kind, var(--info)); }
+    .followups { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+    .followups button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px 8px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: 14.5px; font-weight: 600; }
+    .followups button b { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 6px; background: var(--surface-2); color: var(--muted); font-size: 11.5px; }
+    .followups button:disabled { opacity: 0.4; }
+    .attachment .read { flex: none; padding: 7px 12px; border-radius: 999px; background: rgba(124, 196, 255, 0.16); color: var(--info); font-size: 13.5px; font-weight: 650; }
+    .attachment .grow { min-width: 0; }
+
     .toast { position: fixed; left: 50%; bottom: calc(150px + var(--safe-bottom)); transform: translateX(-50%) translateY(10px); opacity: 0;
       padding: 9px 16px; border-radius: 999px; background: #2a2d35; font-size: 14px; transition: 0.2s; pointer-events: none; }
     .toast.on { opacity: 1; transform: translateX(-50%); }
@@ -164,6 +208,7 @@
 
     <nav class="tabs" role="tablist">
       <button id="tabAnswer" class="tab active" role="tab">Answer<span id="answerBadge" class="badge"></span></button>
+      <button id="tabScreen" class="tab" role="tab">Screen<span id="screenBadge" class="badge"></span></button>
       <button id="tabTranscript" class="tab" role="tab">Transcript<span id="transcriptBadge" class="badge"></span></button>
     </nav>
 
@@ -188,6 +233,13 @@
           <div class="card-actions"><button id="copyBtn" class="text-btn">Copy</button></div>
         </div>
       </section>
+      <section id="screenView" class="view">
+        <div id="screenEmpty" class="empty">
+          <div class="title">Screen readings appear here</div>
+          <div>Capture on your computer, or tap the screen button below and Read as one. Code, charts, diagrams and reports are read here.</div>
+        </div>
+        <div id="screenWrap" style="display:none"></div>
+      </section>
       <section id="transcriptView" class="view">
         <div id="transcriptEmpty" class="empty">
           <div class="title">No transcript yet</div>
@@ -201,7 +253,8 @@
       <div id="notice" class="notice"><span id="noticeText"></span></div>
       <div id="attachment" class="attachment">
         <div id="attachmentThumbs" class="thumbs"></div>
-        <div><div id="attachmentTitle" class="t1">Screen attached</div><div class="t2">Goes with your next question</div></div>
+        <div class="grow"><div id="attachmentTitle" class="t1">Screen attached</div><div class="t2">Ask about it, or read it</div></div>
+        <button id="readStack" class="read" aria-label="Read the screenshots as one">Read</button>
         <button id="removeAttachment" class="remove" aria-label="Remove screenshots">✕</button>
       </div>
       <div id="chips" class="chips"></div>
@@ -227,7 +280,8 @@
     $("logo").src = document.querySelector('link[rel="icon"]').href;
 
     const state = { meeting: false, paused: false, startedAt: 0, mode: "", chips: [], generating: false,
-                    canAnswer: false, notice: "", error: "", attachment: "", attachments: [], canAddAttachment: true, capturing: false };
+                    canAnswer: false, notice: "", error: "", attachment: "", attachments: [], canAddAttachment: true, capturing: false, screen: null };
+    let lastScreenKey = "";
     let answers = [];        // { id, question, text, category }
     let live = null;         // the answer being written
     let index = -1;          // shown answer; -1 = newest
@@ -328,6 +382,69 @@
         '</div><div class="bubble">' + escapeHTML(text) + "</div></div>";
     }
 
+    // The capture panel on the computer, mirrored: the reading, and for a
+    // problem the solution, checks and follow-ups. Rebuilt from each state push.
+    const kindColors = { Code: "#a29bfe", Slide: "#6ea8fe", Data: "#4fd1c5", Chart: "#fbb040", Diagram: "#b39dff",
+      Report: "#6fcf74", Document: "#7cc4ff", Design: "#f48fb1", Dashboard: "#63e6a8", Diagnostic: "#ff7a45", Screen: "#9aa0ab" };
+    function renderScreen() {
+      const s = state.screen;
+      $("screenEmpty").style.display = s ? "none" : "block";
+      $("screenWrap").style.display = s ? "block" : "none";
+      if (!s) return;
+      const esc = (t) => escapeHTML(String(t || ""));
+      const color = kindColors[s.kind] || kindColors.Screen;
+      const parts = [];
+      parts.push('<div class="shot-head"><span class="kind" style="color:' + color + '">' + esc(s.kind) + "</span>" +
+        (s.source ? '<span class="src">' + esc(s.source) + "</span>" : "") +
+        '<span class="shot-status">' + (s.busy ? '<span class="spin"></span>' : "") + esc([s.status, s.position].filter(Boolean).join(" · ")) + "</span></div>");
+      if (s.reading) {
+        parts.push('<div class="headline">' + esc(s.headline) + "</div>");
+      } else {
+        parts.push('<div class="headline">Reading the screen…</div>');
+      }
+      if (s.say) parts.push('<div class="callout say"><span class="label">Say</span>' + esc(s.say) + "</div>");
+      if (s.points && s.points.length) {
+        parts.push('<ul class="points">' + s.points.map((p) => "<li>" + esc(p).replace(/→/g, '<span class="arrow">→</span>') + "</li>").join("") + "</ul>");
+      }
+      if (s.ask) parts.push('<div class="callout ask"><span class="label">Ask</span>' + esc(s.ask) + "</div>");
+      if (s.watch) parts.push('<div class="callout watch"><span class="label">Watch</span>' + esc(s.watch) + "</div>");
+      if (s.problem) parts.push('<div class="section label">' + (s.debugging ? "Failure" : "Problem") + '</div><div class="text">' + esc(s.problem) + "</div>");
+      if (s.examples) parts.push('<div class="section label">Examples</div><div class="text mono">' + esc(s.examples.split(" | ").join("\n")) + "</div>");
+      const sol = s.solution;
+      if (sol) {
+        if (sol.approach) parts.push('<div class="callout say"><span class="label">Say this</span>' + esc(sol.approach) + "</div>");
+        const pills = [];
+        if (sol.time) pills.push("<span>Time " + esc(sol.time) + "</span>");
+        if (sol.space) pills.push("<span>Space " + esc(sol.space) + "</span>");
+        if (sol.checks && sol.checks.length) pills.push('<span class="' + (sol.passing === sol.checks.length ? "good" : "bad") + '">Examples ' + sol.passing + "/" + sol.checks.length + " pass</span>");
+        if (pills.length) parts.push('<div class="pills">' + pills.join("") + "</div>");
+        if (sol.changes) parts.push('<div class="callout fix"><span class="label">What changed</span>' + esc(sol.changes) + "</div>");
+        if (sol.code) {
+          const changed = new Set(sol.changedLines || []);
+          const lines = sol.code.split("\n");
+          parts.push('<div class="section label">' + (s.debugging ? "Fixed code" : "Solution") + " · " + esc(sol.language) + "</div>" +
+            '<div class="code">' + lines.map((line, i) => '<div class="ln' + (changed.has(i + 1) ? " changed" : "") + '"><i>' + (i + 1) + "</i>" + (esc(line) || " ") + "</div>").join("") + "</div>");
+        }
+        if (sol.checks && sol.checks.length) parts.push('<div class="section label">Checked on the examples</div><ul class="list">' + sol.checks.map((c) => "<li>" + esc(c) + "</li>").join("") + "</ul>");
+        if (sol.edgeCases && sol.edgeCases.length) parts.push('<div class="section label">Edge cases</div><ul class="list">' + sol.edgeCases.map((c) => "<li>" + esc(c) + "</li>").join("") + "</ul>");
+        if (sol.explanation) parts.push('<div class="section label">How it works</div><div class="text">' + esc(sol.explanation) + "</div>");
+      }
+      if (s.note) parts.push('<div class="note"><span class="label">' + esc(s.note.label) + "</span>" + (esc(s.note.text) || "…") + (s.note.streaming ? '<span class="caret"></span>' : "") + "</div>");
+      if (s.followUps && s.followUps.length) {
+        parts.push('<div class="section label">Ask next</div><div class="followups">' + s.followUps.map((label, i) =>
+          '<button data-followup="' + (i + 1) + '"' + (s.busy ? " disabled" : "") + "><b>" + (i + 1) + "</b>" + esc(label) + "</button>").join("") + "</div>");
+      }
+      const wrap = $("screenWrap");
+      wrap.style.setProperty("--kind", color);
+      wrap.innerHTML = parts.join("");
+      // A new capture (not a streamed update of the same one) lights the tab.
+      const key = (s.id || "") + "|" + (s.reading ? 1 : 0);
+      if (key !== lastScreenKey) {
+        if (lastScreenKey && tab !== "screen") $("screenBadge").classList.add("on");
+        lastScreenKey = key;
+      }
+    }
+
     function renderState() {
       const m = $("meeting");
       m.className = "meeting" + (state.meeting ? (state.paused ? " paused" : " live") : "");
@@ -343,6 +460,7 @@
       $("attachment").className = "attachment" + (shots.length ? " on" : "");
       $("attachmentThumbs").innerHTML = shots.map((b) => '<img alt="Captured screen" src="data:image/jpeg;base64,' + b + '">').join("");
       $("attachmentTitle").textContent = shots.length > 1 ? shots.length + " screenshots attached" : "Screen attached";
+      $("readStack").textContent = shots.length > 1 ? "Read as one" : "Read";
       $("captureBtn").classList.toggle("busy", state.capturing);
       $("captureBtn").disabled = state.canAddAttachment === false;
 
@@ -353,6 +471,7 @@
       $("askInput").placeholder = state.attachment ? "Ask about your screen, or send"
         : answers.length ? "Ask, or change the answer" : "Ask about the meeting";
       updateSend();
+      renderScreen();
     }
 
     function tick() {
@@ -371,10 +490,12 @@
     function setTab(next) {
       tab = next;
       $("tabAnswer").classList.toggle("active", tab === "answer");
+      $("tabScreen").classList.toggle("active", tab === "screen");
       $("tabTranscript").classList.toggle("active", tab === "transcript");
       $("answerView").classList.toggle("active", tab === "answer");
+      $("screenView").classList.toggle("active", tab === "screen");
       $("transcriptView").classList.toggle("active", tab === "transcript");
-      $((tab === "answer" ? "answer" : "transcript") + "Badge").classList.remove("on");
+      $(tab + "Badge").classList.remove("on");
       if (tab === "transcript") $("main").scrollTop = $("main").scrollHeight; else $("main").scrollTop = 0;
     }
 
@@ -409,6 +530,11 @@
     });
     $("captureBtn").addEventListener("click", async () => { if (await send("capture_screen")) toast("Capturing your Mac's screen"); });
     $("removeAttachment").addEventListener("click", () => send("clear_attachment"));
+    $("readStack").addEventListener("click", async () => { if (await send("read_stack")) { setTab("screen"); toast("Reading the screenshots"); } });
+    $("screenWrap").addEventListener("click", async (e) => {
+      const b = e.target.closest("button[data-followup]"); if (!b || b.disabled) return;
+      if (await send("capture_follow_up", { index: Number(b.dataset.followup) })) toast(b.textContent.replace(/^\d+/, "").trim() + "…");
+    });
     $("askInput").addEventListener("input", updateSend);
     $("askForm").addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -424,6 +550,7 @@
       catch { const t = document.createElement("textarea"); t.value = a.text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast("Copied"); }
     });
     $("tabAnswer").addEventListener("click", () => setTab("answer"));
+    $("tabScreen").addEventListener("click", () => setTab("screen"));
     $("tabTranscript").addEventListener("click", () => setTab("transcript"));
     $("dimBtn").addEventListener("click", () => { document.body.classList.toggle("dim"); toast(document.body.classList.contains("dim") ? "Screen dimmed" : "Normal brightness"); });
     document.addEventListener("visibilitychange", () => {
@@ -614,7 +741,7 @@
     function handle(msg) {
       switch (msg.type) {
         case "state":
-          Object.assign(state, { notice: "", error: "", attachment: "", attachments: [] }, msg);
+          Object.assign(state, { notice: "", error: "", attachment: "", attachments: [], screen: null }, msg);
           renderState();
           break;
         case "history":
@@ -649,7 +776,7 @@
           if (tab !== "transcript") $("transcriptBadge").classList.add("on");
           break;
         case "session_reset":
-          turns = []; partial = null; answers = []; live = null; index = -1;
+          turns = []; partial = null; answers = []; live = null; index = -1; state.screen = null; lastScreenKey = "";
           renderTranscript(); renderAnswer(); renderState();
           break;
       }

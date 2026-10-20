@@ -97,6 +97,16 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.CodePanelHeight = value);
     }
 
+    /// <summary>
+    /// Language capture solutions are written in; "auto" follows the screen
+    /// (macOS CodingLanguagePreference). Interpreted only by the shared core.
+    /// </summary>
+    public string CodingLanguage
+    {
+        get => string.IsNullOrWhiteSpace(_data.CodingLanguage) ? "auto" : _data.CodingLanguage;
+        set => Update(d => d.CodingLanguage = value);
+    }
+
     public bool OverlayExpanded
     {
         get => _data.OverlayExpanded;
@@ -540,6 +550,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public double OverlayHeight { get; set; }
         public string OverlayShortcutId { get; set; } = OverlayShortcut.DefaultId;
         public double CodePanelHeight { get; set; } = 340;
+        public string CodingLanguage { get; set; } = "auto";
         public bool OverlayExpanded { get; set; }
         public bool ControlBarMinimized { get; set; }
         // See-through by default and the standard 14 pt reading size (macOS OverlaySurface).

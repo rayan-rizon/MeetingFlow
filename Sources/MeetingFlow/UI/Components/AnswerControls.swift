@@ -240,10 +240,10 @@ struct AnswerComposer: View {
                     action: responseManager.answerLatestSpeech
                 )
                 actionPill(
-                    title: area.isSelecting ? "Selecting…" : "Select area", icon: "viewfinder",
-                    hint: isListening ? MeetingShortcut.selectAreaLabel : nil,
-                    isPrimary: false, isEnabled: !area.isSelecting,
-                    help: "Drag over part of your screen to ask about it. Uses AI credits.",
+                    title: area.isSelecting ? "Capturing…" : "Add screenshot", icon: "camera.viewfinder",
+                    hint: MeetingShortcut.selectAreaLabel,
+                    isPrimary: false, isEnabled: !area.isSelecting && area.canAddAttachment,
+                    help: "Drag an area, click a window, or press F for the whole screen. It waits here for your question.",
                     action: area.selectArea
                 )
                 Spacer(minLength: 4)
@@ -378,6 +378,28 @@ struct AnswerComposer: View {
                 .foregroundStyle(.secondary)
                 .padding(.leading, 2)
             Spacer(minLength: 0)
+            // Read the stack as one screen in the capture panel, instead of
+            // asking a question about it here. A long problem scrolled in
+            // pieces is read as one problem.
+            Button { ScreenCaptureViewModel.shared.analyzeStack() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "text.viewfinder")
+                    Text("Read as one")
+                    if isListening {
+                        Text(MeetingShortcut.answerNowLabel).opacity(0.7)
+                    }
+                }
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.statusInfo)
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+                .background(Capsule().fill(Color.statusInfo.opacity(0.12)))
+            }
+            .buttonStyle(.overlayPress)
+            .disabled(!trimmed.isEmpty)
+            .help(trimmed.isEmpty
+                  ? "Read the screenshots together in the capture panel. Uses AI credits."
+                  : "You've typed a question — press Return to ask it about these screenshots.")
         }
         .padding(.top, 4)
         .transition(.opacity)

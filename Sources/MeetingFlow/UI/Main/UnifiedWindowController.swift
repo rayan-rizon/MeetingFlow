@@ -92,6 +92,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var hotKeyRefCapture: EventHotKeyRef?
     private var hotKeyRefClickThrough: EventHotKeyRef?
     private var hotKeyRefSelectArea: EventHotKeyRef?
+    private var hotKeyRefRecapture: EventHotKeyRef?
+    /// ⌥⌘J / ⌥⌘K / ⌥⌘T, held only while the capture panel is open.
+    private var capturePanelHotKeyRefs: [EventHotKeyRef] = []
     /// Refine, answer-browse and note shortcuts; only while a meeting runs.
     private var meetingHotKeyRefs: [EventHotKeyRef] = []
     private var eventHandlerRef: EventHandlerRef?
@@ -900,6 +903,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .sink { [weak self] visible in
                 guard let self else { return }
                 self.isCodePanelVisible = visible
+                self.setCapturePanelHotkeysRegistered(visible)
                 if visible { self.setTranscriptVisible(true) }
                 if !visible {
                     // A tall capture must not leave the conversation window
@@ -1067,8 +1071,18 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 case 16: NotificationCenter.default.post(name: .answerBrowseRequested, object: -1)
                 case 17: NotificationCenter.default.post(name: .answerBrowseRequested, object: 1)
                 case 18: UnifiedWindowController.shared.focusAnswerNote()
-                case 19: ResponseManager.shared.answerLatestSpeech()
+                case 19:
+                    // With screenshots waiting in the stack, "go" means read them.
+                    if !AreaCaptureService.shared.attachments.isEmpty {
+                        ScreenCaptureViewModel.shared.analyzeStack()
+                    } else {
+                        ResponseManager.shared.answerLatestSpeech()
+                    }
                 case 20: AreaCaptureService.shared.selectArea()
+                case 21: ScreenCaptureViewModel.shared.recaptureLast()
+                case 22: ScreenCaptureViewModel.shared.scroll(by: 1)
+                case 23: ScreenCaptureViewModel.shared.scroll(by: -1)
+                case 24: UnifiedWindowController.shared.focusCapturePanel()
                 default: break
                 }
             }
@@ -1095,6 +1109,10 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         // not wait for a meeting to start.
         let selectAreaID = EventHotKeyID(signature: 0x4D464D53, id: 20)
         RegisterEventHotKey(MeetingShortcut.selectAreaKeyCode, moveModifiers, selectAreaID, GetApplicationEventTarget(), 0, &hotKeyRefSelectArea)
+        // ⌥⌘R takes the last window or area again with no picker: the fast loop
+        // when the problem on the same screen changes.
+        let recaptureID = EventHotKeyID(signature: 0x4D464D53, id: 21)
+        RegisterEventHotKey(MeetingShortcut.recaptureKeyCode, moveModifiers, recaptureID, GetApplicationEventTarget(), 0, &hotKeyRefRecapture)
 
         registerToggleHotkey()
     }
@@ -1152,6 +1170,38 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 meetingHotKeyRefs.append(ref)
             }
         }
+    }
+
+    /// ⌥⌘J / ⌥⌘K scroll the capture panel (or step lines in typing mode) and
+    /// ⌥⌘T switches its tab and gives it the keyboard — without leaving the
+    /// editor the user is typing in. They take keys from other apps (⌥⌘J is
+    /// Chrome's console), so they exist only while the panel is open.
+    private func setCapturePanelHotkeysRegistered(_ registered: Bool) {
+        capturePanelHotKeyRefs.forEach { UnregisterEventHotKey($0) }
+        capturePanelHotKeyRefs.removeAll()
+        guard registered else { return }
+        let modifiers = UInt32(optionKey | cmdKey)
+        let keys: [(UInt32, UInt32)] = [
+            (22, MeetingShortcut.panelScrollDownKeyCode),
+            (23, MeetingShortcut.panelScrollUpKeyCode),
+            (24, MeetingShortcut.panelTabKeyCode),
+        ]
+        for (id, keyCode) in keys {
+            var ref: EventHotKeyRef?
+            let hotKeyID = EventHotKeyID(signature: 0x4D464D53, id: id)
+            if RegisterEventHotKey(keyCode, modifiers, hotKeyID, GetApplicationEventTarget(), 0, &ref) == noErr, let ref {
+                capturePanelHotKeyRefs.append(ref)
+            }
+        }
+    }
+
+    /// ⌥⌘T: gives the capture panel the keyboard, then switches its tab on
+    /// later presses. The overlay is a non-activating panel, so the meeting
+    /// app stays frontmost.
+    func focusCapturePanel() {
+        guard let panel, isCodePanelVisible else { return }
+        if !panel.isKeyWindow { panel.makeKeyAndOrderFront(nil) }
+        ScreenCaptureViewModel.shared.cycleTab()
     }
 
     fileprivate func runRefineShortcut(_ index: Int) {

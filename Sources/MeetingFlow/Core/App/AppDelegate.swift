@@ -683,6 +683,38 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             // A sample post-meeting report, for checking the report UI.
             MeetingReportService.shared.showSampleReport()
             NotificationCenter.default.post(name: .showTranscript, object: nil)
+        case "/seed-capture":
+            // `?kind=code|fix|chart|diagram|report&typing=1&note=1` — a sample
+            // reading in the capture panel, with no screenshot and no request.
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let kind = items.first(where: { $0.name == "kind" })?.value ?? "code"
+            ScreenCaptureViewModel.shared.debugSeedSample(
+                kind: kind,
+                typing: items.first(where: { $0.name == "typing" })?.value == "1",
+                withNote: items.first(where: { $0.name == "note" })?.value == "1"
+            )
+            NotificationCenter.default.post(name: .showTranscript, object: nil)
+        case "/capture-scroll":
+            let by = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "by" })?.value.flatMap(Int.init) ?? 1
+            ScreenCaptureViewModel.shared.scroll(by: by)
+        case "/capture-history":
+            let by = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "by" })?.value.flatMap(Int.init) ?? -1
+            by < 0 ? ScreenCaptureViewModel.shared.showPreviousCapture() : ScreenCaptureViewModel.shared.showNextCapture()
+        case "/capture-begin":
+            // `?stack=1` opens the overlay in add-to-stack mode: nothing is uploaded.
+            let stack = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "stack" })?.value == "1"
+            ScreenCaptureViewModel.shared.beginCapture(stackOnly: stack)
+        case "/capture-pick":
+            let target = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "target" })?.value ?? "cancel"
+            ScreenCaptureViewModel.shared.debugPick(target)
+        case "/capture-state":
+            ScreenCaptureViewModel.shared.debugLogState()
+        case "/capture-tab":
+            UnifiedWindowController.shared.focusCapturePanel()
         case "/seed-answers":
             ResponseManager.shared.seedSampleAnswers()
             NotificationCenter.default.post(name: .showTranscript, object: nil)

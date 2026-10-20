@@ -2,13 +2,20 @@ import AppKit
 import CoreText
 import ScreenCaptureKit
 
-/// "Select area": drag a rectangle anywhere on screen and attach just that
-/// part to a question in the overlay's composer.
+/// The screenshot stack: captures kept for the next question or for one
+/// combined reading.
 ///
-/// Window capture (⌥⌘S) reads a whole window the user chose earlier. This is
-/// for the moment a question needs one chart, one error or one paragraph, not
-/// the window around it. Only the dragged rectangle is captured, and the app's
-/// own windows are excluded from it.
+/// Every capture — area, window or full screen — is picked in the one overlay
+/// (``CaptureSelectionController``). A capture taken in "add to stack" mode
+/// (⌥⌘A, or Space in the overlay) lands here instead of being read at once.
+/// From the stack the user either types a question in the composer, or reads
+/// the whole stack as one screen (⌥⌘↩ or Analyze) — which is how a long
+/// problem scrolled in three pieces becomes one problem, not three.
+///
+/// Grabbing pixels is free. Credits, cooldown and the hourly cap are checked
+/// when the stack is *sent*, by ``CaptureBilling`` — the old code charged the
+/// capture cooldown per grab, so a second quick grab for the same question was
+/// refused.
 @MainActor
 public final class AreaCaptureService: ObservableObject {
     public static let shared = AreaCaptureService()
@@ -34,8 +41,6 @@ public final class AreaCaptureService: ObservableObject {
     @Published public private(set) var isSelecting = false
     @Published public private(set) var errorMessage: String?
 
-    private var selector: AreaSelectionController?
-
     public func clear() {
         attachments = []
         errorMessage = nil
@@ -49,6 +54,28 @@ public final class AreaCaptureService: ObservableObject {
     }
     #endif
 
+    /// Adds an already-captured image to the stack.
+    @discardableResult
+    func append(_ image: CGImage) async -> Bool {
+        guard !isFull else { return false }
+        guard let base64 = await ScreenCaptureService.shared.imageToBase64(image) else {
+            errorMessage = "That capture could not be prepared. Try again."
+            return false
+        }
+        errorMessage = nil
+        attachments.append(Attachment(
+            base64JPEG: base64,
+            thumbnail: NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height)),
+            image: image
+        ))
+        return true
+    }
+
+    /// Reports a failure from the capture overlay where the composer shows it.
+    func report(_ message: String) {
+        errorMessage = message
+    }
+
     public func remove(_ id: Attachment.ID) {
         attachments.removeAll { $0.id == id }
     }
@@ -61,41 +88,24 @@ public final class AreaCaptureService: ObservableObject {
         return false
     }
 
-    /// Let the user drag out an area, capture it and keep it as the composer's attachment.
+    /// Opens the capture overlay in "add to stack" mode (⌥⌘A, the composer's
+    /// Add screenshot and its + tile).
     public func selectArea() {
         guard !isSelecting, !isFull else { return }
-        if let reason = Self.blockReason() {
-            errorMessage = reason
-            return
-        }
-        errorMessage = nil
-        isSelecting = true
-        let previous = NSWorkspace.shared.frontmostApplication
-        let selector = AreaSelectionController()
-        self.selector = selector
-        selector.begin { [weak self] selection in
-            guard let self else { return }
-            self.selector = nil
-            // Give focus back to the meeting app the user was in.
-            if let previous, previous.bundleIdentifier != Bundle.main.bundleIdentifier {
-                previous.activate()
-            }
-            guard let selection else {
-                self.isSelecting = false
-                return
-            }
-            Task { @MainActor in
-                defer { self.isSelecting = false }
-                await self.capture(selection.rect, on: selection.screen)
-            }
-        }
+        ScreenCaptureViewModel.shared.beginCapture(stackOnly: true)
+    }
+
+    /// Marks the overlay as open or closed, so the composer and the phone can
+    /// show that a capture is in progress.
+    func setSelecting(_ selecting: Bool) {
+        isSelecting = selecting
     }
 
     /// Captures the whole screen the overlay is on (the phone's Capture button,
     /// which cannot drag out an area), leaving out this app's own windows.
     public func captureFullScreen() {
         guard !isSelecting, !isFull else { return }
-        if let reason = Self.blockReason() {
+        if let reason = SubscriptionService.shared.visionUnavailableReason {
             errorMessage = reason
             return
         }
@@ -115,33 +125,27 @@ public final class AreaCaptureService: ObservableObject {
     public func sendComposed(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !attachments.isEmpty, let combined = combinedBase64() {
-            ResponseManager.shared.askAboutImage(trimmed, imageBase64: combined, imageCount: attachments.count)
+            if let reason = CaptureBilling.blockReason(for: .vision) {
+                errorMessage = reason
+                return
+            }
+            // The stack is only cleared once the question is actually sent: an
+            // answer already generating used to swallow the screenshots silently.
+            guard ResponseManager.shared.askAboutImage(trimmed, imageBase64: combined, imageCount: attachments.count) else {
+                errorMessage = "Wait for the current answer to finish, then send again."
+                return
+            }
+            CaptureBilling.record(.vision)
             clear()
         } else if !trimmed.isEmpty {
             ResponseManager.shared.sendNote(trimmed)
         }
     }
 
-    /// The same gates as window capture: vision tier, credits, cooldown, hourly cap.
-    static func blockReason() -> String? {
-        let subscription = SubscriptionService.shared
-        if !subscription.canUseVision { return subscription.visionUnavailableReason }
-        if !subscription.canStartBillableRequest { return subscription.outOfCreditsMessage }
-        if !subscription.canCapture { return "Screen capture is cooling down. Try again in a few seconds." }
-        if !subscription.canPerformAction("capture") { return "You've captured a lot this hour. Take a short break or upgrade." }
-        return nil
-    }
-
     private func capture(_ rect: CGRect, on screen: NSScreen) async {
         do {
             let image = try await Self.captureImage(rect, on: screen)
-            guard let base64 = await ScreenCaptureService.shared.imageToBase64(image) else {
-                errorMessage = "That area could not be prepared. Try again."
-                return
-            }
-            SubscriptionService.shared.recordCapture()
-            SubscriptionService.shared.recordAction("capture")
-            attachments.append(Attachment(base64JPEG: base64, thumbnail: NSImage(cgImage: image, size: rect.size), image: image))
+            await append(image)
             AppLogger.ai.info("Area captured: \(Int(rect.width), privacy: .public)×\(Int(rect.height), privacy: .public)")
         } catch {
             errorMessage = "Couldn't capture that area. Check Screen Recording permission in System Settings."
@@ -225,141 +229,3 @@ public final class AreaCaptureService: ObservableObject {
 }
 
 enum AreaCaptureError: Error { case noDisplay }
-
-// MARK: - Selection overlay
-
-/// One dimmed, borderless window per screen. Drag to select; Escape or a
-/// click without a drag cancels. The windows are hidden from screen sharing,
-/// so people in the meeting never see the selection.
-@MainActor
-final class AreaSelectionController {
-    struct Selection {
-        let rect: CGRect
-        let screen: NSScreen
-    }
-
-    private var windows: [NSWindow] = []
-    private var completion: ((Selection?) -> Void)?
-
-    func begin(_ completion: @escaping (Selection?) -> Void) {
-        self.completion = completion
-        for screen in NSScreen.screens {
-            let window = SelectionWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
-            window.setFrame(screen.frame, display: false)
-            window.level = .screenSaver
-            window.isOpaque = false
-            window.backgroundColor = .clear
-            window.sharingType = .none
-            window.hasShadow = false
-            window.ignoresMouseEvents = false
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            let view = SelectionView(frame: CGRect(origin: .zero, size: screen.frame.size))
-            view.onFinish = { [weak self, weak window] localRect in
-                guard let self else { return }
-                guard let localRect, let window else { return self.finish(nil) }
-                self.finish(Selection(rect: window.convertToScreen(localRect), screen: screen))
-            }
-            window.contentView = view
-            windows.append(window)
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        for window in windows { window.orderFrontRegardless() }
-        let mouse = NSEvent.mouseLocation
-        (windows.first { $0.frame.contains(mouse) } ?? windows.first)?.makeKey()
-        NSCursor.crosshair.push()
-    }
-
-    private func finish(_ selection: Selection?) {
-        guard let completion else { return }
-        self.completion = nil
-        NSCursor.pop()
-        for window in windows { window.orderOut(nil) }
-        windows.removeAll()
-        completion(selection)
-    }
-}
-
-private final class SelectionWindow: NSWindow {
-    override var canBecomeKey: Bool { true }
-}
-
-private final class SelectionView: NSView {
-    var onFinish: ((CGRect?) -> Void)?
-    private var start: CGPoint?
-    private var current: CGPoint?
-
-    override var acceptsFirstResponder: Bool { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func viewDidMoveToWindow() { window?.makeFirstResponder(self) }
-
-    private var selection: CGRect? {
-        guard let start, let current else { return nil }
-        return CGRect(x: min(start.x, current.x), y: min(start.y, current.y),
-                      width: abs(current.x - start.x), height: abs(current.y - start.y))
-    }
-
-    override func mouseDown(with event: NSEvent) {
-        start = convert(event.locationInWindow, from: nil)
-        current = start
-        needsDisplay = true
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        current = convert(event.locationInWindow, from: nil)
-        needsDisplay = true
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        current = convert(event.locationInWindow, from: nil)
-        // A click without a real drag is a cancel, not a 1×1 screenshot.
-        guard let rect = selection, rect.width >= 12, rect.height >= 12 else { return onFinish?(nil) ?? () }
-        onFinish?(rect)
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { onFinish?(nil) } else { super.keyDown(with: event) }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.black.withAlphaComponent(0.32).setFill()
-        bounds.fill()
-        if let rect = selection {
-            NSColor.clear.setFill()
-            rect.fill(using: .copy)
-            let border = NSBezierPath(rect: rect.insetBy(dx: -0.5, dy: -0.5))
-            border.lineWidth = 1.5
-            NSColor(calibratedRed: 1, green: 0.333, blue: 0, alpha: 1).setStroke()
-            border.stroke()
-            drawLabel("\(Int(rect.width)) × \(Int(rect.height))", below: rect)
-        } else {
-            drawHint()
-        }
-    }
-
-    private func drawHint() {
-        let text = "Drag to select the area to ask about  ·  Esc to cancel" as NSString
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 15, weight: .semibold),
-            .foregroundColor: NSColor.white,
-        ]
-        let size = text.size(withAttributes: attributes)
-        let pill = CGRect(x: bounds.midX - size.width / 2 - 18, y: bounds.maxY - 120, width: size.width + 36, height: size.height + 18)
-        NSColor.black.withAlphaComponent(0.7).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2).fill()
-        text.draw(at: CGPoint(x: pill.minX + 18, y: pill.minY + 9), withAttributes: attributes)
-    }
-
-    private func drawLabel(_ string: String, below rect: CGRect) {
-        let text = string as NSString
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold),
-            .foregroundColor: NSColor.white,
-        ]
-        let size = text.size(withAttributes: attributes)
-        let y = rect.minY - size.height - 12 > 0 ? rect.minY - size.height - 10 : rect.maxY + 6
-        let pill = CGRect(x: rect.minX, y: y, width: size.width + 12, height: size.height + 4)
-        NSColor.black.withAlphaComponent(0.75).setFill()
-        NSBezierPath(roundedRect: pill, xRadius: 4, yRadius: 4).fill()
-        text.draw(at: CGPoint(x: pill.minX + 6, y: pill.minY + 2), withAttributes: attributes)
-    }
-}

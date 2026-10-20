@@ -395,7 +395,7 @@ public sealed partial class App : Application
             _dispatcherQueue?.TryEnqueue(() => { if (_session is not null) _ = _session.TogglePauseAsync(); });
 
         EventBus.Shared.OnScreenCaptureRequested += () =>
-            _dispatcherQueue?.TryEnqueue(() => _ = ScreenCaptureViewModel.Shared.TriggerCaptureAsync());
+            _dispatcherQueue?.TryEnqueue(() => _ = ScreenCaptureViewModel.Shared.BeginCaptureAsync(stackOnly: false));
 
         // Auth state transitions
         SupabaseService.Shared.PropertyChanged += HandleSupabaseStateChanged;
@@ -666,8 +666,21 @@ public sealed partial class App : Application
             _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.RunMeetingAction(index));
         _hotkeys.OnAnswerNoteShortcut += () =>
             _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.FocusAnswerNote());
-        _hotkeys.OnAnswerNowShortcut += () => EventBus.Shared.PublishExplicitReplyRequested(null);
+        // With screenshots waiting in the stack, "go" means read them (macOS ⌥⌘↩).
+        _hotkeys.OnAnswerNowShortcut += () => _dispatcherQueue?.TryEnqueue(() =>
+        {
+            if (AreaCaptureService.Shared.Attachments.Count > 0) _ = ScreenCaptureViewModel.Shared.AnalyzeStackAsync();
+            else EventBus.Shared.PublishExplicitReplyRequested(null);
+        });
         _hotkeys.OnSelectAreaShortcut += () => _dispatcherQueue?.TryEnqueue(() => AreaCaptureService.Shared.SelectArea());
+        _hotkeys.OnRecaptureShortcut += () => _dispatcherQueue?.TryEnqueue(() => _ = ScreenCaptureViewModel.Shared.RecaptureLastAsync());
+        _hotkeys.OnCapturePanelScroll += step => _dispatcherQueue?.TryEnqueue(() => ScreenCaptureViewModel.Shared.Scroll(step));
+        _hotkeys.OnCapturePanelTab += () => _dispatcherQueue?.TryEnqueue(() => ScreenCaptureViewModel.Shared.CycleTab());
+        ScreenCaptureViewModel.Shared.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ScreenCaptureViewModel.IsCodePanelVisible))
+                _hotkeys?.SetCapturePanelShortcutsEnabled(ScreenCaptureViewModel.Shared.IsCodePanelVisible);
+        };
         WireCompanionPhone();
         // A captured area (or why it failed) belongs in the composer: bring it up,
         // also when Ctrl+Alt+A was pressed with the overlay out of the way.
@@ -686,6 +699,58 @@ public sealed partial class App : Application
     {
         try { window.AppWindow.IsShownInSwitchers = !AppPreferences.Shared.StealthMode; }
         catch (Exception ex) { AppLogger.Core.Warning($"Taskbar presence update failed: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// The capture panel for the phone's Screen tab (macOS LocalWebServer.screenState):
+    /// the reading, and for a problem the solution, checks and follow-ups.
+    /// </summary>
+    private static Dictionary<string, object?>? ScreenStateForPhone(ScreenCaptureViewModel capture)
+    {
+        if (capture.RecordCount == 0) return null;
+        var analysis = capture.AnalysisResult;
+        var screen = new Dictionary<string, object?>
+        {
+            ["id"] = $"{capture.CurrentIndex}:{capture.RecordCount}",
+            ["source"] = capture.SourceName,
+            ["busy"] = capture.IsBusyOnCurrent,
+            ["status"] = capture.StatusText,
+            ["position"] = capture.RecordCount > 1 ? $"{capture.CurrentIndex + 1} of {capture.RecordCount}" : "",
+            ["reading"] = analysis is not null,
+            ["kind"] = analysis?.ScreenKind is { Length: > 0 } kind ? kind : "Screen",
+        };
+        if (analysis is not null)
+        {
+            screen["headline"] = analysis.HasInsight ? analysis.Headline : "Couldn't read that";
+            screen["say"] = analysis.Say;
+            screen["points"] = analysis.KeyPoints.ToArray();
+            screen["ask"] = analysis.Ask;
+            screen["watch"] = analysis.WatchOut;
+            screen["problem"] = analysis.ProblemStatement;
+            screen["examples"] = analysis.Examples;
+            screen["debugging"] = capture.IsDebugging;
+            screen["followUps"] = capture.FollowUpLabels.ToArray();
+        }
+        if (capture.CodeSolution is { } solution)
+        {
+            screen["solution"] = new Dictionary<string, object?>
+            {
+                ["approach"] = solution.Approach,
+                ["language"] = solution.Language,
+                ["time"] = solution.TimeComplexity,
+                ["space"] = solution.SpaceComplexity,
+                ["code"] = solution.Code,
+                ["changes"] = solution.Changes,
+                ["checks"] = solution.Checks.ToArray(),
+                ["passing"] = solution.PassingChecks,
+                ["edgeCases"] = solution.EdgeCases.ToArray(),
+                ["explanation"] = solution.Explanation,
+                ["changedLines"] = capture.ChangedSolutionLines.ToArray(),
+            };
+        }
+        if (capture.Note is { } note)
+            screen["note"] = new Dictionary<string, object?> { ["label"] = note.Label, ["text"] = note.Text, ["streaming"] = note.IsStreaming };
+        return screen;
     }
 
     private long _meetingStartedAtMs;
@@ -720,6 +785,7 @@ public sealed partial class App : Application
                 ["attachment"] = area.AttachmentJpeg is { } latest ? Convert.ToBase64String(latest) : null,
                 ["attachments"] = area.Attachments.Select(Convert.ToBase64String).ToArray(),
                 ["canAddAttachment"] = area.CanAddAttachment,
+                ["screen"] = ScreenStateForPhone(ScreenCaptureViewModel.Shared),
             };
         };
         server.HistoryProvider = () => (_overlayWindow?.ViewModel.RecentAnswers ?? Array.Empty<ResponseHistoryItem>())
@@ -760,9 +826,30 @@ public sealed partial class App : Application
                 case CompanionCommand.ClearAttachment:
                     area.Clear();
                     break;
+                case CompanionCommand.ReadStack:
+                    _ = ScreenCaptureViewModel.Shared.AnalyzeStackAsync();
+                    break;
+                case CompanionCommand.CaptureFollowUp followUp:
+                    _ = ScreenCaptureViewModel.Shared.RunFollowUpAsync(followUp.Index);
+                    break;
             }
         });
         AreaCaptureService.Shared.Changed += server.NotifyStateChanged;
+        // The phone's Screen tab follows the capture panel, including a streaming solution.
+        // One update of the panel raises many property changes; they are coalesced into
+        // one push per ~120 ms (macOS scheduleStatePush), or every token would resend the state.
+        var screenPushPending = false;
+        ScreenCaptureViewModel.Shared.PropertyChanged += (_, _) =>
+        {
+            if (screenPushPending) return;
+            screenPushPending = true;
+            _dispatcherQueue?.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, async () =>
+            {
+                await Task.Delay(120);
+                screenPushPending = false;
+                server.NotifyStateChanged();
+            });
+        };
         EventBus.Shared.OnReplyRoutingNotice += notice => { _replyNotice = notice; server.NotifyStateChanged(); };
         EventBus.Shared.OnIntentGenerationStateChanged += _ => server.NotifyStateChanged();
         EventBus.Shared.OnSessionEvent += evt =>

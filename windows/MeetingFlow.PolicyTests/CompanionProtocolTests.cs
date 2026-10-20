@@ -41,6 +41,9 @@ public sealed class CompanionProtocolTests
         Assert.Null(decoder.Decode(Envelope(new { id = "b2", sent = sent - 120_000, command = "answer_now" }, Key), Key, now));
         Assert.Null(decoder.Decode(Envelope(new { id = "b3", sent, command = "answer_now" }, Key, tamper: true), Key, now));
         Assert.IsType<CompanionCommand.CaptureScreen>(decoder.Decode(Envelope(new { id = "b4", sent, command = "capture_screen" }, Key), Key, now));
+        Assert.IsType<CompanionCommand.ReadStack>(decoder.Decode(Envelope(new { id = "b5", sent, command = "read_stack" }, Key), Key, now));
+        Assert.Equal(new CompanionCommand.CaptureFollowUp(3), decoder.Decode(Envelope(new { id = "b6", sent, command = "capture_follow_up", index = 3 }, Key), Key, now));
+        Assert.Null(decoder.Decode(Envelope(new { id = "b7", sent, command = "capture_follow_up", index = 7 }, Key), Key, now));
     }
 
     /// <summary>Produced by companion.html's own JavaScript with key bytes 0…31.</summary>

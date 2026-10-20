@@ -1,491 +1,679 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Drawing;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Xaml;
 using MeetingFlow.WinUI.Services;
+using CoreFollowUp = uniffi.meeting_flow_core.CaptureFollowUp;
+using Rectangle = System.Drawing.Rectangle;
 
 namespace MeetingFlow.WinUI.ViewModels;
 
+/// <summary>One capture and everything worked out from it (macOS CaptureRecord).</summary>
+public sealed class CaptureRecord
+{
+    public Guid Id { get; } = Guid.NewGuid();
+    public DateTime CapturedAt { get; } = DateTime.UtcNow;
+    public string? ThumbnailBase64 { get; init; }
+    public string SourceName { get; init; } = string.Empty;
+    public int ImageCount { get; init; } = 1;
+    public Services.CodeAnalysisResult? Analysis { get; set; }
+    public Services.CodeSolution? Solution { get; set; }
+    public CaptureNote? Note { get; set; }
+    /// <summary>Solutions this capture had before Optimize / Brute force replaced them.</summary>
+    public List<Services.CodeSolution> EarlierSolutions { get; } = new();
+    public long ReportGeneration { get; init; }
+}
+
+/// <summary>A short answer to a follow-up, shown under the reading or the solution.</summary>
+public sealed record CaptureNote(string Label, string Text, bool IsStreaming);
+
+/// <summary>Where the last capture came from, so Ctrl+Alt+R can take it again with no picker.</summary>
+internal sealed record CaptureSource(CaptureSelectionKind Kind, IntPtr Window, Rectangle Monitor, Rectangle MonitorPixels, string Name);
+
 /// <summary>
-/// Orchestrates the unified screen capture → analyze → solve pipeline.
-/// WinUI 3 equivalent of ScreenCaptureViewModel.swift (macOS).
+/// The one capture pipeline: pick → capture → read → solve → follow up.
+/// WinUI 3 port of ScreenCaptureViewModel.swift (macOS).
 ///
-/// Lifecycle:
-///   1. TriggerCaptureAsync() — user presses Ctrl+Alt+S or clicks capture button.
-///   2. Screen is captured and analyzed for code / context.
-///   3. If code is detected, a solution is generated automatically.
-///   4. Results are surfaced via bindable properties.
-///   5. ScreenContext is pushed to WindowsResponseManager system prompt context.
+/// There used to be two: Ctrl+Alt+S read a window chosen in a toolbar flyout and showed the
+/// result in the capture panel, while Ctrl+Alt+A dragged out an area that went to the
+/// composer. Both now open the same picker (<see cref="CaptureSelectionWindow"/>) and differ
+/// only in when the capture is read: Ctrl+Alt+S reads it now, Ctrl+Alt+A adds it to the
+/// stack for a question or a combined reading. Ctrl+Alt+R takes the last source again.
 /// </summary>
 public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
 {
-    // ── Singleton ─────────────────────────────────────────────
     public static readonly ScreenCaptureViewModel Shared = new();
 
     private readonly DispatcherQueue _dispatcherQueue;
+    private readonly AreaCaptureService _area = AreaCaptureService.Shared;
 
     private ScreenCaptureViewModel()
     {
         _dispatcherQueue = DispatcherQueue.GetForCurrentThread();
-        RefreshTargets();
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         SupabaseService.Shared.PropertyChanged += HandleAccessChanged;
         SubscriptionService.Shared.PropertyChanged += HandleAccessChanged;
+        _area.Changed += () => OnPropertyChanged(nameof(StackCount));
     }
 
     // ── State ─────────────────────────────────────────────────
     private bool _isCapturing;
     private bool _isAnalyzing;
     private bool _isSolvingCode;
-    private bool _hasScreenContext;
-    private bool _hasCodeResult;
+    private bool _isRunningFollowUp;
     private bool _isCodePanelVisible;
-    private string _statusText = string.Empty;
-    private string _screenContext = string.Empty;
-    private Services.CodeAnalysisResult? _analysisResult;
-    private Services.CodeSolution? _codeSolution;
-    private IReadOnlyList<Services.ScreenCaptureService.CaptureTarget> _availableTargets =
-        Array.Empty<Services.ScreenCaptureService.CaptureTarget>();
-    private Services.ScreenCaptureService.CaptureTarget? _selectedTarget;
-    private CancellationTokenSource? _cts;
     private bool _isMeetingActive;
-    private Models.ReportCapture? _latestReportCapture;
-    private long _latestCaptureGeneration;
-    private string? _captureThumbnailBase64;
-    public string? CaptureThumbnailBase64
-    {
-        get => _captureThumbnailBase64;
-        private set => SetField(ref _captureThumbnailBase64, value);
-    }
-    public event Action? TargetSelectionRequested;
-
-    // ── Bindable Properties ───────────────────────────────────
-
-    public bool IsCapturing
-    {
-        get => _isCapturing;
-        private set => SetField(ref _isCapturing, value);
-    }
-
-    public bool IsAnalyzing
-    {
-        get => _isAnalyzing;
-        private set => SetField(ref _isAnalyzing, value);
-    }
-
-    public bool IsSolvingCode
-    {
-        get => _isSolvingCode;
-        private set => SetField(ref _isSolvingCode, value);
-    }
-
-    public bool IsBusy => IsCapturing || IsAnalyzing || IsSolvingCode;
-
-    public bool HasScreenContext
-    {
-        get => _hasScreenContext;
-        private set => SetField(ref _hasScreenContext, value);
-    }
-
-    public bool HasCodeResult
-    {
-        get => _hasCodeResult;
-        private set => SetField(ref _hasCodeResult, value);
-    }
-
-    public bool IsCodePanelVisible
-    {
-        get => _isCodePanelVisible;
-        set => SetField(ref _isCodePanelVisible, value);
-    }
-
-    public string StatusText
-    {
-        get => _statusText;
-        private set => SetField(ref _statusText, value);
-    }
+    private bool _isSelecting;
+    private bool _isTypingMode;
+    private int _typingLine;
+    private string _statusText = string.Empty;
     private string _errorMessage = string.Empty;
+    private readonly List<CaptureRecord> _records = new();
+    private int _currentIndex;
+    private CaptureSource? _lastSource;
+    private Guid? _busyRecordId;
+    private CancellationTokenSource? _pipelineCts;
+    private CancellationTokenSource? _followUpCts;
+
+    /// <summary>History is for paging within a meeting, not an archive.</summary>
+    public const int MaximumRecords = 12;
+
+    // ── Bindable state ────────────────────────────────────────
+
+    public bool IsCapturing { get => _isCapturing; private set { if (SetField(ref _isCapturing, value)) NotifyBusy(); } }
+    public bool IsAnalyzing { get => _isAnalyzing; private set { if (SetField(ref _isAnalyzing, value)) NotifyBusy(); } }
+    public bool IsSolvingCode { get => _isSolvingCode; private set { if (SetField(ref _isSolvingCode, value)) NotifyBusy(); } }
+    public bool IsRunningFollowUp { get => _isRunningFollowUp; private set { if (SetField(ref _isRunningFollowUp, value)) NotifyBusy(); } }
+    public bool IsBusy => IsCapturing || IsAnalyzing || IsSolvingCode || IsRunningFollowUp;
+
+    /// <summary>True while the capture on screen is still being read, solved or followed up.</summary>
+    public bool IsBusyOnCurrent => CurrentRecord is { } current && _busyRecordId == current.Id && IsBusy;
+
+    public bool IsCodePanelVisible { get => _isCodePanelVisible; set => SetField(ref _isCodePanelVisible, value); }
+    public string StatusText { get => _statusText; private set => SetField(ref _statusText, value); }
     public string ErrorMessage { get => _errorMessage; private set => SetField(ref _errorMessage, value); }
 
-    public string ScreenContext
-    {
-        get => _screenContext;
-        private set => SetField(ref _screenContext, value);
-    }
+    private CaptureRecord? CurrentRecord => _currentIndex >= 0 && _currentIndex < _records.Count ? _records[_currentIndex] : null;
 
-    public Services.CodeAnalysisResult? AnalysisResult
-    {
-        get => _analysisResult;
-        private set => SetField(ref _analysisResult, value);
-    }
+    public Services.CodeAnalysisResult? AnalysisResult => CurrentRecord?.Analysis;
+    public Services.CodeSolution? CodeSolution => CurrentRecord?.Solution;
+    public CaptureNote? Note => CurrentRecord?.Note;
+    public string? CaptureThumbnailBase64 => CurrentRecord?.ThumbnailBase64;
+    public string SourceName => CurrentRecord?.SourceName ?? string.Empty;
+    public string ScreenContext => AnalysisResult?.ScreenContext ?? string.Empty;
+    public bool HasScreenContext => !string.IsNullOrWhiteSpace(ScreenContext);
+    public bool HasCodeResult => AnalysisResult?.ContainsCode == true;
 
-    public Services.CodeSolution? CodeSolution
-    {
-        get => _codeSolution;
-        private set => SetField(ref _codeSolution, value);
-    }
+    public int RecordCount => _records.Count;
+    public int CurrentIndex => _currentIndex;
+    public bool HasPreviousCapture => _currentIndex > 0;
+    public bool HasNextCapture => _currentIndex < _records.Count - 1;
+    public string HistoryLabel => _records.Count > 1 ? $"{_currentIndex + 1}/{_records.Count}" : string.Empty;
+    public bool CanRecapture => _lastSource is not null;
+    public int StackCount => _area.Attachments.Count;
 
-    public IReadOnlyList<Services.ScreenCaptureService.CaptureTarget> AvailableTargets
-    {
-        get => _availableTargets;
-        private set { if (SetField(ref _availableTargets, value)) OnPropertyChanged(nameof(NoTargetsAvailable)); }
-    }
-    public bool NoTargetsAvailable => AvailableTargets.Count == 0;
+    public bool IsDebugging => AnalysisResult?.IsDebugging == true;
 
-    public Services.ScreenCaptureService.CaptureTarget? SelectedTarget
-    {
-        get => _selectedTarget;
-        set { if (SetField(ref _selectedTarget, value)) NotifyCaptureAvailability(); }
-    }
+    /// <summary>The follow-ups for the current capture, in key order (1–6).</summary>
+    internal IReadOnlyList<CoreFollowUp> FollowUpActions =>
+        AnalysisResult is { } analysis && !IsBusyOnCurrent
+            ? CodeAnalysisService.FollowUpActions(analysis, CodeSolution is not null)
+            : Array.Empty<CoreFollowUp>();
 
-    // ── Derived ────────────────────────────────────────────────
+    public IReadOnlyList<string> FollowUpLabels => FollowUpActions.Select(CodeAnalysisService.FollowUpLabel).ToArray();
 
-    public bool IsAvailableForUser =>
-        Services.SupabaseService.Shared.IsAuthenticated &&
-        Services.SubscriptionService.Shared.CanUseVision &&
-        Services.SubscriptionService.Shared.CanStartBillableRequest;
+    /// <summary>Lines of a fix that differ from the code on screen (1-based).</summary>
+    public IReadOnlyList<int> ChangedSolutionLines =>
+        IsDebugging && CodeSolution is { } solution && AnalysisResult is { } analysis
+            ? CodeAnalysisService.ChangedLines(analysis.ExtractedCode, solution.Code)
+            : Array.Empty<int>();
+
+    public string SolutionLanguage => AnalysisResult is { } analysis
+        ? CodeAnalysisService.ResolveLanguage(analysis)
+        : AppPreferences.Shared.CodingLanguage;
+
+    public string LanguagePreference => AppPreferences.Shared.CodingLanguage;
+
+    public static IReadOnlyList<string> LanguageChoices { get; } =
+        ["Python", "Java", "C++", "JavaScript", "TypeScript", "Go", "C#", "Kotlin", "Swift", "Rust", "C", "Ruby", "SQL"];
+
+    // ── Typing mode ───────────────────────────────────────────
+
+    /// <summary>One line of the solution at a time, large, for typing it in by hand.</summary>
+    public bool IsTypingMode { get => _isTypingMode; private set { if (SetField(ref _isTypingMode, value)) NotifyTyping(); } }
+    public int TypingLine { get => _typingLine; private set { if (SetField(ref _typingLine, value)) NotifyTyping(); } }
+    private string[] SolutionLines => (CodeSolution?.Code ?? string.Empty).Replace("\r\n", "\n").Split('\n');
+    public string TypingLineText => IsTypingMode && TypingLine < SolutionLines.Length ? SolutionLines[TypingLine] : string.Empty;
+    public string TypingPosition => IsTypingMode ? $"Line {TypingLine + 1} of {SolutionLines.Length}" : string.Empty;
 
     public bool IsMeetingActive => _isMeetingActive;
-    public bool CanCaptureSelectedTarget => _isMeetingActive && SelectedTarget is not null && !IsBusy && IsAvailableForUser;
-    public string CaptureAvailabilityText => !_isMeetingActive ? "Start a meeting before analyzing a window."
-        : !IsAvailableForUser ? "AI access or credits are unavailable. Refresh your subscription or sign in again."
-        : SelectedTarget is null ? "Choose the window to analyze."
-        : IsBusy ? StatusText : "Only the selected window is captured.";
+    public bool IsAvailableForUser =>
+        SupabaseService.Shared.IsAuthenticated &&
+        SubscriptionService.Shared.CanUseVision &&
+        SubscriptionService.Shared.CanStartBillableRequest;
 
-    public void RefreshTargets()
-    {
-        try
-        {
-            var targets = Services.ScreenCaptureService.Shared.GetAvailableTargets();
-            var selectedId = SelectedTarget?.Id;
-            AvailableTargets = targets;
-            SelectedTarget = targets.FirstOrDefault(target => target.Id == selectedId);
-        }
-        catch (Exception ex)
-        {
-            Services.AppLogger.Core.Error("Could not enumerate screen capture targets", ex);
-            AvailableTargets = Array.Empty<Services.ScreenCaptureService.CaptureTarget>();
-            SelectedTarget = null;
-        }
-    }
+    /// <summary>Set by the panel while it holds the keyboard (after Ctrl+Alt+T or a click).</summary>
+    public bool PanelHasKeyboard { get; set; }
 
-    // ── Trigger ───────────────────────────────────────────────
+    /// <summary>The panel should take the keyboard (Ctrl+Alt+T, first press).</summary>
+    public event Action? FocusRequested;
+    /// <summary>Switch the panel's tab (Ctrl+Alt+T once the panel has the keyboard, or T / Tab in it).</summary>
+    public event Action? TabCycleRequested;
+    /// <summary>Scroll the panel by one section (+1 down, −1 up).</summary>
+    public event Action<int>? ScrollRequested;
+
+    // ── Capture ───────────────────────────────────────────────
+
+    /// <summary>Kept for the event bus and older callers: open the picker in read-now mode.</summary>
+    public Task TriggerCaptureAsync() => BeginCaptureAsync(stackOnly: false);
 
     /// <summary>
-    /// Manually triggered capture. Safe to call from any thread.
+    /// Ctrl+Alt+S (read now) and Ctrl+Alt+A (add to stack): open the one capture picker.
+    /// Safe to call from any thread.
     /// </summary>
-    public Task TriggerCaptureAsync()
+    public Task BeginCaptureAsync(bool stackOnly)
     {
-        if (_dispatcherQueue.HasThreadAccess) return TriggerCaptureOnUIAsync();
-
+        if (_dispatcherQueue.HasThreadAccess) return BeginCaptureOnUIAsync(stackOnly);
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         if (!_dispatcherQueue.TryEnqueue(async () =>
-        {
-            try
             {
-                await TriggerCaptureOnUIAsync();
-                completion.SetResult();
-            }
-            catch (Exception ex)
-            {
-                completion.SetException(ex);
-            }
-        }))
+                try { await BeginCaptureOnUIAsync(stackOnly); completion.SetResult(); }
+                catch (Exception ex) { completion.SetException(ex); }
+            }))
             completion.SetException(new InvalidOperationException("The capture dispatcher is unavailable."));
         return completion.Task;
     }
 
-    private async Task TriggerCaptureOnUIAsync()
+    private async Task BeginCaptureOnUIAsync(bool stackOnly)
     {
-        if (IsBusy) return;
-        ErrorMessage = string.Empty;
-        if (!_isMeetingActive)
+        if (_isSelecting || _area.IsSelecting) return;
+        if (AreaCaptureService.BlockReason() is { } reason)
         {
-            StatusText = "Start a meeting before capturing a window.";
+            if (stackOnly) _area.Report(reason); else ReportError(reason);
             return;
         }
-        RefreshTargets();
-        if (SelectedTarget is null)
+        if (stackOnly && !_area.CanAddAttachment)
         {
-            StatusText = "Choose the window you want Meeting Flow to analyze.";
-            TargetSelectionRequested?.Invoke();
+            _area.Report($"Up to {AreaCaptureService.MaximumAttachments} screenshots. Read or send them first.");
             return;
         }
 
-        if (!IsAvailableForUser)
-        {
-            StatusText = !Services.SubscriptionService.Shared.CanUseVision
-                ? "Screen capture is not included in this plan."
-                : "AI usage limit reached. Please upgrade your plan.";
-
-            EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", StatusText));
-            return;
-        }
-
-        if (!Services.SubscriptionService.Shared.TryBeginScreenCapture())
-        {
-            StatusText = "Screen capture is cooling down or its hourly limit was reached. Try again later.";
-            EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", StatusText));
-            return;
-        }
-
-        // Cancel any in-flight work
-        _cts?.Cancel();
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        var ct = _cts.Token;
-        var captureGeneration = SessionCaptureStore.Shared.Generation;
-        var captureId = Guid.NewGuid();
-        var capturedAt = DateTime.UtcNow;
-
+        _isSelecting = true;
+        _area.SetSelecting(true);
+        Bitmap? frozen = null;
         try
         {
-            // ── Phase 1: Capture ──────────────────────────────
-            AnalysisResult = null;
-            CodeSolution = null;
-            CaptureThumbnailBase64 = null;
-            _latestReportCapture = null;
-            HasScreenContext = false;
-            HasCodeResult = false;
-            ScreenContext = string.Empty;
-            PushScreenContextToResponseManager(string.Empty);
-            IsCapturing = true;
-            IsCodePanelVisible = true;
-            NotifyBusy();
-            StatusText = "Capturing screen…";
+            (frozen, var monitor) = AreaCaptureService.FreezeMonitorUnderCursor();
+            var windows = ScreenCaptureService.Shared.GetWindowsFrontToBack();
+            var picked = await CaptureSelectionWindow.SelectAsync(frozen, monitor, windows, stackOnly);
+            if (picked is null) return;
 
-            var capture = await Services.ScreenCaptureService.Shared.CaptureScreenPayloadAsync(SelectedTarget);
-            ct.ThrowIfCancellationRequested();
+            var source = new CaptureSource(picked.Kind, picked.Window, monitor, picked.MonitorPixels, picked.Name);
+            using var image = await GrabAsync(source, frozen);
+            if (image is null) return;
+            _lastSource = source;
+            OnPropertyChanged(nameof(CanRecapture));
 
-            if (capture is null || string.IsNullOrEmpty(capture.Base64Jpeg))
+            if (picked.StackOnly)
             {
-                StatusText = "Screen capture failed.";
+                // The options button's badge pops; no status text.
+                _area.Append(image);
                 return;
             }
-
-            var imageBase64 = capture.Base64Jpeg;
-            CaptureThumbnailBase64 = imageBase64;
-            IsCapturing = false;
-
-            // ── Phase 2: Analyze ──────────────────────────────
-            IsAnalyzing = true;
-            NotifyBusy();
-            StatusText = "Analyzing screen content…";
-
-            // An unchanged window re-captured within the freshness window is read
-            // from the session cache instead of paying for a second vision request.
-            var analysis = await Services.CodeAnalysisService.Shared.AnalyzeScreenshotAsync(imageBase64, capture.Signature, ct);
-            ct.ThrowIfCancellationRequested();
-
-            AnalysisResult = analysis;
-            CodeSolution = null;
-            IsCodePanelVisible = true;
-            ScreenContext = analysis.ScreenContext;
-            HasScreenContext = !string.IsNullOrWhiteSpace(analysis.ScreenContext);
-            HasCodeResult = analysis.ContainsCode;
-            var reportCapture = new Models.ReportCapture(captureId, capturedAt, analysis.ScreenContext,
-                analysis.ProblemType.ToString(), analysis.Language, analysis.ProblemStatement, analysis.ContainsCode);
-            _latestReportCapture = reportCapture;
-            _latestCaptureGeneration = captureGeneration;
-            SessionCaptureStore.Shared.Record(captureGeneration, reportCapture);
-
-            // The capture is already paid for and the balance is display-only here,
-            // so refresh it without making the panel wait (macOS does the same).
-            _ = RefreshCreditsAfterCaptureAsync();
-
-            // Push context so the AI response system prompt is aware of the screen content
-            PushScreenContextToResponseManager(analysis.ScreenContext);
-
-            EventBus.Shared.PublishScreenContextUpdated(analysis.ScreenContext);
-            EventBus.Shared.PublishCodeAnalysisComplete(analysis.ContainsCode);
-
-            IsAnalyzing = false;
-
-            // ── Phase 3: Solve (only if code found) ──────────
-            if (!analysis.WarrantsSolutionCall || !analysis.ContainsCode ||
-                string.IsNullOrWhiteSpace(analysis.ProblemStatement))
+            if (_area.Attachments.Count > 0 && _area.CanAddAttachment)
             {
-                StatusText = string.IsNullOrWhiteSpace(analysis.Headline)
-                    ? "Screen analyzed."
-                    : analysis.Headline;
-                return;
+                // Something is already stacked: this capture is its last piece.
+                _area.Append(image);
+                await AnalyzeStackAsync();
             }
-
-            IsSolvingCode = true;
-            NotifyBusy();
-            StatusText = $"Generating {analysis.Language} solution…";
-
-            var solution = await Services.CodeAnalysisService.Shared.GenerateSolutionAsync(analysis, ct);
-            ct.ThrowIfCancellationRequested();
-
-            CodeSolution = solution;
-            if (solution is not null)
-                SessionCaptureStore.Shared.Record(captureGeneration, reportCapture with
-                { SolutionApproach = solution.Approach, SolutionCode = solution.Code });
-            IsCodePanelVisible = AnalysisResult is not null || solution is not null;
-            StatusText = solution is not null ? "Solution ready." : "Could not generate solution.";
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            StatusText = "Capture cancelled.";
+            else
+            {
+                await ReadAsync(image, source.Name);
+            }
         }
         catch (Exception ex)
         {
-            // A client timeout also surfaces as an OperationCanceledException; it is
-            // a failed read, not a cancellation, and gets the same plain wording.
-            Services.AppLogger.AI.Error($"ScreenCaptureViewModel: {ex.Message}");
-            var message = Services.ErrorPresentation.Message(ex, "Could not read that window.");
-            StatusText = $"Error: {message}";
-            ErrorMessage = message;
-            EventBus.Shared.PublishError(new Services.ErrorEvent("ScreenCapture", message, ex));
+            AppLogger.Core.Error("Capture failed", ex);
+            ReportError("Couldn't capture the screen. Try again.");
         }
         finally
         {
-            IsCapturing = false;
-            IsAnalyzing = false;
-            IsSolvingCode = false;
-            NotifyBusy();
+            frozen?.Dispose();
+            _isSelecting = false;
+            _area.SetSelecting(false);
         }
     }
 
-    private static async Task RefreshCreditsAfterCaptureAsync()
+    /// <summary>Ctrl+Alt+R: take the last window or area again and read it, with no picker.</summary>
+    public async Task RecaptureLastAsync()
     {
-        try { await SubscriptionService.Shared.RefreshAsync(); }
-        catch (Exception ex) { Services.AppLogger.AI.Warning($"Credit refresh after capture failed: {ex.Message}"); }
-    }
-
-    public async Task RegenerateSolutionAsync()
-    {
-        // Invoked by the native panel on the UI thread. Reuse the analyzed
-        // problem rather than capturing/billing for a second vision request.
-        if (!_isMeetingActive || IsBusy || !IsAvailableForUser ||
-            AnalysisResult is not { WarrantsSolutionCall: true, ContainsCode: true } analysis ||
-            string.IsNullOrWhiteSpace(analysis.ProblemStatement)) return;
-        if (!SubscriptionService.Shared.TryBeginRegeneration())
+        if (_lastSource is not { } source)
         {
-            EventBus.Shared.PublishError(new ErrorEvent("ScreenCapture",
-                "Solution regeneration is cooling down. Try again shortly."));
+            await BeginCaptureAsync(stackOnly: false);
             return;
         }
-        _cts?.Cancel();
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        var ct = _cts.Token;
-        var reportCapture = _latestReportCapture;
-        var generation = _latestCaptureGeneration;
-        ErrorMessage = string.Empty;
-        CodeSolution = null;
-        IsSolvingCode = true;
-        StatusText = $"Generating {analysis.Language} solution…";
-        NotifyBusy();
-        try
-        {
-            var solution = await CodeAnalysisService.Shared.GenerateSolutionAsync(analysis, ct);
-            ct.ThrowIfCancellationRequested();
-            CodeSolution = solution;
-            if (solution is not null && reportCapture is not null)
-                SessionCaptureStore.Shared.Record(generation, reportCapture with
-                { SolutionApproach = solution.Approach, SolutionCode = solution.Code });
-            StatusText = solution is null ? "Could not generate solution." : "Solution ready.";
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (Exception ex)
-        {
-            var message = ErrorPresentation.Message(ex, "Could not generate a solution.");
-            ErrorMessage = message;
-            EventBus.Shared.PublishError(new ErrorEvent("ScreenCapture", message, ex));
-        }
-        finally
-        {
-            IsSolvingCode = false;
-            NotifyBusy();
-        }
+        if (AreaCaptureService.BlockReason() is { } reason) { ReportError(reason); return; }
+        using var image = await GrabAsync(source, frozen: null);
+        if (image is not null) await ReadAsync(image, source.Name);
+    }
+
+    /// <summary>Ctrl+Alt+Enter with screenshots stacked, or Read as one: the stack as one screen.</summary>
+    public async Task AnalyzeStackAsync()
+    {
+        int count = _area.Attachments.Count;
+        if (count == 0) return;
+        var base64 = _area.AttachmentBase64;
+        if (base64 is null) return;
+        await ReadEncodedAsync(base64, signature: null, imageCount: count,
+            sourceName: count == 1 ? "Screenshot" : $"{count} screenshots", clearStack: true);
     }
 
     /// <summary>
-    /// Closes the code panel and clears code results.
+    /// Takes the pixels for a source. Free: nothing is uploaded here. A window is
+    /// captured on its own (what is behind another window included); if that is
+    /// unavailable the visible part of it is cut from the frozen screen.
     /// </summary>
-    public void DismissCodePanel()
+    private async Task<Bitmap?> GrabAsync(CaptureSource source, Bitmap? frozen)
     {
-        _cts?.Cancel();
-        IsCodePanelVisible = false;
-        CaptureThumbnailBase64 = null;
-        _latestReportCapture = null;
-        CodeSolution = null;
-        AnalysisResult = null;
-        HasCodeResult = false;
-        HasScreenContext = false;
-        ScreenContext = string.Empty;
-        PushScreenContextToResponseManager(string.Empty);
-        // Dismissing the panel keeps the reading cache: re-capturing the same
-        // window should not be billed again. It ends with the meeting.
+        IsCapturing = true;
+        try
+        {
+            if (source.Kind == CaptureSelectionKind.Window)
+            {
+                if (await ScreenCaptureService.Shared.CaptureWindowBitmapAsync(source.Window) is { } window) return window;
+                if (frozen is null)
+                {
+                    _lastSource = null;
+                    OnPropertyChanged(nameof(CanRecapture));
+                    ReportError("That window closed or can't be captured. Capture again.");
+                    return null;
+                }
+            }
+            bool ownsFrozen = frozen is null;
+            var screen = frozen ?? AreaCaptureService.FreezeMonitor(source.Monitor);
+            try
+            {
+                var rect = Rectangle.Intersect(source.MonitorPixels, new Rectangle(System.Drawing.Point.Empty, screen.Size));
+                if (rect.Width <= 0 || rect.Height <= 0) return null;
+                return screen.Clone(rect, screen.PixelFormat);
+            }
+            finally
+            {
+                if (ownsFrozen) screen.Dispose();
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Capture failed", ex);
+            ReportError("Couldn't capture the screen. Try again.");
+            return null;
+        }
+        finally
+        {
+            IsCapturing = false;
+        }
+    }
+
+    private Task ReadAsync(Bitmap image, string sourceName)
+    {
+        var jpeg = ScreenCaptureService.EncodeDownscaledJpeg(image);
+        if (jpeg.Length == 0)
+        {
+            ReportError("That capture could not be prepared. Try again.");
+            return Task.CompletedTask;
+        }
+        return ReadEncodedAsync(Convert.ToBase64String(jpeg), CaptureSignature.FromImage(image), 1, sourceName, clearStack: false);
+    }
+
+    /// <summary>Reads one capture, or a stack of them as one screen, into a new record.</summary>
+    private async Task ReadEncodedAsync(string base64, CaptureSignature? signature, int imageCount, string sourceName, bool clearStack)
+    {
+        if (IsAnalyzing || IsSolvingCode)
+        {
+            StatusText = "Already reading — one moment";
+            return;
+        }
+        if (!IsAvailableForUser)
+        {
+            ReportError(!SubscriptionService.Shared.CanUseVision
+                ? "Screen capture is not included in this plan."
+                : "You're out of credits. Add a credit pack or upgrade to keep going.");
+            return;
+        }
+
+        _pipelineCts?.Cancel();
+        _pipelineCts?.Dispose();
+        _pipelineCts = new CancellationTokenSource();
+        var ct = _pipelineCts.Token;
+
+        var record = new CaptureRecord
+        {
+            ThumbnailBase64 = base64, SourceName = sourceName, ImageCount = imageCount,
+            ReportGeneration = SessionCaptureStore.Shared.Generation,
+        };
+        Push(record);
+        _busyRecordId = record.Id;
+        ErrorMessage = string.Empty;
+        IsTypingMode = false;
+        IsCodePanelVisible = true;
+        IsAnalyzing = true;
+        StatusText = imageCount > 1 ? $"Reading {imageCount} screenshots…" : "Reading screen…";
+        if (clearStack) _area.Clear();
+
+        try
+        {
+            var analysis = await CodeAnalysisService.Shared.AnalyzeScreenshotAsync(base64, signature, imageCount, ct);
+            ct.ThrowIfCancellationRequested();
+            IsAnalyzing = false;
+            Update(record.Id, r => r.Analysis = analysis);
+            RecordForReport(record, analysis);
+            PushScreenContext(analysis.ScreenContext);
+            EventBus.Shared.PublishScreenContextUpdated(analysis.ScreenContext);
+            EventBus.Shared.PublishCodeAnalysisComplete(analysis.ContainsCode);
+
+            if (analysis.WarrantsSolutionCall && analysis.ContainsCode && !string.IsNullOrWhiteSpace(analysis.ProblemStatement))
+                await SolveAsync(record, analysis, ct);
+
+            StatusText = !analysis.HasInsight ? "Couldn't read that"
+                : analysis.WarrantsSolutionCall ? "Answer ready"
+                : $"{analysis.ScreenKind} read";
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            StatusText = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            Services.AppLogger.AI.Error($"ScreenCaptureViewModel: {ex.Message}");
+            ReportError(ex is CaptureRequestBlockedException ? ex.Message : ErrorPresentation.Message(ex, "Couldn't read that screen."));
+        }
+        finally
+        {
+            IsAnalyzing = false;
+            IsSolvingCode = false;
+            if (_busyRecordId == record.Id) _busyRecordId = null;
+            NotifyBusy();
+        }
+    }
+
+    /// <summary>Streams a solution into a record.</summary>
+    private async Task SolveAsync(CaptureRecord record, Services.CodeAnalysisResult analysis, CancellationToken ct)
+    {
+        var language = CodeAnalysisService.ResolveLanguage(analysis);
+        IsSolvingCode = true;
+        _busyRecordId = record.Id;
+        StatusText = analysis.IsDebugging ? "Finding the fix…" : $"Writing the {language} solution…";
+        try
+        {
+            var solution = await CodeAnalysisService.Shared.StreamSolutionAsync(analysis, language,
+                partial => Update(record.Id, r => r.Solution = partial), ct);
+            if (solution is null) return;
+            Update(record.Id, r => r.Solution = solution);
+            AttachSolutionToReport(record, solution);
+        }
+        finally
+        {
+            IsSolvingCode = false;
+        }
+    }
+
+    // ── Solution actions ──────────────────────────────────────
+
+    /// <summary>Writes a different solution for the current problem. Billed as a text request.</summary>
+    public async Task RegenerateSolutionAsync()
+    {
+        if (CurrentRecord is not { Analysis: { WarrantsSolutionCall: true } analysis } record || IsBusy) return;
+        if (record.Solution is { } earlier) record.EarlierSolutions.Add(earlier);
+        Update(record.Id, r => { r.Solution = null; r.Note = null; });
+        _pipelineCts?.Cancel();
+        _pipelineCts?.Dispose();
+        _pipelineCts = new CancellationTokenSource();
+        var ct = _pipelineCts.Token;
+        ErrorMessage = string.Empty;
+        try { await SolveAsync(record, analysis, ct); StatusText = "Solution ready"; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            ReportError(ex is CaptureRequestBlockedException ? ex.Message : ErrorPresentation.Message(ex, "Couldn't write a solution."));
+        }
+        finally
+        {
+            if (_busyRecordId == record.Id) _busyRecordId = null;
+            NotifyBusy();
+        }
+    }
+
+    /// <summary>Sets the solution language and, when a solution is showing, rewrites it.</summary>
+    public async Task SetSolutionLanguageAsync(string language)
+    {
+        if (string.Equals(language, AppPreferences.Shared.CodingLanguage, StringComparison.Ordinal)) return;
+        AppPreferences.Shared.CodingLanguage = language;
+        OnPropertyChanged(nameof(LanguagePreference));
+        OnPropertyChanged(nameof(SolutionLanguage));
+        if (CodeSolution is not null && !IsDebugging) await RegenerateSolutionAsync();
+    }
+
+    /// <summary>Runs the follow-up at a 1-based position (keys 1–6 in the panel).</summary>
+    public Task RunFollowUpAsync(int position)
+    {
+        var actions = FollowUpActions;
+        return position >= 1 && position <= actions.Count ? RunFollowUpAsync(actions[position - 1]) : Task.CompletedTask;
+    }
+
+    internal async Task RunFollowUpAsync(CoreFollowUp action)
+    {
+        if (CurrentRecord is not { Analysis: { } analysis } record || IsBusy) return;
+        var label = CodeAnalysisService.FollowUpLabel(action);
+        var language = record.Solution?.Language ?? CodeAnalysisService.ResolveLanguage(analysis);
+        bool producesCode = CodeAnalysisService.FollowUpProducesCode(action);
+        _busyRecordId = record.Id;
+        IsRunningFollowUp = true;
+        ErrorMessage = string.Empty;
+        StatusText = $"{label}…";
+        var previous = record.Solution;
+        if (producesCode && previous is not null) record.EarlierSolutions.Add(previous);
+        if (!producesCode) Update(record.Id, r => r.Note = new CaptureNote(label, string.Empty, true));
+
+        _followUpCts?.Cancel();
+        _followUpCts?.Dispose();
+        _followUpCts = new CancellationTokenSource();
+        var ct = _followUpCts.Token;
+        try
+        {
+            var (solution, note) = await CodeAnalysisService.Shared.StreamFollowUpAsync(action, analysis, previous, language,
+                partial => Update(record.Id, r => r.Solution = partial),
+                text => Update(record.Id, r => r.Note = new CaptureNote(label, text, true)), ct);
+            if (solution is not null)
+            {
+                Update(record.Id, r => r.Solution = solution);
+                AttachSolutionToReport(record, solution);
+            }
+            if (note is not null) Update(record.Id, r => r.Note = new CaptureNote(label, note, false));
+            StatusText = $"{label} ready";
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            Update(record.Id, r => r.Note = r.Note is { } current ? current with { IsStreaming = false } : null);
+            StatusText = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            Update(record.Id, r => r.Note = null);
+            ReportError(ex is CaptureRequestBlockedException ? ex.Message : ErrorPresentation.Message(ex, "Couldn't run that."));
+        }
+        finally
+        {
+            IsRunningFollowUp = false;
+            if (_busyRecordId == record.Id) _busyRecordId = null;
+            NotifyBusy();
+        }
+    }
+
+    /// <summary>Stops whatever is streaming. The proxy bills only what was generated.</summary>
+    public void CancelWork()
+    {
+        _pipelineCts?.Cancel();
+        _followUpCts?.Cancel();
         StatusText = string.Empty;
     }
 
-    // ── Private Helpers ───────────────────────────────────────
+    // ── History ───────────────────────────────────────────────
+
+    public void ShowPreviousCapture() => MoveInHistory(-1);
+    public void ShowNextCapture() => MoveInHistory(1);
+
+    private void MoveInHistory(int step)
+    {
+        int target = _currentIndex + step;
+        if (target < 0 || target >= _records.Count) return;
+        _currentIndex = target;
+        IsTypingMode = false;
+        NotifyRecord();
+    }
+
+    private void Push(CaptureRecord record)
+    {
+        _records.Add(record);
+        if (_records.Count > MaximumRecords) _records.RemoveRange(0, _records.Count - MaximumRecords);
+        _currentIndex = _records.Count - 1;
+        NotifyRecord();
+    }
+
+    /// <summary>Writes into a record; the panel refreshes only when it is the one on screen.</summary>
+    private void Update(Guid id, Action<CaptureRecord> mutate)
+    {
+        void Apply()
+        {
+            var record = _records.FirstOrDefault(r => r.Id == id);
+            if (record is null) return;
+            mutate(record);
+            if (ReferenceEquals(record, CurrentRecord)) NotifyRecord();
+        }
+        if (_dispatcherQueue.HasThreadAccess) Apply();
+        else _dispatcherQueue.TryEnqueue(Apply);
+    }
+
+    private void NotifyRecord()
+    {
+        foreach (var name in new[]
+                 {
+                     nameof(AnalysisResult), nameof(CodeSolution), nameof(Note), nameof(CaptureThumbnailBase64),
+                     nameof(SourceName), nameof(ScreenContext), nameof(HasScreenContext), nameof(HasCodeResult),
+                     nameof(RecordCount), nameof(CurrentIndex), nameof(HasPreviousCapture), nameof(HasNextCapture),
+                     nameof(HistoryLabel), nameof(IsDebugging), nameof(FollowUpLabels), nameof(ChangedSolutionLines),
+                     nameof(SolutionLanguage), nameof(IsBusyOnCurrent),
+                 })
+            OnPropertyChanged(name);
+        NotifyTyping();
+    }
+
+    // ── Keyboard ──────────────────────────────────────────────
+
+    /// <summary>Ctrl+Alt+J / K and J / K in the panel: scroll, or step lines in typing mode.</summary>
+    public void Scroll(int step)
+    {
+        if (IsTypingMode) TypingLine = Math.Clamp(TypingLine + step, 0, Math.Max(0, SolutionLines.Length - 1));
+        else ScrollRequested?.Invoke(step);
+    }
+
+    /// <summary>Ctrl+Alt+T: the first press gives the panel the keyboard; later presses switch tab.</summary>
+    public void CycleTab()
+    {
+        if (!PanelHasKeyboard) FocusRequested?.Invoke();
+        else TabCycleRequested?.Invoke();
+    }
+
+    public void ToggleTypingMode()
+    {
+        if (CodeSolution is null) return;
+        TypingLine = 0;
+        IsTypingMode = !IsTypingMode;
+    }
+
+    private void NotifyTyping()
+    {
+        OnPropertyChanged(nameof(TypingLineText));
+        OnPropertyChanged(nameof(TypingPosition));
+    }
+
+    // ── Report, context, errors ───────────────────────────────
+
+    private static void RecordForReport(CaptureRecord record, Services.CodeAnalysisResult analysis)
+    {
+        var problemText = !string.IsNullOrWhiteSpace(analysis.ProblemStatement)
+            ? analysis.ProblemStatement
+            : string.Join("\n", new[] { analysis.Headline }.Concat(analysis.KeyPoints.Select(point => "• " + point))
+                .Where(line => !string.IsNullOrWhiteSpace(line)));
+        SessionCaptureStore.Shared.Record(record.ReportGeneration, new Models.ReportCapture(
+            record.Id, record.CapturedAt, analysis.ScreenContext,
+            analysis.ContainsCode ? analysis.ProblemType.ToString() : analysis.ScreenKind,
+            analysis.Language, problemText, analysis.ContainsCode));
+    }
+
+    /// <summary>The report shows the solution the user ended up with, not every attempt.</summary>
+    private static void AttachSolutionToReport(CaptureRecord record, Services.CodeSolution solution)
+    {
+        if (record.Analysis is not { } analysis) return;
+        SessionCaptureStore.Shared.Record(record.ReportGeneration, new Models.ReportCapture(
+            record.Id, record.CapturedAt, analysis.ScreenContext,
+            analysis.ContainsCode ? analysis.ProblemType.ToString() : analysis.ScreenKind,
+            analysis.Language, analysis.ProblemStatement, analysis.ContainsCode,
+            solution.Approach, solution.Code));
+    }
+
+    private void ReportError(string message)
+    {
+        ErrorMessage = message;
+        StatusText = message;
+        EventBus.Shared.PublishError(new ErrorEvent("ScreenCapture", message));
+    }
+
+    private static void PushScreenContext(string context)
+    {
+        WinUIScreenContextBridge.SharedContext = context;
+        ConversationContextManager.Shared.SetScreenContext(string.IsNullOrWhiteSpace(context) ? null : context);
+    }
+
+    /// <summary>Closes the panel. History stays for the meeting; Ctrl+Alt+S brings it back.</summary>
+    public void DismissCodePanel()
+    {
+        CancelWork();
+        IsTypingMode = false;
+        IsCodePanelVisible = false;
+        ErrorMessage = string.Empty;
+        StatusText = string.Empty;
+    }
 
     private void HandleSessionEvent(SessionEvent evt)
     {
         _isMeetingActive = CaptureLifecyclePolicy.IsMeetingActive(_isMeetingActive, evt.Type);
-        NotifyCaptureAvailability();
-        if (evt.Type is Models.SessionEventType.Stopped or Models.SessionEventType.Cleared)
-        {
-            _cts?.Cancel();
-            DismissCodePanel();
-            SelectedTarget = null;
-            ScreenContext = string.Empty;
-            HasScreenContext = false;
-            PushScreenContextToResponseManager(string.Empty);
-            ConversationContextManager.Shared.SetScreenContext(null);
-            // Readings of the user's screen end with the meeting, not the panel.
-            Services.CodeAnalysisService.Shared.ClearAnalysisCache();
-        }
-    }
-
-    private static void PushScreenContextToResponseManager(string context)
-    {
-        // ConversationContextManager equivalent: inject into the next system prompt
-        // Uses the same approach as the macOS ConversationContextManager.screenContext
-        WinUIScreenContextBridge.SharedContext = context;
+        OnPropertyChanged(nameof(IsMeetingActive));
+        if (evt.Type is not (Models.SessionEventType.Stopped or Models.SessionEventType.Cleared)) return;
+        // Captures hold screen content, so they end with the meeting.
+        DismissCodePanel();
+        _records.Clear();
+        _currentIndex = 0;
+        _lastSource = null;
+        _area.Clear();
+        NotifyRecord();
+        OnPropertyChanged(nameof(CanRecapture));
+        PushScreenContext(string.Empty);
+        CodeAnalysisService.Shared.ClearAnalysisCache();
     }
 
     private void NotifyBusy()
     {
         OnPropertyChanged(nameof(IsBusy));
-        NotifyCaptureAvailability();
+        OnPropertyChanged(nameof(IsBusyOnCurrent));
+        OnPropertyChanged(nameof(FollowUpLabels));
     }
 
-    private void NotifyCaptureAvailability()
-    {
-        OnPropertyChanged(nameof(IsAvailableForUser));
-        OnPropertyChanged(nameof(IsMeetingActive));
-        OnPropertyChanged(nameof(CanCaptureSelectedTarget));
-        OnPropertyChanged(nameof(CaptureAvailabilityText));
-    }
-
-    private void HandleAccessChanged(object? sender, PropertyChangedEventArgs e) => NotifyCaptureAvailability();
-
-    /// <summary>
-    /// Ensures the given action runs on the UI thread via DispatcherQueue.
-    /// Use this when property updates originate from background threads.
-    /// </summary>
-    private void DispatchToUI(Action action)
-    {
-        if (_dispatcherQueue.HasThreadAccess)
-        {
-            action();
-        }
-        else
-        {
-            _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal,
-                () => action());
-        }
-    }
+    private void HandleAccessChanged(object? sender, PropertyChangedEventArgs e) => OnPropertyChanged(nameof(IsAvailableForUser));
 
     // ── INotifyPropertyChanged ────────────────────────────────
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -501,7 +689,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
 
     private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
-        if (Equals(field, value)) return false;
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value;
         OnPropertyChanged(name);
         return true;
@@ -512,8 +700,10 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         SupabaseService.Shared.PropertyChanged -= HandleAccessChanged;
         SubscriptionService.Shared.PropertyChanged -= HandleAccessChanged;
-        _cts?.Cancel();
-        _cts?.Dispose();
+        _pipelineCts?.Cancel();
+        _pipelineCts?.Dispose();
+        _followUpCts?.Cancel();
+        _followUpCts?.Dispose();
     }
 }
 

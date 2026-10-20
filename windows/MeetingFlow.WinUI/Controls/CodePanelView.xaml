@@ -1,4 +1,4 @@
-<!-- CodePanelView.xaml — Code capture analysis and solution panel -->
+<!-- CodePanelView.xaml — Capture panel: what was read off the screen, the solution, and follow-ups -->
 <UserControl
     x:Class="MeetingFlow.WinUI.Controls.CodePanelView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -36,9 +36,22 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="SectionLabelStyle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="CharacterSpacing" Value="90"/>
+        </Style>
+        <Style x:Key="PanelPillButtonStyle" TargetType="Button">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="10,0"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="FontSize" Value="11"/>
+        </Style>
     </UserControl.Resources>
 
-    <Border Background="{ThemeResource ScreenInsightBackground}"
+    <Border x:Name="PanelSurface"
+            Background="{ThemeResource ScreenInsightBackground}"
             BorderBrush="{ThemeResource CardBorder}"
             BorderThickness="1"
             CornerRadius="14"
@@ -49,10 +62,9 @@
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
 
-
-            <!-- Header with tab switcher -->
             <Button Grid.Row="0" x:Name="ResizeGrip" HorizontalAlignment="Stretch" Height="16" MinHeight="0"
                     Padding="0" Background="Transparent" BorderThickness="0"
                     AutomationProperties.Name="Resize Screen insight"
@@ -60,52 +72,70 @@
                     KeyDown="ResizeGrip_KeyDown">
                 <Border Width="32" Height="3" CornerRadius="2" Background="{ThemeResource TextDimmed}"/>
             </Button>
-            <Grid Grid.Row="1">
+
+            <!-- Header: tabs, history, status, actions -->
+            <Grid Grid.Row="1" ColumnSpacing="8">
                 <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <Border CornerRadius="16" Background="{ThemeResource CaptureTabGroupBackground}" HorizontalAlignment="Left" Padding="2" Visibility="{x:Bind ShowCodeTabs, Mode=OneWay}">
-                <StackPanel Orientation="Horizontal" Spacing="2">
-                    <RadioButton x:Name="ProblemTab" GroupName="CapturePanelTabs" Content="Screen" IsChecked="{x:Bind IsProblemTab, Mode=OneWay}" Checked="TabChanged"
-                                  Style="{StaticResource CaptureTabStyle}" AutomationProperties.Name="Screen insight tab"/>
-                    <RadioButton x:Name="SolutionTab" GroupName="CapturePanelTabs" Content="Solution" IsChecked="{x:Bind IsSolutionTab, Mode=OneWay}" IsEnabled="{x:Bind HasSolutionCode, Mode=OneWay}"
-                                 Visibility="{x:Bind ShowSolutionTab, Mode=OneWay}"
-                                  Checked="TabChanged" Style="{StaticResource CaptureTabStyle}" AutomationProperties.Name="Solution tab"/>
-                </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton x:Name="ProblemTab" GroupName="CapturePanelTabs" Content="Screen" IsChecked="{x:Bind IsProblemTab, Mode=OneWay}" Checked="TabChanged"
+                                     Style="{StaticResource CaptureTabStyle}" AutomationProperties.Name="Screen insight tab"/>
+                        <RadioButton x:Name="SolutionTab" GroupName="CapturePanelTabs" Content="{x:Bind SolutionTabTitle, Mode=OneWay}" IsChecked="{x:Bind IsSolutionTab, Mode=OneWay}" IsEnabled="{x:Bind HasSolutionCode, Mode=OneWay}"
+                                     Visibility="{x:Bind ShowSolutionTab, Mode=OneWay}"
+                                     Checked="TabChanged" Style="{StaticResource CaptureTabStyle}" AutomationProperties.Name="Solution tab"/>
+                    </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="{x:Bind ShowInsightHeader, Mode=OneWay}"><local:AppIcon Glyph="screen" FontSize="11"/><TextBlock Text="Screen insight" FontSize="12" FontWeight="SemiBold"/></StackPanel>
+
+                <!-- Earlier captures in this meeting. Paging is free: nothing is re-read. -->
+                <Border Grid.Column="1" CornerRadius="12" Background="{ThemeResource CaptureTabGroupBackground}" Padding="2,0" Visibility="{x:Bind HasHistory, Mode=OneWay}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Click="PreviousCapture_Click" IsEnabled="{x:Bind HasPreviousCapture, Mode=OneWay}" Width="22" Height="22" Padding="0" MinWidth="0" MinHeight="0"
+                                Background="Transparent" BorderThickness="0" CornerRadius="11"
+                                AutomationProperties.Name="Earlier capture" ToolTipService.ToolTip="Earlier capture (Left arrow)">
+                            <local:AppIcon Glyph="&#xE76B;" FontSize="9"/>
+                        </Button>
+                        <TextBlock Text="{x:Bind HistoryLabel, Mode=OneWay}" FontSize="10" FontFamily="Consolas" VerticalAlignment="Center" Foreground="{ThemeResource TextSecondary}"/>
+                        <Button Click="NextCapture_Click" IsEnabled="{x:Bind HasNextCapture, Mode=OneWay}" Width="22" Height="22" Padding="0" MinWidth="0" MinHeight="0"
+                                Background="Transparent" BorderThickness="0" CornerRadius="11"
+                                AutomationProperties.Name="Later capture" ToolTipService.ToolTip="Later capture (Right arrow)">
+                            <local:AppIcon Glyph="&#xE76C;" FontSize="9"/>
+                        </Button>
+                    </StackPanel>
                 </Border>
 
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Visibility="{x:Bind ShowInsightHeader, Mode=OneWay}"><local:AppIcon Glyph="screen" FontSize="11"/><TextBlock Text="Screen insight" FontSize="12" FontWeight="SemiBold"/></StackPanel>
-                <!-- Copy button -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-                <!-- Labelled (macOS parity): a bare circular arrow beside Close read as
-                     "refresh the capture", not "write another solution". -->
-                <Button Click="RegenerateButton_Click" IsEnabled="{x:Bind CanRegenerate, Mode=OneWay}" Visibility="{x:Bind ShowRegenerate, Mode=OneWay}"
-                        Height="28" Padding="10,0" CornerRadius="14" AutomationProperties.Name="Regenerate solution" ToolTipService.ToolTip="Write a different solution">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <local:AppIcon Glyph="refresh" FontSize="11"/>
-                        <TextBlock Text="Regenerate" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button Click="CopyButton_Click" IsEnabled="{x:Bind CanCopy, Mode=OneWay}"
-                    AutomationProperties.Name="Copy code to clipboard"
-                        Padding="6,4" CornerRadius="6"
-                        ToolTipService.ToolTip="Copy to clipboard">
-                    <local:AppIcon Glyph="&#xE8C8;" FontSize="12"/>
-                </Button>
-                <Button Click="DismissButton_Click" Width="28" Height="28" Padding="0" CornerRadius="14" AutomationProperties.Name="Close capture panel">
-                    <local:AppIcon Glyph="&#xE711;" FontSize="10"/>
-                </Button>
+                <TextBlock Grid.Column="2" Text="{x:Bind AnalysisStatusText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextSecondary}"
+                           VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+                    <Button Click="StopButton_Click" Visibility="{x:Bind IsBusy, Mode=OneWay}" Width="28" Height="28" Padding="0" CornerRadius="14"
+                            AutomationProperties.Name="Stop" ToolTipService.ToolTip="Stop (Esc)">
+                        <local:AppIcon Glyph="&#xE71A;" FontSize="10"/>
+                    </Button>
+                    <Button Click="CopyButton_Click" IsEnabled="{x:Bind CanCopy, Mode=OneWay}"
+                            AutomationProperties.Name="Copy code to clipboard"
+                            Padding="6,4" CornerRadius="6"
+                            ToolTipService.ToolTip="Copy (C)">
+                        <local:AppIcon Glyph="&#xE8C8;" FontSize="12"/>
+                    </Button>
+                    <Button Click="DismissButton_Click" Width="28" Height="28" Padding="0" CornerRadius="14" AutomationProperties.Name="Close capture panel">
+                        <local:AppIcon Glyph="&#xE711;" FontSize="10"/>
+                    </Button>
                 </StackPanel>
             </Grid>
 
-            <!-- Native capture/read phases use the same compact hierarchy as Mac. -->
+            <!-- Capture/read phases before there is a reading to show. -->
             <Grid Grid.Row="2" Visibility="{x:Bind IsAnalyzing, Mode=OneWay}" ColumnSpacing="12" Padding="4,12">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                 <Grid Width="104" Height="78">
                     <Border CornerRadius="10" Background="#157DD3FC"><local:AppIcon Glyph="screen" FontSize="22" Foreground="{ThemeResource AccentBlue}"/></Border>
-                    <Border CornerRadius="10" Background="{ThemeResource ScreenInsightBackground}" Visibility="{x:Bind HasCaptureThumbnail, Mode=OneWay}"><Image Source="{x:Bind CaptureThumbnail, Mode=OneWay}" Stretch="Uniform" AutomationProperties.Name="Captured window preview"/></Border>
+                    <Border CornerRadius="10" Background="{ThemeResource ScreenInsightBackground}" Visibility="{x:Bind HasCaptureThumbnail, Mode=OneWay}"><Image Source="{x:Bind CaptureThumbnail, Mode=OneWay}" Stretch="Uniform" AutomationProperties.Name="Captured preview"/></Border>
                 </Grid>
                 <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
                     <TextBlock Text="{x:Bind LoadingHeading, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource TextPrimary}"/>
@@ -115,22 +145,37 @@
                 </StackPanel>
             </Grid>
 
-            <!-- Content area -->
-            <ScrollViewer x:Name="CaptureContentScroll" Grid.Row="3" Height="{x:Bind PanelContentHeight, Mode=OneWay}" VerticalScrollBarVisibility="Auto">
-                <Grid>
+            <!-- Content area. The panel takes the keyboard only after Ctrl+Alt+T or a click
+                 on it (see ArmKeyboard): a panel that grabbed focus by default turned
+                 typing meant for another app into commands. -->
+            <ScrollViewer x:Name="CaptureContentScroll" Grid.Row="3" Height="{x:Bind PanelContentHeight, Mode=OneWay}" VerticalScrollBarVisibility="Auto"
+                          IsTabStop="True" AutomationProperties.Name="Capture panel content">
+                <StackPanel x:Name="ContentStack" Spacing="12">
                     <StackPanel Visibility="{x:Bind HasError, Mode=OneWay}" Spacing="8" HorizontalAlignment="Center" MaxWidth="400"><local:AppIcon Glyph="&#xE7BA;" FontSize="20" Foreground="{ThemeResource AccentOrange}"/>
-                        <TextBlock Text="Analysis Failed" HorizontalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TextPrimary}"/>
+                        <TextBlock Text="Couldn't read the screen" HorizontalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource TextPrimary}"/>
                         <TextBlock Text="{x:Bind ErrorText, Mode=OneWay}" TextAlignment="Center" FontSize="11" TextWrapping="Wrap" Foreground="{ThemeResource TextSecondary}"/>
-                        <Button Content="Retry Capture" Click="RetryButton_Click" HorizontalAlignment="Center" Padding="10,4" CornerRadius="14" FontSize="11" AutomationProperties.Name="Retry screen capture"/>
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                            <Button Content="Capture again" Click="RetryButton_Click" Style="{StaticResource PanelPillButtonStyle}" AutomationProperties.Name="Capture the screen again"/>
+                            <Button Content="Recapture" Click="RecaptureButton_Click" Style="{StaticResource PanelPillButtonStyle}" AutomationProperties.Name="Recapture the last window or area"/>
+                        </StackPanel>
                     </StackPanel>
-                    <!-- Problem view -->
-                    <StackPanel x:Name="ProblemPanel" Spacing="12"
-                                Visibility="{x:Bind ShowProblemPanel, Mode=OneWay}">
 
-                        <Border Width="104" Height="78" HorizontalAlignment="Left" CornerRadius="10" BorderBrush="{ThemeResource CardBorder}" BorderThickness="0.5" Visibility="{x:Bind HasCaptureThumbnail, Mode=OneWay}"><Image Source="{x:Bind CaptureThumbnail, Mode=OneWay}" Stretch="Uniform" AutomationProperties.Name="Captured window preview"/></Border>
-                        <TextBlock Text="{x:Bind KindLabel, Mode=OneWay}" Foreground="{x:Bind KindBrush, Mode=OneWay}" FontSize="11" FontWeight="SemiBold"/>
+                    <!-- Screen tab -->
+                    <StackPanel x:Name="ProblemPanel" Spacing="12" Visibility="{x:Bind ShowProblemPanel, Mode=OneWay}">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind KindLabel, Mode=OneWay}" Foreground="{x:Bind KindBrush, Mode=OneWay}" FontSize="11" FontWeight="SemiBold"/>
+                                <TextBlock Text="{x:Bind SourceName, Mode=OneWay}" FontSize="10" Foreground="{ThemeResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                            <Border Grid.Column="1" Width="54" Height="36" CornerRadius="6" BorderBrush="{ThemeResource CardBorder}" BorderThickness="0.5" Visibility="{x:Bind HasCaptureThumbnail, Mode=OneWay}"><Image Source="{x:Bind CaptureThumbnail, Mode=OneWay}" Stretch="UniformToFill" AutomationProperties.Name="Captured preview"/></Border>
+                        </Grid>
                         <TextBlock Text="{x:Bind Headline, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                        <TextBlock Text="{x:Bind KeyPointsText, Mode=OneWay}" Foreground="{ThemeResource TextSecondary}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                        <!-- Say: one sentence to say out loud about this screen. -->
+                        <Border Visibility="{x:Bind HasSay, Mode=OneWay}" Background="#187D7BFF" BorderBrush="#307D7BFF" BorderThickness="0.75" CornerRadius="10" Padding="12,9">
+                            <StackPanel Spacing="4"><TextBlock Text="SAY" FontSize="9" FontWeight="Bold" Foreground="{x:Bind KindBrush, Mode=OneWay}"/><TextBlock Text="{x:Bind Say, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="12.5" TextWrapping="Wrap" IsTextSelectionEnabled="True"/></StackPanel>
+                        </Border>
+                        <TextBlock Text="{x:Bind KeyPointsText, Mode=OneWay}" Foreground="{ThemeResource TextSecondary}" FontSize="12" LineHeight="20" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                         <Border Visibility="{x:Bind HasAsk, Mode=OneWay}" Background="#1534D399" CornerRadius="10" Padding="12,9">
                             <StackPanel Spacing="4"><TextBlock Text="ASK" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource AccentGreen}"/><TextBlock Text="{x:Bind Ask, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True"/></StackPanel>
                         </Border>
@@ -138,50 +183,49 @@
                         <Border Visibility="{x:Bind HasWatchOut, Mode=OneWay}" Background="#15FBBF24" CornerRadius="10" Padding="12,9">
                             <StackPanel Spacing="4"><TextBlock Text="WATCH" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource StatusWarning}"/><TextBlock Text="{x:Bind WatchOut, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True"/></StackPanel>
                         </Border>
-                        <!-- Problem statement -->
                         <StackPanel Spacing="4" Visibility="{x:Bind HasProblem, Mode=OneWay}">
-                            <TextBlock Text="PROBLEM" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource TextDimmed}"/>
-                            <TextBlock Text="{x:Bind ProblemStatement, Mode=OneWay}"
-                                       TextWrapping="Wrap" FontSize="13"
-                                       Foreground="{ThemeResource TextPrimary}"/>
+                            <TextBlock Text="{x:Bind ProblemLabel, Mode=OneWay}" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
+                            <TextBlock Text="{x:Bind ProblemStatement, Mode=OneWay}" TextWrapping="Wrap" FontSize="13" Foreground="{ThemeResource TextPrimary}" IsTextSelectionEnabled="True"/>
                         </StackPanel>
-
-                        <!-- Extracted code -->
-                        <StackPanel Spacing="4"
-                                    Visibility="{x:Bind HasExtractedCode, Mode=OneWay}">
-                            <TextBlock Text="CODE" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource TextDimmed}"/>
+                        <StackPanel Spacing="4" Visibility="{x:Bind HasExamples, Mode=OneWay}">
+                            <TextBlock Text="EXAMPLES" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
+                            <TextBlock Text="{x:Bind ExamplesText, Mode=OneWay}" TextWrapping="Wrap" FontSize="11.5" FontFamily="Consolas" Foreground="{ThemeResource TextPrimary}" IsTextSelectionEnabled="True"/>
+                        </StackPanel>
+                        <StackPanel Spacing="4" Visibility="{x:Bind HasExtractedCode, Mode=OneWay}">
+                            <TextBlock Text="CODE ON SCREEN" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
                             <Border Background="#20000000" CornerRadius="6" Padding="10">
-                                <local:SyntaxHighlightedCodeBlock
-                                    CodeText="{x:Bind ExtractedCode, Mode=OneWay}"
-                                    Language="{x:Bind DetectedLanguage, Mode=OneWay}"/>
+                                <local:SyntaxHighlightedCodeBlock CodeText="{x:Bind ExtractedCode, Mode=OneWay}" Language="{x:Bind DetectedLanguage, Mode=OneWay}"/>
                             </Border>
                         </StackPanel>
-
-                        <!-- Constraints -->
-                        <StackPanel Spacing="4"
-                                    Visibility="{x:Bind HasConstraints, Mode=OneWay}">
-                            <TextBlock Text="CONSTRAINTS" FontSize="10" FontWeight="SemiBold"
-                                       Foreground="{ThemeResource TextDimmed}"/>
-                            <TextBlock Text="{x:Bind Constraints, Mode=OneWay}"
-                                       TextWrapping="Wrap" FontSize="12"
-                                       Foreground="{ThemeResource TextSecondary}"/>
+                        <StackPanel Spacing="4" Visibility="{x:Bind HasConstraints, Mode=OneWay}">
+                            <TextBlock Text="CONSTRAINTS" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
+                            <TextBlock Text="{x:Bind Constraints, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" Foreground="{ThemeResource TextSecondary}"/>
                         </StackPanel>
                     </StackPanel>
 
-                    <!-- Solution view -->
-                    <StackPanel x:Name="SolutionPanel" Spacing="12"
-                                Visibility="{x:Bind IsSolutionTab, Mode=OneWay}">
-                        <!-- Approach -->
-                        <StackPanel Spacing="4">
-                            <TextBlock Text="━  APPROACH" FontSize="10" FontWeight="SemiBold" CharacterSpacing="90"
-                                       Foreground="{ThemeResource TextDimmed}"/>
-                            <TextBlock Text="{x:Bind SolutionApproach, Mode=OneWay}"
-                                       TextWrapping="Wrap" FontSize="13"
-                                       Foreground="{ThemeResource TextPrimary}"/>
+                    <!-- Solution tab -->
+                    <StackPanel x:Name="SolutionPanel" Spacing="12" Visibility="{x:Bind IsSolutionTab, Mode=OneWay}">
+                        <Grid ColumnSpacing="6">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                            <ComboBox x:Name="LanguageBox" MinWidth="0" Height="28" FontSize="11" CornerRadius="14" SelectionChanged="LanguageBox_SelectionChanged"
+                                      IsEnabled="{x:Bind CanChooseLanguage, Mode=OneWay}"
+                                      AutomationProperties.Name="Solution language"
+                                      ToolTipService.ToolTip="Solution language. Changing it writes a new solution (uses AI credits)."/>
+                            <ToggleButton Grid.Column="1" IsChecked="{x:Bind IsTypingMode, Mode=OneWay}" Click="TypingButton_Click" Height="28" Padding="10,0" MinHeight="0" CornerRadius="14" FontSize="11"
+                                          AutomationProperties.Name="Typing mode" ToolTipService.ToolTip="One line at a time, large, for typing it in (L). Ctrl+Alt+J / K move the line.">
+                                <StackPanel Orientation="Horizontal" Spacing="5"><local:AppIcon Glyph="&#xE765;" FontSize="11"/><TextBlock Text="Typing mode"/></StackPanel>
+                            </ToggleButton>
+                            <!-- Labelled (macOS parity): a bare circular arrow read as "refresh the capture". -->
+                            <Button Grid.Column="3" Click="RegenerateButton_Click" IsEnabled="{x:Bind CanRegenerate, Mode=OneWay}" Style="{StaticResource PanelPillButtonStyle}"
+                                    AutomationProperties.Name="Regenerate solution" ToolTipService.ToolTip="Write a different solution (R). Uses AI credits.">
+                                <StackPanel Orientation="Horizontal" Spacing="5"><local:AppIcon Glyph="refresh" FontSize="11"/><TextBlock Text="Regenerate" FontWeight="SemiBold" VerticalAlignment="Center"/></StackPanel>
+                            </Button>
+                        </Grid>
 
-                    </StackPanel>
+                        <StackPanel Spacing="4" Visibility="{x:Bind HasApproach, Mode=OneWay}">
+                            <TextBlock Text="━  SAY THIS" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
+                            <TextBlock Text="{x:Bind SolutionApproach, Mode=OneWay}" TextWrapping="Wrap" FontSize="13.5" Foreground="{ThemeResource TextPrimary}" IsTextSelectionEnabled="True"/>
+                        </StackPanel>
 
                         <local:ChipFlowPanel Spacing="8" CenterRows="False">
                             <Border MaxWidth="360" Background="#2034D399" BorderBrush="#4034D399" BorderThickness="0.5" CornerRadius="10" Padding="8,4" Visibility="{x:Bind HasTimeComplexity, Mode=OneWay}">
@@ -190,38 +234,96 @@
                             <Border MaxWidth="360" Background="#205B9BFF" BorderBrush="#405B9BFF" BorderThickness="0.5" CornerRadius="10" Padding="8,4" Visibility="{x:Bind HasSpaceComplexity, Mode=OneWay}">
                                 <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="SPACE" FontSize="9" FontWeight="Bold" VerticalAlignment="Center" Foreground="{ThemeResource TextDimmed}"/><TextBlock Grid.Column="1" Text="{x:Bind SpaceComplexity, Mode=OneWay}" TextWrapping="Wrap" FontSize="11" FontFamily="Consolas" Foreground="{ThemeResource AccentBlue}"/></Grid>
                             </Border>
+                            <Border MaxWidth="360" Background="{x:Bind ChecksBackground, Mode=OneWay}" BorderThickness="0.5" CornerRadius="10" Padding="8,4" Visibility="{x:Bind HasChecks, Mode=OneWay}">
+                                <Grid ColumnSpacing="6"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="EXAMPLES" FontSize="9" FontWeight="Bold" VerticalAlignment="Center" Foreground="{ThemeResource TextDimmed}"/><TextBlock Grid.Column="1" Text="{x:Bind ChecksSummary, Mode=OneWay}" FontSize="11" FontFamily="Consolas" Foreground="{ThemeResource TextPrimary}"/></Grid>
+                            </Border>
                         </local:ChipFlowPanel>
-                        <!-- Solution code -->
-                        <StackPanel Spacing="4"
-                                    Visibility="{x:Bind HasSolutionCode, Mode=OneWay}">
-                            <TextBlock Text="━  SOLUTION" FontSize="10" FontWeight="SemiBold" CharacterSpacing="90"
-                                       Foreground="{ThemeResource TextDimmed}"/>
+
+                        <!-- A bug fix says what changed before showing the code. -->
+                        <Border Visibility="{x:Bind HasChanges, Mode=OneWay}" Background="#1534D399" CornerRadius="10" Padding="12,9">
+                            <StackPanel Spacing="4"><TextBlock Text="WHAT CHANGED" FontSize="9" FontWeight="Bold" Foreground="{ThemeResource AccentGreen}"/><TextBlock Text="{x:Bind Changes, Mode=OneWay}" Foreground="{ThemeResource TextPrimary}" FontSize="12" TextWrapping="Wrap" IsTextSelectionEnabled="True"/></StackPanel>
+                        </Border>
+
+                        <!-- Typing mode: the current line, large, with where you are. -->
+                        <Border Visibility="{x:Bind IsTypingMode, Mode=OneWay}" Background="#1A7DD3FC" BorderBrush="#407DD3FC" BorderThickness="0.75" CornerRadius="10" Padding="12,10">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="{x:Bind TypingPosition, Mode=OneWay}" FontSize="10" FontWeight="SemiBold" Foreground="{ThemeResource AccentBlue}"/>
+                                <TextBlock Text="{x:Bind TypingLineText, Mode=OneWay}" FontSize="18" FontFamily="Cascadia Code, Consolas" Foreground="{ThemeResource TextPrimary}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
+                                <TextBlock Text="Ctrl+Alt+J next line · Ctrl+Alt+K previous line" FontSize="10" Foreground="{ThemeResource TextSecondary}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel x:Name="SolutionCodeSection" Spacing="4" Visibility="{x:Bind HasSolutionCode, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind SolutionCodeLabel, Mode=OneWay}" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
+                            <TextBlock Text="{x:Bind ChangedLinesText, Mode=OneWay}" Visibility="{x:Bind HasChangedLines, Mode=OneWay}" FontSize="10.5" Foreground="{ThemeResource AccentGreen}"/>
                             <Border Background="#20000000" BorderBrush="{ThemeResource CardBorder}" BorderThickness="0.5" CornerRadius="10" Padding="12">
-                                <local:SyntaxHighlightedCodeBlock
-                                    CodeText="{x:Bind SolutionCode, Mode=OneWay}"
-                                    Language="{x:Bind DetectedLanguage, Mode=OneWay}"/>
+                                <local:SyntaxHighlightedCodeBlock CodeText="{x:Bind SolutionCode, Mode=OneWay}" Language="{x:Bind SolutionLanguageLabel, Mode=OneWay}"/>
                             </Border>
                         </StackPanel>
 
-                        <StackPanel Spacing="6" Visibility="{x:Bind HasExplanation, Mode=OneWay}">
-                            <TextBlock Text="━  EXPLANATION" FontSize="10" FontWeight="SemiBold" CharacterSpacing="90" Foreground="{ThemeResource TextDimmed}"/>
+                        <StackPanel x:Name="SolutionChecksSection" Spacing="10" Visibility="{x:Bind HasChecksOrEdgeCases, Mode=OneWay}">
+                            <StackPanel Spacing="4" Visibility="{x:Bind HasChecks, Mode=OneWay}">
+                                <TextBlock Text="━  CHECKED ON THE EXAMPLES" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
+                                <TextBlock Text="{x:Bind ChecksText, Mode=OneWay}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Foreground="{ThemeResource TextPrimary}" IsTextSelectionEnabled="True"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4" Visibility="{x:Bind HasEdgeCases, Mode=OneWay}">
+                                <TextBlock Text="━  EDGE CASES" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
+                                <TextBlock Text="{x:Bind EdgeCasesText, Mode=OneWay}" FontSize="12" LineHeight="20" TextWrapping="Wrap" Foreground="{ThemeResource TextPrimary}" IsTextSelectionEnabled="True"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel x:Name="SolutionExplanationSection" Spacing="6" Visibility="{x:Bind HasExplanation, Mode=OneWay}">
+                            <TextBlock Text="━  HOW IT WORKS" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
                             <TextBlock Text="{x:Bind SolutionExplanation, Mode=OneWay}" FontSize="12" Foreground="{ThemeResource TextSecondary}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                         </StackPanel>
-</StackPanel>
+                    </StackPanel>
+
+                    <!-- Follow-ups: the latest note, then numbered chips (the number is the key). -->
+                    <StackPanel x:Name="FollowUpSection" Spacing="10" Visibility="{x:Bind ShowFollowUpSection, Mode=OneWay}">
+                        <Border Visibility="{x:Bind HasNote, Mode=OneWay}" Background="#0DFFFFFF" BorderBrush="{ThemeResource CardBorder}" BorderThickness="0.75" CornerRadius="10" Padding="12,10">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Bind NoteLabel, Mode=OneWay}" FontSize="9" FontWeight="Bold" CharacterSpacing="90" Foreground="{x:Bind KindBrush, Mode=OneWay}"/>
+                                    <ProgressRing Grid.Column="1" IsActive="{x:Bind IsNoteStreaming, Mode=OneWay}" Width="12" Height="12"/>
+                                </Grid>
+                                <TextBlock Text="{x:Bind NoteText, Mode=OneWay}" FontSize="12.5" LineHeight="20" TextWrapping="Wrap" Foreground="{ThemeResource TextPrimary}" IsTextSelectionEnabled="True"/>
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Spacing="6" Visibility="{x:Bind HasFollowUps, Mode=OneWay}">
+                            <TextBlock Text="━  ASK NEXT" Style="{StaticResource SectionLabelStyle}" Foreground="{ThemeResource TextDimmed}"/>
+                            <ItemsControl x:Name="FollowUpChips">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><local:ChipFlowPanel Spacing="6" CenterRows="False"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Button Tag="{Binding Number}" Click="FollowUpChip_Click" Height="28" Padding="6,0,10,0" MinHeight="0" CornerRadius="14" FontSize="11"
+                                                AutomationProperties.Name="{Binding Label}" ToolTipService.ToolTip="{Binding Hint}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <Border Width="16" Height="16" CornerRadius="4" Background="#14FFFFFF">
+                                                    <TextBlock Text="{Binding Number}" FontSize="9.5" FontFamily="Consolas" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </StackPanel>
 
                     <!-- Empty state -->
-                    <StackPanel Visibility="{x:Bind ShowEmptyState, Mode=OneWay}"
-                                HorizontalAlignment="Center" VerticalAlignment="Center"
-                                Spacing="8" Margin="0,32">
-                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8B7;"
-                                  FontSize="28" Foreground="{ThemeResource TextDimmed}"
-                                  HorizontalAlignment="Center"/>
-                        <TextBlock Text="Press Ctrl+Alt+S to capture screen"
-                                   FontSize="12" Foreground="{ThemeResource TextDimmed}"
-                                   HorizontalAlignment="Center"/>
+                    <StackPanel Visibility="{x:Bind ShowEmptyState, Mode=OneWay}" HorizontalAlignment="Center" Spacing="8" Margin="0,32">
+                        <FontIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8B7;" FontSize="28" Foreground="{ThemeResource TextDimmed}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Press Ctrl+Alt+S, then drag an area, click a window, or press F" FontSize="12" Foreground="{ThemeResource TextDimmed}" HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center"/>
                     </StackPanel>
-                </Grid>
+                </StackPanel>
             </ScrollViewer>
+
+            <!-- Key hint, only while the panel holds the keyboard. -->
+            <TextBlock Grid.Row="4" Text="1–6 follow-ups · J/K scroll · T tab · L typing · C copy · ←/→ history · Esc"
+                       Visibility="{x:Bind KeyboardArmed, Mode=OneWay}" FontSize="10" HorizontalAlignment="Center" Foreground="{ThemeResource TextSecondary}"/>
         </Grid>
     </Border>
 </UserControl>

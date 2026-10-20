@@ -28,6 +28,11 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyAnswerNote    = 28;   // Ctrl+Alt+N
     public const int HotkeyAnswerNow     = 29;   // Ctrl+Alt+Enter
     public const int HotkeySelectArea    = 30;   // Ctrl+Alt+A — the exception: registered at all times
+    public const int HotkeyRecapture     = 31;   // Ctrl+Alt+R — registered at all times, like Ctrl+Alt+S
+    // Capture panel (registered only while the panel is open; see SetCapturePanelShortcutsEnabled).
+    public const int HotkeyPanelDown     = 32;   // Ctrl+Alt+J
+    public const int HotkeyPanelUp       = 33;   // Ctrl+Alt+K
+    public const int HotkeyPanelTab      = 34;   // Ctrl+Alt+T
     public const int RefineShortcutCount = 5;
 
     private IntPtr _hwnd;
@@ -68,6 +73,10 @@ public sealed class HotkeyService : IDisposable
         // Ctrl+Alt+A → Select area. Any time, like Ctrl+Alt+S: a question about
         // the screen does not wait for a meeting (macOS ⌥⌘A).
         RegisterOrWarn("Ctrl + Alt + A", HotkeySelectArea, ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat, VirtualKey.A, () => OnSelectAreaShortcut?.Invoke());
+
+        // Ctrl+Alt+R → take the last window or area again and read it, with no picker:
+        // the fast loop when the problem on the same screen changes (macOS ⌥⌘R).
+        RegisterOrWarn("Ctrl + Alt + R", HotkeyRecapture, ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat, VirtualKey.R, () => OnRecaptureShortcut?.Invoke());
         ReportRegistrationFailures();
     }
 
@@ -85,6 +94,28 @@ public sealed class HotkeyService : IDisposable
     public event Action? OnAnswerNoteShortcut;
     public event Action? OnAnswerNowShortcut;
     public event Action? OnSelectAreaShortcut;
+    public event Action? OnRecaptureShortcut;
+    /// <summary>+1 scrolls the capture panel down (Ctrl+Alt+J), −1 up (Ctrl+Alt+K).</summary>
+    public event Action<int>? OnCapturePanelScroll;
+    public event Action? OnCapturePanelTab;
+
+    /// <summary>
+    /// Ctrl+Alt+J / K scroll the capture panel (or step lines in typing mode) and Ctrl+Alt+T
+    /// gives it the keyboard, without leaving the editor the user is typing in. They take
+    /// keys from other apps, so they exist only while the panel is open (macOS parity).
+    /// </summary>
+    public void SetCapturePanelShortcutsEnabled(bool enabled)
+    {
+        Unregister(HotkeyPanelDown);
+        Unregister(HotkeyPanelUp);
+        Unregister(HotkeyPanelTab);
+        if (!enabled || _hwnd == IntPtr.Zero) return;
+        const ModifierKeys panel = ModifierKeys.Ctrl | ModifierKeys.Alt;
+        RegisterOrWarn("Ctrl + Alt + J / K", HotkeyPanelDown, panel, VirtualKey.J, () => OnCapturePanelScroll?.Invoke(1));
+        RegisterOrWarn("Ctrl + Alt + J / K", HotkeyPanelUp, panel, VirtualKey.K, () => OnCapturePanelScroll?.Invoke(-1));
+        RegisterOrWarn("Ctrl + Alt + T", HotkeyPanelTab, panel | ModifierKeys.NoRepeat, VirtualKey.T, () => OnCapturePanelTab?.Invoke());
+        ReportRegistrationFailures();
+    }
 
     /// <summary>
     /// Refine, answer-browse and note shortcuts take keys from every other app while
@@ -185,6 +216,10 @@ public sealed class HotkeyService : IDisposable
         D1    = 0x31,
         Enter = 0x0D,
         A     = 0x41,
+        R     = 0x52,
+        J     = 0x4A,
+        K     = 0x4B,
+        T     = 0x54,
         OpenBracket  = 0xDB,
         CloseBracket = 0xDD,
     }

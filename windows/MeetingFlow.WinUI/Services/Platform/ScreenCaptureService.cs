@@ -75,6 +75,62 @@ public sealed class ScreenCaptureService
             .ToArray();
     }
 
+    /// <summary>
+    /// Capturable windows front to back, with their visible bounds, for the capture
+    /// picker's hover and Tab order. EnumWindows walks top-level windows in z-order;
+    /// cloaked windows (suspended store apps, other virtual desktops) are skipped,
+    /// and bounds come from DWM so the invisible resize border is not included.
+    /// </summary>
+    public IReadOnlyList<CaptureTarget> GetWindowsFrontToBack()
+    {
+        var targets = new List<CaptureTarget>();
+        var currentProcessId = Environment.ProcessId;
+        EnumWindows((window, _) =>
+        {
+            if (window == IntPtr.Zero || !IsWindowVisible(window) || IsIconic(window) || IsCloaked(window)) return true;
+            GetWindowThreadProcessId(window, out var processId);
+            if (processId == currentProcessId || IsToolWindow(window)) return true;
+            var title = GetWindowTitle(window);
+            if (string.IsNullOrWhiteSpace(title)) return true;
+            var bounds = VisibleBounds(window);
+            if (bounds.Width < 160 || bounds.Height < 120) return true;
+            targets.Add(new CaptureTarget(window, title, title, bounds, IsMonitor: false, ProcessId: processId));
+            return true;
+        }, IntPtr.Zero);
+        return targets;
+    }
+
+    /// <summary>
+    /// The window's own pixels, even where another window covers it. Null when the
+    /// window closed or Windows Graphics Capture is unavailable.
+    /// </summary>
+    public async Task<Bitmap?> CaptureWindowBitmapAsync(IntPtr window)
+    {
+        try
+        {
+            if (window == IntPtr.Zero || !IsWindowVisible(window)) return null;
+            return await Task.Run(() => GraphicsWindowCapture.CaptureAsync(window));
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Error("Window capture failed", ex);
+            return null;
+        }
+    }
+
+    private static Rectangle VisibleBounds(IntPtr window)
+    {
+        if (DwmGetWindowAttribute(window, 9 /* DWMWA_EXTENDED_FRAME_BOUNDS */, out RECT frame, Marshal.SizeOf<RECT>()) == 0)
+            return ToRectangle(frame);
+        return GetWindowRect(window, out var rect) ? ToRectangle(rect) : Rectangle.Empty;
+    }
+
+    private static bool IsCloaked(IntPtr window) =>
+        DwmGetWindowAttribute(window, 14 /* DWMWA_CLOAKED */, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
+
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out RECT value, int size);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
     /// <summary>A captured window as the JPEG that is uploaded, plus its fingerprint (null if it could not be reduced).</summary>
     public sealed record ScreenCapturePayload(string Base64Jpeg, CaptureSignature? Signature);
 
@@ -127,9 +183,9 @@ public sealed class ScreenCaptureService
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsIconic(IntPtr window);
 
-    internal static byte[] EncodeDownscaledJpeg(Image source)
+    internal static byte[] EncodeDownscaledJpeg(Image source, int maxDimension = MaxImageDimension)
     {
-        var scale = Math.Min(1.0, (double)MaxImageDimension / Math.Max(source.Width, source.Height));
+        var scale = Math.Min(1.0, (double)maxDimension / Math.Max(source.Width, source.Height));
         var targetWidth = Math.Max(1, (int)(source.Width * scale));
         var targetHeight = Math.Max(1, (int)(source.Height * scale));
 

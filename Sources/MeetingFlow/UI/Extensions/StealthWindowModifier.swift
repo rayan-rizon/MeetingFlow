@@ -57,7 +57,35 @@ private struct FollowsStealthMode: ViewModifier {
     @AppStorage("isStealthMode") private var isStealthMode = true
 
     func body(content: Content) -> some View {
-        content.stealthModeWindow(isStealthMode: isStealthMode)
+        content
+            .stealthModeWindow(isStealthMode: isStealthMode)
+            .background(OverlayPopoverRaiser())
+    }
+}
+
+/// Lifts a popover's window above the overlay.
+///
+/// The overlay is a `.floating` panel that never activates the app, so the
+/// window AppKit creates for a popover it opens kept an ordinary level and
+/// opened *behind* the app the user was working in — the capture options
+/// appeared to do nothing. Raising it to the pop-up menu level (and letting it
+/// join every Space, like the overlay) keeps it in front.
+private struct OverlayPopoverRaiser: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { RaisingView() }
+    func updateNSView(_ nsView: NSView, context: Context) { (nsView as? RaisingView)?.raise() }
+
+    private final class RaisingView: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            raise()
+        }
+
+        func raise() {
+            guard let window else { return }
+            if window.level < .popUpMenu { window.level = .popUpMenu }
+            window.collectionBehavior.insert([.canJoinAllSpaces, .fullScreenAuxiliary])
+            window.orderFrontRegardless()
+        }
     }
 }
 

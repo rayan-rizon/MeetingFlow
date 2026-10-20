@@ -483,6 +483,8 @@ struct OverlayView: View {
                 headerActionsBody
             }
         }
+        // Above the glass container, so the stack badge is never drawn behind it.
+        .captureStackDecorations(captureVM)
         .opacity(hovering ? 1.0 : 0.88)
     }
 
@@ -535,64 +537,21 @@ struct OverlayView: View {
                 .opacity(hasCopyableResponse ? 1.0 : 0.4)
                 .disabled(!hasCopyableResponse)
 
-                // Screen Capture button — disabled unless meeting is active
+                // Screen capture: one button, one overlay. Drag for an area,
+                // click for a window, F for the whole screen. The menu beside it
+                // holds the other two ways in, each with its shortcut.
                 if captureVM.isPremiumUser {
                     let isBusy = captureVM.isCapturing || captureVM.isAnalyzing || captureVM.isSolving
-                    let meetingReady = captureVM.isMeetingActive
 
                     TranscriptActionButton(
-                        icon: isBusy ? "camera.fill" : "camera",
-                        color: isBusy ? .statusInfo : (meetingReady ? .secondary : .secondary),
-                        tooltip: meetingReady
-                            ? (captureVM.selectedTarget == nil
-                                ? "Choose a window to capture (⌥⌘S)"
-                                : "Capture \(captureVM.selectedTarget?.displayName ?? "selected window") (⌥⌘S)")
-                            : "Start a meeting first to capture a window",
+                        icon: isBusy ? "camera.fill" : "camera.viewfinder",
+                        color: isBusy ? .statusInfo : .secondary,
+                        tooltip: "Capture and read: drag an area, click a window, or F for full screen (⌥⌘S)",
                         isActive: isBusy,
-                        action: { captureVM.captureAndAnalyze() }
+                        action: { captureVM.beginCapture() }
                     )
-                    .opacity(meetingReady || isBusy ? 1.0 : 0.35)
-                    .disabled(!meetingReady && !isBusy)
-                    .popover(isPresented: captureTargetPickerPresentation, arrowEdge: .bottom) {
-                        CaptureTargetPickerView(viewModel: captureVM)
-                            .followsStealthMode()
-                    }
 
-                    // Keep this control the same width for every target. A long
-                    // window title used to move the whole action cluster each
-                    // time the selected window changed; the full name belongs
-                    // in the picker and the tooltip, not the live toolbar.
-                    Button {
-                        captureVM.presentTargetPicker()
-                    } label: {
-                        Image(systemName: "macwindow")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 30, height: 24)
-                            .overlay(alignment: .topTrailing) {
-                                if captureVM.selectedTarget != nil {
-                                    Circle()
-                                        .fill(Color.statusInfo)
-                                        .frame(width: 5, height: 5)
-                                        .offset(x: -2, y: 2)
-                                }
-                            }
-                            .background {
-                                if #unavailable(macOS 26.0) {
-                                    Capsule().fill(Color.primary.opacity(0.06))
-                                }
-                            }
-                    }
-                    .buttonStyle(.plain)
-                    .meetingFlowCapsuleGlass()
-                    .disabled(!meetingReady || isBusy)
-                    .opacity(meetingReady ? 1.0 : 0.35)
-                    .accessibilityLabel(captureVM.selectedTarget.map {
-                        "Change capture window, currently \($0.displayName)"
-                    } ?? "Choose capture window")
-                    .help(captureVM.selectedTarget.map {
-                        "Capture target: \($0.displayName), \($0.detail). Click to change."
-                    } ?? "Choose a window to capture")
+                    CaptureOptionsButton(captureVM: captureVM)
                 } else {
                     // Locked state reads as locked *before* the click. Previously
                     // this was a slightly dimmer camera that threw the whole
@@ -1461,23 +1420,6 @@ struct OverlayView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 10)
-    }
-
-    /// AppKit closes a popover from inside its current view-update transaction.
-    /// Writing an `@Published` presentation flag synchronously from that setter
-    /// produces SwiftUI's undefined-behaviour warning, so defer only the
-    /// framework-originated binding write to the next main-actor turn.
-    private var captureTargetPickerPresentation: Binding<Bool> {
-        Binding(
-            get: { captureVM.showTargetPicker },
-            set: { isPresented in
-                guard captureVM.showTargetPicker != isPresented else { return }
-                Task { @MainActor in
-                    await Task.yield()
-                    captureVM.showTargetPicker = isPresented
-                }
-            }
-        )
     }
 
     // ── Supporting UI Elements ───────────────────────────────────────

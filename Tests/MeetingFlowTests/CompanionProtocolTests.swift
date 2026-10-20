@@ -71,6 +71,18 @@ final class CompanionProtocolTests: XCTestCase {
         XCTAssertEqual(decoder.decode(envelope(["id": "b5", "sent": sent, "command": "capture_screen"], key: key), key: key, now: now), .captureScreen)
     }
 
+    func testThePhoneCanReadTheStackAndRunAFollowUpButOnlyKeys1To6() {
+        var decoder = CompanionCommandDecoder()
+        let key = Data(repeating: 9, count: 32)
+        let now = Date()
+        let sent = now.timeIntervalSince1970 * 1000
+        XCTAssertEqual(decoder.decode(envelope(["id": "c1", "sent": sent, "command": "read_stack"], key: key), key: key, now: now), .readStack)
+        XCTAssertEqual(decoder.decode(envelope(["id": "c2", "sent": sent, "command": "capture_follow_up", "index": 3], key: key), key: key, now: now),
+                       .captureFollowUp(index: 3))
+        XCTAssertNil(decoder.decode(envelope(["id": "c3", "sent": sent, "command": "capture_follow_up", "index": 7], key: key), key: key, now: now))
+        XCTAssertNil(decoder.decode(envelope(["id": "c4", "sent": sent, "command": "capture_follow_up"], key: key), key: key, now: now))
+    }
+
     /// Produced by the phone page's own JavaScript (companion.html) with key
     /// bytes 0…31: the two sides must agree on every byte.
     func testACommandEncryptedByThePhonePageIsAccepted() {

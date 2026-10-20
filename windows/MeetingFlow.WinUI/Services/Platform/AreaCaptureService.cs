@@ -1,36 +1,27 @@
 using System;
-using System.Linq;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.WindowsRuntime;
-using System.Threading.Tasks;
-using Microsoft.UI;
-using Microsoft.UI.Input;
-using Microsoft.UI.Windowing;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
-using Microsoft.UI.Xaml.Shapes;
-using Windows.Graphics;
-using Windows.Storage.Streams;
-using WinColor = Windows.UI.Color;
 using Rectangle = System.Drawing.Rectangle;
 
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>
-/// "Select area" (macOS AreaCaptureService): drag a rectangle on the screen and attach just
-/// that part to a question in the overlay's composer.
+/// The screenshot stack (macOS AreaCaptureService): captures kept for the next question, or
+/// read together as one screen.
 ///
-/// The monitor under the mouse is captured first and shown frozen, full screen; the user drags
-/// over the still image and only the selection is kept. Freezing avoids the fragile transparent
-/// full-screen windows a live selection would need, and nothing outside the rectangle is sent.
-/// The overlay itself is excluded from screen capture by stealth mode, so it is never in the shot.
+/// Every capture — area, window or full screen — is picked in the one capture picker
+/// (<see cref="CaptureSelectionWindow"/>). One taken in "add to stack" mode (Ctrl+Alt+A, or
+/// Space in the picker) lands here instead of being read at once. From the stack the user
+/// types a question in the composer, or reads the whole stack as one screen (Ctrl+Alt+Enter or
+/// Read as one) — which is how a long problem scrolled in pieces becomes one problem.
+///
+/// Grabbing pixels is free. Credits, the capture cooldown and the hourly cap apply when the
+/// stack is sent (<see cref="CaptureBilling"/>): the old code took the cooldown per grab, so a
+/// second quick grab for the same question was refused.
 /// </summary>
 public sealed class AreaCaptureService
 {
@@ -67,13 +58,53 @@ public sealed class AreaCaptureService
         Changed?.Invoke();
     }
 
-    /// <summary>The same gates as window capture: vision tier and credits (the cooldown is taken on capture).</summary>
-    public static string? BlockReason()
+    /// <summary>Only the plan's vision tier is checked before a grab; credits are taken on send.</summary>
+    public static string? BlockReason() =>
+        SubscriptionService.Shared.CanUseVision ? null : "Screen capture is not included in this plan.";
+
+    /// <summary>Adds a captured image to the stack. Returns false when the stack is full.</summary>
+    public bool Append(System.Drawing.Image image)
     {
-        var subscription = SubscriptionService.Shared;
-        if (!subscription.CanUseVision) return "Screen capture is not included in this plan.";
-        if (!subscription.CanStartBillableRequest) return "AI usage limit reached. Please upgrade your plan.";
-        return null;
+        if (IsFull()) return false;
+        var jpeg = ScreenCaptureService.EncodeDownscaledJpeg(image);
+        if (jpeg.Length == 0)
+        {
+            Report("That capture could not be prepared. Try again.");
+            return false;
+        }
+        ErrorMessage = null;
+        _attachments.Add(jpeg);
+        Changed?.Invoke();
+        return true;
+    }
+
+    /// <summary>Shows a capture failure where the composer shows it.</summary>
+    public void Report(string message)
+    {
+        ErrorMessage = message;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Marks the picker open or closed, for the composer and the phone.</summary>
+    public void SetSelecting(bool selecting)
+    {
+        IsSelecting = selecting;
+        Changed?.Invoke();
+    }
+
+    /// <summary>The monitor under the pointer, frozen, and its bounds in screen pixels.</summary>
+    internal static (Bitmap Frozen, Rectangle Monitor) FreezeMonitorUnderCursor()
+    {
+        var monitor = MonitorUnderCursor();
+        return (FreezeMonitor(monitor), monitor);
+    }
+
+    internal static Bitmap FreezeMonitor(Rectangle monitor)
+    {
+        var frozen = new Bitmap(monitor.Width, monitor.Height, PixelFormat.Format32bppArgb);
+        using var graphics = Graphics.FromImage(frozen);
+        graphics.CopyFromScreen(monitor.Left, monitor.Top, 0, 0, monitor.Size);
+        return frozen;
     }
 
     private bool IsFull()
@@ -84,7 +115,7 @@ public sealed class AreaCaptureService
         return true;
     }
 
-    private string? CombinedBase64()
+    internal string? CombinedBase64()
     {
         try
         {
@@ -115,7 +146,9 @@ public sealed class AreaCaptureService
                 }
             }
             images.ForEach(image => image.Dispose());
-            var jpeg = ScreenCaptureService.EncodeDownscaledJpeg(sheet);
+            // The sheet is tall; squeezing it into the 1280px single-capture bound
+            // made four stacked shots unreadable, so only its width is bounded here.
+            var jpeg = ScreenCaptureService.EncodeDownscaledJpeg(sheet, maxDimension: 4096);
             return jpeg.Length == 0 ? null : Convert.ToBase64String(jpeg);
         }
         catch (Exception ex)
@@ -125,52 +158,11 @@ public sealed class AreaCaptureService
         }
     }
 
-    public async void SelectArea()
+    /// <summary>Ctrl+Alt+A, Add screenshot and the + tile: the capture picker in "add to stack" mode.</summary>
+    public void SelectArea()
     {
         if (IsSelecting || IsFull()) return;
-        if (BlockReason() is { } reason)
-        {
-            ErrorMessage = reason;
-            Changed?.Invoke();
-            return;
-        }
-        IsSelecting = true;
-        ErrorMessage = null;
-        Changed?.Invoke();
-        try
-        {
-            var monitor = MonitorUnderCursor();
-            using var frozen = new Bitmap(monitor.Width, monitor.Height, PixelFormat.Format32bppArgb);
-            using (var graphics = Graphics.FromImage(frozen))
-                graphics.CopyFromScreen(monitor.Left, monitor.Top, 0, 0, monitor.Size);
-
-            var selection = await AreaSelectionWindow.SelectAsync(frozen, monitor);
-            if (selection is not { } rect) return;
-            if (!SubscriptionService.Shared.TryBeginScreenCapture())
-            {
-                ErrorMessage = "Screen capture is cooling down or its hourly limit was reached. Try again later.";
-                return;
-            }
-            using var crop = frozen.Clone(rect, frozen.PixelFormat);
-            var jpeg = ScreenCaptureService.EncodeDownscaledJpeg(crop);
-            if (jpeg.Length == 0)
-            {
-                ErrorMessage = "That area could not be prepared. Try again.";
-                return;
-            }
-            _attachments.Add(jpeg);
-            AppLogger.Core.Info($"Area captured: {rect.Width}×{rect.Height}");
-        }
-        catch (Exception ex)
-        {
-            AppLogger.Core.Error("Area capture failed", ex);
-            ErrorMessage = "Couldn't capture that area. Try again.";
-        }
-        finally
-        {
-            IsSelecting = false;
-            Changed?.Invoke();
-        }
+        _ = MeetingFlow.WinUI.ViewModels.ScreenCaptureViewModel.Shared.BeginCaptureAsync(stackOnly: true);
     }
 
     /// <summary>
@@ -183,12 +175,6 @@ public sealed class AreaCaptureService
         if (BlockReason() is { } reason)
         {
             ErrorMessage = reason;
-            Changed?.Invoke();
-            return;
-        }
-        if (!SubscriptionService.Shared.TryBeginScreenCapture())
-        {
-            ErrorMessage = "Screen capture is cooling down or its hourly limit was reached. Try again later.";
             Changed?.Invoke();
             return;
         }
@@ -235,156 +221,4 @@ public sealed class AreaCaptureService
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT point, uint flags);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
-}
-
-/// <summary>
-/// The frozen monitor, dimmed, full screen. Drag to select; Escape or a click without a
-/// drag cancels. Excluded from screen capture, so people in the meeting never see it.
-/// </summary>
-internal sealed class AreaSelectionWindow : Window
-{
-    private readonly TaskCompletionSource<Rectangle?> _result = new();
-    private readonly System.Drawing.Size _pixels;
-    private readonly Microsoft.UI.Xaml.Shapes.Path _dim = new() { Fill = new SolidColorBrush(WinColor.FromArgb(0x60, 0, 0, 0)) };
-    private readonly Microsoft.UI.Xaml.Shapes.Rectangle _border = new()
-    {
-        Stroke = new SolidColorBrush(WinColor.FromArgb(0xFF, 0xFF, 0x55, 0x00)), StrokeThickness = 1.5, Visibility = Visibility.Collapsed,
-    };
-    private readonly TextBlock _size = new() { FontSize = 11, Foreground = new SolidColorBrush(Colors.White) };
-    private readonly Border _sizeBadge;
-    private readonly Canvas _canvas = new();
-    private Windows.Foundation.Point? _start;
-    private Windows.Foundation.Point _current;
-
-    public static async Task<Rectangle?> SelectAsync(Bitmap frozen, Rectangle monitor)
-    {
-        using var stream = new MemoryStream();
-        frozen.Save(stream, ImageFormat.Png);
-        var window = new AreaSelectionWindow(stream.ToArray(), monitor);
-        return await window._result.Task;
-    }
-
-    private AreaSelectionWindow(byte[] png, Rectangle monitor)
-    {
-        _pixels = monitor.Size;
-        _sizeBadge = new Border
-        {
-            Child = _size, Padding = new Thickness(6, 2, 6, 2), CornerRadius = new CornerRadius(4),
-            Background = new SolidColorBrush(WinColor.FromArgb(0xC0, 0, 0, 0)), Visibility = Visibility.Collapsed,
-        };
-        var image = new Microsoft.UI.Xaml.Controls.Image { Stretch = Stretch.Fill };
-        _ = LoadAsync(image, png);
-        var hint = new Border
-        {
-            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 90, 0, 0),
-            Padding = new Thickness(18, 9, 18, 9), CornerRadius = new CornerRadius(20),
-            Background = new SolidColorBrush(WinColor.FromArgb(0xB3, 0, 0, 0)),
-            Child = new TextBlock { Text = "Drag to select the area to ask about  ·  Esc to cancel", FontSize = 15, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Colors.White) },
-            IsHitTestVisible = false,
-        };
-        _canvas.Children.Add(_dim);
-        _canvas.Children.Add(_border);
-        _canvas.Children.Add(_sizeBadge);
-        var root = new CrosshairGrid { Background = new SolidColorBrush(Colors.Black) };
-        root.Children.Add(image);
-        root.Children.Add(_canvas);
-        root.Children.Add(hint);
-        root.PointerPressed += OnPressed;
-        root.PointerMoved += OnMoved;
-        root.PointerReleased += OnReleased;
-        root.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Escape) Finish(null); };
-        root.Loaded += (_, _) => { UpdateDim(); root.Focus(FocusState.Programmatic); };
-        root.SizeChanged += (_, _) => UpdateDim();
-        root.IsTabStop = true;
-        Content = root;
-        Closed += (_, _) => _result.TrySetResult(null);
-
-        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
-        SetWindowDisplayAffinity(hwnd, 0x11 /* WDA_EXCLUDEFROMCAPTURE */);
-        AppWindow.Move(new PointInt32(monitor.Left, monitor.Top));
-        AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
-        AppWindow.IsShownInSwitchers = false;
-        Activate();
-    }
-
-    /// <summary>The cursor is a protected member of UIElement, so the panel sets its own.</summary>
-    private sealed class CrosshairGrid : Grid
-    {
-        public CrosshairGrid() => ProtectedCursor = InputSystemCursor.Create(InputSystemCursorShape.Cross);
-    }
-
-    private static async Task LoadAsync(Microsoft.UI.Xaml.Controls.Image image, byte[] png)
-    {
-        using var stream = new InMemoryRandomAccessStream();
-        await stream.WriteAsync(png.AsBuffer());
-        stream.Seek(0);
-        var bitmap = new BitmapImage();
-        await bitmap.SetSourceAsync(stream);
-        image.Source = bitmap;
-    }
-
-    private void OnPressed(object sender, PointerRoutedEventArgs e)
-    {
-        _start = _current = e.GetCurrentPoint(_canvas).Position;
-        ((UIElement)sender).CapturePointer(e.Pointer);
-        Update();
-    }
-
-    private void OnMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (_start is null) return;
-        _current = e.GetCurrentPoint(_canvas).Position;
-        Update();
-    }
-
-    private void OnReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (_start is not { } start) return;
-        _current = e.GetCurrentPoint(_canvas).Position;
-        var selection = Selection(start, _current);
-        // A click without a real drag is a cancel, not a 1×1 screenshot.
-        if (selection.Width < 12 || selection.Height < 12) { Finish(null); return; }
-        double scaleX = _pixels.Width / Math.Max(1, _canvas.ActualWidth);
-        double scaleY = _pixels.Height / Math.Max(1, _canvas.ActualHeight);
-        var pixels = Rectangle.FromLTRB(
-            (int)Math.Round(selection.Left * scaleX), (int)Math.Round(selection.Top * scaleY),
-            (int)Math.Round(selection.Right * scaleX), (int)Math.Round(selection.Bottom * scaleY));
-        pixels.Intersect(new Rectangle(System.Drawing.Point.Empty, _pixels));
-        Finish(pixels.Width > 0 && pixels.Height > 0 ? pixels : null);
-    }
-
-    private static Windows.Foundation.Rect Selection(Windows.Foundation.Point a, Windows.Foundation.Point b) =>
-        new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
-
-    private void Update()
-    {
-        if (_start is not { } start) return;
-        var rect = Selection(start, _current);
-        Canvas.SetLeft(_border, rect.X); Canvas.SetTop(_border, rect.Y);
-        _border.Width = rect.Width; _border.Height = rect.Height;
-        _border.Visibility = Visibility.Visible;
-        double scale = _pixels.Width / Math.Max(1, _canvas.ActualWidth);
-        _size.Text = $"{(int)(rect.Width * scale)} × {(int)(rect.Height * scale)}";
-        Canvas.SetLeft(_sizeBadge, rect.X);
-        Canvas.SetTop(_sizeBadge, rect.Bottom + 6);
-        _sizeBadge.Visibility = Visibility.Visible;
-        UpdateDim(rect);
-    }
-
-    /// <summary>Dim everything except the selection (even-odd fill of the full frame and the hole).</summary>
-    private void UpdateDim(Windows.Foundation.Rect? hole = null)
-    {
-        var group = new GeometryGroup { FillRule = FillRule.EvenOdd };
-        group.Children.Add(new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, _canvas.ActualWidth, _canvas.ActualHeight) });
-        if (hole is { } rect) group.Children.Add(new RectangleGeometry { Rect = rect });
-        _dim.Data = group;
-    }
-
-    private void Finish(Rectangle? selection)
-    {
-        if (!_result.TrySetResult(selection)) return;
-        Close();
-    }
-
-    [DllImport("user32.dll")] private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
 }

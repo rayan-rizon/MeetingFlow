@@ -40,8 +40,14 @@ pub enum ScreenKind {
     Code,
     /// A presentation slide or deck.
     Slide,
-    /// A spreadsheet, table, or chart — anything whose content is numbers.
+    /// A spreadsheet or table — rows and columns of numbers.
     Data,
+    /// A chart or graph: a metric over time or across categories.
+    Chart,
+    /// Architecture, flowchart, sequence, ER diagram, or a whiteboard sketch.
+    Diagram,
+    /// Results: a report, scorecard, experiment or test results, a review.
+    Report,
     /// Prose: a document, spec, contract, ticket, email, PDF.
     Document,
     /// A mockup, prototype, or design tool canvas.
@@ -60,6 +66,9 @@ impl ScreenKind {
             ScreenKind::Code => "Code",
             ScreenKind::Slide => "Slide",
             ScreenKind::Data => "Data",
+            ScreenKind::Chart => "Chart",
+            ScreenKind::Diagram => "Diagram",
+            ScreenKind::Report => "Report",
             ScreenKind::Document => "Document",
             ScreenKind::Design => "Design",
             ScreenKind::Dashboard => "Dashboard",
@@ -74,6 +83,9 @@ impl ScreenKind {
             ScreenKind::Code => "chevron.left.forwardslash.chevron.right",
             ScreenKind::Slide => "rectangle.on.rectangle",
             ScreenKind::Data => "tablecells",
+            ScreenKind::Chart => "chart.bar.xaxis",
+            ScreenKind::Diagram => "point.3.connected.trianglepath.dotted",
+            ScreenKind::Report => "doc.richtext",
             ScreenKind::Document => "doc.text",
             ScreenKind::Design => "paintbrush",
             ScreenKind::Dashboard => "chart.line.uptrend.xyaxis",
@@ -86,7 +98,10 @@ impl ScreenKind {
         match raw.trim().to_lowercase().as_str() {
             "code" => ScreenKind::Code,
             "slide" | "slides" | "deck" | "presentation" => ScreenKind::Slide,
-            "data" | "spreadsheet" | "table" | "chart" => ScreenKind::Data,
+            "data" | "spreadsheet" | "table" => ScreenKind::Data,
+            "chart" | "graph" | "plot" => ScreenKind::Chart,
+            "diagram" | "architecture" | "flowchart" | "whiteboard" | "flow" => ScreenKind::Diagram,
+            "report" | "results" | "result" | "scorecard" => ScreenKind::Report,
             "document" | "doc" | "text" => ScreenKind::Document,
             "design" | "mockup" | "ui" => ScreenKind::Design,
             "dashboard" | "metrics" | "analytics" => ScreenKind::Dashboard,
@@ -108,6 +123,9 @@ pub struct ScreenAnalysis {
     pub ask: String,
     /// The risk, gap, or inconsistency. Empty when nothing stands out.
     pub watch_out: String,
+    /// One sentence the user could say out loud about this screen right now.
+    #[uniffi(default = "")]
+    pub say: String,
     /// Compact prose form, for the conversation context the answer model reads.
     pub screen_context: String,
     /// Code-path detail. Populated only when `kind == Code`.
@@ -122,9 +140,14 @@ impl ScreenAnalysis {
     /// and no question attached to it. That used to spend a full solution
     /// request to have the model answer "none" in every field.
     pub fn warrants_solution_call(&self) -> bool {
-        self.kind == ScreenKind::Code
-            && self.code.contains_code
-            && !self.code.problem_statement.trim().is_empty()
+        let posed = self.code.contains_code && !self.code.problem_statement.trim().is_empty();
+        match self.kind {
+            ScreenKind::Code => posed,
+            // An error is only fixable with the code that produced it on
+            // screen; a bare stack trace gets a reading, not a paid guess.
+            ScreenKind::Diagnostic => posed && !self.code.extracted_code.trim().is_empty(),
+            _ => false,
+        }
     }
 
     /// Whether the model actually read anything off the screen.
@@ -166,7 +189,7 @@ pub fn screen_kind_icon_name(kind: ScreenKind) -> String {
 /// The cap is enforced here as well as stated in the prompt: a model that
 /// ignores the instruction should not be able to flood the panel, and every
 /// extra bullet is output tokens the user pays for.
-pub const MAX_KEY_POINTS: usize = 4;
+pub const MAX_KEY_POINTS: usize = 6;
 
 /// The single vision prompt for any shared window.
 ///
@@ -181,32 +204,64 @@ pub const MAX_KEY_POINTS: usize = 4;
 /// field. So `ASK` is pushed for and `WATCH` keeps the escape hatch.
 #[uniffi::export]
 pub fn build_screen_insight_prompt() -> String {
-    r#"You are reading one window shared in a live meeting. Report what a sharp, well-prepared participant would take away from it.
+    build_screen_insight_prompt_for(1)
+}
+
+/// The vision prompt for `image_count` screenshots sent as one image.
+///
+/// Several captures arrive stacked top to bottom on one numbered sheet (the
+/// answer route takes one image per request). They are almost always parts of
+/// one thing — a long problem scrolled in pieces, the slides of one section —
+/// so the model is told to read them as one screen rather than to summarise
+/// each separately.
+#[uniffi::export]
+pub fn build_screen_insight_prompt_for(image_count: u32) -> String {
+    let subject = if image_count > 1 {
+        format!(
+            "{image_count} screenshots stacked top to bottom and numbered 1 to {image_count}. They are parts of the same screen, document or problem, captured in order; read them as one"
+        )
+    } else {
+        "one window shared in a live meeting".to_string()
+    };
+    format!(
+        r#"You are reading {subject}. Report what a sharp, well-prepared participant would take away from it.
 
 Rules:
 - Quote numbers, names, dates, and labels exactly as they appear. Never estimate or round.
 - Describe only what is visible. If you cannot read something, leave the field "none".
 - No preamble, no markdown, no commentary about yourself.
 
+How to read each kind:
+- chart: the metric and period, the trend, and the highest and lowest values with their labels.
+- data: the totals, the outliers, and the rows that matter.
+- diagram: the components and how data or control flows between them, one "A → B: what moves" per point.
+- report: the outcome first, then the numbers against their target or baseline.
+- dashboard: what is healthy and what is not, with the figures.
+- slide or document: the claim and the evidence offered for it.
+- diagnostic: what failed, where (file and line), and the most likely cause.
+- code: the problem being posed, if any.
+
 Reply in EXACTLY this format:
 
-KIND: one of code, slide, data, document, design, dashboard, diagnostic, other
+KIND: one of code, chart, data, diagram, report, dashboard, slide, document, design, diagnostic, other
 HEADLINE: what this screen is claiming or showing, max 12 words
 POINTS:
 - a specific fact from the screen, max 15 words
-- (2 to 4 lines total, most important first)
+- (2 to 4 lines, most important first; up to 6 for a chart, data, diagram or report)
+SAY: one sentence the user could say out loud right now about this screen, max 30 words, built on its specifics
 ASK: the sharpest question to ask about this screen, max 20 words. There is essentially always one worth asking — only write "none" if the screen carries no claim, number, or decision at all.
 WATCH: the risk, gap, or thing that does not add up, max 20 words. Write "none" rather than inventing a concern that is not supported by what is on screen.
 
-Then, ONLY if KIND is code, add these lines:
+Then, ONLY if KIND is code or diagnostic, add these lines:
 
 TYPE: one of algorithm, data_structure, system_design, sql, debugging, general
-PROBLEM: the problem being posed, or "none" if the code is just being shown
+PROBLEM: the problem being posed, or the failure to fix; "none" if the code is just being shown
 LANGUAGE: the programming language, or "none"
 CONSTRAINTS: stated limits on time, space, or input size, or "none"
+EXAMPLES: every input and expected output shown, verbatim, separated by " | ", or "none"
 CODE:
-the code exactly as written, or "none""#
-        .to_string()
+the code exactly as written, including any starter function signature, or "none""#
+    )
 }
 
 // ─────────────────────────────────────────────
@@ -225,16 +280,18 @@ pub fn parse_screen_insight_response(response: String) -> ScreenAnalysis {
     let key_points = parse_points(&response);
     let ask = clean(field(&response, "ASK"));
     let watch_out = clean(field(&response, "WATCH"));
+    let say = clean(field(&response, "SAY"));
 
     let problem_statement = clean(field(&response, "PROBLEM"));
     let language = clean(field(&response, "LANGUAGE"));
     let constraints = clean(field(&response, "CONSTRAINTS"));
+    let examples = clean(field(&response, "EXAMPLES"));
     let extracted_code = clean(trailing_section(&response, "CODE"));
 
     // `contains_code` stays the code path's own gate rather than a synonym for
     // `kind == Code`: a screenshot can be classified as code and still carry no
     // readable source, and the solution prompt needs the stricter signal.
-    let contains_code = kind == ScreenKind::Code
+    let contains_code = matches!(kind, ScreenKind::Code | ScreenKind::Diagnostic)
         && (!extracted_code.is_empty() || !problem_statement.is_empty());
 
     let code = CodeAnalysisResult {
@@ -245,6 +302,7 @@ pub fn parse_screen_insight_response(response: String) -> ScreenAnalysis {
         language,
         problem_type: problem_type_from(&field(&response, "TYPE")),
         constraints,
+        examples,
     };
 
     let screen_context = compose_context(&kind, &headline, &key_points, &watch_out);
@@ -255,6 +313,7 @@ pub fn parse_screen_insight_response(response: String) -> ScreenAnalysis {
         key_points,
         ask,
         watch_out,
+        say,
         screen_context,
         code,
     }
@@ -367,9 +426,11 @@ fn parse_points(text: &str) -> Vec<String> {
 
 /// Headers that terminate the POINTS section.
 fn is_section_header(upper_line: &str) -> bool {
-    const HEADERS: [&str; 8] = [
+    const HEADERS: [&str; 10] = [
         "ASK:",
         "WATCH:",
+        "SAY:",
+        "EXAMPLES:",
         "KIND:",
         "TYPE:",
         "PROBLEM:",
@@ -622,7 +683,10 @@ def two_sum(nums, target):
         let cases = [
             ("deck", ScreenKind::Slide),
             ("spreadsheet", ScreenKind::Data),
-            ("chart", ScreenKind::Data),
+            ("chart", ScreenKind::Chart),
+            ("graph", ScreenKind::Chart),
+            ("architecture", ScreenKind::Diagram),
+            ("results", ScreenKind::Report),
             ("metrics", ScreenKind::Dashboard),
             ("stack trace", ScreenKind::Other),
             ("error", ScreenKind::Diagnostic),
@@ -640,6 +704,9 @@ def two_sum(nums, target):
             ScreenKind::Code,
             ScreenKind::Slide,
             ScreenKind::Data,
+            ScreenKind::Chart,
+            ScreenKind::Diagram,
+            ScreenKind::Report,
             ScreenKind::Document,
             ScreenKind::Design,
             ScreenKind::Dashboard,
@@ -666,6 +733,9 @@ def two_sum(nums, target):
             "code",
             "slide",
             "data",
+            "chart",
+            "diagram",
+            "report",
             "document",
             "design",
             "dashboard",
@@ -675,4 +745,64 @@ def two_sum(nums, target):
             assert!(prompt.contains(kind), "prompt never offers kind {kind}");
         }
     }
+    #[test]
+    fn reads_a_diagram_as_components_and_flow() {
+        let response = "KIND: diagram\nHEADLINE: Checkout service architecture\nPOINTS:\n- API Gateway → Order Service: create order\n- Order Service → Kafka: order.created\n- Kafka → Billing: charge card\n- Billing → Postgres: write invoice\n- Order Service → Redis: idempotency key\nSAY: Every order goes through Kafka, so billing is asynchronous.\nASK: What happens to an order if Billing is down?\nWATCH: No retry or dead-letter path is drawn";
+        let analysis = parse_screen_insight_response(response.to_string());
+        assert_eq!(analysis.kind, ScreenKind::Diagram);
+        // Diagrams get more than four points: a flow cut at four arrows is wrong.
+        assert_eq!(analysis.key_points.len(), 5);
+        assert_eq!(analysis.say, "Every order goes through Kafka, so billing is asynchronous.");
+        assert!(!analysis.warrants_solution_call());
+        assert!(analysis.screen_context.starts_with("[Diagram]"));
+    }
+
+    #[test]
+    fn reads_a_chart_and_a_report_as_their_own_kinds() {
+        let chart = parse_screen_insight_response("KIND: chart\nHEADLINE: Signups fell\nPOINTS:\n- 1,240 to 860".to_string());
+        assert_eq!(chart.kind, ScreenKind::Chart);
+        let report = parse_screen_insight_response("KIND: report\nHEADLINE: Q3 OKRs 2 of 3 hit\nPOINTS:\n- NPS 41 vs 45 target".to_string());
+        assert_eq!(report.kind, ScreenKind::Report);
+        assert!(!chart.warrants_solution_call() && !report.warrants_solution_call());
+    }
+
+    #[test]
+    fn an_error_with_its_code_on_screen_gets_a_fix() {
+        let response = "KIND: diagnostic\nHEADLINE: IndexError in sum_list\nPOINTS:\n- line 5: list index out of range\nSAY: none\nASK: none\nWATCH: none\nTYPE: debugging\nPROBLEM: IndexError: list index out of range at line 5\nLANGUAGE: Python\nCONSTRAINTS: none\nEXAMPLES: none\nCODE:\nfor i in range(len(xs) + 1):\n    total += xs[i]";
+        let analysis = parse_screen_insight_response(response.to_string());
+        assert_eq!(analysis.kind, ScreenKind::Diagnostic);
+        assert_eq!(analysis.code.problem_type, CodeProblemType::Debugging);
+        assert!(analysis.warrants_solution_call());
+    }
+
+    #[test]
+    fn a_bare_stack_trace_does_not_spend_a_guess() {
+        let response = "KIND: diagnostic\nHEADLINE: NullPointerException in checkout\nPOINTS:\n- at Cart.total(Cart.java:42)\nTYPE: debugging\nPROBLEM: NullPointerException at Cart.java:42\nLANGUAGE: Java\nCONSTRAINTS: none\nEXAMPLES: none\nCODE:\nnone";
+        let analysis = parse_screen_insight_response(response.to_string());
+        assert!(!analysis.warrants_solution_call());
+    }
+
+    #[test]
+    fn examples_are_read_and_do_not_leak_into_the_code() {
+        let response = format!("{CODE_PROBLEM}").replace(
+            "CODE:",
+            "EXAMPLES: [2,7,11,15], 9 -> [0,1] | [3,3], 6 -> [0,1]\nCODE:",
+        );
+        let analysis = parse_screen_insight_response(response);
+        assert_eq!(analysis.code.examples, "[2,7,11,15], 9 -> [0,1] | [3,3], 6 -> [0,1]");
+        assert!(!analysis.code.extracted_code.contains("EXAMPLES"));
+    }
+
+    #[test]
+    fn the_stacked_prompt_reads_several_screenshots_as_one() {
+        let single = build_screen_insight_prompt();
+        let stacked = build_screen_insight_prompt_for(3);
+        assert!(single.contains("one window shared"));
+        assert!(stacked.contains("3 screenshots stacked"));
+        assert!(stacked.contains("read them as one"));
+        for field in ["SAY:", "EXAMPLES:", "diagram:", "report:", "chart:"] {
+            assert!(stacked.contains(field), "prompt missing {field}");
+        }
+    }
 }
+

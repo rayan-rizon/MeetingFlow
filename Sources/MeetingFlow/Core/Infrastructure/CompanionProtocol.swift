@@ -62,6 +62,10 @@ enum CompanionCommand: Equatable {
     case ask(text: String)
     case captureScreen
     case clearAttachment
+    /// Read the screenshot stack as one screen (the composer's Read as one).
+    case readStack
+    /// Run the capture follow-up at a 1-based position (keys 1–6 on the computer).
+    case captureFollowUp(index: Int)
 }
 
 /// Verifies, decrypts and parses a command envelope from the paired phone.
@@ -114,6 +118,10 @@ struct CompanionCommandDecoder {
             return .ask(text: String(text.prefix(2000)))
         case "capture_screen": return .captureScreen
         case "clear_attachment": return .clearAttachment
+        case "read_stack": return .readStack
+        case "capture_follow_up":
+            guard let index = object["index"] as? Int, (1...6).contains(index) else { return nil }
+            return .captureFollowUp(index: index)
         default: return nil
         }
     }

@@ -15,6 +15,9 @@ public enum ScreenKind: String, Codable, Sendable, CaseIterable {
     case code
     case slide
     case data
+    case chart
+    case diagram
+    case report
     case document
     case design
     case dashboard
@@ -40,6 +43,9 @@ public enum ScreenKind: String, Codable, Sendable, CaseIterable {
         case .code:       return Color(red: 0.47, green: 0.44, blue: 0.96)  // indigo
         case .slide:      return Color(red: 0.29, green: 0.56, blue: 0.98)  // blue
         case .data:       return Color(red: 0.16, green: 0.76, blue: 0.80)  // teal
+        case .chart:      return Color(red: 0.98, green: 0.69, blue: 0.20)  // amber
+        case .diagram:    return Color(red: 0.62, green: 0.48, blue: 0.98)  // violet
+        case .report:     return Color(red: 0.40, green: 0.78, blue: 0.38)  // green
         case .document:   return Color(red: 0.36, green: 0.68, blue: 0.92)  // azure
         case .design:     return Color(red: 0.93, green: 0.44, blue: 0.72)  // pink
         case .dashboard:  return Color(red: 0.24, green: 0.80, blue: 0.55)  // mint
@@ -72,6 +78,8 @@ public struct ScreenAnalysis: Sendable {
     public let ask: String
     /// The risk or gap. Empty when nothing stands out.
     public let watchOut: String
+    /// One sentence the user could say out loud about the screen right now.
+    public var say: String = ""
     /// Compact prose form, fed to the conversation context the answer model reads.
     public let screenContext: String
     /// Code-path detail. Meaningful only when `kind == .code`.
@@ -99,6 +107,9 @@ extension ScreenKind {
         case .code:       return .code
         case .slide:      return .slide
         case .data:       return .data
+        case .chart:      return .chart
+        case .diagram:    return .diagram
+        case .report:     return .report
         case .document:   return .document
         case .design:     return .design
         case .dashboard:  return .dashboard
@@ -114,6 +125,9 @@ extension MeetingFlowCore.ScreenKind {
         case .code:       return .code
         case .slide:      return .slide
         case .data:       return .data
+        case .chart:      return .chart
+        case .diagram:    return .diagram
+        case .report:     return .report
         case .document:   return .document
         case .design:     return .design
         case .dashboard:  return .dashboard
@@ -131,6 +145,7 @@ extension ScreenAnalysis {
             keyPoints: keyPoints,
             ask: ask,
             watchOut: watchOut,
+            say: say,
             screenContext: screenContext,
             code: code.toRust()
         )
@@ -145,6 +160,7 @@ extension MeetingFlowCore.ScreenAnalysis {
             keyPoints: keyPoints,
             ask: ask,
             watchOut: watchOut,
+            say: say,
             screenContext: screenContext,
             code: code.toSwift()
         )

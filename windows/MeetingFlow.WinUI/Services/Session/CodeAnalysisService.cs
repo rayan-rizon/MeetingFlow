@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -20,7 +21,8 @@ public enum CodeProblemType
     Database,
     Frontend,
     General,
-    Unknown
+    Unknown,
+    Debugging
 }
 
 public sealed class CodeAnalysisResult
@@ -37,7 +39,15 @@ public sealed class CodeAnalysisResult
     public string ProblemStatement { get; init; } = string.Empty;
     public string ExtractedCode { get; init; } = string.Empty;
     public string Constraints { get; init; } = string.Empty;
+    public string Examples { get; init; } = string.Empty;
+    public string Say { get; init; } = string.Empty;
     public string ScreenContext { get; init; } = string.Empty;
+    /// <summary>The shared-core reading this came from, for follow-up prompts.</summary>
+    internal uniffi.meeting_flow_core.ScreenAnalysis? Core { get; init; }
+    public bool HasInsight => !string.IsNullOrWhiteSpace(Headline) || KeyPoints.Count > 0;
+    /// <summary>A bug to fix rather than a fresh problem to solve.</summary>
+    public bool IsDebugging => WarrantsSolutionCall &&
+        (ProblemType == CodeProblemType.Debugging || string.Equals(ScreenKind, "Diagnostic", StringComparison.OrdinalIgnoreCase));
 }
 
 public sealed class CodeSolution
@@ -48,7 +58,41 @@ public sealed class CodeSolution
     public string TimeComplexity { get; init; } = string.Empty;
     public string SpaceComplexity { get; init; } = string.Empty;
     public string Explanation { get; init; } = string.Empty;
+    public IReadOnlyList<string> EdgeCases { get; init; } = Array.Empty<string>();
+    /// <summary>One line per on-screen example: the traced result and whether it matched.</summary>
+    public IReadOnlyList<string> Checks { get; init; } = Array.Empty<string>();
+    /// <summary>For a bug fix: what changed and why.</summary>
+    public string Changes { get; init; } = string.Empty;
+    public int PassingChecks { get; init; }
+    internal uniffi.meeting_flow_core.CodeSolution? Core { get; init; }
 }
+
+/// <summary>
+/// The one place that decides whether a capture request may be sent
+/// (macOS CaptureBilling). Grabbing pixels is free: only a request that
+/// reaches the AI proxy is gated and counted, so stacking a second shot for
+/// the same question is never refused by the capture cooldown.
+/// </summary>
+public static class CaptureBilling
+{
+    public enum Kind { Vision, Text }
+
+    /// <summary>Why a request may not be sent, or null. Counts it when allowed.</summary>
+    public static string? TryBegin(Kind kind)
+    {
+        var subscription = SubscriptionService.Shared;
+        if (!subscription.CanUseVision) return "Screen capture is not included in this plan.";
+        if (!subscription.CanStartBillableRequest) return "You're out of credits. Add a credit pack or upgrade to keep going.";
+        bool allowed = kind == Kind.Vision ? subscription.TryBeginScreenCapture() : subscription.TryBeginCaptureTextRequest();
+        if (!allowed)
+            return kind == Kind.Vision
+                ? "Screen capture is cooling down or its hourly limit was reached. Try again shortly."
+                : "You've asked a lot this hour. Take a short break or upgrade.";
+        return null;
+    }
+}
+
+public sealed class CaptureRequestBlockedException(string message) : Exception(message);
 
 // ── Service ───────────────────────────────────────────────────
 
@@ -95,12 +139,25 @@ public sealed class CodeAnalysisService
     /// encoding; when absent it is derived from the JPEG. A capture that cannot
     /// be fingerprinted skips the cache rather than risk a wrong hit.
     /// </summary>
+    public Task<CodeAnalysisResult> AnalyzeScreenshotAsync(
+        string imageBase64,
+        CaptureSignature? signature,
+        CancellationToken ct = default) =>
+        AnalyzeScreenshotAsync(imageBase64, signature, imageCount: 1, ct);
+
+    /// <summary>
+    /// Reads one capture, or <paramref name="imageCount"/> screenshots stacked on
+    /// one numbered sheet, as one screen. Gated and metered here, after the cache
+    /// check, so a cached reading is never charged or counted.
+    /// </summary>
     public async Task<CodeAnalysisResult> AnalyzeScreenshotAsync(
         string imageBase64,
         CaptureSignature? signature,
+        int imageCount,
         CancellationToken ct = default)
     {
-        signature ??= CaptureSignature.FromBase64Jpeg(imageBase64);
+        if (imageCount <= 1) signature ??= CaptureSignature.FromBase64Jpeg(imageBase64);
+        else signature = null;
         if (signature is not null && _readingCache.Reading(signature) is { } cached)
         {
             AppLogger.AI.Info("Screen analysis served from session cache — no request made");
@@ -110,13 +167,17 @@ public sealed class CodeAnalysisService
         // The unified screen-insight contract is shared with macOS. It covers
         // code, documents, slides, data, diagnostics, and design surfaces; a
         // solution call is made only when the parsed result warrants it.
-        var prompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildScreenInsightPrompt();
+        var prompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildScreenInsightPromptFor((uint)Math.Max(1, imageCount));
+        if (CaptureBilling.TryBegin(CaptureBilling.Kind.Vision) is { } reason) throw new CaptureRequestBlockedException(reason);
 
+        var metered = SubscriptionService.Shared.BeginMeteredAIRequest();
         try
         {
-            var raw = await CallVisionAsync(prompt, imageBase64, VisionModel, temperature: 0.1, maxTokens: 1024, ct);
+            // The proxy clamps output at 2,048; 1,024 cut long problems and their
+            // starter code short. Billing settles on what the model wrote.
+            var raw = await CallVisionAsync(prompt, imageBase64, VisionModel, temperature: 0.1, maxTokens: VisionMaxOutputTokens, ct);
             var result = ParseAnalysisResponse(raw);
-            if (signature is not null) _readingCache.Store(result, signature);
+            if (signature is not null && result.HasInsight) _readingCache.Store(result, signature);
             return result;
         }
         catch (Exception ex)
@@ -124,45 +185,155 @@ public sealed class CodeAnalysisService
             AppLogger.AI.Error($"CodeAnalysisService: analysis failed: {ex.Message}");
             throw;
         }
+        finally
+        {
+            SubscriptionService.Shared.FinishMeteredAIRequest(metered);
+        }
+    }
+
+    public const int VisionMaxOutputTokens = 2048;
+    public const int SolutionMaxOutputTokens = 2048;
+
+    /// <summary>The language the next solution is written in (shared-core rule).</summary>
+    public static string ResolveLanguage(CodeAnalysisResult analysis) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.ResolveSolutionLanguage(
+            analysis.Language, AppPreferences.Shared.CodingLanguage, ToCoreProblemType(analysis.ProblemType));
+
+    /// <summary>
+    /// Streams a solution; <paramref name="onPartial"/> receives it re-parsed as
+    /// tokens arrive, so the approach shows first and the code grows line by line.
+    /// </summary>
+    public async Task<CodeSolution?> StreamSolutionAsync(
+        CodeAnalysisResult analysis, string language, Action<CodeSolution> onPartial, CancellationToken ct = default)
+    {
+        if (!analysis.ContainsCode || string.IsNullOrWhiteSpace(analysis.ProblemStatement)) return null;
+        var prompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCodeSolutionPromptWith(ToCoreResult(analysis), language);
+        var system = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCodeSolutionSystemInstruction(
+            ProfileManager.Shared.ActiveProfile.Role ?? string.Empty);
+        var raw = await StreamTextAsync(prompt, system, SolutionMaxOutputTokens,
+            partial => onPartial(ParseSolutionResponse(partial, language)), ct);
+        return ParseSolutionResponse(raw, language);
+    }
+
+    /// <summary>The follow-ups offered for a reading, in key order (1–6).</summary>
+    internal static IReadOnlyList<uniffi.meeting_flow_core.CaptureFollowUp> FollowUpActions(CodeAnalysisResult analysis, bool hasSolution) =>
+        analysis.Core is { } core
+            ? uniffi.meeting_flow_core.MeetingFlowCoreMethods.CaptureFollowUpActions(core, hasSolution)
+            : Array.Empty<uniffi.meeting_flow_core.CaptureFollowUp>();
+
+    internal static string FollowUpLabel(uniffi.meeting_flow_core.CaptureFollowUp action) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.CaptureFollowUpLabel(action);
+
+    internal static bool FollowUpProducesCode(uniffi.meeting_flow_core.CaptureFollowUp action) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.CaptureFollowUpProducesCode(action);
+
+    /// <summary>
+    /// One follow-up as a text request built from the existing reading — no
+    /// screenshot is uploaded again. Code-producing actions return a solution;
+    /// the rest return a note.
+    /// </summary>
+    internal async Task<(CodeSolution? Solution, string? Note)> StreamFollowUpAsync(
+        uniffi.meeting_flow_core.CaptureFollowUp action,
+        CodeAnalysisResult analysis,
+        CodeSolution? solution,
+        string language,
+        Action<CodeSolution> onSolution,
+        Action<string> onNote,
+        CancellationToken ct = default)
+    {
+        if (analysis.Core is not { } core) return (null, null);
+        bool producesCode = FollowUpProducesCode(action);
+        var prompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCaptureFollowUpPrompt(core, solution?.Core, action, language);
+        var system = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCaptureFollowUpSystemInstruction(
+            ProfileManager.Shared.ActiveProfile.Role ?? string.Empty, producesCode);
+        int ceiling = (int)uniffi.meeting_flow_core.MeetingFlowCoreMethods.CaptureFollowUpMaxOutputTokens(action);
+        if (producesCode)
+        {
+            var raw = await StreamTextAsync(prompt, system, ceiling, partial => onSolution(ParseSolutionResponse(partial, language)), ct);
+            return (ParseSolutionResponse(raw, language), null);
+        }
+        var text = await StreamTextAsync(prompt, system, ceiling, onNote, ct);
+        return (null, text.Trim());
+    }
+
+    /// <summary>Lines of a fix that differ from the code on screen (1-based).</summary>
+    public static IReadOnlyList<int> ChangedLines(string original, string fixedCode) =>
+        uniffi.meeting_flow_core.MeetingFlowCoreMethods.CodeSolutionChangedLines(original, fixedCode).Select(line => (int)line).ToArray();
+
+    private static async Task<HttpResponseMessage> SendStreamRequestAsync(string model, string body, CancellationToken ct)
+    {
+        using var request = await BuildProxyRequestAsync("openrouter_stream", model, body, requestedModel: true);
+        var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        try
+        {
+            response.EnsureSuccessStatusCode();
+            return response;
+        }
+        catch
+        {
+            response.Dispose();
+            throw;
+        }
     }
 
     /// <summary>
-    /// Generates an optimal solution for the extracted coding problem.
+    /// One gated, metered, streaming text request through the proxy's
+    /// openrouter_stream route. SSE chunks are parsed by the shared core.
+    /// Partial updates are throttled so the code view is not rebuilt per token.
     /// </summary>
-    public async Task<CodeSolution?> GenerateSolutionAsync(CodeAnalysisResult analysis, CancellationToken ct = default)
+    private static async Task<string> StreamTextAsync(
+        string prompt, string system, int maxTokens, Action<string> onPartial, CancellationToken ct)
     {
-        if (!analysis.ContainsCode || string.IsNullOrWhiteSpace(analysis.ProblemStatement))
-        {
-            return null;
-        }
-
-        var prompt = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCodeSolutionPrompt(ToCoreResult(analysis));
-        var system = uniffi.meeting_flow_core.MeetingFlowCoreMethods.BuildCodeSolutionSystemInstruction(
-            ProfileManager.Shared.ActiveProfile.Role ?? string.Empty);
-
+        if (CaptureBilling.TryBegin(CaptureBilling.Kind.Text) is { } reason) throw new CaptureRequestBlockedException(reason);
+        var metered = SubscriptionService.Shared.BeginMeteredAIRequest();
         try
         {
-            // Plan-clamped like macOS `effectiveModel`, with one retry on the
-            // other provider for a withdrawn model or provider failure.
             string model = SubscriptionService.Shared.EffectiveModel(SolutionModel);
-            string raw;
+            var body = JsonSerializer.Serialize(new
+            {
+                prompt,
+                system_instruction = system,
+                temperature = 0.2,
+                max_output_tokens = maxTokens
+            });
+            HttpResponseMessage response;
             try
             {
-                raw = await CallGenerateAsync(prompt, system, model, temperature: 0.2, maxTokens: 2048, ct);
+                response = await SendStreamRequestAsync(model, body, ct);
             }
             catch (HttpRequestException ex) when (WindowsResponseManager.ShouldFallbackToConfiguredModel(ex, model)
                                                   && WindowsResponseManager.AlternateModelFor(model) is not null)
             {
+                // Same one retry on the other provider as the old non-streaming solve.
                 string alternate = WindowsResponseManager.AlternateModelFor(model)!;
-                AppLogger.AI.Warning($"Solution request failed for {model}; retrying with {alternate}");
-                raw = await CallGenerateAsync(prompt, system, alternate, temperature: 0.2, maxTokens: 2048, ct);
+                AppLogger.AI.Warning($"Capture request failed for {model}; retrying with {alternate}");
+                response = await SendStreamRequestAsync(alternate, body, ct);
             }
-            return ParseSolutionResponse(raw, analysis.Language);
+            using var owned = response;
+            using var stream = await response.Content.ReadAsStreamAsync(ct);
+            using var reader = new System.IO.StreamReader(stream);
+            var text = new StringBuilder();
+            var lastFlush = DateTime.MinValue;
+            while (await reader.ReadLineAsync(ct) is { } line)
+            {
+                if (!line.StartsWith("data: ", StringComparison.Ordinal)) continue;
+                var payload = line[6..];
+                if (payload == "[DONE]") break;
+                var chunk = uniffi.meeting_flow_core.MeetingFlowCoreMethods.ParseSseChunk(payload);
+                if (chunk is null || string.IsNullOrEmpty(chunk.text)) continue;
+                text.Append(chunk.text);
+                if ((DateTime.UtcNow - lastFlush).TotalMilliseconds >= 80)
+                {
+                    lastFlush = DateTime.UtcNow;
+                    onPartial(text.ToString());
+                }
+            }
+            onPartial(text.ToString());
+            return text.ToString();
         }
-        catch (Exception ex)
+        finally
         {
-            AppLogger.AI.Error($"CodeAnalysisService: solution generation failed: {ex.Message}");
-            throw;
+            SubscriptionService.Shared.FinishMeteredAIRequest(metered);
         }
     }
 
@@ -229,8 +400,20 @@ public sealed class CodeAnalysisService
         bool requestedModel = true,
         bool background = false)
     {
+        using var request = await BuildProxyRequestAsync(requestType, model, bodyJson, requestedModel, background);
+
+        using var response = await Http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+
+        var json = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(ct));
+        return ExtractText(json);
+    }
+
+    private static async Task<HttpRequestMessage> BuildProxyRequestAsync(
+        string requestType, string model, string bodyJson, bool requestedModel, bool background = false)
+    {
         var token = await SupabaseService.Shared.GetAccessTokenAsync(forceRefresh: false);
-        using var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
+        var request = new HttpRequestMessage(HttpMethod.Post, ProxyUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Add(DeviceIdentity.HeaderName, DeviceIdentity.Identifier);
         request.Headers.Add("apikey", SupabaseService.GetAnonKeyValue());
@@ -243,12 +426,7 @@ public sealed class CodeAnalysisService
         if (ProxyProfileIdentifier.Current() is { } profileId) request.Headers.Add("x-profile-id", profileId);
         if (background) request.Headers.Add("x-request-priority", "background");
         request.Content = new StringContent(bodyJson, Encoding.UTF8, "application/json");
-
-        using var response = await Http.SendAsync(request, ct);
-        response.EnsureSuccessStatusCode();
-
-        var json = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(ct));
-        return ExtractText(json);
+        return request;
     }
 
     private static string ExtractText(JsonElement json)
@@ -286,6 +464,9 @@ public sealed class CodeAnalysisService
             ProblemStatement = code.problemStatement,
             ExtractedCode = code.extractedCode,
             Constraints = code.constraints,
+            Examples = code.examples,
+            Say = core.@say,
+            Core = core,
             ScreenContext = string.IsNullOrWhiteSpace(core.@screenContext)
                 ? core.@headline
                 : core.@screenContext
@@ -302,7 +483,12 @@ public sealed class CodeAnalysisService
             Approach = core.approach,
             TimeComplexity = core.timeComplexity,
             SpaceComplexity = core.spaceComplexity,
-            Explanation = core.explanation
+            Explanation = core.explanation,
+            EdgeCases = core.edgeCases ?? new List<string>(),
+            Checks = core.checks ?? new List<string>(),
+            Changes = core.changes ?? string.Empty,
+            PassingChecks = (int)uniffi.meeting_flow_core.MeetingFlowCoreMethods.CodeSolutionPassingCheckCount(core),
+            Core = core,
         };
     }
 
@@ -314,7 +500,8 @@ public sealed class CodeAnalysisService
             extractedCode: analysis.ExtractedCode,
             language: analysis.Language,
             problemType: ToCoreProblemType(analysis.ProblemType),
-            constraints: analysis.Constraints);
+            constraints: analysis.Constraints,
+            examples: analysis.Examples);
 
     // The core uses the macOS taxonomy (sql/debugging); the legacy WinUI enum
     // keeps Database/Frontend/Unknown for UI compatibility.
@@ -324,6 +511,7 @@ public sealed class CodeAnalysisService
         uniffi.meeting_flow_core.CodeProblemType.DataStructure => CodeProblemType.DataStructure,
         uniffi.meeting_flow_core.CodeProblemType.SystemDesign => CodeProblemType.SystemDesign,
         uniffi.meeting_flow_core.CodeProblemType.Sql => CodeProblemType.Database,
+        uniffi.meeting_flow_core.CodeProblemType.Debugging => CodeProblemType.Debugging,
         _ => CodeProblemType.General
     };
 
@@ -333,6 +521,7 @@ public sealed class CodeAnalysisService
         CodeProblemType.DataStructure => uniffi.meeting_flow_core.CodeProblemType.DataStructure,
         CodeProblemType.SystemDesign => uniffi.meeting_flow_core.CodeProblemType.SystemDesign,
         CodeProblemType.Database => uniffi.meeting_flow_core.CodeProblemType.Sql,
+        CodeProblemType.Debugging => uniffi.meeting_flow_core.CodeProblemType.Debugging,
         _ => uniffi.meeting_flow_core.CodeProblemType.General
     };
 }

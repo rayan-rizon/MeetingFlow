@@ -57,6 +57,11 @@ pub struct CodeAnalysisResult {
     pub language: String,
     pub problem_type: CodeProblemType,
     pub constraints: String,
+    /// Input/output examples shown on screen, verbatim, joined with " | ".
+    /// The solver traces its code against them, which is what catches the
+    /// off-by-one a confident-looking answer otherwise ships with.
+    #[uniffi(default = "")]
+    pub examples: String,
 }
 
 /// AI-generated solution for a detected coding problem.
@@ -68,6 +73,41 @@ pub struct CodeSolution {
     pub time_complexity: String,
     pub space_complexity: String,
     pub approach: String,
+    /// Edge cases and how the code handles each.
+    #[uniffi(default = [])]
+    pub edge_cases: Vec<String>,
+    /// One line per on-screen example: the traced result and whether it matched.
+    #[uniffi(default = [])]
+    pub checks: Vec<String>,
+    /// For a debugging problem: what was changed in the user's code and why.
+    #[uniffi(default = "")]
+    pub changes: String,
+}
+
+impl CodeSolution {
+    /// Checks the model reported as matching the expected output.
+    pub fn passing_check_count(&self) -> u32 {
+        self.checks.iter().filter(|check| check_passed(check)).count() as u32
+    }
+}
+
+/// Whether one traced example line reports a match.
+///
+/// The prompt asks for ✓ / ✗, but models also write "pass", "matches" or
+/// "correct". A line that says neither is not counted as passing: a badge that
+/// claims more than the model said is worse than one that claims less.
+fn check_passed(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    if line.contains('✗') || line.contains('❌') || lower.contains("fail") || lower.contains("mismatch") {
+        return false;
+    }
+    line.contains('✓') || line.contains('✔') || line.contains('✅')
+        || lower.contains("pass") || lower.contains("matches") || lower.contains("correct")
+}
+
+#[uniffi::export]
+pub fn code_solution_passing_check_count(solution: CodeSolution) -> u32 {
+    solution.passing_check_count()
 }
 
 // ─────────────────────────────────────────────
@@ -92,48 +132,126 @@ CONSTRAINTS: (any constraints mentioned like time/space limits, input size, etc.
 /// Solution-generation prompt for a detected problem (Swift-canonical format).
 #[uniffi::export]
 pub fn build_code_solution_prompt(analysis: CodeAnalysisResult) -> String {
-    let existing_code = if !analysis.extracted_code.is_empty() && analysis.extracted_code != "none"
-    {
-        format!(
-            "**Existing Code:**\n```{}\n{}\n```",
-            analysis.language, analysis.extracted_code
-        )
+    build_code_solution_prompt_with(analysis, String::new())
+}
+
+/// Sentinel for "use whatever language is on screen".
+pub const AUTO_LANGUAGE: &str = "auto";
+
+/// The language a solution should be written in.
+///
+/// A bug fix is always written in the code's own language: translating
+/// someone's broken Java into Python is not a fix. Otherwise an explicit
+/// preference wins, then the language on screen, then Python.
+#[uniffi::export]
+pub fn resolve_solution_language(
+    screen_language: String,
+    preferred_language: String,
+    problem_type: CodeProblemType,
+) -> String {
+    let screen = meaningful(&screen_language);
+    let preferred = meaningful(&preferred_language)
+        .filter(|lang| !lang.eq_ignore_ascii_case(AUTO_LANGUAGE));
+    if problem_type == CodeProblemType::Debugging {
+        if let Some(screen) = screen {
+            return screen.to_string();
+        }
+    }
+    preferred.or(screen).unwrap_or("Python").to_string()
+}
+
+fn meaningful(value: &str) -> Option<&str> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+        None
     } else {
-        String::new()
-    };
-    let constraints = if !analysis.constraints.is_empty() && analysis.constraints != "none" {
-        format!("**Constraints:** {}", analysis.constraints)
+        Some(trimmed)
+    }
+}
+
+/// Solution prompt with the user's language preference applied.
+///
+/// The format puts APPROACH first because the answer streams: the sentence the
+/// user says out loud is on screen within a second, while the code is still
+/// being written. CHECKS come after CODE on purpose — tracing the examples
+/// through code that has already been written is what makes them a check
+/// rather than a restatement of the expected output.
+#[uniffi::export]
+pub fn build_code_solution_prompt_with(
+    analysis: CodeAnalysisResult,
+    preferred_language: String,
+) -> String {
+    let language = resolve_solution_language(
+        analysis.language.clone(),
+        preferred_language,
+        analysis.problem_type,
+    );
+    let screen_language = meaningful(&analysis.language).unwrap_or("").to_string();
+    let is_debugging = analysis.problem_type == CodeProblemType::Debugging;
+
+    let mut context = format!("**Problem:** {}\n", analysis.problem_statement.trim());
+    if let Some(code) = meaningful(&analysis.extracted_code) {
+        let label = if is_debugging { "Code with the bug" } else { "Code on screen (starter code or the user's attempt)" };
+        context.push_str(&format!("\n**{label}:**\n```{screen_language}\n{code}\n```\n"));
+    }
+    if let Some(examples) = meaningful(&analysis.examples) {
+        context.push_str(&format!("\n**Examples shown on screen:** {examples}\n"));
+    }
+    if let Some(constraints) = meaningful(&analysis.constraints) {
+        context.push_str(&format!("\n**Constraints:** {constraints}\n"));
+    }
+    context.push_str(&format!("\n**Language:** {language}\n"));
+
+    let mut rules = vec![
+        "Keep the exact function signature, class name and parameter names from the code on screen when there is one.".to_string(),
+        "Choose the best approach for the stated constraints, and say so if a simpler one would also pass.".to_string(),
+        "Comment only the non-obvious steps.".to_string(),
+    ];
+    if !screen_language.is_empty() && !screen_language.eq_ignore_ascii_case(&language) && !is_debugging {
+        rules.push(format!(
+            "The screen shows {screen_language}; write the solution in {language} and translate the signature faithfully."
+        ));
+    }
+    if is_debugging {
+        rules.push("This is a bug fix: change as little as possible, keep everything else identical, and return the whole corrected code.".to_string());
+    }
+    let rules = rules
+        .iter()
+        .map(|rule| format!("- {rule}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+
+    let changes_line = if is_debugging {
+        "CHANGES: what you changed and why it fixes the failure, max 30 words"
     } else {
-        String::new()
-    };
-    let language = if analysis.language.is_empty() || analysis.language == "none" {
-        "Python"
-    } else {
-        &analysis.language
+        "CHANGES: none"
     };
 
     format!(
-        r#"Solve the problem currently on the user's screen.
+        r#"Solve the problem on the user's screen. They are live in a meeting: they will say your approach out loud and type your code.
 
-**Problem:** {}
-
-{}
-
-{}
-
-**Language:** {}
+{context}
+Rules:
+{rules}
 
 Respond in EXACTLY this format:
 
-APPROACH: (1-2 sentence explanation. If no problem/code is found to solve, write exactly "none")
-TIME_COMPLEXITY: O(...) (or "none")
-SPACE_COMPLEXITY: O(...) (or "none")
-EXPLANATION: (brief step-by-step explanation, 3-5 lines max. If no problem found, write exactly "none")
+APPROACH: 1-2 sentences the user can say out loud. Write "none" if there is nothing to solve.
+TIME_COMPLEXITY: O(...) or "none"
+SPACE_COMPLEXITY: O(...) or "none"
+{changes_line}
 CODE:
+```{language_tag}
+the complete, correct solution
 ```
-(complete, clean, optimized solution code. If no problem found, leave empty.)
-```"#,
-        analysis.problem_statement, existing_code, constraints, language
+CHECKS:
+- Example 1: input → what your code returns (expected ...) ✓ or ✗
+- one line per example shown on screen; write "- none" if there are none
+EDGE_CASES:
+- an edge case and how the code handles it, max 14 words
+- 2 to 4 lines
+EXPLANATION: the steps in 3-5 short lines"#,
+        language_tag = language.to_lowercase(),
     )
 }
 
@@ -203,17 +321,32 @@ pub fn parse_code_analysis_response(response: String) -> CodeAnalysisResult {
         language: none_to_empty(language),
         problem_type,
         constraints: none_to_empty(constraints),
+        examples: String::new(),
     }
 }
 
+/// Every header the solution format uses. A line that starts with one of these
+/// (outside a code fence) ends the section before it.
+const SOLUTION_HEADERS: [&str; 8] = [
+    "APPROACH",
+    "TIME_COMPLEXITY",
+    "SPACE_COMPLEXITY",
+    "CHANGES",
+    "CODE",
+    "CHECKS",
+    "EDGE_CASES",
+    "EXPLANATION",
+];
+
 /// Parse the solution model's structured response.
+///
+/// Safe to call on a response that is still streaming: an unclosed code fence
+/// yields the code written so far, and a section whose header has not arrived
+/// yet is simply empty. The panel re-parses as tokens land, so the user sees
+/// the approach, then the code growing, then the checks.
 #[uniffi::export]
 pub fn parse_code_solution_response(response: String, language: String) -> CodeSolution {
-    let extract = |key: &str| strip_none_marker(extract_value(&response, key));
-
-    let code = strip_none_marker(extract_code_block(&response));
-    let explanation =
-        strip_none_marker(extract_multiline_value(&response, "EXPLANATION", "CODE"));
+    let field = |key: &str| strip_none_marker(solution_section(&response, key).join(" ").trim().to_string());
 
     let language = if language.is_empty() || language == "none" {
         "Python".to_string()
@@ -222,17 +355,101 @@ pub fn parse_code_solution_response(response: String, language: String) -> CodeS
     };
 
     CodeSolution {
-        code,
+        code: strip_none_marker(extract_code_block(&response)),
         language,
-        explanation: if explanation.is_empty() {
-            extract("EXPLANATION")
-        } else {
-            explanation
-        },
-        time_complexity: extract("TIME_COMPLEXITY"),
-        space_complexity: extract("SPACE_COMPLEXITY"),
-        approach: extract("APPROACH"),
+        explanation: strip_none_marker(solution_section(&response, "EXPLANATION").join("\n").trim().to_string()),
+        time_complexity: field("TIME_COMPLEXITY"),
+        space_complexity: field("SPACE_COMPLEXITY"),
+        approach: field("APPROACH"),
+        edge_cases: bullet_lines(&solution_section(&response, "EDGE_CASES")),
+        checks: bullet_lines(&solution_section(&response, "CHECKS")),
+        changes: field("CHANGES"),
     }
+}
+
+/// The header a line opens, if it opens one. Accepts a leading fence
+/// (```CODE:) and markdown emphasis (**APPROACH:**) because models emit both.
+fn solution_header(line: &str) -> Option<(&'static str, String)> {
+    let trimmed = line.trim().trim_start_matches("```").trim_start_matches(['*', '#', ' ']);
+    let upper = trimmed.to_uppercase();
+    SOLUTION_HEADERS.iter().find_map(|header| {
+        let prefix = format!("{header}:");
+        let alt = format!("{header}**:");
+        if upper.starts_with(&prefix) {
+            Some((*header, trimmed[prefix.len()..].trim().trim_start_matches("**").trim().to_string()))
+        } else if upper.starts_with(&alt) {
+            Some((*header, trimmed[alt.len()..].trim().to_string()))
+        } else {
+            None
+        }
+    })
+}
+
+/// Lines belonging to `key`: the rest of its header line, then every line up
+/// to the next header. Lines inside a code fence never count as headers.
+fn solution_section(text: &str, key: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut collecting = false;
+    let mut in_fence = false;
+    for line in text.lines() {
+        let is_fence = line.trim_start().starts_with("```");
+        if !in_fence {
+            if let Some((header, rest)) = solution_header(line) {
+                if collecting {
+                    break;
+                }
+                if header == key {
+                    collecting = true;
+                    if !rest.is_empty() {
+                        lines.push(rest);
+                    }
+                    // `CODE:` opening its own fence on the same line.
+                    if is_fence {
+                        in_fence = true;
+                    }
+                    continue;
+                }
+            }
+        }
+        if is_fence {
+            in_fence = !in_fence;
+        }
+        if collecting {
+            lines.push(line.to_string());
+        }
+    }
+    lines
+}
+
+/// Bullet lines with their markers removed; `none` and blank lines dropped.
+fn bullet_lines(lines: &[String]) -> Vec<String> {
+    lines
+        .iter()
+        .map(|line| line.trim().trim_start_matches(['-', '*', '•', '·', '–']).trim().to_string())
+        .filter(|line| !line.is_empty() && !line.eq_ignore_ascii_case("none") && line.chars().any(char::is_alphanumeric))
+        .collect()
+}
+
+/// 1-based line numbers in `fixed` that do not appear in `original`.
+///
+/// Lines are compared trimmed, so re-indenting is not reported as a change. A
+/// line counts as unchanged if it occurs anywhere in the original, which keeps
+/// a moved-but-identical line quiet; the point is to show where to type.
+#[uniffi::export]
+pub fn code_solution_changed_lines(original: String, fixed: String) -> Vec<u32> {
+    if original.trim().is_empty() {
+        return Vec::new();
+    }
+    let known: std::collections::HashSet<&str> = original.lines().map(str::trim).collect();
+    fixed
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| {
+            let trimmed = line.trim();
+            !trimmed.is_empty() && !known.contains(trimmed)
+        })
+        .map(|(index, _)| index as u32 + 1)
+        .collect()
 }
 
 /// Placeholder markers ("none", "n/a") the model emits for absent fields.
@@ -300,15 +517,29 @@ fn start_line_remainder(trimmed_line: &str, prefix_len: usize) -> Option<String>
 static CODE_BLOCK_RE: Lazy<Regex> =
     Lazy::new(|| Regex::new(r"```(?:[a-zA-Z0-9_+#.-]*|CODE:)\r?\n([\s\S]*?)```").expect("static regex"));
 
-/// First fenced code block; falls back to the CODE: section with fences stripped.
+/// First fenced code block; falls back to the CODE: section.
+///
+/// The fallback covers two real shapes: a model that wrote no fences at all
+/// (the section runs to the next header), and a response still streaming, whose
+/// fence has opened but not closed yet (the code written so far, without the
+/// ```lang line that opened it).
 fn extract_code_block(text: &str) -> String {
     if let Some(captures) = CODE_BLOCK_RE.captures(text) {
         return captures[1].trim().to_string();
     }
-    extract_multiline_value(text, "CODE", "---END---")
-        .replace("```", "")
-        .trim()
-        .to_string()
+    let mut section = solution_section(text, "CODE");
+    if section
+        .iter()
+        .find(|line| !line.trim().is_empty())
+        .is_some_and(|line| line.trim_start().starts_with("```"))
+    {
+        let first = section.iter().position(|line| !line.trim().is_empty()).unwrap_or(0);
+        section.drain(..=first);
+        if let Some(close) = section.iter().position(|line| line.trim_start().starts_with("```")) {
+            section.truncate(close);
+        }
+    }
+    section.join("\n").replace("```", "").trim().to_string()
 }
 
 fn none_to_empty(value: String) -> String {
@@ -469,6 +700,7 @@ def two_sum(nums, target):
             language: "C++".to_string(),
             problem_type: CodeProblemType::DataStructure,
             constraints: "O(1) space".to_string(),
+            examples: String::new(),
         };
         let prompt = build_code_solution_prompt(analysis);
         for expected in [
@@ -492,4 +724,148 @@ def two_sum(nums, target):
         assert!(!with_role.to_lowercase().contains("interview"));
         assert!(!with_role.to_lowercase().contains("candidate"));
     }
+    const FULL_SOLUTION: &str = r#"APPROACH: Sort by start, then sweep and merge overlaps.
+TIME_COMPLEXITY: O(n log n)
+SPACE_COMPLEXITY: O(n)
+CHANGES: none
+CODE:
+```python
+def merge(self, intervals):
+    intervals.sort()
+    out = [intervals[0]]
+    for s, e in intervals[1:]:
+        if s <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], e)
+        else:
+            out.append([s, e])
+    return out
+```
+CHECKS:
+- Example 1: [[1,3],[2,6],[8,10]] → [[1,6],[8,10]] (expected [[1,6],[8,10]]) ✓
+- Example 2: [[1,4],[4,5]] → [[1,5]] (expected [[1,5]]) ✓
+EDGE_CASES:
+- Single interval: returned unchanged
+- Touching ends like [1,4],[4,5]: merged because of <=
+EXPLANATION: Sorting puts overlaps next to each other.
+One pass extends or appends."#;
+
+    #[test]
+    fn parses_the_full_solution_format() {
+        let solution = parse_code_solution_response(FULL_SOLUTION.to_string(), "Python".to_string());
+        assert_eq!(solution.approach, "Sort by start, then sweep and merge overlaps.");
+        assert!(solution.code.starts_with("def merge") && solution.code.ends_with("return out"));
+        assert_eq!(solution.checks.len(), 2);
+        assert_eq!(solution.passing_check_count(), 2);
+        assert_eq!(solution.edge_cases.len(), 2);
+        assert!(solution.edge_cases[1].starts_with("Touching ends"));
+        assert_eq!(solution.changes, "");
+        assert!(solution.explanation.contains("One pass extends"));
+        // The checks are not swallowed into the explanation or the code.
+        assert!(!solution.explanation.contains("Example 1"));
+        assert!(!solution.code.contains("Example 1"));
+    }
+
+    #[test]
+    fn a_response_still_streaming_shows_the_code_written_so_far() {
+        let cut = FULL_SOLUTION.find("    for s, e").unwrap();
+        let partial = parse_code_solution_response(FULL_SOLUTION[..cut].to_string(), "Python".to_string());
+        assert_eq!(partial.approach, "Sort by start, then sweep and merge overlaps.");
+        assert!(partial.code.starts_with("def merge"), "code was {:?}", partial.code);
+        // The opening ```python line is not shown as code.
+        assert!(!partial.code.contains("python") && !partial.code.contains("```"));
+        assert!(partial.checks.is_empty() && partial.explanation.is_empty());
+    }
+
+    #[test]
+    fn only_the_approach_has_arrived() {
+        let partial = parse_code_solution_response("APPROACH: Use two point".to_string(), "Go".to_string());
+        assert_eq!(partial.approach, "Use two point");
+        assert!(partial.code.is_empty());
+    }
+
+    #[test]
+    fn a_failed_check_is_not_counted_as_passing() {
+        let response = "CODE:\n```\nx\n```\nCHECKS:\n- Example 1: 3 (expected 3) ✓\n- Example 2: 4 (expected 5) ✗\n- Example 3: looks right";
+        let solution = parse_code_solution_response(response.to_string(), "Python".to_string());
+        assert_eq!(solution.checks.len(), 3);
+        assert_eq!(solution.passing_check_count(), 1);
+    }
+
+    #[test]
+    fn markdown_emphasis_on_headers_is_tolerated() {
+        let response = "**APPROACH:** Hash map lookup.\n**TIME_COMPLEXITY:** O(n)\nCODE:\n```js\nconst a = 1;\n```";
+        let solution = parse_code_solution_response(response.to_string(), "JavaScript".to_string());
+        assert_eq!(solution.approach, "Hash map lookup.");
+        assert_eq!(solution.time_complexity, "O(n)");
+        assert_eq!(solution.code, "const a = 1;");
+    }
+
+    #[test]
+    fn language_preference_rules() {
+        let resolve = |screen: &str, preferred: &str, kind| {
+            resolve_solution_language(screen.to_string(), preferred.to_string(), kind)
+        };
+        // Auto follows the screen, then Python.
+        assert_eq!(resolve("Java", "auto", CodeProblemType::Algorithm), "Java");
+        assert_eq!(resolve("none", "", CodeProblemType::Algorithm), "Python");
+        // An explicit preference wins over the screen for a fresh problem.
+        assert_eq!(resolve("Java", "C++", CodeProblemType::Algorithm), "C++");
+        assert_eq!(resolve("", "Go", CodeProblemType::Algorithm), "Go");
+        // A bug fix stays in the code's own language.
+        assert_eq!(resolve("Java", "Python", CodeProblemType::Debugging), "Java");
+        assert_eq!(resolve("", "Python", CodeProblemType::Debugging), "Python");
+    }
+
+    fn analysis(problem_type: CodeProblemType, language: &str) -> CodeAnalysisResult {
+        CodeAnalysisResult {
+            contains_code: true,
+            screen_context: String::new(),
+            problem_statement: "Merge overlapping intervals".to_string(),
+            extracted_code: "class Solution:\n    def merge(self, intervals):".to_string(),
+            language: language.to_string(),
+            problem_type,
+            constraints: "none".to_string(),
+            examples: "[[1,3],[2,6]] -> [[1,6]]".to_string(),
+        }
+    }
+
+    #[test]
+    fn the_prompt_keeps_the_signature_and_checks_the_examples() {
+        let prompt = build_code_solution_prompt_with(analysis(CodeProblemType::Algorithm, "Python"), "auto".to_string());
+        assert!(prompt.contains("Keep the exact function signature"));
+        assert!(prompt.contains("[[1,3],[2,6]] -> [[1,6]]"));
+        assert!(prompt.contains("CHECKS:"));
+        assert!(prompt.contains("```python"));
+        // Constraints of "none" are not shown as a constraint.
+        assert!(!prompt.contains("**Constraints:**"));
+        // APPROACH is first so it streams first; CHECKS follow the code.
+        assert!(prompt.find("APPROACH:").unwrap() < prompt.find("CODE:").unwrap());
+        assert!(prompt.find("CODE:").unwrap() < prompt.find("CHECKS:").unwrap());
+    }
+
+    #[test]
+    fn a_different_preferred_language_asks_for_a_faithful_translation() {
+        let prompt = build_code_solution_prompt_with(analysis(CodeProblemType::Algorithm, "Python"), "Java".to_string());
+        assert!(prompt.contains("**Language:** Java"));
+        assert!(prompt.contains("The screen shows Python; write the solution in Java"));
+    }
+
+    #[test]
+    fn a_debugging_prompt_asks_for_a_minimal_fix_and_what_changed() {
+        let prompt = build_code_solution_prompt_with(analysis(CodeProblemType::Debugging, "Python"), "Java".to_string());
+        assert!(prompt.contains("change as little as possible"));
+        assert!(prompt.contains("CHANGES: what you changed"));
+        assert!(prompt.contains("**Language:** Python"));
+    }
+
+    #[test]
+    fn changed_lines_point_at_what_to_type() {
+        let original = "def f(xs):\n    total = 0\n    for x in xs:\n        total += x\n    return x";
+        let fixed = "def f(xs):\n    total = 0\n    for x in xs:\n        total += x\n    return total";
+        assert_eq!(code_solution_changed_lines(original.to_string(), fixed.to_string()), vec![5]);
+        // Re-indenting is not a change; no original means nothing to compare.
+        assert!(code_solution_changed_lines("a = 1".to_string(), "    a = 1".to_string()).is_empty());
+        assert!(code_solution_changed_lines(String::new(), fixed.to_string()).is_empty());
+    }
 }
+

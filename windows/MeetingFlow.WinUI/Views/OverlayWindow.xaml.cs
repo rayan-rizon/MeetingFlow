@@ -173,6 +173,13 @@ public sealed partial class OverlayWindow : Window
         if (!ViewModel.CanSendNote) return;
         if (area.AttachmentBase64 is { } image)
         {
+            // Same gate as any capture read (credits, cooldown, hourly cap). The
+            // screenshots stay in the tray when it refuses.
+            if (CaptureBilling.TryBegin(CaptureBilling.Kind.Vision) is { } reason)
+            {
+                area.Report(reason);
+                return;
+            }
             ViewModel.AskAboutImage(text, image);
             area.Clear();
         }
@@ -198,12 +205,13 @@ public sealed partial class OverlayWindow : Window
         AttachmentTray.Visibility = hasAttachment ? Visibility.Visible : Visibility.Collapsed;
         AreaErrorText.Text = area.ErrorMessage ?? string.Empty;
         AreaErrorText.Visibility = area.ErrorMessage is null ? Visibility.Collapsed : Visibility.Visible;
-        SelectAreaLabel.Text = area.IsSelecting ? "Selecting…" : "Select area";
-        SelectAreaButton.IsEnabled = !area.IsSelecting;
+        SelectAreaLabel.Text = area.IsSelecting ? "Capturing…" : "Add screenshot";
+        SelectAreaButton.IsEnabled = !area.IsSelecting && area.CanAddAttachment;
+        ReadStackButton.IsEnabled = string.IsNullOrWhiteSpace(AnswerNoteBox.Text);
         var count = area.Attachments.Count;
         AttachmentTitle.Text = count == 1 ? "1 screenshot" : $"{count} screenshots";
         AttachmentDetail.Text = area.CanAddAttachment
-            ? "Ask about it, or press Send. Select area adds another (up to 4)."
+            ? "Ask about it, or press Send. Add screenshot adds another (up to 4)."
             : "Ask about them, or press Send. That's the most for one question.";
         AnswerNoteBox.PlaceholderText = hasAttachment
             ? (count > 1 ? "Ask about these screenshots, or just press Send" : "Ask about this screenshot, or just press Send")
@@ -226,8 +234,79 @@ public sealed partial class OverlayWindow : Window
             catch { /* the tray still says an area is attached */ }
         }
         if (!hasAttachment) AttachmentThumb.Source = null;
+        UpdateCaptureStackBadge(count, grew: count > _attachmentCount);
         _hadAttachment = hasAttachment;
         _attachmentCount = count;
+    }
+
+    private void ReadStack_Click(object sender, RoutedEventArgs e) => _ = _screenCapture.AnalyzeStackAsync();
+
+    // ── Capture toolbar (macOS CaptureOptionsButton parity) ──
+
+    private void CaptureWindow_Click(object sender, RoutedEventArgs e) => _ = _screenCapture.BeginCaptureAsync(stackOnly: false);
+
+    private void CaptureOptionsFlyout_Opening(object sender, object e)
+    {
+        int count = AreaCaptureService.Shared.Attachments.Count;
+        CaptureOptionRecapture.IsEnabled = _screenCapture.CanRecapture;
+        CaptureOptionStackRows.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CaptureOptionReadStackLabel.Text = count > 1 ? $"Read {count} as one" : "Read as one";
+    }
+
+    /// <summary>Close the flyout first so it is not in the frozen picker shot.</summary>
+    private void RunCaptureOption(Action action)
+    {
+        CaptureOptionsFlyout.Hide();
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => action());
+    }
+
+    private void CaptureOptionRead_Click(object sender, RoutedEventArgs e) =>
+        RunCaptureOption(() => _ = _screenCapture.BeginCaptureAsync(stackOnly: false));
+    private void CaptureOptionStack_Click(object sender, RoutedEventArgs e) =>
+        RunCaptureOption(() => _ = _screenCapture.BeginCaptureAsync(stackOnly: true));
+    private void CaptureOptionRecapture_Click(object sender, RoutedEventArgs e) =>
+        RunCaptureOption(() => _ = _screenCapture.RecaptureLastAsync());
+    private void CaptureOptionReadStack_Click(object sender, RoutedEventArgs e) =>
+        RunCaptureOption(() => _ = _screenCapture.AnalyzeStackAsync());
+    private void CaptureOptionClearStack_Click(object sender, RoutedEventArgs e) =>
+        RunCaptureOption(() => AreaCaptureService.Shared.Clear());
+
+    /// <summary>
+    /// The stack count on the options button. A new shot pops the badge and sends a
+    /// ring out of the button — the micro-animation that replaced the status text.
+    /// </summary>
+    private Microsoft.UI.Xaml.Media.Brush? _restingCaptureGlyphBrush;
+
+    private void UpdateCaptureStackBadge(int count, bool grew)
+    {
+        CaptureStackBadge.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CaptureStackBadgeText.Text = count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        // Foreground first: AppIcon rebuilds its glyph on a Glyph change, picking it up.
+        _restingCaptureGlyphBrush ??= CaptureOptionsGlyph.Foreground;
+        CaptureOptionsGlyph.Foreground = count > 0 ? CaptureStackBadge.Background : _restingCaptureGlyphBrush;
+        CaptureOptionsGlyph.Glyph = count > 0 ? "\uE8B9" : "\uE712";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(CaptureOptionsButton, count > 0 ? $"Capture options, {count} in stack" : "Capture options");
+        if (!grew || count == 0 || AnimationHelper.ReducedMotion) return;
+
+        var storyboard = new Microsoft.UI.Xaml.Media.Animation.Storyboard();
+        void Animate(DependencyObject target, string property, double from, double to, int milliseconds, Microsoft.UI.Xaml.Media.Animation.EasingFunctionBase easing)
+        {
+            var animation = new Microsoft.UI.Xaml.Media.Animation.DoubleAnimation
+            {
+                From = from, To = to, Duration = TimeSpan.FromMilliseconds(milliseconds), EasingFunction = easing,
+            };
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTarget(animation, target);
+            Microsoft.UI.Xaml.Media.Animation.Storyboard.SetTargetProperty(animation, property);
+            storyboard.Children.Add(animation);
+        }
+        var pop = new Microsoft.UI.Xaml.Media.Animation.ElasticEase { Oscillations = 1, Springiness = 5, EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut };
+        var fade = new Microsoft.UI.Xaml.Media.Animation.CubicEase { EasingMode = Microsoft.UI.Xaml.Media.Animation.EasingMode.EaseOut };
+        Animate(CaptureStackBadgeScale, "ScaleX", 1.45, 1.0, 420, pop);
+        Animate(CaptureStackBadgeScale, "ScaleY", 1.45, 1.0, 420, pop);
+        Animate(CaptureStackRippleScale, "ScaleX", 1.0, 1.8, 550, fade);
+        Animate(CaptureStackRippleScale, "ScaleY", 1.0, 1.8, 550, fade);
+        Animate(CaptureStackRipple, "Opacity", 0.9, 0.0, 550, fade);
+        storyboard.Begin();
     }
 
     private int _attachmentCount;
@@ -536,7 +615,8 @@ public sealed partial class OverlayWindow : Window
         UndoToast.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (_, _) => StartUndoCountdown());
         SeparateToolbarFlyout(ProfileChipButton);
         SeparateToolbarFlyout(SettingsGearButton);
-        SeparateToolbarFlyout(CaptureWindowButton);
+        // The capture options open from the header like the other toolbar popovers.
+        SeparateToolbarFlyout(CaptureOptionsButton);
 
         Title = "Meeting Flow";
 
@@ -650,10 +730,27 @@ public sealed partial class OverlayWindow : Window
         // ScreenCaptureViewModel runs the capture→analyze→solve pipeline; mirror its
         // results into the overlay's CodePanelView and toggle ShowCodePanel.
         _screenCapture.PropertyChanged += OnScreenCapturePropertyChanged;
-        _screenCapture.TargetSelectionRequested += ShowCaptureTargetPicker;
+        _screenCapture.FocusRequested += FocusCapturePanel;
+        _screenCapture.TabCycleRequested += CycleCapturePanelTab;
+        _screenCapture.ScrollRequested += ScrollCapturePanel;
         CodePanel.DismissRequested += (_, _) => _screenCapture.DismissCodePanel();
-        CodePanel.RetryRequested += (_, _) => ShowCaptureTargetPicker();
+        CodePanel.RetryRequested += (_, _) => _ = _screenCapture.BeginCaptureAsync(stackOnly: false);
+        CodePanel.RecaptureRequested += (_, _) => _ = _screenCapture.RecaptureLastAsync();
         CodePanel.RegenerateRequested += async (_, _) => await _screenCapture.RegenerateSolutionAsync();
+        CodePanel.FollowUpRequested += (_, position) => _ = _screenCapture.RunFollowUpAsync(position);
+        CodePanel.PreviousCaptureRequested += (_, _) => _screenCapture.ShowPreviousCapture();
+        CodePanel.NextCaptureRequested += (_, _) => _screenCapture.ShowNextCapture();
+        CodePanel.LanguageChosen += (_, language) => _ = _screenCapture.SetSolutionLanguageAsync(language);
+        CodePanel.TypingModeToggled += (_, _) => _screenCapture.ToggleTypingMode();
+        CodePanel.StopRequested += (_, _) => _screenCapture.CancelWork();
+        CodePanel.ScrollStepRequested += (_, step) => _screenCapture.Scroll(step);
+        CodePanel.KeyboardStateChanged += (_, hasKeyboard) => _screenCapture.PanelHasKeyboard = hasKeyboard;
+        CodePanel.SetLanguageChoices(ScreenCaptureViewModel.LanguageChoices);
+        // The panel only holds the keyboard while this window is active.
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated) CodePanel.DisarmKeyboard();
+        };
 
         // ── Get compositor for animations ──
         _compositor = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(MainContainer).Compositor;
@@ -1902,23 +1999,22 @@ public sealed partial class OverlayWindow : Window
         (int)Math.Round(logicalPosition * RasterizationScale);
 
     // ── Screen-capture results → CodePanelView (macOS parity) ──
+
+    // What the panel currently shows, so a streamed token or a note does not
+    // reset the panel (SetAnalysis clears it and returns to the Screen tab).
+    private CodeAnalysisResult? _shownAnalysis;
+    private CodeSolution? _shownSolution;
+
     private void OnScreenCapturePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         switch (e.PropertyName)
         {
-            case nameof(ScreenCaptureViewModel.HasScreenContext):
-            case nameof(ScreenCaptureViewModel.HasCodeResult):
-                // Visibility is already true during capture/analysis. The
-                // finished result still needs its own native size transition.
-                if (ViewModel.IsExpanded && ViewModel.ShowCodePanel)
-                    AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
-                break;
             case nameof(ScreenCaptureViewModel.IsCapturing):
-                if (_screenCapture.IsCapturing) CodePanel?.Clear();
-                goto case nameof(ScreenCaptureViewModel.IsAnalyzing);
             case nameof(ScreenCaptureViewModel.IsAnalyzing):
             case nameof(ScreenCaptureViewModel.IsSolvingCode):
+            case nameof(ScreenCaptureViewModel.IsRunningFollowUp):
             case nameof(ScreenCaptureViewModel.StatusText):
+            case nameof(ScreenCaptureViewModel.IsBusyOnCurrent):
                 UpdateCapturePhasePresentation(e.PropertyName);
                 break;
 
@@ -1929,63 +2025,104 @@ public sealed partial class OverlayWindow : Window
                 CodePanel?.SetError(_screenCapture.ErrorMessage);
                 break;
             case nameof(ScreenCaptureViewModel.AnalysisResult):
-                if (_screenCapture.AnalysisResult is { } analysis)
-                {
-                    CodePanel?.SetAnalysis(analysis);
-                    ViewModel.ShowCodePanel = true;
-                    ViewModel.IsExpanded = true;
-                }
+                ShowCaptureRecord();
                 break;
-
             case nameof(ScreenCaptureViewModel.CodeSolution):
-                if (_screenCapture.CodeSolution is { } solution)
-                {
-                    var complexity = string.IsNullOrWhiteSpace(solution.TimeComplexity)
-                        ? string.Empty
-                        : $"Time: {solution.TimeComplexity}   Space: {solution.SpaceComplexity}";
-                    CodePanel?.SetSolution(solution.Approach, solution.Code, complexity, solution.Explanation, solution.TimeComplexity, solution.SpaceComplexity);
-                    ViewModel.ShowCodePanel = true;
-                    ViewModel.IsExpanded = true;
-                }
+                ShowCaptureSolution();
                 break;
-
+            case nameof(ScreenCaptureViewModel.Note):
+                CodePanel?.SetNote(_screenCapture.Note);
+                break;
+            case nameof(ScreenCaptureViewModel.FollowUpLabels):
+                CodePanel?.SetFollowUps(_screenCapture.FollowUpLabels);
+                break;
+            case nameof(ScreenCaptureViewModel.HistoryLabel):
+                CodePanel?.SetHistory(_screenCapture.HistoryLabel, _screenCapture.HasPreviousCapture, _screenCapture.HasNextCapture);
+                break;
+            case nameof(ScreenCaptureViewModel.TypingLineText):
+                CodePanel?.SetTypingLine(_screenCapture.TypingPosition, _screenCapture.TypingLineText);
+                break;
+            case nameof(ScreenCaptureViewModel.SolutionLanguage):
+                CodePanel?.SetLanguage(_screenCapture.LanguagePreference, _screenCapture.SolutionLanguage, _screenCapture.IsDebugging);
+                break;
             case nameof(ScreenCaptureViewModel.IsCodePanelVisible):
                 ViewModel.ShowCodePanel = _screenCapture.IsCodePanelVisible;
-                if (!_screenCapture.IsCodePanelVisible) CodePanel?.Clear();
+                if (!_screenCapture.IsCodePanelVisible)
+                {
+                    CodePanel?.Clear();
+                    _shownAnalysis = null;
+                    _shownSolution = null;
+                }
+                else
+                {
+                    ViewModel.IsExpanded = true;
+                }
                 break;
         }
+    }
+
+    /// <summary>A new reading (a fresh capture or paging through history).</summary>
+    private void ShowCaptureRecord()
+    {
+        if (CodePanel is null) return;
+        var analysis = _screenCapture.AnalysisResult;
+        if (ReferenceEquals(analysis, _shownAnalysis)) return;
+        _shownAnalysis = analysis;
+        _shownSolution = null;
+        if (analysis is null)
+        {
+            CodePanel.Clear();
+            return;
+        }
+        CodePanel.SetAnalysis(analysis);
+        CodePanel.SetSource(_screenCapture.SourceName);
+        CodePanel.SetNote(_screenCapture.Note);
+        CodePanel.SetFollowUps(_screenCapture.FollowUpLabels);
+        CodePanel.SetHistory(_screenCapture.HistoryLabel, _screenCapture.HasPreviousCapture, _screenCapture.HasNextCapture);
+        CodePanel.SetLanguage(_screenCapture.LanguagePreference, _screenCapture.SolutionLanguage, _screenCapture.IsDebugging);
+        ShowCaptureSolution();
+        ViewModel.ShowCodePanel = true;
+        ViewModel.IsExpanded = true;
+        if (ViewModel.IsExpanded) AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
+    }
+
+    private void ShowCaptureSolution()
+    {
+        if (CodePanel is null || _screenCapture.CodeSolution is not { } solution || ReferenceEquals(solution, _shownSolution)) return;
+        // Move to the Solution tab only when the first part of a solution arrives,
+        // not on every streamed token.
+        bool first = _shownSolution is null;
+        _shownSolution = solution;
+        CodePanel.SetSolution(solution, _screenCapture.ChangedSolutionLines, selectTab: first,
+            isStreaming: _screenCapture.IsSolvingCode || _screenCapture.IsRunningFollowUp);
+        CodePanel.SetLanguage(_screenCapture.LanguagePreference, _screenCapture.SolutionLanguage, _screenCapture.IsDebugging);
     }
 
     private void UpdateCapturePhasePresentation(string? propertyName)
     {
         if (CodePanel is null) return;
-        CodePanel.IsAnalyzing = _screenCapture.IsBusy;
+        // The full loading card only while there is no reading yet; afterwards the
+        // panel keeps its content and shows progress in the status line.
+        CodePanel.IsAnalyzing = _screenCapture.IsCapturing || (_screenCapture.IsAnalyzing && _screenCapture.AnalysisResult is null);
         CodePanel.AnalysisStatusText = _screenCapture.StatusText;
+        CodePanel.SetBusy(_screenCapture.IsBusyOnCurrent);
+        CodePanel.SetFollowUps(_screenCapture.FollowUpLabels);
         if (propertyName == nameof(ScreenCaptureViewModel.StatusText)) return;
         if (!ViewModel.IsExpanded || !ViewModel.ShowCodePanel) return;
         AnimateWindowHeight(ResolveExpandedHeight(), TimeSpan.FromMilliseconds(280));
     }
 
-    private void CaptureFlyout_Opening(object sender, object e)
+    /// <summary>Ctrl+Alt+T: give the capture panel the keyboard.</summary>
+    private void FocusCapturePanel()
     {
-        _screenCapture.RefreshTargets();
+        if (!ViewModel.ShowCodePanel || CodePanel is null) return;
+        Activate();
+        CodePanel.ArmKeyboard();
     }
 
-    private void RefreshCaptureTargets_Click(object sender, RoutedEventArgs e) => _screenCapture.RefreshTargets();
+    private void CycleCapturePanelTab() => CodePanel?.CycleTab();
 
-    private void CancelCaptureTarget_Click(object sender, RoutedEventArgs e) => CaptureTargetFlyout.Hide();
-
-    private async void CaptureSelectedTarget_Click(object sender, RoutedEventArgs e)
-    {
-        CaptureTargetFlyout.Hide();
-        await _screenCapture.TriggerCaptureAsync();
-    }
-
-    private void ShowCaptureTargetPicker()
-    {
-        ViewModel.IsExpanded = true;
-        ShowToolbarFlyout(CaptureWindowButton);
-    }
+    private void ScrollCapturePanel(int step) => CodePanel?.ScrollBy(step);
 
     private readonly System.Collections.Generic.Dictionary<Button, FlyoutBase> _toolbarFlyouts = new();
     private readonly System.Collections.Generic.HashSet<TranscriptItem> _revealedTranscriptRows = new();
@@ -2385,7 +2522,9 @@ public sealed partial class OverlayWindow : Window
         ViewModel.PropertyChanged -= OnViewModelPropertyChanged;
         ViewModel.ExpansionChanged -= OnExpansionChanged;
         _screenCapture.PropertyChanged -= OnScreenCapturePropertyChanged;
-        _screenCapture.TargetSelectionRequested -= ShowCaptureTargetPicker;
+        _screenCapture.FocusRequested -= FocusCapturePanel;
+        _screenCapture.TabCycleRequested -= CycleCapturePanelTab;
+        _screenCapture.ScrollRequested -= ScrollCapturePanel;
         ViewModel.BarMinimizedChanged -= OnBarMinimizedChanged;
         AppPreferences.Shared.PropertyChanged -= OnPreferencesChanged;
     }

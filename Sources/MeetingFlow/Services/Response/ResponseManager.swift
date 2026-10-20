@@ -663,10 +663,13 @@ public final class ResponseManager: ObservableObject {
 
     /// A question about an area of the screen the user selected (composer ›
     /// Select area). With no typed question, the area itself is the question.
-    public func askAboutImage(_ question: String, imageBase64: String, imageCount: Int = 1) {
+    /// Returns whether the question was sent. The caller keeps its screenshots
+    /// when it was not, so nothing the user captured is lost to a busy moment.
+    @discardableResult
+    public func askAboutImage(_ question: String, imageBase64: String, imageCount: Int = 1) -> Bool {
         guard isOnline, !isGenerating, !isGeneratingIntent,
               SubscriptionService.shared.canUseVision,
-              SubscriptionService.shared.canStartBillableRequest else { return }
+              SubscriptionService.shared.canStartBillableRequest else { return false }
         let typed = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let asked = typed.isEmpty
             ? (imageCount > 1
@@ -735,6 +738,7 @@ public final class ResponseManager: ObservableObject {
                 self.canRetryLastResponse = false
             }
         }
+        return true
     }
 
     nonisolated static let screenshotInstruction = "SCREENSHOT: The user selected part of their screen and attached it. Answer their question about it as something they can say or use right now. Use only what the image shows and the supplied context; say so plainly if the image does not answer it. Return only the answer, without an introduction or meta commentary."

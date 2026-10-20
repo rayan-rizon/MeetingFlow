@@ -450,6 +450,10 @@ public final class LocalWebServer: ObservableObject {
             AreaCaptureService.shared.captureFullScreen()
         case .clearAttachment:
             AreaCaptureService.shared.clear()
+        case .readStack:
+            ScreenCaptureViewModel.shared.analyzeStack()
+        case .captureFollowUp(let index):
+            ScreenCaptureViewModel.shared.runFollowUp(at: index)
         }
         // Commands that change nothing (no credits, nothing to answer) still
         // get a fresh state, so the phone never waits on a spinner.
@@ -495,7 +499,55 @@ public final class LocalWebServer: ObservableObject {
             state["attachment"] = thumbnails.last
         }
         state["canAddAttachment"] = area.canAddAttachment
+        if let screen = Self.screenState(ScreenCaptureViewModel.shared) { state["screen"] = screen }
         pushJSON(state)
+    }
+
+    /// The capture panel, for the phone's Screen tab: the reading, and for a
+    /// problem the solution, checks and follow-ups. Nil when nothing has been
+    /// captured in this meeting.
+    static func screenState(_ capture: ScreenCaptureViewModel) -> [String: Any]? {
+        guard capture.currentIndex < capture.records.count, !capture.records.isEmpty else { return nil }
+        let record = capture.records[capture.currentIndex]
+        var screen: [String: Any] = [
+            "id": record.id.uuidString,
+            "source": record.sourceName,
+            "busy": capture.isBusyOnCurrent,
+            "status": capture.captureStatus,
+            "position": capture.records.count > 1 ? "\(capture.currentIndex + 1) of \(capture.records.count)" : "",
+            "reading": capture.screenAnalysis != nil,
+            "kind": capture.screenAnalysis?.kind.displayName ?? "Screen",
+        ]
+        if let analysis = capture.screenAnalysis {
+            screen["headline"] = analysis.hasInsight ? analysis.headline : "Couldn't read that"
+            screen["say"] = analysis.say
+            screen["points"] = analysis.keyPoints
+            screen["ask"] = analysis.ask
+            screen["watch"] = analysis.watchOut
+            screen["problem"] = analysis.code.problemStatement
+            screen["examples"] = analysis.code.examples
+            screen["debugging"] = capture.isDebugging
+            screen["followUps"] = capture.followUpActions.map(\.label)
+        }
+        if let solution = capture.solution {
+            screen["solution"] = [
+                "approach": solution.approach,
+                "language": solution.language,
+                "time": solution.timeComplexity,
+                "space": solution.spaceComplexity,
+                "code": solution.code,
+                "changes": solution.changes,
+                "checks": solution.checks,
+                "passing": solution.passingCheckCount,
+                "edgeCases": solution.edgeCases,
+                "explanation": solution.explanation,
+                "changedLines": Array(capture.changedSolutionLines).sorted(),
+            ] as [String: Any]
+        }
+        if let note = capture.note {
+            screen["note"] = ["label": note.action.label, "text": note.text, "streaming": note.isStreaming] as [String: Any]
+        }
+        return screen
     }
 
     /// A small JPEG of the attached capture, enough to recognise it on a phone.
@@ -534,6 +586,8 @@ public final class LocalWebServer: ObservableObject {
             area.$attachments.map { _ in () }.eraseToAnyPublisher(),
             area.$errorMessage.map { _ in () }.eraseToAnyPublisher(),
             area.$isSelecting.map { _ in () }.eraseToAnyPublisher(),
+            // The Screen tab follows the capture panel, including a streaming solution.
+            ScreenCaptureViewModel.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
             NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification).map { _ in () }.eraseToAnyPublisher(),
         ]
         Publishers.MergeMany(triggers)

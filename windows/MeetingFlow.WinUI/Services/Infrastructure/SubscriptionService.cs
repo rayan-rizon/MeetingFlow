@@ -402,6 +402,12 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     public bool TryBeginAlternatives() => TryBeginAction("alternatives", DateTimeOffset.UtcNow);
 
+    /// <summary>
+    /// A capture follow-up or solution (a text request built from an earlier
+    /// reading): hourly cap only, no cooldown — each one is a distinct action.
+    /// </summary>
+    public bool TryBeginCaptureTextRequest() => TryBeginAction("regeneration", DateTimeOffset.UtcNow);
+
     private bool TryBeginAction(string action, DateTimeOffset now)
     {
         var rank = Math.Clamp(CurrentPlan?.SortOrder ?? 0, 0, AppConfig.HourlyCaps.Length - 1);

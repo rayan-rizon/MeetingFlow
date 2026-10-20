@@ -3365,10 +3365,21 @@ public struct CodeAnalysisResult {
     public var language: String
     public var problemType: CodeProblemType
     public var constraints: String
+    /**
+     * Input/output examples shown on screen, verbatim, joined with " | ".
+     * The solver traces its code against them, which is what catches the
+     * off-by-one a confident-looking answer otherwise ships with.
+     */
+    public var examples: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(containsCode: Bool, screenContext: String, problemStatement: String, extractedCode: String, language: String, problemType: CodeProblemType, constraints: String) {
+    public init(containsCode: Bool, screenContext: String, problemStatement: String, extractedCode: String, language: String, problemType: CodeProblemType, constraints: String, 
+        /**
+         * Input/output examples shown on screen, verbatim, joined with " | ".
+         * The solver traces its code against them, which is what catches the
+         * off-by-one a confident-looking answer otherwise ships with.
+         */examples: String = "") {
         self.containsCode = containsCode
         self.screenContext = screenContext
         self.problemStatement = problemStatement
@@ -3376,6 +3387,7 @@ public struct CodeAnalysisResult {
         self.language = language
         self.problemType = problemType
         self.constraints = constraints
+        self.examples = examples
     }
 }
 
@@ -3404,6 +3416,9 @@ extension CodeAnalysisResult: Equatable, Hashable {
         if lhs.constraints != rhs.constraints {
             return false
         }
+        if lhs.examples != rhs.examples {
+            return false
+        }
         return true
     }
 
@@ -3415,6 +3430,7 @@ extension CodeAnalysisResult: Equatable, Hashable {
         hasher.combine(language)
         hasher.combine(problemType)
         hasher.combine(constraints)
+        hasher.combine(examples)
     }
 }
 
@@ -3432,7 +3448,8 @@ public struct FfiConverterTypeCodeAnalysisResult: FfiConverterRustBuffer {
                 extractedCode: FfiConverterString.read(from: &buf), 
                 language: FfiConverterString.read(from: &buf), 
                 problemType: FfiConverterTypeCodeProblemType.read(from: &buf), 
-                constraints: FfiConverterString.read(from: &buf)
+                constraints: FfiConverterString.read(from: &buf), 
+                examples: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -3444,6 +3461,7 @@ public struct FfiConverterTypeCodeAnalysisResult: FfiConverterRustBuffer {
         FfiConverterString.write(value.language, into: &buf)
         FfiConverterTypeCodeProblemType.write(value.problemType, into: &buf)
         FfiConverterString.write(value.constraints, into: &buf)
+        FfiConverterString.write(value.examples, into: &buf)
     }
 }
 
@@ -3473,16 +3491,40 @@ public struct CodeSolution {
     public var timeComplexity: String
     public var spaceComplexity: String
     public var approach: String
+    /**
+     * Edge cases and how the code handles each.
+     */
+    public var edgeCases: [String]
+    /**
+     * One line per on-screen example: the traced result and whether it matched.
+     */
+    public var checks: [String]
+    /**
+     * For a debugging problem: what was changed in the user's code and why.
+     */
+    public var changes: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(code: String, language: String, explanation: String, timeComplexity: String, spaceComplexity: String, approach: String) {
+    public init(code: String, language: String, explanation: String, timeComplexity: String, spaceComplexity: String, approach: String, 
+        /**
+         * Edge cases and how the code handles each.
+         */edgeCases: [String] = [], 
+        /**
+         * One line per on-screen example: the traced result and whether it matched.
+         */checks: [String] = [], 
+        /**
+         * For a debugging problem: what was changed in the user's code and why.
+         */changes: String = "") {
         self.code = code
         self.language = language
         self.explanation = explanation
         self.timeComplexity = timeComplexity
         self.spaceComplexity = spaceComplexity
         self.approach = approach
+        self.edgeCases = edgeCases
+        self.checks = checks
+        self.changes = changes
     }
 }
 
@@ -3508,6 +3550,15 @@ extension CodeSolution: Equatable, Hashable {
         if lhs.approach != rhs.approach {
             return false
         }
+        if lhs.edgeCases != rhs.edgeCases {
+            return false
+        }
+        if lhs.checks != rhs.checks {
+            return false
+        }
+        if lhs.changes != rhs.changes {
+            return false
+        }
         return true
     }
 
@@ -3518,6 +3569,9 @@ extension CodeSolution: Equatable, Hashable {
         hasher.combine(timeComplexity)
         hasher.combine(spaceComplexity)
         hasher.combine(approach)
+        hasher.combine(edgeCases)
+        hasher.combine(checks)
+        hasher.combine(changes)
     }
 }
 
@@ -3534,7 +3588,10 @@ public struct FfiConverterTypeCodeSolution: FfiConverterRustBuffer {
                 explanation: FfiConverterString.read(from: &buf), 
                 timeComplexity: FfiConverterString.read(from: &buf), 
                 spaceComplexity: FfiConverterString.read(from: &buf), 
-                approach: FfiConverterString.read(from: &buf)
+                approach: FfiConverterString.read(from: &buf), 
+                edgeCases: FfiConverterSequenceString.read(from: &buf), 
+                checks: FfiConverterSequenceString.read(from: &buf), 
+                changes: FfiConverterString.read(from: &buf)
         )
     }
 
@@ -3545,6 +3602,9 @@ public struct FfiConverterTypeCodeSolution: FfiConverterRustBuffer {
         FfiConverterString.write(value.timeComplexity, into: &buf)
         FfiConverterString.write(value.spaceComplexity, into: &buf)
         FfiConverterString.write(value.approach, into: &buf)
+        FfiConverterSequenceString.write(value.edgeCases, into: &buf)
+        FfiConverterSequenceString.write(value.checks, into: &buf)
+        FfiConverterString.write(value.changes, into: &buf)
     }
 }
 
@@ -4847,6 +4907,10 @@ public struct ScreenAnalysis {
      */
     public var watchOut: String
     /**
+     * One sentence the user could say out loud about this screen right now.
+     */
+    public var say: String
+    /**
      * Compact prose form, for the conversation context the answer model reads.
      */
     public var screenContext: String
@@ -4871,6 +4935,9 @@ public struct ScreenAnalysis {
          * The risk, gap, or inconsistency. Empty when nothing stands out.
          */watchOut: String, 
         /**
+         * One sentence the user could say out loud about this screen right now.
+         */say: String = "", 
+        /**
          * Compact prose form, for the conversation context the answer model reads.
          */screenContext: String, 
         /**
@@ -4881,6 +4948,7 @@ public struct ScreenAnalysis {
         self.keyPoints = keyPoints
         self.ask = ask
         self.watchOut = watchOut
+        self.say = say
         self.screenContext = screenContext
         self.code = code
     }
@@ -4905,6 +4973,9 @@ extension ScreenAnalysis: Equatable, Hashable {
         if lhs.watchOut != rhs.watchOut {
             return false
         }
+        if lhs.say != rhs.say {
+            return false
+        }
         if lhs.screenContext != rhs.screenContext {
             return false
         }
@@ -4920,6 +4991,7 @@ extension ScreenAnalysis: Equatable, Hashable {
         hasher.combine(keyPoints)
         hasher.combine(ask)
         hasher.combine(watchOut)
+        hasher.combine(say)
         hasher.combine(screenContext)
         hasher.combine(code)
     }
@@ -4938,6 +5010,7 @@ public struct FfiConverterTypeScreenAnalysis: FfiConverterRustBuffer {
                 keyPoints: FfiConverterSequenceString.read(from: &buf), 
                 ask: FfiConverterString.read(from: &buf), 
                 watchOut: FfiConverterString.read(from: &buf), 
+                say: FfiConverterString.read(from: &buf), 
                 screenContext: FfiConverterString.read(from: &buf), 
                 code: FfiConverterTypeCodeAnalysisResult.read(from: &buf)
         )
@@ -4949,6 +5022,7 @@ public struct FfiConverterTypeScreenAnalysis: FfiConverterRustBuffer {
         FfiConverterSequenceString.write(value.keyPoints, into: &buf)
         FfiConverterString.write(value.ask, into: &buf)
         FfiConverterString.write(value.watchOut, into: &buf)
+        FfiConverterString.write(value.say, into: &buf)
         FfiConverterString.write(value.screenContext, into: &buf)
         FfiConverterTypeCodeAnalysisResult.write(value.code, into: &buf)
     }
@@ -5869,6 +5943,149 @@ extension AppError: Foundation.LocalizedError {
         String(reflecting: self)
     }
 }
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+/**
+ * One thing the user can ask about the current capture.
+ */
+
+public enum CaptureFollowUp {
+    
+    /**
+     * Rewrite the solution for better time or space.
+     */
+    case optimize
+    /**
+     * The simple approach first — what to say before the optimal one.
+     */
+    case bruteForce
+    /**
+     * Trace the code on the on-screen examples, step by step.
+     */
+    case dryRun
+    /**
+     * Edge cases the code must survive.
+     */
+    case edgeCases
+    /**
+     * What the interviewer or reviewer is likely to ask next, with answers.
+     */
+    case likelyFollowUps
+    /**
+     * Plain-language explanation of the screen or the solution.
+     */
+    case explainSimply
+    /**
+     * Two or three things worth saying about this screen right now.
+     */
+    case talkingPoints
+    /**
+     * Sharp questions to ask about this screen.
+     */
+    case questionsToAsk
+    /**
+     * What does not add up: gaps, risks, inconsistent numbers.
+     */
+    case pokeHoles
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeCaptureFollowUp: FfiConverterRustBuffer {
+    typealias SwiftType = CaptureFollowUp
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> CaptureFollowUp {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .optimize
+        
+        case 2: return .bruteForce
+        
+        case 3: return .dryRun
+        
+        case 4: return .edgeCases
+        
+        case 5: return .likelyFollowUps
+        
+        case 6: return .explainSimply
+        
+        case 7: return .talkingPoints
+        
+        case 8: return .questionsToAsk
+        
+        case 9: return .pokeHoles
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: CaptureFollowUp, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .optimize:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .bruteForce:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .dryRun:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .edgeCases:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .likelyFollowUps:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .explainSimply:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .talkingPoints:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .questionsToAsk:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .pokeHoles:
+            writeInt(&buf, Int32(9))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCaptureFollowUp_lift(_ buf: RustBuffer) throws -> CaptureFollowUp {
+    return try FfiConverterTypeCaptureFollowUp.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeCaptureFollowUp_lower(_ value: CaptureFollowUp) -> RustBuffer {
+    return FfiConverterTypeCaptureFollowUp.lower(value)
+}
+
+
+
+extension CaptureFollowUp: Equatable, Hashable {}
+
+
 
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
@@ -7233,9 +7450,21 @@ public enum ScreenKind {
      */
     case slide
     /**
-     * A spreadsheet, table, or chart — anything whose content is numbers.
+     * A spreadsheet or table — rows and columns of numbers.
      */
     case data
+    /**
+     * A chart or graph: a metric over time or across categories.
+     */
+    case chart
+    /**
+     * Architecture, flowchart, sequence, ER diagram, or a whiteboard sketch.
+     */
+    case diagram
+    /**
+     * Results: a report, scorecard, experiment or test results, a review.
+     */
+    case report
     /**
      * Prose: a document, spec, contract, ticket, email, PDF.
      */
@@ -7275,15 +7504,21 @@ public struct FfiConverterTypeScreenKind: FfiConverterRustBuffer {
         
         case 3: return .data
         
-        case 4: return .document
+        case 4: return .chart
         
-        case 5: return .design
+        case 5: return .diagram
         
-        case 6: return .dashboard
+        case 6: return .report
         
-        case 7: return .diagnostic
+        case 7: return .document
         
-        case 8: return .other
+        case 8: return .design
+        
+        case 9: return .dashboard
+        
+        case 10: return .diagnostic
+        
+        case 11: return .other
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -7305,24 +7540,36 @@ public struct FfiConverterTypeScreenKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(3))
         
         
-        case .document:
+        case .chart:
             writeInt(&buf, Int32(4))
         
         
-        case .design:
+        case .diagram:
             writeInt(&buf, Int32(5))
         
         
-        case .dashboard:
+        case .report:
             writeInt(&buf, Int32(6))
         
         
-        case .diagnostic:
+        case .document:
             writeInt(&buf, Int32(7))
         
         
-        case .other:
+        case .design:
             writeInt(&buf, Int32(8))
+        
+        
+        case .dashboard:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .diagnostic:
+            writeInt(&buf, Int32(10))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(11))
         
         }
     }
@@ -8010,6 +8257,30 @@ fileprivate struct FfiConverterOptionTypeCacheEntryRecord: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeCodeSolution: FfiConverterRustBuffer {
+    typealias SwiftType = CodeSolution?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeCodeSolution.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeCodeSolution.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeConversationTurn: FfiConverterRustBuffer {
     typealias SwiftType = ConversationTurn?
 
@@ -8172,6 +8443,31 @@ fileprivate struct FfiConverterOptionTypeVadEvent: FfiConverterRustBuffer {
         case 1: return try FfiConverterTypeVadEvent.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceUInt32: FfiConverterRustBuffer {
+    typealias SwiftType = [UInt32]
+
+    public static func write(_ value: [UInt32], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterUInt32.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [UInt32] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [UInt32]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterUInt32.read(from: &buf))
+        }
+        return seq
     }
 }
 
@@ -8428,6 +8724,31 @@ fileprivate struct FfiConverterSequenceTypeSilenceSuggestion: FfiConverterRustBu
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeCaptureFollowUp: FfiConverterRustBuffer {
+    typealias SwiftType = [CaptureFollowUp]
+
+    public static func write(_ value: [CaptureFollowUp], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeCaptureFollowUp.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [CaptureFollowUp] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [CaptureFollowUp]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeCaptureFollowUp.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFollowUpIntent: FfiConverterRustBuffer {
     typealias SwiftType = [FollowUpIntent]
 
@@ -8450,6 +8771,34 @@ fileprivate struct FfiConverterSequenceTypeFollowUpIntent: FfiConverterRustBuffe
     }
 }
 /**
+ * The prompt for one follow-up on the current capture.
+ *
+ * Built only from what the vision call already extracted (and the current
+ * solution, if any), so it is a text request — no image is re-uploaded.
+ * `language` is the solution language for code-producing actions.
+ */
+public func buildCaptureFollowUpPrompt(analysis: ScreenAnalysis, solution: CodeSolution?, action: CaptureFollowUp, language: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_build_capture_follow_up_prompt(
+        FfiConverterTypeScreenAnalysis.lower(analysis),
+        FfiConverterOptionTypeCodeSolution.lower(solution),
+        FfiConverterTypeCaptureFollowUp.lower(action),
+        FfiConverterString.lower(language),$0
+    )
+})
+}
+/**
+ * System instruction for a follow-up request. `role` may be empty.
+ */
+public func buildCaptureFollowUpSystemInstruction(role: String, producesCode: Bool) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_build_capture_follow_up_system_instruction(
+        FfiConverterString.lower(role),
+        FfiConverterBool.lower(producesCode),$0
+    )
+})
+}
+/**
  * Vision prompt for screenshot analysis (Swift-canonical format).
  */
 public func buildCodeAnalysisPrompt() -> String {
@@ -8465,6 +8814,23 @@ public func buildCodeSolutionPrompt(analysis: CodeAnalysisResult) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_build_code_solution_prompt(
         FfiConverterTypeCodeAnalysisResult.lower(analysis),$0
+    )
+})
+}
+/**
+ * Solution prompt with the user's language preference applied.
+ *
+ * The format puts APPROACH first because the answer streams: the sentence the
+ * user says out loud is on screen within a second, while the code is still
+ * being written. CHECKS come after CODE on purpose — tracing the examples
+ * through code that has already been written is what makes them a check
+ * rather than a restatement of the expected output.
+ */
+public func buildCodeSolutionPromptWith(analysis: CodeAnalysisResult, preferredLanguage: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_build_code_solution_prompt_with(
+        FfiConverterTypeCodeAnalysisResult.lower(analysis),
+        FfiConverterString.lower(preferredLanguage),$0
     )
 })
 }
@@ -8559,6 +8925,22 @@ public func buildScreenInsightPrompt() -> String {
 })
 }
 /**
+ * The vision prompt for `image_count` screenshots sent as one image.
+ *
+ * Several captures arrive stacked top to bottom on one numbered sheet (the
+ * answer route takes one image per request). They are almost always parts of
+ * one thing — a long problem scrolled in pieces, the slides of one section —
+ * so the model is told to read them as one screen rather than to summarise
+ * each separately.
+ */
+public func buildScreenInsightPromptFor(imageCount: UInt32) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_build_screen_insight_prompt_for(
+        FfiConverterUInt32.lower(imageCount),$0
+    )
+})
+}
+/**
  * Silence-time suggestion generation prompt.
  */
 public func buildSilenceGenerationPrompt(snapshot: FollowUpContextSnapshot, profile: UserProfile, maxResults: UInt32) -> String {
@@ -8567,6 +8949,50 @@ public func buildSilenceGenerationPrompt(snapshot: FollowUpContextSnapshot, prof
         FfiConverterTypeFollowUpContextSnapshot.lower(snapshot),
         FfiConverterTypeUserProfile.lower(profile),
         FfiConverterUInt32.lower(maxResults),$0
+    )
+})
+}
+/**
+ * The follow-ups worth offering for this capture, in display order.
+ *
+ * A solved code problem gets the coding set; everything else — charts,
+ * diagrams, reports, a stack trace with no fix yet — gets the meeting set.
+ * Code-producing actions need an existing solution to improve on, so they are
+ * never offered without one.
+ */
+public func captureFollowUpActions(analysis: ScreenAnalysis, hasSolution: Bool) -> [CaptureFollowUp] {
+    return try!  FfiConverterSequenceTypeCaptureFollowUp.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_follow_up_actions(
+        FfiConverterTypeScreenAnalysis.lower(analysis),
+        FfiConverterBool.lower(hasSolution),$0
+    )
+})
+}
+public func captureFollowUpIconName(action: CaptureFollowUp) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_follow_up_icon_name(
+        FfiConverterTypeCaptureFollowUp.lower(action),$0
+    )
+})
+}
+public func captureFollowUpLabel(action: CaptureFollowUp) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_follow_up_label(
+        FfiConverterTypeCaptureFollowUp.lower(action),$0
+    )
+})
+}
+public func captureFollowUpMaxOutputTokens(action: CaptureFollowUp) -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_follow_up_max_output_tokens(
+        FfiConverterTypeCaptureFollowUp.lower(action),$0
+    )
+})
+}
+public func captureFollowUpProducesCode(action: CaptureFollowUp) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_capture_follow_up_produces_code(
+        FfiConverterTypeCaptureFollowUp.lower(action),$0
     )
 })
 }
@@ -8606,6 +9032,28 @@ public func classifyQuestion(text: String) -> QuestionCategory {
     return try!  FfiConverterTypeQuestionCategory.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_classify_question(
         FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * 1-based line numbers in `fixed` that do not appear in `original`.
+ *
+ * Lines are compared trimmed, so re-indenting is not reported as a change. A
+ * line counts as unchanged if it occurs anywhere in the original, which keeps
+ * a moved-but-identical line quiet; the point is to show where to type.
+ */
+public func codeSolutionChangedLines(original: String, fixed: String) -> [UInt32] {
+    return try!  FfiConverterSequenceUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_code_solution_changed_lines(
+        FfiConverterString.lower(original),
+        FfiConverterString.lower(fixed),$0
+    )
+})
+}
+public func codeSolutionPassingCheckCount(solution: CodeSolution) -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_code_solution_passing_check_count(
+        FfiConverterTypeCodeSolution.lower(solution),$0
     )
 })
 }
@@ -9064,6 +9512,11 @@ public func parseCodeAnalysisResponse(response: String) -> CodeAnalysisResult {
 }
 /**
  * Parse the solution model's structured response.
+ *
+ * Safe to call on a response that is still streaming: an unclosed code fence
+ * yields the code written so far, and a section whose header has not arrived
+ * yet is simply empty. The panel re-parses as tokens land, so the user sees
+ * the approach, then the code growing, then the checks.
  */
 public func parseCodeSolutionResponse(response: String, language: String) -> CodeSolution {
     return try!  FfiConverterTypeCodeSolution.lift(try! rustCall() {
@@ -9339,6 +9792,22 @@ public func resolveAdaptivePolicy(turn: ConversationTurn, profile: UserProfile, 
         FfiConverterTypeConversationTurn.lower(turn),
         FfiConverterTypeUserProfile.lower(profile),
         FfiConverterString.lower(speechLanguageCode),$0
+    )
+})
+}
+/**
+ * The language a solution should be written in.
+ *
+ * A bug fix is always written in the code's own language: translating
+ * someone's broken Java into Python is not a fix. Otherwise an explicit
+ * preference wins, then the language on screen, then Python.
+ */
+public func resolveSolutionLanguage(screenLanguage: String, preferredLanguage: String, problemType: CodeProblemType) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_resolve_solution_language(
+        FfiConverterString.lower(screenLanguage),
+        FfiConverterString.lower(preferredLanguage),
+        FfiConverterTypeCodeProblemType.lower(problemType),$0
     )
 })
 }
@@ -9627,10 +10096,19 @@ private var initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_build_capture_follow_up_prompt() != 36621) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_build_capture_follow_up_system_instruction() != 40791) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_build_code_analysis_prompt() != 29704) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_code_solution_prompt() != 52643) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_build_code_solution_prompt_with() != 43944) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_build_code_solution_system_instruction() != 17079) {
@@ -9654,7 +10132,25 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_build_screen_insight_prompt() != 17210) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_build_screen_insight_prompt_for() != 24636) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_build_silence_generation_prompt() != 30826) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_follow_up_actions() != 23872) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_follow_up_icon_name() != 23290) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_follow_up_label() != 46734) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_follow_up_max_output_tokens() != 25844) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_capture_follow_up_produces_code() != 29460) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_classify_follow_up_recovery() != 3094) {
@@ -9664,6 +10160,12 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_classify_question() != 1050) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_code_solution_changed_lines() != 43285) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_code_solution_passing_check_count() != 64018) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model() != 7473) {
@@ -9789,7 +10291,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_parse_code_analysis_response() != 51448) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_parse_code_solution_response() != 40004) {
+    if (uniffi_meeting_flow_core_checksum_func_parse_code_solution_response() != 26525) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_parse_generated_follow_ups() != 27911) {
@@ -9862,6 +10364,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_resolve_adaptive_policy() != 2654) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_resolve_solution_language() != 15311) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_sanitize_response_output() != 52902) {

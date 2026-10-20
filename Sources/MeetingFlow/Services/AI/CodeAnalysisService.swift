@@ -38,7 +38,7 @@ public enum CodeProblemType: String, Codable, Sendable {
 // MARK: - Analysis Result
 
 /// Result from analyzing a screenshot for code content.
-public struct CodeAnalysisResult: Sendable {
+public struct CodeAnalysisResult: Sendable, Equatable {
     public let containsCode: Bool
     public let screenContext: String        // General description of what's on screen
     public let problemStatement: String     // Extracted problem (empty if no code)
@@ -46,51 +46,137 @@ public struct CodeAnalysisResult: Sendable {
     public let language: String             // Detected programming language
     public let problemType: CodeProblemType
     public let constraints: String          // Any mentioned constraints
+    /// Input/output examples shown on screen, verbatim, joined with " | ".
+    public var examples: String = ""
 }
 
 // MARK: - Code Solution
 
 /// AI-generated solution for a detected coding problem.
-public struct CodeSolution: Sendable {
+public struct CodeSolution: Sendable, Equatable {
     public let code: String
     public let language: String
     public let explanation: String
     public let timeComplexity: String
     public let spaceComplexity: String
     public let approach: String
+    /// Edge cases and how the code handles each.
+    public var edgeCases: [String] = []
+    /// One line per on-screen example: the traced result and whether it matched.
+    public var checks: [String] = []
+    /// For a bug fix: what changed in the user's code and why.
+    public var changes: String = ""
+
+    /// Checks the model reported as matching. Counted in the shared core so
+    /// the badge means the same thing on macOS and Windows.
+    public var passingCheckCount: Int {
+        Int(MeetingFlowCore.codeSolutionPassingCheckCount(solution: toRust()))
+    }
+}
+
+// MARK: - Coding language preference
+
+/// The language solutions are written in. "auto" follows the screen.
+///
+/// Stored as a plain string so the shared core's resolution rule
+/// (`resolveSolutionLanguage`) is the only place that interprets it.
+public enum CodingLanguagePreference {
+    public static let defaultsKey = "codingLanguagePreference"
+    public static let auto = "auto"
+
+    /// What the panel's language menu offers, most common interview languages first.
+    public static let choices = [
+        "Python", "Java", "C++", "JavaScript", "TypeScript", "Go", "C#", "Kotlin", "Swift", "Rust", "C", "Ruby", "SQL",
+    ]
+
+    public static var current: String {
+        get { UserDefaults.standard.string(forKey: defaultsKey) ?? auto }
+        set { UserDefaults.standard.set(newValue, forKey: defaultsKey) }
+    }
+
+    public static func resolved(for analysis: CodeAnalysisResult) -> String {
+        MeetingFlowCore.resolveSolutionLanguage(
+            screenLanguage: analysis.language,
+            preferredLanguage: current,
+            problemType: analysis.problemType.toRust()
+        )
+    }
+}
+
+// MARK: - Capture billing
+
+/// The one place that decides whether a capture request may be sent.
+///
+/// The server is the boundary for credits; these checks exist so the app never
+/// fires a request it already knows will be refused, and so the refusal text
+/// is the same whichever button started it. Grabbing pixels is free — only a
+/// request that reaches the AI proxy is gated and counted.
+@MainActor
+enum CaptureBilling {
+    enum Kind {
+        /// A vision request: the screenshot itself is uploaded.
+        case vision
+        /// A text request built from an earlier reading (solution, follow-up).
+        case text
+    }
+
+    static func blockReason(for kind: Kind) -> String? {
+        let subscription = SubscriptionService.shared
+        if !subscription.canUseVision { return subscription.visionUnavailableReason }
+        if !subscription.canStartBillableRequest { return subscription.outOfCreditsMessage }
+        switch kind {
+        case .vision:
+            if !subscription.canCapture { return "Screen capture is cooling down. Try again in a moment." }
+            if !subscription.canPerformAction("capture") { return "You've captured a lot this hour. Take a short break or upgrade." }
+        case .text:
+            if !subscription.canPerformAction("regeneration") { return "You've asked a lot this hour. Take a short break or upgrade." }
+        }
+        return nil
+    }
+
+    /// Count a request that is about to be sent. Cache hits never get here.
+    static func record(_ kind: Kind) {
+        let subscription = SubscriptionService.shared
+        switch kind {
+        case .vision:
+            subscription.recordCapture()
+            subscription.recordAction("capture")
+        case .text:
+            subscription.recordAction("regeneration")
+        }
+    }
 }
 
 // MARK: - CodeAnalysisService
 
-/// Analyzes screenshot content for code/problems and generates solutions.
-/// Uses GPT-5.6 Luna vision through the existing authenticated proxy.
+/// Runs the capture requests: one vision call to read the screen, then text
+/// calls for a solution and follow-ups. Holds no presentation state — the view
+/// model owns what is shown, so a request can finish for a capture the user
+/// has already paged away from without overwriting the one on screen.
+///
+/// Every request is wrapped in `beginMeteredAIRequest` / `finishMeteredAIRequest`,
+/// which is what makes the credit display reconcile with the server after each
+/// one — including cancelled and failed requests, which the proxy may still
+/// have settled.
 @MainActor
 public final class CodeAnalysisService: ObservableObject {
-
-    // MARK: - Singleton
 
     public static let shared = CodeAnalysisService()
     private init() {}
 
-    // MARK: - Published State
+    public enum CaptureRequestError: LocalizedError {
+        case blocked(String)
+        case nothingToSolve
 
-    @Published public private(set) var isAnalyzing: Bool = false
-    @Published public private(set) var isSolvingCode: Bool = false
-    @Published public private(set) var screenAnalysis: ScreenAnalysis?
-    @Published public private(set) var solution: CodeSolution?
-    @Published public private(set) var solutionStreamText: String = ""
-    @Published public private(set) var errorMessage: String?
-
-    /// The code detail of the current analysis, or nil when the screen was not code.
-    public var analysisResult: CodeAnalysisResult? {
-        guard let screenAnalysis, screenAnalysis.kind == .code else { return nil }
-        return screenAnalysis.code
+        public var errorDescription: String? {
+            switch self {
+            case .blocked(let reason): return reason
+            case .nothingToSolve: return "Nothing on that screen to solve."
+            }
+        }
     }
 
-    // MARK: - Private
-
     private let apiClient = GeminiAPIClient.shared
-    private var solveTask: Task<Void, Never>?
 
     /// What the model has read off screens this session.
     ///
@@ -98,163 +184,185 @@ public final class CodeAnalysisService: ObservableObject {
     /// and recency.
     private var readingCache = CaptureReadingCache()
 
-    // MARK: - Screenshot Analysis
+    /// Vision output ceiling. The proxy clamps every request at 2,048; reading a
+    /// long problem plus its starter code ran past the old 1,024 and arrived cut
+    /// off. Billing settles on what the model actually wrote, not the ceiling.
+    static let visionMaxOutputTokens = 2_048
+    /// Solution output ceiling — the proxy's maximum.
+    static let solutionMaxOutputTokens = 2_048
 
-    /// Reads a shared window and returns what a prepared participant would take
-    /// from it: the kind of surface, what it claims, the facts on it, the
-    /// question worth asking, and what does not add up.
+    // MARK: - Reading
+
+    /// Reads a capture (one window, an area, or several stacked screenshots) and
+    /// returns what a prepared participant would take from it.
     ///
-    /// One vision call produces all of it. Describing the screen and then
-    /// sending that description to a text model for insight would cost two
-    /// requests and reason over prose about a chart instead of the chart.
-    public func analyzeScreenshot(imageBase64: String) async -> ScreenAnalysis? {
-        await analyzeScreenshot(imageBase64: imageBase64, precomputedSignature: nil)
-    }
-
+    /// A screen that has not visibly changed is served from the session cache
+    /// with no request and no charge.
     func analyzeScreenshot(
         imageBase64: String,
+        imageCount: Int = 1,
         precomputedSignature: CaptureSignature?
-    ) async -> ScreenAnalysis? {
-        errorMessage = nil
-        solution = nil
-        solutionStreamText = ""
-
-        // A screen that has not visibly changed has the same reading. Serve it
-        // from the session cache rather than paying for the same pixels twice.
-        // A nil signature means the capture could not be reduced, so the cache
-        // is skipped entirely rather than risking a wrong hit.
+    ) async throws -> ScreenAnalysis {
         let signature = precomputedSignature ?? CaptureSignature(base64JPEG: imageBase64)
         if let signature, let cached = readingCache.reading(for: signature) {
-            screenAnalysis = cached
             AppLogger.ai.info("Screen analysis served from session cache — no request made")
             return cached
         }
 
-        isAnalyzing = true
-        screenAnalysis = nil
-        defer { isAnalyzing = false }
+        if let reason = CaptureBilling.blockReason(for: .vision) { throw CaptureRequestError.blocked(reason) }
+        CaptureBilling.record(.vision)
 
-        let prompt = MeetingFlowCore.buildScreenInsightPrompt()
+        let metered = SubscriptionService.shared.beginMeteredAIRequest()
+        defer { SubscriptionService.shared.finishMeteredAIRequest(metered) }
 
-        do {
-            let response = try await apiClient.generateVisionResponse(
-                prompt: prompt,
-                imageBase64: imageBase64,
-                mimeType: "image/jpeg",
-                temperature: 0.1,
-                maxOutputTokens: 1024
-            )
-
-            let result = MeetingFlowCore.parseScreenInsightResponse(response: response).toSwift()
-            screenAnalysis = result
-            if let signature { readingCache.store(result, for: signature) }
-
-            AppLogger.ai.info("Screen analysis: kind=\(result.kind.rawValue) points=\(result.keyPoints.count) solvable=\(result.warrantsSolutionCall)")
-
-            return result
-        } catch {
-            errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn’t analyze this code. Check your connection and try again.")
-            AppLogger.logError(error as? AppError ?? .requestFailed(statusCode: 0, body: error.localizedDescription), context: "CodeAnalysisService.analyze", logger: AppLogger.ai)
-            return nil
-        }
+        let response = try await apiClient.generateVisionResponse(
+            prompt: MeetingFlowCore.buildScreenInsightPromptFor(imageCount: UInt32(max(1, imageCount))),
+            imageBase64: imageBase64,
+            mimeType: "image/jpeg",
+            temperature: 0.1,
+            maxOutputTokens: Self.visionMaxOutputTokens
+        )
+        let result = MeetingFlowCore.parseScreenInsightResponse(response: response).toSwift()
+        if let signature, result.hasInsight { readingCache.store(result, for: signature) }
+        AppLogger.ai.info("Screen analysis: kind=\(result.kind.rawValue) points=\(result.keyPoints.count) solvable=\(result.warrantsSolutionCall) images=\(imageCount)")
+        return result
     }
 
-    // MARK: - Solution Generation
+    // MARK: - Solving
 
-    /// Generates a solution for the detected coding problem.
-    /// Uses text-only Gemini call (cheaper than vision).
-    public func generateSolution(for analysis: CodeAnalysisResult) async {
-        guard analysis.containsCode else {
-            errorMessage = "No code detected to solve."
-            return
+    /// Streams a solution for a code problem. `onPartial` receives the solution
+    /// re-parsed as tokens arrive, so the approach shows within a second and the
+    /// code grows line by line.
+    func streamSolution(
+        for analysis: CodeAnalysisResult,
+        language: String,
+        onPartial: @escaping @MainActor (CodeSolution) -> Void
+    ) async throws -> CodeSolution {
+        guard analysis.containsCode,
+              !analysis.problemStatement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            // Code on screen is not a problem to solve; never bill for "none".
+            throw CaptureRequestError.nothingToSolve
         }
-        // Code on screen is not the same as a problem to solve. Somebody walking
-        // through a source file has both `containsCode` and nothing to answer;
-        // solving it billed a full request to get "none" back in every field.
-        guard !analysis.problemStatement.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            AppLogger.ai.info("Solution call skipped — code on screen poses no problem")
-            return
+        let prompt = MeetingFlowCore.buildCodeSolutionPromptWith(analysis: analysis.toRust(), preferredLanguage: language)
+        let system = MeetingFlowCore.buildCodeSolutionSystemInstruction(role: ProfileManager.shared.activeProfile.role)
+        return try await streamCodeResponse(
+            prompt: prompt, system: system, language: language,
+            maxOutputTokens: Self.solutionMaxOutputTokens, onPartial: onPartial
+        )
+    }
+
+    // MARK: - Follow-ups
+
+    enum FollowUpOutput {
+        case solution(CodeSolution)
+        case note(String)
+    }
+
+    /// Runs one follow-up as a text request built from the existing reading.
+    /// Code-producing actions stream a new solution; the rest stream a note.
+    func streamFollowUp(
+        _ action: MeetingFlowCore.CaptureFollowUp,
+        analysis: ScreenAnalysis,
+        solution: CodeSolution?,
+        language: String,
+        onSolution: @escaping @MainActor (CodeSolution) -> Void,
+        onNote: @escaping @MainActor (String) -> Void
+    ) async throws -> FollowUpOutput {
+        let producesCode = MeetingFlowCore.captureFollowUpProducesCode(action: action)
+        let prompt = MeetingFlowCore.buildCaptureFollowUpPrompt(
+            analysis: analysis.toRust(), solution: solution?.toRust(), action: action, language: language
+        )
+        let system = MeetingFlowCore.buildCaptureFollowUpSystemInstruction(
+            role: ProfileManager.shared.activeProfile.role, producesCode: producesCode
+        )
+        let ceiling = Int(MeetingFlowCore.captureFollowUpMaxOutputTokens(action: action))
+        if producesCode {
+            let solution = try await streamCodeResponse(
+                prompt: prompt, system: system, language: language, maxOutputTokens: ceiling, onPartial: onSolution
+            )
+            return .solution(solution)
         }
+        let text = try await streamText(prompt: prompt, system: system, maxOutputTokens: ceiling, onPartial: onNote)
+        return .note(text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
 
-        solveTask?.cancel()
-        isSolvingCode = true
-        solutionStreamText = ""
-        solution = nil
-        errorMessage = nil
+    // MARK: - Streaming plumbing
 
-        let profile = ProfileManager.shared.activeProfile
+    private func streamCodeResponse(
+        prompt: String,
+        system: String,
+        language: String,
+        maxOutputTokens: Int,
+        onPartial: @escaping @MainActor (CodeSolution) -> Void
+    ) async throws -> CodeSolution {
+        let raw = try await streamText(prompt: prompt, system: system, maxOutputTokens: maxOutputTokens) { partial in
+            onPartial(Self.parseSolution(partial, language: language))
+        }
+        let solution = Self.parseSolution(raw, language: language)
+        AppLogger.ai.info("Solution streamed: \(raw.count) chars, checks \(solution.passingCheckCount)/\(solution.checks.count)")
+        return solution
+    }
 
-        let prompt = MeetingFlowCore.buildCodeSolutionPrompt(analysis: analysis.toRust())
-        let systemInstruction = MeetingFlowCore.buildCodeSolutionSystemInstruction(role: profile.role)
+    /// One metered, gated, streaming text request.
+    ///
+    /// Partial updates are throttled: re-parsing on every token is cheap, but
+    /// redrawing a syntax-highlighted code view on every token is not.
+    private func streamText(
+        prompt: String,
+        system: String,
+        maxOutputTokens: Int,
+        onPartial: @escaping @MainActor (String) -> Void
+    ) async throws -> String {
+        if let reason = CaptureBilling.blockReason(for: .text) { throw CaptureRequestError.blocked(reason) }
+        CaptureBilling.record(.text)
 
-        let task = Task { @MainActor in
-            do {
-                let model = SubscriptionService.shared.effectiveModel(from: AppConfig.primaryGeminiModel.rawValue)
-                let response = try await apiClient.generateResponse(
-                    prompt: prompt,
-                    systemInstruction: systemInstruction,
-                    model: model,
-                    temperature: 0.2,
-                    maxOutputTokens: 2048
-                )
+        let metered = SubscriptionService.shared.beginMeteredAIRequest()
+        defer { SubscriptionService.shared.finishMeteredAIRequest(metered) }
 
-                guard !Task.isCancelled else { return }
-
-                let parsed = parseSolutionResponse(response, language: analysis.language)
-                solution = parsed
-                solutionStreamText = response
-                isSolvingCode = false
-
-                AppLogger.ai.info("Solution generated: \(parsed.approach.prefix(50))...")
-            } catch is CancellationError {
-                isSolvingCode = false
-            } catch {
-                isSolvingCode = false
-                errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn’t analyze this code. Check your connection and try again.")
-                AppLogger.logError(error as? AppError ?? .requestFailed(statusCode: 0, body: error.localizedDescription), context: "CodeAnalysisService.solve", logger: AppLogger.ai)
+        let model = SubscriptionService.shared.effectiveModel(from: AppConfig.primaryGeminiModel.rawValue)
+        let stream = await apiClient.streamResponse(
+            prompt: prompt,
+            systemInstruction: system,
+            model: model,
+            temperature: 0.2,
+            maxOutputTokens: maxOutputTokens,
+            useAdaptiveModel: false
+        )
+        var text = ""
+        var lastFlush = Date.distantPast
+        for try await token in stream {
+            try Task.checkCancellation()
+            text += token
+            if Date().timeIntervalSince(lastFlush) >= 0.08 {
+                lastFlush = Date()
+                onPartial(text)
             }
         }
-        solveTask = task
-
-        // Await the work before returning. This method is `async`, so callers
-        // reasonably assume `await generateSolution(...)` means the solution has
-        // landed — but the task used to be fire-and-forget, so
-        // `ScreenCaptureViewModel` read `solution` while it was still nil. The
-        // Solution tab therefore never auto-selected, and the status flipped to
-        // "Done" while generation was still running.
-        //
-        // `solveTask` is still stored so a newer capture can cancel this one; a
-        // cancelled task resolves here rather than throwing to the caller.
-        await task.value
+        onPartial(text)
+        return text
     }
 
-    // MARK: - Reset
-
-    public func reset() {
-        solveTask?.cancel()
-        solveTask = nil
-        isAnalyzing = false
-        isSolvingCode = false
-        screenAnalysis = nil
-        solution = nil
-        solutionStreamText = ""
-        errorMessage = nil
+    static func parseSolution(_ response: String, language: String) -> CodeSolution {
+        MeetingFlowCore.parseCodeSolutionResponse(response: response, language: language).toSwift()
     }
+
+    // MARK: - Cache
 
     /// Drops every cached reading of the user's screen.
     ///
-    /// Separate from `reset()`: dismissing the panel should not force the next
-    /// capture of the same window to be paid for again, but ending a meeting
-    /// must leave nothing behind.
+    /// Dismissing the panel should not force the next capture of the same
+    /// window to be paid for again, but ending a meeting must leave nothing behind.
     public func clearAnalysisCache() {
         readingCache.removeAll()
     }
+}
 
-    // MARK: - Response Parsing (delegated to the shared Rust core)
+// MARK: - Follow-up presentation
 
-    private func parseSolutionResponse(_ response: String, language: String) -> CodeSolution {
-        MeetingFlowCore.parseCodeSolutionResponse(response: response, language: language).toSwift()
-    }
+extension MeetingFlowCore.CaptureFollowUp {
+    var label: String { MeetingFlowCore.captureFollowUpLabel(action: self) }
+    var iconName: String { MeetingFlowCore.captureFollowUpIconName(action: self) }
+    var producesCode: Bool { MeetingFlowCore.captureFollowUpProducesCode(action: self) }
 }
 
 // MARK: - Core type conversions
@@ -294,7 +402,8 @@ extension CodeAnalysisResult {
             extractedCode: extractedCode,
             language: language,
             problemType: problemType.toRust(),
-            constraints: constraints
+            constraints: constraints,
+            examples: examples
         )
     }
 }
@@ -308,7 +417,8 @@ extension MeetingFlowCore.CodeAnalysisResult {
             extractedCode: extractedCode,
             language: language,
             problemType: problemType.toSwift(),
-            constraints: constraints
+            constraints: constraints,
+            examples: examples
         )
     }
 }
@@ -321,7 +431,26 @@ extension MeetingFlowCore.CodeSolution {
             explanation: explanation,
             timeComplexity: timeComplexity,
             spaceComplexity: spaceComplexity,
-            approach: approach
+            approach: approach,
+            edgeCases: edgeCases,
+            checks: checks,
+            changes: changes
+        )
+    }
+}
+
+extension CodeSolution {
+    func toRust() -> MeetingFlowCore.CodeSolution {
+        MeetingFlowCore.CodeSolution(
+            code: code,
+            language: language,
+            explanation: explanation,
+            timeComplexity: timeComplexity,
+            spaceComplexity: spaceComplexity,
+            approach: approach,
+            edgeCases: edgeCases,
+            checks: checks,
+            changes: changes
         )
     }
 }

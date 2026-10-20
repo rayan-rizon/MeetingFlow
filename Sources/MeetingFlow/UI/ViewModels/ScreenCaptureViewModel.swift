@@ -1,11 +1,61 @@
 import AppKit
 import Combine
 import Foundation
+import MeetingFlowCore
 import SwiftUI
+
+// MARK: - Capture record
+
+/// One capture and everything worked out from it, kept so the panel can page
+/// back to an earlier screen without paying to read it again.
+public struct CaptureRecord: Identifiable {
+    public let id = UUID()
+    public let capturedAt = Date()
+    public var thumbnail: NSImage?
+    /// The window, area or screen that was read, for the panel's source row.
+    public var sourceName: String
+    public var imageCount: Int
+    public var analysis: ScreenAnalysis?
+    public var solution: CodeSolution?
+    /// The latest follow-up note (dry run, edge cases, talking points…).
+    public var note: CaptureNote?
+    /// Solutions this capture had before an Optimize / Brute force replaced them.
+    public var earlierSolutions: [CodeSolution] = []
+}
+
+/// A short answer to a follow-up, shown under the reading or the solution.
+public struct CaptureNote: Equatable {
+    public let action: MeetingFlowCore.CaptureFollowUp
+    public var text: String
+    public var isStreaming: Bool
+}
+
+/// Where the last capture came from, so ⌥⌘R can take it again with no picker.
+enum CaptureSource {
+    case window(CGWindowID, name: String)
+    case area(CGRect, displayID: CGDirectDisplayID)
+    case fullScreen(displayID: CGDirectDisplayID)
+
+    var displayName: String {
+        switch self {
+        case .window(_, let name): return name
+        case .area(let rect, _): return "Area \(Int(rect.width))×\(Int(rect.height))"
+        case .fullScreen: return "Full screen"
+        }
+    }
+}
 
 // MARK: - ScreenCaptureViewModel
 
-/// Orchestrates the unified screen capture → analysis → solution pipeline.
+/// The one capture pipeline: pick → capture → read → solve → follow up.
+///
+/// There used to be two: ⌥⌘S read a window chosen in a popover and showed the
+/// result in this panel, while ⌥⌘A dragged out an area that went to the
+/// composer and answered in the answer card. Both now open the same overlay
+/// (``CaptureSelectionController``) and differ only in *when* the capture is
+/// read: ⌥⌘S reads it now, ⌥⌘A adds it to the stack for a question or a
+/// combined reading.
+///
 /// Singleton so state persists across overlay show/hide cycles (the OverlayView
 /// is removed from the tree on hide, which would destroy @StateObject instances).
 @MainActor
@@ -13,32 +63,27 @@ public final class ScreenCaptureViewModel: ObservableObject {
 
     public static let shared = ScreenCaptureViewModel()
 
-    // MARK: - Published State
+    // MARK: - Published state
 
+    /// Grabbing pixels (between the overlay closing and the thumbnail landing).
     @Published public var isCapturing: Bool = false
+    /// The vision request is in flight.
     @Published public var isAnalyzing: Bool = false
-
-    /// True for the whole capture-then-analyze flow.
-    ///
-    /// `isCapturing` and `isAnalyzing` are *display* state and do not overlap:
-    /// `isCapturing` is cleared as soon as the thumbnail is ready so the user
-    /// sees it immediately, while `isAnalyzing` only becomes true once the
-    /// vision service sets it and the Combine binding propagates. Between those
-    /// two moments both were false, and the entry guard read them directly — so
-    /// a second hotkey press in that window started a second capture and a
-    /// second billable vision call for one user intent.
-    private var isCaptureFlowActive = false
+    /// A solution is streaming.
     @Published public var isSolving: Bool = false
-    @Published public var screenAnalysis: ScreenAnalysis?
+    /// A follow-up is streaming.
+    @Published public private(set) var isRunningFollowUp: Bool = false
 
-    /// Code detail of the current analysis, or nil when the screen was not code.
-    public var analysisResult: CodeAnalysisResult? {
-        guard let screenAnalysis, screenAnalysis.kind == .code else { return nil }
-        return screenAnalysis.code
-    }
+    /// What the panel shows: the current record's fields, mirrored.
+    @Published public var screenAnalysis: ScreenAnalysis?
     @Published public var solution: CodeSolution?
-    @Published public var screenContext: String = ""
+    @Published public private(set) var note: CaptureNote?
     @Published public var captureThumbnail: NSImage?
+    @Published public private(set) var sourceName: String = ""
+
+    @Published public private(set) var records: [CaptureRecord] = []
+    @Published public private(set) var currentIndex: Int = 0
+
     @Published public var errorMessage: String?
     @Published public var showCodePanel: Bool = false {
         didSet {
@@ -49,20 +94,21 @@ public final class ScreenCaptureViewModel: ObservableObject {
     }
     @Published public var selectedTab: CodeTab = .screen
     @Published public var captureStatus: String = ""
-    @Published public var showTargetPicker: Bool = false
+    /// Large, numbered code for typing it in by hand; ⌥⌘J / ⌥⌘K move the line.
+    @Published public var isTypingMode: Bool = false
+    @Published public var typingLine: Int = 0
+    /// Bumped to make the panel take the keyboard (⌥⌘T).
+    @Published public private(set) var focusRequest = 0
 
-    /// Mirrors STTService.isListening so UI can gate the capture button.
+    /// Mirrors STTService.isListening.
     @Published public var isMeetingActive: Bool = false
 
-    private var statusClearTask: Task<Void, Never>?
-    private var statusClearID = UUID()
+    /// Scroll commands from the keyboard, consumed by the panel.
+    public let scrollRequests = PassthroughSubject<Int, Never>()
 
-    /// Every capture analysed during the current meeting, oldest first.
-    ///
-    /// `analysisResult` and `solution` only ever hold the most recent capture,
-    /// so without this the session report had nothing to record. Cleared with
-    /// the rest of the capture state when a meeting ends — `finishMeeting()`
-    /// reads it before tearing the pipeline down.
+    /// Every capture analysed during the current meeting, oldest first, for the
+    /// session report. Cleared when the meeting ends — `finishMeeting()` reads
+    /// it before tearing the pipeline down.
     @Published public private(set) var sessionCaptures: [ReportCapture] = []
 
     /// Panel tabs.
@@ -80,225 +126,503 @@ public final class ScreenCaptureViewModel: ObservableObject {
         (screenAnalysis?.warrantsSolutionCall ?? false) ? [.screen, .solution] : [.screen]
     }
 
+    /// What the answer model is told about the screen on display.
+    public var screenContext: String { screenAnalysis?.screenContext ?? "" }
+
+    /// Code detail of the current analysis, or nil when the screen was not code.
+    public var analysisResult: CodeAnalysisResult? {
+        guard let screenAnalysis, screenAnalysis.kind == .code else { return nil }
+        return screenAnalysis.code
+    }
+
+    /// Whether the current capture is a bug to fix rather than a problem to solve.
+    public var isDebugging: Bool {
+        guard let screenAnalysis, screenAnalysis.warrantsSolutionCall else { return false }
+        return screenAnalysis.kind == .diagnostic || screenAnalysis.code.problemType == .debugging
+    }
+
+    /// Follow-ups offered for the current capture, in key order (1–6).
+    public var followUpActions: [MeetingFlowCore.CaptureFollowUp] {
+        guard let screenAnalysis, !isBusyOnCurrent else { return [] }
+        return MeetingFlowCore.captureFollowUpActions(analysis: screenAnalysis.toRust(), hasSolution: solution != nil)
+    }
+
+    /// Lines of the current solution that differ from the user's code (bug fixes).
+    public var changedSolutionLines: Set<Int> {
+        guard isDebugging, let solution, let original = screenAnalysis?.code.extractedCode else { return [] }
+        return Set(MeetingFlowCore.codeSolutionChangedLines(original: original, fixed: solution.code).map { Int($0) })
+    }
+
+    /// The language the next solution will be written in.
+    public var solutionLanguage: String {
+        guard let code = screenAnalysis?.code else { return CodingLanguagePreference.current }
+        return CodingLanguagePreference.resolved(for: code)
+    }
+
+    public var languagePreference: String { CodingLanguagePreference.current }
+
+    public var stackCount: Int { area.attachments.count }
+    public var canRecapture: Bool { lastSource != nil }
+    public var hasPreviousCapture: Bool { currentIndex > 0 }
+    public var hasNextCapture: Bool { currentIndex < records.count - 1 }
+
+    /// True while the capture on screen is still being read or solved.
+    public var isBusyOnCurrent: Bool {
+        guard let busyRecordID, let current = currentRecord else { return isCapturing }
+        return busyRecordID == current.id && (isCapturing || isAnalyzing || isSolving || isRunningFollowUp)
+    }
+
+    private var currentRecord: CaptureRecord? {
+        records.indices.contains(currentIndex) ? records[currentIndex] : nil
+    }
+
     // MARK: - Private
 
     private let captureService = ScreenCaptureService.shared
     private let analysisService = CodeAnalysisService.shared
+    private let area = AreaCaptureService.shared
     private var cancellables = Set<AnyCancellable>()
+
+    private var selection: CaptureSelectionController?
+    private var lastSource: CaptureSource?
+    /// The record the in-flight pipeline is writing to. Paging away does not
+    /// redirect its results onto whatever capture is now on screen.
+    private var busyRecordID: UUID?
+    private var pipelineTask: Task<Void, Never>?
+    private var followUpTask: Task<Void, Never>?
+    private var statusClearTask: Task<Void, Never>?
+    private var statusClearID = UUID()
+
+    /// History is for paging within a meeting, not an archive.
+    static let maximumRecords = 12
 
     // MARK: - Init
 
     private init() {
-        subscribeToEvents()
-        bindAnalysisService()
-        bindSTTService()
-    }
-
-    private func subscribeToEvents() {
         EventBus.shared.subscribe(filter: {
             if case .screenCaptureRequested = $0 { return true }
             return false
         }) { [weak self] _ in
-            Task { @MainActor in
-                self?.captureAndAnalyze()
-            }
+            Task { @MainActor in self?.beginCapture() }
         }
         .store(in: &cancellables)
-    }
 
-    /// Mirrors STTService.isListening so the camera button disables when no meeting is running.
-    private func bindSTTService() {
         STTService.shared.$isListening
             .receive(on: DispatchQueue.main)
             .sink { [weak self] listening in
                 self?.isMeetingActive = listening
-                if !listening {
-                    self?.clearSensitiveCaptureState()
-                }
-            }
-            .store(in: &cancellables)
-    }
-
-    private func bindAnalysisService() {
-        // Mirror analysis service state for UI binding
-        analysisService.$isAnalyzing
-            .receive(on: DispatchQueue.main)
-            .assign(to: &$isAnalyzing)
-
-        analysisService.$isSolvingCode
-            .receive(on: DispatchQueue.main)
-            .assign(to: &$isSolving)
-
-        // Reveal the answer the moment it exists, rather than only at the end of
-        // `captureAndAnalyze`. That covers regeneration and any future caller,
-        // and means a solution can never land silently behind the Problem tab.
-        analysisService.$solution
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] newSolution in
-                guard let self else { return }
-                self.solution = newSolution
-                guard let newSolution else { return }
-                self.recordSolutionOnLatestCapture(newSolution)
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    self.selectedTab = .solution
-                }
+                if !listening { self?.clearSensitiveCaptureState() }
             }
             .store(in: &cancellables)
 
-        analysisService.$errorMessage
+        // The stack lives in AreaCaptureService; the panel and toolbar read its
+        // count through this object.
+        area.$attachments
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] msg in
-                if let msg, !msg.isEmpty {
-                    self?.errorMessage = msg
-                }
-            }
+            .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
     }
 
-    // MARK: - Main Action
+    // MARK: - Capture
 
-    public var availableTargets: [ScreenCaptureService.CaptureTarget] {
-        captureService.availableTargets
+    /// ⌥⌘S (read now) and ⌥⌘A (add to stack): open the one capture overlay.
+    public func beginCapture(stackOnly: Bool = false) {
+        guard selection == nil, !area.isSelecting else { return }
+        guard SubscriptionService.shared.canUseVision else {
+            let reason = SubscriptionService.shared.visionUnavailableReason ?? "Screen capture isn't on your plan."
+            stackOnly ? area.report(reason) : flashStatus(reason, seconds: 3)
+            return
+        }
+        if stackOnly, !area.canAddAttachment {
+            area.report("Up to \(AreaCaptureService.maximumAttachments) screenshots. Read or send them first.")
+            return
+        }
+        area.setSelecting(true)
+        let previous = NSWorkspace.shared.frontmostApplication
+        let controller = CaptureSelectionController(stackOnly: stackOnly)
+        selection = controller
+        controller.begin { [weak self] picked in
+            guard let self else { return }
+            self.selection = nil
+            self.area.setSelecting(false)
+            // Give focus back to the app the user was in.
+            if let previous, previous.bundleIdentifier != Bundle.main.bundleIdentifier {
+                previous.activate()
+            }
+            guard let picked else { return }
+            Task { await self.handle(picked) }
+        }
     }
 
-    public var selectedTarget: ScreenCaptureService.CaptureTarget? {
-        captureService.selectedTarget
+    /// Kept for callers that predate the overlay (retry buttons, the event bus).
+    public func captureAndAnalyze() {
+        beginCapture()
     }
 
-    public func presentTargetPicker() {
-        guard isMeetingActive else {
-            captureStatus = "Start a meeting first"
+    /// ⌥⌘R: take the last window or area again and read it, with no picker.
+    /// The fast loop for a problem that changed on the same screen.
+    public func recaptureLast() {
+        guard let lastSource else {
+            beginCapture()
+            return
+        }
+        guard SubscriptionService.shared.canUseVision else {
+            flashStatus(SubscriptionService.shared.visionUnavailableReason ?? "Screen capture isn't on your plan.", seconds: 3)
             return
         }
         Task {
-            await captureService.refreshAvailableTargets()
-            errorMessage = captureService.errorMessage
-            showTargetPicker = true
+            guard let image = await grab(lastSource) else { return }
+            await read([image], sourceName: lastSource.displayName)
         }
     }
 
-    public func selectTarget(_ target: ScreenCaptureService.CaptureTarget) {
-        captureService.selectTarget(target)
-        errorMessage = nil
+    /// ⌥⌘↩ with screenshots stacked, or the composer's Analyze: read the whole
+    /// stack as one screen.
+    public func analyzeStack() {
+        guard !area.attachments.isEmpty else { return }
+        let images = area.attachments.map(\.image)
+        Task { await read(images, sourceName: images.count == 1 ? "Screenshot" : "\(images.count) screenshots", fromStack: true) }
     }
 
-    public func captureSelectedTarget() {
-        guard selectedTarget != nil else {
-            errorMessage = "Choose one window to analyze."
+    private func handle(_ picked: CaptureSelection) async {
+        let source: CaptureSource
+        switch picked.target {
+        case .window(let id, let name):
+            source = .window(id, name: name)
+        case .area(let rect, let screen):
+            source = .area(rect, displayID: screen.displayID)
+        case .fullScreen(let screen):
+            source = .fullScreen(displayID: screen.displayID)
+        }
+        guard let image = await grab(source) else { return }
+        lastSource = source
+
+        if picked.stackOnly {
+            // The options button's badge pops and ripples; no status text.
+            await area.append(image)
             return
         }
-        showTargetPicker = false
-        captureAndAnalyze()
+        if !area.attachments.isEmpty, area.canAddAttachment {
+            // Something is already stacked: this capture is its last piece.
+            await area.append(image)
+            analyzeStack()
+        } else {
+            await read([image], sourceName: source.displayName)
+        }
     }
 
-    /// The single unified action: capture → analyze → solve (if code found).
-    /// Called by ⌥⌘S hotkey or the capture button in the overlay header.
-    public func captureAndAnalyze() {
-        // Meeting must be active — screenshots are only meaningful during a live session
-        guard isMeetingActive else {
-            captureStatus = "Start a meeting first"
-            scheduleStatusClear(after: 2.0, matching: captureStatus)
-            return
-        }
-
-        // Multimodal gate — same tier the server enforces.
-        guard SubscriptionService.shared.canUseVision else {
-            errorMessage = SubscriptionService.shared.visionUnavailableReason
-            return
-        }
-
-        guard !isCaptureFlowActive, !isCapturing, !isAnalyzing else {
-            // Let user know a capture is already in progress
-            captureStatus = "Already processing…"
-            scheduleStatusClear(after: 1.5, matching: captureStatus)
-            return
-        }
-
-        guard captureService.selectedTarget != nil else {
-            presentTargetPicker()
-            return
-        }
-
-        isCaptureFlowActive = true
+    /// Takes the pixels for a source. Free: nothing is uploaded here.
+    private func grab(_ source: CaptureSource) async -> CGImage? {
         isCapturing = true
-        errorMessage = nil
-        screenAnalysis = nil
-        solution = nil
-        screenContext = ""
-        captureThumbnail = nil
-        captureStatus = "Capturing selected window…"
+        defer { isCapturing = false }
+        switch source {
+        case .window(let id, _):
+            if let image = await captureService.captureWindowImage(id: id) { return image }
+            report(captureService.errorMessage ?? "That window could not be captured.")
+            if case .window = lastSource { lastSource = nil }
+            return nil
+        case .area(let rect, let displayID):
+            guard let screen = NSScreen.screen(withDisplayID: displayID) else {
+                report("That display is no longer connected. Capture again.")
+                return nil
+            }
+            return await grabRect(rect, on: screen)
+        case .fullScreen(let displayID):
+            guard let screen = NSScreen.screen(withDisplayID: displayID) ?? NSScreen.main else { return nil }
+            return await grabRect(screen.frame, on: screen)
+        }
+    }
 
-        // Immediately show code panel to preview capture
+    private func grabRect(_ rect: CGRect, on screen: NSScreen) async -> CGImage? {
+        do {
+            return try await AreaCaptureService.captureImage(rect, on: screen)
+        } catch {
+            report("Couldn't capture the screen. Check Screen Recording access in System Settings.")
+            AppLogger.ai.error("Capture failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    private func report(_ message: String) {
+        errorMessage = message
+        if showCodePanel { return }
+        flashStatus(message, seconds: 3)
+    }
+
+    // MARK: - Reading
+
+    /// Reads one capture, or a stack of them as one screen, into a new record.
+    private func read(_ images: [CGImage], sourceName: String, fromStack: Bool = false) async {
+        guard busyRecordID == nil || !(isAnalyzing || isSolving) else {
+            flashStatus("Already reading — one moment", seconds: 1.5)
+            return
+        }
+        if let reason = CaptureBilling.blockReason(for: .vision) {
+            report(reason)
+            return
+        }
+
+        let combined = images.count > 1 ? AreaCaptureService.combinedImage(images) : images.first
+        guard let shown = combined else { return }
+
+        var record = CaptureRecord(thumbnail: NSImage(cgImage: shown, size: NSSize(width: shown.width, height: shown.height)),
+                                   sourceName: sourceName, imageCount: images.count)
+        record.analysis = nil
+        push(record)
+        let recordID = record.id
+        busyRecordID = recordID
+        errorMessage = nil
+        isTypingMode = false
         showCodePanel = true
         selectedTab = .screen
+        isAnalyzing = true
+        captureStatus = "Reading \(images.count > 1 ? "\(images.count) screenshots" : "screen")…"
 
-        Task {
-            // Released on every exit path, including the early returns below.
-            defer { isCaptureFlowActive = false }
-
-            // 1. Capture screen
-            guard let capture = await captureService.captureScreenPayload() else {
-                isCapturing = false
-                errorMessage = captureService.errorMessage ?? "Screen capture failed."
-                captureStatus = ""
+        pipelineTask?.cancel()
+        pipelineTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                if self.busyRecordID == recordID { self.busyRecordID = nil }
+            }
+            let base64: String?
+            let signature: CaptureSignature?
+            if images.count > 1 {
+                base64 = self.area.combinedBase64()
+                signature = nil
+            } else {
+                base64 = await self.captureService.imageToBase64(shown)
+                signature = CaptureSignature(image: shown)
+            }
+            guard let base64 else {
+                self.isAnalyzing = false
+                self.errorMessage = "That capture could not be prepared. Try again."
+                self.captureStatus = ""
                 return
             }
-            let base64 = capture.base64JPEG
+            if fromStack { self.area.clear() }
 
-            if let data = Data(base64Encoded: base64) {
-                self.captureThumbnail = NSImage(data: data)
-            }
-
-            isCapturing = false // Display thumbnail immediately by exiting capturing state
-
-            // 2. Read the screen — one vision call, whatever kind of surface it is
-            captureStatus = "Reading screen…"
-            guard let result = await analysisService.analyzeScreenshot(
-                imageBase64: base64,
-                precomputedSignature: capture.signature
-            ) else {
-                errorMessage = analysisService.errorMessage ?? "Could not read that window."
-                captureStatus = ""
+            let result: ScreenAnalysis
+            do {
+                result = try await self.analysisService.analyzeScreenshot(
+                    imageBase64: base64, imageCount: images.count, precomputedSignature: signature
+                )
+            } catch is CancellationError {
+                self.isAnalyzing = false
+                return
+            } catch {
+                self.isAnalyzing = false
+                self.errorMessage = Self.message(for: error, fallback: "Couldn't read that screen. Check your connection and try again.")
+                self.captureStatus = ""
                 return
             }
+            self.isAnalyzing = false
+            self.update(recordID) { $0.analysis = result }
+            self.recordForReport(result, recordID: recordID)
+            self.shareContext(result)
 
-            screenAnalysis = result
-            recordCapture(result)
-            screenContext = result.screenContext
-
-            // Credit balance is display-only here, and the capture is already
-            // paid for. Awaiting it added a network round-trip between the
-            // analysis landing and the panel showing it.
-            Task { await SubscriptionService.shared.refresh() }
-
-            // Sync screen context to ConversationContextManager for AI response enrichment
-            ConversationContextManager.shared.screenContext = result.screenContext
-
-            // Publish screen context for AI response enrichment
-            if !result.screenContext.isEmpty {
-                EventBus.shared.publish(.screenContextUpdated(context: result.screenContext))
-            }
-
-            // Publish analysis completion
-            EventBus.shared.publish(.codeAnalysisComplete(containsCode: result.code.containsCode))
-
-            // 3. Escalate to a solution only when the screen poses a problem.
-            //    Code merely being visible is not enough — see
-            //    `ScreenAnalysis.warrantsSolutionCall`.
-            //    `generateSolution` awaits its own work, so by the time this
-            //    returns the solution has either landed or failed. The tab switch
-            //    itself is driven by the `$solution` subscription.
             if result.warrantsSolutionCall {
-                captureStatus = "Working out the answer…"
-                await analysisService.generateSolution(for: result.code)
+                await self.solve(recordID: recordID, analysis: result)
             }
-            // Every other kind: the panel stays open showing what was read.
-
-            // Show brief completion status then auto-clear
-            let doneStatus = Self.completionStatus(for: result)
-            captureStatus = doneStatus
-            scheduleStatusClear(after: 2.5, matching: doneStatus)
+            self.flashStatus(Self.completionStatus(for: result), seconds: 2.5)
         }
+        await pipelineTask?.value
+    }
+
+    /// Streams a solution into a record.
+    private func solve(recordID: UUID, analysis: ScreenAnalysis) async {
+        let language = CodingLanguagePreference.resolved(for: analysis.code)
+        isSolving = true
+        busyRecordID = recordID
+        captureStatus = isDebugging ? "Finding the fix…" : "Writing the solution…"
+        if currentRecord?.id == recordID {
+            withAnimation(.easeInOut(duration: 0.2)) { selectedTab = .solution }
+        }
+        defer { isSolving = false }
+        do {
+            let solution = try await analysisService.streamSolution(for: analysis.code, language: language) { [weak self] partial in
+                self?.update(recordID) { $0.solution = partial }
+            }
+            update(recordID) { $0.solution = solution }
+            attachSolutionToReport(solution, recordID: recordID)
+        } catch is CancellationError {
+        } catch CodeAnalysisService.CaptureRequestError.nothingToSolve {
+        } catch {
+            errorMessage = Self.message(for: error, fallback: "Couldn't write a solution. Check your connection and try again.")
+        }
+    }
+
+    // MARK: - Solution actions
+
+    /// Writes a different solution for the current problem. Billed as a text call.
+    public func regenerateSolution() {
+        guard let record = currentRecord, let analysis = record.analysis, analysis.warrantsSolutionCall,
+              !isSolving, !isRunningFollowUp else { return }
+        if let earlier = record.solution {
+            update(record.id) { $0.earlierSolutions.append(earlier) }
+        }
+        update(record.id) { $0.solution = nil; $0.note = nil }
+        pipelineTask?.cancel()
+        pipelineTask = Task { [weak self] in
+            await self?.solve(recordID: record.id, analysis: analysis)
+            self?.busyRecordID = nil
+        }
+    }
+
+    /// Sets the solution language and, when a solution is showing, rewrites it.
+    public func setSolutionLanguage(_ language: String) {
+        guard language != CodingLanguagePreference.current else { return }
+        CodingLanguagePreference.current = language
+        objectWillChange.send()
+        if solution != nil, !isDebugging { regenerateSolution() }
+    }
+
+    /// Runs one follow-up on the current capture.
+    public func runFollowUp(_ action: MeetingFlowCore.CaptureFollowUp) {
+        guard let record = currentRecord, let analysis = record.analysis,
+              !isRunningFollowUp, !isSolving, !isAnalyzing else { return }
+        let language = record.solution?.language ?? CodingLanguagePreference.resolved(for: analysis.code)
+        let recordID = record.id
+        busyRecordID = recordID
+        isRunningFollowUp = true
+        errorMessage = nil
+        captureStatus = "\(action.label)…"
+        if action.producesCode, let earlier = record.solution {
+            update(recordID) { $0.earlierSolutions.append(earlier) }
+        } else {
+            update(recordID) { $0.note = CaptureNote(action: action, text: "", isStreaming: true) }
+        }
+
+        followUpTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.isRunningFollowUp = false
+                if self.busyRecordID == recordID { self.busyRecordID = nil }
+            }
+            do {
+                let output = try await self.analysisService.streamFollowUp(
+                    action, analysis: analysis, solution: record.solution, language: language,
+                    onSolution: { [weak self] partial in self?.update(recordID) { $0.solution = partial } },
+                    onNote: { [weak self] text in
+                        self?.update(recordID) { $0.note = CaptureNote(action: action, text: text, isStreaming: true) }
+                    }
+                )
+                switch output {
+                case .solution(let solution):
+                    self.update(recordID) { $0.solution = solution }
+                    self.attachSolutionToReport(solution, recordID: recordID)
+                case .note(let text):
+                    self.update(recordID) { $0.note = CaptureNote(action: action, text: text, isStreaming: false) }
+                }
+                self.flashStatus("\(action.label) ready", seconds: 2)
+            } catch is CancellationError {
+                self.update(recordID) { $0.note?.isStreaming = false }
+                self.captureStatus = ""
+            } catch {
+                self.update(recordID) { $0.note = nil }
+                self.errorMessage = Self.message(for: error, fallback: "Couldn't run that. Check your connection and try again.")
+                self.captureStatus = ""
+            }
+        }
+    }
+
+    /// Runs the follow-up at a 1-based position (keys 1–6 in the panel).
+    public func runFollowUp(at position: Int) {
+        let actions = followUpActions
+        guard actions.indices.contains(position - 1) else { return }
+        runFollowUp(actions[position - 1])
+    }
+
+    /// Stops whatever is streaming. The proxy bills only what was generated.
+    public func cancelWork() {
+        pipelineTask?.cancel()
+        followUpTask?.cancel()
+        isAnalyzing = false
+        isSolving = false
+        captureStatus = ""
+    }
+
+    // MARK: - History
+
+    public func showPreviousCapture() { moveInHistory(by: -1) }
+    public func showNextCapture() { moveInHistory(by: 1) }
+
+    private func moveInHistory(by step: Int) {
+        let target = currentIndex + step
+        guard records.indices.contains(target) else { return }
+        currentIndex = target
+        load(records[target])
+        isTypingMode = false
+        if !visibleTabs.contains(selectedTab) { selectedTab = .screen }
+    }
+
+    private func push(_ record: CaptureRecord) {
+        records.append(record)
+        if records.count > Self.maximumRecords { records.removeFirst(records.count - Self.maximumRecords) }
+        currentIndex = records.count - 1
+        load(record)
+    }
+
+    private func update(_ id: UUID, _ mutate: (inout CaptureRecord) -> Void) {
+        guard let index = records.firstIndex(where: { $0.id == id }) else { return }
+        mutate(&records[index])
+        if index == currentIndex { load(records[index]) }
+    }
+
+    private func load(_ record: CaptureRecord) {
+        screenAnalysis = record.analysis
+        solution = record.solution
+        note = record.note
+        captureThumbnail = record.thumbnail
+        sourceName = record.sourceName
+    }
+
+    // MARK: - Keyboard
+
+    /// ⌥⌘J / ⌥⌘K and J / K in the panel: scroll, or step lines in typing mode.
+    public func scroll(by step: Int) {
+        if isTypingMode, let solution {
+            let lines = solution.code.components(separatedBy: "\n").count
+            typingLine = min(max(0, typingLine + step), max(0, lines - 1))
+        }
+        scrollRequests.send(step)
+    }
+
+    /// Set by the panel while it holds the keyboard.
+    @Published public var panelHasKeyboard = false
+
+    /// ⌥⌘T and T / Tab in the panel: the first press gives the panel the
+    /// keyboard; once it has it, each press switches tab.
+    public func cycleTab() {
+        guard panelHasKeyboard else {
+            focusRequest += 1
+            return
+        }
+        let tabs = visibleTabs
+        if tabs.count > 1, let index = tabs.firstIndex(of: selectedTab) {
+            withAnimation(.easeInOut(duration: 0.18)) { selectedTab = tabs[(index + 1) % tabs.count] }
+        }
+    }
+
+    public func toggleTypingMode() {
+        guard solution != nil else { return }
+        selectedTab = .solution
+        isTypingMode.toggle()
+        typingLine = 0
+    }
+
+    // MARK: - Context, report, status
+
+    private func shareContext(_ result: ScreenAnalysis) {
+        ConversationContextManager.shared.screenContext = result.screenContext
+        if !result.screenContext.isEmpty {
+            EventBus.shared.publish(.screenContextUpdated(context: result.screenContext))
+        }
+        EventBus.shared.publish(.codeAnalysisComplete(containsCode: result.code.containsCode))
+    }
+
+    private func flashStatus(_ text: String, seconds: TimeInterval) {
+        captureStatus = text
+        scheduleStatusClear(after: seconds, matching: text)
     }
 
     private func scheduleStatusClear(after seconds: TimeInterval, matching expectedStatus: String) {
@@ -311,13 +635,8 @@ public final class ScreenCaptureViewModel: ObservableObject {
             } catch {
                 return
             }
-
-            guard let self,
-                  !Task.isCancelled,
-                  self.statusClearID == clearID,
-                  self.captureStatus == expectedStatus else {
-                return
-            }
+            guard let self, !Task.isCancelled, self.statusClearID == clearID,
+                  self.captureStatus == expectedStatus else { return }
             self.captureStatus = ""
             self.statusClearTask = nil
         }
@@ -333,16 +652,22 @@ public final class ScreenCaptureViewModel: ObservableObject {
         return "\(analysis.kind.displayName) read"
     }
 
-    // MARK: - Session Capture Log
+    static func message(for error: Error, fallback: String) -> String {
+        if let request = error as? CodeAnalysisService.CaptureRequestError, let text = request.errorDescription {
+            return text
+        }
+        return ErrorPresentation.message(for: error, fallback: fallback)
+    }
 
-    /// Append a freshly analysed capture to the session log.
-    ///
-    /// The report now records what the screen said, not just that a screenshot
-    /// happened: a slide contributes its headline and figures the same way a
-    /// coding problem contributes its statement.
-    private func recordCapture(_ analysis: ScreenAnalysis) {
+    // MARK: - Session report
+
+    /// The report records what the screen said, not just that a screenshot
+    /// happened: a chart contributes its figures the same way a coding problem
+    /// contributes its statement.
+    private func recordForReport(_ analysis: ScreenAnalysis, recordID: UUID) {
         sessionCaptures.append(
             ReportCapture(
+                id: recordID,
                 capturedAt: Date(),
                 screenContext: analysis.screenContext,
                 problemType: analysis.kind == .code
@@ -367,12 +692,9 @@ public final class ScreenCaptureViewModel: ObservableObject {
         return lines.isEmpty ? analysis.screenContext : lines.joined(separator: "\n")
     }
 
-    /// Attach a generated solution to the capture it belongs to.
-    ///
-    /// Regeneration replaces the stored solution rather than adding a row — the
-    /// report should show what the user ended up with, not every attempt.
-    private func recordSolutionOnLatestCapture(_ solution: CodeSolution) {
-        guard let index = sessionCaptures.indices.last else { return }
+    /// The report shows the solution the user ended up with, not every attempt.
+    private func attachSolutionToReport(_ solution: CodeSolution, recordID: UUID) {
+        guard let index = sessionCaptures.firstIndex(where: { $0.id == recordID }) else { return }
         let existing = sessionCaptures[index]
         sessionCaptures[index] = ReportCapture(
             id: existing.id,
@@ -387,70 +709,118 @@ public final class ScreenCaptureViewModel: ObservableObject {
         )
     }
 
-    // MARK: - Solution Regeneration
-
-    /// Regenerates the solution for the current problem.
-    public func regenerateSolution() {
-        guard let analysis = screenAnalysis, analysis.warrantsSolutionCall else { return }
-        let result = analysis.code
-        solution = nil
-        selectedTab = .solution
-
-        Task {
-            await analysisService.generateSolution(for: result)
-        }
-    }
-
     // MARK: - Dismiss
 
-    /// Dismisses the code panel and clears state.
+    /// Closes the panel. History stays for the meeting; ⌥⌘S brings it back.
     public func dismiss() {
         statusClearTask?.cancel()
         statusClearTask = nil
+        cancelWork()
         showCodePanel = false
-        screenAnalysis = nil
-        solution = nil
-        screenContext = ""
-        captureThumbnail = nil
+        isTypingMode = false
         errorMessage = nil
         captureStatus = ""
-        analysisService.reset()
         captureService.clearCapture()
-        ConversationContextManager.shared.screenContext = ""
     }
 
     private func clearSensitiveCaptureState() {
         statusClearTask?.cancel()
         statusClearTask = nil
-        showTargetPicker = false
+        cancelWork()
         showCodePanel = false
+        records = []
+        currentIndex = 0
         screenAnalysis = nil
         solution = nil
-        screenContext = ""
+        note = nil
         captureThumbnail = nil
+        sourceName = ""
         captureStatus = ""
+        isTypingMode = false
+        lastSource = nil
         // Captures are session-scoped and hold screen content, so they go with
         // the rest of the sensitive state. `finishMeeting()` snapshots them into
         // the report before it stops the pipeline, which is what triggers this.
         sessionCaptures = []
         ConversationContextManager.shared.screenContext = ""
-        analysisService.reset()
         // The dedup cache holds readings of the user's screen, so it ends with
         // the meeting rather than with the panel.
         analysisService.clearAnalysisCache()
         captureService.clearSensitiveState()
     }
 
-    // MARK: - Access Gating
+    // MARK: - Access gating
 
     /// Whether the current plan reaches any multimodal path.
     public var isPremiumUser: Bool {
         SubscriptionService.shared.canUseVision
     }
 
-    /// Whether the sharper vision model is available, as opposed to the basic
-    /// Gemini path Starter gets.
-    public var hasAdvancedVision: Bool {
-        SubscriptionService.shared.canUseAdvancedVision
+    #if DEBUG
+    func debugPick(_ target: String) {
+        selection?.debugFinish(target)
+    }
+
+    func debugLogState() {
+        AppLogger.ui.info("CAPTURESTATE stack=\(self.area.attachments.count) records=\(self.records.count) selecting=\(self.area.isSelecting) recapture=\(self.canRecapture) error=\(self.area.errorMessage ?? self.errorMessage ?? "none", privacy: .public)")
+    }
+
+    /// `meetingflow://debug/seed-capture`: put a sample reading (and solution)
+    /// in the panel without a screenshot or a request, for visual checks. The
+    /// samples go through the real shared-core parsers, so they also show what
+    /// a model response of that shape turns into.
+    func debugSeedSample(kind: String, typing: Bool, withNote: Bool) {
+        let samples = DebugCaptureSamples.self
+        let reading: String
+        var solutionText: String?
+        var noteAction: MeetingFlowCore.CaptureFollowUp?
+        var noteText = ""
+        switch kind {
+        case "fix":
+            reading = samples.fixReading
+            solutionText = samples.fixSolution
+        case "chart":
+            reading = samples.chartReading
+            noteAction = .talkingPoints
+            noteText = samples.chartNote
+        case "diagram":
+            reading = samples.diagramReading
+            noteAction = .pokeHoles
+            noteText = samples.diagramNote
+        case "report":
+            reading = samples.reportReading
+        default:
+            reading = samples.codeReading
+            solutionText = samples.codeSolution
+            noteAction = .dryRun
+            noteText = samples.codeNote
+        }
+        let analysis = MeetingFlowCore.parseScreenInsightResponse(response: reading).toSwift()
+        var record = CaptureRecord(thumbnail: nil, sourceName: "Debug sample · \(kind)", imageCount: 1)
+        record.analysis = analysis
+        if let solutionText {
+            record.solution = CodeAnalysisService.parseSolution(solutionText, language: CodingLanguagePreference.resolved(for: analysis.code))
+        }
+        if withNote, let noteAction {
+            record.note = CaptureNote(action: noteAction, text: noteText, isStreaming: false)
+        }
+        push(record)
+        showCodePanel = true
+        selectedTab = record.solution != nil ? .solution : .screen
+        isTypingMode = typing && record.solution != nil
+        typingLine = isTypingMode ? 2 : 0
+    }
+    #endif
+}
+
+// MARK: - Screen lookup
+
+extension NSScreen {
+    var displayID: CGDirectDisplayID {
+        (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
+    }
+
+    static func screen(withDisplayID id: CGDirectDisplayID) -> NSScreen? {
+        screens.first { $0.displayID == id }
     }
 }

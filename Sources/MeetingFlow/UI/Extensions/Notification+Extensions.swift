@@ -48,14 +48,22 @@ enum MeetingShortcut {
     static let newerAnswerKeyCode: UInt32 = 30   // ]
     static let noteKeyCode: UInt32 = 45          // N
     static let answerNowKeyCode: UInt32 = 36     // Return
-    /// Select area is the exception: registered at all times, like ⌥⌘S.
+    /// ⌥⌘A (add to stack) and ⌥⌘R (recapture) are the exceptions: registered
+    /// at all times, like ⌥⌘S.
     static let selectAreaKeyCode: UInt32 = 0     // A
+    static let recaptureKeyCode: UInt32 = 15     // R
+    /// Registered only while the capture panel is open.
+    static let panelScrollDownKeyCode: UInt32 = 38   // J
+    static let panelScrollUpKeyCode: UInt32 = 40     // K
+    static let panelTabKeyCode: UInt32 = 17          // T
     static func refineLabel(_ index: Int) -> String { "⌥⌘\(index + 1)" }
     static let olderAnswerLabel = "⌥⌘["
     static let newerAnswerLabel = "⌥⌘]"
     static let noteLabel = "⌥⌘N"
     static let answerNowLabel = "⌥⌘↩"
     static let selectAreaLabel = "⌥⌘A"
+    static let captureLabel = "⌥⌘S"
+    static let recaptureLabel = "⌥⌘R"
 }
 
 extension Notification.Name {

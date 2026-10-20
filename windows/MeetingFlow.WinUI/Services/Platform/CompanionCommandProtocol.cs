@@ -15,6 +15,10 @@ public abstract record CompanionCommand
     public sealed record Ask(string Text) : CompanionCommand;
     public sealed record CaptureScreen : CompanionCommand;
     public sealed record ClearAttachment : CompanionCommand;
+    /// <summary>Read the screenshot stack as one screen.</summary>
+    public sealed record ReadStack : CompanionCommand;
+    /// <summary>Run the capture follow-up at a 1-based position (keys 1–6 on the computer).</summary>
+    public sealed record CaptureFollowUp(int Index) : CompanionCommand;
 }
 
 /// <summary>Client → server WebSocket frames (macOS WebSocketFrameReader).</summary>
@@ -118,6 +122,10 @@ public sealed class CompanionCommandDecoder
                 return new CompanionCommand.Ask(text.Length > 2000 ? text[..2000] : text);
             case "capture_screen": return new CompanionCommand.CaptureScreen();
             case "clear_attachment": return new CompanionCommand.ClearAttachment();
+            case "read_stack": return new CompanionCommand.ReadStack();
+            case "capture_follow_up":
+                return command.TryGetProperty("index", out var position) && position.TryGetInt32(out var p) && p is >= 1 and <= 6
+                    ? new CompanionCommand.CaptureFollowUp(p) : null;
             default: return null;
         }
     }

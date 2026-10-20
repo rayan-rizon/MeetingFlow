@@ -1,3 +1,4 @@
+import MeetingFlowCore
 import SwiftUI
 
 enum CodePanelResizeBehavior {
@@ -24,10 +25,17 @@ enum CodePanelResizeBehavior {
     }
 }
 
+/// Keys the panel answers to once it has the keyboard (⌥⌘T, or a click).
+///
+/// Kept as data so the hint row and the key handler cannot disagree.
+enum CapturePanelKeys {
+    static let hint = "1–6 follow-ups · J/K scroll · T tab · L typing · C copy · ←/→ history · Esc"
+}
+
 // MARK: - CodePanelView
 
-/// Stealthy code analysis panel that appears in the overlay when code is detected.
-/// Shows extracted problem + AI-generated solution with syntax highlighting.
+/// The capture panel: what was read off the screen, and — for a problem — the
+/// solution, with follow-ups that work from the same reading.
 struct CodePanelView: View {
     @ObservedObject var viewModel: ScreenCaptureViewModel
     var maximumContentHeight: CGFloat = .infinity
@@ -36,10 +44,18 @@ struct CodePanelView: View {
 
     @State private var copiedProblem = CopyConfirmation()
     @State private var copiedSolution = CopyConfirmation()
+    @State private var copiedSay = CopyConfirmation()
     @AppStorage("codePanelHeight") private var savedCodePanelHeight: Double = 340
     @State private var codePanelHeight: CGFloat = CodePanelResizeBehavior.defaultHeight
     @State private var resizeStartHeight: CGFloat?
     @State private var isResizeHovered = false
+    @State private var anchorIndex = 0
+    @FocusState private var hasKeyboard: Bool
+    /// The panel takes keys only after the user hands it the keyboard (⌥⌘T or
+    /// a click on the panel). Showing the overlay makes it the key window, and
+    /// a panel that grabbed focus by default turned whatever the user was
+    /// typing elsewhere into commands — "1" sent a billable Optimize request.
+    @State private var keyboardArmed = false
 
     /// Height of the screen tab's content, and of the box it has to fit in.
     ///
@@ -56,18 +72,13 @@ struct CodePanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Drag-to-resize handle
             resizeHandle
-
-            // Header with tabs and dismiss
             codeHeader
-
             Divider().opacity(0.15)
 
-            // Content area. When there is real (potentially long) content we use
-            // the user-resizable height; for transient states (capturing /
-            // analyzing / no-code / error) we collapse to a compact card so the
-            // panel doesn't render as a large mostly-empty box.
+            // Content area. Real (potentially long) content gets the
+            // user-resizable height; transient states collapse to a compact card
+            // so the panel doesn't render as a large mostly-empty box.
             Group {
                 switch viewModel.selectedTab {
                 case .screen:
@@ -80,16 +91,27 @@ struct CodePanelView: View {
                    minHeight: displayedContentHeight,
                    idealHeight: displayedContentHeight,
                    maxHeight: displayedContentHeight)
+
+            if hasKeyboard && keyboardArmed {
+                Text(CapturePanelKeys.hint)
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 5)
+                    .background(Color.primary.opacity(0.04))
+                    .transition(.opacity)
+            }
         }
         .background(colorScheme == .dark ? Color(white: 0.12) : Color(white: 0.97))
         .clipShape(RoundedRectangle(cornerRadius: 14))
         .overlay(
             RoundedRectangle(cornerRadius: 14)
-                .strokeBorder(Color.adaptiveStroke, lineWidth: 1)
+                .strokeBorder(hasKeyboard && keyboardArmed ? Color.statusInfo.opacity(0.55) : Color.adaptiveStroke, lineWidth: 1)
         )
-        // A hairline of the kind's colour along the top edge. It is the only
-        // always-visible signal of what the panel is currently about, and it
-        // survives the panel being scrolled or compressed.
+        // A hairline of the kind's colour along the top edge: the only
+        // always-visible signal of what the panel is currently about.
         .overlay(alignment: .top) {
             if let kind = viewModel.screenAnalysis?.kind {
                 LinearGradient(
@@ -103,7 +125,32 @@ struct CodePanelView: View {
         }
         .shadow(color: .black.opacity(0.22), radius: 18, y: 6)
         .animation(.easeInOut(duration: 0.25), value: viewModel.screenAnalysis?.kind)
+        .animation(.easeInOut(duration: 0.15), value: hasKeyboard)
         .transition(.move(edge: .bottom).combined(with: .opacity))
+        .focusable(keyboardArmed)
+        .focusEffectDisabled()
+        .focused($hasKeyboard)
+        .onKeyPress(phases: .down, action: handleKey)
+        .simultaneousGesture(TapGesture().onEnded { armKeyboard() })
+        .onChange(of: viewModel.focusRequest) { _, _ in armKeyboard() }
+        .onChange(of: hasKeyboard) { _, focused in
+            // Losing focus (a click elsewhere, Esc) disarms until asked again.
+            if !focused { keyboardArmed = false }
+            viewModel.panelHasKeyboard = focused && keyboardArmed
+        }
+        .onDisappear {
+            keyboardArmed = false
+            viewModel.panelHasKeyboard = false
+        }
+        // SwiftUI keeps focus inside a window that is no longer key, so a panel
+        // armed once would come back armed the next time the overlay is shown.
+        // Any of this app's windows resigning key disarms it.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in
+            keyboardArmed = false
+            hasKeyboard = false
+            viewModel.panelHasKeyboard = false
+        }
+        .onChange(of: viewModel.selectedTab) { _, _ in anchorIndex = 0 }
         .onAppear {
             codePanelHeight = CodePanelResizeBehavior.clamped(CGFloat(savedCodePanelHeight))
         }
@@ -113,11 +160,101 @@ struct CodePanelView: View {
         }
     }
 
+    // MARK: - Keyboard
+
+    private func armKeyboard() {
+        keyboardArmed = true
+        // Focus can only move onto the view once it is focusable, which takes
+        // effect on the next update.
+        DispatchQueue.main.async { hasKeyboard = true }
+    }
+
+    private func handleKey(_ press: KeyPress) -> KeyPress.Result {
+        guard keyboardArmed, hasKeyboard else { return .ignored }
+        switch press.key {
+        case .downArrow: viewModel.scroll(by: 1); return .handled
+        case .upArrow: viewModel.scroll(by: -1); return .handled
+        case .leftArrow: viewModel.showPreviousCapture(); return .handled
+        case .rightArrow: viewModel.showNextCapture(); return .handled
+        case .tab: viewModel.cycleTab(); return .handled
+        case .escape:
+            if viewModel.isBusyOnCurrent {
+                viewModel.cancelWork()
+            } else {
+                hasKeyboard = false
+                withAnimation(.easeInOut(duration: 0.2)) { viewModel.dismiss() }
+            }
+            return .handled
+        default: break
+        }
+        guard press.modifiers.isEmpty || press.modifiers == .shift else { return .ignored }
+        switch press.characters.lowercased() {
+        case "1", "2", "3", "4", "5", "6":
+            viewModel.runFollowUp(at: Int(press.characters) ?? 0)
+        case "j": viewModel.scroll(by: 1)
+        case "k": viewModel.scroll(by: -1)
+        case "t": viewModel.cycleTab()
+        case "l": viewModel.toggleTypingMode()
+        case "r": viewModel.regenerateSolution()
+        case "[": viewModel.showPreviousCapture()
+        case "]": viewModel.showNextCapture()
+        case "c": copyFocusedText()
+        default: return .ignored
+        }
+        return .handled
+    }
+
+    private func copyFocusedText() {
+        if viewModel.selectedTab == .solution, let code = viewModel.solution?.code, !code.isEmpty {
+            copy(code, confirmation: copiedSolution)
+        } else if let say = viewModel.screenAnalysis?.say, !say.isEmpty {
+            copy(say, confirmation: copiedSay)
+        }
+    }
+
+    private func copy(_ text: String, confirmation: CopyConfirmation) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        confirmation.flash()
+    }
+
+    /// Scroll anchors for the tab on screen, top to bottom. J/K step between them.
+    private var anchors: [String] {
+        switch viewModel.selectedTab {
+        case .screen:
+            var ids = ["screen-top"]
+            if viewModel.screenAnalysis?.keyPoints.isEmpty == false { ids.append("screen-points") }
+            if viewModel.screenAnalysis?.code.containsCode == true { ids.append("screen-code") }
+            if viewModel.note != nil { ids.append("note") }
+            if !viewModel.followUpActions.isEmpty { ids.append("actions") }
+            return ids
+        case .solution:
+            guard let solution = viewModel.solution else { return ["solution-top"] }
+            var ids = ["solution-top", "solution-code"]
+            if !solution.checks.isEmpty || !solution.edgeCases.isEmpty { ids.append("solution-checks") }
+            if !solution.explanation.isEmpty { ids.append("solution-explanation") }
+            if viewModel.note != nil { ids.append("note") }
+            if !viewModel.followUpActions.isEmpty { ids.append("actions") }
+            return ids
+        }
+    }
+
+    private func follow(_ step: Int, with proxy: ScrollViewProxy) {
+        if viewModel.isTypingMode {
+            withAnimation(.easeOut(duration: 0.15)) {
+                proxy.scrollTo("code-line-\(viewModel.typingLine + 1)", anchor: .center)
+            }
+            return
+        }
+        let ids = anchors
+        anchorIndex = min(max(0, anchorIndex + step), ids.count - 1)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            proxy.scrollTo(ids[anchorIndex], anchor: .top)
+        }
+    }
+
     // MARK: - Content State
 
-    /// Whether the currently-selected tab has real, potentially long content
-    /// (a detected problem or a generated solution). Drives the panel height:
-    /// transient/empty states stay compact, real content gets the resizable area.
     private var displayedContentHeight: CGFloat {
         CodePanelResizeBehavior.viewportHeight(
             preferred: hasScrollableContent ? codePanelHeight : 150,
@@ -205,6 +342,10 @@ struct CodePanelView: View {
 
     // MARK: - Header
 
+    private func tabTitle(_ tab: ScreenCaptureViewModel.CodeTab) -> String {
+        tab == .solution && viewModel.isDebugging ? "Fix" : tab.rawValue
+    }
+
     private var codeHeader: some View {
         HStack(spacing: 8) {
             // Tabs sit first because they are the only control here that
@@ -213,8 +354,7 @@ struct CodePanelView: View {
             if viewModel.visibleTabs.count == 1 {
                 Label("Screen insight", systemImage: "macwindow")
                     .font(.system(size: 12, weight: .semibold))
-            }
-            if viewModel.visibleTabs.count > 1 {
+            } else {
                 HStack(spacing: 2) {
                     ForEach(viewModel.visibleTabs, id: \.self) { tab in
                         Button {
@@ -222,7 +362,7 @@ struct CodePanelView: View {
                                 viewModel.selectedTab = tab
                             }
                         } label: {
-                            Text(tab.rawValue)
+                            Text(tabTitle(tab))
                                 .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(viewModel.selectedTab == tab ? Color.primary : .secondary)
                                 .padding(.horizontal, 11)
@@ -239,6 +379,11 @@ struct CodePanelView: View {
                 }
                 .padding(2)
                 .background(Capsule().fill(Color.primary.opacity(0.05)))
+                .help("Switch tab (⌥⌘T)")
+            }
+
+            if viewModel.records.count > 1 {
+                historyPager
             }
 
             Spacer(minLength: 8)
@@ -247,26 +392,15 @@ struct CodePanelView: View {
                 Text(viewModel.captureStatus)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3.5)
                     .background(Capsule().fill(Color.primary.opacity(0.06)))
                     .transition(.opacity.combined(with: .scale(scale: 0.94)))
             }
 
-            if viewModel.selectedTab == .solution, viewModel.solution != nil {
-                // Labelled: a bare circular-arrows icon beside Close read as
-                // "refresh the capture", not "write another solution".
-                Button(action: viewModel.regenerateSolution) {
-                    Label("Regenerate", systemImage: "arrow.trianglehead.2.counterclockwise")
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(Capsule().fill(Color.primary.opacity(0.06)))
-                }
-                .buttonStyle(.plain)
-                .help("Write a different solution")
-                .accessibilityLabel("Regenerate solution")
+            if viewModel.isBusyOnCurrent {
+                headerIconButton(systemName: "stop.fill", help: "Stop (Esc)") { viewModel.cancelWork() }
             }
 
             headerIconButton(systemName: "xmark", help: "Close capture panel") {
@@ -278,8 +412,37 @@ struct CodePanelView: View {
         .padding(.bottom, 6)
     }
 
-    /// Uniform circular control for the header, so Close and Regenerate stop
-    /// being two differently-shaped affordances sitting next to each other.
+    /// Earlier captures in this meeting. Paging is free: nothing is re-read.
+    private var historyPager: some View {
+        HStack(spacing: 2) {
+            Button(action: viewModel.showPreviousCapture) {
+                Image(systemName: "chevron.left").font(.system(size: 9, weight: .bold))
+                    .frame(width: 20, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(!viewModel.hasPreviousCapture)
+            .help("Earlier capture (←)")
+
+            Text("\(viewModel.currentIndex + 1)/\(viewModel.records.count)")
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+
+            Button(action: viewModel.showNextCapture) {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+                    .frame(width: 20, height: 22)
+            }
+            .buttonStyle(.plain)
+            .disabled(!viewModel.hasNextCapture)
+            .help("Later capture (→)")
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 2)
+        .background(Capsule().fill(Color.primary.opacity(0.05)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Capture \(viewModel.currentIndex + 1) of \(viewModel.records.count)")
+    }
+
+    /// Uniform circular control for the header.
     private func headerIconButton(
         systemName: String,
         help: String,
@@ -299,61 +462,74 @@ struct CodePanelView: View {
 
     // MARK: - Screen Tab
 
-    /// What was read off the shared window, whatever kind of window it was.
+    /// What was read off the screen, whatever kind of screen it was.
     private var screenTab: some View {
-        ScrollView(.vertical, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 12) {
-                if viewModel.isCapturing {
-                    capturingView
-                } else if viewModel.isAnalyzing {
-                    analyzingView
-                } else if let analysis = viewModel.screenAnalysis {
-                    if analysis.kind == .code, analysis.code.containsCode {
-                        // A coding problem still gets the code-shaped treatment;
-                        // the insight fields sit above it.
-                        VStack(alignment: .leading, spacing: 12) {
-                            insightView(analysis)
-                            problemDetailsView(result: analysis.code)
-                        }
-                    } else if analysis.hasInsight {
-                        insightView(analysis)
-                    } else {
-                        unreadableScreenView
-                    }
-                } else if viewModel.errorMessage != nil {
-                    errorMessageView
-                } else if viewModel.captureThumbnail != nil {
-                    // Capture finished but analysis hasn't flipped on yet — keep the
-                    // analyzing state instead of flashing an empty state.
-                    analyzingView
-                } else {
-                    emptyStateView(icon: "doc.text.magnifyingglass", title: "Nothing Captured", message: "Capture a window to read it.")
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Color.clear.frame(height: 0).id("screen-top")
+                    screenTabContent
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 6)
+                .padding(.bottom, 14)
+                .background(
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: ScreenTabContentHeightKey.self, value: geometry.size.height)
+                    }
+                )
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 6)
-            .padding(.bottom, 14)
             .background(
-                GeometryReader { proxy in
-                    Color.clear.preference(key: ScreenTabContentHeightKey.self, value: proxy.size.height)
+                GeometryReader { geometry in
+                    Color.clear.preference(key: ScreenTabViewportHeightKey.self, value: geometry.size.height)
                 }
             )
-        }
-        .background(
-            GeometryReader { proxy in
-                Color.clear.preference(key: ScreenTabViewportHeightKey.self, value: proxy.size.height)
+            .onPreferenceChange(ScreenTabContentHeightKey.self) { screenContentHeight = $0 }
+            .onPreferenceChange(ScreenTabViewportHeightKey.self) { screenViewportHeight = $0 }
+            .overlay(alignment: .bottom) {
+                if screenTabOverflows { moreBelowCue }
             }
-        )
-        .onPreferenceChange(ScreenTabContentHeightKey.self) { screenContentHeight = $0 }
-        .onPreferenceChange(ScreenTabViewportHeightKey.self) { screenViewportHeight = $0 }
-        .overlay(alignment: .bottom) {
-            if screenTabOverflows { moreBelowCue }
+            .onReceive(viewModel.scrollRequests) { follow($0, with: proxy) }
+        }
+    }
+
+    @ViewBuilder
+    private var screenTabContent: some View {
+        if viewModel.isCapturing && viewModel.screenAnalysis == nil && viewModel.captureThumbnail == nil {
+            capturingView
+        } else if viewModel.isAnalyzing && viewModel.isBusyOnCurrent {
+            analyzingView
+        } else if let analysis = viewModel.screenAnalysis {
+            if analysis.hasInsight {
+                insightView(analysis)
+                if analysis.code.containsCode {
+                    problemDetailsView(result: analysis.code)
+                        .id("screen-code")
+                }
+                // A solvable problem keeps its follow-ups on the solution tab.
+                if !analysis.warrantsSolutionCall {
+                    noteAndActions
+                }
+            } else {
+                unreadableScreenView
+            }
+        } else if viewModel.errorMessage != nil {
+            errorMessageView
+        } else if viewModel.captureThumbnail != nil {
+            // Capture finished but analysis hasn't flipped on yet — keep the
+            // analyzing state instead of flashing an empty state.
+            analyzingView
+        } else {
+            emptyStateView(icon: "camera.viewfinder", title: "Nothing captured yet",
+                           message: "Press ⌥⌘S, then drag an area, click a window, or press F for the whole screen.")
+        }
+        if let error = viewModel.errorMessage, viewModel.screenAnalysis != nil {
+            inlineError(error)
         }
     }
 
     /// Fade plus chevron along the bottom edge when the reading runs past the
-    /// visible area. Shown only when the content actually overflows — a
-    /// permanent fade would claim there is more to read when there is not.
+    /// visible area. Shown only when the content actually overflows.
     private var moreBelowCue: some View {
         VStack(spacing: 0) {
             LinearGradient(
@@ -375,13 +551,9 @@ struct CodePanelView: View {
 
     // MARK: - Insight
 
-    /// The kind-agnostic reading: headline, the facts, the question to ask, the risk.
-    ///
-    /// Ordered by what a person mid-meeting needs first. The headline is the
-    /// hero — it is the one line worth reading if you only get one — so it runs
-    /// full width at the top. The screenshot is demoted to a small proof chip:
-    /// it matters that you can confirm *which* window was read, not that you can
-    /// read the window again from a thumbnail.
+    /// The kind-agnostic reading: headline, what to say, the facts, the
+    /// question to ask, the risk — ordered by what a person mid-meeting needs
+    /// first.
     private func insightView(_ analysis: ScreenAnalysis) -> some View {
         let accent = analysis.kind.accent
 
@@ -397,43 +569,35 @@ struct CodePanelView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            if !analysis.say.isEmpty {
+                insightCallout(icon: "quote.bubble.fill", label: "Say", text: analysis.say,
+                               tint: accent, copy: copiedSay)
+            }
+
             if !analysis.keyPoints.isEmpty {
                 VStack(alignment: .leading, spacing: 9) {
                     ForEach(Array(analysis.keyPoints.enumerated()), id: \.offset) { _, point in
-                        factRow(point, accent: accent)
+                        factRow(point, accent: accent, isFlow: analysis.kind == .diagram)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .id("screen-points")
             }
 
             if !analysis.ask.isEmpty {
-                insightCallout(
-                    icon: "questionmark.bubble.fill",
-                    label: "Ask",
-                    text: analysis.ask,
-                    tint: accent,
-                    copyable: true
-                )
+                insightCallout(icon: "questionmark.bubble.fill", label: "Ask", text: analysis.ask,
+                               tint: accent, copy: copiedProblem)
             }
 
             if !analysis.watchOut.isEmpty {
-                insightCallout(
-                    icon: "exclamationmark.triangle.fill",
-                    label: "Watch",
-                    text: analysis.watchOut,
-                    tint: .statusWarning,
-                    copyable: false
-                )
+                insightCallout(icon: "exclamationmark.triangle.fill", label: "Watch", text: analysis.watchOut,
+                               tint: .statusWarning, copy: nil)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Kind badge on the left, the window that was read on the right.
-    ///
-    /// Naming the source window matters more than it looks: the panel is
-    /// answering questions about something off to the side of the screen, and
-    /// "which window is this about" was previously unanswerable from the panel.
+    /// Kind badge on the left, what was read on the right.
     private func sourceRow(_ analysis: ScreenAnalysis, accent: Color) -> some View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
@@ -448,7 +612,7 @@ struct CodePanelView: View {
                     .font(.system(size: 10.5, weight: .bold, design: .rounded))
                     .foregroundStyle(accent)
 
-                if analysis.kind == .code, !analysis.code.language.isEmpty {
+                if analysis.code.containsCode, !analysis.code.language.isEmpty {
                     Text(analysis.code.language.capitalized)
                         .font(.system(size: 9, weight: .semibold, design: .monospaced))
                         .foregroundStyle(.secondary)
@@ -460,13 +624,13 @@ struct CodePanelView: View {
 
             Spacer(minLength: 8)
 
-            if let target = viewModel.selectedTarget {
-                Text(target.displayName)
+            if !viewModel.sourceName.isEmpty {
+                Text(viewModel.sourceName)
                     .font(.system(size: 9.5, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: 130, alignment: .trailing)
+                    .frame(maxWidth: 150, alignment: .trailing)
             }
 
             if let thumbnail = viewModel.captureThumbnail {
@@ -479,26 +643,24 @@ struct CodePanelView: View {
                         RoundedRectangle(cornerRadius: 5)
                             .strokeBorder(Color.adaptiveStroke, lineWidth: 0.5)
                     )
-                    .help("The window that was read")
+                    .help("What was read")
             }
         }
     }
 
-    /// One fact, marked with an accent rail rather than a bullet dot.
-    ///
-    /// A 4pt dot next to an 11pt line was invisible against the panel's
-    /// material; a full-height rail also shows where a wrapped fact begins and
-    /// ends, which the dot could not.
-    private func factRow(_ text: String, accent: Color) -> some View {
+    /// One fact, marked with an accent rail. A diagram's facts are flows
+    /// ("A → B: …"), so the arrow is drawn in the accent to read as a link.
+    private func factRow(_ text: String, accent: Color, isFlow: Bool) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Capsule()
                 .fill(accent.opacity(0.55))
                 .frame(width: 2.5)
 
-            Text(text)
+            Text(isFlow ? flowText(text, accent: accent) : AttributedString(text))
                 .font(.system(size: 12.5))
                 .foregroundStyle(.primary.opacity(0.92))
                 .lineSpacing(3.5)
+                .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: 0)
@@ -506,14 +668,25 @@ struct CodePanelView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// A labelled callout. `Ask` is copyable because the user may want to paste
-    /// it into chat rather than say it.
+    private func flowText(_ text: String, accent: Color) -> AttributedString {
+        var attributed = AttributedString(text)
+        var searchStart = attributed.startIndex
+        while let range = attributed[searchStart...].range(of: "→") {
+            attributed[range].foregroundColor = accent
+            attributed[range].font = .system(size: 12.5, weight: .bold)
+            searchStart = range.upperBound
+        }
+        return attributed
+    }
+
+    /// A labelled callout. `Say` and `Ask` are copyable because the user may
+    /// want to paste them into chat rather than say them.
     private func insightCallout(
         icon: String,
         label: String,
         text: String,
         tint: Color,
-        copyable: Bool
+        copy: CopyConfirmation?
     ) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon)
@@ -532,14 +705,15 @@ struct CodePanelView: View {
                     .font(.system(size: 12.5))
                     .foregroundStyle(.primary.opacity(0.95))
                     .lineSpacing(3.5)
+                    .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.top, 1)
 
             Spacer(minLength: 0)
 
-            if copyable {
-                copyButton(text: text, confirmation: copiedProblem)
+            if let copy {
+                copyButton(text: text, confirmation: copy)
             }
         }
         .padding(.horizontal, 12)
@@ -555,10 +729,10 @@ struct CodePanelView: View {
         )
     }
 
-    /// Shown when the model returned nothing usable about the window.
+    /// Shown when the model returned nothing usable about the screen.
     ///
-    /// Deliberately distinct from the "context saved" success state: a screen
-    /// that could not be read must not look like one that was understood.
+    /// Deliberately distinct from a reading: a screen that could not be read
+    /// must not look like one that was understood.
     private var unreadableScreenView: some View {
         VStack(spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
@@ -576,45 +750,24 @@ struct CodePanelView: View {
                         Image(systemName: "eye.slash")
                             .font(.system(size: 12))
                             .foregroundStyle(.secondary)
-                        Text("Couldn't read that window")
+                        Text("Couldn't read that")
                             .font(.system(size: 12, weight: .semibold, design: .rounded))
                     }
 
-                    Text("Nothing legible was on screen. Try the window that has the content, or bring it to the front first.")
+                    Text("Nothing legible was captured. Try a tighter area around the content, or bring the window to the front first.")
                         .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: 8) {
-                        Button {
-                            viewModel.presentTargetPicker()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "macwindow")
-                                Text("Pick window")
-                            }
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.statusInfo.opacity(0.15))
-                            .clipShape(Capsule())
+                        pillButton("Capture again", icon: "camera.viewfinder", hint: "⌥⌘S", prominent: true) {
+                            viewModel.beginCapture()
                         }
-                        .buttonStyle(.plain)
-
-                        Button {
-                            viewModel.captureAndAnalyze()
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "camera")
-                                Text("Recapture")
+                        if viewModel.canRecapture {
+                            pillButton("Recapture", icon: "arrow.clockwise", hint: "⌥⌘R", prominent: false) {
+                                viewModel.recaptureLast()
                             }
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.primary.opacity(0.06))
-                            .clipShape(Capsule())
                         }
-                        .buttonStyle(.plain)
                     }
                     .padding(.top, 2)
                 }
@@ -625,43 +778,214 @@ struct CodePanelView: View {
         .padding(.vertical, 12)
     }
 
+    private func pillButton(_ title: String, icon: String, hint: String?, prominent: Bool,
+                            action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: icon)
+                Text(title)
+                if let hint {
+                    Text(hint).opacity(0.6)
+                }
+            }
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(prominent ? Color.statusInfo.opacity(0.15) : Color.primary.opacity(0.06))
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Follow-ups
+
+    /// The latest follow-up note, then the follow-up chips.
+    @ViewBuilder
+    private var noteAndActions: some View {
+        if let note = viewModel.note {
+            noteCard(note)
+                .id("note")
+        }
+        if !viewModel.followUpActions.isEmpty {
+            followUpChips
+                .id("actions")
+        }
+    }
+
+    private func noteCard(_ note: CaptureNote) -> some View {
+        let tint = viewModel.screenAnalysis?.kind.accent ?? .statusInfo
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 6) {
+                Image(systemName: note.action.iconName)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(tint)
+                Text(note.action.label.uppercased())
+                    .font(.system(size: 8.5, weight: .black, design: .rounded))
+                    .tracking(1.1)
+                    .foregroundStyle(tint)
+                Spacer(minLength: 0)
+                if note.isStreaming {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    copyButton(text: note.text, confirmation: copiedProblem)
+                }
+            }
+            Text(note.text.isEmpty ? "…" : note.text)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.primary.opacity(0.95))
+                .lineSpacing(3.5)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.primary.opacity(0.05))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(tint.opacity(0.25), lineWidth: 0.75))
+        )
+    }
+
+    /// Numbered chips: the number is the key that runs it once the panel has
+    /// the keyboard. Each one is a text request built from this reading — no
+    /// screenshot is uploaded again.
+    private var followUpChips: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            sectionLabel("ASK NEXT")
+            FlowLayout(spacing: 6) {
+                ForEach(Array(viewModel.followUpActions.enumerated()), id: \.offset) { index, action in
+                    Button { viewModel.runFollowUp(action) } label: {
+                        HStack(spacing: 5) {
+                            Text("\(index + 1)")
+                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 14, height: 14)
+                                .background(RoundedRectangle(cornerRadius: 3.5).fill(Color.primary.opacity(0.08)))
+                            Image(systemName: action.iconName)
+                                .font(.system(size: 9.5, weight: .semibold))
+                            Text(action.label)
+                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                        }
+                        .foregroundStyle(Color.primary.opacity(0.85))
+                        .padding(.leading, 5)
+                        .padding(.trailing, 10)
+                        .padding(.vertical, 5)
+                        .background(Capsule().fill(Color.primary.opacity(0.06)))
+                        .overlay(Capsule().strokeBorder(Color.adaptiveStroke, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.overlayPress)
+                    .help("\(action.label) — key \(index + 1). Uses AI credits.")
+                }
+            }
+        }
+        .padding(.top, 2)
+    }
+
     // MARK: - Solution Tab
 
     private var solutionTab: some View {
-        ScrollView(.vertical, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 12) {
-                if let sol = viewModel.solution {
-                    solutionDetailsView(sol: sol)
-                } else if viewModel.isSolving {
-                    loadingView(text: "Generating solution...")
-                } else if let analysis = viewModel.screenAnalysis {
-                     if analysis.warrantsSolutionCall {
-                         loadingView(text: "Starting generation...")
-                     } else {
-                         // The tab is not offered in this case; this only renders
-                         // during the brief window before `visibleTabs` updates.
-                         emptyStateView(icon: "lightbulb.slash", title: "Nothing to Solve", message: "This screen doesn't pose a problem.")
-                     }
-                } else if viewModel.errorMessage != nil {
-                     // Must be checked before the in-flight branch below.
-                     // `captureThumbnail` is not cleared when analysis fails, so
-                     // testing it first left this tab on a permanent
-                     // "Waiting for analysis…" spinner with the real error
-                     // sitting one tab away. `screenTab` already ordered these
-                     // correctly; the two tabs simply disagreed.
-                     errorMessageView
-                } else if viewModel.isCapturing || viewModel.isAnalyzing || viewModel.captureThumbnail != nil {
-                    // Capture/analysis still in flight (incl. the brief gap before
-                    // isAnalyzing flips on, detected via the thumbnail being set).
-                    loadingView(text: "Waiting for analysis...")
-                } else {
-                    emptyStateView(icon: "lightbulb.slash", title: "No Solution Yet", message: "A solution will be generated after capturing code.")
+        ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Color.clear.frame(height: 0).id("solution-top")
+                    if let solution = viewModel.solution {
+                        solutionToolbar(solution)
+                        solutionDetailsView(sol: solution)
+                        noteAndActions
+                    } else if viewModel.isSolving {
+                        loadingView(text: viewModel.isDebugging ? "Finding the fix…" : "Writing the solution…")
+                    } else if let error = viewModel.errorMessage {
+                        inlineError(error)
+                        pillButton("Try again", icon: "arrow.clockwise", hint: "R", prominent: true) {
+                            viewModel.regenerateSolution()
+                        }
+                    } else if viewModel.isBusyOnCurrent {
+                        loadingView(text: "Reading the screen…")
+                    } else {
+                        emptyStateView(icon: "lightbulb.slash", title: "No solution yet",
+                                       message: "A solution is written when the screen poses a problem.")
+                    }
                 }
+                .padding(.horizontal, 14)
+                .padding(.top, 4)
+                .padding(.bottom, 12)
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 4)
-            .padding(.bottom, 12)
+            .onReceive(viewModel.scrollRequests) { follow($0, with: proxy) }
         }
+    }
+
+    /// Language, typing mode and regenerate, above the solution.
+    private func solutionToolbar(_ solution: CodeSolution) -> some View {
+        HStack(spacing: 6) {
+            Menu {
+                languageChoice("Match the screen", value: CodingLanguagePreference.auto)
+                Divider()
+                ForEach(CodingLanguagePreference.choices, id: \.self) { language in
+                    languageChoice(language, value: language)
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    Text(solution.language)
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                }
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(viewModel.isDebugging || viewModel.isBusyOnCurrent)
+            .help(viewModel.isDebugging ? "A fix stays in the code's own language" : "Solution language — changing it writes a new solution")
+
+            toolbarButton(viewModel.isTypingMode ? "Typing on" : "Typing mode", icon: "keyboard",
+                          isOn: viewModel.isTypingMode, help: "Big numbered code, one line at a time with ⌥⌘J / ⌥⌘K (L)") {
+                viewModel.toggleTypingMode()
+            }
+
+            Spacer(minLength: 4)
+
+            if !solution.code.isEmpty {
+                copyButton(text: solution.code, confirmation: copiedSolution)
+            }
+
+            toolbarButton("Regenerate", icon: "arrow.trianglehead.2.counterclockwise", isOn: false,
+                          help: "Write a different solution (R). Uses AI credits.") {
+                viewModel.regenerateSolution()
+            }
+            .disabled(viewModel.isBusyOnCurrent)
+        }
+    }
+
+    @ViewBuilder
+    private func languageChoice(_ title: String, value: String) -> some View {
+        Button {
+            viewModel.setSolutionLanguage(value)
+        } label: {
+            if viewModel.languagePreference == value {
+                Label(title, systemImage: "checkmark")
+            } else {
+                Text(title)
+            }
+        }
+    }
+
+    private func toolbarButton(_ title: String, icon: String, isOn: Bool, help: String,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(isOn ? Color.statusInfo : .secondary)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(Capsule().fill(isOn ? Color.statusInfo.opacity(0.14) : Color.primary.opacity(0.06)))
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     // MARK: - Detail Views
@@ -675,9 +999,7 @@ struct CodePanelView: View {
     }
 
     /// The same compact progress surface stays mounted across capture and
-    /// analysis, so the panel does not jump from a centred camera to an unrelated
-    /// row. The native indeterminate progress view supplies the motion and
-    /// respects Reduce Motion; the icon pulse is only an optional extra cue.
+    /// analysis, so the panel does not jump between unrelated layouts.
     private func captureLoadingView(isReading: Bool) -> some View {
         HStack(spacing: 16) {
             ZStack {
@@ -688,7 +1010,7 @@ struct CodePanelView: View {
                         .resizable()
                         .scaledToFit()
                         .padding(4)
-                        .accessibilityLabel("Captured window preview")
+                        .accessibilityLabel("Captured preview")
                 } else {
                     Image(systemName: "camera.viewfinder")
                         .font(.system(size: 25, weight: .medium))
@@ -700,23 +1022,25 @@ struct CodePanelView: View {
             .frame(width: 104, height: 78)
 
             VStack(alignment: .leading, spacing: 8) {
-                Text(isReading ? "Reading the window" : "Capturing the window")
+                Text(isReading ? "Reading the screen" : "Capturing")
                     .font(.system(size: 13, weight: .semibold))
                 Text(isReading
-                     ? "Finding key points and useful follow-ups…"
-                     : "Only the selected window is captured.")
+                     ? "Finding what it says, the numbers on it, and what to say…"
+                     : "Only what you picked is captured; this app's windows never are.")
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 ProgressView()
                     .progressViewStyle(.linear)
                     .tint(.statusInfo)
-                    .accessibilityLabel(isReading ? "Reading window" : "Capturing window")
+                    .accessibilityLabel(isReading ? "Reading screen" : "Capturing")
                 HStack(spacing: 10) {
                     Label("Capture", systemImage: isReading ? "checkmark.circle.fill" : "circle.dotted")
                         .foregroundStyle(isReading ? Color.statusSuccess : .primary)
                     Label("Read", systemImage: isReading ? "circle.dotted" : "circle")
                         .foregroundStyle(isReading ? Color.primary : .secondary)
+                    Label("Solve", systemImage: "circle")
+                        .foregroundStyle(.secondary)
                 }
                 .font(.system(size: 10, weight: .medium))
             }
@@ -731,10 +1055,10 @@ struct CodePanelView: View {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 24))
                 .foregroundStyle(.statusDanger.opacity(0.8))
-            
-            Text("Analysis Failed")
+
+            Text("Couldn't read the screen")
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
-            
+
             if let error = viewModel.errorMessage {
                 Text(error)
                     .font(.system(size: 11))
@@ -742,54 +1066,42 @@ struct CodePanelView: View {
                     .multilineTextAlignment(.center)
             }
 
-            Button {
-                viewModel.captureAndAnalyze()
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "arrow.clockwise")
-                    Text("Retry Capture")
+            HStack(spacing: 8) {
+                pillButton("Capture again", icon: "camera.viewfinder", hint: "⌥⌘S", prominent: true) {
+                    viewModel.beginCapture()
                 }
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(Color.primary.opacity(0.1))
-                .clipShape(Capsule())
+                if viewModel.canRecapture {
+                    pillButton("Recapture", icon: "arrow.clockwise", hint: "⌥⌘R", prominent: false) {
+                        viewModel.recaptureLast()
+                    }
+                }
             }
-            .buttonStyle(.plain)
             .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 30)
+        .padding(.vertical, 20)
+    }
+
+    private func inlineError(_ message: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 10, weight: .semibold))
+            Text(message)
+                .font(.system(size: 11, weight: .medium))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Color.statusWarning)
     }
 
     private func problemDetailsView(result: CodeAnalysisResult) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            let hasStatement = !result.problemStatement.isEmpty
-            let hasCode = !result.extractedCode.isEmpty && result.extractedCode.lowercased() != "none"
-            let hasConstraints = !result.constraints.isEmpty
-
-            if !hasStatement && !hasCode && !hasConstraints {
-                VStack {
-                    Spacer(minLength: 40)
-                    emptyStateView(
-                        icon: "doc.text.viewfinder",
-                        title: "Context Captured",
-                        message: "No specific problem detected. Solving based on visible screen context."
-                    )
-                    Spacer(minLength: 40)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-
-            // Problem statement
-            if hasStatement {
+            if !result.problemStatement.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        sectionLabel("PROBLEM")
+                        sectionLabel(viewModel.isDebugging ? "FAILURE" : "PROBLEM")
                         Spacer()
                         copyButton(text: result.problemStatement, confirmation: copiedProblem)
                     }
-
                     Text(result.problemStatement)
                         .font(.system(size: 13, weight: .regular))
                         .foregroundStyle(.primary.opacity(0.9))
@@ -799,23 +1111,29 @@ struct CodePanelView: View {
                 }
             }
 
-            // Extracted code
-            if hasCode {
-                VStack(alignment: .leading, spacing: 6) {
-                    sectionLabel("CODE")
-
-                    SyntaxHighlightedCodeView(
-                        code: result.extractedCode,
-                        language: result.language
-                    )
+            if !result.examples.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    sectionLabel("EXAMPLES")
+                    ForEach(Array(result.examples.components(separatedBy: " | ").enumerated()), id: \.offset) { _, example in
+                        Text(example)
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .foregroundStyle(.primary.opacity(0.85))
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
 
-            // Constraints
-            if hasConstraints {
+            if !result.extractedCode.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    sectionLabel("CODE ON SCREEN")
+                    SyntaxHighlightedCodeView(code: result.extractedCode, language: result.language)
+                }
+            }
+
+            if !result.constraints.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     sectionLabel("CONSTRAINTS")
-
                     Text(result.constraints)
                         .font(.system(size: 12, weight: .regular, design: .monospaced))
                         .foregroundStyle(.brandOrangeSoft.opacity(0.8))
@@ -827,17 +1145,19 @@ struct CodePanelView: View {
 
     private func solutionDetailsView(sol: CodeSolution) -> some View {
         let accent = ScreenKind.code.accent
+        let isStreaming = viewModel.isSolving && viewModel.isBusyOnCurrent
 
         return VStack(alignment: .leading, spacing: 16) {
-            // The approach is what the user says out loud, so it leads and it
-            // gets the largest type on the tab — the code is for pasting.
+            // The approach is what the user says out loud, so it leads and gets
+            // the largest type on the tab — the code is for typing.
             if !sol.approach.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    sectionLabel("APPROACH", accent: accent)
+                    sectionLabel("SAY THIS", accent: accent)
                     Text(sol.approach)
                         .font(.system(size: 13.5))
                         .foregroundStyle(.primary.opacity(0.92))
                         .lineSpacing(4.5)
+                        .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -849,55 +1169,81 @@ struct CodePanelView: View {
                 if !sol.spaceComplexity.isEmpty {
                     complexityBadge(label: "SPACE", value: sol.spaceComplexity, color: Color(red: 0.36, green: 0.68, blue: 0.92))
                 }
+                if !sol.checks.isEmpty {
+                    let passing = sol.passingCheckCount
+                    complexityBadge(label: "EXAMPLES", value: "\(passing)/\(sol.checks.count) pass",
+                                    color: passing == sol.checks.count ? .statusSuccess : .statusWarning)
+                }
+            }
+
+            if !sol.changes.isEmpty {
+                insightCallout(icon: "wrench.and.screwdriver.fill", label: "What changed", text: sol.changes,
+                               tint: .statusSuccess, copy: nil)
             }
 
             if !sol.code.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        sectionLabel("SOLUTION", accent: accent)
-                        Spacer()
-                        copyButton(text: sol.code, confirmation: copiedSolution)
-                    }
-
+                    sectionLabel(viewModel.isDebugging ? "FIXED CODE" : "SOLUTION", accent: accent)
                     SyntaxHighlightedCodeView(
                         code: sol.code,
-                        language: sol.language
+                        language: sol.language,
+                        changedLines: viewModel.changedSolutionLines,
+                        currentLine: viewModel.isTypingMode ? viewModel.typingLine + 1 : nil,
+                        fontSize: viewModel.isTypingMode ? 15 : 12,
+                        isStreaming: isStreaming
                     )
                     .padding(.vertical, 2)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10)
-                            .fill(Color.primary.opacity(0.05))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .strokeBorder(Color.adaptiveStroke, lineWidth: 0.5)
-                            )
-                    )
                 }
+                .id("solution-code")
             }
 
-            // Explanation
+            if !sol.checks.isEmpty || !sol.edgeCases.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    if !sol.checks.isEmpty {
+                        bulletSection("CHECKED ON THE EXAMPLES", items: sol.checks, accent: accent)
+                    }
+                    if !sol.edgeCases.isEmpty {
+                        bulletSection("EDGE CASES", items: sol.edgeCases, accent: accent)
+                    }
+                }
+                .id("solution-checks")
+            }
+
             if !sol.explanation.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    sectionLabel("EXPLANATION", accent: accent)
+                    sectionLabel("HOW IT WORKS", accent: accent)
                     Text(sol.explanation)
                         .font(.system(size: 12, weight: .regular))
                         .foregroundStyle(.primary.opacity(0.85))
                         .lineSpacing(3)
+                        .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .id("solution-explanation")
             }
-            
-            if sol.approach.isEmpty && sol.code.isEmpty {
-                 VStack {
-                     Spacer(minLength: 40)
-                     emptyStateView(
-                         icon: "doc.text.magnifyingglass",
-                         title: "No Problem Detected",
-                         message: "We found code, but it doesn't appear to contain a solvable programming problem."
-                     )
-                     Spacer(minLength: 40)
-                 }
-                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            if sol.approach.isEmpty && sol.code.isEmpty && !isStreaming {
+                emptyStateView(
+                    icon: "doc.text.magnifyingglass",
+                    title: "Nothing to solve",
+                    message: "There's code on screen, but no problem posed with it."
+                )
+            }
+        }
+    }
+
+    private func bulletSection(_ title: String, items: [String], accent: Color) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            sectionLabel(title, accent: accent)
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Circle().fill(accent.opacity(0.6)).frame(width: 4, height: 4)
+                    Text(item)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.primary.opacity(0.88))
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }
@@ -905,9 +1251,6 @@ struct CodePanelView: View {
     // MARK: - Helpers
 
     /// A section header, marked with a short accent tick.
-    ///
-    /// The tick is what makes a run of small grey capitals scan as structure
-    /// rather than as more body text.
     private func sectionLabel(_ title: String, accent: Color = .statusInfo) -> some View {
         HStack(spacing: 6) {
             Capsule()
@@ -925,7 +1268,7 @@ struct CodePanelView: View {
             Image(systemName: icon)
                 .font(.system(size: 24))
                 .foregroundStyle(.secondary.opacity(0.5))
-            
+
             Text(title)
                 .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .foregroundStyle(.primary)
@@ -942,9 +1285,7 @@ struct CodePanelView: View {
 
     private func copyButton(text: String, confirmation: CopyConfirmation) -> some View {
         Button {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            confirmation.flash()
+            copy(text, confirmation: confirmation)
         } label: {
             CopyConfirmationLabel(isCopied: confirmation.isShown, idle: "Copy", spacing: 3)
                 .font(.system(size: 9, weight: .medium))
@@ -985,7 +1326,6 @@ struct CodePanelView: View {
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(.secondary)
             }
-            // Shimmer lines
             VStack(alignment: .leading, spacing: 6) {
                 ShimmerLine(width: 220)
                 ShimmerLine(width: 180)
@@ -1014,42 +1354,41 @@ private struct ScreenTabViewportHeightKey: PreferenceKey {
 
 // MARK: - Syntax Highlighted Code View
 
-/// Simple regex-based syntax highlighter for common programming languages.
-/// Renders code in a dark code-block style matching the overlay aesthetic.
+/// Line-by-line code view with a small lexer.
+///
+/// One row per line, so a line can be marked as changed (a bug fix) or as the
+/// line being typed (typing mode), and scrolled to by id. The lexer is a single
+/// pass per line — the old regex-per-keyword highlighter walked the attributed
+/// string once per match, which was quadratic and redrew on every streamed
+/// token.
 struct SyntaxHighlightedCodeView: View {
     let code: String
     let language: String
+    var changedLines: Set<Int> = []
+    /// 1-based line being typed, in typing mode.
+    var currentLine: Int?
+    var fontSize: CGFloat = 12
+    var isStreaming: Bool = false
 
-    private var lineCount: Int {
-        max(1, code.components(separatedBy: "\n").count)
+    private var lines: [String] {
+        code.components(separatedBy: "\n").map { $0.replacingOccurrences(of: "\t", with: "    ") }
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            // Line numbers, so "line 4" can be said and found. Same font and
-            // spacing as the code, and code never wraps (it scrolls), so the
-            // two columns stay level.
-            if lineCount > 1 {
-                Text((1...lineCount).map(String.init).joined(separator: "\n"))
-                    .font(.system(size: 12, weight: .regular, design: .monospaced))
-                    .lineSpacing(3)
-                    .multilineTextAlignment(.trailing)
-                    .foregroundStyle(Color(white: 0.5))
-                    .padding(.vertical, 12)
-                    .padding(.leading, 10)
-                    .padding(.trailing, 8)
-                    .accessibilityHidden(true)
-                Rectangle()
-                    .fill(Color.white.opacity(0.08))
-                    .frame(width: 1)
+        let lines = self.lines
+        let numberWidth = CGFloat(String(lines.count).count) * fontSize * 0.62 + 4
+        let lexer = CodeLexer(language: language)
+        let highlighted = lexer.highlight(lines)
+
+        ScrollView(.horizontal, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(highlighted.enumerated()), id: \.offset) { index, line in
+                    row(number: index + 1, text: line, numberWidth: numberWidth,
+                        isLast: index == highlighted.count - 1)
+                }
             }
-            ScrollView(.horizontal, showsIndicators: true) {
-                Text(attributedCode)
-                    .font(.system(size: 12, weight: .regular, design: .monospaced))
-                    .textSelection(.enabled)
-                    .lineSpacing(3)
-                    .padding(12)
-            }
+            .padding(.vertical, 10)
+            .padding(.trailing, 12)
         }
         .overlay(alignment: .topTrailing) {
             if !languageLabel.isEmpty {
@@ -1072,93 +1411,228 @@ struct SyntaxHighlightedCodeView: View {
         )
     }
 
+    private func row(number: Int, text: AttributedString, numberWidth: CGFloat, isLast: Bool) -> some View {
+        let isChanged = changedLines.contains(number)
+        let isCurrent = currentLine == number
+        return HStack(alignment: .firstTextBaseline, spacing: 0) {
+            Text(isChanged ? "+" : " ")
+                .foregroundStyle(Color.statusSuccess)
+                .frame(width: fontSize * 0.9)
+            Text("\(number)")
+                .foregroundStyle(isCurrent ? Color.white : Color(white: 0.5))
+                .frame(width: numberWidth, alignment: .trailing)
+                .padding(.trailing, 10)
+                .accessibilityHidden(true)
+            Text(isLast && isStreaming ? text + AttributedString("▍") : text)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .font(.system(size: fontSize, weight: isCurrent ? .semibold : .regular, design: .monospaced))
+        .padding(.vertical, fontSize * 0.13)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            if isCurrent {
+                Color.statusInfo.opacity(0.28)
+            } else if isChanged {
+                Color.statusSuccess.opacity(0.16)
+            }
+        }
+        .opacity(currentLine == nil || isCurrent || abs(number - (currentLine ?? 0)) <= 2 ? 1 : 0.55)
+        .id("code-line-\(number)")
+    }
+
     private var languageLabel: String {
         let trimmed = language.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.lowercased() != "unknown", trimmed.lowercased() != "text" else { return "" }
         return trimmed.uppercased()
     }
+}
 
-    private var attributedCode: AttributedString {
-        var attr = AttributedString(code)
-        attr.foregroundColor = Color(white: 0.85) // Base color
+// MARK: - Code lexer
 
+/// A small single-pass highlighter: comments, strings, numbers, keywords,
+/// types and function calls. Not a parser — good enough to read code at a
+/// glance mid-meeting, and linear in the length of the code.
+struct CodeLexer {
+    let language: String
+
+    private static let base = Color(white: 0.86)
+    private static let keywordColor = Color(red: 0.72, green: 0.56, blue: 1.0)
+    private static let stringColor = Color(red: 0.88, green: 0.68, blue: 0.45)
+    private static let numberColor = Color(red: 0.72, green: 0.86, blue: 0.52)
+    private static let commentColor = Color(white: 0.5)
+    private static let typeColor = Color(red: 0.42, green: 0.80, blue: 0.86)
+    private static let callColor = Color(red: 0.52, green: 0.72, blue: 1.0)
+
+    private var family: String {
         let lang = language.lowercased()
-
-        // Keywords by language family
-        let keywords: [String]
         switch lang {
+        case "py", "python", "python3": return "python"
+        case "js", "javascript", "ts", "typescript", "jsx", "tsx": return "js"
+        case "c++", "cpp", "c", "objective-c": return "c"
+        case "c#", "csharp", "cs": return "csharp"
+        case "golang": return "go"
+        case "rb": return "ruby"
+        case "kt": return "kotlin"
+        case "rs": return "rust"
+        case "postgresql", "mysql", "sqlite", "tsql": return "sql"
+        default: return lang
+        }
+    }
+
+    private var keywords: Set<String> {
+        switch family {
         case "python":
-            keywords = ["def", "class", "return", "if", "elif", "else", "for", "while",
-                         "import", "from", "as", "in", "not", "and", "or", "is", "None",
-                         "True", "False", "try", "except", "finally", "with", "lambda",
-                         "yield", "pass", "break", "continue", "raise", "self"]
-        case "javascript", "typescript", "js", "ts":
-            keywords = ["function", "const", "let", "var", "return", "if", "else", "for",
-                         "while", "switch", "case", "break", "class", "new", "this", "async",
-                         "await", "import", "export", "default", "null", "undefined", "true",
-                         "false", "try", "catch", "finally", "throw", "typeof", "instanceof"]
-        case "java", "c++", "cpp", "c#", "csharp":
-            keywords = ["public", "private", "protected", "static", "class", "void", "int",
-                         "String", "boolean", "return", "if", "else", "for", "while", "new",
-                         "this", "null", "true", "false", "try", "catch", "throw", "final",
-                         "abstract", "interface", "extends", "implements", "import", "package"]
+            return ["def", "class", "return", "if", "elif", "else", "for", "while", "import", "from", "as", "in", "not",
+                    "and", "or", "is", "None", "True", "False", "try", "except", "finally", "with", "lambda", "yield",
+                    "pass", "break", "continue", "raise", "self", "global", "nonlocal", "async", "await"]
+        case "js":
+            return ["function", "const", "let", "var", "return", "if", "else", "for", "while", "switch", "case", "break",
+                    "class", "new", "this", "async", "await", "import", "export", "default", "null", "undefined", "true",
+                    "false", "try", "catch", "finally", "throw", "typeof", "instanceof", "of", "in", "interface", "type",
+                    "extends", "implements", "continue", "do"]
+        case "java", "kotlin", "csharp", "c":
+            return ["public", "private", "protected", "static", "class", "void", "int", "long", "double", "float", "char",
+                    "bool", "boolean", "string", "return", "if", "else", "for", "while", "new", "this", "null", "true",
+                    "false", "try", "catch", "throw", "final", "abstract", "interface", "extends", "implements", "import",
+                    "package", "using", "namespace", "const", "auto", "struct", "fun", "val", "var", "override", "break",
+                    "continue", "switch", "case", "default", "nullptr", "template", "typename", "vector", "foreach", "in",
+                    "do", "sizeof", "unsigned", "include"]
         case "swift":
-            keywords = ["func", "class", "struct", "enum", "var", "let", "return", "if",
-                         "else", "for", "while", "switch", "case", "guard", "self", "nil",
-                         "true", "false", "import", "public", "private", "async", "await",
-                         "throw", "throws", "try", "catch", "protocol", "extension", "where"]
+            return ["func", "class", "struct", "enum", "var", "let", "return", "if", "else", "for", "while", "switch",
+                    "case", "guard", "self", "nil", "true", "false", "import", "public", "private", "async", "await",
+                    "throw", "throws", "try", "catch", "protocol", "extension", "where", "in", "inout", "break", "continue"]
+        case "go":
+            return ["func", "package", "import", "return", "if", "else", "for", "range", "var", "const", "type", "struct",
+                    "interface", "map", "chan", "go", "defer", "nil", "true", "false", "break", "continue", "switch",
+                    "case", "default", "make", "len", "append"]
+        case "rust":
+            return ["fn", "let", "mut", "return", "if", "else", "for", "while", "loop", "match", "struct", "enum", "impl",
+                    "trait", "pub", "use", "mod", "self", "Self", "None", "Some", "Ok", "Err", "true", "false", "in",
+                    "as", "ref", "move", "break", "continue", "const", "where"]
+        case "ruby":
+            return ["def", "end", "class", "module", "return", "if", "elsif", "else", "unless", "while", "until", "do",
+                    "nil", "true", "false", "self", "yield", "begin", "rescue", "ensure", "each", "in"]
         case "sql":
-            keywords = ["SELECT", "FROM", "WHERE", "INSERT", "UPDATE", "DELETE", "CREATE",
-                         "TABLE", "ALTER", "DROP", "JOIN", "LEFT", "RIGHT", "INNER", "ON",
-                         "AND", "OR", "NOT", "NULL", "ORDER", "BY", "GROUP", "HAVING",
-                         "LIMIT", "AS", "IN", "BETWEEN", "LIKE", "SET", "VALUES", "INTO"]
+            return ["select", "from", "where", "insert", "update", "delete", "create", "table", "alter", "drop", "join",
+                    "left", "right", "inner", "outer", "on", "and", "or", "not", "null", "order", "by", "group", "having",
+                    "limit", "as", "in", "between", "like", "set", "values", "into", "distinct", "count", "sum", "avg",
+                    "min", "max", "case", "when", "then", "else", "end", "with", "over", "partition", "union", "all",
+                    "is", "asc", "desc", "rank", "row_number", "dense_rank", "coalesce"]
         default:
-            keywords = ["function", "def", "class", "return", "if", "else", "for", "while",
-                         "import", "var", "let", "const", "true", "false", "null", "nil", "None"]
+            return ["function", "def", "class", "return", "if", "else", "for", "while", "import", "var", "let", "const",
+                    "true", "false", "null", "nil", "None"]
         }
-
-        // Apply keyword coloring
-        for keyword in keywords {
-            highlightKeyword(keyword, in: &attr, color: NSColor(red: 0.6, green: 0.5, blue: 1.0, alpha: 1.0))
-        }
-
-        // Highlight strings (basic: "..." and '...')
-        highlightPattern("\"[^\"]*\"", in: &attr, color: NSColor(red: 0.8, green: 0.6, blue: 0.4, alpha: 1.0))
-        highlightPattern("'[^']*'", in: &attr, color: NSColor(red: 0.8, green: 0.6, blue: 0.4, alpha: 1.0))
-
-        // Highlight numbers
-        highlightPattern("\\b\\d+\\.?\\d*\\b", in: &attr, color: NSColor(red: 0.7, green: 0.85, blue: 0.5, alpha: 1.0))
-
-        // Highlight comments (// and #)
-        highlightPattern("(?://|#).*$", in: &attr, color: NSColor(white: 0.5, alpha: 1.0), multiline: true)
-
-        return attr
     }
 
-    private func highlightKeyword(_ keyword: String, in attr: inout AttributedString, color: NSColor) {
-        let pattern = "\\b\(NSRegularExpression.escapedPattern(for: keyword))\\b"
-        highlightPattern(pattern, in: &attr, color: color)
+    private var lineComment: [String] {
+        switch family {
+        case "python", "ruby": return ["#"]
+        case "sql": return ["--"]
+        default: return ["//"]
+        }
     }
 
-    private func highlightPattern(_ pattern: String, in attr: inout AttributedString, color: NSColor, multiline: Bool = false) {
-        guard let regex = try? NSRegularExpression(
-            pattern: pattern,
-            options: multiline ? [.anchorsMatchLines] : []
-        ) else { return }
+    private var caseInsensitive: Bool { family == "sql" }
 
-        let nsString = code as NSString
-        let matches = regex.matches(in: code, range: NSRange(location: 0, length: nsString.length))
+    func highlight(_ lines: [String]) -> [AttributedString] {
+        let keywords = caseInsensitive ? Set(self.keywords.map { $0.lowercased() }) : self.keywords
+        var inBlockComment = false
+        return lines.map { line in
+            highlight(line, keywords: keywords, inBlockComment: &inBlockComment)
+        }
+    }
 
-        for match in matches {
-            guard let range = Range(match.range, in: code) else { continue }
-            // Find the range in the attributed string
-            if let start = attr.index(attr.startIndex, offsetByCharacters: code.distance(from: code.startIndex, to: range.lowerBound)),
-               let end = attr.index(attr.startIndex, offsetByCharacters: code.distance(from: code.startIndex, to: range.upperBound)) {
-                // A SwiftUI colour: an NSColor lands in the AppKit attribute
-                // scope, which `Text` ignores — the code rendered all white.
-                attr[start..<end].foregroundColor = Color(nsColor: color)
+    private func highlight(_ line: String, keywords: Set<String>, inBlockComment: inout Bool) -> AttributedString {
+        var result = AttributedString()
+        let chars = Array(line)
+        var index = 0
+
+        func emit(_ text: String, _ color: Color) {
+            var piece = AttributedString(text)
+            piece.foregroundColor = color
+            result += piece
+        }
+
+        while index < chars.count {
+            if inBlockComment {
+                let start = index
+                while index < chars.count {
+                    if chars[index] == "*", index + 1 < chars.count, chars[index + 1] == "/" {
+                        index += 2
+                        inBlockComment = false
+                        break
+                    }
+                    index += 1
+                }
+                emit(String(chars[start..<index]), Self.commentColor)
+                continue
             }
+            let rest = String(chars[index...])
+            if lineComment.contains(where: { rest.hasPrefix($0) }) {
+                emit(rest, Self.commentColor)
+                break
+            }
+            if family != "python", family != "ruby", family != "sql", rest.hasPrefix("/*") {
+                inBlockComment = true
+                emit("/*", Self.commentColor)
+                index += 2
+                continue
+            }
+            let char = chars[index]
+            if char == "\"" || char == "'" || char == "`" {
+                let start = index
+                index += 1
+                while index < chars.count, chars[index] != char {
+                    index += chars[index] == "\\" ? 2 : 1
+                }
+                index = min(index + 1, chars.count)
+                emit(String(chars[start..<index]), Self.stringColor)
+                continue
+            }
+            if char.isNumber {
+                let start = index
+                while index < chars.count, chars[index].isNumber || chars[index] == "." || chars[index] == "_" || chars[index].isHexDigit && chars[start] == "0" {
+                    index += 1
+                }
+                emit(String(chars[start..<index]), Self.numberColor)
+                continue
+            }
+            if char.isLetter || char == "_" {
+                let start = index
+                while index < chars.count, chars[index].isLetter || chars[index].isNumber || chars[index] == "_" {
+                    index += 1
+                }
+                let word = String(chars[start..<index])
+                let key = caseInsensitive ? word.lowercased() : word
+                let color: Color
+                if keywords.contains(key) {
+                    color = Self.keywordColor
+                } else if index < chars.count, chars[index] == "(" {
+                    color = Self.callColor
+                } else if word.first?.isUppercase == true, !caseInsensitive {
+                    color = Self.typeColor
+                } else {
+                    color = Self.base
+                }
+                emit(word, color)
+                continue
+            }
+            let start = index
+            while index < chars.count {
+                let next = chars[index]
+                if next.isLetter || next.isNumber || next == "_" || next == "\"" || next == "'" || next == "`" { break }
+                if lineComment.contains(where: { String(chars[index...]).hasPrefix($0) }) { break }
+                if next == "/", index + 1 < chars.count, chars[index + 1] == "*" { break }
+                index += 1
+            }
+            if index == start { index += 1 }
+            emit(String(chars[start..<index]), Self.base)
         }
+        if result.characters.isEmpty {
+            result = AttributedString(" ")
+        }
+        return result
     }
 }
 
@@ -1187,18 +1661,5 @@ struct ScreenContextBadge: View {
         .clipShape(Capsule())
         .help(context)
         .onHover { isHovered = $0 }
-    }
-}
-
-// MARK: - AttributedString Extension
-
-extension AttributedString {
-    func index(_ start: AttributedString.Index, offsetByCharacters offset: Int) -> AttributedString.Index? {
-        var current = start
-        for _ in 0..<offset {
-            guard current < self.endIndex else { return nil }
-            current = self.index(afterCharacter: current)
-        }
-        return current
     }
 }

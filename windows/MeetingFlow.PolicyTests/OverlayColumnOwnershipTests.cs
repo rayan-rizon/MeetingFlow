@@ -45,13 +45,23 @@ public class OverlayColumnOwnershipTests
     }
 
     [Fact]
-    public void CaptureListRefreshesAtOpeningAndDoesNotNestAnotherDropdown()
+    public void ScreenCaptureIsOneButtonWithOptionsNotAWindowList()
     {
-        var capture = Load().Descendants().Single(e => e.Attribute(X + "Name")?.Value == "CaptureTargetFlyout");
-        Assert.Equal("CaptureFlyout_Opening", capture.Attribute("Opening")?.Value);
-        Assert.Contains(capture.Descendants(), e => e.Name.LocalName == "ListView");
-        Assert.DoesNotContain(capture.Descendants(), e => e.Name.LocalName.Contains("ComboBox"));
-        Assert.Contains(capture.Descendants(), e => e.Attribute("Click")?.Value == "CaptureSelectedTarget_Click");
+        // The window-list flyout and the separate area drag were merged into one picker
+        // (macOS parity): the camera opens it directly, and the options flyout holds the
+        // other ways in. A list of windows must not come back.
+        var document = Load();
+        Assert.DoesNotContain(document.Descendants(), e => e.Attribute(X + "Name")?.Value == "CaptureTargetFlyout");
+        var camera = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "CaptureWindowButton");
+        Assert.Equal("CaptureWindow_Click", camera.Attribute("Click")?.Value);
+        var options = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "CaptureOptionsFlyout");
+        Assert.Equal("CaptureOptionsFlyout_Opening", options.Attribute("Opening")?.Value);
+        Assert.DoesNotContain(options.Descendants(), e => e.Name.LocalName is "ListView" or "ComboBox");
+        foreach (var handler in new[] { "CaptureOptionRead_Click", "CaptureOptionStack_Click", "CaptureOptionRecapture_Click", "CaptureOptionReadStack_Click" })
+            Assert.Contains(options.Descendants(), e => e.Attribute("Click")?.Value == handler);
+        // The stack count sits in its own layer above the button, not inside it.
+        var badge = document.Descendants().Single(e => e.Attribute(X + "Name")?.Value == "CaptureStackBadge");
+        Assert.Equal("CaptureOptionsHost", badge.Parent?.Attribute(X + "Name")?.Value);
     }
 
     [Fact]

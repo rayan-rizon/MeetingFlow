@@ -3,16 +3,14 @@ import CoreGraphics
 import Foundation
 import ScreenCaptureKit
 
-struct ScreenCapturePayload {
-    let base64JPEG: String
-    let signature: CaptureSignature?
-}
-
 // MARK: - ScreenCaptureService
 
-/// Captures screen content for code detection and screen context reading.
-/// All captures exclude the app's own overlay (stealth-safe).
-/// Gated to paid users only via SubscriptionService.
+/// Window capture and image encoding for the capture pipeline.
+///
+/// Holds no picker state any more: the window is chosen in the one capture
+/// overlay (``CaptureSelectionController``) and passed in by id. Billing gates
+/// live in ``CaptureBilling`` and apply to requests, not to grabbing pixels.
+/// All captures exclude the app's own windows (stealth-safe).
 @MainActor
 public final class ScreenCaptureService: ObservableObject {
 
@@ -45,12 +43,7 @@ public final class ScreenCaptureService: ObservableObject {
     public static let shared = ScreenCaptureService()
     private init() {}
 
-    // MARK: - Published State
-
-    @Published public private(set) var isCapturing: Bool = false
     @Published public private(set) var errorMessage: String?
-    @Published public private(set) var availableTargets: [CaptureTarget] = []
-    @Published public private(set) var selectedTarget: CaptureTarget?
 
     // MARK: - Configuration
 
@@ -62,123 +55,6 @@ public final class ScreenCaptureService: ObservableObject {
 
     /// JPEG compression quality (0.0–1.0). 0.6 balances quality and size.
     private nonisolated static let jpegQuality: CGFloat = 0.6
-
-    // MARK: - Capture
-
-    /// Captures only the window the user explicitly selected. There is no
-    /// display-level fallback: losing the target fails closed instead of
-    /// uploading unrelated windows, notifications, or desktop content.
-    public func captureScreen() async -> String? {
-        await captureScreenPayload()?.base64JPEG
-    }
-
-    /// Captures and fingerprints the selected window in one pass. The signature
-    /// is made from the original CGImage before JPEG/base64 encoding.
-    func captureScreenPayload() async -> ScreenCapturePayload? {
-        // Re-entrancy gate. This function suspends at `captureImage`, and the
-        // cooldown, hourly-cap and credit checks below are all read *before*
-        // `recordCapture()` runs after it — so a second invocation arriving in
-        // that window passed every gate on the first one's pre-capture counters
-        // and charged the user twice for one intent.
-        guard !isCapturing else {
-            AppLogger.ai.info("Screen capture already in progress — ignoring re-entrant request.")
-            return nil
-        }
-
-        // Multimodal gate. Reads the plan's vision tier rather than testing for
-        // the free plan by name: the server gates on the tier, and two places
-        // deciding this differently is how `gemini_vision` ended up reachable
-        // from a free account while `openai_vision` was blocked.
-        guard SubscriptionService.shared.canUseVision else {
-            errorMessage = SubscriptionService.shared.visionUnavailableReason
-            AppLogger.ai.warning("Screen capture blocked — plan has no multimodal access.")
-            return nil
-        }
-
-        guard SubscriptionService.shared.canStartBillableRequest else {
-            errorMessage = SubscriptionService.shared.outOfCreditsMessage
-            AppLogger.ai.warning("Screen capture blocked — credit limit reached.")
-            return nil
-        }
-
-        // Cooldown check — prevents rapid-fire captures
-        guard SubscriptionService.shared.canCapture else {
-            // Compute remaining time from the plan-based capture cooldown
-            let planIdx = max(0, min(SubscriptionService.shared.currentPlan?.sort_order ?? 0, AppConfig.screenCaptureCooldowns.count - 1))
-            let cooldown = AppConfig.screenCaptureCooldowns[planIdx]
-            errorMessage = "Screen capture on cooldown — ready in \(Int(cooldown))s."
-            AppLogger.ai.info("Screen capture cooldown active.")
-            return nil
-        }
-
-        // Hourly cap check — catches sustained abuse
-        guard SubscriptionService.shared.canPerformAction("capture") else {
-            errorMessage = "You've captured a lot this hour. Take a short break or upgrade."
-            AppLogger.ai.warning("Screen capture blocked — hourly cap reached.")
-            return nil
-        }
-
-        isCapturing = true
-        errorMessage = nil
-
-        defer { isCapturing = false }
-
-        guard let target = selectedTarget else {
-            errorMessage = "Choose the window you want Meeting Flow to analyze."
-            return nil
-        }
-
-        guard let screenImage = await captureImage(targetID: target.id) else {
-            errorMessage = errorMessage ?? "The selected window is no longer available. Choose it again."
-            AppLogger.ai.error("ScreenCaptureKit screenshot capture returned nil")
-            return nil
-        }
-
-        let signature = CaptureSignature(image: screenImage)
-        guard let base64 = await imageToBase64(screenImage) else {
-            errorMessage = "The selected window could not be encoded."
-            return nil
-        }
-        SubscriptionService.shared.recordCapture()
-        SubscriptionService.shared.recordAction("capture")
-        AppLogger.ai.info("Selected window captured: \(screenImage.width)×\(screenImage.height)")
-
-        return ScreenCapturePayload(base64JPEG: base64, signature: signature)
-    }
-
-    /// Captures a specific region of the screen.
-    public func captureRegion(_ rect: CGRect) async -> String? {
-        guard !isCapturing else {
-            AppLogger.ai.info("Screen capture already in progress — ignoring re-entrant request.")
-            return nil
-        }
-
-        guard SubscriptionService.shared.canUseVision else {
-            errorMessage = SubscriptionService.shared.visionUnavailableReason
-            return nil
-        }
-
-        isCapturing = true
-        errorMessage = nil
-        defer { isCapturing = false }
-
-        guard let target = selectedTarget,
-              let fullImage = await captureImage(targetID: target.id) else {
-            errorMessage = "Region capture failed."
-            return nil
-        }
-
-        let imageBounds = CGRect(x: 0, y: 0, width: fullImage.width, height: fullImage.height)
-        let safeRect = rect.integral.intersection(imageBounds)
-        guard !safeRect.isNull, !safeRect.isEmpty,
-              let screenImage = fullImage.cropping(to: safeRect) else {
-            errorMessage = "The selected region is outside the chosen window."
-            return nil
-        }
-
-        let base64 = await imageToBase64(screenImage)
-        return base64
-    }
 
     // MARK: - Image Processing
 
@@ -253,74 +129,6 @@ public final class ScreenCaptureService: ObservableObject {
 
     // MARK: - ScreenCaptureKit
 
-    public func refreshAvailableTargets() async {
-        do {
-            let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-            let ownBundleID = Bundle.main.bundleIdentifier ?? ""
-            availableTargets = content.windows.compactMap { window in
-                guard let app = window.owningApplication,
-                      Self.isEligibleWindow(
-                        frame: window.frame,
-                        isOnScreen: window.isOnScreen,
-                        ownerBundleIdentifier: app.bundleIdentifier,
-                        currentBundleIdentifier: ownBundleID
-                      ) else { return nil }
-                return CaptureTarget(
-                    id: window.windowID,
-                    applicationName: app.applicationName,
-                    windowTitle: window.title ?? "",
-                    bundleIdentifier: app.bundleIdentifier,
-                    windowSize: window.frame.size
-                )
-            }
-            .sorted {
-                if $0.applicationName == $1.applicationName {
-                    return $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
-                }
-                return $0.applicationName.localizedCaseInsensitiveCompare($1.applicationName) == .orderedAscending
-            }
-
-            availableTargets = Self.numberingDuplicates(in: availableTargets)
-
-            if let selectedTarget,
-               !availableTargets.contains(where: { $0.id == selectedTarget.id }) {
-                self.selectedTarget = nil
-            }
-            errorMessage = availableTargets.isEmpty
-                ? "No shareable windows are open. Open the meeting or coding window and try again."
-                : nil
-        } catch {
-            availableTargets = []
-            errorMessage = "Window list unavailable. Check Privacy & Security > Screen Recording."
-            AppLogger.ai.error("ScreenCaptureKit window discovery failed: \(error.localizedDescription)")
-        }
-    }
-
-    /// Number windows that share a display name, so the picker never shows two
-    /// rows a user cannot tell apart. Windows with a unique name are untouched.
-    nonisolated static func numberingDuplicates(in targets: [CaptureTarget]) -> [CaptureTarget] {
-        var counts: [String: Int] = [:]
-        for target in targets {
-            counts[target.displayName, default: 0] += 1
-        }
-
-        var seen: [String: Int] = [:]
-        return targets.map { target in
-            guard counts[target.displayName, default: 0] > 1 else { return target }
-            let next = seen[target.displayName, default: 0] + 1
-            seen[target.displayName] = next
-            var numbered = target
-            numbered.duplicateIndex = next
-            return numbered
-        }
-    }
-
-    public func selectTarget(_ target: CaptureTarget) {
-        guard availableTargets.contains(where: { $0.id == target.id }) else { return }
-        selectedTarget = target
-        errorMessage = nil
-    }
-
     /// System chrome that is never a useful capture target. The Dock in
     /// particular passes the size test and showed up in the picker alongside
     /// real windows.
@@ -348,9 +156,12 @@ public final class ScreenCaptureService: ObservableObject {
             && frame.height >= 160
     }
 
-    /// Resolves the selected id against a fresh shareable-content snapshot, so
-    /// an id recycled after a window closes cannot capture a stale target.
-    private func captureImage(targetID: CGWindowID) async -> CGImage? {
+    /// Captures one window by id, resolved against a fresh shareable-content
+    /// snapshot so an id recycled after a window closes cannot capture a stale
+    /// target. The window is captured on its own: something dragged over it
+    /// later is not in the picture.
+    func captureWindowImage(id targetID: CGWindowID) async -> CGImage? {
+        errorMessage = nil
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             let ownBundleID = Bundle.main.bundleIdentifier ?? ""
@@ -363,8 +174,7 @@ public final class ScreenCaptureService: ObservableObject {
                         currentBundleIdentifier: ownBundleID
                     )
             }) else {
-                selectedTarget = nil
-                errorMessage = "The selected window closed or is no longer shareable."
+                errorMessage = "That window closed or is no longer shareable. Capture again."
                 return nil
             }
 
@@ -415,8 +225,6 @@ public final class ScreenCaptureService: ObservableObject {
     }
 
     public func clearSensitiveState() {
-        selectedTarget = nil
-        availableTargets = []
         errorMessage = nil
     }
 }

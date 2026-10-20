@@ -201,6 +201,17 @@
                  brighter on press). The hover layer fills the full bounds (Background set so
                  it is hit-testable) and uses the button's CornerRadius, so a 28×28 button with
                  CornerRadius=14 reads as a clean hover circle. -->
+            <!-- A row in the capture options flyout: full width, quiet until hovered. -->
+            <Style x:Key="CaptureOptionRowStyle" TargetType="Button">
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                <Setter Property="Height" Value="30"/>
+                <Setter Property="Padding" Value="9,0"/>
+                <Setter Property="MinHeight" Value="0"/>
+                <Setter Property="CornerRadius" Value="7"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+            </Style>
             <Style x:Key="CircleHoverButtonStyle" TargetType="Button">
                 <Setter Property="Background" Value="Transparent"/>
                 <Setter Property="BorderThickness" Value="0"/>
@@ -1469,72 +1480,18 @@
                                               VerticalAlignment="Center"/>
                                 </Grid>
                             </Button>
-                            <!-- Screen Capture -->
-                            <Button x:Name="CaptureWindowButton" Width="28" Height="28" Style="{StaticResource CircleHoverButtonStyle}" IsEnabled="{Binding ScreenCapture.IsMeetingActive}"
+                            <!-- Screen capture: one button, one picker (macOS parity). Drag for an
+                                 area, click a window, F for the whole screen. The options button
+                                 beside it holds the other ways in; its badge counts the stack and
+                                 pops when a shot is added, instead of a line of status text. -->
+                            <Button x:Name="CaptureWindowButton" Width="28" Height="28" Style="{StaticResource CircleHoverButtonStyle}"
+                                    Click="CaptureWindow_Click"
                                     Padding="0"
                                     CornerRadius="14"
                                     Background="Transparent"
                                     BorderThickness="0"
-                                    ToolTipService.ToolTip="Capture Screen" AutomationProperties.Name="Capture Screen">
-                                <Button.Flyout>
-                                    <!-- ShouldConstrainToRootBounds=False for the same reason the
-                                         profile and settings popovers need it: this button sits in
-                                         a short overlay header, and a constrained flyout is clipped
-                                         to those bounds — which is why the capture picker appeared
-                                         cut off on the right. Styled as a glass card so it matches
-                                         the other popovers instead of being bare chrome. -->
-                                    <Flyout x:Name="CaptureTargetFlyout" Placement="Bottom" Opening="CaptureFlyout_Opening"
-                                            ShouldConstrainToRootBounds="False"
-                                            FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
-                                            <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
-                                        <Border Width="360" CornerRadius="16" Padding="14" BorderThickness="0.75"
-                                                Background="{StaticResource GlassPopoverBg}" BorderBrush="{StaticResource CardBorder}">
-                                            <StackPanel Spacing="10">
-                                                <Grid ColumnSpacing="8">
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                    <TextBlock Text="Choose a window" FontSize="14" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                                    <Button Grid.Column="1" Click="RefreshCaptureTargets_Click" Padding="8,3" FontSize="10" CornerRadius="12" AutomationProperties.Name="Refresh capture windows"><controls:AppIcon Glyph="&#xE72C;" FontSize="12"/></Button>
-                                                </Grid>
-                                                <TextBlock Text="Only this window will be sent for analysis." FontSize="10.5" Foreground="{StaticResource TextSecondary}"/>
-                                                <StackPanel Visibility="{Binding ScreenCapture.NoTargetsAvailable, Converter={StaticResource BoolToVisibilityConverter}}" Spacing="6" Margin="0,20">
-                                                    <TextBlock Text="No windows available" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                                                    <TextBlock Text="Open the meeting or coding window, then refresh." FontSize="11" TextWrapping="Wrap" HorizontalAlignment="Center" Foreground="{StaticResource TextSecondary}"/>
-                                                </StackPanel>
-                                                <ListView ItemsSource="{Binding ScreenCapture.AvailableTargets}"
-                                                          SelectedItem="{Binding ScreenCapture.SelectedTarget, Mode=TwoWay}"
-                                                          SelectionMode="Single" MinHeight="0" MaxHeight="176"
-                                                          HorizontalContentAlignment="Stretch" AutomationProperties.Name="Window to analyze">
-                                                    <ListView.ItemContainerStyle>
-                                                        <Style TargetType="ListViewItem">
-                                                            <Setter Property="CornerRadius" Value="8"/>
-                                                            <Setter Property="Padding" Value="8,5"/>
-                                                            <Setter Property="MinHeight" Value="0"/>
-                                                            <Setter Property="Margin" Value="0,0,0,2"/>
-                                                        </Style>
-                                                    </ListView.ItemContainerStyle>
-                                                    <ListView.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <StackPanel Spacing="2">
-                                                                <TextBlock Text="{Binding PickerLabel}" FontSize="12" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
-                                                                <TextBlock Text="{Binding DetailsLabel}" FontSize="10" Foreground="{StaticResource TextSecondary}"/>
-                                                            </StackPanel>
-                                                        </DataTemplate>
-                                                    </ListView.ItemTemplate>
-                                                </ListView>
-
-                                                <Grid ColumnSpacing="8">
-                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                                    <TextBlock Text="No full-screen fallback" FontSize="10" VerticalAlignment="Center" Foreground="{StaticResource TextDimmed}"/>
-                                                    <Button Grid.Column="1" Content="Cancel" Click="CancelCaptureTarget_Click" Padding="10,5" MinHeight="0"/>
-                                                    <Button Grid.Column="2" Content="Capture window" Click="CaptureSelectedTarget_Click"
-                                                            IsEnabled="{Binding ScreenCapture.CanCaptureSelectedTarget}"
-                                                            Padding="10,5" MinHeight="0" Background="{StaticResource AccentBlue}" Foreground="White" BorderThickness="0"
-                                                            AutomationProperties.Name="Capture selected window"/>
-                                                </Grid>
-                                            </StackPanel>
-                                        </Border>
-                                    </Flyout>
-                                </Button.Flyout>
+                                    ToolTipService.ToolTip="Capture and read: drag an area, click a window, or F for full screen (Ctrl+Alt+S)"
+                                    AutomationProperties.Name="Capture and read the screen">
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
                                     <controls:AppIcon FontFamily="Segoe Fluent Icons"
@@ -1549,6 +1506,81 @@
                                                   Foreground="{StaticResource AccentBlue}"/>
                                 </Grid>
                             </Button>
+                            <!-- 6px larger than the button on every side, with a matching negative
+                                 margin: the badge and ripple stay inside the host's own bounds, so a
+                                 parent that clips cannot cut them, and the row spacing is unchanged. -->
+                            <Grid x:Name="CaptureOptionsHost" Width="40" Height="40" Margin="-6">
+                                <!-- Ripple: a ring that expands out of the button when a shot lands in the stack. -->
+                                <Ellipse x:Name="CaptureStackRipple" Width="28" Height="28" Stroke="{StaticResource AccentOrange}" StrokeThickness="1.5"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                                         Opacity="0" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse.RenderTransform><ScaleTransform x:Name="CaptureStackRippleScale" ScaleX="1" ScaleY="1"/></Ellipse.RenderTransform>
+                                </Ellipse>
+                                <Button x:Name="CaptureOptionsButton" Width="28" Height="28" Style="{StaticResource CircleHoverButtonStyle}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Padding="0" CornerRadius="14" Background="Transparent" BorderThickness="0"
+                                        ToolTipService.ToolTip="Capture options: add to stack (Ctrl+Alt+A), recapture last (Ctrl+Alt+R)"
+                                        AutomationProperties.Name="Capture options">
+                                    <Button.Flyout>
+                                        <Flyout x:Name="CaptureOptionsFlyout" Placement="Bottom" Opening="CaptureOptionsFlyout_Opening"
+                                                ShouldConstrainToRootBounds="False"
+                                                FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
+                                            <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
+                                            <Border Width="250" CornerRadius="12" Padding="6" BorderThickness="0.75"
+                                                    Background="{StaticResource GlassPopoverBg}" BorderBrush="{StaticResource CardBorder}">
+                                                <StackPanel Spacing="2">
+                                                    <Button Click="CaptureOptionRead_Click" Style="{StaticResource CaptureOptionRowStyle}" AutomationProperties.Name="Capture and read">
+                                                        <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="12"/>
+                                                            <TextBlock Grid.Column="1" Text="Capture and read" FontSize="12.5"/>
+                                                            <TextBlock Grid.Column="2" Text="Ctrl+Alt+S" FontSize="11" Foreground="{StaticResource TextSecondary}"/></Grid>
+                                                    </Button>
+                                                    <Button Click="CaptureOptionStack_Click" Style="{StaticResource CaptureOptionRowStyle}" AutomationProperties.Name="Add a screenshot to the stack">
+                                                        <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8B9;" FontSize="12"/>
+                                                            <TextBlock Grid.Column="1" Text="Add to stack" FontSize="12.5"/>
+                                                            <TextBlock Grid.Column="2" Text="Ctrl+Alt+A" FontSize="11" Foreground="{StaticResource TextSecondary}"/></Grid>
+                                                    </Button>
+                                                    <Button x:Name="CaptureOptionRecapture" Click="CaptureOptionRecapture_Click" Style="{StaticResource CaptureOptionRowStyle}" AutomationProperties.Name="Recapture the last window or area">
+                                                        <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE72C;" FontSize="12"/>
+                                                            <TextBlock Grid.Column="1" Text="Recapture last" FontSize="12.5"/>
+                                                            <TextBlock Grid.Column="2" Text="Ctrl+Alt+R" FontSize="11" Foreground="{StaticResource TextSecondary}"/></Grid>
+                                                    </Button>
+                                                    <StackPanel x:Name="CaptureOptionStackRows" Spacing="2" Visibility="Collapsed">
+                                                        <Rectangle Height="1" Margin="4,3" Fill="#1FFFFFFF" AutomationProperties.AccessibilityView="Raw"/>
+                                                        <Button Click="CaptureOptionReadStack_Click" Style="{StaticResource CaptureOptionRowStyle}" AutomationProperties.Name="Read the stacked screenshots as one">
+                                                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A1;" FontSize="12" Foreground="{StaticResource AccentOrange}"/>
+                                                                <TextBlock x:Name="CaptureOptionReadStackLabel" Grid.Column="1" Text="Read as one" FontSize="12.5" FontWeight="SemiBold"/>
+                                                                <TextBlock Grid.Column="2" Text="Ctrl+Alt+Enter" FontSize="11" Foreground="{StaticResource TextSecondary}"/></Grid>
+                                                        </Button>
+                                                        <Button Click="CaptureOptionClearStack_Click" Style="{StaticResource CaptureOptionRowStyle}" AutomationProperties.Name="Clear the screenshot stack">
+                                                            <Grid ColumnSpacing="9"><Grid.ColumnDefinitions><ColumnDefinition Width="18"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                                                                <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="12"/>
+                                                                <TextBlock Grid.Column="1" Text="Clear stack" FontSize="12.5"/></Grid>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Border>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                    <Grid Width="28" Height="28">
+                                        <Ellipse Fill="#14FFFFFF"/>
+                                        <controls:AppIcon x:Name="CaptureOptionsGlyph" FontFamily="Segoe Fluent Icons" Glyph="&#xE712;" FontSize="13"
+                                                  Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Grid>
+                                </Button>
+                                <!-- The stack count, layered above the button so nothing draws over it. -->
+                                <Border x:Name="CaptureStackBadge" MinWidth="15" Height="15" Padding="3,0" CornerRadius="7.5"
+                                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,3,3,0"
+                                        Background="{StaticResource AccentOrange}" BorderBrush="#40000000" BorderThickness="0.5"
+                                        Visibility="Collapsed" IsHitTestVisible="False" RenderTransformOrigin="0.5,0.5" Canvas.ZIndex="2">
+                                    <Border.RenderTransform><ScaleTransform x:Name="CaptureStackBadgeScale" ScaleX="1" ScaleY="1"/></Border.RenderTransform>
+                                    <TextBlock x:Name="CaptureStackBadgeText" Text="0" FontSize="9" FontWeight="Bold" Foreground="White"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </Grid>
                             <!-- Clear sits last, set apart from Copy (macOS parity): as neighbours,
                                  a near-miss on Copy wiped the session. -->
                             <Rectangle Width="1" Height="16" Margin="2,0" VerticalAlignment="Center"
@@ -2321,15 +2353,27 @@
                                                    Foreground="{StaticResource AccentAmber}" Visibility="Collapsed"/>
                                         <Grid x:Name="AttachmentTray" Visibility="Collapsed" ColumnSpacing="10" Padding="7"
                                               CornerRadius="9" Background="#0DFFFFFF">
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                             <Border Width="54" Height="36" CornerRadius="6" BorderThickness="0.6" BorderBrush="#2EFFFFFF">
                                                 <Image x:Name="AttachmentThumb" Stretch="UniformToFill"/>
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
                                                 <TextBlock x:Name="AttachmentTitle" Text="1 screenshot" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                                <TextBlock x:Name="AttachmentDetail" Text="Ask about it, or press Send. Select area adds another (up to 4)." FontSize="10.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock x:Name="AttachmentDetail" Text="Ask about it, or press Send. Add screenshot adds another (up to 4)." FontSize="10.5" Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis"/>
                                             </StackPanel>
-                                            <Button Grid.Column="2" Click="RemoveAttachment_Click" AutomationProperties.Name="Remove the attached screenshots"
+                                            <!-- Read the stack as one screen in the capture panel instead of asking
+                                                 about it here: a long problem scrolled in pieces is read as one. -->
+                                            <Button Grid.Column="2" x:Name="ReadStackButton" Click="ReadStack_Click"
+                                                    AutomationProperties.Name="Read the screenshots together"
+                                                    ToolTipService.ToolTip="Read the screenshots together in the capture panel (Ctrl+Alt+Enter). Uses AI credits."
+                                                    FontSize="11" FontWeight="SemiBold" Padding="9,3" MinHeight="0" CornerRadius="12"
+                                                    BorderThickness="0" Foreground="{StaticResource AccentBlue}" Background="#1F7DD3FC" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8A1;" FontSize="10" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="Read as one"/>
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="3" Click="RemoveAttachment_Click" AutomationProperties.Name="Remove the attached screenshots"
                                                     ToolTipService.ToolTip="Remove the attached screenshots"
                                                     Width="22" Height="22" Padding="0" MinWidth="0" MinHeight="0" CornerRadius="11"
                                                     BorderThickness="0" Background="#14FFFFFF" VerticalAlignment="Center">
@@ -2360,13 +2404,13 @@
                                                 </StackPanel>
                                             </Button>
                                             <Button Grid.Column="1" x:Name="SelectAreaButton" Click="SelectArea_Click"
-                                                    AutomationProperties.Name="Select an area of the screen to ask about"
-                                                    ToolTipService.ToolTip="Drag over part of your screen to ask about it (Ctrl+Alt+A). Uses AI credits."
+                                                    AutomationProperties.Name="Add a screenshot to ask about"
+                                                    ToolTipService.ToolTip="Drag an area, click a window, or press F for the whole screen. It waits here for your question (Ctrl+Alt+A)."
                                                     FontSize="11" FontWeight="SemiBold" Padding="10,4" MinHeight="0" CornerRadius="13"
                                                     BorderThickness="0.5" BorderBrush="#1AFFFFFF" Background="#14FFFFFF" Foreground="{StaticResource TextPrimary}">
                                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7A8;" FontSize="11" VerticalAlignment="Center"/>
-                                                    <TextBlock x:Name="SelectAreaLabel" Text="Select area"/>
+                                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE722;" FontSize="11" VerticalAlignment="Center"/>
+                                                    <TextBlock x:Name="SelectAreaLabel" Text="Add screenshot"/>
                                                 </StackPanel>
                                             </Button>
                                             <Button Grid.Column="3" x:Name="QuickSettingsButton" AutomationProperties.Name="Quick settings"
