@@ -6,7 +6,7 @@ Shared preferences: answer model, meeting audio language, key-line highlighting 
 
 ## Access and persistence
 
-`billing_entitlement` is the server authority, including renewal/payment grace and expiry. Both RPCs enforce paid access. Clients have no direct table access. Records are account-scoped and removed by the auth-user deletion cascade. Profile creation claims an existing saved-profile slot in the same transaction; existing plan limits remain authoritative. A profile is limited to 512 KiB and account records plus metadata to 5 MiB. The last synced profile cannot be deleted.
+`billing_entitlement` is the server authority, including renewal/payment grace and expiry. Both RPCs enforce paid access. Clients have no direct table access. Records are account-scoped and removed by the auth-user deletion cascade. Profile creation claims an existing saved-profile slot in the same transaction; existing plan limits remain authoritative. A profile is limited to 512 KiB and account records plus metadata to 5 MiB. The last synced profile can be deleted (migration `20261020100100_allow_delete_last_synced_profile`); its content-free tombstone keeps other devices from restoring it. The desktop apps still keep at least one profile on the device, so a desktop whose cloud profiles were all deleted keeps working with its local profile instead of being left with none.
 
 Desktop profiles remain protected in their existing local stores. Sync baselines and account-specific shared-preference copies use the same local protection. Free/lapsed accounts retain their local data, while cloud reads and writes pause. Cloud profile content is stored in the private Supabase database, not end-to-end encrypted; the privacy page discloses the changed storage boundary.
 
@@ -32,7 +32,7 @@ Deploy `20261019222459_paid_basic_device_sync.sql` before releasing clients or t
 
 ## Production rollout - 20 October 2026
 
-Both database migrations are applied: `20261019222459` and `20261020090100`. The second returns HTTP 409 (`PT409`) for optimistic conflicts without PostgREST serialization retries. Live transactional SQL checks passed and rolled back. Eleven authenticated HTTP checks passed using disposable Free and Starter accounts, including all four shared preferences, profile edits, conflict rejection and denied direct table access.
+All three database migrations are applied: `20261019222459`, `20261020090100` and `20261020100100`. The second returns HTTP 409 (`PT409`) for optimistic conflicts without PostgREST serialization retries; the third keeps that and drops the keep-one-profile check. The third had first been applied by hand under version `20261020004448`; that history row was repaired to match the repo on 20 October, after a rolled-back dry run showed the pushed function is identical to the live one. Live transactional SQL checks passed and rolled back. Eleven authenticated HTTP checks passed using disposable Free and Starter accounts, including all four shared preferences, profile edits, conflict rejection and denied direct table access.
 
 Web deployment `aff7f120-2fff-4bbd-8b9b-b3a6dc796344` serves 100% traffic. Coding language and editable job-post URLs are omitted because they have no corresponding control in the released main Settings UI. Interview-only fields and non-interview meeting context follow the native conditions; client calls hide bullet/simple-language controls. Browser verification is pending because the browser tool reports access disabled. Mac distribution and Windows device proof are recorded separately below when available.
 
