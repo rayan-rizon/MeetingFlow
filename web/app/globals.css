@@ -1362,6 +1362,51 @@
   }
 }
 
+/* Each sample takes a turn at the front, then passes behind the others. */
+.profile-demo-stage {
+  perspective: 900px;
+  transform-style: preserve-3d;
+}
+.profile-demo-card {
+  backface-visibility: hidden;
+  animation: profile-demo-carousel 12s cubic-bezier(0.77, 0, 0.175, 1) infinite;
+}
+.profile-demo-card-left {
+  transform: translate3d(-134%, 8%, -40px) rotateY(12deg) rotateZ(-5deg) scale(0.9);
+}
+.profile-demo-card-center {
+  animation-delay: -4s;
+  transform: translate3d(-50%, 0, 24px);
+}
+.profile-demo-card-right {
+  animation-delay: -8s;
+  transform: translate3d(34%, 8%, -40px) rotateY(-12deg) rotateZ(5deg) scale(0.9);
+}
+@keyframes profile-demo-carousel {
+  0%, 28%, 100% {
+    transform: translate3d(-134%, 8%, -40px) rotateY(12deg) rotateZ(-5deg) scale(0.9);
+    opacity: 0.85;
+  }
+  33.333%, 61.333% {
+    transform: translate3d(-50%, 0, 24px) rotateY(0deg) rotateZ(0deg) scale(1);
+    opacity: 1;
+  }
+  66.667%, 94.667% {
+    transform: translate3d(34%, 8%, -40px) rotateY(-12deg) rotateZ(5deg) scale(0.9);
+    opacity: 0.85;
+  }
+  97.333% {
+    transform: translate3d(-50%, 12%, -120px) rotateY(0deg) rotateZ(0deg) scale(0.82);
+    opacity: 0.35;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .profile-demo-stage:hover .profile-demo-card { animation-play-state: paused; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-demo-card { animation: none; }
+}
+
 /* ── GSAP ScrollTrigger & Lenis Smooth Scrolling ───────────────────────── */
 html.lenis,
 html.lenis body {

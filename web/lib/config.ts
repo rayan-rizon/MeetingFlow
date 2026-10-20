@@ -21,8 +21,8 @@ export const appConfig = {
     // Versioned beta artifact: the website and installed app identify the same build.
     // Deliberately not env-driven: a stale NEXT_PUBLIC_DESKTOP_DOWNLOAD_MAC
     // in a deployment once pointed the button at a placeholder domain.
-    mac: "https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.4.dmg" as string,
-    macVersion: "1.0.1-beta.4",
+    mac: "https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.5.dmg" as string,
+    macVersion: "1.0.1-beta.5",
     windows: process.env.NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS?.trim() || "https://downloads.meetingflowapp.com/windows/MeetingFlow-win-x64-Setup.exe",
     /**
      * A configured Windows URL is not the same as a shipped Windows build —
@@ -30,6 +30,7 @@ export const appConfig = {
      * Ship-readiness is an explicit decision, so it gets its own switch and
      * defaults to closed; set this to "true" on the day it launches.
      */
+    windowsVersion: process.env.NEXT_PUBLIC_DESKTOP_WINDOWS_VERSION?.trim() || undefined,
     windowsReady: process.env.NEXT_PUBLIC_DESKTOP_WINDOWS_READY === "true",
   },
 } as const;

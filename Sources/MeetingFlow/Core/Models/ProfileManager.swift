@@ -95,6 +95,17 @@ public final class ProfileManager: ObservableObject {
         }
     }
     
+    /// Called only after validating the authenticated sync scope and decoding every profile.
+    func applySyncedProfiles(_ incoming: [UserProfile]) {
+        guard !incoming.isEmpty, incoming != profiles else { return }
+        editGeneration = UUID()
+        profiles = incoming
+        activeProfile = incoming.first(where: { $0.id == activeProfile.id }) ?? incoming[0]
+        ConversationContextManager.shared.invalidateSystemPromptCache()
+        invalidateResponseCache(for: activeProfile)
+        persistProfiles()
+    }
+
     public func saveProfile(_ profile: UserProfile) {
         if let index = profiles.firstIndex(where: { $0.id == profile.id }) {
             profiles[index] = profile

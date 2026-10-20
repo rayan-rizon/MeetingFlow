@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { captureSignupChannel } from "@/lib/signup-acquisition-client";
+import { DOWNLOAD_CONSENT_COOKIE } from "@/lib/software-downloads";
 import { CONSENT_KEY, DEFAULT_CONSENT, GTM_ID, installerDetails, isMarketingPath, isTrackingUrlAllowed, initialConsent, parseConsent, publicPageDetails, type TrackingConsent } from "@/lib/marketing-tracking";
 
 type TrackingWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
@@ -12,6 +13,7 @@ function push(value: unknown) { (trackingWindow().dataLayer ??= []).push(value);
 // Google command queues require the standard arguments object, not an event array.
 function googleCommand() { push(arguments); } // eslint-disable-line prefer-rest-params
 function updateConsent(choice: TrackingConsent) {
+  document.cookie = `${DOWNLOAD_CONSENT_COOKIE}=${choice.analytics ? "1" : "0"}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`;
   const win = trackingWindow();
   win.gtag ??= googleCommand;
   win.gtag("consent", "update", {
@@ -47,6 +49,7 @@ export function CookiePreferences() {
     let raw: string | null = null;
     try { raw = localStorage.getItem(CONSENT_KEY); } catch { /* Storage may be disabled. */ }
     // Hydrate browser-only preferences after SSR; the initial render grants nothing.
+    document.cookie = `${DOWNLOAD_CONSENT_COOKIE}=${initialConsent(raw).analytics ? "1" : "0"}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`;
     captureSignupChannel(initialConsent(raw).analytics);
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setChoice(initialConsent(raw)); setDraft(initialConsent(raw)); setOpen(parseConsent(raw) === null);
@@ -64,6 +67,7 @@ export function CookiePreferences() {
       const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
       if (!(anchor instanceof HTMLAnchorElement) || anchor.download || (anchor.target && anchor.target !== "_self")) return;
       const destination = new URL(anchor.href);
+      if (destination.origin === location.origin && /^\/api\/download\/(mac|windows)$/.test(destination.pathname)) return;
       if (destination.origin === location.origin && !isTrackingUrlAllowed(destination.href)) {
         event.preventDefault();
         window.location.assign(destination.href);

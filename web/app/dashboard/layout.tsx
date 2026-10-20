@@ -1,3 +1,4 @@
+import { captureAccountCountry } from "@/lib/account-country";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app/app-shell";
 import { AccountNotices, type CreditNotice } from "@/components/app/account-notices";
@@ -21,6 +22,8 @@ export default async function DashboardLayout({
   if (!snapshot) {
     redirect("/sign-in?next=/dashboard");
   }
+
+  await captureAccountCountry(snapshot.user.id);
 
   const { user, plan, subscription, usage, isAdmin, credit, packCredits, serviceStatus } =
     snapshot;

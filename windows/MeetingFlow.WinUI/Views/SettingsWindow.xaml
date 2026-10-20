@@ -464,6 +464,26 @@
                     <!-- Header with icon -->
                     <StackPanel Spacing="4"><TextBlock Text="Meeting Setup" Style="{StaticResource PageTitle}"/><TextBlock Text="Shape the meeting context and the way assistance responds." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
+                    <Border Padding="16" CornerRadius="12" BorderThickness="1" BorderBrush="{StaticResource CardBorder}" Background="{StaticResource CardBg}">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Device sync" FontWeight="SemiBold"/>
+                            <TextBlock Text="Profiles, CV text, context and shared preferences sync on paid plans. Meeting history and audio stay local." TextWrapping="Wrap" FontSize="12"/>
+                            <TextBlock Text="{x:Bind Sync.Status, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="{x:Bind SyncConflictVisibility(Sync.IsPaid), Mode=OneWay}"/>
+                            <StackPanel Spacing="8" Visibility="{x:Bind SyncUpgradeVisibility(Sync.IsPaid), Mode=OneWay}">
+                                <Button Content="Upgrade to sync" Click="AccountPlanBilling_Click" Style="{StaticResource SubscriptionActionStyle}" Padding="16,8" CornerRadius="18"/>
+                                <TextBlock Text="Included with Starter, Pro and Premium. Your current profiles stay saved on this PC." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind SyncConflictVisibility(Sync.IsPaid), Mode=OneWay}">
+                                <Button Content="Sync now" Click="BasicSync_Click"/>
+                                <HyperlinkButton Content="Manage on web" NavigateUri="https://www.meetingflowapp.com/dashboard/profiles"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind SyncConflictVisibility(Sync.HasConflicts), Mode=OneWay}">
+                                <Button Content="Keep this device’s versions" Click="KeepLocalSync_Click"/>
+                                <Button Content="Use cloud versions" Click="KeepCloudSync_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
                     <!-- Active Profile — macOS ProfileHeaderView parity. The picker is
                          intentionally part of the setup page so changing profiles is
                          visible before the user edits any persona fields. -->

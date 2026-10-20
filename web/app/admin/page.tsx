@@ -1,3 +1,4 @@
+import { CountryFlag } from "@/components/admin/country-flag";
 import {
   CHANNEL_LABELS,
   normalizeChannel,
@@ -1137,7 +1138,6 @@ export default async function AdminOverviewPage({
           ) : (
             <ul className="divide-y divide-hairline-subtle">
               {recent.map((user) => {
-                const country = countryIdentity(user.country_code);
                 const channel = normalizeChannel(user.signup_channel);
                 return (
                   <li key={user.user_id}>
@@ -1158,16 +1158,7 @@ export default async function AdminOverviewPage({
                           <span className="truncate text-[12.5px] font-semibold text-ink">
                             {user.full_name || user.email.split("@")[0]}
                           </span>
-                          {country ? (
-                            <span
-                              className="shrink-0 text-[12px]"
-                              role="img"
-                              aria-label={country.name}
-                              title={country.name}
-                            >
-                              {country.flag}
-                            </span>
-                          ) : null}
+                          <CountryFlag code={user.country_code} />
                           {user.paid ? (
                             <span className="shrink-0 text-[11.5px] text-ink-secondary">
                               {user.plan_name}

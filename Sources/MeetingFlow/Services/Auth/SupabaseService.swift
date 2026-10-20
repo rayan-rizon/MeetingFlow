@@ -45,7 +45,14 @@ public final class SupabaseService: ObservableObject {
 
     // MARK: - Published State
 
-    @Published public var isAuthenticated: Bool = false
+    @Published public var isAuthenticated: Bool = false {
+        didSet {
+            guard isAuthenticated != oldValue else { return }
+            softwareActivityTask?.cancel()
+            softwareActivityTask = nil
+            if isAuthenticated { startSoftwareActivity() }
+        }
+    }
     @Published public var currentUser: SupabaseUser? = nil
     @Published public var isLoading: Bool = true
 
@@ -503,9 +510,97 @@ public final class SupabaseService: ObservableObject {
         return session
     }
 
+    private var softwareActivityTask: Task<Void, Never>?
+    private static let softwareInstallationID: String = {
+        let key = "software-analytics-installation-id"
+        if let stored = UserDefaults.standard.string(forKey: key), UUID(uuidString: stored) != nil { return stored }
+        let created = UUID().uuidString.lowercased()
+        UserDefaults.standard.set(created, forKey: key)
+        return created
+    }()
+
+    /// One immediate check-in and then every 15 minutes while signed in.
+    /// This reports app presence, never meeting content or hardware identity.
+    private func startSoftwareActivity() {
+        // Test runners and SwiftPM/debug hosts have their own Bundle.main
+        // versions. Only the distributed app may enter production analytics.
+        #if DEBUG
+        return
+        #else
+        guard Bundle.main.bundleIdentifier == "com.meetingflow.app" else { return }
+        softwareActivityTask = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, self.isAuthenticated else { return }
+                await self.recordSoftwareActivity()
+                do { try await Task.sleep(for: .seconds(900)) } catch { return }
+            }
+        }
+        #endif
+    }
+
+    private func recordSoftwareActivity() async {
+        do {
+            let token = try await getAccessToken()
+            guard isAuthenticated, !Task.isCancelled else { return }
+            let version = AppDiagnostics.appVersion == "—" ? "unknown" : AppDiagnostics.appVersion
+            let build = AppDiagnostics.buildNumber == "—" ? "unknown" : AppDiagnostics.buildNumber
+            #if arch(arm64)
+            let architecture = "arm64"
+            #else
+            let architecture = "x64"
+            #endif
+            var request = URLRequest(url: URL(string: "\(Self.projectURL)/rest/v1/rpc/record_software_activity")!)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 8
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(Self.anonKey, forHTTPHeaderField: "apikey")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.httpBody = try JSONSerialization.data(withJSONObject: [
+                "p_installation_id": Self.softwareInstallationID, "p_platform": "mac",
+                "p_architecture": architecture, "p_version": version, "p_build": build,
+                "p_channel": (version.lowercased().contains("beta") || (Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String ?? "").contains("beta")) ? "beta" : "stable"
+            ])
+            let (_, response) = try await session.data(for: request)
+            if let status = (response as? HTTPURLResponse)?.statusCode, status >= 400 {
+                AppLogger.network.debug("Software activity check-in unavailable (\(status))")
+            }
+        } catch {
+            // Offline, old schema, or expired session: retry next interval.
+            // Never block sign-in, meetings, or token recovery on analytics.
+        }
+    }
+
+    private var countryCaptureToken: String?
+
+    /// Best effort through Cloudflare, which supplies trusted request geolocation.
+    /// Keep this independent of authentication success and retry on a later session.
+    private func captureAccountCountryIfNeeded() {
+        guard let token = accessToken, countryCaptureToken != token else { return }
+        countryCaptureToken = token
+        Task {
+            var request = URLRequest(url: URL(string: "https://www.meetingflowapp.com/api/account/country")!)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 8
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                let result = try JSONDecoder().decode(CountryCaptureResult.self, from: data)
+                guard (response as? HTTPURLResponse)?.statusCode == 200, result.captured else {
+                    if countryCaptureToken == token { countryCaptureToken = nil }
+                    return
+                }
+            } catch {
+                if countryCaptureToken == token { countryCaptureToken = nil }
+            }
+        }
+    }
+
+    private struct CountryCaptureResult: Decodable { let captured: Bool }
+
     private func updateSession(_ session: SessionData) {
         accessToken = session.access_token
         refreshToken = session.refresh_token
+        captureAccountCountryIfNeeded()
     }
 
     /// Clear the cached access token so the next `getAccessToken()` call forces a session refresh.
@@ -518,6 +613,7 @@ public final class SupabaseService: ObservableObject {
 
     public func getUser() async throws -> SupabaseUser {
         let result: UserResponse = try await get(path: "/auth/v1/user", authenticated: true)
+        captureAccountCountryIfNeeded()
         return SupabaseUser(id: result.id, email: result.email, fullName: result.user_metadata?["full_name"] as? String, avatarURL: result.user_metadata?["avatar_url"] as? String)
     }
 
@@ -774,6 +870,21 @@ public final class SupabaseService: ObservableObject {
 
     /// Claims one opaque server-side profile slot. Profile contents stay local;
     /// the database trigger derives the live plan and enforces its slot count.
+    func readBasicSync(userID: String) async throws -> [BasicSyncRecord] {
+        _ = try await getAccessToken()
+        guard currentUser?.id == userID else { throw SupabaseError.notAuthenticated }
+        return try await post(path: "/rest/v1/rpc/read_basic_sync", body: [:], authenticated: true)
+    }
+
+    func writeBasicSync(userID: String, key: String, revision: Int, payload: [String: SyncValue], deleted: Bool) async throws -> BasicSyncRecord {
+        _ = try await getAccessToken()
+        guard currentUser?.id == userID else { throw SupabaseError.notAuthenticated }
+        let object = try JSONSerialization.jsonObject(with: JSONEncoder().encode(payload))
+        return try await post(path: "/rest/v1/rpc/write_basic_sync", body: [
+            "p_key": key, "p_expected_revision": revision, "p_payload": object, "p_deleted": deleted
+        ], authenticated: true)
+    }
+
     public func claimSavedProfileSlot(profileID: UUID) async throws {
         guard let userId = currentUser?.id, let token = accessToken else {
             throw SupabaseError.notAuthenticated

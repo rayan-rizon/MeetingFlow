@@ -885,3 +885,15 @@ export async function getProviderBalances(): Promise<ProviderAccount[]> {
     return [];
   }
 }
+
+/** Optional during rollout: existing admin pages keep working before migration. */
+export async function getSoftwareAdoption(days = 30, userId?: string) {
+  try {
+    return await rpc<import("@/lib/software-adoption").SoftwareAdoption>("admin_software_adoption", {
+      p_days: days, p_user: userId ?? null,
+    });
+  } catch (error) {
+    if (error instanceof AdminNotProvisionedError) return null;
+    throw error;
+  }
+}

@@ -49,11 +49,9 @@ type NavItem = {
   exact?: boolean;
 };
 
-// The context profile is edited in the desktop app, where it is read: keeping
-// a second editor on the web meant two places to change the same record and no
-// signal about which one the app had actually loaded.
 const workspaceNav: NavItem[] = [
   { name: "Overview", href: "/dashboard", icon: LayoutDashboard, exact: true },
+  { name: "Profiles", href: "/dashboard/profiles", icon: UserRound },
   { name: "Sessions", href: "/dashboard/sessions", icon: History },
   { name: "Usage", href: "/dashboard/usage", icon: Activity },
 ];

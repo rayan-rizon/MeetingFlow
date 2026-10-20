@@ -1,3 +1,6 @@
+import { getSoftwareAdoption } from "@/lib/admin";
+import { softwarePlatformName, softwareVersionName } from "@/lib/software-adoption";
+import { CountryFlag } from "@/components/admin/country-flag";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -155,7 +158,7 @@ export default async function AdminUserDetailPage({
   }
 
   const supabase = await createClient();
-  const [session, [detail, access, economics, creditUsage, plansResult]] =
+  const [session, [detail, access, economics, creditUsage, plansResult, software]] =
     await withAdmin(() => Promise.all([
       getUserDetail(id),
       getUserAccessState(id),
@@ -165,6 +168,7 @@ export default async function AdminUserDetailPage({
         .from("subscription_plans")
         .select("id,name,price_usd_cents")
         .order("sort_order"),
+      getSoftwareAdoption(90, id),
     ]));
   const planRows = requireSupabaseData(
     plansResult,
@@ -267,8 +271,9 @@ export default async function AdminUserDetailPage({
               {(user.full_name || user.email).slice(0, 2).toUpperCase()}
             </span>
             <div className="min-w-0">
-              <h1 className="truncate font-display text-[20px] font-bold leading-tight tracking-tight text-ink">
-                {user.full_name || user.email}
+              <h1 className="flex items-center gap-2 font-display text-[20px] font-bold leading-tight tracking-tight text-ink">
+                <span className="truncate">{user.full_name || user.email}</span>
+                <CountryFlag code={user.country_code} />
               </h1>
               <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-ink-tertiary">
                 <span className="truncate">{user.email}</span>
@@ -339,6 +344,18 @@ export default async function AdminUserDetailPage({
             lastSeen={economics.last_seen}
             now={now}
           />
+        </div>
+      </Deck>
+
+      <Deck>
+        <DeckHeader title="Desktop app" label="Last 90 days" />
+        <div className="space-y-2 px-4 py-3 text-xs text-ink-secondary">
+          {!software ? <p>Software tracking setup is pending.</p> : !software.versions.length ? <p>No recent app version reported. Older releases do not send app check-ins.</p> : software.versions.map(v =>
+            <p key={`${v.platform}-${v.architecture}-${v.version}-${v.build}-${v.channel}`}>
+              <strong className="text-ink">{softwarePlatformName(v.platform)} {softwareVersionName(v.version)}</strong>
+              {" · "}{v.architecture}{" · Build "}{v.build}{" · "}{v.channel}{" · "}{num(v.devices)} installation(s){" · Last seen "}{ago(v.last_seen)}
+            </p>
+          )}
         </div>
       </Deck>
 

@@ -67,6 +67,12 @@ public sealed class AppPreferences : INotifyPropertyChanged
         }
     }
 
+    internal string? SyncSettingsAccount
+    {
+        get => _data.SyncSettingsAccount;
+        set => Update(d => d.SyncSettingsAccount = value);
+    }
+
     public bool OnboardingComplete
     {
         get => _data.OnboardingComplete;
@@ -546,6 +552,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
     private sealed class AppPreferencesData
     {
         public bool OnboardingComplete { get; set; }
+        public string? SyncSettingsAccount { get; set; }
         public double OverlayWidth { get; set; } = OverlayLayoutPolicy.DefaultWidth;
         public double OverlayHeight { get; set; }
         public string OverlayShortcutId { get; set; } = OverlayShortcut.DefaultId;

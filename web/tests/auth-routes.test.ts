@@ -1,3 +1,4 @@
+import { POST as captureDesktopCountry } from "../app/api/account/country/route";
 import { captureAccountCountry } from "../lib/account-country";
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
@@ -225,5 +226,34 @@ test("failed web sign-in cannot record a country", async () => {
   authState.error = { status: 400 };
   const response = await run("signin");
   assert.equal(response.status, 400);
+  assert.deepEqual(authState.countryWrites, []);
+});
+
+
+test("desktop country capture requires a verified bearer and ignores client country and identity", async () => {
+  const url = "https://www.meetingflowapp.com/api/account/country";
+  assert.equal((await captureDesktopCountry(new Request(url, { method: "POST" }))).status, 401);
+  authState.cf = { country: "BD" };
+  const request = () => new Request(url, { method: "POST",
+    headers: { authorization: "Bearer desktop-token", "cf-ipcountry": "US" },
+    body: JSON.stringify({ userId: "someone-else", country: "US" }),
+  });
+  const response = await captureDesktopCountry(request());
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { captured: true });
+  assert.match(response.headers.get("cache-control")!, /no-store/);
+  assert.deepEqual(authState.calls, [{ method: "getUser", input: "desktop-token" }]);
+  assert.deepEqual(authState.countryWrites, [{ country_code: "BD" }]);
+  authState.countryWrites = [];
+  authState.error = { status: 401 };
+  assert.equal((await captureDesktopCountry(request())).status, 401);
+  assert.deepEqual(authState.countryWrites, []);
+});
+
+test("desktop capture reports missing trusted geo for retry instead of accepting client headers", async () => {
+  const response = await captureDesktopCountry(new Request("https://www.meetingflowapp.com/api/account/country", {
+    method: "POST", headers: { authorization: "Bearer desktop-token", "cf-ipcountry": "US" },
+  }));
+  assert.deepEqual(await response.json(), { captured: false });
   assert.deepEqual(authState.countryWrites, []);
 });

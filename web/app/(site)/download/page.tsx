@@ -12,7 +12,7 @@ import { AppleIcon, WindowsIcon } from "@/components/ui/platform-icons";
 import { DownloadButton } from "@/components/site/download-button";
 import { LandingScrollReveal } from "@/components/landing-primary/LandingScrollReveal";
 import { SectionHeading } from "@/components/landing-primary/SectionHeading";
-import { detectPlatform, getReleases, type PlatformId } from "@/lib/downloads";
+import { getInstallerDownloadHref, detectPlatform, getReleases, type PlatformId } from "@/lib/downloads";
 
 export const metadata: Metadata = pageMetadata({
   title: "Download Meeting Flow for Desktop",
@@ -209,7 +209,7 @@ export default async function DownloadPage({
           <div className="animate-rise mt-8 flex flex-col items-center" style={{ animationDelay: "240ms" }}>
             {primary ? (
               <div className="flex flex-col items-center gap-3">
-                <DownloadButton href={primary.href} platform={primary.id} name={primary.name} autoStart={autoStart} size="hero" />
+                <DownloadButton href={getInstallerDownloadHref(primary.id)} platform={primary.id} name={primary.name} autoStart={autoStart} size="hero" />
 
                 <p className="text-xs text-ink-tertiary">
                   {primary.requirement}
@@ -391,7 +391,7 @@ export default async function DownloadPage({
                   <div className="mt-auto pt-6">
                     {live ? (
                       <a
-                        href={release.href}
+                        href={getInstallerDownloadHref(release.id)}
                         className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-[14px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
                       >
                         <Icon size={15} />
@@ -482,7 +482,7 @@ export default async function DownloadPage({
                 </p>
               </div>
               <a
-                href={primary.href}
+                href={getInstallerDownloadHref(primary.id)}
                 className="inline-flex h-12 items-center justify-center gap-2.5 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-7 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
               >
                 {primary.id === "windows" ? <WindowsIcon size={16} /> : <AppleIcon size={16} />}

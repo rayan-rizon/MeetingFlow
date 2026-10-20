@@ -34,7 +34,7 @@ export function Pricing() {
             <p className="mt-4 max-w-[58ch] text-base leading-[1.6] text-ink-secondary text-pretty">
               Every plan includes the invisible screen-share overlay and live
               transcription, even on the free tier. Upgrade only when you need
-              more monthly AI credits or saved profiles.
+              more monthly AI credits, saved profiles or device sync.
             </p>
           </div>
         </div>

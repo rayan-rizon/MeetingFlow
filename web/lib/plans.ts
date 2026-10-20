@@ -52,6 +52,7 @@ export const FREE_PLAN: PlanCopy = {
     { label: "Secure live cloud transcription", included: true },
     { label: "Stealth overlay", included: true },
     { label: "1 saved profile", included: true },
+    { label: "Profile, context & settings sync", included: false },
     { label: "Resume upload & profile autofill", included: true },
     { label: "Job description matching", included: false },
     { label: "Screen capture & multimodal", included: false },
@@ -75,6 +76,7 @@ export const PAID_PLANS: PlanCopy[] = [
     features: [
       { label: "Fast live AI model", included: true },
       { label: "3 saved profiles", included: true },
+      { label: "Profile, context & settings sync", included: true },
       { label: "Smart Saver transcription", included: true },
       { label: "Resume upload & profile autofill", included: true },
       { label: "Job description matching", included: true },
@@ -98,6 +100,7 @@ export const PAID_PLANS: PlanCopy[] = [
     features: [
       { label: "Fast + advanced AI models", included: true },
       { label: "10 saved profiles", included: true },
+      { label: "Profile, context & settings sync", included: true },
       { label: "Smart Saver transcription", included: true },
       { label: "Resume upload & profile autofill", included: true },
       { label: "Job description matching", included: true },
@@ -121,6 +124,7 @@ export const PAID_PLANS: PlanCopy[] = [
     features: [
       { label: "Full advanced AI model access", included: true },
       { label: "Unlimited saved profiles", included: true },
+      { label: "Profile, context & settings sync", included: true },
       { label: "Smart Saver transcription", included: true },
       { label: "Resume upload & profile autofill", included: true },
       { label: "Job description matching", included: true },

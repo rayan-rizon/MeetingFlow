@@ -150,12 +150,12 @@ export const SIGNAL_TEXT: Record<SignalTone, string> = {
 };
 
 const CHIP_TONE: Record<SignalTone, string> = {
-  ok: "border border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md",
-  warn: "border border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md",
-  danger: "border border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md",
-  info: "border border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] backdrop-blur-md",
-  brand: "border border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-brand-500/[0.04] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.16)] backdrop-blur-md",
-  idle: "border border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] backdrop-blur-md",
+  ok: "border border-white/[0.12] bg-ok/[0.08] text-ok shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]",
+  warn: "border border-white/[0.12] bg-warn/[0.08] text-warn shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]",
+  danger: "border border-white/[0.12] bg-danger/[0.08] text-danger shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]",
+  info: "border border-white/[0.12] bg-info/[0.08] text-info shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]",
+  brand: "border border-white/[0.12] bg-gradient-to-b from-white/[0.08] to-brand-500/[0.04] text-brand-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.16)]",
+  idle: "border border-white/[0.08] bg-white/[0.03] text-ink-secondary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]",
 };
 
 /**

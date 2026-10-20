@@ -249,7 +249,7 @@ struct SettingsView: View {
     @ViewBuilder
     private func tabContent(_ tab: SettingsTab) -> some View {
         switch tab {
-        case .interviewSetup:   InterviewSetupView()
+        case .interviewSetup:   VStack(alignment: .leading, spacing: 16) { BasicSyncStatusView(onUpgrade: { selectTab(.subscription) }); InterviewSetupView() }
         case .audioAndModels:    AudioModelSettingsView()
         case .appearance:        AppearanceSettingsView()
         case .mobileSync:        MobileSyncView()

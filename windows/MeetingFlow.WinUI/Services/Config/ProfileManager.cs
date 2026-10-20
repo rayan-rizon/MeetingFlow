@@ -71,6 +71,18 @@ public sealed class ProfileManager : INotifyPropertyChanged
         AppLogger.Core.Info($"Active profile: {profile.ProfileName}");
     }
 
+    internal void ApplySyncedProfiles(List<UserProfileModel> incoming)
+    {
+        if (incoming.Count == 0) return;
+        EditGeneration = Guid.NewGuid();
+        var activeId = ActiveProfile.Id;
+        Profiles = new ObservableCollection<UserProfileModel>(incoming);
+        ActiveProfile = incoming.FirstOrDefault(p => p.Id == activeId) ?? incoming[0];
+        ConversationContextManager.Shared.InvalidateSystemPromptCache();
+        PersistProfiles();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Profiles)));
+    }
+
     public void SaveProfile(UserProfileModel profile)
     {
         var existing = _profiles.FirstOrDefault(p => p.Id == profile.Id);

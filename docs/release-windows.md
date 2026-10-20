@@ -97,9 +97,16 @@ advertise an unpublished installer.
 After successful release verification and upload, set:
 
 ```dotenv
-NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS=https://downloads.meetingflowapp.com/windows/MeetingFlow-win-x64-Setup.exe
+NEXT_PUBLIC_DESKTOP_DOWNLOAD_WINDOWS=https://downloads.meetingflowapp.com/windows/MeetingFlow-1.0.0-win-x64-Setup.exe
+NEXT_PUBLIC_DESKTOP_WINDOWS_VERSION=1.0.0
 NEXT_PUBLIC_DESKTOP_WINDOWS_READY=true
 ```
+
+Use the actual release version and immutable URL printed by the uploader, not
+these example values. `website-release.json` binds that version and filename to
+the installer's SHA-256. The uploader validates it and publishes the immutable
+installer before the mutable update aliases. Updating a mutable installer alias
+alone cannot change the version attributed to a website download.
 
 Rebuild and deploy the website: Next.js embeds these public values at build time.
 On Windows, verify the main download button points to Setup.exe, the install

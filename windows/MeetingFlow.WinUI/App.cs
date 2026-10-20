@@ -1181,7 +1181,7 @@ public sealed partial class App : Application
                 EventBus.Shared.PublishSettingsOpenRequested(tabParam);
                 // The billing portal returns here: a plan change, cancellation
                 // or card update made there must show without waiting for a poll.
-                try { await SubscriptionService.Shared.RefreshIfStaleAsync(TimeSpan.Zero); }
+                try { await SubscriptionService.Shared.RefreshIfStaleAsync(TimeSpan.Zero); await BasicSyncService.Shared.SyncAsync(); }
                 catch (Exception ex) { AppLogger.Net.Warning($"Post-portal refresh failed: {ex.Message}"); }
             });
             return;
@@ -1251,10 +1251,13 @@ public sealed partial class App : Application
             try { await SubscriptionService.Shared.RefreshAsync(); }
             catch (Exception ex) { AppLogger.Core.Error("Failed to refresh subscription", ex); }
 
+            await BasicSyncService.Shared.StartAsync(userId, _dispatcherQueue);
+
             if (!RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(() => _authWindow?.Close());
         }
         else
         {
+            await BasicSyncService.Shared.StartAsync(null);
             await StopMeetingAsync();
             _overlayWindow?.ViewModel.ResetForAccountChange();
             ProfileManager.Shared.ReloadForUser(null);

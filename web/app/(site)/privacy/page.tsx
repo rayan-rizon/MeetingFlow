@@ -211,7 +211,7 @@ export default function PrivacyPage() {
           your context profile when you press Start on one: its type, the other
           side&apos;s company (taken from attendees&apos; email domains) and an
           agenda line made from the title and attendees. That profile is stored
-          on your device. Like the rest of your context profile, it is sent to our
+          on your device and, for paid accounts using device sync, in your account. It is sent to our
           model providers only to generate answers during a meeting you start.
         </li>
         <li>
@@ -334,7 +334,7 @@ export default function PrivacyPage() {
         <li><strong>Usage and billing counters</strong> — 24 months, for billing accuracy, support and dispute resolution.</li>
         <li><strong>Service health events</strong> — 90 days.</li>
         <li><strong>Calendar connections</strong> — the encrypted token and account email, until you disconnect or delete your account. Events are not stored.</li>
-        <li><strong>Context profile</strong> — encrypted on your device until you change or clear it in the desktop app. Profile content is sent only when needed to generate an answer.</li>
+        <li><strong>Profiles and device sync</strong> — profiles remain encrypted on your device. Paid accounts also store profile text (including CV text and meeting context) and selected shared preferences in our Supabase database to make them available on the web, Mac and Windows. This does not upload audio or meeting history. Synced content is retained until you delete the profile or account; access pauses when your paid entitlement ends. Deleted profile content is removed from the live sync record, with a content-free deletion marker retained to sync the deletion. Daily database backups may retain earlier data for their configured retention period.</li>
         <li>
           <strong>On deletion</strong> — everything tied to your user id is
           removed by cascade. Stripe retains invoice records separately, as tax
@@ -367,7 +367,7 @@ export default function PrivacyPage() {
       </p>
       <p>
         You can view usage and account details in the dashboard, and view or edit
-        your encrypted context profile in the desktop app. <strong>Account → Danger zone</strong> deletes
+        your context profiles in the desktop app or, on paid plans, in Profiles & Sync on the web. <strong>Account → Danger zone</strong> deletes
         the account and its server records immediately and irreversibly; clear local
         app data separately on each device. For
         an export or any other request, email{" "}
@@ -385,9 +385,10 @@ export default function PrivacyPage() {
 
       <h2 id="cookies">Cookies</h2>
       <p>
-        The site sets only what it needs to keep you signed in — session cookies
-        issued by Supabase authentication — and a preference cookie recording
-        your currency selection. Analytics and marketing tracking are enabled by default for new public
+        The site uses Supabase session cookies to keep you signed in, preference
+        cookies, and, when website analytics are enabled, a short-lived download
+        cookie to avoid counting repeat installer requests within 30 minutes.
+        Analytics and marketing tracking are enabled by default for new public
         website visitors. Our cookie banner stays visible so you can reject
         them or customize your choices. We respect your saved choices.
       </p>
@@ -400,6 +401,19 @@ export default function PrivacyPage() {
         referral information and use cookies. We do not send meeting audio,
         transcripts, names, emails or card details to these tools.
         Our private dashboard and account pages are excluded from browser tracking.
+      </p>
+      <p>
+        Our own software dashboard records installer requests by platform and
+        offered version when website analytics are enabled. Download counts are
+        aggregate and are not linked to your account. These records are kept for up to 180 days.
+        Updated desktop apps also report their platform, architecture, version,
+        build and a random local installation ID when signed in, then approximately
+        every 15 minutes while running. This measures app presence, separately
+        from completed meeting sessions; it does not include audio, transcripts,
+        screen contents, raw IP addresses or hardware identifiers. Detailed app
+        activity is kept for up to 180 days. The first and latest app check-in
+        for an account and installation remain until the account is deleted.
+        These first-party app records are not sent to advertising providers.
       </p>
       <p>
         Optional purchase measurement is a separate choice in your account

@@ -489,6 +489,13 @@ public sealed partial class SettingsWindow : Window
             ViewModel.SetActiveProfile(profile.Id);
     }
 
+    public BasicSyncService Sync => BasicSyncService.Shared;
+    public static Visibility SyncUpgradeVisibility(bool isPaid) => isPaid ? Visibility.Collapsed : Visibility.Visible;
+    public static Visibility SyncConflictVisibility(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
+    private async void BasicSync_Click(object sender, RoutedEventArgs e) => await Sync.SyncAsync();
+    private async void KeepLocalSync_Click(object sender, RoutedEventArgs e) => await Sync.ResolveConflictsAsync(false);
+    private async void KeepCloudSync_Click(object sender, RoutedEventArgs e) => await Sync.ResolveConflictsAsync(true);
+
     private async void AddProfileBtn_Click(object sender, RoutedEventArgs e)
     {
         var nameBox = new TextBox { PlaceholderText = "e.g. Google SWE Meeting", MinWidth = 260 };

@@ -3,6 +3,24 @@
     <channel>
         <title>MeetingFlow</title>
         <item>
+            <title>1.0.1-beta.5</title>
+            <pubDate>Tue, 20 Oct 2026 05:22:07 +0600</pubDate>
+            <sparkle:version>378</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.5</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 5</h2>
+<p>For Apple silicon Macs running macOS 14 or later.</p>
+<ul>
+<li>Starter, Pro and Premium accounts can sync profile text, CV text, meeting context and shared preferences with the web dashboard.</li>
+<li>Offline edits stay on your device. Conflicting changes offer a choice before replacing either version.</li>
+<li>Free accounts have a clear upgrade option in Settings. Existing prices and credits are unchanged.</li>
+<li>Audio, meeting history, device permissions and hardware settings stay local.</li>
+</ul>
+]]></description>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.5.dmg" length="65776782" type="application/octet-stream" sparkle:edSignature="5UB49O40eg0XK3gvlKQCOZJlElBJiXP3r2c01JULSg2kdx+d1HmgAJcoDidt99Tl7r0Ihw+JL0wUFCb1TfdfCQ=="/>
+        </item>
+        <item>
             <title>1.0.1-beta.4</title>
             <pubDate>Tue, 20 Oct 2026 01:45:26 +0600</pubDate>
             <sparkle:version>377</sparkle:version>

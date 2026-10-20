@@ -122,6 +122,12 @@ if ($Version) {
     if (-not (Test-Path -LiteralPath $installer)) { throw 'Velopack did not produce the expected Windows installer.' }
     if (-not $AllowUntrustedSigningForTesting -and (Get-AuthenticodeSignature -LiteralPath $installer).Status -ne 'Valid') { throw 'The installer signature is not trusted and valid.' }
     (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash | Set-Content -LiteralPath ($installer + '.sha256') -Encoding ASCII
+    # Bind the website's version label to the exact installer bytes.
+    [ordered]@{
+        version = $Version
+        file_name = "MeetingFlow-$Version-win-x64-Setup.exe"
+        sha256 = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $UpdateOutputDirectory 'website-release.json') -Encoding UTF8
     Write-Host "Auto-update installer and feed: $UpdateOutputDirectory"
     Write-Host 'Publish with windows/scripts/publish-windows-updates.ps1 after release verification.'
 }

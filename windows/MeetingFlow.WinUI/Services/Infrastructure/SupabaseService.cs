@@ -63,7 +63,23 @@ public sealed class SupabaseService : INotifyPropertyChanged
     public bool IsAuthenticated
     {
         get => _isAuthenticated;
-        private set { _isAuthenticated = value; OnPropertyChanged(); }
+        private set
+        {
+            if (_isAuthenticated == value) return;
+            _isAuthenticated = value;
+            OnPropertyChanged();
+            _softwareActivityCancellation?.Cancel();
+            _softwareActivityCancellation?.Dispose();
+            _softwareActivityCancellation = null;
+            // Exclude debug builds and policy/integration test host assemblies.
+#if !DEBUG
+            if (value && System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name == "MeetingFlow.WinUI")
+            {
+                _softwareActivityCancellation = new CancellationTokenSource();
+                _ = RunSoftwareActivityAsync(_softwareActivityCancellation.Token);
+            }
+#endif
+        }
     }
 
     public bool IsLoading
@@ -501,10 +517,81 @@ public sealed class SupabaseService : INotifyPropertyChanged
             await RefreshSessionAsync(cancellationToken);
     }
 
+    private CancellationTokenSource? _softwareActivityCancellation;
+    private static readonly string SoftwareInstallationId = ResolveSoftwareInstallationId();
+
+    private static string ResolveSoftwareInstallationId()
+    {
+        // A random local identifier, separate from hardware-based abuse checks.
+        var generated = Guid.NewGuid().ToString();
+        try
+        {
+            var folder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MeetingFlow");
+            var path = System.IO.Path.Combine(folder, "software-analytics-installation-id");
+            if (System.IO.File.Exists(path) && Guid.TryParse(System.IO.File.ReadAllText(path).Trim(), out var stored)) return stored.ToString();
+            System.IO.Directory.CreateDirectory(folder);
+            System.IO.File.WriteAllText(path, generated);
+        }
+        catch { /* A single process-scoped ID if local storage is unavailable. */ }
+        return generated;
+    }
+
+    private async Task RunSoftwareActivityAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested && IsAuthenticated)
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(8));
+                var version = AppSupport.CurrentVersion();
+                if (version == "—") version = "unknown";
+                var build = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "unknown";
+                await PostAsync<bool>("/rest/v1/rpc/record_software_activity", new
+                {
+                    p_installation_id = SoftwareInstallationId, p_platform = "windows",
+                    p_architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64",
+                    p_version = version, p_build = build,
+                    p_channel = version.Contains("beta", StringComparison.OrdinalIgnoreCase) ? "beta" : "stable"
+                }, authenticated: true, cancellationToken: timeout.Token);
+            }
+            catch { /* Analytics must never interrupt authentication or meetings. */ }
+            try { await Task.Delay(TimeSpan.FromMinutes(15), cancellationToken); }
+            catch (OperationCanceledException) { return; }
+        }
+    }
+
+    private string? _countryCaptureToken;
+
+    private async Task CaptureAccountCountryAsync()
+    {
+        var token = _accessToken;
+        if (token is null || _countryCaptureToken == token) return;
+        _countryCaptureToken = token;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+            using var request = new HttpRequestMessage(HttpMethod.Post,
+                "https://www.meetingflowapp.com/api/account/country");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await _http.SendAsync(request, timeout.Token);
+            response.EnsureSuccessStatusCode();
+            using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+            if (!result.RootElement.GetProperty("captured").GetBoolean() && _countryCaptureToken == token)
+                _countryCaptureToken = null;
+        }
+        catch
+        {
+            // Analytics must never interrupt sign-in. Retry on a later session.
+            if (_countryCaptureToken == token) _countryCaptureToken = null;
+        }
+    }
+
     private void SetSession(string? access, string? refresh)
     {
         _accessToken = access;
         _refreshToken = refresh;
+        _ = CaptureAccountCountryAsync();
 
         if (access is not null) CredentialService.Save(AccessTokenKey, access);
         else CredentialService.Delete(AccessTokenKey);
@@ -601,6 +688,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
     private async Task<SupabaseUser> GetUserAsync(CancellationToken cancellationToken = default)
     {
         var json = await GetJsonAsync("/auth/v1/user", authenticated: true, cancellationToken: cancellationToken);
+        _ = CaptureAccountCountryAsync();
         var id = json.GetProperty("id").GetString() ?? "";
         var email = json.TryGetProperty("email", out var e) ? e.GetString() : null;
         string? fullName = null, avatarUrl = null;
@@ -853,9 +941,17 @@ public sealed class SupabaseService : INotifyPropertyChanged
     }
 
     // ── Networking Helpers ────────────────────────────────
-    private async Task<T> PostAsync<T>(string path, object body, bool authenticated, CancellationToken cancellationToken = default)
+    public Task<List<BasicSyncRecord>> ReadBasicSyncAsync(string userId) =>
+        PostAsync<List<BasicSyncRecord>>("/rest/v1/rpc/read_basic_sync", new { }, authenticated: true, expectedUserId: userId);
+
+    public Task<BasicSyncRecord> WriteBasicSyncAsync(string userId, string key, long revision, System.Text.Json.Nodes.JsonObject payload, bool deleted) =>
+        PostAsync<BasicSyncRecord>("/rest/v1/rpc/write_basic_sync", new { p_key = key, p_expected_revision = revision, p_payload = payload, p_deleted = deleted }, authenticated: true, expectedUserId: userId);
+
+    private async Task<T> PostAsync<T>(string path, object body, bool authenticated, CancellationToken cancellationToken = default, string? expectedUserId = null)
     {
+        if (expectedUserId is not null && CurrentUser?.Id != expectedUserId) throw new SupabaseException("Account changed. Retry sync.");
         if (authenticated) await EnsureFreshSessionAsync(cancellationToken);
+        if (expectedUserId is not null && CurrentUser?.Id != expectedUserId) throw new SupabaseException("Account changed. Retry sync.");
         var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}{path}");
         request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         request.Headers.Add("apikey", AnonKey);
@@ -902,7 +998,9 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     private async Task<JsonElement> PostJsonAsync(string path, object body, bool authenticated, CancellationToken cancellationToken = default)
     {
+        if (expectedUserId is not null && CurrentUser?.Id != expectedUserId) throw new SupabaseException("Account changed. Retry sync.");
         if (authenticated) await EnsureFreshSessionAsync(cancellationToken);
+        if (expectedUserId is not null && CurrentUser?.Id != expectedUserId) throw new SupabaseException("Account changed. Retry sync.");
         var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}{path}");
         request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         request.Headers.Add("apikey", AnonKey);

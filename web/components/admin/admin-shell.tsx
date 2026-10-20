@@ -8,6 +8,7 @@ import {
   ArrowLeft,
   BadgePercent,
   HeartPulse,
+  Monitor,
   History,
   Layers,
   LayoutGrid,
@@ -48,6 +49,12 @@ const NAV: { label: string; items: NavItem[] }[] = [
         icon: LayoutGrid,
         hint: "Revenue, margin and consumption",
         exact: true,
+      },
+      {
+        name: "Software",
+        href: "/admin/software",
+        icon: Monitor,
+        hint: "Downloads, active app users and versions",
       },
       {
         name: "Telemetry",
@@ -356,7 +363,7 @@ export function AdminShell({
       ) : null}
 
       <div className="lg:ps-(--sidebar-width)">
-        <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-hairline-subtle bg-surface-base/85 px-4 backdrop-blur-xl md:px-6">
+        <header className="sticky top-0 z-20 flex h-12 items-center gap-3 border-b border-hairline-subtle bg-surface-base/85 px-4 backdrop-blur-xl md:px-6 transform-gpu">
           <button
             type="button"
             onClick={() => setOpen((value) => !value)}

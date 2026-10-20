@@ -7,7 +7,7 @@ const installer = "https://downloads.meetingflowapp.com/windows/MeetingFlow-win-
 const windowsAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
 
 beforeEach(() => {
-  Object.assign(appConfig.downloads, { windows: installer, windowsReady: false });
+  Object.assign(appConfig.downloads, { windows: installer, windowsReady: false, windowsVersion: undefined });
 });
 
 test("a configured installer stays unavailable until the release is explicitly enabled", () => {
@@ -53,4 +53,14 @@ test("macOS beta CTA identifies the version and links to its immutable artifact"
   assert.match(cta.detail, /Beta/);
   assert.ok(cta.detail.includes(appConfig.downloads.macVersion));
   assert.equal(cta.href, `https://downloads.meetingflowapp.com/mac/MeetingFlow-${mac?.version}.dmg`);
+});
+
+
+test("Windows download versions require an immutable matching installer filename", () => {
+  Object.assign(appConfig.downloads, { windowsReady: true, windowsVersion: "1.2.3" });
+  assert.equal(getReleases().find(r => r.id === "windows")?.version, undefined);
+  Object.assign(appConfig.downloads, { windows: "https://downloads.meetingflowapp.com/windows/MeetingFlow-1.2.3-win-x64-Setup.exe" });
+  assert.equal(getReleases().find(r => r.id === "windows")?.version, "1.2.3");
+  Object.assign(appConfig.downloads, { windowsVersion: "1.2.4" });
+  assert.equal(getReleases().find(r => r.id === "windows")?.version, undefined);
 });

@@ -1,3 +1,4 @@
+import { getReleases } from "@/lib/downloads";
 export const GTM_ID = "GTM-PC2534CM";
 export const CONSENT_KEY = "mf-cookie-consent-v1";
 export type TrackingConsent = { analytics: boolean; marketing: boolean };
@@ -19,6 +20,7 @@ export function isTrackingUrlAllowed(href: string) {
     if (!isMarketingPath(url.pathname)) return false;
     if (url.hash && !/^#[a-zA-Z0-9_-]{1,60}$/.test(url.hash)) return false;
     for (const [name, value] of url.searchParams) {
+      if (name === 'os' && url.pathname === '/download' && /^(mac-arm64|windows-x64)$/.test(value)) continue;
       if (!['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'fbclid', 'gclid'].includes(name)) return false;
       if (!/^[a-zA-Z0-9 _.-]{1,300}$/.test(value)) return false;
     }
@@ -38,6 +40,11 @@ export function parseConsent(raw: string | null): TrackingConsent | null {
 export function installerDetails(href: string) {
   try {
     const url = new URL(href);
+    if (url.protocol === "https:" && ["www.meetingflowapp.com", "meetingflowapp.com"].includes(url.hostname)) {
+      const release = getReleases().find(r => url.pathname === `/api/download/${r.id}` && r.status === "live");
+      if (!release || new URL(release.href).hostname !== "downloads.meetingflowapp.com") return null;
+      return installerDetails(release.href);
+    }
     if (url.protocol !== "https:" || url.hostname !== "downloads.meetingflowapp.com") return null;
     const file = url.pathname.split("/").pop() ?? "";
     if (/\.dmg$/i.test(file) && url.pathname.startsWith("/mac/")) {

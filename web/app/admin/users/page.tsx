@@ -1,3 +1,4 @@
+import { CountryFlag } from "@/components/admin/country-flag";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -343,6 +344,7 @@ export default async function AdminUsersPage({
                             <span className="truncate font-semibold text-ink group-hover:text-brand-300">
                               {row.full_name || row.email}
                             </span>
+                            <CountryFlag code={row.country_code} />
                             {row.is_staff ? (
                               <Tip content="Staff account — has access to this panel">
                                 <ShieldHalf
@@ -358,9 +360,6 @@ export default async function AdminUsersPage({
                           <span className="flex items-center gap-1.5 text-[11px] text-ink-faint">
                             {row.full_name ? (
                               <span className="truncate">{row.email}</span>
-                            ) : null}
-                            {row.country_code ? (
-                              <span className={NUM}>{row.country_code}</span>
                             ) : null}
                           </span>
                         </span>

@@ -674,6 +674,10 @@ struct SubscriptionView: View {
 
             }
 
+            Label(plan.id == "free" ? "Profiles stay on this device" : "Profile, context & settings sync", systemImage: "icloud")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Color.settingsSecondary)
+
             // Action Button
             if isCurrent {
                 HStack(spacing: 4) {

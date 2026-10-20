@@ -354,12 +354,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                         SessionStore.shared.reload(for: userID)
                         await ResponseCache.shared.switchScope(userID: userID)
                         await SubscriptionService.shared.refresh()
+                        await BasicSyncService.shared.start(userID: userID)
 
                         if UserDefaults.standard.bool(forKey: "companionModeEnabled") {
                             LocalWebServer.shared.stop()
                             LocalWebServer.shared.start()
                         }
                     } else {
+                        await BasicSyncService.shared.start(userID: nil)
                         SubscriptionService.shared.reset()
                         ProfileManager.shared.reload(for: nil)
                         SessionStore.shared.reload(for: nil)
@@ -1187,7 +1189,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.restoreUnifiedPanelIfAppropriate()
                 self?.retrySystemAudioIfPermissionGranted()
                 // Picks up changes made on the website or another device.
-                Task { @MainActor in await SubscriptionService.shared.refreshIfStale(maxAge: 60) }
+                Task { @MainActor in await SubscriptionService.shared.refreshIfStale(maxAge: 60); await BasicSyncService.shared.sync() }
             }
             .store(in: &cancellables)
     }

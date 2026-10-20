@@ -21,6 +21,13 @@ function isSecureDownload(href: string): boolean {
   catch { return false; }
 }
 
+/** A mutable "latest" alias cannot establish which installer was served. */
+function taggedWindowsVersion(href: string, version: string | undefined) {
+  if (!version || !/^[A-Za-z0-9][A-Za-z0-9._+\-]{0,63}$/.test(version)) return undefined;
+  try { return new URL(href).pathname.endsWith(`/MeetingFlow-${version}-win-x64-Setup.exe`) ? version : undefined; }
+  catch { return undefined; }
+}
+
 /**
  * A platform is only "live" when an actual artifact URL is configured. This is
  * derived rather than hard-coded so the site can never advertise a download
@@ -50,6 +57,7 @@ export function getReleases(): PlatformRelease[] {
     {
       id: "windows",
       name: "Windows",
+      version: taggedWindowsVersion(windows, appConfig.downloads.windowsVersion),
       requirement: "Windows 10 (2004) or later · x64",
       href: windows,
       // Gated on the explicit ship switch as well as the URL: see
@@ -140,4 +148,10 @@ export function buildDownloadCta(userAgent: string): DownloadCta {
     href: "/download",
     pageHref: "/download",
   };
+}
+
+
+/** Every website installer handoff passes through the first-party counter. */
+export function getInstallerDownloadHref(platform: PlatformId) {
+  return `/api/download/${platform}`;
 }

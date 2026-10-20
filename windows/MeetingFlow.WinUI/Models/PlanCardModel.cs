@@ -172,6 +172,8 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
                 features.Add(PrettyFeature(kv.Key));
         }
 
+        features.Add(plan.Id == "free" ? "Profiles stay on this device" : "Profile, context & settings sync");
+
         return new PlanCardModel
         {
             Id = plan.Id,
@@ -205,6 +207,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         int regionalCredits = d.CreditLimitUsd;
         var features = new List<string>(d.Extra);
 
+        features.Add(d.Id == "free" ? "Profiles stay on this device" : "Profile, context & settings sync");
         return new PlanCardModel
         {
             Id = d.Id,
