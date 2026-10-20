@@ -325,6 +325,8 @@ public sealed partial class SettingsWindow : Window
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
         InitializeUpdateMotion();
+        WireAppearanceSliders();
+        InitializeSyncCard();
         this.Closed += Window_Closed;
 
         // Initialize ComboBox selections once the visual tree is ready. Persona/profile
@@ -491,9 +493,35 @@ public sealed partial class SettingsWindow : Window
     }
 
     public BasicSyncService Sync => BasicSyncService.Shared;
-    public static Visibility SyncUpgradeVisibility(bool isPaid) => isPaid ? Visibility.Collapsed : Visibility.Visible;
-    public static Visibility SyncConflictVisibility(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
-    private async void BasicSync_Click(object sender, RoutedEventArgs e) => await Sync.SyncAsync();
+
+    // Device sync card (macOS BasicSyncStatusView). The tint says what needs attention: warning
+    // while versions differ on another device, green once synced, brand orange otherwise.
+    public Brush SyncTint(bool isPaid, bool needsReview, string status) =>
+        (Brush)Application.Current.Resources[
+            !isPaid ? "AccentOrange"
+            : needsReview ? "StatusWarning"
+            : status.StartsWith("Synced", StringComparison.Ordinal) ? "StatusSuccess"
+            : "AccentOrange"];
+    public Brush SyncTileFill(bool isPaid, bool needsReview, string status)
+    {
+        var color = ((SolidColorBrush)SyncTint(isPaid, needsReview, status)).Color;
+        return new SolidColorBrush(Windows.UI.Color.FromArgb(0x24, color.R, color.G, color.B));
+    }
+    public string SyncTitle(bool isPaid, bool isSyncing, string status) =>
+        !isPaid ? "Take your setup everywhere" : isSyncing ? "Syncing…" : status;
+    public string SyncSubtitle(bool isPaid) => isPaid
+        ? "Profiles, CV and preferences. Meeting history stays on this device."
+        : "Profiles, CV and preferences on Mac, Windows and web. Included with paid plans.";
+    public string SyncActionLabel(bool isPaid, bool isSyncing) => !isPaid ? "Upgrade" : isSyncing ? "Syncing…" : "Sync now";
+    public bool SyncActionEnabled(bool isPaid, bool isSyncing) => !isPaid || !isSyncing;
+    public bool SyncNotBusy(bool isSyncing) => !isSyncing;
+    public Visibility SyncReviewVisibility(bool isPaid, bool needsReview) => VisibilityFor(isPaid && needsReview);
+    public string SyncConflictText(string names) => $"Different on another device: {names}";
+    private async void SyncAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (!Sync.IsPaid) SelectTab(SettingsViewModel.SubscriptionTabIndex);
+        else await Sync.SyncAsync();
+    }
     private async void KeepLocalSync_Click(object sender, RoutedEventArgs e) => await Sync.ResolveConflictsAsync(false);
     private async void KeepCloudSync_Click(object sender, RoutedEventArgs e) => await Sync.ResolveConflictsAsync(true);
 
@@ -576,8 +604,8 @@ public sealed partial class SettingsWindow : Window
     {
         if (!ViewModel.CanDeleteActiveProfile) return;
         if (await ConfirmDestructiveAsync(
-                $"Delete {ViewModel.ActiveProfileName}?",
-                "This removes the saved profile and its interview preferences. This cannot be undone.",
+                $"Delete “{ViewModel.ActiveProfileName}”?",
+                "Its job details, résumé and answer settings are removed. Meetings already saved stay in History.",
                 "Delete Profile"))
         {
             ViewModel.DeleteActiveProfile();
@@ -624,15 +652,72 @@ public sealed partial class SettingsWindow : Window
         }
     }
 
+    // ── "Hold the slider to preview" (macOS AppearancePreviewController) ──
+    //
+    // Holding the opacity or text-size slider steps Settings out of the way and shows a sample overlay at
+    // the live values; letting go brings Settings back. The preview only follows a slider the user is
+    // touching: bindings set the value on load too, and that must not hide the window.
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _appearancePoll;
+    private bool _appearanceHeldByPointer;
+    private long _appearanceLastChange;
+
+    private void WireAppearanceSliders()
+    {
+        foreach (var slider in new[] { OverlayOpacitySlider, TranscriptFontSlider })
+        {
+            // The slider handles its own pointer events; listen for them anyway.
+            slider.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
+            {
+                _appearanceHeldByPointer = true;
+                BeginAppearancePreview(slider);
+            }), true);
+        }
+    }
+
+    private void BeginAppearancePreview(Slider slider)
+    {
+        _appearanceLastChange = Environment.TickCount64;
+        App.Current?.BeginAppearancePreview();
+        App.Current?.UpdateAppearancePreview(OverlayOpacitySlider.Value, TranscriptFontSlider.Value);
+        _appearancePoll ??= DispatcherQueue.CreateTimer();
+        _appearancePoll.Interval = TimeSpan.FromMilliseconds(60);
+        _appearancePoll.IsRepeating = true;
+        _appearancePoll.Tick -= AppearancePoll_Tick;
+        _appearancePoll.Tick += AppearancePoll_Tick;
+        _appearancePoll.Start();
+    }
+
     /// <summary>
-    /// Moving the opacity or text-size slider shows the real overlay (macOS
-    /// beginAppearancePreview). Only for a slider the user is touching: bindings set the
-    /// value on load too, and that must not pop the overlay up.
+    /// Ends the preview when the mouse button is up. Polling the button, rather than waiting for a
+    /// release event, means a release the slider swallowed can never leave Settings invisible. A
+    /// keyboard-driven change has no button, so it ends a moment after the last key.
     /// </summary>
+    private void AppearancePoll_Tick(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    {
+        var buttonDown = (GetAsyncKeyState(0x01) & 0x8000) != 0;
+        var idle = Environment.TickCount64 - _appearanceLastChange > 1200;
+        if (buttonDown || (!_appearanceHeldByPointer && !idle)) return;
+        EndAppearancePreview();
+    }
+
+    private void EndAppearancePreview()
+    {
+        _appearancePoll?.Stop();
+        _appearanceHeldByPointer = false;
+        App.Current?.EndAppearancePreview();
+    }
+
     private void AppearanceSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
-        if (sender is Slider { FocusState: not FocusState.Unfocused } && e.OldValue != e.NewValue)
-            App.Current?.PreviewOverlayAppearance();
+        if (sender is not Slider { FocusState: not FocusState.Unfocused } slider || e.OldValue == e.NewValue) return;
+        _appearanceLastChange = Environment.TickCount64;
+        // A keyboard change starts the preview too; the pointer path already has.
+        if (_appearancePoll is not { IsRunning: true }) BeginAppearancePreview(slider);
+        // The value binds to the preference in the same turn; draw from the slider itself so the sample is never a step behind.
+        App.Current?.UpdateAppearancePreview(OverlayOpacitySlider.Value, TranscriptFontSlider.Value);
     }
 
     // ── Microphone test (macOS parity): a few seconds of level, then stop. ──
@@ -684,6 +769,7 @@ public sealed partial class SettingsWindow : Window
             _micTestHeard = false;
             MicTestLabel.Text = "Say something…";
             MicTestLabel.Foreground = SafeBrush("TextSecondary");
+            MicTestLevel.Visibility = Visibility.Visible;
             MicTestPanel.Visibility = Visibility.Visible;
             MicTestButton.Visibility = Visibility.Collapsed;
             capture.StartRecording();
@@ -698,8 +784,17 @@ public sealed partial class SettingsWindow : Window
         {
             AppLogger.Core.Warning($"Microphone test failed: {ex.Message}");
             StopMicTest();
+            // The message replaces the Test button for a few seconds, without a level bar that has nothing to show.
             MicTestLabel.Text = "Couldn't open the microphone";
+            MicTestLabel.Foreground = SafeBrush("StatusWarning");
+            MicTestLevel.Visibility = Visibility.Collapsed;
             MicTestPanel.Visibility = Visibility.Visible;
+            MicTestButton.Visibility = Visibility.Collapsed;
+            _micTestTimer = DispatcherQueue.CreateTimer();
+            _micTestTimer.Interval = TimeSpan.FromSeconds(4);
+            _micTestTimer.IsRepeating = false;
+            _micTestTimer.Tick += (_, _) => StopMicTest();
+            _micTestTimer.Start();
         }
     }
 
@@ -1194,6 +1289,14 @@ public sealed partial class SettingsWindow : Window
             selectedHighlight.GradientStops[0].Color = Color.FromArgb(isLight ? (byte)51 : (byte)18, 255, 255, 255);
             selectedHighlight.GradientStops[1].Color = Color.FromArgb(3, 255, 255, 255);
         }
+        if (RootGrid.Resources["SidebarSelectedEdge"] is LinearGradientBrush selectedEdge
+            && selectedEdge.GradientStops.Count >= 3)
+        {
+            // Light scheme: the rim is ink, not white, or it vanishes against a pale sidebar.
+            selectedEdge.GradientStops[0].Color = isLight ? Color.FromArgb(46, 17, 24, 39) : Color.FromArgb(56, 255, 255, 255);
+            selectedEdge.GradientStops[1].Color = isLight ? Color.FromArgb(10, 17, 24, 39) : Color.FromArgb(10, 255, 255, 255);
+            selectedEdge.GradientStops[2].Color = isLight ? Color.FromArgb(20, 17, 24, 39) : Color.FromArgb(20, 255, 255, 255);
+        }
         SetSettingsBrush("SidebarAccent", isLight ? Color.FromArgb(32, 14, 116, 144) : Color.FromArgb(22, 125, 211, 252));
         SetSettingsBrush("GlassHighlight", isLight ? Color.FromArgb(85, 255, 255, 255) : Color.FromArgb(38, 255, 255, 255));
         // Both of these were added as fixed white values and so disappeared in light theme:
@@ -1277,6 +1380,8 @@ public sealed partial class SettingsWindow : Window
     {
         _resumeWindowClosed = true;
         StopMicTest();
+        EndAppearancePreview();
+        DetachSyncCard();
         _windowSizeConstraints.Dispose();
         try
         {

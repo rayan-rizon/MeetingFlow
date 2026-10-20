@@ -158,9 +158,10 @@ public sealed class LanguageHandlingTests
     [InlineData("")]
     public void CloudQualitySupportUsesTheActualFallbackEngine(string selected)
     {
-        Assert.Equal("nova_3", SpeechLaneRouting.Engine("cloud_quality", selected, interviewer: true));
-        Assert.False(TranscriptionLanguageSupport.IsSupported("cloud_quality", selected, "Korean"));
-        Assert.Contains("Soniox", TranscriptionLanguageSupport.Describe("cloud_quality", selected, "Korean").Message);
+        // macOS TranscriptionRoutingMode.liveEngine: an on-device pick under Cloud Quality runs on Soniox.
+        Assert.Equal("soniox", SpeechLaneRouting.Engine("cloud_quality", selected, interviewer: true));
+        Assert.True(TranscriptionLanguageSupport.IsSupported("cloud_quality", selected, "Korean"));
+        Assert.Contains("Korean", TranscriptionLanguageSupport.Describe("cloud_quality", selected, "Korean").Message);
     }
 
     [Fact]

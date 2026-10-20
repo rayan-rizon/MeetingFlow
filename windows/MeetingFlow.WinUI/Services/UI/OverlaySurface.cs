@@ -1,0 +1,39 @@
+using System;
+
+namespace MeetingFlow.WinUI.Services;
+
+/// <summary>
+/// How much of the desktop shows through the live panel, and how the glass is built from the
+/// "Window Opacity" setting. macOS parity: <c>OverlaySurface</c> in <c>LiquidGlassSupport.swift</c>.
+/// </summary>
+/// <remarks>
+/// The setting weighs the material, never the text. At the slider's floor the panel is nearly clear
+/// glass: an 8% charcoal tint and NO blur. Blur crossfades in only above 60%, capped at half strength,
+/// so even at 100% the panel reads as a calm surface, not frosted glass.
+/// </remarks>
+internal static class OverlaySurface
+{
+    public const double Minimum = 0.2;
+    public const double Maximum = 1.0;
+
+    /// <summary>0 at the most see-through setting, 1 at solid.</summary>
+    public static double Weight(double opacity) =>
+        (Math.Clamp(opacity, Minimum, Maximum) - Minimum) / (Maximum - Minimum);
+
+    /// <summary>The blurred layer's strength: none up to 60%, then gentle, capped at 0.5.</summary>
+    public static double MaterialOpacity(double opacity) => Math.Min(0.5, Math.Max(0, Weight(opacity) - 0.5));
+
+    /// <summary>The flat surface colour's strength: clearly see-through at the low end, near-solid at the top.</summary>
+    public static double SurfaceAlpha(double opacity) => 0.08 + Weight(opacity) * 0.66;
+
+    /// <summary>
+    /// The transcript and answer cards' own backing. The slider mostly changes the panel around them; the
+    /// text keeps a floor that stays readable over a busy page. Light mode needs more: dark text on a light,
+    /// busy page has less contrast to spare.
+    /// </summary>
+    public static double ReadingSurfaceAlpha(double opacity, bool isDark)
+    {
+        var alpha = 0.50 + Weight(opacity) * 0.30;
+        return isDark ? alpha : Math.Min(0.96, alpha + 0.34);
+    }
+}

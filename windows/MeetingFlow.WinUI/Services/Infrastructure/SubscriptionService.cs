@@ -658,7 +658,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 Subscription = Subscription,
                 UsageSummary = UsageSummary,
                 CreditStatus = CreditStatus,
-                CachedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds()
+                CachedAtUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                UserId = SupabaseService.Shared.CurrentUser?.Id
             };
             var jsonBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(cache));
             var protectedBytes = ProtectedData.Protect(jsonBytes, null, DataProtectionScope.CurrentUser);
@@ -676,6 +677,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             var jsonBytes = ProtectedData.Unprotect(protectedBytes, null, DataProtectionScope.CurrentUser);
             var cache = JsonSerializer.Deserialize<SubscriptionCacheData>(Encoding.UTF8.GetString(jsonBytes));
             if (cache == null) return false;
+            // Another account's plan must never stand in for this one's (macOS cachedUserKey).
+            if (cache.UserId is null || cache.UserId != SupabaseService.Shared.CurrentUser?.Id) return false;
 
             var age = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - cache.CachedAtUnix;
             if (age > MaxGracePeriodHours * 3600)
@@ -712,6 +715,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         public UsageSummaryRow? UsageSummary { get; set; }
         public CreditStatusRow? CreditStatus { get; set; }
         public long CachedAtUnix { get; set; }
+        /// <summary>Whose subscription this cache holds.</summary>
+        public string? UserId { get; set; }
     }
 
     // ── Checkout ──────────────────────────────────────────

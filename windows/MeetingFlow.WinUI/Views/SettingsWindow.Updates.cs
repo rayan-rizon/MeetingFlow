@@ -27,9 +27,8 @@ public sealed partial class SettingsWindow
     private void InitializeUpdateMotion()
     {
         ViewModel.UpdateTextSwapRequested += () => _ = SwapUpdateTextAsync();
+        // The two Restart buttons are PrimaryPillButtons, which own their press feedback.
         AttachPressFeedback(CheckUpdatesButton);
-        AttachPressFeedback(RestartUpdateButton);
-        AttachPressFeedback(BannerRestartButton);
     }
 
     private string? _lastUpdateButtonLabel;

@@ -31,13 +31,28 @@ public sealed class BasicSyncService : INotifyPropertyChanged
     public string Status { get => _status; private set { _status = value; PropertyChanged?.Invoke(this, new(nameof(Status))); } }
     public bool IsPaid => !SubscriptionService.Shared.IsFreePlan;
     public bool HasConflicts => _conflicts.Count > 0;
+    /// <summary>The profiles and preferences that differ on another device, by name (macOS <c>conflictNames</c>).</summary>
+    public string ConflictNames => string.Join(", ", _conflicts.Values.Select(row =>
+        row.Payload["profileName"] is JsonValue name && name.TryGetValue<string>(out var text) ? text
+        : row.Key.StartsWith("profile:", StringComparison.Ordinal) ? "Deleted profile" : "Shared preference").Order());
+    public bool IsSyncing => _busy;
     private Dictionary<string, BasicSyncRecord> _baseline = new();
     private Dictionary<string, BasicSyncRecord> _conflicts = new();
     private string? _userId;
     private Guid _generation;
     private DispatcherQueue? _dispatcher;
     private CancellationTokenSource? _debounce;
-    private bool _applying, _busy, _observing;
+    private bool _applying, _observing, _busyState;
+    private bool _busy
+    {
+        get => _busyState;
+        set
+        {
+            if (_busyState == value) return;
+            _busyState = value;
+            PropertyChanged?.Invoke(this, new(nameof(IsSyncing)));
+        }
+    }
     private static readonly JsonSerializerOptions Camel = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
 
     public async Task StartAsync(string? userId, DispatcherQueue? dispatcher = null)
@@ -201,7 +216,11 @@ public sealed class BasicSyncService : INotifyPropertyChanged
             AppPreferences.Shared.SyncSettingsAccount = user;
         } catch { Status = "Could not load account preferences. Retry sync."; }
     }
-    private void NotifyConflicts() => PropertyChanged?.Invoke(this, new(nameof(HasConflicts)));
+    private void NotifyConflicts()
+    {
+        PropertyChanged?.Invoke(this, new(nameof(HasConflicts)));
+        PropertyChanged?.Invoke(this, new(nameof(ConflictNames)));
+    }
     private static string StatePath(string user) => Path.Combine(LocalDataScope.ScopedDirectory(user), "basic-sync-state.json");
     private static string Context(string user) => $"basic-sync:{user}";
     private void Persist(string user) { Directory.CreateDirectory(LocalDataScope.ScopedDirectory(user)); LocalDataProtection.WriteFile(StatePath(user), JsonSerializer.SerializeToUtf8Bytes(_baseline), Context(user)); }

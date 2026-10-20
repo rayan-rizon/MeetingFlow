@@ -53,6 +53,13 @@ public sealed class MeetingsPage : UserControl
     public MeetingsPage(Func<string, SolidColorBrush> ink, Func<IntPtr> windowHandle)
     {
         _ink = ink; _windowHandle = windowHandle;
+        // Today's meetings run across the top, above the list and the open meeting (macOS
+        // HistoryDataView: TodayMeetingsStrip, then SessionHistoryView).
+        var page = new Grid();
+        page.RowDefinitions.Add(new() { Height = GridLength.Auto });
+        page.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
+        page.Children.Add(new TodayMeetingsStrip(_ink));
+
         var root = new Grid();
         root.ColumnDefinitions.Add(new() { Width = new GridLength(264) });
         root.ColumnDefinitions.Add(new() { Width = new GridLength(1) });
@@ -60,7 +67,9 @@ public sealed class MeetingsPage : UserControl
         root.Children.Add(BuildSidebar());
         var divider = new Border { Background = _ink("CardBorder") }; Grid.SetColumn(divider, 1); root.Children.Add(divider);
         Grid.SetColumn(_detail, 2); root.Children.Add(_detail);
-        Content = root;
+        Grid.SetRow(root, 1);
+        page.Children.Add(root);
+        Content = page;
         _search.TextChanged += (_, _) => RebuildList();
         _undoTimer.Tick += (_, _) => HideUndo();
         _listScroll.KeyDown += OnListKeyDown;
@@ -143,7 +152,6 @@ public sealed class MeetingsPage : UserControl
         _countLine.Foreground = _ink("TextSecondary");
         heading.Children.Add(_countLine);
         top.Children.Add(heading);
-        top.Children.Add(new TodayMeetingsStrip(_ink));
         _search.CornerRadius = new CornerRadius(9);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(_search, "Search meetings");
         top.Children.Add(_search);

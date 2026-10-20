@@ -92,9 +92,12 @@ public sealed class FallbackPlanCatalogueParityTests
     }
 
     [Fact]
-    public void AnnualPricing_IsFifteenPercentOffTwelveMonths()
+    public void AnnualPricing_MatchesTheSharedPriceTable()
     {
-        var pro = Plan("pro");
-        Assert.Equal((int)(1_499 * 12 * 0.85), pro.AnnualPriceUsdCents);
+        // macOS SubscriptionPlan.annualPriceUsdCents, web/lib/plans.ts and the billing
+        // catalogue migration all use fixed annual prices: $99.99, $149.99 and $199.99.
+        Assert.Equal(9_999, Plan("starter").AnnualPriceUsdCents);
+        Assert.Equal(14_999, Plan("pro").AnnualPriceUsdCents);
+        Assert.Equal(19_999, Plan("unlimited").AnnualPriceUsdCents);
     }
 }

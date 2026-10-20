@@ -19,6 +19,13 @@ public sealed class AppIcon : ContentControl
     {
         ["waveform-mic"] = "M2 10V14 M5 7V17 M8 3V21 M11 7V17 M14 10V14 M18 8A2 2 0 0 1 22 8V13A2 2 0 0 1 18 13Z M17 12V13A3 4 0 0 0 23 13V12 M20 17V21 M18 21H22",
         ["boost"] = "M12 2L3 13H9L8 22L18 8H12Z M23 19A4 4 0 1 1 15 19A4 4 0 1 1 23 19 M19 17V19L21 20",
+        // Calendar surfaces (SF video.fill, person.3, calendar, person.wave.2): the library has no
+        // equivalents, so these are drawn on the same 24-unit grid and stroke weight.
+        ["video"] = "M3 7.5A2.5 2.5 0 0 1 5.5 5H14A2.5 2.5 0 0 1 16.5 7.5V16.5A2.5 2.5 0 0 1 14 19H5.5A2.5 2.5 0 0 1 3 16.5Z M16.5 10.5L21 8V16L16.5 13.5",
+        ["users"] = "M9 11A3.5 3.5 0 1 0 9 4A3.5 3.5 0 0 0 9 11Z M2.5 20C2.5 16.7 5.4 14.5 9 14.5S15.5 16.7 15.5 20 M16 4.4A3.4 3.4 0 0 1 16 10.8 M18 14.8C20.3 15.4 21.5 17.2 21.5 20",
+        ["calendar"] = "M5.5 5H18.5A2.5 2.5 0 0 1 21 7.5V18.5A2.5 2.5 0 0 1 18.5 21H5.5A2.5 2.5 0 0 1 3 18.5V7.5A2.5 2.5 0 0 1 5.5 5Z M3 10H21 M8 3V6.5 M16 3V6.5",
+        ["cloud-check"] = "M7 19A4.5 4.5 0 0 1 6.4 10.1A6.5 6.5 0 0 1 18.6 8.9A4.6 4.6 0 0 1 17.5 19Z M9.5 14.2L11.6 16.3L15.2 12.2",
+        ["presentation"] = "M3 4H21 M5 4V14.5A1.5 1.5 0 0 0 6.5 16H17.5A1.5 1.5 0 0 0 19 14.5V4 M12 16V20.5 M8.5 20.5H15.5",
     };
 
     private readonly record struct Symbol(string Name, bool Fill = false);

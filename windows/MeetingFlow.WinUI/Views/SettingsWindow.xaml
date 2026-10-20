@@ -61,6 +61,13 @@
             <SolidColorBrush x:Key="SidebarHoverFill" Color="#0BFFFFFF"/>
             <SolidColorBrush x:Key="SidebarHoverStroke" Color="#12FFFFFF"/>
             <SolidColorBrush x:Key="SidebarFocus" Color="#FF7DD3FC"/>
+            <!-- macOS SettingsNavigationButtonStyle selection rim: white@0.22 top-leading, primary@0.04
+                 mid, white@0.08 bottom-trailing (dark scheme) — catches light like glass, never a flat ring. -->
+            <LinearGradientBrush x:Key="SidebarSelectedEdge" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Color="#38FFFFFF" Offset="0"/>
+                <GradientStop Color="#0AFFFFFF" Offset="0.5"/>
+                <GradientStop Color="#14FFFFFF" Offset="1"/>
+            </LinearGradientBrush>
             <LinearGradientBrush x:Key="SidebarSelectedHighlight" StartPoint="0,0" EndPoint="0,1">
                 <GradientStop Color="#12FFFFFF" Offset="0"/>
                 <GradientStop Color="#03FFFFFF" Offset="1"/>
@@ -86,7 +93,7 @@
                 <Setter Property="HorizontalContentAlignment" Value="Center"/>
                 <Setter Property="UseSystemFocusVisuals" Value="True"/>
                 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-                    <Border x:Name="ActionSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+                    <Border x:Name="ActionSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" BackgroundSizing="OuterBorderEdge">
                         <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
                             <VisualState x:Name="Normal"/>
                             <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="ActionSurface.Opacity" Value="0.88"/></VisualState.Setters></VisualState>
@@ -232,7 +239,7 @@
                     <Border x:Name="NavigationSelectionCapsule" Height="40" Width="220"
                         HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,12,0,0"
                         CornerRadius="20" Background="{StaticResource SidebarSelected}"
-                        BorderBrush="{StaticResource SidebarSelectedStroke}" BorderThickness="0.5"
+                        BorderBrush="{StaticResource SidebarSelectedEdge}" BorderThickness="1"
                         IsHitTestVisible="False">
                         <Border CornerRadius="20" Background="{StaticResource SidebarSelectedHighlight}"/>
                     </Border>
@@ -394,17 +401,8 @@
                         <TextBlock Text="{x:Bind ViewModel.UpdateReadyVersionLine, Mode=OneWay}" FontSize="11"
                                    Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
                     </StackPanel>
-                    <Button x:Name="BannerRestartButton" Grid.Column="2" Content="Restart" CornerRadius="14" MinHeight="28"
-                            Command="{x:Bind ViewModel.CheckForUpdatesCommand}" VerticalAlignment="Center"
-                            Background="{StaticResource PrimaryPillFill}" Foreground="White"
-                            BorderThickness="1" BorderBrush="{StaticResource PrimaryPillEdge}" FontWeight="SemiBold">
-                        <Button.Resources>
-                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
-                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
-                            <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
-                            <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
-                        </Button.Resources>
-                    </Button>
+                    <controls:PrimaryPillButton x:Name="BannerRestartButton" Grid.Column="2" Content="Restart"
+                            Command="{x:Bind ViewModel.CheckForUpdatesCommand}" VerticalAlignment="Center"/>
                 </Grid>
 
                 <Grid Grid.Row="3" Margin="12,8,12,12">
@@ -453,19 +451,10 @@
                                       VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                         </Grid>
                     </Button>
-                    <Button Content="Sign In" HorizontalAlignment="Stretch" CornerRadius="14" MinHeight="32"
-                            FontSize="12" FontWeight="SemiBold" Background="{StaticResource PrimaryPillFill}" Foreground="White"
-                            BorderThickness="1" BorderBrush="{StaticResource PrimaryPillEdge}"
+                    <controls:PrimaryPillButton Content="Sign In" HorizontalAlignment="Stretch" MinHeight="32"
                             Command="{x:Bind ViewModel.SignInCommand}"
                             Visibility="{x:Bind InverseVisibility(ViewModel.IsAuthenticated), Mode=OneWay}"
-                            AutomationProperties.Name="Sign in">
-                        <Button.Resources>
-                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
-                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
-                                <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
-                                <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
-                            </Button.Resources>
-                    </Button>
+                            AutomationProperties.Name="Sign in"/>
                 </Grid>
             </Grid>
         </Border>
@@ -494,25 +483,53 @@
                     <!-- Header with icon -->
                     <StackPanel Spacing="4"><TextBlock Text="Meeting Setup" Style="{StaticResource PageTitle}"/><TextBlock Text="Shape the meeting context and the way assistance responds." FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
 
-                    <Border Padding="16" CornerRadius="12" BorderThickness="1" BorderBrush="{StaticResource CardBorder}" Background="{StaticResource CardBg}">
-                        <StackPanel Spacing="10">
-                            <TextBlock Text="Device sync" FontWeight="SemiBold"/>
-                            <TextBlock Text="Profiles, CV text, context and shared preferences sync on paid plans. Meeting history and audio stay local." TextWrapping="Wrap" FontSize="12"/>
-                            <TextBlock Text="{x:Bind Sync.Status, Mode=OneWay}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondary}" Visibility="{x:Bind SyncConflictVisibility(Sync.IsPaid), Mode=OneWay}"/>
-                            <StackPanel Spacing="8" Visibility="{x:Bind SyncUpgradeVisibility(Sync.IsPaid), Mode=OneWay}">
-                                <Button Content="Upgrade to sync" Click="AccountPlanBilling_Click" Style="{StaticResource SubscriptionActionStyle}" Padding="16,8" CornerRadius="18"/>
-                                <TextBlock Text="Included with Starter, Pro and Premium. Your current profiles stay saved on this PC." TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind SyncConflictVisibility(Sync.IsPaid), Mode=OneWay}">
-                                <Button Content="Sync now" Click="BasicSync_Click"/>
-                                <HyperlinkButton Content="Manage on web" NavigateUri="https://www.meetingflowapp.com/dashboard/profiles"/>
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind SyncConflictVisibility(Sync.HasConflicts), Mode=OneWay}">
-                                <Button Content="Keep this device’s versions" Click="KeepLocalSync_Click"/>
-                                <Button Content="Use cloud versions" Click="KeepCloudSync_Click"/>
+                    <!-- Device sync (macOS BasicSyncStatusView): one row of what sync is doing and the one
+                         action that matters. The section title already says "Device sync". -->
+                    <controls:ModernSettingsSection Title="Device sync" IconGlyph="ph:cloud">
+                        <StackPanel Spacing="14">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <!-- The tile, title and button are driven from SettingsWindow.SyncCard.cs so a state change
+                                     can animate: the icon crossfades (cloud, spinning arrows, cloud-check, warning) and the
+                                     title swaps with a short rise, as the macOS card's text does. -->
+                                <Border x:Name="SyncTile" Width="36" Height="36" CornerRadius="9" VerticalAlignment="Center"
+                                        AutomationProperties.AccessibilityView="Raw" RenderTransformOrigin="0.5,0.5">
+                                    <controls:AppIcon x:Name="SyncTileIcon" Glyph="ph:cloud" FontSize="18"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SyncTitleText"
+                                               FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"
+                                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                               AutomationProperties.LiveSetting="Polite"/>
+                                    <TextBlock x:Name="SyncSubtitleText"
+                                               FontSize="12" Foreground="{StaticResource TextSecondary}"
+                                               TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                                <controls:PrimaryPillButton x:Name="SyncActionButton" Grid.Column="2" VerticalAlignment="Center" Padding="14,6"
+                                        Click="SyncAction_Click" MinWidth="112">
+                                    <StackPanel Orientation="Horizontal" Spacing="7" HorizontalAlignment="Center">
+                                        <controls:AppIcon x:Name="SyncButtonIcon" Glyph="ph:arrows-clockwise" FontSize="13"/>
+                                        <TextBlock x:Name="SyncActionText"/>
+                                    </StackPanel>
+                                </controls:PrimaryPillButton>
+                            </Grid>
+                            <StackPanel Spacing="8" Visibility="{x:Bind SyncReviewVisibility(Sync.IsPaid, Sync.HasConflicts), Mode=OneWay}">
+                                <TextBlock Text="{x:Bind SyncConflictText(Sync.ConflictNames), Mode=OneWay}"
+                                           FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Content="Keep this device" Click="KeepLocalSync_Click" CornerRadius="14"
+                                            IsEnabled="{x:Bind SyncNotBusy(Sync.IsSyncing), Mode=OneWay}"/>
+                                    <Button Content="Use cloud" Click="KeepCloudSync_Click" CornerRadius="14"
+                                            IsEnabled="{x:Bind SyncNotBusy(Sync.IsSyncing), Mode=OneWay}"/>
+                                </StackPanel>
                             </StackPanel>
                         </StackPanel>
-                    </Border>
+                    </controls:ModernSettingsSection>
 
                     <!-- Active Profile — macOS ProfileHeaderView parity. The picker is
                          intentionally part of the setup page so changing profiles is
@@ -545,21 +562,25 @@
                                         </DataTemplate>
                                     </ComboBox.ItemTemplate>
                                 </controls:RoundedComboBox>
-                                <Button Width="38" Height="28" MinWidth="0" MinHeight="28" Padding="0" CornerRadius="14"
-                                        AutomationProperties.Name="Rename active profile" ToolTipService.ToolTip="Rename profile"
-                                        Click="RenameProfileBtn_Click">
-                                    <controls:AppIcon Glyph="&#xE8AC;" FontSize="13"/>
+                                <!-- Rename and delete live together in one menu (macOS ProfileHeaderView):
+                                     delete used to be a bare button that removed the profile on one click. -->
+                                <Button Width="28" Height="28" MinWidth="0" MinHeight="28" Padding="0" CornerRadius="14"
+                                        AutomationProperties.Name="Profile actions" ToolTipService.ToolTip="Rename or delete this profile">
+                                    <controls:AppIcon Glyph="&#xE712;" FontSize="12"/>
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                            <MenuFlyoutItem Text="Rename…" Click="RenameProfileBtn_Click"/>
+                                            <MenuFlyoutSeparator/>
+                                            <MenuFlyoutItem x:Name="DeleteProfileBtn" Text="Delete Profile…" Click="DeleteProfileBtn_Click"
+                                                            Foreground="{StaticResource AccentRed}"
+                                                            IsEnabled="{x:Bind ViewModel.CanDeleteActiveProfile, Mode=OneWay}"/>
+                                        </MenuFlyout>
+                                    </Button.Flyout>
                                 </Button>
-                                <Button x:Name="DeleteProfileBtn" Width="38" Height="28" MinWidth="0" MinHeight="28" Padding="0" CornerRadius="14"
-                                        AutomationProperties.Name="Delete active profile" ToolTipService.ToolTip="Delete active profile"
-                                        Visibility="{x:Bind VisibilityFor(ViewModel.CanDeleteActiveProfile), Mode=OneWay}"
-                                        Click="DeleteProfileBtn_Click" IsEnabled="{x:Bind ViewModel.CanDeleteActiveProfile, Mode=OneWay}">
-                                    <controls:AppIcon Glyph="&#xE74D;" FontSize="13" Foreground="{StaticResource AccentRed}"/>
-                                </Button>
-                                <Button Width="38" Height="28" MinWidth="0" MinHeight="28" Padding="0" CornerRadius="14"
-                                        AutomationProperties.Name="Add new profile" ToolTipService.ToolTip="Add new profile"
+                                <Button Width="28" Height="28" MinWidth="0" MinHeight="28" Padding="0" CornerRadius="14"
+                                        AutomationProperties.Name="Add new profile" ToolTipService.ToolTip="Add New Profile"
                                         Click="AddProfileBtn_Click" IsEnabled="{x:Bind ViewModel.CanCreateProfile, Mode=OneWay}">
-                                    <controls:AppIcon Glyph="plus-circle" FontSize="14"/>
+                                    <controls:AppIcon Glyph="&#xE710;" FontSize="12"/>
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -634,33 +655,20 @@
                                         </DataTemplate>
                                     </Button.ContentTemplate>
                                 </Button>
-                                <Button Grid.Column="1"
+                                <controls:PrimaryPillButton Grid.Column="1"
                                         x:Name="PasteParseBtn"
                                         Content="Parse &amp; Autofill"
                                         Click="PasteParseBtn_Click" IsEnabled="{x:Bind ViewModel.CanParseProfile, Mode=OneWay}"
-                                        HorizontalAlignment="Stretch"
-                                        Padding="12,6"
-                                        CornerRadius="14"
-                                        Background="{StaticResource PrimaryPillFill}"
-                                        BorderBrush="{StaticResource PrimaryPillEdge}"
-                                        BorderThickness="1"
-                                        Foreground="White"
-                                        FontWeight="SemiBold">
-                                    <Button.Resources>
-                                <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
-                                <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
-                                <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
-                                <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
-                            </Button.Resources>
-                                    <Button.ContentTemplate>
+                                        HorizontalAlignment="Stretch">
+                                    <controls:PrimaryPillButton.ContentTemplate>
                                         <DataTemplate>
                                             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                                                 <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE9D9;" FontSize="14"/>
-                                                <TextBlock Text="{Binding}" FontSize="13"/>
+                                                <TextBlock Text="{Binding}"/>
                                             </StackPanel>
                                         </DataTemplate>
-                                    </Button.ContentTemplate>
-                                </Button>
+                                    </controls:PrimaryPillButton.ContentTemplate>
+                                </controls:PrimaryPillButton>
                             </Grid>
                             <TextBlock x:Name="ProfileParseErrorText"
                                        FontSize="12"
@@ -870,7 +878,7 @@
                                 <StackPanel x:Name="MicTestPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" VerticalAlignment="Center">
                                     <ProgressBar x:Name="MicTestLevel" Width="70" Minimum="0" Maximum="1" Value="0" VerticalAlignment="Center"
                                                  Foreground="{StaticResource StatusSuccess}" AutomationProperties.Name="Microphone level"/>
-                                    <TextBlock x:Name="MicTestLabel" Text="Say something…" FontSize="10.5" Width="84" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="MicTestLabel" Text="Say something…" FontSize="10.5" MinWidth="84" TextWrapping="NoWrap" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                                 </StackPanel>
                                 <Button x:Name="MicTestButton" Content="Test" Click="MicTestButton_Click" CornerRadius="12" Padding="10,3" MinHeight="26" FontSize="11"
                                         AutomationProperties.Name="Test microphone" ToolTipService.ToolTip="Check the microphone level for a few seconds"/>
@@ -1438,7 +1446,7 @@
                                     </Border>
                                 </Grid>
                                 <TextBlock Text="How much of your screen shows through the panel. Text always stays solid. Hold the slider to preview it on the overlay." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-                                 <Slider Minimum="0.2" Maximum="1.0" ValueChanged="AppearanceSlider_ValueChanged"
+                                 <Slider x:Name="OverlayOpacitySlider" Minimum="0.2" Maximum="1.0" ValueChanged="AppearanceSlider_ValueChanged"
                                     AutomationProperties.Name="Overlay opacity"
                                         Value="{x:Bind ViewModel.OverlayOpacity, Mode=TwoWay}"
                                         StepFrequency="0.05"/>
@@ -1456,7 +1464,7 @@
                                     </Border>
                                 </Grid>
                                 <TextBlock Text="Hold the slider to preview it on the overlay." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-                                <Slider Minimum="10" Maximum="24" ValueChanged="AppearanceSlider_ValueChanged"
+                                <Slider x:Name="TranscriptFontSlider" Minimum="10" Maximum="24" ValueChanged="AppearanceSlider_ValueChanged"
                                     AutomationProperties.Name="Transcript font size"
                                         Value="{x:Bind ViewModel.TranscriptFontSize, Mode=TwoWay}"
                                         StepFrequency="1"/>
@@ -1529,7 +1537,7 @@
 
                     <controls:ModernSettingsSection Title="Data management" IconGlyph="ph:trash">
                         <StackPanel Spacing="12">
-                            <TextBlock Text="{x:Bind ViewModel.StorageMessage, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock Text="{x:Bind ViewModel.StorageMessage, Mode=OneWay}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind IsTextVisible(ViewModel.StorageMessage), Mode=OneWay}"/>
                             <Button Content="Retry saving history" Command="{x:Bind ViewModel.RetrySavingHistoryCommand}" Visibility="{x:Bind IsTextVisible(ViewModel.StorageMessage), Mode=OneWay}"/>
                             <Grid ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
@@ -1537,7 +1545,7 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Response Cache" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                                    <TextBlock Text="Response cache" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     <TextBlock Text="Clear cached AI responses to free up space." FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Clear Cache"
@@ -1569,12 +1577,12 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Reset Everything" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentRed}"/>
+                                    <TextBlock Text="Reset everything" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentRed}"/>
                                     <TextBlock Text="Clears all history, cache, and resets all settings." FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <Button Grid.Column="1" Content="Wipe All Data"
                                         Click="WipeAllData_Click"
-                                        Background="#FFEF4444" Foreground="White"
+                                        Foreground="{StaticResource AccentRed}"
                                         VerticalAlignment="Center"/>
                             </Grid>
 
@@ -1586,12 +1594,12 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Delete Account" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentRed}"/>
+                                    <TextBlock Text="Delete account" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentRed}"/>
                                     <TextBlock Text="Permanently deletes your account, usage and saved profiles from our servers, then wipes this PC." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Button x:Name="DeleteAccountButton" Grid.Column="1" Content="Delete Account"
                                         Click="DeleteAccount_Click"
-                                        Background="#FFEF4444" Foreground="White"
+                                        Foreground="{StaticResource AccentRed}"
                                         VerticalAlignment="Center"/>
                             </Grid>
                         </StackPanel>
@@ -1644,19 +1652,9 @@
                                         <TextBlock Text="{x:Bind ViewModel.UpdateButtonLabel, Mode=OneWay}"/>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="RestartUpdateButton" Content="Restart to Update" CornerRadius="14"
+                                <controls:PrimaryPillButton x:Name="RestartUpdateButton" Content="Restart to Update"
                                         Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
-                                        Visibility="{x:Bind ViewModel.IsUpdateReady, Mode=OneWay}"
-                                        Background="{StaticResource PrimaryPillFill}" Foreground="White"
-                                        BorderThickness="1" BorderBrush="{StaticResource PrimaryPillEdge}"
-                                        FontWeight="SemiBold">
-                                    <Button.Resources>
-                                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
-                                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
-                                        <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
-                                        <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
-                                    </Button.Resources>
-                                </Button>
+                                        Visibility="{x:Bind ViewModel.IsUpdateReady, Mode=OneWay}"/>
                             </Grid>
                         </Grid>
                     </controls:ModernSettingsSection>
@@ -1762,17 +1760,8 @@
                                 <TextBlock Text="Sign in to compare plans and start a secure checkout."
                                            FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <Button Grid.Column="2" Content="Sign in" Command="{x:Bind ViewModel.SignInCommand}"
-                                    Background="{StaticResource PrimaryPillFill}" Foreground="White"
-                                    BorderBrush="{StaticResource PrimaryPillEdge}"
-                                    BorderThickness="1" CornerRadius="15" Padding="14,7" FontSize="11.5" FontWeight="SemiBold">
-                                <Button.Resources>
-                                    <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
-                                    <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
-                                    <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
-                                    <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
-                                </Button.Resources>
-                            </Button>
+                            <controls:PrimaryPillButton Grid.Column="2" Content="Sign in" Command="{x:Bind ViewModel.SignInCommand}"
+                                    VerticalAlignment="Center"/>
                         </Grid>
                     </Border>
 
@@ -1959,12 +1948,10 @@
                                                                Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                                 <StackPanel Spacing="3"><TextBlock Text="{x:Bind CreditsDisplay}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/><TextBlock Text="Cloud usage balance" FontSize="10" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind PriceUsdText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,1,0,0"/></StackPanel>
-                                                <Button Style="{StaticResource SubscriptionActionStyle}" HorizontalAlignment="Stretch" Background="{StaticResource AccentOrange}" Foreground="White"
+                                                <controls:PrimaryPillButton HorizontalAlignment="Stretch"
                                                         Click="PackAction_Click"
                                                         CommandParameter="{x:Bind Id}"
-
-                                                        Padding="8,6"
-                                                        AutomationProperties.Name="Buy credit pack"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="plus-circle" FontSize="11"/><TextBlock Text="Buy credits" FontSize="11" FontWeight="SemiBold"/></StackPanel></Button>
+                                                        AutomationProperties.Name="Buy credit pack"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="plus-circle" FontSize="12"/><TextBlock Text="Buy credits"/></StackPanel></controls:PrimaryPillButton>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -1985,9 +1972,9 @@
                         <StackPanel Spacing="6">
                             <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
                                 <Grid><TextBox x:Name="PromoCodeInput" Text="{x:Bind ViewModel.PromoCode, Mode=TwoWay}" TextChanged="PromoCodeChanged" PlaceholderText="Enter promo code" AutomationProperties.Name="Promo code" Background="#14808080" BorderBrush="{StaticResource CardBorder}" MinHeight="30" Padding="30,6,10,6" CornerRadius="9"/><controls:AppIcon Glyph="tag" FontSize="13" Foreground="{StaticResource AccentOrange}" HorizontalAlignment="Left" Margin="10,0,0,0"/></Grid>
-                                <Button Grid.Column="1" Style="{StaticResource SubscriptionActionStyle}" Command="{x:Bind ViewModel.ApplyPromoCodeCommand}" IsEnabled="{x:Bind ViewModel.CanApplyPromo, Mode=OneWay}" Background="{StaticResource AccentOrange}" Foreground="White" Padding="14,6" AutomationProperties.Name="Apply promo code">
+                                <controls:PrimaryPillButton Grid.Column="1" Command="{x:Bind ViewModel.ApplyPromoCodeCommand}" IsEnabled="{x:Bind ViewModel.CanApplyPromo, Mode=OneWay}" Padding="16,6" AutomationProperties.Name="Apply promo code">
                                     <StackPanel Orientation="Horizontal" Spacing="6"><ProgressRing Width="12" Height="12" IsActive="{x:Bind ViewModel.IsApplyingPromo, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsApplyingPromo, Mode=OneWay}"/><TextBlock Text="Apply"/></StackPanel>
-                                </Button>
+                                </controls:PrimaryPillButton>
                             </Grid>
                             <TextBlock Text="{x:Bind ViewModel.PromoMessage, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Visibility="{x:Bind IsTextVisible(ViewModel.PromoMessage), Mode=OneWay}"/>
                         </StackPanel>

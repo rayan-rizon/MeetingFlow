@@ -673,6 +673,11 @@ public static class WindowHelper
         if (!_shapedBackdrops.ContainsKey(WindowNative.GetWindowHandle(window))) return;
         if (window.SystemBackdrop is RoundedAcrylicBackdrop backdrop) backdrop.Resize(cornerRadius, visibleHeight);
     }
+    /// <summary>The blur strength of the shaped acrylic, 0 (clear) to 1 (full). macOS <c>OverlaySurface.materialOpacity</c>.</summary>
+    public static void SetShapedBackdropStrength(Window window, double strength)
+    {
+        if (window.SystemBackdrop is RoundedAcrylicBackdrop backdrop) backdrop.SetStrength(strength);
+    }
     public static bool HasShapedBackdrop(Window window) => _shapedBackdrops.ContainsKey(WindowNative.GetWindowHandle(window));
     public static void DisposeShapedBackdrop(Window window)
     {

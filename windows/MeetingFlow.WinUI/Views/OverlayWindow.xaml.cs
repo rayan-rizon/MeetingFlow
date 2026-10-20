@@ -502,7 +502,7 @@ public sealed partial class OverlayWindow : Window
 
     /// <summary>The corner radius that matches the current bar state.</summary>
     private int CurrentCornerRadius =>
-        ViewModel.IsExpanded ? ExpandedRadius
+        _appearanceDemoActive || ViewModel.IsExpanded ? ExpandedRadius
         : ViewModel.IsBarMinimized ? MinimizedBarRadius
         : CompactBarRadius;
 
@@ -759,6 +759,19 @@ public sealed partial class OverlayWindow : Window
         ResizeHandle.PointerEntered += (_, _) => ResizeHandle.Opacity = 1.0;
         ResizeHandle.PointerExited += (_, _) => ResizeHandle.Opacity = 0.6;
         ResizeHandle.Opacity = 0.6;
+        ResizeHandle.PointerPressed += ResizeHandle_PointerPressed;
+        ResizeHandle.PointerMoved += ResizeHandle_PointerMoved;
+        ResizeHandle.PointerReleased += ResizeHandle_PointerReleased;
+        ResizeHandle.PointerCanceled += (s, e) => EndResize(ResizeHandle, e);
+        ResizeEdgeLeft.PointerPressed += ResizeEdgeLeft_PointerPressed;
+        ResizeEdgeLeft.PointerMoved += ResizeEdgeLeft_PointerMoved;
+        ResizeEdgeLeft.PointerReleased += ResizeEdgeLeft_PointerReleased;
+        ResizeEdgeLeft.PointerCanceled += (s, e) => EndResize(ResizeEdgeLeft, e);
+        ResizeEdgeRight.PointerPressed += ResizeEdgeRight_PointerPressed;
+        ResizeEdgeRight.PointerMoved += ResizeEdgeRight_PointerMoved;
+        ResizeEdgeRight.PointerReleased += ResizeEdgeRight_PointerReleased;
+        ResizeEdgeRight.PointerCanceled += (s, e) => EndResize(ResizeEdgeRight, e);
+        UpdateResizeEdges();
 
         // ── Register control bar as non-client draggable caption region ──
         // This uses InputNonClientPointerSource (WinAppSDK 1.3+) which is more
@@ -1228,7 +1241,7 @@ public sealed partial class OverlayWindow : Window
         _horizontalCenterPhysical ??= (previousFrame.X + previousFrame.Width / 2) * RasterizationScale;
         // Report state must not disable centering when its surface is hidden/minimized.
         // Only an explicit resize gesture keeps the left edge anchored.
-        var proposedX = !_isResizing
+        var proposedX = !_isResizing || _resizeAnchorCenter
             ? (_horizontalCenterPhysical.Value - pw / 2.0) / RasterizationScale
             : previousFrame.X;
         var margin = OverlayLayoutPolicy.ScreenMargin;
@@ -1434,6 +1447,7 @@ public sealed partial class OverlayWindow : Window
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         UpdateControlBarDensity();
+        if (e.PropertyName == nameof(OverlayViewModel.IsBarMinimized)) UpdateResizeEdges();
         switch (e.PropertyName)
         {
             case nameof(OverlayViewModel.ShowMeetingButton):
@@ -2308,57 +2322,110 @@ public sealed partial class OverlayWindow : Window
 
     // ── Resize Handle ─────────────────────────────────────────
 
-    private void ResizeHandle_PointerPressed(object sender, PointerRoutedEventArgs e)
+    // The panel resizes three ways, as on macOS: the corner grip (width and height, expanded only)
+    // and the left and right edges (width only, collapsed bar included). Deltas come from the
+    // screen cursor, not the pointer position: the window moves while it resizes, so a position
+    // relative to it drifts under the cursor.
+    private enum ResizeGrip { Corner, LeftEdge, RightEdge }
+
+    private ResizeGrip _resizeGrip;
+    private Windows.Graphics.PointInt32 _resizeStartCursor;
+    private bool _resizeAnchorCenter;
+
+    /// <summary>The edges resize the bar in every state but the minimized pill; the corner only exists expanded.</summary>
+    private void UpdateResizeEdges()
     {
+        var visible = ViewModel.IsBarMinimized ? Visibility.Collapsed : Visibility.Visible;
+        ResizeEdgeLeft.Visibility = visible;
+        ResizeEdgeRight.Visibility = visible;
+    }
+
+    private void BeginResize(ResizeGrip grip, UIElement handle, PointerRoutedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed) return;
         _isResizing = true;
-        ResizeHandle.CapturePointer(e.Pointer);
-        _resizeStartPointer = e.GetCurrentPoint(null).Position;
-        var appWindow = this.AppWindow;
-        if (appWindow is not null)
+        _resizeGrip = grip;
+        _resizeAnchorCenter = grip != ResizeGrip.Corner;
+        handle.CapturePointer(e.Pointer);
+        _resizeStartCursor = WindowHelper.GetCursorPosition();
+        if (AppWindow is { } appWindow)
         {
-            var size = appWindow.Size;
             _resizeStartSize = new Windows.Graphics.SizeInt32(
-                (int)Math.Round(size.Width / RasterizationScale),
-                (int)Math.Round(size.Height / RasterizationScale));
-        }
-        e.Handled = true;
-    }
-
-    private void ResizeHandle_PointerMoved(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_isResizing) return;
-        var currentPos = e.GetCurrentPoint(null).Position;
-        var deltaX = currentPos.X - _resizeStartPointer.X;
-        var deltaY = currentPos.Y - _resizeStartPointer.Y;
-
-        // macOS constraints: min 540×250, max 1200×1000
-        var newWidth = Math.Max(MinExpandedWidth, Math.Min(1200, _resizeStartSize.Width + (int)deltaX));
-        var newHeight = Math.Max(MinExpandedHeight, Math.Min(1000, _resizeStartSize.Height + (int)deltaY));
-
-        SetLogicalWindowSize((int)newWidth, (int)newHeight);
-        e.Handled = true;
-    }
-
-    private void ResizeHandle_PointerReleased(object sender, PointerRoutedEventArgs e)
-    {
-        if (!_isResizing) return;
-        _isResizing = false;
-        ResizeHandle.ReleasePointerCapture(e.Pointer);
-
-        // Persist new size
-        var appWindow = this.AppWindow;
-        if (appWindow is not null)
-        {
-            AppPreferences.Shared.OverlayWidth = appWindow.Size.Width / RasterizationScale;
+                (int)Math.Round(appWindow.Size.Width / RasterizationScale),
+                (int)Math.Round(appWindow.Size.Height / RasterizationScale));
+            // Grow around where the bar is now, not where it was first placed.
             _horizontalCenterPhysical = appWindow.Position.X + appWindow.Size.Width / 2.0;
-            AppPreferences.Shared.OverlayHeight = appWindow.Size.Height / RasterizationScale
-                - (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
-            _automaticExpandedHeight = (int)Math.Round(AppPreferences.Shared.OverlayHeight);
-            _responseExtentAtResize = ActiveResponseContent.ActualHeight;
-            _transcriptExtentAtResize = TranscriptScrollViewer.ExtentHeight;
         }
         e.Handled = true;
     }
+
+    private void ContinueResize(PointerRoutedEventArgs e)
+    {
+        if (!_isResizing) return;
+        ApplyResizeToCursor();
+        e.Handled = true;
+    }
+
+    private void ApplyResizeToCursor()
+    {
+        var cursor = WindowHelper.GetCursorPosition();
+        var deltaX = (cursor.X - _resizeStartCursor.X) / RasterizationScale;
+        var deltaY = (cursor.Y - _resizeStartCursor.Y) / RasterizationScale;
+
+        int width, height = _resizeStartSize.Height;
+        if (_resizeGrip == ResizeGrip.Corner)
+        {
+            width = (int)Math.Round(_resizeStartSize.Width + deltaX);
+            height = (int)Math.Round(Math.Clamp(_resizeStartSize.Height + deltaY, MinExpandedHeight, OverlayLayoutPolicy.MaxHeight));
+        }
+        else
+        {
+            // The window grows about its centre, so the dragged edge travels with the cursor
+            // only if the width changes by twice the distance moved.
+            var edge = _resizeGrip == ResizeGrip.RightEdge ? deltaX : -deltaX;
+            width = (int)Math.Round(_resizeStartSize.Width + 2 * edge);
+        }
+        width = Math.Clamp(width, OverlayLayoutPolicy.MinWidth, OverlayLayoutPolicy.MaxWidth);
+
+        SetLogicalWindowSize(width, height);
+    }
+
+    private void EndResize(UIElement handle, PointerRoutedEventArgs e)
+    {
+        if (!_isResizing) return;
+        // The last move event can trail the cursor; settle on where it was released.
+        ApplyResizeToCursor();
+        _isResizing = false;
+        handle.ReleasePointerCapture(e.Pointer);
+
+        if (AppWindow is { } appWindow)
+        {
+            AppPreferences.Shared.OverlayWidth = Math.Clamp(
+                Math.Round(appWindow.Size.Width / RasterizationScale), OverlayLayoutPolicy.MinWidth, OverlayLayoutPolicy.MaxWidth);
+            _horizontalCenterPhysical = appWindow.Position.X + appWindow.Size.Width / 2.0;
+            if (_resizeGrip == ResizeGrip.Corner || ViewModel.IsExpanded)
+            {
+                // Edge drags change only the width, but the height is re-stamped so a resize
+                // baseline always exists for the automatic sizing that follows.
+                AppPreferences.Shared.OverlayHeight = appWindow.Size.Height / RasterizationScale
+                    - (ViewModel.ShowBanner ? OverlayLayoutPolicy.BannerHeight : 0);
+                _automaticExpandedHeight = (int)Math.Round(AppPreferences.Shared.OverlayHeight);
+                _responseExtentAtResize = ActiveResponseContent.ActualHeight;
+                _transcriptExtentAtResize = TranscriptScrollViewer.ExtentHeight;
+            }
+        }
+        e.Handled = true;
+    }
+
+    private void ResizeHandle_PointerPressed(object sender, PointerRoutedEventArgs e) => BeginResize(ResizeGrip.Corner, ResizeHandle, e);
+    private void ResizeHandle_PointerMoved(object sender, PointerRoutedEventArgs e) => ContinueResize(e);
+    private void ResizeHandle_PointerReleased(object sender, PointerRoutedEventArgs e) => EndResize(ResizeHandle, e);
+    private void ResizeEdgeLeft_PointerPressed(object sender, PointerRoutedEventArgs e) => BeginResize(ResizeGrip.LeftEdge, ResizeEdgeLeft, e);
+    private void ResizeEdgeLeft_PointerMoved(object sender, PointerRoutedEventArgs e) => ContinueResize(e);
+    private void ResizeEdgeLeft_PointerReleased(object sender, PointerRoutedEventArgs e) => EndResize(ResizeEdgeLeft, e);
+    private void ResizeEdgeRight_PointerPressed(object sender, PointerRoutedEventArgs e) => BeginResize(ResizeGrip.RightEdge, ResizeEdgeRight, e);
+    private void ResizeEdgeRight_PointerMoved(object sender, PointerRoutedEventArgs e) => ContinueResize(e);
+    private void ResizeEdgeRight_PointerReleased(object sender, PointerRoutedEventArgs e) => EndResize(ResizeEdgeRight, e);
 
     // ── Hover Animations ─────────────────────────────────────
 
@@ -2615,9 +2682,9 @@ public sealed partial class OverlayWindow : Window
 
             if (hasBlur)
             {
-                // A real acrylic backdrop does the same job, so the scrim can stay macOS-light.
-                minAlpha = isDark ? 0.06 : 0.05;
-                maxAlpha = isDark ? 0.50 : 0.40;
+                // macOS OverlaySurface.surfaceAlpha: a flat charcoal (paper in light) from 8% at the slider's floor to 74% at the top.
+                minAlpha = 0.08;
+                maxAlpha = 0.74;
             }
             else
             {
@@ -2643,9 +2710,19 @@ public sealed partial class OverlayWindow : Window
             byte tintAlpha = (byte)Math.Round(Math.Clamp(alpha, 0, 1) * 255.0);
             // Charcoal, not pure black — the Mac bar is #1C1C1E-ish, which is what lets a
             // slightly lighter chip read as raised rather than as a grey box on a black one.
-            OverlayTintBrush.Color = isDark
-                ? Color.FromArgb(tintAlpha, 0x1C, 0x1C, 0x1E)
-                : Color.FromArgb(tintAlpha, 0xF7, 0xF7, 0xF9);
+            // With real blur the colours are the Mac's exactly: charcoal (0.09, 0.095, 0.11) in dark, paper
+            // (0.97, 0.97, 0.98) in light. Without it the slightly lighter #1C1C1E keeps chips raised.
+            OverlayTintBrush.Color = (isDark, hasBlur) switch
+            {
+                (true, true) => Color.FromArgb(tintAlpha, 23, 24, 28),
+                (true, false) => Color.FromArgb(tintAlpha, 0x1C, 0x1C, 0x1E),
+                (false, true) => Color.FromArgb(tintAlpha, 247, 247, 250),
+                _ => Color.FromArgb(tintAlpha, 0xF7, 0xF7, 0xF9),
+            };
+
+            // The blur follows the slider as the Mac's material does: none up to 60%, then crossfading in to half
+            // strength at 100% (OverlaySurface.materialOpacity). Below that the panel is clear tinted glass.
+            if (hasBlur) WindowHelper.SetShapedBackdropStrength(this, OverlaySurface.MaterialOpacity(clamped));
 
             MainContainer.Opacity = 1.0;
         }
@@ -2677,12 +2754,14 @@ public sealed partial class OverlayWindow : Window
             EdgeStop1.Color = Color.FromArgb(0, 0xFF, 0xFF, 0xFF);
             EdgeStop2.Color = isDark ? White(0.03) : White(0.06);
 
-            // specularEdgeGradient — the panel's rim light. Same correction: white@0.92 on a
-            // 1.2px border around a short bar is a hard line, not a highlight.
-            StrokeStop0.Color = isDark ? White(0.28) : White(0.50);
-            StrokeStop1.Color = isDark ? White(0.02) : White(0.12);
-            StrokeStop2.Color = isDark ? White(0.08) : Black(0.06);
-            PanelStrokeLayer.BorderThickness = new Thickness(1.0);
+            // The sweep and edge layers above are collapsed: the current macOS panel is one flat surface
+            // ("the old glossy sweep, bevel and Liquid Glass read as liquid"). Its only edge is a hairline,
+            // primary@0.10 in dark and @0.12 in light, 0.75pt (MeetingFlowOverlayGlass).
+            var rim = isDark ? White(0.10) : Black(0.12);
+            StrokeStop0.Color = rim;
+            StrokeStop1.Color = rim;
+            StrokeStop2.Color = rim;
+            PanelStrokeLayer.BorderThickness = new Thickness(0.75);
         }
         catch { /* non-critical */ }
 
@@ -2804,12 +2883,25 @@ public sealed partial class OverlayWindow : Window
         // macOS MeetingFlowCapsuleGlass: windowBackgroundColor@0.42 under a material, hairline
         // stroke at primary@0.14. A flat stroke, never a gradient.
         SetLocalBrush("GlassCapsuleStroke", isDark ? Color.FromArgb(36, 255, 255, 255) : Color.FromArgb(36, 17, 24, 39));
+        // The chips' Liquid Glass rim (macOS controlBarEdge): lit along the top, gone by the bottom.
+        SetLocalGradientEdge("GlassCapsuleEdge",
+            isDark ? Color.FromArgb(56, 255, 255, 255) : Color.FromArgb(64, 17, 24, 39),
+            isDark ? Color.FromArgb(10, 255, 255, 255) : Color.FromArgb(14, 17, 24, 39));
         ApplyPanelGlassTheme(isDark);
         WindowHelper.UpdateShapedBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
         ViewModel.RefreshThemePresentation();
         WindowHelper.UpdateBackdropTheme(isDark);
         ApplyOverlayOpacity(AppPreferences.Shared.OverlayOpacity);
+    }
+
+    private void SetLocalGradientEdge(string key, Color top, Color bottom)
+    {
+        if (RootGrid.Resources[key] is LinearGradientBrush { GradientStops.Count: >= 2 } brush)
+        {
+            brush.GradientStops[0].Color = top;
+            brush.GradientStops[1].Color = bottom;
+        }
     }
 
     private void SetLocalBrush(string key, Color color)

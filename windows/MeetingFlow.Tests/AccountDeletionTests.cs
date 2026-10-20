@@ -34,11 +34,14 @@ public sealed class AccountDeletionTests
     }
 
     [Fact]
-    public void UnexpectedFailure_SaysNothingWasRemoved_AndNeverEchoesRawJson()
+    public void UnexpectedFailure_DoesNotClaimTheOutcome_AndNeverEchoesRawJson()
     {
+        // macOS (NativeRecoveryTests): a failed request cannot prove the account is intact,
+        // so the copy asks the user to check rather than promising "Nothing was removed".
         var ex = AccountDeletionException.FromResponse(500, "<html>gateway</html>");
         Assert.Equal(AccountDeletionFailure.Failed, ex.Failure);
-        Assert.Contains("Nothing was removed", ex.Message);
+        Assert.Contains("Couldn’t confirm account deletion", ex.Message);
+        Assert.DoesNotContain("Nothing was removed", ex.Message);
         Assert.DoesNotContain("<html>", ex.Message);
     }
 }

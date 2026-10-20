@@ -300,6 +300,8 @@ public sealed partial class CodePanelView : UserControl, INotifyPropertyChanged
         LanguageBox.Items.Clear();
         LanguageBox.Items.Add(new ComboBoxItem { Content = "Match the screen", Tag = "auto" });
         foreach (var choice in choices) LanguageBox.Items.Add(new ComboBoxItem { Content = choice, Tag = choice });
+        // Never blank: until a capture says otherwise, the preference is "Match the screen".
+        LanguageBox.SelectedIndex = 0;
         _settingLanguage = false;
     }
 

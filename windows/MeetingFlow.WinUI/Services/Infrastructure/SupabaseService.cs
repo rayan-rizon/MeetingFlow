@@ -998,9 +998,7 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     private async Task<JsonElement> PostJsonAsync(string path, object body, bool authenticated, CancellationToken cancellationToken = default)
     {
-        if (expectedUserId is not null && CurrentUser?.Id != expectedUserId) throw new SupabaseException("Account changed. Retry sync.");
         if (authenticated) await EnsureFreshSessionAsync(cancellationToken);
-        if (expectedUserId is not null && CurrentUser?.Id != expectedUserId) throw new SupabaseException("Account changed. Retry sync.");
         var request = new HttpRequestMessage(HttpMethod.Post, $"{ProjectURL}{path}");
         request.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");
         request.Headers.Add("apikey", AnonKey);

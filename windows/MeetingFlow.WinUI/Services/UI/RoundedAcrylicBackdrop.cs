@@ -71,9 +71,13 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         sprite.FillBrush = compositor.CreateColorBrush(Microsoft.UI.Colors.White);
         _shape = compositor.CreateShapeVisual(); _shape.Size = new Vector2(1, 1); _shape.Shapes.Add(sprite);
         _surface = compositor.CreateVisualSurface(); _surface.SourceVisual = _shape; _surface.SourceSize = new Vector2(1, 1);
-        var effect = new AlphaMaskEffect { Source = new CompositionEffectSourceParameter("Material"), AlphaMask = new CompositionEffectSourceParameter("Shape") };
-        using var factory = compositor.CreateEffectFactory(effect);
+        var masked = new AlphaMaskEffect { Source = new CompositionEffectSourceParameter("Material"), AlphaMask = new CompositionEffectSourceParameter("Shape") };
+        // The material fades with the opacity slider: at low opacity the panel is clear glass with a faint
+        // tint, not frosted (macOS crossfades .ultraThinMaterial in only above 60%).
+        var effect = new OpacityEffect { Name = "Fade", Source = masked, Opacity = 1f };
+        using var factory = compositor.CreateEffectFactory(effect, new[] { "Fade.Opacity" });
         _brush = factory.CreateBrush();
+        _brush.Properties.InsertScalar("Fade.Opacity", _strength);
         _brush.SetSourceParameter("Material", acrylic);
         var mask = compositor.CreateSurfaceBrush(_surface);
         mask.Stretch = CompositionStretch.None;
@@ -82,6 +86,15 @@ internal sealed class RoundedAcrylicBackdrop : SystemBackdrop
         _brush.SetSourceParameter("Shape", mask);
         Resize(_radius);
         _target.SystemBackdrop = _brush;
+    }
+
+    private float _strength = 1f;
+
+    /// <summary>How much of the blurred material shows, 0 (clear glass) to 1.</summary>
+    public void SetStrength(double strength)
+    {
+        _strength = (float)Math.Clamp(strength, 0, 1);
+        _brush?.Properties.InsertScalar("Fade.Opacity", _strength);
     }
 
     public void Resize(double radius, double? visibleHeight = null)

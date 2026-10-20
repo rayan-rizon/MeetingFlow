@@ -94,6 +94,7 @@ internal sealed class CloudCalendarService
 
     public async Task RefreshConnectionsAsync()
     {
+        if (RuntimeLaunchOptions.CalendarPreviewKind is not null) return; // sample accounts stay as seeded
         if (!SupabaseService.Shared.IsAuthenticated) { Reset(); return; }
         try
         {
@@ -108,6 +109,22 @@ internal sealed class CloudCalendarService
             // Offline, or the functions are not deployed yet: keep what was shown.
             AppLogger.Net.Warning($"Calendar connections unavailable: {ex.GetType().Name}");
         }
+    }
+
+    /// <summary>Review mode only: two connected accounts, so the strip draws as it does for a signed-in user.</summary>
+    internal void SeedPreview(bool needsReconnect = false)
+    {
+        Connections = [new("dbg-g", "google", "me@mycorp.com", "active"), new("dbg-m", "microsoft", "me@globex.io", needsReconnect ? "needs_reauth" : "active")];
+        Available = new HashSet<string>(["google", "microsoft"], StringComparer.OrdinalIgnoreCase);
+        Changed?.Invoke();
+    }
+
+    /// <summary>The manage dialog clears a stale message when it closes (macOS <c>onDisappear</c>).</summary>
+    public void ClearError()
+    {
+        if (LastError is null) return;
+        LastError = null;
+        Changed?.Invoke();
     }
 
     public void Reset()
@@ -290,6 +307,12 @@ internal sealed class CalendarService
     {
         if (_started) return;
         _started = true;
+        if (RuntimeLaunchOptions.CalendarPreviewKind is { } previewKind)
+        {
+            // Sample meetings in place of the real calendars; nothing signs in, polls or reads an account.
+            SeedPreviewMeetings(previewKind);
+            return;
+        }
         SupabaseService.Shared.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(SupabaseService.IsAuthenticated)) return;
@@ -312,6 +335,53 @@ internal sealed class CalendarService
         _ = RefreshNowAsync(reloadConnections: true);
     }
 
+    /// <summary>Review mode only (<c>--preview-calendar=kind</c>); the same samples macOS seeds for QA.</summary>
+    private void SeedPreviewMeetings(string kind)
+    {
+        CloudCalendarService.Shared.SeedPreview(needsReconnect: kind == "reconnect");
+        var now = DateTimeOffset.Now;
+        CalendarAttendee Person(string name, string email, bool me = false) => new(name, email, me);
+        var self = Person("Me", "me@mycorp.com", me: true);
+        var tomorrow = new DateTimeOffset(now.Date.AddDays(1), now.Offset).AddHours(9.5);
+        List<CalendarMeeting> meetings = kind switch
+        {
+            "tomorrow" =>
+            [
+                new("dbg-t1", "Technical interview: Staff Engineer", tomorrow, tomorrow.AddHours(1), [self, Person("Priya Nair", "priya@acme-corp.com")], "", "", CalendarSource.Google),
+                new("dbg-t2", "Weekly team sync", tomorrow.AddHours(4), tomorrow.AddHours(4.5), [self, Person("Sam Lee", "sam@mycorp.com")], "", "", CalendarSource.Google),
+            ],
+            "unclear" =>
+            [
+                new("dbg-u1", "Chat with Sam", now.AddMinutes(40), now.AddMinutes(70), [self, Person("Sam Roe", "sam@globex.io")], "", "", CalendarSource.Google),
+                new("dbg-u2", "সাপ্তাহিক বৈঠক", now.AddMinutes(95), now.AddMinutes(125), [self, Person("Kim", "kim@mycorp.com")], "", "", CalendarSource.Microsoft),
+            ],
+            "empty" or "loading" => [],
+            _ =>
+            [
+                new("dbg-1", "Technical interview: Staff Engineer", now.AddMinutes(-12), now.AddMinutes(33),
+                    [self, Person("Priya Nair", "priya@acme-corp.com"), Person("Tom Becker", "tom@acme-corp.com")], "", "https://acme.zoom.us/j/123", CalendarSource.Google),
+                new("dbg-2", "Q4 scope review with the client", now.AddMinutes(4), now.AddMinutes(64),
+                    [self, Person("Ana Ruiz", "ana@globex.io"), Person("Lee", "lee@globex.io"), Person("Sam", "sam@globex.io"), Person("Kim", "kim@globex.io")],
+                    "https://meet.google.com/abc-defg-hij", "", CalendarSource.Microsoft),
+                new("dbg-3", "Weekly team sync", now.AddMinutes(95), now.AddMinutes(125), [self, Person("Sam Lee", "sam@mycorp.com")], "", "https://teams.microsoft.com/l/meetup-join/x", CalendarSource.Google),
+                new("dbg-4", "Focus: write the proposal and review all the open comments before sending it out", now.AddHours(3), now.AddHours(5), [], "", "", CalendarSource.Google),
+                new("dbg-5", "Lunch", now.AddHours(6), now.AddHours(6.5), [], "", "", CalendarSource.Google),
+            ],
+        };
+        if (kind == "loading")
+        {
+            // The first load never finishes: the skeleton stays up.
+            IsRefreshing = true;
+            Changed?.Invoke();
+            return;
+        }
+        var (today, next) = CalendarDay.Partition(meetings, now);
+        Today = today;
+        Tomorrow = next;
+        LastUpdated = now;
+        Changed?.Invoke();
+    }
+
     private void Clear(bool keepConnections = false)
     {
         _cloud = [];
@@ -329,6 +399,18 @@ internal sealed class CalendarService
     {
         // Hidden by the user: read nothing, keep no events in memory.
         if (!IsEnabled) return;
+        if (RuntimeLaunchOptions.CalendarPreviewKind is { } preview)
+        {
+            // Samples never touch the network; give the refresh the time a real one takes so its motion can be seen.
+            if (preview == "loading" || IsRefreshing) return;
+            IsRefreshing = true;
+            Changed?.Invoke();
+            await Task.Delay(450);
+            IsRefreshing = false;
+            LastUpdated = DateTimeOffset.Now;
+            Changed?.Invoke();
+            return;
+        }
         if (!await _gate.WaitAsync(0)) return;
         try
         {

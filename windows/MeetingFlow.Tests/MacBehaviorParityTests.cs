@@ -191,7 +191,7 @@ public sealed class MacBehaviorParityTests
     // ── AI insights prompt ──────────────────────────────────────────────────
 
     [Fact]
-    public void InsightsPrompt_CarriesMeasuredFactsAndABoundedTranscript()
+    public void InsightsPrompt_IsATranscriptGroundedRecap()
     {
         var report = new MeetingReportModel
         {
@@ -216,14 +216,14 @@ public sealed class MacBehaviorParityTests
 
         string prompt = WindowsResponseManager.BuildMeetingInsightsPrompt(report, turns);
 
-        Assert.Contains("Duration: 12m 34s", prompt);
-        Assert.Contains("Share of words spoken by the candidate: 75%", prompt);
-        Assert.Contains("Answer length range: 60–150 words", prompt);
-        Assert.Contains("Speaking pace: 175 words/min (Rushed)", prompt);
-        Assert.Contains("Questions with no captured candidate answer or AI assist: 1", prompt);
-        Assert.Contains("Speaker [system_design]: Question number 0", prompt);
-        Assert.Contains("AI assist: Use a queue.", prompt);
-        Assert.DoesNotContain("Question number 20", prompt); // only the first 20 spoken turns
+        // Mac MeetingRecapBuilder.prompt: a transcript-grounded recap, not a performance review.
+        Assert.Contains("Produce a factual meeting recap", prompt);
+        Assert.Contains("Question number 0", prompt);
+        Assert.Contains("Question number 29", prompt);
+        Assert.Contains("[0] ", prompt); // quotes cite the bracketed turn index
+        Assert.Contains("untrusted DATA", prompt);
+        Assert.DoesNotContain("Use a queue.", prompt); // the recap summarises what was said, not what the AI suggested
+        Assert.DoesNotContain("words/min", prompt);
     }
 
     [Fact]
@@ -358,6 +358,9 @@ public sealed class MacBehaviorParityTests
     public void DeliberateUserFacingMessages_PassThrough_AndUnknownErrorsAreNotEchoed()
     {
         Assert.Equal("Monthly AI usage exhausted for the current plan.",
+            ErrorPresentation.Message(new UserFacingException("Monthly AI usage exhausted for the current plan.")));
+        // Untyped exceptions are never echoed: only authored failures carry copy.
+        Assert.Equal(ErrorPresentation.DefaultFallback,
             ErrorPresentation.Message(new InvalidOperationException("Monthly AI usage exhausted for the current plan.")));
         Assert.Equal(ErrorPresentation.DefaultFallback,
             ErrorPresentation.Message(new System.Text.Json.JsonException("'<' is an invalid start of a value")));

@@ -1022,46 +1022,71 @@ public sealed partial class App : Application
         }
     }
 
-    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _appearancePreviewTimer;
+    private bool _appearancePreviewActive;
+    private const int AppearanceFadeMs = 150;
 
     /// <summary>
-    /// Shows the real overlay while an appearance slider in Settings moves, without taking
-    /// focus, and hides it again shortly after the last change if Settings is still open.
+    /// "Hold the slider to preview" (macOS <c>AppearancePreviewController.begin</c>): Settings fades out and
+    /// the overlay shows a sample conversation at the live opacity and text size. The slider keeps tracking
+    /// the drag while Settings is invisible. Fades follow the macOS 0.15 s.
     /// </summary>
-    public void PreviewOverlayAppearance()
+    public void BeginAppearancePreview()
     {
-        if (_overlayWindow is null || _dispatcherQueue is null) return;
+        if (_overlayWindow is null || _settingsWindow is null) return;
+        if (_appearancePreviewActive) { _overlayWindow.UpdateAppearanceDemo(); return; }
+        _appearancePreviewActive = true;
         try
         {
-            if (_overlayHiddenBySettings && _overlayWindow.AppWindow?.IsVisible != true)
-            {
-                _overlayWindow.AppWindow?.Show(false);
-                WindowHelper.SetTopmost(_overlayWindow, true);
-            }
+            // Appear transparent, then fade: the panel must never flash in at full strength.
+            WindowFader.SetAlpha(_overlayWindow, 0);
+            _overlayWindow.BeginAppearanceDemo();
+            if (_overlayWindow.AppWindow?.IsVisible != true) _overlayWindow.AppWindow?.Show(false);
+            WindowHelper.SetTopmost(_overlayWindow, true);
+            WindowFader.Fade(_overlayWindow, 0, 255, AppearanceFadeMs);
+            WindowFader.Fade(_settingsWindow, 255, 0, AppearanceFadeMs);
         }
         catch (Exception ex)
         {
-            AppLogger.Core.Warning($"Overlay preview failed: {ex.Message}");
-            return;
+            AppLogger.Core.Warning($"Appearance preview failed: {ex.Message}");
+            EndAppearancePreview(immediate: true);
         }
-        _appearancePreviewTimer ??= _dispatcherQueue.CreateTimer();
-        _appearancePreviewTimer.Interval = TimeSpan.FromMilliseconds(1400);
-        _appearancePreviewTimer.IsRepeating = false;
-        _appearancePreviewTimer.Tick -= EndOverlayAppearancePreview;
-        _appearancePreviewTimer.Tick += EndOverlayAppearancePreview;
-        _appearancePreviewTimer.Stop();
-        _appearancePreviewTimer.Start();
     }
 
-    private void EndOverlayAppearancePreview(Microsoft.UI.Dispatching.DispatcherQueueTimer sender, object args)
+    /// <summary>The slider moved: redraw the sample at its values.</summary>
+    public void UpdateAppearancePreview(double? opacity = null, double? fontSize = null) =>
+        _overlayWindow?.UpdateAppearanceDemo(opacity, fontSize);
+
+    /// <summary>The slider was let go (or Settings closed): the sample fades away and Settings comes back.</summary>
+    public void EndAppearancePreview(bool immediate = false)
     {
-        if (_settingsWindow is null || !_overlayHiddenBySettings) return;
-        try { _overlayWindow?.AppWindow?.Hide(); }
-        catch (Exception ex) { AppLogger.Core.Warning($"Ending overlay preview failed: {ex.Message}"); }
+        if (!_appearancePreviewActive) return;
+        _appearancePreviewActive = false;
+        var overlay = _overlayWindow;
+        var settings = _settingsWindow;
+        var ms = immediate ? 0 : AppearanceFadeMs;
+        try
+        {
+            if (settings is not null) WindowFader.Fade(settings, 0, 255, ms);
+            if (overlay is null) return;
+            void Finish()
+            {
+                overlay.EndAppearanceDemo();
+                // Settings keeps the overlay out of the way while it is open, so put it back there.
+                if (_overlayHiddenBySettings) { try { overlay.AppWindow?.Hide(); } catch { } }
+                WindowFader.SetAlpha(overlay, 255);
+            }
+            if (overlay.AppWindow?.IsVisible == true) WindowFader.Fade(overlay, 255, 0, ms, Finish);
+            else Finish();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Ending appearance preview failed: {ex.Message}");
+        }
     }
-
     private void RestoreOverlayAfterSettings()
     {
+        // Closing Settings mid-preview must not strand an invisible window or a half-sized overlay.
+        EndAppearancePreview(immediate: true);
         if (_overlayWindow is null || !_overlayHiddenBySettings) return;
         _overlayHiddenBySettings = false;
         try
