@@ -340,7 +340,7 @@ public sealed partial class App : Application
     private void ComposeRuntime()
     {
         _authViewModel = new AuthViewModel();
-        _authViewModel.CloseRequested += () => _authWindow?.Close();
+        _authViewModel.CloseRequested += () => _authWindow?.ShowSignedInAndClose();
 
         // EventBus subscriptions
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
@@ -413,6 +413,8 @@ public sealed partial class App : Application
                 {
                     if (_overlayWindow is not null)
                         WindowStealthManager.Apply(_overlayWindow, AppPreferences.Shared.StealthMode);
+                    if (_authWindow is not null)
+                        WindowStealthManager.Apply(_authWindow, AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
                     if (_settingsWindow is not null)
                     {
                         ApplyTaskbarPresence(_settingsWindow);
@@ -891,6 +893,8 @@ public sealed partial class App : Application
         if (_authWindow is null)
         {
             _authWindow = new AuthWindow();
+            // Sign-in is a window of its own, so the overlay's capture exclusion never covered it.
+            WindowStealthManager.Apply(_authWindow, AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
             _authWindow.Closed += (_, _) => _authWindow = null;
         }
         // Auth must appear above the always-on-top overlay
@@ -1253,7 +1257,7 @@ public sealed partial class App : Application
 
             await BasicSyncService.Shared.StartAsync(userId, _dispatcherQueue);
 
-            if (!RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(() => _authWindow?.Close());
+            if (!RuntimeLaunchOptions.AuthPreview) _dispatcherQueue?.TryEnqueue(() => _authWindow?.ShowSignedInAndClose());
         }
         else
         {

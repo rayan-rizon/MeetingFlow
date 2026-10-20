@@ -22,6 +22,7 @@ import { withAdmin } from "@/lib/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { ClearRefusal } from "./clear-refusal";
+import { PurchasesRead } from "@/components/admin/purchase-notifications";
 
 export const metadata: Metadata = { title: "Billing & abuse" };
 export const dynamic = "force-dynamic";
@@ -109,8 +110,8 @@ export default async function AdminBillingPage() {
   const [session, [purchasesResult, overviewResult, winbackResult]] = await withAdmin(() =>
     Promise.all([
       supabase.from("confirmed_purchases")
-        .select("transaction_id,user_id,product_id,purchase_type,amount_cents,currency,occurred_at")
-        .order("occurred_at", { ascending: false }).limit(100),
+        .select("transaction_id,user_id,product_id,purchase_type,amount_cents,currency,occurred_at,recorded_at")
+        .order("recorded_at", { ascending: false }).limit(100),
       supabase.rpc("admin_billing_abuse_overview"),
       supabase.rpc("admin_winback_stats"),
     ]),
@@ -351,6 +352,7 @@ export default async function AdminBillingPage() {
 
   return (
     <div className="space-y-4">
+      <PurchasesRead userId={session.userId} through={purchases?.[0]?.recorded_at ?? null} />
       <PageHead
         title="Billing & abuse"
         description="Payments that need action, money that came back, and Free accounts the abuse guard refused. Stripe stays the source of truth."

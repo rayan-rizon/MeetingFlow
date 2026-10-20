@@ -81,6 +81,31 @@ class MinimumSizeWindow: NSWindow, NSWindowDelegate {
                       height: max(frameSize.height, required.height))
     }
 
+    private var stealthObserver: NSObjectProtocol?
+
+    /// Keeps the window out of screen shares while Stealth Mode is on. Sign-in
+    /// and onboarding are windows of their own, so the overlay's protection
+    /// never reached them: a shared screen showed the sign-in form (and it can
+    /// reopen mid-meeting if the session expires). Follows the toggle live.
+    func followStealthMode() {
+        applyStealthMode()
+        stealthObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyStealthMode() }
+        }
+    }
+
+    private func applyStealthMode() {
+        let target: NSWindow.SharingType = UserDefaults.standard.bool(forKey: "isStealthMode") ? .none : .readOnly
+        if sharingType != target { sharingType = target }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let stealthObserver { NotificationCenter.default.removeObserver(stealthObserver) }
+        stealthObserver = nil
+    }
+
     /// Call once after creating the window.
     func install(minimumContentSize: NSSize) {
         delegate = self

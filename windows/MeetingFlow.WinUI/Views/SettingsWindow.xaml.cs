@@ -324,6 +324,7 @@ public sealed partial class SettingsWindow : Window
             workArea.Y + (workArea.Height - height) / 2));
 
         ViewModel.PropertyChanged += OnViewModelPropertyChanged;
+        InitializeUpdateMotion();
         this.Closed += Window_Closed;
 
         // Initialize ComboBox selections once the visual tree is ready. Persona/profile
@@ -1032,6 +1033,7 @@ public sealed partial class SettingsWindow : Window
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        HandleUpdateMotion(e.PropertyName);
         if (e.PropertyName is nameof(SettingsViewModel.ModelOptionItems)
             or nameof(SettingsViewModel.SelectedModel))
         {

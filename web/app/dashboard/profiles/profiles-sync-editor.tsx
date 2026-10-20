@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ProfileSelect } from "./profile-select";
+import { ProfileCardMenu } from "./profile-card-menu";
 import {
   AlertCircle,
   ArrowLeft,
@@ -12,12 +13,9 @@ import {
   Briefcase,
   CheckCircle2,
   Cloud,
-  Copy,
   FileText,
   Globe,
   Languages,
-  MoreHorizontal,
-  Pencil,
   Plus,
   RefreshCw,
   SlidersHorizontal,
@@ -159,7 +157,6 @@ export function ProfilesSyncEditor({
   }, [conflict]);
 
   const [pendingDelete, setPendingDelete] = useState(false);
-  const [pendingDeleteKey, setPendingDeleteKey] = useState<string | null>(null);
   const profiles = rows.filter(
     (r) => !r.deleted && r.record_key.startsWith("profile:"),
   );
@@ -258,7 +255,6 @@ export function ProfilesSyncEditor({
       if (key.startsWith("profile:")) {
         setDirty(false);
         setPendingDelete(false);
-        if (deleted) setPendingDeleteKey(null);
         if (deleted) {
           const remaining = profiles.filter((p) => p.record_key !== key);
           if (remaining.length > 0) {
@@ -298,10 +294,6 @@ export function ProfilesSyncEditor({
     }
   }
 
-  function backToProfiles() {
-    router.push("/dashboard/profiles");
-  }
-
   function update(key: string, value: unknown) {
     setDraft((current) => ({ ...current, [key]: value }));
     setDirty(true);
@@ -311,9 +303,9 @@ export function ProfilesSyncEditor({
   return (
     <div className="space-y-5">
       {mode === "editor" ? (
-        <button type="button" onClick={backToProfiles} disabled={busy} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm font-medium text-ink-secondary transition-[color,background-color] duration-150 hover:bg-white/[0.04] hover:text-ink active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50">
+        <Link href="/dashboard/profiles" aria-disabled={busy} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-sm font-medium text-ink-secondary transition-[color,background-color] duration-150 hover:bg-white/[0.04] hover:text-ink active:scale-[0.97] aria-disabled:pointer-events-none aria-disabled:opacity-50">
           <ArrowLeft aria-hidden="true" className="size-4" /> Back to profiles
-        </button>
+        </Link>
       ) : null}
       {heading}
       {/* ── Top Sync Overview Strip ────────────────────────────────────── */}
@@ -585,28 +577,19 @@ export function ProfilesSyncEditor({
                     ? "/images/profiles/demo-team-sync.webp"
                     : "/images/profiles/demo-client-call.webp";
                 return (
-                  <article key={row.record_key} className="group relative overflow-visible rounded-2xl border border-hairline bg-surface-overlay p-4 transition-[border-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-brand-400/35 hover:shadow-panel motion-reduce:transform-none">
-                    <div className="relative mb-4 h-36 overflow-hidden rounded-xl border border-white/10 bg-[#111]">
-                      <Image src={artwork} alt="" aria-hidden="true" width={724} height={444} unoptimized className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none motion-reduce:transition-none" />
-                      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#101010]/80 via-transparent to-black/5" />
-                      <span className="absolute bottom-2.5 left-2.5 rounded-full border border-white/15 bg-black/35 px-2.5 py-1 text-[10px] font-semibold text-white/90 backdrop-blur-sm">{meetingType}</span>
-                      <span aria-hidden="true" className="absolute right-3 top-3 size-1.5 rounded-full bg-white/70 shadow-[0_0_12px_rgba(255,255,255,.8)]" />
+                  <article key={row.record_key} className="group relative overflow-visible rounded-2xl border border-hairline-subtle bg-surface-overlay p-4 transition-[border-color,transform,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:border-white/[0.09] hover:shadow-panel motion-reduce:transform-none">
+                    <div className="relative mb-4 h-36 overflow-hidden rounded-xl bg-[#111] ring-1 ring-inset ring-white/[0.05]">
+                      <Image src={artwork} alt="" aria-hidden="true" width={724} height={444} unoptimized className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03] motion-reduce:transform-none motion-reduce:transition-none" />
+                      <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#101010]/75 via-transparent to-transparent" />
+                      <span className="absolute bottom-2.5 left-2.5 rounded-full border border-white/10 bg-black/40 px-2.5 py-1 text-[10px] font-semibold text-white/90 backdrop-blur-sm">{meetingType}</span>
                     </div>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold text-ink">{name}</h3>
-                        <p className="mt-1 truncate text-xs text-ink-secondary">{subtitle}</p>
+                        <h3 className="truncate text-[15px] font-semibold tracking-tight text-ink"><Link href={`/dashboard/profiles/${id}`} className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-2 focus-visible:after:ring-brand-400">{name}</Link></h3>
+                        <p className="mt-1 truncate text-xs text-ink-tertiary">{subtitle}</p>
                       </div>
-                      <details className="relative shrink-0">
-                        <summary aria-label={`Actions for ${name}`} className="flex size-8 cursor-pointer list-none items-center justify-center rounded-lg text-ink-tertiary hover:bg-white/[0.07] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 [&::-webkit-details-marker]:hidden"><MoreHorizontal className="size-4" /></summary>
-                        <div className="absolute right-0 top-9 z-20 w-44 rounded-xl border border-hairline bg-surface-overlay p-1.5 shadow-panel">
-                          <Link href={`/dashboard/profiles/${id}`} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink-secondary hover:bg-white/[0.06] hover:text-ink"><Pencil className="size-3.5" /> Edit profile</Link>
-                          <Link href={`/dashboard/profiles/new?duplicate=${id}`} className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-ink-secondary hover:bg-white/[0.06] hover:text-ink"><Copy className="size-3.5" /> Duplicate profile</Link>
-                          <button type="button" disabled={busy || Boolean(conflict)} onClick={(event) => { setPendingDeleteKey(pendingDeleteKey === row.record_key ? null : row.record_key); event.currentTarget.closest("details")?.removeAttribute("open"); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-danger hover:bg-danger/[0.08] disabled:opacity-50"><Trash2 className="size-3.5" /> Delete profile</button>
-                        </div>
-                      </details>
+                      <ProfileCardMenu profileId={id} name={name} deleteDisabled={busy || Boolean(conflict)} onDelete={() => void save(row.record_key, {}, true, row.revision)} />
                     </div>
-                    {pendingDeleteKey === row.record_key ? <div className="mt-4 rounded-xl border border-danger/25 bg-danger/[0.05] p-3" role="alert"><p className="text-xs font-medium text-ink">Delete “{name}”?</p><p className="mt-1 text-[11px] text-ink-tertiary">This removes the profile from your synced devices.</p><div className="mt-3 flex gap-2"><Button tone="danger" className="h-7 px-2.5 text-xs" disabled={busy} onClick={() => void save(row.record_key, {}, true, row.revision)}>Delete</Button><Button tone="outline" className="h-7 px-2.5 text-xs" disabled={busy} onClick={() => setPendingDeleteKey(null)}>Cancel</Button></div></div> : null}
                   </article>
                 );
               })}
@@ -684,9 +667,12 @@ export function ProfilesSyncEditor({
                       const row = rows.find(
                         (r) => r.record_key === selected && !r.deleted,
                       );
-                      setDraft(
-                        row?.payload ? structuredClone(row.payload) : null,
-                      );
+                      // A profile that was never saved has nothing to revert to.
+                      if (!row?.payload) {
+                        router.push("/dashboard/profiles");
+                        return;
+                      }
+                      setDraft(structuredClone(row.payload));
                       setDirty(false);
                     }}
                   >
@@ -1178,6 +1164,12 @@ export function ProfilesSyncEditor({
               </div> : null}
             </fieldset>
           </form>
+        ) : mode === "editor" ? (
+          <Deck className="flex min-h-[240px] flex-col items-center justify-center p-8 text-center">
+            <h3 className="text-base font-semibold text-ink">This profile isn’t available</h3>
+            <p className="mt-1 max-w-sm text-sm leading-relaxed text-ink-tertiary">It may have been deleted or discarded. Head back to your profiles to pick another or create a new one.</p>
+            <Link href="/dashboard/profiles" className="mt-5 inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-hairline-strong bg-white/[0.04] px-3.5 text-sm font-medium text-ink transition-[background-color,transform] duration-150 hover:bg-white/[0.07] active:scale-[0.97]"><ArrowLeft aria-hidden="true" className="size-4" /> Back to profiles</Link>
+          </Deck>
         ) : null}
       </div>
 

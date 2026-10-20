@@ -10,3 +10,17 @@
 @media (prefers-reduced-motion: reduce) {
   .action, .action:hover:not(:focus-visible):not(:disabled), .action:active:not(:focus-visible):not(:disabled) { transform: none; transition: background-color 150ms ease, color 150ms ease; }
 }
+
+/* Device rows: the clouds idle in brand-tinted grey and light up, staggered, while the upgrade CTA is hovered or focused. */
+.cloud {
+  color: var(--color-brand-300, #ff8c42);
+  opacity: 0.55;
+  transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (hover: hover) and (pointer: fine) {
+  .deck:has(.primary:hover) .cloud,
+  .deck:has(.primary:focus-visible) .cloud { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cloud { transition: none; }
+}

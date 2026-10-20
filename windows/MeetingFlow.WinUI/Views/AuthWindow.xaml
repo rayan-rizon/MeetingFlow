@@ -86,7 +86,7 @@
             </Ellipse.Fill>
         </Ellipse>
 
-        <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
+        <ScrollViewer x:Name="FormScroll" VerticalScrollBarVisibility="Hidden" HorizontalScrollMode="Disabled">
             <Grid Padding="24,28" HorizontalAlignment="Stretch">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
@@ -166,5 +166,43 @@
                 </RichTextBlock>
             </Grid>
         </ScrollViewer>
+
+        <!--
+          Signed-in confirmation (macOS SignedInConfirmation). Shown in place of the
+          form once a session exists: the ring draws, the check follows, the text
+          rises in a short stagger, then the window fades out. Signing in used to
+          close the window with nothing in its place, and with stealth on there is
+          no taskbar button either, so there was no sign that it had worked.
+        -->
+        <StackPanel x:Name="SignedInPanel" Visibility="Collapsed" Opacity="0" IsHitTestVisible="False"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Padding="24,0">
+            <Grid x:Name="SignedInMark" Width="68" Height="68" Margin="0,0,0,22" HorizontalAlignment="Center"
+                  RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform><ScaleTransform x:Name="SignedInMarkScale" ScaleX="0.92" ScaleY="0.92"/></Grid.RenderTransform>
+                <Ellipse Fill="#1F34D399"/>
+                <!-- Dash lengths are in multiples of StrokeThickness: 82.5 x 2.5 covers the ring's circumference. -->
+                <Ellipse x:Name="SignedInRing" Stroke="{StaticResource SuccessGreen}" StrokeThickness="2.5"
+                         StrokeDashArray="82.5,82.5" StrokeDashOffset="82.5" StrokeDashCap="Round"
+                         RenderTransformOrigin="0.5,0.5">
+                    <Ellipse.RenderTransform><RotateTransform Angle="-90"/></Ellipse.RenderTransform>
+                </Ellipse>
+                <Path x:Name="SignedInCheck" Data="M 20,36 L 30,46 L 48,24" Stroke="{StaticResource SuccessGreen}"
+                      StrokeThickness="3.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                      StrokeDashArray="13,13" StrokeDashOffset="13" Opacity="0"
+                      HorizontalAlignment="Left" VerticalAlignment="Top"/>
+            </Grid>
+            <TextBlock x:Name="SignedInTitle" Text="You're signed in" FontSize="24" FontWeight="Bold"
+                       FontFamily="Segoe UI Variable Display" Foreground="{StaticResource AuthTextPrimary}"
+                       HorizontalAlignment="Center" Opacity="0"/>
+            <TextBlock x:Name="SignedInIdentity" FontSize="13" Margin="0,5,0,0" Foreground="{StaticResource TextDim}"
+                       FontFamily="Segoe UI Variable Small" HorizontalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" MaxLines="1" MaxWidth="340" Opacity="0"/>
+            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,18,0,0" HorizontalAlignment="Center">
+                <controls:AppIcon x:Name="SignedInHintIcon" Glyph="ph:eye-slash" FontSize="11"
+                                  Foreground="{StaticResource AccentOrange}" Opacity="0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="SignedInHint" FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextDim}"
+                           Opacity="0" VerticalAlignment="Center"/>
+            </StackPanel>
+        </StackPanel>
     </Grid>
 </Window>

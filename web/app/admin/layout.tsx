@@ -32,7 +32,7 @@ export default async function AdminLayout({
   }
 
   return (
-    <AdminShell email={session.email} role={session.role}>
+    <AdminShell userId={session.userId} email={session.email} role={session.role}>
       {children}
     </AdminShell>
   );

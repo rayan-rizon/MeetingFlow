@@ -7,7 +7,7 @@ export const SYNC_SETTING_DEFAULTS = {
   answerReadyChime: false,
 };
 export const MEETING_TYPES = ["Interview", "Business Meeting", "Client / Support Call", "Presentation / Workshop", "Casual Conversation", "Brainstorming / Ideation", "General"];
-export const TONES = ["Balanced", "Formal & Professional", "Friendly & Casual", "Highly Technical", "Executive/Strategic"];
+export const TONES = ["Formal & Professional", "Friendly & Casual", "Highly Technical", "Executive/Strategic", "Balanced"];
 export const LENGTHS = ["Concise & Direct", "Detailed & Thorough", "Comprehensive"];
 export function newSyncProfile(id: string): SyncPayload {
   return { id, profileName: "New profile", industry: "Tech", role: "Software Engineer", experienceLevel: "Mid-Level",

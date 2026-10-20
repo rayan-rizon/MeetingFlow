@@ -144,7 +144,7 @@ final class BasicSyncService: ObservableObject {
 
     func sync() async {
         guard !isSyncing, let userID, SupabaseService.shared.currentUser?.id == userID else { return }
-        guard (SubscriptionService.shared.creditStatus?.plan_id ?? SubscriptionService.shared.planId) != "free" else { status = "Device sync requires an active paid plan."; return }
+        guard !SubscriptionService.shared.isFreePlan else { status = "Device sync requires an active paid plan."; return }
         isSyncing = true
         let run = generation
         defer { isSyncing = false; if run != generation, self.userID != nil { schedule() } }

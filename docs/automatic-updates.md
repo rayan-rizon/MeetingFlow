@@ -9,8 +9,16 @@ Sparkle was already integrated with a signed appcast, release tooling, and
 **Check for Updates** commands. `SUAutomaticallyUpdate` now defaults to true,
 so eligible updates download and install automatically through Sparkle's
 normal installation cycle. Sparkle retains any user override of its settings.
-The signed release must contain `SUPublicEDKey`; local development bundles
-remain disabled. See [the macOS release procedure](release-macos.md).
+The app presents the staged update itself: Sparkle's scheduled-update window is
+suppressed (gentle reminders), and `UpdateService` tracks checking, downloading,
+ready and failed states. When an update is staged, Settings shows an **Update
+ready · Restart** banner above the account card, **Settings → About** shows
+**Restart to Update**, and the menu items read **Restart to Update to X**. Restart
+installs through Sparkle's immediate-install handler and relaunches; during a
+running meeting it only explains that the update installs at the next quit.
+Nothing is downloaded from the website. The signed release must contain
+`SUPublicEDKey`; local development bundles remain disabled and only report the
+newest published version on their channel (beta builds follow the beta feed). See [the macOS release procedure](release-macos.md).
 
 ## Windows
 

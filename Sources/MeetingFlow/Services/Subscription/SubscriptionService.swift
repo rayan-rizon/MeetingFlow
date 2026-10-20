@@ -42,7 +42,12 @@ public final class SubscriptionService: ObservableObject {
 
     // MARK: - Computed
 
-    public var planId: String { subscription?.plan_id ?? "free" }
+    /// The plan the server is honouring right now. `get_my_credit_status` applies
+    /// the entitlement rules (renewal grace, lapsed cards, cancellations); the raw
+    /// subscription row does not, and is only the fallback while that has not
+    /// loaded. Every surface reads this one value, so the account footer, the
+    /// billing page and feature gates can never disagree about the plan.
+    public var planId: String { creditStatus?.plan_id ?? subscription?.plan_id ?? "free" }
     public var isFreePlan: Bool { planId == "free" }
     public var isPro: Bool { planId == "pro" || planId == "unlimited" }
 
@@ -498,6 +503,9 @@ public final class SubscriptionService: ObservableObject {
     private static let cachedSubscriptionKey = "subscription_cached_sub"
     private static let cachedUsageKey = "subscription_cached_usage"
     private static let cachedRefreshDateKey = "subscription_cached_date"
+    /// Whose subscription the cache holds. Without it, signing in as a second
+    /// account after a failed refresh restored the first account's plan.
+    private static let cachedUserKey = "subscription_cached_user"
     /// Trust cached subscription data for 24 hours without warning.
     private static let gracePeriodSeconds: TimeInterval = 24 * 3600
     /// Degrade to free tier after 72 hours offline.
@@ -654,6 +662,7 @@ public final class SubscriptionService: ObservableObject {
 
     private func persistToCache() {
         let defaults = UserDefaults.standard
+        defaults.set(SupabaseService.shared.currentUser?.id, forKey: Self.cachedUserKey)
         if let plansData = try? JSONEncoder().encode(allPlans) {
             defaults.set(plansData, forKey: Self.cachedPlansKey)
         }
@@ -672,6 +681,9 @@ public final class SubscriptionService: ObservableObject {
         let defaults = UserDefaults.standard
         let cachedTimestamp = defaults.double(forKey: Self.cachedRefreshDateKey)
         guard cachedTimestamp > 0 else { return false }
+        // Another account's plan must never stand in for this one's.
+        guard let cachedUser = defaults.string(forKey: Self.cachedUserKey),
+              cachedUser == SupabaseService.shared.currentUser?.id else { return false }
 
         let age = Date().timeIntervalSince1970 - cachedTimestamp
 

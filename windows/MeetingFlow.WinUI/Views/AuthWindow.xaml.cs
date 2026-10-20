@@ -16,12 +16,12 @@ public sealed partial class AuthWindow : Window
     {
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
-        ViewModel.CloseRequested += Close;
+        ViewModel.CloseRequested += ShowSignedInAndClose;
         ViewModel.PropertyChanged += ModelChanged;
         ThemeManager.Initialize(this);
         ConstrainWindowSize();
         RootGrid.ActualThemeChanged += (_, _) => ApplyTheme();
-        Closed += (_, _) => { ViewModel.PropertyChanged -= ModelChanged; ThemeManager.Unregister(this); _sizeConstraints?.Dispose(); };
+        Closed += (_, _) => { _closed = true; ViewModel.PropertyChanged -= ModelChanged; ThemeManager.Unregister(this); _sizeConstraints?.Dispose(); };
         ApplyTheme(); SetSizeAndCenter();
         RootGrid.Loaded += (_, _) =>
         {
@@ -35,6 +35,101 @@ public sealed partial class AuthWindow : Window
             AccountForm.FocusFirstField();
         };
     }
+    // How long the signed-in confirmation stays up before the window fades out
+    // (macOS AuthGateView.confirmationDuration).
+    private const int ConfirmationHoldMs = 1700;
+    private bool _signedInShown, _closed;
+
+    /// <summary>
+    /// Replaces the form with the signed-in confirmation, then fades the window out and closes it.
+    /// Idempotent: the sign-in command and the session-changed handler both ask for it.
+    /// </summary>
+    public async void ShowSignedInAndClose()
+    {
+        if (_signedInShown || _closed) return;
+        _signedInShown = true;
+        try
+        {
+            var user = SupabaseService.Shared.CurrentUser;
+            var name = user?.FullName?.Trim();
+            SignedInIdentity.Text = !string.IsNullOrEmpty(name) ? name : user?.Email ?? string.Empty;
+            SignedInIdentity.Visibility = SignedInIdentity.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            bool stealth = AppPreferences.Shared.StealthMode;
+            SignedInHint.Text = stealth ? "Stealth mode is on — hidden from screen sharing" : "Meeting Flow is running in your system tray";
+            SignedInHintIcon.Visibility = stealth ? Visibility.Visible : Visibility.Collapsed;
+            SignedInPanel.Visibility = Visibility.Visible;
+            FormScroll.IsHitTestVisible = false;
+
+            bool animate = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+            if (animate) PlaySignedInMotion();
+            else ShowSignedInStatic();
+
+            await System.Threading.Tasks.Task.Delay(ConfirmationHoldMs);
+            if (_closed) return;
+            if (animate)
+            {
+                var fade = new Storyboard();
+                fade.Children.Add(Anim(RootGrid, "Opacity", 1, 0, 200));
+                fade.Begin();
+                await System.Threading.Tasks.Task.Delay(200);
+                if (_closed) return;
+            }
+            Close();
+        }
+        catch (Exception ex) { AppLogger.UI.Warning($"Signed-in confirmation failed: {ex.Message}"); try { Close(); } catch { } }
+    }
+
+    // Exit is quicker than the arrival: the form clears in 200 ms, the mark arrives at +100 ms,
+    // the ring draws, the check follows it, then the text rises in a short stagger.
+    private void PlaySignedInMotion()
+    {
+        var story = new Storyboard();
+        story.Children.Add(Anim(FormScroll, "Opacity", 1, 0, 200));
+        story.Children.Add(Anim(SignedInPanel, "Opacity", 0, 1, 260, 100));
+        story.Children.Add(Anim(SignedInMarkScale, "ScaleX", .92, 1, 400, 100));
+        story.Children.Add(Anim(SignedInMarkScale, "ScaleY", .92, 1, 400, 100));
+        story.Children.Add(Anim(SignedInRing, "StrokeDashOffset", 82.5, 0, 500, 140));
+        story.Children.Add(Anim(SignedInCheck, "Opacity", 0, 1, 40, 420));
+        story.Children.Add(Anim(SignedInCheck, "StrokeDashOffset", 13, 0, 320, 420));
+        story.Children.Add(Anim(SignedInTitle, "Opacity", 0, 1, 400, 240));
+        story.Children.Add(Anim(SignedInIdentity, "Opacity", 0, 1, 400, 295));
+        story.Children.Add(Anim(SignedInHint, "Opacity", 0, 1, 400, 405));
+        story.Children.Add(Anim(SignedInHintIcon, "Opacity", 0, 1, 400, 405));
+        story.Begin();
+        RiseSpring(SignedInTitle, 8, 240);
+        RiseSpring(SignedInIdentity, 8, 295);
+        RiseSpring(SignedInHint, 8, 405);
+    }
+
+    // Reduced motion: no movement, the finished state at once.
+    private void ShowSignedInStatic()
+    {
+        FormScroll.Opacity = 0;
+        SignedInPanel.Opacity = 1;
+        SignedInMarkScale.ScaleX = SignedInMarkScale.ScaleY = 1;
+        SignedInRing.StrokeDashOffset = 0;
+        SignedInCheck.StrokeDashOffset = 0;
+        SignedInCheck.Opacity = 1;
+        SignedInTitle.Opacity = SignedInIdentity.Opacity = SignedInHint.Opacity = SignedInHintIcon.Opacity = 1;
+    }
+
+    /// <summary>Strong ease-out (cubic) so each piece is already moving on its first frame.</summary>
+    private static DoubleAnimation Anim(DependencyObject target, string property, double from, double to, int ms, int delayMs = 0)
+    {
+        var animation = new DoubleAnimation
+        {
+            From = from,
+            To = to,
+            Duration = TimeSpan.FromMilliseconds(ms),
+            BeginTime = TimeSpan.FromMilliseconds(delayMs),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(animation, target);
+        Storyboard.SetTargetProperty(animation, property);
+        return animation;
+    }
+
     // macOS AuthLogoView: .shadow(color: brandOrange @ 0.34, radius: size * 0.22, y: size * 0.08).
     private void AttachLogoGlow()
     {

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { cn } from "@/lib/utils";
+import { useUnreadPurchases } from "@/components/admin/purchase-notifications";
 
 type NavItem = {
   name: string;
@@ -145,15 +146,18 @@ function writeCollapsed(next: boolean) {
 }
 
 export function AdminShell({
+  userId,
   email,
   role,
   children,
 }: {
+  userId: string;
   email: string;
   role: "admin" | "support";
   children: React.ReactNode;
 }) {
   const routePath = usePathname();
+  const unreadPurchases = useUnreadPurchases(userId);
   const [open, setOpen] = useState(false);
   // The route only changes once the next page has rendered on the server, so
   // a highlight that waited for it made every click look ignored. The clicked
@@ -225,6 +229,9 @@ export function AdminShell({
                   // The one-line description lives in the hover title: under the
                   // name it doubled every row and was cut off on the longest.
                   title={rail ? `${item.name}: ${item.hint}` : item.hint}
+                  aria-label={item.href === "/admin/billing" && unreadPurchases > 0
+                    ? `${item.name}, ${unreadPurchases} unread payments`
+                    : undefined}
                   className={cn(
                     "group relative flex items-center rounded-xl text-[13.5px] font-medium transition-colors duration-150",
                     rail ? "size-10 justify-center" : "h-10 gap-3 px-3",
@@ -266,6 +273,17 @@ export function AdminShell({
                   ) : (
                     <span className="relative min-w-0 flex-1 truncate">{item.name}</span>
                   )}
+                  {item.href === "/admin/billing" && unreadPurchases > 0 ? (
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "relative inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-400 px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-black",
+                        rail && "absolute -end-1 -top-1 px-1",
+                      )}
+                    >
+                      {unreadPurchases > 99 ? "99+" : unreadPurchases}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}
@@ -368,9 +386,10 @@ export function AdminShell({
             type="button"
             onClick={() => setOpen((value) => !value)}
             aria-label={open ? "Close navigation" : "Open navigation"}
-            className="grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink transition-[scale] duration-150 ease-out active:scale-[0.96] lg:hidden"
+            className="relative grid size-8 place-items-center rounded-md border border-hairline bg-white/[0.04] text-ink transition-[scale] duration-150 ease-out active:scale-[0.96] lg:hidden"
           >
             {open ? <X className="size-3.5" /> : <Menu className="size-3.5" />}
+            {unreadPurchases > 0 ? <span aria-hidden="true" className="absolute end-0 top-0 size-2 rounded-full bg-brand-400" /> : null}
           </button>
 
           {/* Breadcrumb rather than a static "Admin": on a panel this dense,

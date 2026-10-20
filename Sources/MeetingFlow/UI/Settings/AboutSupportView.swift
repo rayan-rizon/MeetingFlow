@@ -6,6 +6,7 @@ import SwiftUI
 public struct AboutSupportView: View {
     @ObservedObject private var updates = UpdateService.shared
     @State private var copiedDiagnostics = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init() {}
 
@@ -57,34 +58,41 @@ public struct AboutSupportView: View {
 
     private var updatesSection: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(updateHeadline)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(updates.availableVersion == nil ? Color.primary : Color.statusInfo)
-                    Text(updateDetail)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.settingsSecondary)
+            HStack(spacing: 12) {
+                // One slot: when the state changes the old text leaves upward
+                // through a small blur and the new text rises in. Only the
+                // state keys the swap, so "Checked 1 minute ago" ticking over
+                // does not replay it.
+                ZStack(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(updateHeadline)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(updates.readyVersion == nil ? Color.primary : Color.statusSuccess)
+                        Text(updateDetail)
+                            .font(.system(size: 11))
+                            .foregroundStyle(Color.settingsSecondary)
+                    }
+                    .id(updateStateKey)
+                    .transition(reduceMotion ? .opacity : .textSwap)
                 }
-                Spacer()
-                Button(updates.availableVersion == nil ? "Check for Updates" : "Install Update") {
-                    updates.checkForUpdates(nil)
-                }
-                .buttonStyle(.pill)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .animation(reduceMotion ? nil : OverlayMotion.swap(), value: updateStateKey)
+
+                updateAction
             }
 
             if updates.isEnabled {
                 Divider().opacity(0.4)
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Check automatically")
+                        Text("Update automatically")
                             .font(.system(size: 13, weight: .semibold))
-                        Text("Looks for new versions in the background and installs them when you quit.")
+                        Text("New versions download in the background and install when you restart.")
                             .font(.system(size: 11))
                             .foregroundStyle(Color.settingsSecondary)
                     }
                     Spacer()
-                    Toggle("Check automatically", isOn: Binding(
+                    Toggle("Update automatically", isOn: Binding(
                         get: { updates.automaticallyChecks },
                         set: { updates.automaticallyChecks = $0 }
                     ))
@@ -95,17 +103,77 @@ public struct AboutSupportView: View {
         }
     }
 
+    /// What the text slot is showing, without the ticking "last checked" time.
+    private var updateStateKey: String {
+        switch updates.state {
+        case .ready(let version): "ready-\(version)"
+        case .downloading(let version): "downloading-\(version)"
+        case .checking: "checking"
+        case .failed: "failed"
+        case .idle, .upToDate: updates.latestRelease.map { "latest-\($0.version)" } ?? "idle"
+        }
+    }
+
+    /// The action keeps one width through every label, so the row never
+    /// shifts, and the label swaps in place. The primary "Restart to Update"
+    /// arrives with a scale-and-fade instead of the neutral pill.
+    @ViewBuilder private var updateAction: some View {
+        ZStack {
+            if updates.readyVersion != nil {
+                Button("Restart to Update") { updates.restartToUpdate() }
+                    .buttonStyle(.pillProminent)
+                    .transition(reduceMotion ? .opacity : .badge)
+            } else {
+                Button { updates.checkNow() } label: {
+                    HStack(spacing: 6) {
+                        if updates.isBusy { UpdateSpinner() }
+                        Text(updates.isBusy ? "Checking…" : "Check for Updates")
+                            .id(updates.isBusy)
+                            .transition(reduceMotion ? .opacity : .textSwap)
+                    }
+                    .animation(reduceMotion ? nil : OverlayMotion.swap(), value: updates.isBusy)
+                    .frame(minWidth: 128)
+                }
+                .buttonStyle(.pill)
+                .disabled(updates.isBusy)
+                .transition(reduceMotion ? .opacity : .badge)
+            }
+        }
+        .animation(reduceMotion ? nil : OverlayMotion.surface(0.28), value: updates.readyVersion)
+    }
+
     private var updateHeadline: String {
-        if let version = updates.availableVersion { return "Version \(version) is available" }
-        return updates.isEnabled ? "You’re up to date" : "Updates come with the installed release"
+        switch updates.state {
+        case .ready(let version): return "Version \(version) is ready"
+        case .downloading(let version): return "Downloading version \(version)…"
+        case .checking: return "Checking for updates…"
+        case .failed: return "Couldn’t check for updates"
+        case .idle, .upToDate:
+            if updates.isEnabled { return "You’re up to date" }
+            if let latest = updates.latestRelease { return "Latest release is \(latest.version)" }
+            return "Updates install automatically"
+        }
     }
 
     private var updateDetail: String {
         guard updates.isEnabled else {
-            return "This build can’t update itself. Download the latest version from meetingflowapp.com."
+            switch updates.state {
+            case .checking: return "Asking the update feed…"
+            case .failed: return "Couldn’t reach the update feed. Check your connection."
+            default:
+                // Say that the click did something: the headline alone can read the same before and after.
+                let checked = updates.lastCheckDate.map { "Checked \($0.formatted(.relative(presentation: .named))). " } ?? ""
+                return checked + "This development build doesn’t update itself."
+            }
         }
-        guard let last = updates.lastCheckDate else { return "Not checked yet this session." }
-        return "Last checked \(last.formatted(.relative(presentation: .named)))."
+        switch updates.state {
+        case .ready: return "Restart Meeting Flow to finish updating. Your settings and profiles are kept."
+        case .downloading: return "It installs when you restart. Nothing to download yourself."
+        case .failed: return "Check your connection. It tries again on its own."
+        default:
+            guard let last = updates.lastCheckDate else { return "Not checked yet this session." }
+            return "Last checked \(last.formatted(.relative(presentation: .named)))."
+        }
     }
 
     // MARK: - Support
@@ -177,5 +245,21 @@ public struct AboutSupportView: View {
     private func link(_ title: String, _ url: URL) -> some View {
         Button(title) { NSWorkspace.shared.open(url) }
             .buttonStyle(.pill)
+    }
+}
+
+/// A short, fast spinner for the seconds a check takes. Faster reads as the
+/// check being quicker; linear, since a spinner is constant motion. A
+/// `TimelineView` rather than a repeating animation, so it stops with the view.
+private struct UpdateSpinner: View {
+    var body: some View {
+        TimelineView(.animation) { context in
+            let turns = context.date.timeIntervalSinceReferenceDate / 0.8
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 11, weight: .semibold))
+                .rotationEffect(.degrees((turns - turns.rounded(.down)) * 360))
+        }
+        .transition(.opacity)
+        .accessibilityHidden(true)
     }
 }

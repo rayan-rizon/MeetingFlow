@@ -265,8 +265,7 @@ public sealed class AuthViewModel : INotifyPropertyChanged
             else
             {
                 await SupabaseService.Shared.SignInAsync(Email.Trim(), Password);
-                SuccessMessage = "Signed in successfully.";
-                await Task.Delay(600);
+                // The window's signed-in confirmation replaces the inline message.
                 CloseRequested?.Invoke();
             }
         }

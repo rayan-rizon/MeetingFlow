@@ -15,6 +15,24 @@ final class AboutSupportTests: XCTestCase {
         """)
     }
 
+    func testAppcastNewestIsTheHighestBuildNotTheFirstEntry() throws {
+        let feed = """
+        <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle"><channel><title>MeetingFlow</title>
+        <item><title>1.0.1-beta.4</title><sparkle:version>377</sparkle:version><sparkle:shortVersionString>1.0.1-beta.4</sparkle:shortVersionString></item>
+        <item><title>1.0.1-beta.5</title><sparkle:version>378</sparkle:version><sparkle:shortVersionString>1.0.1-beta.5</sparkle:shortVersionString></item>
+        <item><title>1.0.0</title><sparkle:version>257</sparkle:version></item>
+        </channel></rss>
+        """
+        let release = try XCTUnwrap(AppcastRelease.newest(inAppcast: Data(feed.utf8)))
+        XCTAssertEqual(release, AppcastRelease(version: "1.0.1-beta.5", build: 378))
+        XCTAssertNil(AppcastRelease.newest(inAppcast: Data("not xml".utf8)))
+    }
+
+    func testStableAndDevelopmentBuildsFollowStableFeedAndBetaFollowsBeta() {
+        XCTAssertEqual(UpdateService.feedURLs(forVersion: "1.0.0"), [UpdateService.stableFeedURL])
+        XCTAssertEqual(UpdateService.feedURLs(forVersion: "1.0.1-beta.5"), [UpdateService.betaFeedURL])
+    }
+
     func testSupportEmailCarriesDiagnosticsInAMailtoLink() throws {
         let url = try XCTUnwrap(AppLinks.supportEmailURL(diagnostics: "Meeting Flow 1.0 (1)"))
         XCTAssertEqual(url.scheme, "mailto")

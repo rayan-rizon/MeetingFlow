@@ -215,7 +215,8 @@
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/><!-- update ready -->
+                    <RowDefinition Height="Auto"/><!-- account -->
                 </Grid.RowDefinitions>
 
                 <!-- No sidebar title block.
@@ -377,7 +378,36 @@
 
                 <!-- Account card (macOS parity): who is signed in and how much time is
                      left, on every page. The whole card opens the account menu. -->
-                <Grid Grid.Row="2" Margin="12,8,12,12">
+                <!-- "Update ready" above the account card (macOS UpdateReadyBanner). Only once the update
+                     is downloaded and verified, and in Settings, which stealth already hides from capture. -->
+                <Grid x:Name="UpdateReadyBanner" Grid.Row="2" Margin="12,8,12,0" Padding="12,10" ColumnSpacing="10"
+                      Visibility="{x:Bind ViewModel.IsUpdateReady, Mode=OneWay}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE896;" FontSize="16" Foreground="{StaticResource AccentOrange}"
+                              VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                    <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                        <TextBlock Text="Update ready" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                        <TextBlock Text="{x:Bind ViewModel.UpdateReadyVersionLine, Mode=OneWay}" FontSize="11"
+                                   Foreground="{StaticResource TextSecondary}" TextTrimming="CharacterEllipsis" MaxLines="1"/>
+                    </StackPanel>
+                    <Button x:Name="BannerRestartButton" Grid.Column="2" Content="Restart" CornerRadius="14" MinHeight="28"
+                            Command="{x:Bind ViewModel.CheckForUpdatesCommand}" VerticalAlignment="Center"
+                            Background="{StaticResource PrimaryPillFill}" Foreground="White"
+                            BorderThickness="1" BorderBrush="{StaticResource PrimaryPillEdge}" FontWeight="SemiBold">
+                        <Button.Resources>
+                            <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
+                            <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
+                            <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
+                            <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
+                        </Button.Resources>
+                    </Button>
+                </Grid>
+
+                <Grid Grid.Row="3" Margin="12,8,12,12">
                     <Button x:Name="AccountCardButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                             Padding="12,8" MinHeight="48" CornerRadius="24" BorderThickness="0.5"
                             Background="{StaticResource SidebarSelected}" BorderBrush="{StaticResource SidebarSelectedStroke}"
@@ -1594,14 +1624,40 @@
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0" Spacing="2">
-                                <TextBlock Text="{x:Bind ViewModel.UpdateHeadline, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                <TextBlock Text="{x:Bind ViewModel.UpdateDetail, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                            <!-- One slot: the old text fades out, the new text rises in (UpdateTextPanel is
+                                 animated in SettingsWindow.Updates.cs; only a state change replays it). -->
+                            <StackPanel x:Name="UpdateTextPanel" Grid.Column="0" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock x:Name="UpdateHeadlineText" Text="{x:Bind ViewModel.UpdateHeadline, Mode=OneWay}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                <TextBlock Text="{x:Bind ViewModel.UpdateDetail, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                             </StackPanel>
-                            <Button Grid.Column="1" Content="{x:Bind ViewModel.UpdateButtonLabel, Mode=OneWay}"
-                                    Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
-                                    IsEnabled="{x:Bind ViewModel.CanCheckForUpdates, Mode=OneWay}"
-                                    CornerRadius="14" VerticalAlignment="Center"/>
+                            <!-- One width through every label so the row never shifts. The primary
+                                 Restart button arrives with a scale-and-fade (never from zero). -->
+                            <Grid Grid.Column="1" VerticalAlignment="Center">
+                                <Button x:Name="CheckUpdatesButton" MinWidth="148" CornerRadius="14"
+                                        Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
+                                        IsEnabled="{x:Bind ViewModel.CanCheckForUpdates, Mode=OneWay}"
+                                        Visibility="{x:Bind ViewModel.IsUpdateNotReady, Mode=OneWay}"
+                                        HorizontalContentAlignment="Center">
+                                    <StackPanel x:Name="CheckUpdatesLabel" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                                        <ProgressRing Width="12" Height="12" IsActive="{x:Bind ViewModel.IsUpdateChecking, Mode=OneWay}"
+                                                      Visibility="{x:Bind ViewModel.IsUpdateChecking, Mode=OneWay}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.UpdateButtonLabel, Mode=OneWay}"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="RestartUpdateButton" Content="Restart to Update" CornerRadius="14"
+                                        Command="{x:Bind ViewModel.CheckForUpdatesCommand}"
+                                        Visibility="{x:Bind ViewModel.IsUpdateReady, Mode=OneWay}"
+                                        Background="{StaticResource PrimaryPillFill}" Foreground="White"
+                                        BorderThickness="1" BorderBrush="{StaticResource PrimaryPillEdge}"
+                                        FontWeight="SemiBold">
+                                    <Button.Resources>
+                                        <StaticResource x:Key="ButtonBackgroundPointerOver" ResourceKey="PrimaryPillFillHover"/>
+                                        <StaticResource x:Key="ButtonBackgroundPressed" ResourceKey="PrimaryPillFill"/>
+                                        <StaticResource x:Key="ButtonBorderBrushPointerOver" ResourceKey="PrimaryPillEdge"/>
+                                        <StaticResource x:Key="ButtonBorderBrushPressed" ResourceKey="PrimaryPillEdge"/>
+                                    </Button.Resources>
+                                </Button>
+                            </Grid>
                         </Grid>
                     </controls:ModernSettingsSection>
 

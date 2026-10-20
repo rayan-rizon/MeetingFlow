@@ -94,6 +94,8 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OpenLinkCommand = new WinUIRelayCommand<string>(url => { if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) OpenExternal(uri); });
         CopyDiagnosticsCommand = new WinUIRelayCommand(CopyDiagnostics);
         if (App.Current?.Updates is { } updates) updates.StatusChanged += HandleUpdateStatusChanged;
+        _shownUpdateKey = UpdateStateKey;
+        CommitUpdateText();
         OpenCompanionBrowserCommand = new WinUIRelayCommand(async () =>
         {
             if (LocalWebServer.Shared.IsRunning && LocalWebServer.Shared.LocalUrl is { } url)
@@ -1337,50 +1339,99 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     private static AutoUpdateService? Updater => App.Current?.Updates;
 
-    public string UpdateHeadline
+    // The text the About page shows. It trails UpdateStateKey on purpose: the window fades the
+    // old text out first, then calls CommitUpdateText so the new text rises in (macOS: the
+    // headline and detail swap through a short blur-fade; only a real state change replays it).
+    private string _updateHeadline = "";
+    private string _updateDetail = "";
+
+    public string UpdateHeadline => _updateHeadline;
+    public string UpdateDetail => _updateDetail;
+
+    /// <summary>What the text slot is showing, without the ticking "last checked" time.</summary>
+    public string UpdateStateKey
     {
         get
         {
-            if (Updater is not { IsEnabled: true } updates) return "Updates come with the installed release";
-            if (updates.HasPendingUpdate)
-                return updates.PendingVersion is { Length: > 0 } version ? $"Version {version} is ready to install" : "An update is ready to install";
-            return updates.IsChecking ? "Checking for updates…" : "You’re up to date";
+            if (Updater is not { IsEnabled: true } updates) return "disabled";
+            if (updates.HasPendingUpdate) return "ready-" + updates.PendingVersion;
+            if (updates.IsChecking) return "checking";
+            return updates.Status.StartsWith("Update failed", StringComparison.Ordinal) ? "failed" : "idle";
         }
     }
 
-    public string UpdateDetail
+    public bool IsUpdateChecking => Updater is { IsChecking: true };
+    public bool IsUpdateReady => Updater is { IsEnabled: true, HasPendingUpdate: true };
+    public bool IsUpdateNotReady => !IsUpdateReady;
+    public string UpdateReadyVersionLine =>
+        Updater?.PendingVersion is { Length: > 0 } version ? $"Version {version}" : "Restart to finish updating";
+
+    private string ComputeUpdateHeadline()
     {
-        get
-        {
-            if (Updater is not { IsEnabled: true } updates)
-                return "This build can’t update itself. Download the latest installer from meetingflowapp.com.";
-            if (updates.Status.StartsWith("Update failed", StringComparison.Ordinal)) return updates.Status;
-            if (updates.HasPendingUpdate)
-                return App.Current?.IsSessionRunning == true
-                    ? "It will install when you quit after the meeting."
-                    : "Restart Meeting Flow to finish updating, or it installs when you quit.";
-            return updates.LastCheckedAt is { } at
-                ? $"Last checked {at.LocalDateTime:t}. Meeting Flow also checks every few hours."
-                : "Meeting Flow checks for updates every few hours.";
-        }
+        if (Updater is not { IsEnabled: true } updates) return "Updates install automatically";
+        if (updates.HasPendingUpdate)
+            return updates.PendingVersion is { Length: > 0 } version ? $"Version {version} is ready" : "An update is ready";
+        if (updates.IsChecking) return "Checking for updates…";
+        return updates.Status.StartsWith("Update failed", StringComparison.Ordinal) ? "Couldn’t check for updates" : "You’re up to date";
     }
 
-    public string UpdateButtonLabel => Updater is { HasPendingUpdate: true } ? "Restart to Update" : "Check for Updates";
+    private string ComputeUpdateDetail()
+    {
+        if (Updater is not { IsEnabled: true } updates)
+            return "This build doesn’t update itself. The installed app does.";
+        if (updates.Status.StartsWith("Update failed", StringComparison.Ordinal))
+            return "Check your connection. It tries again on its own.";
+        if (updates.HasPendingUpdate)
+            return App.Current?.IsSessionRunning == true
+                ? "It installs when you quit after the meeting."
+                : "Restart Meeting Flow to finish updating. Your settings and profiles are kept.";
+        if (updates.IsChecking) return "Looking for a new version…";
+        return updates.LastCheckedAt is { } at
+            ? $"Last checked {at.LocalDateTime:t}."
+            : "Not checked yet this session.";
+    }
+
+    private string _shownUpdateKey = "";
+
+    /// <summary>Called by the window after the old text has faded out.</summary>
+    public void CommitUpdateText()
+    {
+        _updateHeadline = ComputeUpdateHeadline();
+        _updateDetail = ComputeUpdateDetail();
+        OnPropertyChanged(nameof(UpdateHeadline));
+        OnPropertyChanged(nameof(UpdateDetail));
+    }
+
+    public string UpdateButtonLabel => IsUpdateChecking ? "Checking…" : "Check for Updates";
     public bool CanCheckForUpdates => Updater is { IsEnabled: true, IsChecking: false };
 
     private void HandleUpdateStatusChanged()
     {
         void Raise()
         {
-            OnPropertyChanged(nameof(UpdateHeadline));
-            OnPropertyChanged(nameof(UpdateDetail));
             OnPropertyChanged(nameof(UpdateButtonLabel));
             OnPropertyChanged(nameof(CanCheckForUpdates));
+            OnPropertyChanged(nameof(IsUpdateChecking));
+            OnPropertyChanged(nameof(IsUpdateReady));
+            OnPropertyChanged(nameof(IsUpdateNotReady));
+            OnPropertyChanged(nameof(UpdateReadyVersionLine));
+
+            var key = UpdateStateKey;
+            if (key == _shownUpdateKey) { CommitUpdateText(); return; }
+            _shownUpdateKey = key;
+            // The window swaps the text (fade out, CommitUpdateText, rise in). Without a window
+            // listening, commit here so the text can never go stale.
+            if (UpdateTextSwapRequested is { } swap) swap();
+            else CommitUpdateText();
+            OnPropertyChanged(nameof(UpdateStateKey));
         }
 
         if (!_uiQueue.HasThreadAccess) _uiQueue.TryEnqueue(Raise);
         else Raise();
     }
+
+    /// <summary>Raised on a real state change so the window can animate the text swap.</summary>
+    public event Action? UpdateTextSwapRequested;
 
     private async void CheckForUpdatesOrRestart()
     {

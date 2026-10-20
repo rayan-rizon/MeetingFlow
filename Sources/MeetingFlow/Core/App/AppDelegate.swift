@@ -26,6 +26,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var authWindow: NSWindow?
+    private var authDismissTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     private var hasLaunchedMainApp = false
     private var lastObservedAuthenticationState: Bool?
@@ -262,6 +263,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // Standard minimum: the form, hero and footer are never clipped.
         let minimumSize = AuthGateView.minimumContentSize
         window.install(minimumContentSize: minimumSize)
+        window.followStealthMode()
         window.setContentSize(NSSize(width: max(minimumSize.width, 500), height: max(minimumSize.height, 720)))
         window.center()
         DesktopWindowLayout.fit(window)
@@ -423,10 +425,35 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Close the sign-in window and drop back to being a background utility.
     /// Called from every path that can end with an authenticated session, so a
     /// gate opened during a slow restore never outlives the restore.
+    ///
+    /// The window does not vanish: it first shows the signed-in confirmation
+    /// (`AuthGateView`) for `confirmationDuration`, then fades out. Without it a
+    /// successful sign-in looked like the window crashing — and with stealth on
+    /// there is no Dock icon or other sign that it worked.
     private func dismissAuthGate() {
-        authWindow?.close()
-        authWindow = nil
-        refreshDockPresence()
+        guard let window = authWindow else {
+            refreshDockPresence()
+            return
+        }
+        guard authDismissTask == nil else { return }
+        authDismissTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(AuthGateView.confirmationDuration))
+            guard let self, !Task.isCancelled else { return }
+            self.authDismissTask = nil
+            // Signed out again while the confirmation was up: leave the form.
+            guard SupabaseService.shared.isAuthenticated, self.authWindow === window else { return }
+            await withCheckedContinuation { continuation in
+                NSAnimationContext.runAnimationGroup({ context in
+                    context.duration = 0.2
+                    context.timingFunction = OverlayMotion.surfaceTimingFunction
+                    window.animator().alphaValue = 0
+                }, completionHandler: { continuation.resume() })
+            }
+            window.close()
+            window.alphaValue = 1
+            self.authWindow = nil
+            self.refreshDockPresence()
+        }
     }
 
     nonisolated static func shouldResetSettings(
@@ -1390,6 +1417,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.isReleasedWhenClosed = false
         window.backgroundColor = .black
         window.install(minimumContentSize: OnboardingView.minimumContentSize)
+        window.followStealthMode()
         window.setContentSize(OnboardingView.windowContentSize)
         
         // Center against AppKit's active screen. Computing a top offset from

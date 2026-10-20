@@ -1,6 +1,6 @@
 "use client";
 
-import { Children, isValidElement, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,7 @@ export function ProfileSelect({ children, className, ...props }: ProfileSelectPr
   const revealActive = useRef(false);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const [position, setPosition] = useState<CSSProperties>({});
+  const upward = useRef(false);
   const options = Children.toArray(children).flatMap((child) => {
     if (!isValidElement<{ value?: string; children?: ReactNode; disabled?: boolean }>(child) || child.type !== "option") return [];
     const label = Children.toArray(child.props.children).join("");
@@ -36,15 +36,29 @@ export function ProfileSelect({ children, className, ...props }: ProfileSelectPr
     if (restoreFocus) trigger.current?.focus();
   }
 
+  // Positioned imperatively so it can track the trigger on every scroll event
+  // without a React render (a render per scroll tick lags a frame and jitters).
+  function place() {
+    const node = menu.current;
+    if (!node || !trigger.current) return;
+    const rect = trigger.current.getBoundingClientRect();
+    if (rect.bottom < 0 || rect.top > window.innerHeight) { setOpen(false); return; }
+    const space = upward.current ? rect.top - 16 : window.innerHeight - rect.bottom - 16;
+    const width = Math.min(rect.width, window.innerWidth - 24);
+    const { style } = node;
+    style.position = "fixed";
+    style.width = `${width}px`;
+    style.left = `${Math.max(12, Math.min(rect.left, window.innerWidth - width - 12))}px`;
+    style.maxHeight = `${Math.max(96, Math.min(280, space))}px`;
+    style.top = upward.current ? "" : `${rect.bottom + 6}px`;
+    style.bottom = upward.current ? `${window.innerHeight - rect.top + 6}px` : "";
+  }
+
   function show() {
     if (!trigger.current || trigger.current.matches(":disabled")) return;
     const rect = trigger.current.getBoundingClientRect();
     const below = window.innerHeight - rect.bottom - 16;
-    const above = rect.top - 16;
-    const upward = below < 200 && above > below;
-    const height = Math.min(280, upward ? above : below);
-    const width = Math.min(rect.width, window.innerWidth - 24);
-    setPosition({ position: "fixed", width, left: Math.max(12, Math.min(rect.left, window.innerWidth - width - 12)), maxHeight: height, ...(upward ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }) });
+    upward.current = below < 200 && rect.top - 16 > below;
     revealActive.current = true;
     setActive(selected);
     setOpen(true);
@@ -89,18 +103,20 @@ export function ProfileSelect({ children, className, ...props }: ProfileSelectPr
       if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) setOpen(false);
     };
     const dismiss = () => setOpen(false);
-    const scroll = (event: Event) => { if (!menu.current?.contains(event.target as Node)) dismiss(); };
+    const scroll = (event: Event) => { if (!menu.current?.contains(event.target as Node)) place(); };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("visibilitychange", dismiss);
-    window.addEventListener("resize", dismiss);
+    window.addEventListener("resize", place);
     window.addEventListener("scroll", scroll, true);
     return () => {
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("visibilitychange", dismiss);
-      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("resize", place);
       window.removeEventListener("scroll", scroll, true);
     };
   }, [open]);
+
+  useLayoutEffect(() => { if (open) place(); }, [open]);
 
   useEffect(() => {
     if (open && revealActive.current) {
@@ -116,7 +132,7 @@ export function ProfileSelect({ children, className, ...props }: ProfileSelectPr
         <ChevronDown aria-hidden="true" strokeWidth={1.5} className={cn("pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-ink-secondary transition-transform duration-150 motion-reduce:transition-none", open && "rotate-180")} />
       </button>
       {open && createPortal(
-        <div ref={menu} id={id} data-lenis-prevent role="listbox" aria-label={props["aria-label"]} style={position} className="z-[100] overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-white/10 bg-[#202020] p-1.5 text-sm text-ink shadow-[0_12px_32px_rgba(0,0,0,.4)] [color-scheme:dark]">
+        <div ref={menu} id={id} data-lenis-prevent role="listbox" aria-label={props["aria-label"]} className="fixed z-[100] overflow-y-auto overscroll-contain touch-pan-y rounded-xl border border-white/10 bg-[#202020] p-1.5 text-sm text-ink shadow-[0_12px_32px_rgba(0,0,0,.4)] [color-scheme:dark]">
           {options.map((option, index) => (
             <div key={`${option.value}-${index}`} id={`${id}-${index}`} role="option" aria-selected={index === selected} aria-disabled={option.disabled || undefined} data-index={index} onPointerMove={() => { revealActive.current = false; if (!option.disabled) setActive(index); }} onPointerDown={(event) => { if (event.pointerType === "mouse") event.preventDefault(); }} onClick={() => choose(index)} className={cn("flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-xs", index === active && "bg-white/[0.07]", index === selected ? "font-medium text-brand-300" : "text-ink-secondary", option.disabled && "cursor-not-allowed opacity-40")}>
               <span className="min-w-0 flex-1">{option.label}</span>

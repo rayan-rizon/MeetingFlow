@@ -37,6 +37,7 @@ enum PillChrome {
 /// could not be reconciled with the capsules beside it.
 struct PillButtonStyle: ButtonStyle {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
     /// Tint for a destructive action; `nil` keeps the neutral chrome.
@@ -54,6 +55,10 @@ struct PillButtonStyle: ButtonStyle {
                 Capsule().stroke(PillChrome.stroke(colorScheme), lineWidth: 0.8)
             }
             .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1.0) : 0.45)
+            // Heard-the-click feedback, like the prominent pill. Critically
+            // damped, so release does not wobble.
+            .scaleEffect(isEnabled && configuration.isPressed ? 0.97 : 1.0)
+            .animation(reduceMotion ? nil : OverlayMotion.press, value: configuration.isPressed)
             .contentShape(Capsule())
     }
 }

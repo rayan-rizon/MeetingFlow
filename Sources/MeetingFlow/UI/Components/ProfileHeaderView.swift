@@ -32,14 +32,6 @@ public struct ProfileHeaderView: View {
         }
         .padding(.horizontal, 4)
         .padding(.bottom, 4)
-        .popover(isPresented: $showingProfileMenu, arrowEdge: .bottom) {
-            profileSelectionPopover
-                .followsStealthMode()
-        }
-        .popover(isPresented: $showingAddProfile) {
-            addProfilePopover
-                .followsStealthMode()
-        }
         .confirmationDialog(
             "Delete “\(profileManager.activeProfile.profileName)”?",
             isPresented: $confirmingDelete
@@ -113,6 +105,12 @@ public struct ProfileHeaderView: View {
             .accessibilityLabel("Active Profile")
             .accessibilityValue(profileManager.activeProfile.profileName)
             .accessibilityHint("Opens the profile selector")
+            // Anchored to the control it opens from. On the whole header the
+            // arrow pointed at the middle of the row, nowhere near the picker.
+            .popover(isPresented: $showingProfileMenu, arrowEdge: .bottom) {
+                profileSelectionPopover
+                    .followsStealthMode()
+            }
             
             // Rename and delete live together in one menu. Delete used to be a
             // bare trash button that removed the profile on a single click.
@@ -122,25 +120,44 @@ public struct ProfileHeaderView: View {
                 Button("Delete Profile…", role: .destructive) { confirmingDelete = true }
                     .disabled(profileManager.profiles.count < 2)
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 12, weight: .semibold))
+                iconChip("ellipsis")
             }
-            .menuStyle(.button)
+            // `.button` menus draw their own smaller chrome around the label,
+            // which left this control shorter than the picker beside it.
+            .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .buttonStyle(.pill)
             .fixedSize()
             .help("Rename or delete this profile")
             .accessibilityLabel("Profile actions")
 
             Button(action: beginCreate) {
-                Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 14))
+                iconChip("plus")
             }
-            .buttonStyle(.pill)
+            .buttonStyle(.plain)
             .help("Add New Profile")
             .disabled(!subscriptionCanAddProfile)
+            .opacity(subscriptionCanAddProfile ? 1 : 0.45)
+        }
+        .popover(isPresented: $showingAddProfile) {
+            addProfilePopover
+                .followsStealthMode()
         }
     }
+
+    /// The picker's height and chrome, as a circle: the two icon controls and
+    /// the picker read as one row of the same size.
+    private func iconChip(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.primary)
+            .frame(width: Self.chipSize, height: Self.chipSize)
+            .background(profilePickerFill, in: Circle())
+            .overlay { Circle().stroke(profilePickerStroke, lineWidth: 0.8) }
+            .contentShape(Circle())
+    }
+
+    /// `PillChrome`'s 13pt label plus its 6pt vertical padding on each side.
+    private static let chipSize: CGFloat = 28
 
     private var profileSelectionPopover: some View {
         VStack(alignment: .leading, spacing: 4) {

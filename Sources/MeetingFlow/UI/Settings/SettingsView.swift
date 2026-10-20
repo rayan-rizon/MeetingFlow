@@ -117,6 +117,7 @@ struct SettingsView: View {
                 }
                 .scrollIndicators(.visible)
 
+                UpdateReadyBanner()
                 Divider().opacity(0.5)
                 // Who is signed in and how much is left, on every page. The
                 // account used to appear only at the foot of the billing page.
