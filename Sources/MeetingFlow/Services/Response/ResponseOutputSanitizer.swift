@@ -241,9 +241,15 @@ enum ResponseOutputSanitizer {
 
         // 1. Repair camelCase mergers (e.g. "myExperience", "Tobuild", "Myfirst")
         // Match: lowercase+uppercase OR capital+lowercase mid-word
-        if let camelRegex = cachedRegex(#"([a-z])([A-Z])"#, []) {
-            let range = NSRange(result.startIndex..., in: result)
-            result = camelRegex.stringByReplacingMatches(in: result, range: range, withTemplate: "$1 $2")
+        // Only a lowercase function word fused to the next word is a merger;
+        // splitting every aB broke useEffect, JavaScript, WebSocket. Inline code
+        // keeps its identifiers.
+        if let camelRegex = cachedRegex(#"\b(my|the|our|your|their|and|of)([A-Z][a-z])"#, []) {
+            result = result.components(separatedBy: "`").enumerated().map { index, part in
+                guard index % 2 == 0 else { return part }
+                let range = NSRange(part.startIndex..., in: part)
+                return camelRegex.stringByReplacingMatches(in: part, range: range, withTemplate: "$1 $2")
+            }.joined(separator: "`")
         }
         
         // 1b. Repair start-of-word capital mergers (e.g., "Tobuild", "Myfirst")

@@ -556,6 +556,18 @@ fn cache_variant_key_uses_swift_display_names() {
     assert_eq!(parts[6], "single-paragraph");
 }
 
+#[test]
+fn cache_variant_key_separates_spoken_languages() {
+    let mut french = turn("quelle est la difference entre rest et graphql", UtteranceIntent::Question, QuestionCategory::Technical);
+    french.detected_language = "fr".to_string();
+    let english = turn("quelle est la difference entre rest et graphql", UtteranceIntent::Question, QuestionCategory::Technical);
+    let fr = resolve_adaptive_policy(french, profile(), "en".to_string());
+    let en = resolve_adaptive_policy(english, profile(), "en".to_string());
+    assert_ne!(fr.cache_variant_key, en.cache_variant_key);
+    assert!(fr.cache_variant_key.ends_with("|lang-fr"));
+    assert_eq!(en.cache_variant_key.split('|').count(), 7);
+}
+
 // ── Helpers ─────────────────────────────────────────────
 
 #[test]
@@ -642,4 +654,27 @@ fn intro_prompt_is_a_one_line_frame_only_when_there_is_no_background_to_draw_on(
     with_cv.resume_text = "Amina Rahman, backend engineer.".to_string();
     let grounded = resolve("tell me about yourself", UtteranceIntent::Question, QuestionCategory::Competency, with_cv);
     assert_eq!(grounded.band, ResponseBand::Standard);
+}
+
+#[test]
+fn asking_what_was_said_earlier_is_a_one_line_lookup() {
+    for q in [
+        "going back to what i said earlier, what volume did i say we handle",
+        "what did you say your internship used",
+        "remind me what you mentioned about the budget",
+    ] {
+        let policy = resolve(q, UtteranceIntent::Question, QuestionCategory::Unknown, profile());
+        assert_eq!(policy.band, ResponseBand::Micro, "{q}");
+    }
+}
+
+#[test]
+fn probes_that_quote_the_earlier_answer_keep_interview_depth() {
+    for q in [
+        "you mentioned leading a project, what was the hardest part",
+        "why did you say that the migration was risky",
+    ] {
+        let policy = resolve(q, UtteranceIntent::Question, QuestionCategory::Competency, profile());
+        assert_eq!(policy.band, ResponseBand::Standard, "{q}");
+    }
 }

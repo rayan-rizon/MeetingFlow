@@ -639,6 +639,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 speaker: .interviewer,
                 text: question,
                 confidence: 0.95,
+                // As live speech is stamped (STTService), so answers follow the spoken language.
+                detectedLanguage: SpokenLanguageDetector.detect(
+                    question,
+                    fallback: WhisperModelResolver.currentLanguageCode()
+                ),
                 questionCategory: analysis.category,
                 utteranceIntent: analysis.intent
             )))

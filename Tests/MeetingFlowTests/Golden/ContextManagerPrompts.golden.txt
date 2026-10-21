@@ -79,7 +79,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 - Be clear and grounded, but still complete: answer, explain briefly, and name one trade-off or example.
 - Keep the answer in prose unless structure would clearly improve clarity.
 - Keep it to one compact paragraph.
-- If the speaker is asking for explanation, stay concrete and practical.
+- If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.
 - Keep truly small talk, acknowledgements, and scheduling replies brief.
 - For substantive questions, answer fully instead of returning a fragment or placeholder.
 - Stay focused on helping the user reply to the actual speech in this meeting.
@@ -184,6 +184,8 @@ ADDITIONAL CONTEXT & PERSONAL INSTRUCTIONS:
 Prefer concrete metrics and trade-offs.
 
 FACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.
+
+DETAIL LIMIT: What you did, built, owned or achieved is only what the sections above state. When the question asks for detail they do not give (the hardest part, the result, numbers, team size, what went wrong, the tools you chose), say the part that is known in one sentence, then answer in general terms ("the way I approach it is…") or leave the missing detail as a «your detail» cue. Never narrate decisions, tools, challenges or outcomes as though they happened.
 -------- USER PROMPT --------
 CURRENT RESPONSE MODE:
 This turn is a **Standard reply** for a live spoken conversation.
@@ -292,6 +294,8 @@ ROLE CONTEXT (use this to shape relevance of your answers):
 Entry-level frontend role.
 
 FACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.
+
+DETAIL LIMIT: What you did, built, owned or achieved is only what the sections above state. When the question asks for detail they do not give (the hardest part, the result, numbers, team size, what went wrong, the tools you chose), say the part that is known in one sentence, then answer in general terms ("the way I approach it is…") or leave the missing detail as a «your detail» cue. Never narrate decisions, tools, challenges or outcomes as though they happened.
 
 NO PERSONAL BACKGROUND WAS PROVIDED. Questions about you — what you do, studied, own, speak, enjoy, or earned — have no known answer: reply with «your …» cues for the facts and nothing else about yourself (an introduction is exactly who you are and what you do, with no career claims ("I've spent my career", "I've worked on"), strengths, adjectives or goals: "I'm «your name», «your role» at «your company»."). Persona and experience-level text above shapes tone, never what you have done. Invent no experience, project, figure or employer. Questions that need no personal fact — motivation, opinions, approach, technical — get a normal answer with no cues; a behavioural or "why hire you" question gets your approach in general terms with the example left as a «your example» cue, never a story told as if it happened.
 -------- USER PROMPT --------
@@ -1059,7 +1063,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 - Be clear and grounded, but still complete: answer, explain briefly, and name one trade-off or example.
 - Keep the answer in prose unless structure would clearly improve clarity.
 - Keep it to one compact paragraph.
-- If the speaker is asking for explanation, stay concrete and practical.
+- If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.
 - Keep truly small talk, acknowledgements, and scheduling replies brief.
 - For substantive questions, answer fully instead of returning a fragment or placeholder.
 - Stay focused on helping the user reply to the actual speech in this meeting.
@@ -1169,7 +1173,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 - Be clear and grounded, but still complete: answer, explain briefly, and name one trade-off or example.
 - Keep the answer in prose unless structure would clearly improve clarity.
 - Keep it to one compact paragraph.
-- If the speaker is asking for explanation, stay concrete and practical.
+- If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.
 - Keep truly small talk, acknowledgements, and scheduling replies brief.
 - For substantive questions, answer fully instead of returning a fragment or placeholder.
 - Stay focused on helping the user reply to the actual speech in this meeting.
@@ -1615,7 +1619,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 - Be clear and grounded, but still complete: answer, explain briefly, and name one trade-off or example.
 - Keep the answer in prose unless structure would clearly improve clarity.
 - Keep it to one compact paragraph.
-- If the speaker is asking for explanation, stay concrete and practical.
+- If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.
 - Keep truly small talk, acknowledgements, and scheduling replies brief.
 - For substantive questions, answer fully instead of returning a fragment or placeholder.
 - Stay focused on helping the user reply to the actual speech in this meeting.
@@ -1716,7 +1720,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 - Be clear and grounded, but still complete: answer, explain briefly, and name one trade-off or example.
 - Keep the answer in prose unless structure would clearly improve clarity.
 - Keep it to one compact paragraph.
-- If the speaker is asking for explanation, stay concrete and practical.
+- If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.
 - Keep truly small talk, acknowledgements, and scheduling replies brief.
 - For substantive questions, answer fully instead of returning a fragment or placeholder.
 - Stay focused on helping the user reply to the actual speech in this meeting.

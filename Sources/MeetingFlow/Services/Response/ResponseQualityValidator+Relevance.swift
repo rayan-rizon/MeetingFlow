@@ -73,7 +73,7 @@ extension ResponseQualityValidator {
             return true
         }
 
-        if responseText.value.range(of: #"[a-z][A-Z][a-z]"#, options: .regularExpression) != nil {
+        if responseText.value.range(of: #"\b(my|the|our|your|their|and|of)[A-Z][a-z]"#, options: .regularExpression) != nil {
             return true
         }
 

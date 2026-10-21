@@ -68,6 +68,8 @@ public sealed class FormattedResponseText : ContentControl
         var text = MarkdownText;
         if (string.IsNullOrEmpty(text)) return;
 
+        // A bullet run on after a sentence ("...servers. - Each request...") goes on its own line.
+        text = Regex.Replace(text, @"(?<=[.!?:])[ \t]+[-*•][ \t]+(?=[A-Z])", "\n- ");
         var lines = text.Split('\n');
         var leadIndex = LeadLineIndex(lines);
         List<KeyLine> keyLines = HighlightsKeyLines ? KeyLines(lines) : new();

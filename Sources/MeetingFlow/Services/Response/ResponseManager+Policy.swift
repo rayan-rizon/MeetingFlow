@@ -86,6 +86,15 @@ extension ResponseManager {
         AdaptiveResponsePolicy.resolve(for: turn, profile: profile)
     }
 
+    /// A finished one-line reply ("17% of 2,340 is 397.8."). After the depth
+    /// retry it is still the right answer to a lookup or a sum, and dropping it
+    /// leaves the user with no answer at all.
+    nonisolated static func isCompleteShortAnswer(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return SpokenWordCount.count(trimmed) >= 3
+            && trimmed.last.map { ".!?。！？".contains($0) } == true
+    }
+
     nonisolated static func needsMoreResponseDepth(_ text: String, policy: AdaptiveResponsePolicy) -> Bool {
         guard policy.band >= .short else { return false }
         // A reply with a fill-in cue is a frame the speaker completes: its length is

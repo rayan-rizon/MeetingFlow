@@ -24,9 +24,17 @@ use std::collections::HashSet;
 // or "$200,000 budget" parses as "$200,000 b" — two hundred trillion.
 static FIGURE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(
-        r"(?i)[$£€₹৳]?\d[\d,]*(?:\.\d+)?(?:\s?%|\s?(?:million|billion|thousand|bn|ms|k|m|b|x)\b)?",
+        r"(?i)[$£€₹৳]?\d[\d,]*(?:\.\d+)?(?:\s?%|\s?(?:percent|per cent|million|billion|thousand|bn|ms|k|m|b|x)\b)?",
     )
     .expect("static figure regex")
+});
+
+static CODE_SPAN: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"(?s)```.*?```|`[^`\n]*`").expect("static code span regex"));
+
+static HTTP_STATUS: Lazy<Regex> = Lazy::new(|| {
+    Regex::new(r"(?i)\b(?:(?:http|status(?:\s+code)?|error)\s*[1-5]\d\d|[1-5]\d\d\s+(?:response|status|error|code|too many requests|not found|bad request|unauthorized|forbidden|internal server|service unavailable))\b")
+        .expect("static http status regex")
 });
 
 /// Numbers that carry no factual weight in speech and would only create noise:
@@ -52,7 +60,7 @@ fn figure_key(token: &str) -> Option<String> {
         "k" | "thousand" => (value * 1_000.0, ""),
         "m" | "million" => (value * 1_000_000.0, ""),
         "b" | "bn" | "billion" => (value * 1_000_000_000.0, ""),
-        "%" => (value, "%"),
+        "%" | "percent" => (value, "%"),
         "x" => (value, "x"),
         "ms" => (value, "ms"),
         other => (value, other),
@@ -75,6 +83,10 @@ fn figure_keys(text: &str) -> HashSet<String> {
 /// sentence counts) are directions rather than meeting facts.
 #[uniffi::export]
 pub fn ungrounded_figures(response_text: String, context_text: String) -> Vec<String> {
+    // Protocol vocabulary is not a claim: "a 429 response", "HTTP 503", "status 404".
+    // Code is not a claim either: `429 Too Many Requests`, `retries = 3`.
+    let response_text = CODE_SPAN.replace_all(&response_text, " ").into_owned();
+    let response_text = HTTP_STATUS.replace_all(&response_text, " ").into_owned();
     let grounded = figure_keys(&context_text);
     let mut reported: HashSet<String> = HashSet::new();
     let mut out: Vec<String> = Vec::new();
@@ -123,10 +135,37 @@ fn is_derivable(key: &str, grounded: &HashSet<String>) -> bool {
         })
         .collect();
 
-    values.iter().any(|a| {
+    let additive = values.iter().any(|a| {
         values
             .iter()
             .any(|b| (a - b - target).abs() < 0.001 || (a + b - target).abs() < 0.001)
+    });
+    additive || is_multiplicative(target, unit, grounded)
+}
+
+/// "What is 17% of 2,340?" is answered with 397.8, a figure no one said and
+/// the only correct reply. Products, percent-of and ratios of grounded figures
+/// are arithmetic too. Compared with a small tolerance because the model rounds.
+fn is_multiplicative(target: f64, unit: &str, grounded: &HashSet<String>) -> bool {
+    let all: Vec<(f64, &str)> = grounded
+        .iter()
+        .filter_map(|k| match split_key(k) {
+            (Some(value), u) => Some((value, u)),
+            _ => None,
+        })
+        .collect();
+    let close = |x: f64| (x - target).abs() <= (target.abs() * 0.002).max(0.05);
+
+    all.iter().any(|&(a, ua)| {
+        all.iter().any(|&(b, ub)| match (ua, ub, unit) {
+            // a% of b
+            ("%", "", "") => close(a * b / 100.0),
+            // a x b, as in "12 engineers at 8,500 each", or a / b
+            ("", "", "") => close(a * b) || (b != 0.0 && close(a / b)),
+            // a / b as a percentage
+            ("", "", "%") => b != 0.0 && close(a / b * 100.0),
+            _ => false,
+        })
     })
 }
 
@@ -193,6 +232,64 @@ mod tests {
             context()
         )
         .is_empty());
+    }
+
+    #[test]
+    fn percent_of_a_grounded_figure_is_not_invention() {
+        assert!(ungrounded_figures(
+            "17% of 2,340 is 397.8.".to_string(),
+            "Interviewer: What is 17% of 2,340?".to_string()
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn spoken_percent_grounds_the_symbol() {
+        assert!(ungrounded_figures(
+            "17% of 2,340 is 397.8.".to_string(),
+            "Interviewer: What is 17 percent of 2,340?".to_string()
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn http_status_codes_are_protocol_vocabulary_not_figures() {
+        assert!(ungrounded_figures(
+            "Reject with a 429 response, or return HTTP 503 and status 404.".to_string(),
+            "Interviewer: Design a rate limiter.".to_string()
+        )
+        .is_empty());
+        assert_eq!(
+            ungrounded_figures("We served 429 users.".to_string(), "Interviewer: Hi.".to_string()),
+            vec!["429"]
+        );
+    }
+
+    #[test]
+    fn code_spans_are_not_figures() {
+        assert!(ungrounded_figures(
+            "Return `429 Too Many Requests`, or a 429 Too Many Requests reply.".to_string(),
+            "Interviewer: Design a rate limiter.".to_string()
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn a_product_of_grounded_figures_is_not_invention() {
+        assert!(ungrounded_figures(
+            "That is 102,000 in total.".to_string(),
+            "Interviewer: 12 engineers at 8,500 each.".to_string()
+        )
+        .is_empty());
+    }
+
+    #[test]
+    fn an_unrelated_figure_beside_a_percent_question_is_still_reported() {
+        let found = ungrounded_figures(
+            "17% of 2,340 is 512.".to_string(),
+            "Interviewer: What is 17% of 2,340?".to_string(),
+        );
+        assert_eq!(found, vec!["512"]);
     }
 
     #[test]

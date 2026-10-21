@@ -93,7 +93,15 @@ impl<'a> CutOffEvaluation<'a> {
     fn has_definite_cutoff_marker(&self) -> bool {
         has_unbalanced_delimiters(self.text)
             || has_suspicious_ending(self.last_character)
-            || TRAILING_CONNECTOR_WORDS.contains(trailing_word(&self.words).as_str())
+            || self.ends_on_connector_word()
+    }
+
+    /// A trailing "and" / "the" means the text stopped mid-phrase. The same
+    /// words end complete sentences ("...5,900 each.", "I'll handle it.", "...is
+    /// what this is."), so a closing full stop clears the signal.
+    fn ends_on_connector_word(&self) -> bool {
+        !is_sentence_terminator(self.last_character)
+            && TRAILING_CONNECTOR_WORDS.contains(trailing_word(&self.words).as_str())
     }
 
     fn has_definite_completion_marker(&self) -> bool {

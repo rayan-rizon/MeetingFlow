@@ -120,8 +120,11 @@ static PLACEHOLDER_PATTERNS: Lazy<Vec<Regex>> = Lazy::new(|| {
     .collect()
 });
 
-// Step 7.1: camelCase merger
-static CAMEL_PATTERN: Lazy<Regex> = Lazy::new(|| Regex::new(r"([a-z])([A-Z])").unwrap());
+// Step 7.1: camelCase merger. Only a lowercase function word fused to the next
+// word ("myExperience") is a merger. Splitting every `aB` turned `useEffect`,
+// JavaScript, WebSocket and DynamoDB into "use Effect", "Java Script"...
+static CAMEL_PATTERN: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\b(my|the|our|your|their|and|of)([A-Z][a-z])").unwrap());
 
 // Step 7.2: common lowercase mergers (caseInsensitive, whole-word \b...\b)
 static COMMON_MERGERS: &[(&str, &str)] = &[
@@ -328,7 +331,20 @@ fn strip_xml_reasoning_tags(text: &str) -> String {
 }
 
 fn strip_html_comments(text: &str) -> String {
-    HTML_COMMENT_PATTERN.replace_all(text, "").into_owned()
+    // A comment between two words must not fuse them ("Before<!-- -->After").
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0;
+    for m in HTML_COMMENT_PATTERN.find_iter(text) {
+        out.push_str(&text[last..m.start()]);
+        let before = text[..m.start()].chars().next_back();
+        let after = text[m.end()..].chars().next();
+        if before.is_some_and(|c| !c.is_whitespace()) && after.is_some_and(|c| !c.is_whitespace()) {
+            out.push(' ');
+        }
+        last = m.end();
+    }
+    out.push_str(&text[last..]);
+    out
 }
 
 /// Step 6: collapse runs of blank lines (a blank line dropped only when the
@@ -351,8 +367,20 @@ fn collapse_blank_lines(text: &str) -> String {
 }
 
 fn repair_known_spacing_artifacts(text: &str) -> String {
-    // 1. camelCase mergers
-    let mut result = CAMEL_PATTERN.replace_all(text, "$1 $2").into_owned();
+    // 1. camelCase mergers, in prose only: inline code and fenced blocks keep
+    // their identifiers exactly as written.
+    let mut result = text
+        .split('`')
+        .enumerate()
+        .map(|(i, part)| {
+            if i % 2 == 0 {
+                CAMEL_PATTERN.replace_all(part, "$1 $2").into_owned()
+            } else {
+                part.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("`");
 
     // 1b. start-of-word capital merger: dead code in Swift (see module docs) —
     // intentionally omitted for byte-exact parity.
@@ -468,8 +496,7 @@ mod tests {
     fn strips_html_comment() {
         let input = "Before<!-- hidden\nmulti-line -->After here we go.".to_string();
         let out = sanitize_response_output(input);
-        // Comment stripped → "BeforeAfter", then the camelCase merger
-        // ([a-z][A-Z]) splits it → "Before After" (matches Swift sanitize()).
+        // The comment is replaced by a space when it sat between two words.
         assert_eq!(out, "Before After here we go.");
     }
 
@@ -521,6 +548,24 @@ mod tests {
         let input = "This is myExperience with systems.".to_string();
         let out = sanitize_response_output(input);
         assert_eq!(out, "This is my Experience with systems.");
+    }
+
+    #[test]
+    fn identifiers_and_brand_names_are_not_split() {
+        for input in [
+            "Use useEffect after render and useLayoutEffect before paint.",
+            "JavaScript and TypeScript both run on WebSocket servers with DynamoDB.",
+            "Call `myFunction` or theMigration in `isLoading`.",
+        ] {
+            let out = sanitize_response_output(input.to_string());
+            for word in ["useEffect", "useLayoutEffect", "JavaScript", "TypeScript", "WebSocket", "DynamoDB", "`myFunction`", "`isLoading`"] {
+                assert_eq!(out.contains(word), input.contains(word), "{word} in {out}");
+            }
+        }
+        assert_eq!(
+            sanitize_response_output("Call `myFunction` or theMigration.".to_string()),
+            "Call `myFunction` or the Migration."
+        );
     }
 
     #[test]

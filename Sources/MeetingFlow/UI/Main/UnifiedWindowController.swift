@@ -1022,7 +1022,10 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// waits until an answer has finished streaming so rows never jump
     /// mid-read.
     private func growForOverflow() {
-        guard STTService.shared.isListening,
+        // Answers also arrive outside a live meeting (typed or injected
+        // questions, a paused or ended session still on screen); they must
+        // grow the panel too instead of clipping at the bottom.
+        guard STTService.shared.isListening || hasTranscriptContent,
               presentation.isTranscriptVisible,
               !isCodePanelVisible,
               let panel, !panel.inLiveResize else { return }

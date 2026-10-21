@@ -1523,9 +1523,13 @@ public final class ResponseManager: ObservableObject {
             expectedLanguage: request.turn.detectedLanguage
         )
 
+        // The depth retry has already run. A complete one-line reply ("17% of 2,340
+        // is 397.8.") is the right answer to a lookup or a sum; withholding it
+        // left the user with nothing at all, which is worse than a short answer.
+        let isCompleteShortAnswer = Self.isCompleteShortAnswer(trimmed)
         let mustRescue = ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(trimmed)) ||
             ResponseQualityValidator.isLikelyCutOff(trimmed, minimumWordsForSignal: max(4, request.policy.minWords / 3)) ||
-            Self.needsMoreResponseDepth(trimmed, policy: request.policy) ||
+            (Self.needsMoreResponseDepth(trimmed, policy: request.policy) && !isCompleteShortAnswer) ||
             isBelowRequiredMeetingDepth(trimmed, request: request) ||
             ResponseQualityValidator.hasProfileFactConflict(
                 responseText: trimmed,
@@ -2040,8 +2044,11 @@ public final class ResponseManager: ObservableObject {
         )
         let finalized = ResponseTextProcessor.finalizeText(context: context)
         let policy = Self.responsePolicy(for: turn, profile: profile)
+        // Every caller runs after the depth retry: a complete one-line reply is
+        // delivered rather than dropped as "unusable".
         guard Self.isUsableFinalResponse(finalized, turn: turn, profile: profile,
-                                        policy: policy, allowsBriefAnswer: allowsBriefAnswer) else { return nil }
+                                        policy: policy,
+                                        allowsBriefAnswer: allowsBriefAnswer || Self.isCompleteShortAnswer(finalized)) else { return nil }
         return finalized
     }
 

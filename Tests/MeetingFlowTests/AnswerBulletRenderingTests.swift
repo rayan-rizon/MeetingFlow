@@ -24,4 +24,11 @@ final class AnswerBulletRenderingTests: XCTestCase {
     func testBoldStillRendersAndHyphensInProseSurvive() {
         XCTAssertEqual(rendered("A **well-known** trade-off.\n* One\n•Two"), "A well-known trade-off.\n• One\n• Two")
     }
+
+    func testHyphenBulletsRunOnAfterASentenceMoveOntoTheirOwnLines() {
+        XCTAssertEqual(
+            rendered("I'd use a token bucket per client. - Each request consumes a token. - Refill at a set rate."),
+            "I'd use a token bucket per client.\n• Each request consumes a token.\n• Refill at a set rate."
+        )
+    }
 }

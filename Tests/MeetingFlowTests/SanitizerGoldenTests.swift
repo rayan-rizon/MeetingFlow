@@ -33,6 +33,13 @@ final class SanitizerGoldenTests: XCTestCase {
         "A normal sentence with no artifacts at all, fully clean.",
     ]
 
+    func testIdentifiersAndBrandNamesAreNotSplit() {
+        let text = "Use useEffect, not useLayoutEffect, for JavaScript data on a WebSocket with DynamoDB."
+        XCTAssertEqual(ResponseOutputSanitizer.sanitize(text), text)
+        XCTAssertEqual(ResponseOutputSanitizer.sanitize("It was myExperience with `isLoading`."), "It was my Experience with `isLoading`.")
+        XCTAssertFalse(ResponseQualityValidator.hasTextIntegrityIssues(text))
+    }
+
     func testSanitizerOutputMatchesGolden() throws {
         var snapshot = ""
         for (i, input) in Self.corpus.enumerated() {

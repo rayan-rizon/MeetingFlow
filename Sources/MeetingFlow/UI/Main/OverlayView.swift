@@ -311,13 +311,14 @@ struct OverlayView: View {
                             }
                         }
                     }
-                    // When Screen insight is docked below, the transcript is a
-                    // scrollable glance region. Letting this flexible region
-                    // claim the entire available height pushes the capture
-                    // result under the bottom edge on laptop displays.
+                    // When Screen insight is docked below, this region yields to
+                    // it (layoutPriority 0 against the panel's 2), so the
+                    // capture result is never pushed under the bottom edge. It
+                    // must still take whatever height is left: capping it left
+                    // the window's spare height as an empty band above it.
                     .frame(
                         maxWidth: .infinity,
-                        maxHeight: captureVM.showCodePanel ? 240 : .infinity,
+                        maxHeight: .infinity,
                         alignment: .top
                     )
                     // ⌥⌘N before any answer: open the answer column with just

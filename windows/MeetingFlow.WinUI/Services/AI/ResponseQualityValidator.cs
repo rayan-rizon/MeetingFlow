@@ -185,7 +185,7 @@ public static class ResponseQualityValidator
         var lowered = responseText.ToLowerInvariant();
         if (KnownMergedFragments.Any(lowered.Contains)) return true;
         if (Regex.IsMatch(responseText, @"(^|\n)[\-•\*][A-Za-z]")) return true;
-        if (Regex.IsMatch(responseText, @"[a-z][A-Z][a-z]")) return true;
+        if (Regex.IsMatch(responseText, @"\b(my|the|our|your|their|and|of)[A-Z][a-z]")) return true;
         return false;
     }
 

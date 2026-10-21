@@ -244,6 +244,20 @@ fn cutoff_trailing_connector_word() {
 }
 
 #[test]
+fn cutoff_sentence_ending_on_a_connector_word_is_complete() {
+    for text in [
+        "The monthly payroll is 100,300: 17 engineers multiplied by 5,900 each.",
+        "I would take ownership of the migration and see it through to the end of it.",
+        "That is exactly what I did on this.",
+    ] {
+        assert!(
+            !quality_is_likely_cut_off(text.to_string(), 6, false, false, false),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn cutoff_hard_stop_complete() {
     assert!(!quality_is_likely_cut_off(
         "I improved system reliability and reduced overall latency by half.".to_string(),

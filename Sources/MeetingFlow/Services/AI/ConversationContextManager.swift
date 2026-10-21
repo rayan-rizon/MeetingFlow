@@ -711,7 +711,7 @@ public final class ConversationContextManager: ObservableObject {
         // A CV or job description carries exactly the figures the rule protects, so
         // it applies whenever any profile context reached the prompt.
         if !section.isEmpty {
-            section += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric."
+            section += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.\n\nDETAIL LIMIT: What you did, built, owned or achieved is only what the sections above state. When the question asks for detail they do not give (the hardest part, the result, numbers, team size, what went wrong, the tools you chose), say the part that is known in one sentence, then answer in general terms (\"the way I approach it is…\") or leave the missing detail as a «your detail» cue. Never narrate decisions, tools, challenges or outcomes as though they happened."
         }
         if profile.resumeText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            profile.effectiveExtraContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1203,7 +1203,7 @@ public final class ConversationContextManager: ObservableObject {
     }
 
     private static let fixedCategoryGuidance: [QuestionCategory: String] = [
-        .technical: "If the speaker is asking for explanation, stay concrete and practical.",
+        .technical: "If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.",
         .systemDesign: "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. For outcome metrics, use specific non-round numbers (e.g. 'reduced P99 latency from 1.2s to 340ms', '99.97% uptime', '2.3x throughput improvement') — avoid round multiples of 5 (30%, 40%, 50%).",
         .smallTalk: "Keep it light and short.",
         .situational: "Focus on the immediate scenario and the practical reply that fits it.",
@@ -1458,7 +1458,8 @@ public final class ConversationContextManager: ObservableObject {
     /// instruction ONLY for non-engineering roles. Prevents the fatal bug where
     /// actual Software Engineers were told not to answer coding questions.
     private func buildNonEngineerImplementationGuard(for profile: UserProfile) -> String {
-        guard !Self.isEngineeringRole(profile.role) else { return "" }
+        // An unset role is a placeholder, not a fact: do not deflect a code request.
+        guard !Self.isUnconfigured(profile), !Self.isEngineeringRole(profile.role) else { return "" }
         return " If asked to debug code, write code, trace memory usage, analyse heap dumps, review pull requests, or perform any software engineering implementation task — briefly acknowledge it falls in the engineering team's hands, then explain how you as a \(profile.role) would support resolution: understanding and documenting the business impact, defining requirements for the fix, coordinating between teams, tracking resolution against SLAs, and communicating status to stakeholders."
     }
 

@@ -741,7 +741,7 @@ public sealed class ConversationContextManager
 
         // macOS parity: a CV or job description carries exactly the figures this protects.
         if (!string.IsNullOrWhiteSpace(profile.JobDescription) || !string.IsNullOrWhiteSpace(profile.ResumeText) || !string.IsNullOrWhiteSpace(profile.ExtraContext))
-            prompt += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.";
+            prompt += "\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.\n\nDETAIL LIMIT: What you did, built, owned or achieved is only what the sections above state. When the question asks for detail they do not give (the hardest part, the result, numbers, team size, what went wrong, the tools you chose), say the part that is known in one sentence, then answer in general terms (\"the way I approach it is…\") or leave the missing detail as a «your detail» cue. Never narrate decisions, tools, challenges or outcomes as though they happened.";
 
         if (string.IsNullOrWhiteSpace(profile.ResumeText) && string.IsNullOrWhiteSpace(profile.ExtraContext))
             // Last in the prompt on purpose: the interview and intro guidance above
@@ -979,6 +979,8 @@ public sealed class ConversationContextManager
 
     private static string BuildNonEngineerImplementationGuard(UserProfileModel profile)
     {
+        // An unset role is a placeholder, not a fact: do not deflect a code request.
+        if (IsUnconfigured(profile)) return string.Empty;
         var roleLower = profile.Role.ToLowerInvariant();
         if (roleLower.Contains("engineer") || roleLower.Contains("developer")
             || roleLower.Contains("software") || roleLower.Contains("swe")
@@ -1115,7 +1117,7 @@ public sealed class ConversationContextManager
             "behavioral" => turn.UtteranceIntent == "question"
                 ? "If depth is needed, answer with a real story and one concrete outcome. Vary your outcome metrics — use a mix of: latency reduction, adoption rate, NPS improvement, revenue impact, headcount saved, deployment frequency, error rate, customer retention, cost reduction, time-to-market. Vary the magnitude too — not every result is '30%'. Use specific numbers that fit the story: 12%, 2x, 3 weeks saved, 40% fewer incidents, $200K in savings. IMPORTANT: Never use round multiples of 5 as outcome percentages (20%, 25%, 30%, 35%, 40%, 50%) — these feel generic and formulaic. Use irregular values: 23%, 37%, 2.4x, 11 minutes, $180K, 6 fewer incidents per sprint."
                 : "Do not force a behavioral story unless the speaker clearly asked for one.",
-            "technical" => "If the speaker is asking for explanation, stay concrete and practical.",
+            "technical" => "If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.",
             "system design" or "systemdesign" => "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. For outcome metrics, use specific non-round numbers (e.g. 'reduced P99 latency from 1.2s to 340ms', '99.97% uptime', '2.3x throughput improvement') — avoid round multiples of 5 (30%, 40%, 50%).",
             "small talk" or "smalltalk" => "Keep it light and short.",
             "competency" or "culture fit" or "culturefit" =>

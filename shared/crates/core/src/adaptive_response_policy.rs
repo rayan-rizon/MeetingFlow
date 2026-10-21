@@ -209,7 +209,14 @@ pub fn resolve_adaptive_policy(
         profile.use_bullet_points && should_use_bullets(&context.lowered, band, context.category);
     let max_output_tokens = token_budget(band, &profile, &speech_language_code);
 
-    let cache_variant_key = [
+    // A cached answer is in the language it was generated for: the same words
+    // asked again after the spoken language was (re)detected must not return the
+    // old one. English keys keep their original shape.
+    let spoken_language = turn.detected_language.trim().to_lowercase();
+    let language_part = (!spoken_language.is_empty() && spoken_language != "en")
+        .then(|| format!("lang-{spoken_language}"));
+
+    let mut cache_variant_parts = vec![
         context.intent.serialized_value().to_string(),
         band_display_name(band).to_string(),
         format!("s{}-{}", budget.min_sentences, budget.max_sentences),
@@ -222,8 +229,9 @@ pub fn resolve_adaptive_policy(
             "single-paragraph"
         }
         .to_string(),
-    ]
-    .join("|");
+    ];
+    cache_variant_parts.extend(language_part);
+    let cache_variant_key = cache_variant_parts.join("|");
 
     let asks_self = unknown_self_band(&context).is_some();
 
@@ -301,6 +309,12 @@ fn resolved_band(context: &PolicyContext) -> ResponseBand {
         if matches!(context.intent, UtteranceIntent::Question | UtteranceIntent::Unknown) {
             if let Some(band) = unknown_self_band(context) {
                 return band;
+            }
+            // Asking what was said earlier ("what volume did I say we handle?")
+            // is answered in one line; padding it to interview depth got the
+            // correct short answer rejected as "below the resolved depth".
+            if is_conversation_recall(&context.lowered, context.word_count) {
+                return ResponseBand::Micro;
             }
         }
         return match context.intent {
@@ -751,6 +765,25 @@ fn unknown_self_band(context: &PolicyContext) -> Option<ResponseBand> {
         && context.profile.extra_context.trim().is_empty();
     (no_background && is_self_intro(&context.lowered, context.word_count))
         .then_some(ResponseBand::Micro)
+}
+
+/// The question is about the conversation itself: what a speaker said or
+/// mentioned earlier. Only the speech act counts ("did I say", "did you
+/// mention"); "you mentioned X, what was the hardest part?" is a probe that
+/// still needs a full answer.
+fn is_conversation_recall(text: &str, word_count: u32) -> bool {
+    const RECALL: &[&str] = &[
+        "did i say", "did i mention", "did i tell", "did you say", "did you mention",
+        "did you tell me", "what i said", "what you said", "what i mentioned",
+        "what you mentioned", "remind me what",
+    ];
+    const OPEN: &[&str] = &["why", "would", "explain", "describe", "walk me", "approach", "think"];
+    if word_count > 22 {
+        return false;
+    }
+    let padded = format!(" {} ", text);
+    RECALL.iter().any(|r| text.contains(r))
+        && !OPEN.iter().any(|o| contains_word_phrase(&padded, o))
 }
 
 fn is_self_intro(text: &str, word_count: u32) -> bool {

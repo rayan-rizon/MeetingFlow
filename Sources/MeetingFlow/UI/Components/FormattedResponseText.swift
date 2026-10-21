@@ -179,6 +179,8 @@ struct FormattedResponseText: View {
     static func displayLines(_ text: String) -> String {
         text
             .replacingOccurrences(of: #"[ \t]+•[ \t]+"#, with: "\n• ", options: .regularExpression)
+            // A hyphen bullet run on after a sentence ("…servers. - Each request…").
+            .replacingOccurrences(of: #"(?<=[.!?:])[ \t]+[-*][ \t]+(?=[A-Z])"#, with: "\n• ", options: .regularExpression)
             .components(separatedBy: .newlines)
             .map { line in
                 let indent = line.prefix { $0 == " " || $0 == "\t" }

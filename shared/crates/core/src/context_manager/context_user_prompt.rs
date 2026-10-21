@@ -390,7 +390,7 @@ fn category_guidance(turn: &ConversationTurn, profile: &UserProfile) -> String {
     match turn.question_category {
         QuestionCategory::Behavioral => behavioral_guidance(turn),
         QuestionCategory::Technical => {
-            "If the speaker is asking for explanation, stay concrete and practical.".to_string()
+            "If the speaker is asking for explanation, stay concrete and practical. If they ask you to write, implement, solve or design something, do that task yourself: state the approach in plain spoken sentences (data structure, steps, time and space cost) and add a short code snippet only when they ask for code. Never hand it to another team or describe project-management steps.".to_string()
         }
         QuestionCategory::SystemDesign => {
             "If depth is needed, focus on high-level architecture, constraints, and trade-offs. If asked about metrics or success criteria, reference the specific system you just described — not generic career metrics. For outcome metrics, use specific non-round numbers (e.g. 'reduced P99 latency from 1.2s to 340ms', '99.97% uptime', '2.3x throughput improvement') — avoid round multiples of 5 (30%, 40%, 50%).".to_string()

@@ -222,7 +222,7 @@ fn build_custom_context_section(profile: &UserProfile, pmt: PromptMeetingType) -
     // A CV or job description carries exactly the figures the rule protects, so
     // it applies whenever any profile context reached the prompt.
     if !section.is_empty() {
-        section.push_str("\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.");
+        section.push_str("\n\nFACT ACCURACY: Treat every name, number, percentage, date, and outcome in the profile context as exact. If you use one, copy it verbatim. Never alter, round, or invent a metric.\n\nDETAIL LIMIT: What you did, built, owned or achieved is only what the sections above state. When the question asks for detail they do not give (the hardest part, the result, numbers, team size, what went wrong, the tools you chose), say the part that is known in one sentence, then answer in general terms (\"the way I approach it is…\") or leave the missing detail as a «your detail» cue. Never narrate decisions, tools, challenges or outcomes as though they happened.");
     }
     if profile.resume_text.trim().is_empty() && profile.extra_context.trim().is_empty() {
         // Last in the prompt on purpose: the interview and intro guidance above

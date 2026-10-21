@@ -186,7 +186,9 @@ fn unknown_context() -> &'static str {
 }
 
 fn non_engineer_implementation_guard(profile: &UserProfile) -> String {
-    if EngineeringRole::from_profile(profile).matches() {
+    // An unset role is a placeholder, not a fact: do not assume a non-engineer
+    // and deflect the code request they were just asked.
+    if super::context_system::is_unconfigured(profile) || EngineeringRole::from_profile(profile).matches() {
         return String::new();
     }
     format!(

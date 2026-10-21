@@ -203,6 +203,11 @@ static QUESTION_LEAD_PATTERNS: Lazy<RegexSet> = Lazy::new(|| {
         // that require an answer, even when politeness also matches the broad
         // instruction pattern below (for example, "Please explain …").
         r"(?i)^(please\s+)?(explain|describe|define|compare|summarize|outline|list|name|tell me|walk me through|give me)\b",
+        // Spoken work requests: "Write a function that reverses a list" is the
+        // interviewer's question. Read as a statement it got "that's an
+        // implementation task for the engineering team".
+        r"(?i)^(please\s+)?(write|implement|code|sketch|draft)\s+(me\s+|us\s+)?(a|an|the|some)\b.*\b(function|program|script|query|class|method|algorithm|code|regex|test|sql|snippet|solution|loop|endpoint|api|pseudocode|cache|queue|stack|parser|limiter|iterator|structure)\b",
+        r"(?i)^(please\s+)?(solve|design|optimi[sz]e)\s+(this|a|an|the)\b",
     ])
     .expect("question lead patterns should compile")
 });
@@ -476,6 +481,34 @@ mod interruption_tests {
             assert_eq!(
                 classify_intent(text, QuestionCategory::Unknown),
                 UtteranceIntent::Instruction,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_spoken_work_request_is_a_question_to_answer() {
+        for text in [
+            "Write a function that reverses a linked list.",
+            "Write a function in Python that reverses a linked list.",
+            "Please implement an LRU cache.",
+            "Design a rate limiter for a public API.",
+            "Solve this problem: two sum.",
+        ] {
+            assert_eq!(
+                classify_intent(text, QuestionCategory::Unknown),
+                UtteranceIntent::Question,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_workplace_assignment_stays_an_instruction_or_statement() {
+        for text in ["Write up the notes after the call.", "Please design the invite by Friday"] {
+            assert_ne!(
+                classify_intent(text, QuestionCategory::Unknown),
+                UtteranceIntent::Question,
                 "{text}"
             );
         }
