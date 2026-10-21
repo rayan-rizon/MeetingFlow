@@ -3,6 +3,16 @@
     <channel>
         <title>MeetingFlow</title>
         <item>
+            <title>1.0.1-beta.6</title>
+            <pubDate>Wed, 21 Oct 2026 20:44:11 +0600</pubDate>
+            <sparkle:version>387</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 6</h2><ul><li>More reliable delivery of complete answers, including short replies and coding requests.</li><li>Code identifiers stay intact and answer bullets render on separate lines.</li><li>The overlay grows to fit longer answers.</li><li>In-app update banners and clearer profile controls.</li></ul>]]></description>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.6.dmg" length="65072613" type="application/octet-stream" sparkle:edSignature="fNl03HeanBHkDrvPuNUfIOwqDYBy3OlfzokbcV/Ht3QVCLWdQCSGYqkxEKi4fYhADz31SqFeQ61vcJqrkILYDA=="/>
+        </item>
+        <item>
             <title>1.0.1-beta.5</title>
             <pubDate>Tue, 20 Oct 2026 05:22:07 +0600</pubDate>
             <sparkle:version>378</sparkle:version>

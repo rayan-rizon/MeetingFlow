@@ -15,6 +15,19 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1-beta.6",
+    date: "2026-10-21",
+    title: "More reliable answers and clearer updates",
+    summary: "Complete answers reach you more reliably, with better handling of coding requests, clearer formatting and an in-app update banner.",
+    changes: [
+      { kind: "fixed", text: "Complete short answers and coding requests are no longer incorrectly rejected by answer checks." },
+      { kind: "fixed", text: "Code identifiers stay intact, and answer bullets render on separate lines." },
+      { kind: "improved", text: "The overlay grows to fit longer answers, including outside a live meeting." },
+      { kind: "added", text: "An in-app banner shows when an update is ready, with a restart action." },
+      { kind: "improved", text: "Clearer profile menus and sync controls." },
+    ],
+  },
+  {
     version: "1.0.1-beta.4",
     date: "2026-10-20",
     title: "About, updates and clearer audio setup",
