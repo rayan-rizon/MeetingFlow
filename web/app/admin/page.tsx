@@ -65,6 +65,7 @@ import {
   getRevenueByCurrency,
   getRequestMix,
   getRetentionCohorts,
+  getStaffUsage,
   getSystemHealth,
   getTopAccounts,
   getUsageSeriesV2,
@@ -262,6 +263,7 @@ export default async function AdminOverviewPage({
       mix,
       geo,
       topAccounts,
+      staffUsage,
       recent,
       plans,
       health,
@@ -281,6 +283,7 @@ export default async function AdminOverviewPage({
       getRequestMix(days),
       getGeoBreakdown(),
       getTopAccounts(days, 6),
+      getStaffUsage(days),
       getRecentSignups(6),
       getPlanBreakdown(),
       getSystemHealth(),
@@ -944,6 +947,64 @@ export default async function AdminOverviewPage({
                   </Cell>
                   <Cell align="right" className={cn(NUM, "text-ink-faint")}>
                     {ago(account.last_seen)}
+                  </Cell>
+                </Row>
+              ))}
+            </Grid>
+          )}
+        </Deck>
+
+        <Deck className="col-span-12 overflow-hidden">
+          <DeckHeader
+            title="Admin usage"
+            label={`${days} days`}
+            note="Staff accounts' own consumption. It is left out of every customer figure on this page."
+          />
+          {staffUsage.length === 0 ? (
+            <Blank icon={Users} title="No staff accounts">
+              Staff accounts appear here with their own usage.
+            </Blank>
+          ) : (
+            <Grid
+              minWidth={560}
+              columns={[
+                { key: "account", label: "Account" },
+                { key: "role", label: "Role" },
+                { key: "requests", label: "Requests", align: "right" },
+                { key: "audio", label: "Audio min", align: "right" },
+                { key: "cost", label: "AI cost", align: "right" },
+                { key: "seen", label: "Last seen", align: "right" },
+              ]}
+            >
+              {staffUsage.map((account) => (
+                <Row key={account.user_id}>
+                  <Cell className="max-w-[200px]">
+                    <Link
+                      href={`/admin/users/${account.user_id}`}
+                      className="block truncate font-semibold text-ink hover:underline"
+                    >
+                      {account.full_name || account.email}
+                    </Link>
+                    {account.full_name ? (
+                      <span className="block truncate text-[11px] text-ink-faint">
+                        {account.email}
+                      </span>
+                    ) : null}
+                  </Cell>
+                  <Cell className="capitalize text-ink-secondary">
+                    {account.role}
+                  </Cell>
+                  <Cell align="right" className={NUM}>
+                    {compact(Number(account.requests))}
+                  </Cell>
+                  <Cell align="right" className={NUM}>
+                    {compact(Number(account.audio_minutes))}
+                  </Cell>
+                  <Cell align="right" className={cn(NUM, "text-ink")}>
+                    {cost(Number(account.cost_usd))}
+                  </Cell>
+                  <Cell align="right" className={cn(NUM, "text-ink-faint")}>
+                    {account.last_seen ? ago(account.last_seen) : "—"}
                   </Cell>
                 </Row>
               ))}

@@ -519,6 +519,19 @@ export type TopAccountRow = {
   last_seen: string;
 };
 
+export type StaffUsageRow = {
+  user_id: string;
+  email: string;
+  full_name: string | null;
+  role: string;
+  requests: number;
+  credits: number;
+  cost_usd: number;
+  audio_minutes: number;
+  sessions: number;
+  last_seen: string | null;
+};
+
 export type RecentSignupRow = {
   signup_channel?: string | null;
   user_id: string;
@@ -629,6 +642,11 @@ export function getTopAccounts(days = 30, limit = 8) {
     p_days: days,
     p_limit: limit,
   });
+}
+
+/** What the staff accounts themselves consume; kept out of customer metrics. */
+export function getStaffUsage(days = 30) {
+  return rpc<StaffUsageRow[]>("admin_staff_usage", { p_days: days });
 }
 
 export async function getRecentSignups(limit = 8) {
