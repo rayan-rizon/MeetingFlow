@@ -21,7 +21,41 @@ extension STTService {
 
         guard !processedText.isEmpty else { return nil }
         guard !isBlockedWhisperHallucination(processedText, userLangCode: userLangCode) else { return nil }
+        if envelope.engine == .whisper, Self.isWhisperStockPhrase(processedText) {
+            AppLogger.stt.info("🚫 Filtered Whisper stock phrase (\(processedText.count, privacy: .public) chars)")
+            return nil
+        }
         return processedText
+    }
+
+    /// Lines the on-device Whisper model writes from the tail of speaker bleed or
+    /// room noise, in any meeting language. The shared blocklist above runs only
+    /// for English meetings, and lacks plain "Thank you." — which the large model
+    /// committed as an extra "speaker" turn after Korean and Bangla questions
+    /// played through the speakers ("Gracias.", "Let's see." likewise, as the
+    /// candidate). None of these ever needs an answer, so dropping a real one
+    /// costs nothing.
+    nonisolated static let whisperStockPhrases: Set<String> = [
+        "thank you", "thank you very much", "thank you so much", "thanks", "thanks a lot",
+        "thank you for watching", "thanks for watching", "lets see", "bye", "bye bye", "see you",
+        "gracias", "muchas gracias", "merci", "merci beaucoup", "danke", "danke schön", "vielen dank",
+        "obrigado", "obrigada", "grazie", "grazie mille", "dank je", "dank je wel", "dank u",
+        "teşekkürler", "teşekkür ederim", "dziękuję", "tack", "tack så mycket", "tak", "takk", "kiitos",
+        "спасибо", "спасибо за просмотр", "شكرا", "شكرا لكم", "धन्यवाद", "ধন্যবাদ",
+        "谢谢", "謝謝", "谢谢观看", "謝謝觀看", "ありがとう", "ありがとうございました", "ご視聴ありがとうございました",
+        "감사합니다", "시청해주셔서 감사합니다",
+    ]
+
+    nonisolated static func isWhisperStockPhrase(_ text: String) -> Bool {
+        let normalized = text.lowercased()
+            .replacingOccurrences(of: "’", with: "")
+            .replacingOccurrences(of: "'", with: "")
+            .components(separatedBy: CharacterSet.letters.union(.whitespaces).union(.nonBaseCharacters).inverted)
+            .joined()
+            .components(separatedBy: .whitespaces)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return whisperStockPhrases.contains(normalized)
     }
 
     // Hallucination filtering, lexicon casing, and technical-term detection

@@ -166,7 +166,7 @@ public actor ResponseCache {
     /// `memoryCache`, so scanning L1 alone could not see them at all.
     public func invalidateStaleProfileEntries(currentProfile: UserProfile) async {
         await ensureReady()
-        let currentHash = Self.sha256(currentProfile.cacheFingerprintSource)
+        let currentHash = Self.scopeHash(for: currentProfile)
 
         var candidates = Set(memoryCache.keys)
         candidates.formUnion(allDatabaseKeys())
@@ -213,6 +213,16 @@ public actor ResponseCache {
 
     // MARK: - Read
 
+    /// Bump when an answer-prompt change should retire cached answers. The key
+    /// otherwise covers only the question, category, policy and profile, so a
+    /// prompt fix (fill-in cues written in the answer's language, 2026-10-22)
+    /// never reached a question that had been answered before.
+    nonisolated static let answerPromptRevision = "2026-10-22.localized-cues-2"
+
+    nonisolated static func scopeHash(for profile: UserProfile) -> String {
+        sha256(profile.cacheFingerprintSource + "\n" + answerPromptRevision)
+    }
+
     public nonisolated static func scopedKey(
         for question: String,
         profile: UserProfile,
@@ -222,7 +232,7 @@ public actor ResponseCache {
         // normalizeKeyText (Foundation `.folding` ICU) + SHA-256 stay native;
         // the deterministic `_mf_scope_` composition is delegated to the Rust core.
         let normalizedQuestion = normalizeKeyText(question)
-        let scopeHash = sha256(profile.cacheFingerprintSource)
+        let scopeHash = scopeHash(for: profile)
         let policyKey = policy?.cacheVariantKey ?? "default"
         #if canImport(MeetingFlowCore)
         return MeetingFlowCore.scopedKey(

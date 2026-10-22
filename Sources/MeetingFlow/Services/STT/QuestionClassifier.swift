@@ -319,7 +319,10 @@ public final class QuestionClassifier: Sendable {
     }
 
     private func looksLikeFullQuestion(_ text: String) -> Bool {
-        if text.contains("?") {
+        // Full-width "？" (Chinese, Japanese) and Arabic "؟" too: with only "?",
+        // "你能谈谈一个让你感到自豪的项目吗？" was routed as a statement whenever the
+        // cloud router timed out, and the question got no answer.
+        if text.contains(where: { "?？؟".contains($0) }) {
             return true
         }
 

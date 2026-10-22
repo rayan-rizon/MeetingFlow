@@ -931,7 +931,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         "nova_3" => "Fast cloud transcription through OpenRouter using Deepgram Nova-3.",
         "deepgram_flux" => "Streaming transcription with built-in end-of-turn detection for the fastest question-to-answer handoff.",
-        "soniox" => "Live captions with estimated voice labels. Labels can split or merge people; use Name speaker to correct them during or after a meeting.",
+        "soniox" => "Live cloud transcription in 60+ languages at the lowest cloud credit cost, with estimated voice labels. Labels can split or merge people; use Name speaker to correct them during or after a meeting.",
         _ => "Local high-accuracy AI transcription. Runs entirely on your device."
     };
 
@@ -944,7 +944,26 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         _ => "94%"
     };
 
-    public string SelectedSTTCostSummary => SelectedSTTEngine == "whisper" ? "Free · on-device transcription" : "Metered cloud credits per audio lane";
+    public string SelectedSTTCostSummary => SttCreditsPerLaneMinute(SelectedSTTEngine, WhisperService.GetCurrentLanguageCode()) is double perMinute
+        ? $"≈{perMinute:0.0} credits/min per audio lane"
+        : "Free · on-device transcription";
+
+    /// <summary>Buffered credits per meeting minute for one audio lane (macOS
+    /// <c>TranscriptionEngine.creditsPerLaneMinute</c>); null for on-device engines.</summary>
+    internal static double? SttCreditsPerLaneMinute(string engine, string languageCode) => engine switch
+    {
+        "soniox" => AppConfig.CreditCostSonioxPerLaneMinute,
+        "nova_3" => AppConfig.CreditCostNovaStreamingPerLaneMinute,
+        "deepgram_flux" => languageCode == "en"
+            ? AppConfig.CreditCostFluxPerLaneMinute
+            : AppConfig.CreditCostFluxMultilingualPerLaneMinute,
+        _ => null,
+    };
+
+    /// <summary>Smart Saver streams only the other side, through Soniox; your
+    /// microphone stays on this PC for free (see <see cref="SpeechLaneRouting"/>).</summary>
+    public string SmartSaverCreditsEstimate =>
+        $"≈{SttCreditsPerLaneMinute(SpeechLaneRouting.Engine("smart_saver", "soniox", interviewer: true), "en"):0.0}/min";
     public string SelectedSTTAudioLocation => SelectedSTTEngine == "whisper" ? "On this PC" : "Cloud processing";
     public string SelectedSTTEngineLatency => SelectedSTTEngine switch
     {

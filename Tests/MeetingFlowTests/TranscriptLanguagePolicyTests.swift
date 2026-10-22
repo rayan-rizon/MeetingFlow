@@ -152,6 +152,25 @@ final class TranscriptLanguagePolicyTests: XCTestCase {
         )
     }
 
+    func testANonLatinMeetingRejectsAnotherNonLatinScript() {
+        // Bangla heard through the speakers, written by the local model in Devanagari.
+        XCTAssertTrue(TranscriptLanguagePolicy.isScriptMismatch(configuredLanguage: "bn", text: "आपी आज के बाचारे जाबो तुम्ही की अमार शाथे आश्पे।"))
+        XCTAssertEqual(
+            decide(configured: "bn", result: "bn", text: "आपी आज के बाचारे जाबो", origin: .pinnedLocal),
+            .reject
+        )
+        XCTAssertTrue(TranscriptLanguagePolicy.isScriptMismatch(configuredLanguage: "ko", text: "ほこりに思っているプロジェクト"))
+        XCTAssertTrue(TranscriptLanguagePolicy.isScriptMismatch(configuredLanguage: "ru", text: "هل يمكنك أن تخبرني"))
+        // Each language's own script, kanji in Japanese, and English mixed in all stay.
+        let own = ["bn": "আপনি কি বলতে পারেন", "hi": "क्या आप बता सकते हैं", "ar": "هل يمكنك أن تخبرني",
+                   "ru": "Расскажите о проекте", "ko": "프로젝트에 대해 말씀해 주시겠어요", "zh": "你能谈谈一个项目吗",
+                   "ja": "誇りに思っているプロジェクト"]
+        for (code, text) in own {
+            XCTAssertFalse(TranscriptLanguagePolicy.isScriptMismatch(configuredLanguage: code, text: text), code)
+            XCTAssertFalse(TranscriptLanguagePolicy.isScriptMismatch(configuredLanguage: code, text: "we used Kubernetes for the deploy"), code)
+        }
+    }
+
     func testPunctuationAndNumbersDoNotCountAsForeignScript() {
         // No letters at all must not be read as a script mismatch.
         XCTAssertFalse(TranscriptLanguagePolicy.isScriptMismatch(configuredLanguage: "en", text: "42 — 3.14 …"))

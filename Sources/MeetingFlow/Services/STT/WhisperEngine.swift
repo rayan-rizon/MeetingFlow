@@ -416,7 +416,7 @@ public actor WhisperEngine {
                 language: targetLangCode,
                 temperature: 0.0,
                 temperatureIncrementOnFallback: 0.2,
-                temperatureFallbackCount: 2,
+                temperatureFallbackCount: Self.temperatureFallbackCount,
                 topK: 5,
                 usePrefillPrompt: false,
                 usePrefillCache: false,
@@ -440,7 +440,7 @@ public actor WhisperEngine {
                 language: targetLangCode,
                 temperature: 0.0,
                 temperatureIncrementOnFallback: 0.3,
-                temperatureFallbackCount: 2,
+                temperatureFallbackCount: Self.temperatureFallbackCount,
                 topK: 3,
                 usePrefillPrompt: false,
                 usePrefillCache: false,
@@ -466,23 +466,31 @@ public actor WhisperEngine {
         }
 
         let language = firstResult.language
-        
-        // Filter out extreme repetition hallucinations that WhisperKit couldn't mitigate
-        if let ratio = firstResult.segments.first?.compressionRatio, ratio > 2.4 {
-            AppLogger.stt.warning("Discarding hallucinated text (compressionRatio: \(ratio))")
-            return TranscriptionResult(text: "", confidence: 0, latencyMs: elapsed)
+
+        let segments = Self.speechSegments(firstResult.segments)
+        if segments.count < firstResult.segments.count {
+            AppLogger.stt.warning("Discarding \(firstResult.segments.count - segments.count, privacy: .public) of \(firstResult.segments.count, privacy: .public) Whisper segments as non-speech")
+        }
+        guard !segments.isEmpty else {
+            return TranscriptionResult(
+                text: "",
+                confidence: 0,
+                isFinal: isFinal,
+                latencyMs: elapsed,
+                rejectedAsNonSpeech: !firstResult.segments.isEmpty
+            )
         }
 
         // WhisperKit returns segments; combine them
-        let fullText = firstResult.segments
+        let fullText = segments
             .map { $0.text }
             .joined(separator: " ")
             .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
 
         // Derive confidence from average logprob (higher = better; cap at 1.0)
-        let avgLogProb = firstResult.segments
-            .compactMap { $0.avgLogprob }
-            .reduce(0, +) / Float(max(1, firstResult.segments.count))
+        let avgLogProb = segments
+            .map { $0.avgLogprob }
+            .reduce(0, +) / Float(segments.count)
         let confidence = min(1.0, max(0.0, (avgLogProb + 1.0)))   // Rough normalization
 
         AppLogger.logTranscription(
@@ -502,6 +510,55 @@ public actor WhisperEngine {
             isFinal: isFinal,
             latencyMs: elapsed
         )
+    }
+
+    /// No re-decoding at a higher temperature when the greedy pass fails.
+    ///
+    /// A failed greedy pass on a quiet or noisy microphone is Whisper saying
+    /// "no speech here". The fallback then *samples* at 0.3–0.6, and sampling
+    /// is what writes fluent invented sentences ("…go back to the city and go
+    /// back to the city", "See you in the next video!") that score well enough
+    /// to pass every floor below. Measured on base.en over 19 speech-like noise
+    /// clips × 3 runs: 9 clips invented text with the fallback, none without it,
+    /// and clear or accented English decoded the same either way. Speech too
+    /// unclear for a greedy pass now yields an empty final, which the caller
+    /// recovers from the latest live caption.
+    static let temperatureFallbackCount = 0
+
+    /// The model currently loaded, or nil. For diagnostics.
+    public var loadedModel: WhisperModelSize? { isLoaded ? currentModelSize : nil }
+
+    /// Whether the model this meeting's language needs is the one loaded.
+    ///
+    /// "Some model is loaded" was the old test, so after switching a meeting to
+    /// Bangla the microphone kept decoding with the small English or base model,
+    /// which wrote Hindi, Arabic and Korean speech as English translations and
+    /// Bangla in the wrong script.
+    public func isLoaded(_ model: WhisperModelSize) -> Bool {
+        isLoaded && currentModelSize == model
+    }
+
+    /// Whisper's own failure floors: a segment averaging below -1.0 log-prob per
+    /// token, or compressing past 2.4 (repetition), is not a transcript.
+    static let minimumSegmentAvgLogProb: Float = -1.0
+    static let maximumSegmentCompressionRatio: Float = 2.4
+
+    /// The segments that are speech rather than invented text.
+    ///
+    /// Whisper's silence rule is `noSpeechProb > threshold && avgLogprob < -1`,
+    /// but WhisperKit never computes `noSpeechProb` (it is always 0), so the
+    /// `noSpeechThreshold` above does nothing. On a quiet or noisy microphone the
+    /// decoder therefore returns fluent invented sentences — "The road to the city
+    /// is now closed…" — at near-zero confidence, and they were shown as the
+    /// candidate speaking. The log-prob floor is the half of that rule we can
+    /// still apply, per segment, so a real sentence keeps its words while a
+    /// hallucinated tail after it is dropped.
+    static func speechSegments(_ segments: [TranscriptionSegment]) -> [TranscriptionSegment] {
+        segments.filter {
+            $0.avgLogprob >= minimumSegmentAvgLogProb &&
+                $0.compressionRatio <= maximumSegmentCompressionRatio &&
+                !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
     }
 
     // MARK: - Model Management

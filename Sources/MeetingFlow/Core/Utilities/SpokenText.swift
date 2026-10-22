@@ -2,6 +2,69 @@ import Foundation
 import NaturalLanguage
 import MeetingFlowCore
 
+// MARK: - SentenceTerminator
+
+/// Characters that end a sentence in the languages the app answers in.
+///
+/// Answer checks that only knew `.!?` read a Bangla or Hindi answer, which ends
+/// sentences with the danda "।", as one unfinished sentence. A complete short
+/// Bangla reply then failed the short-answer exception and was withheld as
+/// "No answer was generated", where the same reply in English was shown.
+enum SentenceTerminator {
+    static let characters: Set<Character> = [".", "!", "?", "。", "！", "？", "।", "॥", "؟", "۔"]
+    static let characterSet = CharacterSet(charactersIn: ".!?。！？।॥؟۔")
+
+    static func contains(_ character: Character) -> Bool {
+        characters.contains(character)
+    }
+}
+
+// MARK: - ComparisonTokens
+
+/// Words for deciding whether two transcripts are the same speech, as heard by
+/// two recognizers (the microphone hearing the speakers, and the speaker audio
+/// itself).
+///
+/// Splitting on spaces made a whole Japanese or Chinese sentence one "word", so
+/// two transcripts differing by a single character scored zero and the
+/// microphone's copy of the other person's question was committed a second
+/// time. Unspaced scripts are compared as character pairs instead, Chinese is
+/// folded to Simplified (one recognizer wrote 你能談談, the other 你能谈谈), and
+/// punctuation is dropped ("fier ?" against "fiers?").
+enum ComparisonTokens {
+    static func tokens(_ text: String) -> [String] {
+        let lowered = text.lowercased()
+        let folded = lowered.applyingTransform(StringTransform("Hant-Hans"), reverse: false) ?? lowered
+        var tokens: [String] = []
+        for word in folded.components(separatedBy: CharacterSet.alphanumerics.inverted) where !word.isEmpty {
+            var spaced = ""
+            var unspaced: [Character] = []
+            func flushUnspaced() {
+                if unspaced.count == 1 {
+                    tokens.append(String(unspaced))
+                } else if unspaced.count > 1 {
+                    for index in 0..<(unspaced.count - 1) {
+                        tokens.append(String(unspaced[index...index + 1]))
+                    }
+                }
+                unspaced.removeAll()
+            }
+            for character in word {
+                if character.unicodeScalars.allSatisfy(SpokenWordCount.isUnspacedScript) {
+                    if !spaced.isEmpty { tokens.append(spaced); spaced = "" }
+                    unspaced.append(character)
+                } else {
+                    flushUnspaced()
+                    spaced.append(character)
+                }
+            }
+            flushUnspaced()
+            if !spaced.isEmpty { tokens.append(spaced) }
+        }
+        return tokens
+    }
+}
+
 // MARK: - SpokenWordCount
 
 /// Counts words in a way that survives languages written without spaces.

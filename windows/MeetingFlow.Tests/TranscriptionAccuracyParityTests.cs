@@ -1,0 +1,83 @@
+using System.Linq;
+using MeetingFlow.WinUI.Services;
+using MeetingFlow.WinUI.ViewModels;
+using Whisper.net;
+using Xunit;
+namespace MeetingFlow.Tests;
+
+/// <summary>macOS parity for the phantom-transcript and Smart Saver pricing fixes.</summary>
+public sealed class TranscriptionAccuracyParityTests
+{
+    private static WhisperToken Token(string text, float logProb) => new() { Text = text, ProbabilityLog = logProb };
+
+    [Fact]
+    public void WhisperDropsSegmentsBelowItsOwnLogProbFloor()
+    {
+        // "The road to the city is now closed." invented from room noise.
+        Assert.False(WhisperService.IsSpeechSegment(new[] { Token(" The", -1.3f), Token(" road", -1.6f), Token(" closed", -1.2f) }));
+        Assert.True(WhisperService.IsSpeechSegment(new[] { Token(" Can", -0.2f), Token(" you", -0.4f), Token(" explain", -0.5f) }));
+        Assert.True(WhisperService.IsSpeechSegment(new[] { Token(" Yes", -1.0f) }), "Whisper's floor is inclusive at -1.0");
+    }
+
+    [Fact]
+    public void ControlTokensAndMissingTokenDataDoNotDecide()
+    {
+        Assert.True(WhisperService.IsSpeechSegment(new[] { Token("[_BEG_]", -9f), Token(" Hello", -0.3f), Token("<|endoftext|>", -9f) }));
+        Assert.True(WhisperService.IsSpeechSegment(null));
+    }
+
+    [Fact]
+    public void SmartSaverIsPricedAsOneSonioxLane()
+    {
+        Assert.Equal(AppConfig.CreditCostSonioxPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("soniox", "en"));
+        Assert.Equal(AppConfig.CreditCostFluxMultilingualPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("deepgram_flux", "bn"));
+        Assert.Null(SettingsViewModel.SttCreditsPerLaneMinute("whisper", "en"));
+    }
+}
+
+/// <summary>macOS parity: mic bleed in unspaced scripts is compared as character pairs.</summary>
+public sealed class ComparisonTokensParityTests
+{
+    [Fact]
+    public void UnspacedScriptsBecomeCharacterPairs()
+    {
+        Assert.Equal(new[] { "你好", "好吗" }, ComparisonTokens.Tokens("你好吗"));
+        Assert.Equal(new[] { "hello", "world" }, ComparisonTokens.Tokens("Hello, WORLD!"));
+        var speaker = ComparisonTokens.Tokens("誇りに思っているプロジェクトについて教えてください").ToHashSet();
+        var mic = ComparisonTokens.Tokens("ほこりに思っているプロジェクトについて教えてください。").ToHashSet();
+        double jaccard = (double)speaker.Intersect(mic).Count() / speaker.Union(mic).Count();
+        Assert.True(jaccard >= 0.75, $"same question across recognizers scored {jaccard}");
+    }
+}
+
+/// <summary>macOS parity: router unreachable, non-English requests without "?" are answered.</summary>
+public sealed class LiveTurnFallbackParityTests
+{
+    [Theory]
+    [InlineData("Расскажите, пожалуйста, о проекте, которым вы гордитесь.", true)]
+    [InlineData("誇りに思っているプロジェクトについて教えてください。", true)]
+    [InlineData("Cuéntame sobre un proyecto del que estés orgulloso.", true)]
+    [InlineData("자랑스러운 프로젝트에 대해 말씀해 주세요.", true)]
+    [InlineData("We mostly work async here.", false)]
+    [InlineData("من الواضح أن الفريق يعمل بجد.", false)]
+    public void FallbackAnswersRequestsAndStillIgnoresStatements(string text, bool answers)
+    {
+        var analysis = new MeetingFlow.WinUI.Models.TurnIntentAnalysis(
+            MeetingFlow.WinUI.Models.QuestionCategory.Unknown, MeetingFlow.WinUI.Models.UtteranceIntent.Statement);
+        var route = LiveTurnRoutingPolicy.Fallback(LiveTurnPhase.Final, analysis, text).Route;
+        Assert.Equal(answers ? LiveTurnRoute.Answer : LiveTurnRoute.Ignore, route);
+    }
+}
+
+public sealed class WhisperStockPhraseParityTests
+{
+    [Theory]
+    [InlineData("Thank you.", true)]
+    [InlineData("Let's see.", true)]
+    [InlineData("ご視聴ありがとうございました。", true)]
+    [InlineData("ধন্যবাদ।", true)]
+    [InlineData("Thank you for the question, I'd explain it this way.", false)]
+    [InlineData("Okay.", false)]
+    public void StockPhrasesMatchMacOS(string text, bool stock) =>
+        Assert.Equal(stock, WhisperService.IsStockPhrase(text));
+}

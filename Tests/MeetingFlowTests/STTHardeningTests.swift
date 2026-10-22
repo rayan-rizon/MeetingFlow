@@ -1,5 +1,6 @@
 import Speech
 import XCTest
+import WhisperKit
 @testable import MeetingFlow
 
 final class STTHardeningTests: XCTestCase {
@@ -53,10 +54,82 @@ final class STTHardeningTests: XCTestCase {
         )
     }
 
+    /// Pairs heard live: the speaker lane (Soniox) and the microphone's copy of
+    /// the same question (local Whisper). Space-splitting scored the CJK pairs 0.
+    func testMicBleedOfTheSameQuestionMatchesAcrossScriptsAndRecognizers() {
+        let pairs = [
+            ("誇りに思っているプロジェクトについて教えてください", "ほこりに思っているプロジェクトについて教えてください。"),
+            ("你能谈谈一个让你感到自豪的项目吗？", "你能談談一個讓你感到自豪的項目嗎?"),
+            ("Pouvez-vous me parler d'un projet dont vous êtes fier ?", "Pouvez-vous me parler d'un projet dont vous êtes fiers?"),
+            ("Voitko kertoa projektista, josta olet ylpeä?", "Voitko kertoa projektista, joista olet ylpeä?"),
+        ]
+        for (speaker, mic) in pairs {
+            XCTAssertGreaterThanOrEqual(STTService.textSimilarity(.init(lhs: speaker, rhs: mic)), 0.5, mic)
+        }
+        // Different questions in the same unspaced script stay apart.
+        XCTAssertLessThan(STTService.textSimilarity(.init(lhs: "你能谈谈一个让你感到自豪的项目吗", rhs: "我们明天下午三点开会讨论预算")), 0.2)
+        XCTAssertEqual(ComparisonTokens.tokens("你好吗"), ["你好", "好吗"])
+        XCTAssertEqual(ComparisonTokens.tokens("Hello, WORLD!"), ["hello", "world"])
+    }
+
+    func testWhisperStockPhrasesAreDroppedInEveryMeetingLanguage() {
+        for phrase in ["Thank you.", "Let's see.", "Gracias.", "ご視聴ありがとうございました。", "Спасибо!", "ধন্যবাদ।", "Thank you very much!"] {
+            XCTAssertTrue(STTService.isWhisperStockPhrase(phrase), phrase)
+        }
+        for real in ["Thank you for the question, I'd explain it this way.", "Okay.", "Yes, exactly.", "Gracias por la pregunta."] {
+            XCTAssertFalse(STTService.isWhisperStockPhrase(real), real)
+        }
+    }
+
+    func testDedupWindowIsMeasuredBetweenCaptureTimes() {
+        let system = Date(timeIntervalSince1970: 1_000)
+        // The large Whisper model returned the mic's copy 10s later; the audio itself ended 0.4s apart.
+        XCTAssertLessThan(STTService.dedupGap(system, system.addingTimeInterval(0.4)), 8)
+        XCTAssertEqual(STTService.dedupGap(system.addingTimeInterval(3), system), 3)
+    }
+
+    func testSmartSaverIsRecommendedAndPricedAsOneSonioxLane() {
+        XCTAssertEqual(TranscriptionRoutingMode.allCases.filter(\.isRecommended), [.smartSaver])
+        XCTAssertEqual(
+            TranscriptionRoutingMode.smartSaver.fixedCreditsPerMinute ?? 0,
+            TranscriptionEngine.soniox.creditsPerLaneMinute,
+            accuracy: 0.001,
+            "Only the other side streams; the microphone is transcribed on this Mac"
+        )
+        XCTAssertEqual(TranscriptionRoutingMode.localPrivacy.fixedCreditsPerMinute, 0)
+        XCTAssertNil(TranscriptionRoutingMode.cloudQuality.fixedCreditsPerMinute)
+        XCTAssertFalse(TranscriptionEngine.soniox.description.contains("Flux"))
+    }
+
     func testFinalInferenceSuppressesNewPartialWorkUntilItCompletes() {
         XCTAssertTrue(WhisperEngine.shouldSkipPartialWhileFinalPending(1))
         XCTAssertTrue(WhisperEngine.shouldSkipPartialWhileFinalPending(2))
         XCTAssertFalse(WhisperEngine.shouldSkipPartialWhileFinalPending(0))
+    }
+
+    func testWhisperDropsNearZeroConfidenceSegmentsInventedFromRoomNoise() {
+        let spoken = TranscriptionSegment(text: " Can you walk me through your last project?", avgLogprob: -0.31, compressionRatio: 1.3)
+        let invented = TranscriptionSegment(text: " The road to the city is now closed.", avgLogprob: -1.42, compressionRatio: 1.4)
+        let looping = TranscriptionSegment(text: " the road is closed the road is closed the road is closed", avgLogprob: -0.4, compressionRatio: 3.1)
+        let blank = TranscriptionSegment(text: "  ", avgLogprob: -0.2, compressionRatio: 1.0)
+
+        XCTAssertEqual(WhisperEngine.speechSegments([spoken, invented, looping, blank]).map(\.text), [spoken.text])
+        XCTAssertTrue(WhisperEngine.speechSegments([invented]).isEmpty, "A quiet microphone must not produce a candidate turn")
+
+        let rejected = TranscriptionEnvelope(
+            result: TranscriptionResult(text: "", confidence: 0, rejectedAsNonSpeech: true),
+            engine: .whisper
+        )
+        XCTAssertTrue(rejected.wasRejectedAsNonSpeech, "The live caption must not resurrect a final judged non-speech")
+        XCTAssertFalse(TranscriptionEnvelope(
+            result: TranscriptionResult(text: "", confidence: 0),
+            engine: .whisper
+        ).wasRejectedAsNonSpeech, "An ordinary empty final still recovers the live caption")
+        XCTAssertEqual(
+            WhisperEngine.speechSegments([TranscriptionSegment(text: " Yes.", avgLogprob: -1.0, compressionRatio: 0.9)]).count,
+            1,
+            "Whisper's own floor is inclusive at -1.0"
+        )
     }
 
     func testEmptyFinalPromotesLatestLiveTranscript() {

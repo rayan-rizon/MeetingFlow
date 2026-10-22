@@ -27,6 +27,9 @@ struct TranscriptionEnvelope: Sendable {
         self.failureReason = failureReason
     }
 
+    /// `failureReason` of a pass whose recognizer judged the audio non-speech.
+    static let rejectedAsNonSpeechReason = "rejected_as_non_speech"
+
     init(result: TranscriptionResult, engine: TranscriptionEngine, failureReason: String? = nil) {
         self.init(
             text: result.text,
@@ -34,8 +37,12 @@ struct TranscriptionEnvelope: Sendable {
             detectedLanguage: result.detectedLanguage,
             engine: engine,
             isFinal: result.isFinal,
-            failureReason: failureReason
+            failureReason: failureReason ?? (result.rejectedAsNonSpeech ? Self.rejectedAsNonSpeechReason : nil)
         )
+    }
+
+    var wasRejectedAsNonSpeech: Bool {
+        failureReason == Self.rejectedAsNonSpeechReason
     }
 
     var normalizedText: String {

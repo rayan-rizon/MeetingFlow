@@ -87,13 +87,17 @@ fn unknown_self_fallback(output: &str, turn: &ConversationTurn, profile: &UserPr
 /// cue is a claim about the user the prompt could not have supported. No cue, or a
 /// digit (an invented age or year), leaves only the blank to fill in.
 fn cue_only_reply(output: &str) -> String {
-    let first_sentence = output
-        .split_inclusive(|c| matches!(c, '.' | '!' | '?' | '\n'))
-        .next()
-        .unwrap_or(output);
+    // Sentence ends include the danda "।" and CJK/Arabic marks, and the cut
+    // keeps the answer's own full stop: a Bangla reply ends "«আপনার নাম»।".
+    let is_end = |c: char| matches!(c, '.' | '!' | '?' | '\n' | '。' | '！' | '？' | '।' | '؟' | '۔');
+    let first_sentence = output.split_inclusive(is_end).next().unwrap_or(output);
+    let stop = match first_sentence.trim_end().chars().last() {
+        Some(c) if matches!(c, '।' | '。' | '۔') => c,
+        _ => '.',
+    };
     match first_sentence.rfind('»') {
         Some(end) if !first_sentence.chars().any(|c| c.is_ascii_digit()) => {
-            format!("{}.", first_sentence[..end + '»'.len_utf8()].trim())
+            format!("{}{}", first_sentence[..end + '»'.len_utf8()].trim(), stop)
         }
         _ => "«your answer»".to_string(),
     }
@@ -807,6 +811,10 @@ mod unknown_self_guard_tests {
             "I'm «your name»."
         );
         assert_eq!(finalize("I studied at «your university».", "which university did you attend", p), "I studied at «your university».");
+        assert_eq!(
+            cue_only_reply("আমার নাম «আপনার নাম»। আমি ঢাকায় থাকি।"),
+            "আমার নাম «আপনার নাম»।"
+        );
     }
 
     #[test]

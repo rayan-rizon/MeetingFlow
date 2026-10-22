@@ -119,7 +119,13 @@ public static class LiveTurnRoutingPolicy
         return decision;
     }
 
-    public static LiveTurnDecision Fallback(LiveTurnPhase phase, TurnIntentAnalysis analysis)
+    /// <summary>
+    /// <paramref name="text"/>: the turn, when the caller has it. The local classifier
+    /// only knows English request phrasing, so with the router unreachable a question
+    /// without "?" in another language ("Расскажите, пожалуйста, о проекте…",
+    /// "教えてください") was ignored. Mirrors macOS <c>LiveTurnRoutingPolicy.fallback</c>.
+    /// </summary>
+    public static LiveTurnDecision Fallback(LiveTurnPhase phase, TurnIntentAnalysis analysis, string text = "")
     {
         if (phase == LiveTurnPhase.Partial) return Local(LiveTurnRoute.Wait, analysis.Category);
 
@@ -128,8 +134,25 @@ public static class LiveTurnRoutingPolicy
             UtteranceIntent.Question => Local(LiveTurnRoute.Answer, analysis.Category),
             UtteranceIntent.CheckIn or UtteranceIntent.Instruction or UtteranceIntent.Scheduling
                 => Local(LiveTurnRoute.Brief, analysis.Category),
+            UtteranceIntent.Statement or UtteranceIntent.Unknown when OpensWithRequestLead(text)
+                => Local(LiveTurnRoute.Answer, analysis.Category),
             _ => Local(LiveTurnRoute.Ignore, analysis.Category),
         };
+    }
+
+    // Same patterns as macOS LiveTurnRoutingPolicy.requestLeadPattern / requestTailPattern.
+    private static readonly System.Text.RegularExpressions.Regex RequestLead = new(
+        @"^(?:cuént[ae](?:me|nos)|cuénteme|háblame|hábleme|háblanos|descr[íi]b[ae]|expli[cq]u?[ae]|dime|dígame|puedes|podrías|podría|¿|parlez-moi|parle-moi|racontez|raconte|décrivez|décris|expliquez|explique|dites-moi|dis-moi|pouvez-vous|peux-tu|pourriez-vous|est-ce que|erzähl(?:en sie)?|beschreib(?:en sie)?|erklär(?:en sie)?|können sie|kannst du|könnten sie|warum|wieso|weshalb|conte-me|me conte|fale sobre|me fale|descreva|você pode|pode me|poderia|raccontami|mi racconti|parlami|mi parli|descrivi|descriva|spiegami|mi spieghi|puoi|potresti|potrebbe|perché|vertel|beschrijf|leg uit|kun je|kunt u|zou je|waarom|anlat|açıkla|neden|nasıl|opowiedz|opisz|wyjaśnij|czy|dlaczego|berätta|förklara|kan du|skulle du|varför|fortæl|forklar|hvorfor|fortell|hvorfor|vil du|beskriv|kerro|kuvaile|selitä|voitko|voisitko|miksi|miten|расскажите|расскажи|опишите|опиши|объясните|объясни|можете|можешь|могли бы|почему|зачем|هل|ماذا|لماذا|كيف|متى|حدثني|حدثنا|أخبرني|أخبرنا|اشرح|صف|क्या|कैसे|क्यों|बताइए|बताइये|बताओ|बताएं|समझाइए|কেন|কিভাবে|কীভাবে|বলুন|বলো|বলবেন|ব্যাখ্যা করুন|请|为什么|怎么|如何|能不能|你能|您能|なぜ|どうして|どのように|왜|어떻게|무엇)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    private static readonly System.Text.RegularExpressions.Regex RequestTail = new(
+        @"(?:教えて|説明して|話して|聞かせて)(?:ください|くれますか|もらえますか)[。．]?$|(?:ですか|ますか|でしょうか)[。．]?$|(?:말씀해|설명해|알려) ?주(?:세요|시겠어요|시겠습니까)[.。]?$|(?:까요|나요|습니까)[.。]?$",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    internal static bool OpensWithRequestLead(string text)
+    {
+        var trimmed = (text ?? string.Empty).Trim();
+        return trimmed.Length > 0 && (RequestLead.IsMatch(trimmed) || RequestTail.IsMatch(trimmed));
     }
 
     private static LiveTurnDecision Local(LiveTurnRoute route, QuestionCategory category) =>

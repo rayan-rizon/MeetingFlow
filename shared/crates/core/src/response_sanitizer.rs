@@ -290,8 +290,12 @@ fn drop_placeholder_sentences(text: &str) -> String {
     };
     while let Some(c) = chars.next() {
         sentence.push(c);
+        // The danda "।" ends Bangla and Hindi sentences. Splitting on `.!?` alone
+        // made a whole Bangla answer one sentence, so one placeholder in it
+        // dropped the entire answer.
         let ends = c == '\n'
-            || (matches!(c, '.' | '!' | '?') && chars.peek().map_or(true, |n| n.is_whitespace()));
+            || (matches!(c, '.' | '!' | '?' | '。' | '！' | '？' | '।' | '॥' | '؟' | '۔')
+                && chars.peek().map_or(true, |n| n.is_whitespace()));
         if ends {
             // Keep the whitespace that follows with the sentence it trails.
             while let Some(n) = chars.peek().copied().filter(|n| n.is_whitespace() && *n != '\n') {
@@ -626,6 +630,14 @@ mod tests {
             "I'm from **[country not provided]**, and I live in [city] now.".to_string(),
         );
         assert_eq!(out, "");
+    }
+
+    #[test]
+    fn a_placeholder_in_one_bangla_sentence_keeps_the_rest_of_the_answer() {
+        let out = sanitize_response_output(
+            "হ্যাঁ, আমি আসব। আমি [Company] এ কাজ করি। কখন বের হবে বলো।".to_string(),
+        );
+        assert_eq!(out, "হ্যাঁ, আমি আসব। কখন বের হবে বলো।");
     }
 
     #[test]

@@ -192,6 +192,10 @@ public struct TranscriptionResult: Sendable {
     public let isFinal: Bool
     public let latencyMs: Int
     public let words: [WordTimestamp]
+    /// The recognizer decoded this audio and judged none of it speech. Distinct
+    /// from an empty result for an error or a skipped pass: a live hypothesis
+    /// the same recognizer showed for this audio must not stand in for it.
+    public let rejectedAsNonSpeech: Bool
 
     public init(
         text: String,
@@ -199,7 +203,8 @@ public struct TranscriptionResult: Sendable {
         detectedLanguage: String = "en",
         isFinal: Bool = true,
         latencyMs: Int = 0,
-        words: [WordTimestamp] = []
+        words: [WordTimestamp] = [],
+        rejectedAsNonSpeech: Bool = false
     ) {
         self.text = text
         self.confidence = confidence
@@ -207,6 +212,7 @@ public struct TranscriptionResult: Sendable {
         self.isFinal = isFinal
         self.latencyMs = latencyMs
         self.words = words
+        self.rejectedAsNonSpeech = rejectedAsNonSpeech
     }
 
     /// Normalized text with trimmed whitespace.

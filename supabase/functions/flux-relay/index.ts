@@ -2,6 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { AudioBudget } from "./audio-budget.ts";
 import { closeQuietly } from "./ws-close.ts";
+import { novaStreamingLanguage } from "./nova-language.ts";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
@@ -57,10 +58,9 @@ function deepgramURL(
   url.searchParams.set("encoding", "linear16");
   url.searchParams.set("sample_rate", "16000");
   if (engine === "nova3") {
-    // `multi` is Nova's streaming code-switching mode. Do not force foreign
-    // speech through an English decoder: that produces convincing but wrong
-    // interim captions before a final transcript can correct them.
-    url.searchParams.set("language", "multi");
+    // `multi` (code-switching) where it covers the meeting language, else the
+    // language itself — see nova-language.ts.
+    url.searchParams.set("language", novaStreamingLanguage(language));
     url.searchParams.set("interim_results", "true");
     url.searchParams.set("endpointing", "500");
     url.searchParams.set("utterance_end_ms", "1000");

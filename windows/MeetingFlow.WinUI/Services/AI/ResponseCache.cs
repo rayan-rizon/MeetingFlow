@@ -223,13 +223,17 @@ public sealed class ResponseCache
         }
     }
 
+    /// <summary>Bump when an answer-prompt change should retire cached answers
+    /// (macOS <c>ResponseCache.answerPromptRevision</c>).</summary>
+    internal const string AnswerPromptRevision = "2026-10-22.localized-cues-2";
+
     private static string ComputeKey(string question, string? scopeKey = null, string? policyVariant = null)
     {
         var normalizedQuestion = Regex.Replace((question ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
         var normalizedScope = Regex.Replace((scopeKey ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
         var normalizedPolicy = Regex.Replace((policyVariant ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
 
-        var parts = new[] { normalizedQuestion, normalizedScope, normalizedPolicy }
+        var parts = new[] { normalizedQuestion, normalizedScope, normalizedPolicy, AnswerPromptRevision }
             .Where(p => !string.IsNullOrWhiteSpace(p))
             .ToList();
         var source = string.Join("\n", parts);

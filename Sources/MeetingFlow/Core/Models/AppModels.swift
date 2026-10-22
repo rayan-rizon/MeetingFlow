@@ -220,7 +220,7 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .deepgramFlux:
             return "Live cloud transcription with the lowest delay. Uses credits and sends audio for processing."
         case .soniox:
-            return "Live cloud transcription at about a third of Flux's credit cost, in 60+ languages. Sends audio for processing."
+            return "Live cloud transcription in 60+ languages at the lowest cloud credit cost. Sends audio for processing."
         }
     }
 
@@ -363,6 +363,22 @@ public enum TranscriptionRoutingMode: String, CaseIterable, Sendable {
             return "Both sides use the cloud engine you choose below, for the best accuracy. Uses the most credits."
         case .localPrivacy:
             return "Both sides are transcribed on this Mac and transcription uses no credits. AI answers still use the cloud."
+        }
+    }
+
+    /// The mode suggested to everyone: live captions for the other side at the
+    /// lowest cloud rate, with your own voice kept on this Mac.
+    public var isRecommended: Bool { self == .smartSaver }
+
+    /// Transcription credits per meeting minute, where the mode fixes its
+    /// engines. Smart Saver streams only the other side, through Soniox; your
+    /// microphone is transcribed on this Mac for free. `nil` for Cloud Quality,
+    /// whose cost depends on the engine picked below it.
+    public var fixedCreditsPerMinute: Double? {
+        switch self {
+        case .smartSaver: return TranscriptionEngine.soniox.creditsPerLaneMinute
+        case .localPrivacy: return 0
+        case .cloudQuality: return nil
         }
     }
 }

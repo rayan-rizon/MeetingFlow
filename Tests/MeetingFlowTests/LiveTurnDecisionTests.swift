@@ -8,6 +8,37 @@ final class LiveTurnDecisionTests: XCTestCase {
         XCTAssertFalse(LiveTurnDecisionClient.isCompatibleProfileIdentifier("10000000-0000-0000-0000-000000000002"))
     }
 
+    /// The cloud router timed out and the local fallback ignored a Chinese
+    /// question, because only the ASCII "?" counted.
+    func testLocalFallbackAnswersFullWidthAndArabicQuestionMarks() {
+        for text in ["你能谈谈一个让你感到自豪的项目吗？", "هل يمكنك أن تخبرني عن مشروع تفخر به؟"] {
+            let analysis = QuestionClassifier.shared.analyze(text)
+            XCTAssertEqual(analysis.intent, .question, text)
+            XCTAssertEqual(LiveTurnRoutingPolicy.fallback(phase: .final, analysis: analysis).route, .answer, text)
+        }
+    }
+
+    /// Router unreachable: requests without "?" in other languages were ignored.
+    func testLocalFallbackAnswersNonEnglishRequestsWithoutAQuestionMark() {
+        let requests = [
+            "Расскажите, пожалуйста, о проекте, которым вы гордитесь.",
+            "誇りに思っているプロジェクトについて教えてください。",
+            "Cuéntame sobre un proyecto del que estés orgulloso.",
+            "请介绍一下你最自豪的项目。",
+            "কেন আপনি এই চাকরিটা চান।",
+            "Kerro projektista, josta olet ylpeä.",
+            "자랑스러운 프로젝트에 대해 말씀해 주세요.",
+        ]
+        for text in requests {
+            let analysis = QuestionClassifier.shared.analyze(text)
+            XCTAssertEqual(LiveTurnRoutingPolicy.fallback(phase: .final, analysis: analysis, text: text).route, .answer, text)
+        }
+        for statement in ["We mostly work async here.", "من الواضح أن الفريق يعمل بجد.", "Nosotros trabajamos de forma remota."] {
+            let analysis = QuestionClassifier.shared.analyze(statement)
+            XCTAssertEqual(LiveTurnRoutingPolicy.fallback(phase: .final, analysis: analysis, text: statement).route, .ignore, statement)
+        }
+    }
+
     func testRealClassifierFeedsExpectedLiveRoutes() {
         let question = QuestionClassifier.shared.analyze("How would you design a resilient cache?")
         XCTAssertEqual(question.intent, .question)

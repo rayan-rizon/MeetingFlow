@@ -917,12 +917,26 @@ private struct RoutingModeCard: View {
     private var facts: [(String, String)] {
         switch mode {
         case .smartSaver:
-            return [("Credits", "Fewer"), ("Accuracy", "High"), ("Audio", "Yours on this Mac")]
+            let credits = mode.fixedCreditsPerMinute.map { String(format: "≈%.1f/min", $0) } ?? "Fewer"
+            return [("Credits", credits), ("Accuracy", "High"), ("Audio", "Yours on this Mac")]
         case .cloudQuality:
             return [("Credits", "Most"), ("Accuracy", "Highest"), ("Audio", "Cloud")]
         case .localPrivacy:
             return [("Credits", "None"), ("Accuracy", "Good, slower"), ("Audio", "Stays on this Mac")]
         }
+    }
+
+    private var recommendedBadge: some View {
+        Text("Recommended")
+            .font(.system(size: 9.5, weight: .bold, design: .rounded))
+            .foregroundStyle(Color.brandOrangeSoft)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1.5)
+            // Opaque underlay: the badge straddles the card's border.
+            .background(Capsule().fill(Color.brandOrange.opacity(0.14)))
+            .background(Capsule().fill(Color(nsColor: .windowBackgroundColor)))
     }
 
     var body: some View {
@@ -968,13 +982,18 @@ private struct RoutingModeCard: View {
                     .strokeBorder(isSelected ? Color.brandOrange.opacity(0.55) : Color.primary.opacity(0.10),
                                   lineWidth: isSelected ? 1 : 0.6)
             )
+            // On the top edge rather than in the title row, where it squeezed
+            // "Smart Saver" to "Smart…" at the default window width.
+            .overlay(alignment: .topLeading) {
+                if mode.isRecommended { recommendedBadge.offset(x: 10, y: -8) }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .help(mode.description)
-        .accessibilityLabel(mode.displayName)
+        .accessibilityLabel(mode.isRecommended ? "\(mode.displayName), recommended" : mode.displayName)
         .accessibilityValue(isSelected ? "Selected" : "")
         .accessibilityHint(mode.description)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)

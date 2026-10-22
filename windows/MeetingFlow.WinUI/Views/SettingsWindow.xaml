@@ -957,10 +957,12 @@
                             <Grid x:Name="RoutingModeCards" ColumnSpacing="8" AutomationProperties.Name="Transcription routing mode">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <Button x:Name="RoutingCard0" Tag="0" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" Padding="10" CornerRadius="10" BorderThickness="1"
-                                        AutomationProperties.Name="Smart Saver" ToolTipService.ToolTip="Your voice is transcribed on this PC; the other side uses live cloud captions.">
+                                        AutomationProperties.Name="Smart Saver, recommended" ToolTipService.ToolTip="Your voice is transcribed on this PC; the other side uses live cloud captions.">
                                     <StackPanel Spacing="6">
+                                        <!-- Own line, not beside the title: beside it, "Smart Saver" truncated on macOS at the default width. -->
+                                        <Border CornerRadius="8" Padding="6,1" Background="#24FF5500" HorizontalAlignment="Left"><TextBlock Text="Recommended" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/></Border>
                                         <TextBlock Text="Smart Saver" FontSize="12.5" FontWeight="SemiBold"/>
-                                        <Grid><TextBlock Text="Credits" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="Fewer" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
+                                        <Grid><TextBlock Text="Credits" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="{x:Bind ViewModel.SmartSaverCreditsEstimate}" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
                                         <Grid><TextBlock Text="Accuracy" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="High" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
                                         <Grid><TextBlock Text="Audio" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="Yours on this PC" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
                                     </StackPanel>

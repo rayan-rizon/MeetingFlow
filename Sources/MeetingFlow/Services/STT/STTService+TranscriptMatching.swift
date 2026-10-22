@@ -119,8 +119,8 @@ extension STTService {
 
     /// Jaccard word-overlap similarity between two texts (0.0-1.0).
     nonisolated static func textSimilarity(_ pair: TextPair) -> Double {
-        let wordsA = Set(pair.lhs.lowercased().split(separator: " ").map(String.init))
-        let wordsB = Set(pair.rhs.lowercased().split(separator: " ").map(String.init))
+        let wordsA = Set(ComparisonTokens.tokens(pair.lhs))
+        let wordsB = Set(ComparisonTokens.tokens(pair.rhs))
         guard !wordsA.isEmpty || !wordsB.isEmpty else { return 0.0 }
         let intersection = wordsA.intersection(wordsB).count
         let union = wordsA.union(wordsB).count
@@ -182,12 +182,7 @@ extension STTService {
     }
 
     nonisolated private static func normalizedComparisonText(_ text: TranscriptText) -> String {
-        text.value
-            .lowercased()
-            .components(separatedBy: CharacterSet.alphanumerics.inverted)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        ComparisonTokens.tokens(text.value).joined(separator: " ")
     }
 
     /// A recognizer's live draft and confirmed final commonly differ only in

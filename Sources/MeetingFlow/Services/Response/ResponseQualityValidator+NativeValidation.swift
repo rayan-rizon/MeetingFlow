@@ -127,7 +127,7 @@ extension ResponseQualityValidator {
     }
 
     private static func checkDuplicateSentences(_ text: String) -> Float {
-        let rawSentences = text.components(separatedBy: CharacterSet(charactersIn: ".?!"))
+        let rawSentences = text.components(separatedBy: SentenceTerminator.characterSet)
         var seenHashes = Set<Int>()
 
         for raw in rawSentences {

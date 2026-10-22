@@ -92,7 +92,7 @@ extension ResponseManager {
     nonisolated static func isCompleteShortAnswer(_ text: String) -> Bool {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return SpokenWordCount.count(trimmed) >= 3
-            && trimmed.last.map { ".!?。！？".contains($0) } == true
+            && trimmed.last.map(SentenceTerminator.contains) == true
     }
 
     nonisolated static func needsMoreResponseDepth(_ text: String, policy: AdaptiveResponsePolicy) -> Bool {

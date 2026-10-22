@@ -376,7 +376,8 @@ static CLAUSE_QUESTION_LEAD: Lazy<Regex> = Lazy::new(|| {
 /// Mirrors Swift `looksLikeFullQuestion`: a literal '?' or a question-lead word,
 /// tested on every clause once any filler opener has been removed.
 fn looks_like_full_question(text: &str) -> bool {
-    if text.contains('?') || QUESTION_LEAD_PATTERNS.is_match(text) {
+    // Full-width '？' (Chinese, Japanese) and Arabic '؟' end questions too.
+    if text.contains(['?', '？', '؟']) || QUESTION_LEAD_PATTERNS.is_match(text) {
         return true;
     }
     text.split(['.', '!', ';', ':', '—', '–', ',', '-'])
@@ -725,6 +726,13 @@ mod spoken_opener_tests {
             "Okay. I'd love to hear about your last project.",
             "Perfect. And do you have any questions for us",
         ] {
+            assert_eq!(intent(text), UtteranceIntent::Question, "{text}");
+        }
+    }
+
+    #[test]
+    fn full_width_and_arabic_question_marks_are_questions() {
+        for text in ["你能谈谈一个让你感到自豪的项目吗？", "プロジェクトについて話してもらえますか？", "هل يمكنك أن تخبرني عن مشروع تفخر به؟"] {
             assert_eq!(intent(text), UtteranceIntent::Question, "{text}");
         }
     }

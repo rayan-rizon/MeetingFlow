@@ -251,8 +251,18 @@ public actor DeepgramFluxEngine {
     /// code-switching. It prevents a meeting configured as English from
     /// producing a plausible-but-wrong English phonetic guess when someone
     /// begins speaking another language.
+    ///
+    /// It covers only ten languages, though. Bangla through `multi` came back
+    /// as Spanish and French guesses, so a language outside it is pinned —
+    /// Nova-3 transcribes it on its own. Mirrors the relay's
+    /// `flux-relay/nova-language.ts`, which is what production streams use.
+    nonisolated static let novaMultiLanguages: Set<String> = ["en", "es", "fr", "de", "hi", "ru", "pt", "ja", "it", "nl"]
+
     nonisolated static func streamingLanguage(for kind: StreamKind, languageHint: String) -> String {
-        kind == .nova3 ? "multi" : TranscriptLanguagePolicy.normalize(languageHint)
+        let language = TranscriptLanguagePolicy.normalize(languageHint)
+        guard kind == .nova3 else { return language }
+        let pinned = SupportedLanguage.all.contains { $0.code == language } && !novaMultiLanguages.contains(language)
+        return pinned ? language : "multi"
     }
 
     nonisolated static func novaEngine(for source: AudioSource) -> DeepgramFluxEngine {

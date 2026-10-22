@@ -696,7 +696,7 @@ public final class STTService: ObservableObject {
             // pushed the live lane back, and the first question went through
             // the slow batch path. Open it while Whisper loads.
             async let whisperReady: Void = {
-                guard !(await WhisperEngine.shared.isLoaded) else { return }
+                guard !(await WhisperEngine.shared.isLoaded(WhisperModelResolver.resolvedModel())) else { return }
                 await MainActor.run { self.isModelLoading = true }
                 try? await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
                 await MainActor.run { self.isModelLoading = false }
@@ -714,7 +714,7 @@ public final class STTService: ObservableObject {
 
         switch engine {
         case .whisper:
-            let alreadyLoaded = await WhisperEngine.shared.isLoaded
+            let alreadyLoaded = await WhisperEngine.shared.isLoaded(WhisperModelResolver.resolvedModel())
             guard isListening, !Task.isCancelled else { return }
             guard !alreadyLoaded else {
                 AppLogger.stt.info("⚡ Whisper already loaded — skipping pre-load")
@@ -1010,7 +1010,7 @@ public final class STTService: ObservableObject {
             )) else { return }
 
             // `rollbackDuplicate` inside this call unwinds the losing lane.
-            guard recordFinalTranscriptionForDeduplication(processed, source: source) else { return }
+            guard recordFinalTranscriptionForDeduplication(processed, source: source, capturedAt: now) else { return }
 
             // `applyFinalTranscription` scheduled a continuation window, which
             // exists only because a batch engine cannot tell a pause from an
@@ -1613,7 +1613,8 @@ public final class STTService: ObservableObject {
             pipeline: pipeline,
             source: capturedSource,
             generation: generation,
-            fallbackText: finalFallbackText
+            fallbackText: finalFallbackText,
+            capturedAt: Date()
         )
         scheduleTurnCommit(source: source)
     }
@@ -1636,7 +1637,8 @@ public final class STTService: ObservableObject {
         pipeline: STTPipelineState,
         source: AudioSource,
         generation: Int,
-        fallbackText: String
+        fallbackText: String,
+        capturedAt: Date
     ) {
         let previousTask = pipeline.latestFinalProcessingTask
         let task = Task { @MainActor [weak self] in
@@ -1649,7 +1651,8 @@ public final class STTService: ObservableObject {
                     isFinal: true,
                     source: source,
                     generation: generation,
-                    fallbackText: fallbackText
+                    fallbackText: fallbackText,
+                    capturedAt: capturedAt
                 )
             }
             self.finalizeTranscriptionTask(source: source, generation: generation)
@@ -1864,7 +1867,8 @@ public final class STTService: ObservableObject {
         isFinal: Bool,
         source: AudioSource,
         generation: Int = 0,
-        fallbackText: String? = nil
+        fallbackText: String? = nil,
+        capturedAt: Date? = nil
     ) async {
         let durationSeconds = Double(samples.count) / AppConfig.audioSampleRate
         guard Self.shouldAttemptTranscription(.init(seconds: durationSeconds)) else { return }
@@ -1928,10 +1932,15 @@ public final class STTService: ObservableObject {
             // final text before the empty-result gate; otherwise
             // `commitPendingTurn` has nothing to drain and the AI pipeline is
             // never triggered for that question.
+            //
+            // Not when the final judged the audio non-speech: the live caption
+            // came from the same recognizer on less of that audio, so it is the
+            // invented text the final just rejected. Recovering it committed
+            // loudspeaker noise as an extra "speaker" turn.
             let resolvedEnvelope: TranscriptionEnvelope
             let resolvedFinalText = Self.resolvedFinalTranscriptText(
                 finalText: envelope.normalizedText,
-                fallbackText: isFinal ? fallbackText : nil
+                fallbackText: isFinal && !envelope.wasRejectedAsNonSpeech ? fallbackText : nil
             )
             if isFinal,
                !resolvedFinalText.isEmpty,
@@ -1966,7 +1975,11 @@ public final class STTService: ObservableObject {
                 audioDuration: durationSeconds
             ))
             guard appliedFinal else { return }
-            guard recordFinalTranscriptionForDeduplication(processedText, source: source) else { return }
+            guard recordFinalTranscriptionForDeduplication(
+                processedText,
+                source: source,
+                capturedAt: capturedAt ?? Date()
+            ) else { return }
 
             AppLogger.stt.info("📝 \(srcName) Segment appended to accumulated transcript (\(source == .microphone ? self.confirmedMicTranscript.count : self.confirmedSpeakerTranscript.count) chars total)")
 
@@ -2127,52 +2140,60 @@ public final class STTService: ObservableObject {
         }
     }
 
-    private func recordFinalTranscriptionForDeduplication(_ text: String, source: AudioSource) -> Bool {
+    /// - Parameter capturedAt: when the audio behind `text` finished, not when its
+    ///   transcript arrived. The large local Whisper model takes 6-10s for a 3s
+    ///   segment on an M1, so measuring the window at arrival let real bleed of
+    ///   the other person's question fall outside it and be committed twice.
+    private func recordFinalTranscriptionForDeduplication(_ text: String, source: AudioSource, capturedAt: Date) -> Bool {
         if source == .microphone {
-            guard recordMicFinalTranscription(text) else {
+            guard recordMicFinalTranscription(text, capturedAt: capturedAt) else {
                 return false
             }
         }
 
         if source == .systemAudio {
-            recordSystemFinalTranscription(text)
+            recordSystemFinalTranscription(text, capturedAt: capturedAt)
         }
 
         return true
     }
 
-    private func recordMicFinalTranscription(_ text: String) -> Bool {
-        recentSystemFinals.removeAll { Date().timeIntervalSince($0.time) > textDeduplicationWindow }
+    private func recordMicFinalTranscription(_ text: String, capturedAt: Date) -> Bool {
+        recentSystemFinals.removeAll { Self.dedupGap($0.time, capturedAt) > textDeduplicationWindow }
         if Self.matchesCombinedSystemSegments(text, segments: recentSystemFinals.map(\.text)) {
             AppLogger.stt.info("Suppressing mic bleed spanning multiple system transcript segments")
             rollbackDuplicate(for: .microphone, text: text)
             return false
         }
         if let lastSys = lastSystemAudioTranscription,
-           Date().timeIntervalSince(lastSys.time) < textDeduplicationWindow,
+           Self.dedupGap(lastSys.time, capturedAt) < textDeduplicationWindow,
            Self.textSimilarity(.init(lhs: lastSys.text, rhs: text)) >= textSimilarityThreshold {
             AppLogger.stt.info("🔇 Suppressing duplicate mic transcription (matches recent system audio)")
             rollbackDuplicate(for: .microphone, text: text)
             return false
         }
 
-        lastMicTranscription = (text: text, time: Date())
+        lastMicTranscription = (text: text, time: capturedAt)
         return true
     }
 
-    private func recordSystemFinalTranscription(_ text: String) {
-        recentSystemFinals.removeAll { Date().timeIntervalSince($0.time) > textDeduplicationWindow }
-        recentSystemFinals.append((text, Date()))
+    nonisolated static func dedupGap(_ first: Date, _ second: Date) -> TimeInterval {
+        abs(first.timeIntervalSince(second))
+    }
+
+    private func recordSystemFinalTranscription(_ text: String, capturedAt: Date) {
+        recentSystemFinals.removeAll { Self.dedupGap($0.time, capturedAt) > textDeduplicationWindow }
+        recentSystemFinals.append((text, capturedAt))
         recentSystemFinals = Array(recentSystemFinals.suffix(6))
         if let lastMic = lastMicTranscription,
-           Date().timeIntervalSince(lastMic.time) < textDeduplicationWindow,
+           Self.dedupGap(lastMic.time, capturedAt) < textDeduplicationWindow,
            Self.textSimilarity(.init(lhs: lastMic.text, rhs: text)) >= textSimilarityThreshold {
             AppLogger.stt.info("🔇 Replacing duplicate mic transcription with system audio")
             rollbackDuplicate(for: .microphone, text: lastMic.text)
             lastMicTranscription = nil
         }
 
-        lastSystemAudioTranscription = (text: text, time: Date())
+        lastSystemAudioTranscription = (text: text, time: capturedAt)
     }
 
     private func transcriptionEnvelope(
@@ -2343,15 +2364,15 @@ public final class STTService: ObservableObject {
     }
 
     private func ensureWhisperModelLoaded() async throws {
-        let loaded = await WhisperEngine.shared.isLoaded
-        guard !loaded else { return }
+        let model = WhisperModelResolver.resolvedModel()
+        guard !(await WhisperEngine.shared.isLoaded(model)) else { return }
 
         AppLogger.stt.info("⏳ Loading Whisper model…")
         isModelLoading = true
         defer { isModelLoading = false }
 
         try? await Task.sleep(nanoseconds: 50_000_000)
-        try await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
+        try await WhisperEngine.shared.loadModel(model)
     }
 
     // MARK: - Utilities

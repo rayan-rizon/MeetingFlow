@@ -581,6 +581,11 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         {
             var (text, confidence, language) = await TranscribeFinalAsync(speaker, audio);
             string processed = ProcessFinalText(new FinalTextInput(text));
+            if (!UsesCloudTranscriptionFor(speaker) && WhisperService.IsStockPhrase(processed))
+            {
+                AppLogger.STT.Info($"Filtered Whisper stock phrase ({processed.Length} chars)");
+                processed = string.Empty;
+            }
             if (processed.Length > 0)
             {
                 result = new FinalTranscriptResult(
@@ -1094,15 +1099,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         return union == 0 ? 0 : (double)intersection / union;
     }
 
-    private static HashSet<string> Tokenize(string text)
-    {
-        char[] separators = [' ', '\t', '\r', '\n', '.', ',', '?', '!', ':', ';', '-', '"'];
-        return text
-            .ToLowerInvariant()
-            .Split(separators, StringSplitOptions.RemoveEmptyEntries)
-            .Where(token => token.Length > 1)
-            .ToHashSet();
-    }
+    private static HashSet<string> Tokenize(string text) => ComparisonTokens.Tokens(text).ToHashSet();
 
 
     public void Dispose()

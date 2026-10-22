@@ -830,6 +830,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 UserDefaults.standard.set(minimized, forKey: "isControlBarMinimized")
             }
             NotificationCenter.default.post(name: .controlBarMinimized, object: minimized)
+        case "/whisper-state":
+            Task {
+                let loaded = await WhisperEngine.shared.loadedModel?.rawValue ?? "none"
+                AppLogger.app.info("WHISPERSTATE loaded=\(loaded, privacy: .public) resolved=\(WhisperModelResolver.resolvedModel().rawValue, privacy: .public) language=\(WhisperModelResolver.currentLanguageCode(), privacy: .public)")
+            }
+        case "/language":
+            // `?name=Bengali` (a picker display name, or Auto-detect): the meeting
+            // audio language, for checking every language end to end.
+            if let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "name" })?.value {
+                UserDefaults.standard.set(name, forKey: "onboardingMeetingAudioLanguage")
+                AppLogger.app.info("Debug language: \(name, privacy: .public) → \(WhisperModelResolver.currentLanguageCode(), privacy: .public)")
+            }
+        case "/transcript":
+            // Plain-text dump of the last turns and answer. Debug builds only.
+            for turn in ConversationContextManager.shared.history.suffix(6) {
+                AppLogger.app.info("TRANSCRIPT \(turn.speaker.rawValue, privacy: .public) [\(turn.detectedLanguage, privacy: .public)] \(turn.text, privacy: .public)")
+            }
+            let manager = ResponseManager.shared
+            AppLogger.app.info("ANSWER generating=\(manager.isGenerating, privacy: .public) error=\(manager.lastErrorMessage ?? "none", privacy: .public) text=\(manager.currentResponse?.text ?? manager.streamingText, privacy: .public)")
         default:
             AppLogger.app.info("Ignored debug URL \(path, privacy: .public)")
         }

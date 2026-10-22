@@ -161,7 +161,9 @@ function configHintsOnlyRealLanguages() {
     assert.equal(config.language_hints_strict, undefined, "Language switching must remain enabled");
   }
   for (const language of supported) {
-    assert.deepEqual(JSON.parse(sonioxConfig("k", language)).language_hints, [language]);
+    const config = JSON.parse(sonioxConfig("k", language));
+    assert.deepEqual(config.language_hints, [language]);
+    assert.equal(config.language_hints_strict, true, "A picked language must not drift into another script");
   }
   assert.deepEqual(JSON.parse(sonioxConfig("k", " HI_in ")).language_hints, ["hi"]);
 }
@@ -198,4 +200,19 @@ console.log("soniox translator tests passed");
   }
   assert.equal(JSON.parse(sonioxConfig("test", "en", true)).enable_speaker_diarization, true);
   assert.equal(JSON.parse(sonioxConfig("test", "en")).enable_speaker_diarization, false, "old clients keep their previous stream behavior");
+}
+
+// Leading punctuation carries no speaker. Spanish "¿Puedes…" arrived as an
+// unlabelled "¿" then speaker-1 words, and "¿" was committed as its own turn.
+{
+  const result = new SonioxTurnTranslator(() => 0).translate(JSON.stringify({ tokens: [
+    { text: "¿", is_final: true },
+    { text: "Puedes hablarme de un proyecto?", is_final: true, speaker: "1" },
+    { text: "<end>", is_final: true },
+  ] }));
+  assert.equal(result.kind, "frames");
+  if (result.kind === "frames") {
+    const ends = result.frames.map(f => JSON.parse(f) as Frame).filter(f => f.event === "EndOfTurn");
+    assert.deepEqual(ends.map(f => f.transcript), ["¿Puedes hablarme de un proyecto?"]);
+  }
 }

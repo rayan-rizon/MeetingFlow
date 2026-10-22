@@ -606,7 +606,7 @@ public final class ResponseManager: ObservableObject {
             } catch is CancellationError {
                 return nil
             } catch {
-                decision = LiveTurnRoutingPolicy.fallback(phase: .final, analysis: analysis)
+                decision = LiveTurnRoutingPolicy.fallback(phase: .final, analysis: analysis, text: turn.text)
                 AppLogger.ai.warning("Jev live-turn decision unavailable (\(error.localizedDescription, privacy: .public)); using safe local fallback")
             }
         }

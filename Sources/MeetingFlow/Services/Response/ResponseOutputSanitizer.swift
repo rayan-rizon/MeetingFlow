@@ -131,7 +131,7 @@ enum ResponseOutputSanitizer {
                 sentence.append(c)
                 index += 1
                 let next = index < chars.count ? chars[index] : nil
-                let ends = c == "\n" || (".!?".contains(c) && (next?.isWhitespace ?? true))
+                let ends = c == "\n" || (SentenceTerminator.contains(c) && (next?.isWhitespace ?? true))
                 if ends {
                     // Keep the whitespace that follows with the sentence it trails.
                     while index < chars.count, chars[index].isWhitespace, chars[index] != "\n" {

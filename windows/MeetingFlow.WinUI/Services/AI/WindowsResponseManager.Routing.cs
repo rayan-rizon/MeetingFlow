@@ -83,7 +83,7 @@ internal sealed partial class WindowsResponseManager
             // A classifier outage must never leave the candidate without a reply
             // to a plain question, nor invent one for narration.
             AppLogger.AI.Warning($"Live-turn decision unavailable ({ex.Message}); using safe local fallback");
-            return new RoutedTurn(LiveTurnRoutingPolicy.Fallback(LiveTurnPhase.Final, analysis), analysis);
+            return new RoutedTurn(LiveTurnRoutingPolicy.Fallback(LiveTurnPhase.Final, analysis, text), analysis);
         }
     }
 

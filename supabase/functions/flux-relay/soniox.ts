@@ -20,9 +20,13 @@ export const SONIOX_LEASE_MODEL = `soniox/${SONIOX_MODEL}`;
 // ~0.7-0.8s after speech) and 1000 tolerates more hesitation mid-question.
 const MAX_ENDPOINT_DELAY_MS = 1000;
 
-// Match the desktop language pickers. These are soft hints, so auto-detect
-// still permits code-switching; do not use strict single-language restriction.
-// Without hints Hindi speech could be rendered in Urdu, outside the picker.
+// Match the desktop language pickers. Auto-detect sends every language as a
+// soft hint so speakers can switch; without hints Hindi speech could be
+// rendered in Urdu, outside the picker. A picked language is strict: as a soft
+// hint, an English meeting got Bangla-accented English ("Hello, can you teach
+// me…") back in Bengali script, which then failed mic-bleed matching against
+// the English microphone lane and made the answer come back in Bangla. The
+// settings tell users to choose Auto-detect when languages may change.
 export const SUPPORTED_TRANSCRIPTION_LANGUAGES = [
   "en", "es", "fr", "de", "ja", "zh", "hi", "pt", "ar", "ko",
   "it", "nl", "ru", "tr", "pl", "sv", "da", "no", "fi", "bn",
@@ -66,9 +70,12 @@ export function sonioxConfig(apiKey: string, language: string, diarization = fal
     max_endpoint_delay_ms: MAX_ENDPOINT_DELAY_MS,
   };
   const base = language.trim().toLowerCase().split(/[-_]/)[0];
-  config.language_hints = SUPPORTED_TRANSCRIPTION_LANGUAGES.some((code) => code === base)
-    ? [base]
-    : [...SUPPORTED_TRANSCRIPTION_LANGUAGES];
+  if (SUPPORTED_TRANSCRIPTION_LANGUAGES.some((code) => code === base)) {
+    config.language_hints = [base];
+    config.language_hints_strict = true;
+  } else {
+    config.language_hints = [...SUPPORTED_TRANSCRIPTION_LANGUAGES];
+  }
   return JSON.stringify(config);
 }
 
@@ -187,9 +194,12 @@ export class SonioxTurnTranslator {
           ? String(token.speaker) : null;
         const nextSpeaker = rawSpeaker && /^[0-9]{1,3}$/.test(rawSpeaker) ? rawSpeaker : null;
         // Split stable tokens at a voice change; never assign a whole multi-voice
-        // utterance to the first/last voice. Punctuation may omit its speaker.
+        // utterance to the first/last voice. Punctuation may omit its speaker,
+        // so a turn holding only punctuation has no voice yet: the first word
+        // gives it one rather than ending it. Spanish "¿Puedes…" arrived as an
+        // unlabelled "¿" and was committed as a turn of its own.
         if (nextSpeaker !== this.speaker && /[\p{L}\p{N}]/u.test(text)) {
-          if (this.finalText.trim()) this.endTurn(frames);
+          if (/[\p{L}\p{N}]/u.test(this.finalText)) this.endTurn(frames);
           this.speaker = nextSpeaker;
         }
         this.finalText += text;

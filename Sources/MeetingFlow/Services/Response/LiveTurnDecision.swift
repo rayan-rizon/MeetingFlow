@@ -111,9 +111,15 @@ enum LiveTurnRoutingPolicy {
         return decision
     }
 
+    /// - Parameter text: the turn, when the caller has it. The local classifier
+    ///   only knows English request phrasing, so with the router unreachable a
+    ///   question without "?" in another language — "Расскажите, пожалуйста, о
+    ///   проекте…", "教えてください" — was ignored. Such a turn is answered when it
+    ///   opens with a clear request or question word (`requestLeadPattern`).
     static func fallback(
         phase: LiveTurnDecisionPhase,
-        analysis: TurnIntentAnalysis
+        analysis: TurnIntentAnalysis,
+        text: String = ""
     ) -> LiveTurnDecision {
         if phase == .partial {
             return local(.wait, category: analysis.category)
@@ -123,9 +129,53 @@ enum LiveTurnRoutingPolicy {
             return local(.answer, category: analysis.category)
         case .checkIn, .instruction, .scheduling:
             return local(.brief, category: analysis.category)
-        case .acknowledgement, .filler, .statement, .unknown:
+        case .statement, .unknown:
+            return local(opensWithRequestLead(text) ? .answer : .ignore, category: analysis.category)
+        case .acknowledgement, .filler:
             return local(.ignore, category: analysis.category)
         }
+    }
+
+    /// Request and question openers in the picker's non-English languages. Only
+    /// unambiguous words, at the start: Arabic "من" (who / from) or Russian
+    /// "как" (how / as) also open ordinary statements and are left out.
+    static let requestLeadPattern = try? NSRegularExpression(
+        pattern: "^(?:"
+            + "cuént[ae](?:me|nos)|cuénteme|háblame|hábleme|háblanos|descr[íi]b[ae]|expli[cq]u?[ae]|dime|dígame|puedes|podrías|podría|¿"       // es
+            + "|parlez-moi|parle-moi|racontez|raconte|décrivez|décris|expliquez|explique|dites-moi|dis-moi|pouvez-vous|peux-tu|pourriez-vous|est-ce que" // fr
+            + "|erzähl(?:en sie)?|beschreib(?:en sie)?|erklär(?:en sie)?|können sie|kannst du|könnten sie|warum|wieso|weshalb"                // de
+            + "|conte-me|me conte|fale sobre|me fale|descreva|você pode|pode me|poderia"                                                     // pt
+            + "|raccontami|mi racconti|parlami|mi parli|descrivi|descriva|spiegami|mi spieghi|puoi|potresti|potrebbe|perché"                  // it
+            + "|vertel|beschrijf|leg uit|kun je|kunt u|zou je|waarom"                                                                         // nl
+            + "|anlat|açıkla|neden|nasıl"                                                                                                       // tr
+            + "|opowiedz|opisz|wyjaśnij|czy|dlaczego"                                                                                           // pl
+            + "|berätta|förklara|kan du|skulle du|varför"                                                                                       // sv
+            + "|fortæl|forklar|hvorfor|fortell|hvorfor|vil du"                                                                                  // da, no
+            + "|beskriv"                                                                                                                         // sv, da, no
+            + "|kerro|kuvaile|selitä|voitko|voisitko|miksi|miten"                                                                               // fi
+            + "|расскажите|расскажи|опишите|опиши|объясните|объясни|можете|можешь|могли бы|почему|зачем"                                       // ru
+            + "|هل|ماذا|لماذا|كيف|متى|حدثني|حدثنا|أخبرني|أخبرنا|اشرح|صف"                                                                       // ar
+            + "|क्या|कैसे|क्यों|बताइए|बताइये|बताओ|बताएं|समझाइए"                                                                                // hi
+            + "|কেন|কিভাবে|কীভাবে|বলুন|বলো|বলবেন|ব্যাখ্যা করুন"                                                                                // bn
+            + "|请|为什么|怎么|如何|能不能|你能|您能"                                                                                              // zh
+            + "|なぜ|どうして|どのように"                                                                                                         // ja
+            + "|왜|어떻게|무엇"                                                                                                                    // ko
+            + ")",
+        options: [.caseInsensitive]
+    )
+
+    /// Japanese and Korean put the request at the end: "…教えてください", "…말씀해 주세요".
+    static let requestTailPattern = try? NSRegularExpression(
+        pattern: "(?:教えて|説明して|話して|聞かせて)(?:ください|くれますか|もらえますか)[。．]?$|(?:ですか|ますか|でしょうか)[。．]?$|(?:말씀해|설명해|알려) ?주(?:세요|시겠어요|시겠습니까)[.。]?$|(?:까요|나요|습니까)[.。]?$",
+        options: []
+    )
+
+    static func opensWithRequestLead(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        let range = NSRange(trimmed.startIndex..., in: trimmed)
+        return requestLeadPattern?.firstMatch(in: trimmed, range: range) != nil
+            || requestTailPattern?.firstMatch(in: trimmed, range: range) != nil
     }
 
     static func routedTurn(_ turn: ConversationTurn, decision: LiveTurnDecision) -> ConversationTurn {

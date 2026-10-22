@@ -287,6 +287,12 @@ final class DeepgramFluxTests: XCTestCase {
             DeepgramFluxEngine.streamingLanguage(for: .nova3, languageHint: "en"),
             "multi"
         )
+        XCTAssertEqual(DeepgramFluxEngine.streamingLanguage(for: .nova3, languageHint: "auto"), "multi")
+        XCTAssertEqual(
+            DeepgramFluxEngine.streamingLanguage(for: .nova3, languageHint: "bn"),
+            "bn",
+            "multi does not cover Bangla; it came back as Spanish and French guesses"
+        )
     }
 
     func testAutoDetectFluxUsesMultilingualModelWithoutABiasedHint() {

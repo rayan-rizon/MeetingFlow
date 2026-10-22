@@ -23,6 +23,72 @@ public sealed class WhisperService : IDisposable
     /// </summary>
     private static readonly HashSet<string> NonLatinLanguageCodes = ["bn", "hi", "ar", "zh", "ja", "ko", "ru"];
 
+    /// <summary>
+    /// Whisper's own failure floor: a segment averaging below this log
+    /// probability per token is not a transcript.
+    /// </summary>
+    internal const float MinimumSegmentAvgLogProb = -1.0f;
+
+    /// <summary>
+    /// Whether a decoded segment is speech rather than invented text.
+    /// <para>
+    /// Mirrors macOS <c>WhisperEngine.speechSegments</c>. On a quiet or noisy
+    /// microphone the decoder fails its greedy pass; whisper.cpp then re-samples
+    /// at a higher temperature (disabled below with <c>WithTemperatureInc(0)</c>)
+    /// and that sampling writes fluent fiction ("…go back to the city") that
+    /// showed as the candidate speaking. Without the retry, the failed greedy
+    /// pass comes back under this floor and is dropped here. Measured on the
+    /// same base model on macOS: 9 of 19 speech-like noise clips invented text
+    /// before, none after, with real speech unchanged. whisper.cpp already
+    /// applies its own no-speech and repetition checks, which WhisperKit lacks.
+    /// </para>
+    /// Segments without token data are kept: there is nothing to judge.
+    /// </summary>
+    internal static bool IsSpeechSegment(IReadOnlyList<WhisperToken>? tokens)
+    {
+        if (tokens is null) return true;
+        float sum = 0f;
+        int count = 0;
+        foreach (var token in tokens)
+        {
+            // Timestamps and control tokens ("[_BEG_]", "<|endoftext|>") carry
+            // no transcript; whisper.cpp's own average skips them too.
+            var text = token.Text ?? string.Empty;
+            if (text.StartsWith("[_", StringComparison.Ordinal) ||
+                text.StartsWith("<|", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            sum += token.ProbabilityLog;
+            count += 1;
+        }
+        return count == 0 || sum / count >= MinimumSegmentAvgLogProb;
+    }
+
+    /// <summary>
+    /// Lines the local model writes from the tail of speaker bleed or room noise, in
+    /// any meeting language ("Thank you.", "Gracias.", "Let's see."). The shared
+    /// blocklist runs only for English meetings. None ever needs an answer.
+    /// Same list as macOS <c>STTService.whisperStockPhrases</c>.
+    /// </summary>
+    internal static readonly HashSet<string> StockPhrases = new(StringComparer.Ordinal) { "thank you", "thank you very much", "thank you so much", "thanks", "thanks a lot", "thank you for watching", "thanks for watching", "lets see", "bye", "bye bye", "see you", "gracias", "muchas gracias", "merci", "merci beaucoup", "danke", "danke schön", "vielen dank", "obrigado", "obrigada", "grazie", "grazie mille", "dank je", "dank je wel", "dank u", "teşekkürler", "teşekkür ederim", "dziękuję", "tack", "tack så mycket", "tak", "takk", "kiitos", "спасибо", "спасибо за просмотр", "شكرا", "شكرا لكم", "धन्यवाद", "ধন্যবাদ", "谢谢", "謝謝", "谢谢观看", "謝謝觀看", "ありがとう", "ありがとうございました", "ご視聴ありがとうございました", "감사합니다", "시청해주셔서 감사합니다" };
+
+    internal static bool IsStockPhrase(string text)
+    {
+        var letters = new System.Text.StringBuilder();
+        foreach (var rune in text.ToLowerInvariant().Replace("’", "").Replace("'", "").EnumerateRunes())
+        {
+            var category = System.Text.Rune.GetUnicodeCategory(rune);
+            if (System.Text.Rune.IsLetter(rune) || System.Text.Rune.IsWhiteSpace(rune)
+                || category is System.Globalization.UnicodeCategory.NonSpacingMark or System.Globalization.UnicodeCategory.SpacingCombiningMark)
+            {
+                letters.Append(rune.ToString());
+            }
+        }
+        var normalized = string.Join(' ', letters.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return StockPhrases.Contains(normalized);
+    }
+
     /// <summary>Returns the user's current language code (e.g. "en", "bn").</summary>
     public static string GetCurrentLanguageCode()
         => MapLanguageCode(AppPreferences.Shared.MeetingAudioLanguage);
@@ -129,6 +195,7 @@ public sealed class WhisperService : IDisposable
                 .WithLanguage(languageCode)
                 .WithNoContext()
                 .WithProbabilities()
+                .WithTemperatureInc(0f)
                 .Build();
 
             _loadedPreferenceKey = preferredModel;
@@ -203,7 +270,7 @@ public sealed class WhisperService : IDisposable
             // decoder lane. English-only models keep their pinned English pass,
             // as on macOS; multilingual models use Whisper's translation task.
             using var translator = translateToEnglish && !_loadedPreferenceKey.EndsWith(".en", StringComparison.Ordinal)
-                ? _factory!.CreateBuilder().WithLanguage("auto").WithTranslate().WithNoContext().WithProbabilities().Build()
+                ? _factory!.CreateBuilder().WithLanguage("auto").WithTranslate().WithNoContext().WithProbabilities().WithTemperatureInc(0f).Build()
                 : null;
             var processor = translator ?? _processor;
             var segments = new List<string>();
@@ -214,6 +281,11 @@ public sealed class WhisperService : IDisposable
             {
                 if (string.IsNullOrWhiteSpace(segment.Text))
                 {
+                    continue;
+                }
+                if (!IsSpeechSegment(segment.Tokens))
+                {
+                    AppLogger.STT.Debug("Discarding Whisper segment below the -1.0 log-prob floor as non-speech");
                     continue;
                 }
 
