@@ -15,6 +15,20 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1-beta.7",
+    date: "2026-10-23",
+    title: "Accurate transcripts and answers in every language",
+    summary: "Your transcript no longer shows words nobody said, meetings stay in the language you choose, and answers arrive in all supported languages.",
+    changes: [
+      { kind: "fixed", text: "Your side of the transcript no longer shows sentences invented from background sound." },
+      { kind: "fixed", text: "The other person's words no longer appear twice when your microphone picks up the speakers." },
+      { kind: "fixed", text: "A meeting set to one language stays in it, including Bangla and other languages on Deepgram Nova-3." },
+      { kind: "fixed", text: "Short answers in Bangla, Hindi, Chinese, Japanese and other languages are no longer withheld." },
+      { kind: "improved", text: "Fill-in blanks in answers are written in the answer's language." },
+      { kind: "improved", text: "Smart Saver is marked as recommended and shows its credit cost." },
+    ],
+  },
+  {
     version: "1.0.1-beta.6",
     date: "2026-10-21",
     title: "More reliable answers and clearer updates",

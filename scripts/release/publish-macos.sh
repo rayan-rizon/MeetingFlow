@@ -28,10 +28,14 @@ APPCAST="dist/updates/appcast.xml"
 APPCAST_NAME="appcast.xml"
 LATEST_NAME="MeetingFlow-latest.dmg"
 if [[ "$VERSION" == *-beta.* ]]; then
-  APPCAST="dist/updates-beta/appcast.xml"
+  # generate_appcast names its output after the feed URL the app was built
+  # with, so the beta feed is appcast-beta.xml. The old appcast.xml beside it
+  # is stale and never lists the new build.
+  APPCAST="dist/updates-beta/appcast-beta.xml"
   APPCAST_NAME="appcast-beta.xml"
   LATEST_NAME="MeetingFlow-beta-latest.dmg"
 fi
+UPDATES_DIR="$(dirname "$APPCAST")"
 
 [[ -f "$DMG" ]] || die "$DMG not found — run make release VERSION=$VERSION first"
 xcrun stapler validate "$DMG" >/dev/null 2>&1 || die "$DMG is not notarized/stapled; refusing to publish"
@@ -47,6 +51,16 @@ put() {
 }
 put "mac/MeetingFlow-$VERSION.dmg" "public, max-age=31536000, immutable"
 put "mac/$LATEST_NAME"   "public, max-age=300"
+
+# The appcast offers delta updates (a few MB instead of the whole DMG) from
+# earlier builds. They were never uploaded, so every delta 404'd and Sparkle had
+# to fail over to the full download.
+BUILD="$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "dist/release/$VERSION/MeetingFlow.app/Contents/Info.plist")"
+for delta in "$UPDATES_DIR"/MeetingFlow"$BUILD"-*.delta; do
+  [[ -f "$delta" ]] || continue
+  "${WRANGLER[@]}" r2 object put "$R2_BUCKET/mac/$(basename "$delta")" --remote --file "$delta" \
+    --content-type application/octet-stream --cache-control "public, max-age=31536000, immutable"
+done
 
 cp "$APPCAST" web/public/$APPCAST_NAME
 echo

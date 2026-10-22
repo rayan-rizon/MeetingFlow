@@ -209,7 +209,7 @@ cp "$DMG" "$UPDATES/"
 [[ -f "$OUT/release-notes.html" ]] && cp "$OUT/release-notes.html" "$UPDATES/$APP_NAME-$VERSION.html"
 if [[ -n "${DOWNLOAD_URL_PREFIX:-}" ]]; then
   "$SPARKLE_BIN/generate_appcast" --download-url-prefix "$DOWNLOAD_URL_PREFIX" "$UPDATES"
-  echo "appcast: $UPDATES/appcast.xml (publish as $APPCAST_NAME)"
+  echo "appcast: $UPDATES/$APPCAST_NAME"
 else
   echo "DOWNLOAD_URL_PREFIX not set — skipped appcast generation"
 fi

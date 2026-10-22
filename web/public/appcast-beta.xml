@@ -3,96 +3,46 @@
     <channel>
         <title>MeetingFlow</title>
         <item>
+            <title>1.0.1-beta.7</title>
+            <pubDate>Fri, 23 Oct 2026 00:15:42 +0600</pubDate>
+            <sparkle:version>389</sparkle:version>
+            <sparkle:shortVersionString>1.0.1-beta.7</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.7.dmg" length="66177973" type="application/octet-stream" sparkle:edSignature="wZo6l4OBbcE/9JsAmUbULrr4Y5quLZM+pqxLer2yO7Im6wBARAUUBhB1vJ8cjuhoPX0xkNQdJcuRTsiB45aQCA=="/>
+            <sparkle:deltas>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-387.delta" sparkle:deltaFrom="387" length="1434486" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="1dZcf7nG+PUizGHumSR0bVpY1cDDLu0skt3hx5CytSvurnbgVZgId3FfMrpZdDjChprDTT4CFdcE7QzGd2p0AQ=="/>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-377.delta" sparkle:deltaFrom="377" length="2322246" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="6OoMfK6S4MooZauWs3zF/tLhJNloFtpQE3obkjqOiSQI5mR5oFcq3XQ0J1NfOyqUGcJsNRt8BgP2ItO0qT+sDw=="/>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-372.delta" sparkle:deltaFrom="372" length="2429922" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ENJagPeGmoTYhr2jXQN86xIBLFDNZ6x2bq9UYxPaSlJmywrAsmyEVRyvqD198SeeH7fAzRmZwpM0My9oi7/GDQ=="/>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-362.delta" sparkle:deltaFrom="362" length="2961698" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="KfKVEehJ79JpgJjhk1/bMMc8VRC43F6bRdJjC/AHbUXWPNfbIHx7yjO/DG9Si0I2Ka5dJgB0IxTYcwMA97zGDQ=="/>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow389-348.delta" sparkle:deltaFrom="348" length="4236330" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="TFloXAY6w5PnASmJVwO8/Gu2imF9TmiD4IQTtNVLR+m9l9HUyOM/B8VZSi3p570gNy4r1v4Sahm6aufOrgtABw=="/>
+            </sparkle:deltas>
+            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 7</h2><ul><li>Your side of the transcript no longer shows sentences nobody said, and the other person's words no longer appear twice when your microphone picks up the speakers.</li><li>A meeting set to one language stays in it, including Bangla and other languages on Deepgram Nova-3.</li><li>Answers arrive in every supported language, including short replies, with fill-in blanks written in your language.</li><li>Smart Saver is marked as recommended and shows its credit cost.</li></ul>
+]]></description>
+        </item>
+        <item>
             <title>1.0.1-beta.6</title>
-            <pubDate>Wed, 21 Oct 2026 20:44:11 +0600</pubDate>
+            <pubDate>Wed, 21 Oct 2026 20:37:23 +0600</pubDate>
             <sparkle:version>387</sparkle:version>
             <sparkle:shortVersionString>1.0.1-beta.6</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 6</h2><ul><li>More reliable delivery of complete answers, including short replies and coding requests.</li><li>Code identifiers stay intact and answer bullets render on separate lines.</li><li>The overlay grows to fit longer answers.</li><li>In-app update banners and clearer profile controls.</li></ul>]]></description>
             <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.6.dmg" length="65072613" type="application/octet-stream" sparkle:edSignature="fNl03HeanBHkDrvPuNUfIOwqDYBy3OlfzokbcV/Ht3QVCLWdQCSGYqkxEKi4fYhADz31SqFeQ61vcJqrkILYDA=="/>
-        </item>
-        <item>
-            <title>1.0.1-beta.5</title>
-            <pubDate>Tue, 20 Oct 2026 05:22:07 +0600</pubDate>
-            <sparkle:version>378</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.5</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 5</h2>
-<p>For Apple silicon Macs running macOS 14 or later.</p>
-<ul>
-<li>Starter, Pro and Premium accounts can sync profile text, CV text, meeting context and shared preferences with the web dashboard.</li>
-<li>Offline edits stay on your device. Conflicting changes offer a choice before replacing either version.</li>
-<li>Free accounts have a clear upgrade option in Settings. Existing prices and credits are unchanged.</li>
-<li>Audio, meeting history, device permissions and hardware settings stay local.</li>
-</ul>
-]]></description>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.5.dmg" length="65776782" type="application/octet-stream" sparkle:edSignature="5UB49O40eg0XK3gvlKQCOZJlElBJiXP3r2c01JULSg2kdx+d1HmgAJcoDidt99Tl7r0Ihw+JL0wUFCb1TfdfCQ=="/>
+            <sparkle:deltas>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow387-377.delta" sparkle:deltaFrom="377" length="2298382" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="bLib72UzxYmpSWQ5v65vtd0HmFZqdEpgIYgvYLz5SZZrYcyuGYR1eG3w4oDQmfxADhcV+nTThTjECPcbQiyuCA=="/>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow387-372.delta" sparkle:deltaFrom="372" length="2402110" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="ImnK8of/wgP2o4DwSB/kM3zyyCokWGJ3dwY/VEgqrY/Ckj0T287V2gOV9kdSXcRUSTjZHTs699C4G31ORCCTCA=="/>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow387-362.delta" sparkle:deltaFrom="362" length="2928766" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="d/HcJTO6ryJKYfc+SwtaJxq8M3vqvg/C5NhPb+joOI7DORpOTLwpMvRPevR+mRM2fjPNIJu+huKI8ab6J+/pDw=="/>
+                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow387-348.delta" sparkle:deltaFrom="348" length="4214618" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="YW1mMBuX4i5uugvshpBDRDHeIMCOcdbHY3ZDBwxmcPRCLhcEzrfIk/buJM5RQjW38eOYpnK+/mo2ITn61zqECA=="/>
+            </sparkle:deltas>
         </item>
         <item>
             <title>1.0.1-beta.4</title>
-            <pubDate>Tue, 20 Oct 2026 01:45:26 +0600</pubDate>
+            <pubDate>Tue, 20 Oct 2026 01:45:25 +0600</pubDate>
             <sparkle:version>377</sparkle:version>
             <sparkle:shortVersionString>1.0.1-beta.4</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 4</h2>
-<p>For Apple silicon Macs running macOS 14 or later.</p>
-<ul>
-<li>About &amp; Support brings version details, updates, help and diagnostics together.</li>
-<li>Clearer audio setup with Speech Recognition prompts shown when needed in Settings.</li>
-<li>Your microphone transcript keeps the You label while system audio is captured.</li>
-<li>Calmer AI preparation messages and steadier transcript controls.</li>
-</ul>]]></description>
             <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.4.dmg" length="64598262" type="application/octet-stream" sparkle:edSignature="bXHB753VQz3W+eNeMylgI24usEAZld2aXBgMtUzfLAlkcY3lL6sKrBSs2ceBRjTkvCULHyGvcawtPeoU8gulCw=="/>
-        </item>
-        <item>
-            <title>1.0.1-beta.3</title>
-            <pubDate>Mon, 19 Oct 2026 04:43:39 +0600</pubDate>
-            <sparkle:version>372</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.3</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 3</h2>
-<p>For Apple silicon Macs running macOS 14 or later.</p>
-<ul>
-<li>See today's meetings with a Start action and an in-app reminder.</li>
-<li>Clearer audio, screen sharing, shortcut and Phone Companion settings.</li>
-<li>More consistent buttons in sign-in, onboarding and Settings.</li>
-<li>The Settings window stays hidden from screen shares in Stealth Mode.</li>
-</ul>
-]]></description>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.3.dmg" length="64545110" type="application/octet-stream" sparkle:edSignature="AVl3d/ZDqU2PbiLllNoPfDZa88dYAGQxtGKti+kHL/c04yhoScp3zUn8+2n54shDQqLKk/TKiFKQhg/XMgT9BQ=="/>
-        </item>
-        <item>
-            <title>1.0.1-beta.2</title>
-            <pubDate>Sun, 18 Oct 2026 18:15:28 +0600</pubDate>
-            <sparkle:version>362</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.2</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.2.dmg" length="65193519" type="application/octet-stream" sparkle:edSignature="37OZ4YPec953rmXIYKsbQ86Q0PRRMlqxLv77tLQKAptR3yhgLVEKmYLQFtOLUo7akLlrKtn20FGefG8NEv/MDg=="/>
-            <sparkle:deltas>
-                <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow362-348.delta" sparkle:deltaFrom="348" length="3111066" type="application/octet-stream" sparkle:deltaFromSparkleExecutableSize="977808" sparkle:deltaFromSparkleLocales="de,he,ar,el,ja,fa,uk" sparkle:edSignature="Iu7Qu5WAhazzqw+MtaJR4eQDhz4RUKitmbEEJyQceh4fgr2RjfR3I3ERWgLyVK1DE5civxD6ay3imtmRMtGuDQ=="/>
-            </sparkle:deltas>
-        </item>
-        <item>
-            <title>1.0.1-beta.1</title>
-            <pubDate>Fri, 16 Oct 2026 20:42:56 +0600</pubDate>
-            <sparkle:version>348</sparkle:version>
-            <sparkle:shortVersionString>1.0.1-beta.1</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-            <description><![CDATA[<h2>Meeting Flow 1.0.1 Beta 1</h2>
-<p>macOS beta for Apple silicon Macs running macOS 14 or later.</p>
-<ul>
-<li>Clearer first-run guidance and recovery messages.</li>
-<li>Updated desktop settings and responsive overlay layouts.</li>
-<li>Dedicated beta update feed.</li>
-</ul>
-]]></description>
-            <enclosure url="https://downloads.meetingflowapp.com/mac/MeetingFlow-1.0.1-beta.1.dmg" length="63146726" type="application/octet-stream" sparkle:edSignature="6ppvT3qI0ALNr6zDM4lOTJWNr8OZHKOwlCXGK8egDXo83/uPQEUiBE77KcCJ7Grr5yixD+zXsbs7HES0HQnQAQ=="/>
         </item>
     </channel>
 </rss>
