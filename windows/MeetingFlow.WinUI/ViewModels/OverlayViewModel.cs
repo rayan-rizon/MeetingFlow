@@ -942,6 +942,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public string ActiveProfileName => ProfileManager.Shared.ActiveProfile.ProfileName;
 
     // ── ControlBar: Meeting button text/state ────────────────
+    public string MeetingButtonTooltip => ShortcutCatalog.StartStopHelp(IsListening);
     // macOS: "Start Meeting" / "Stop Meeting" capsule, orange / red
     public string MeetingButtonText =>
         IsAuthLoading ? "Connecting..." :
@@ -1271,6 +1272,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(ShowSpeakerLiveBubble));
             OnPropertyChanged(nameof(ShowCandidateLiveBubble));
             OnPropertyChanged(nameof(MeetingButtonText));
+            OnPropertyChanged(nameof(MeetingButtonTooltip));
             OnPropertyChanged(nameof(MeetingButtonIsListening));
             OnPropertyChanged(nameof(ShowMeetingElapsed));
             NotifyStatusPresentationChanged();
@@ -1366,6 +1368,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             if (!SetField(ref _isUserPaused, value)) return;
             OnPropertyChanged(nameof(PauseButtonText));
+            OnPropertyChanged(nameof(PauseButtonTooltip));
             OnPropertyChanged(nameof(PauseButtonGlyph));
             OnPropertyChanged(nameof(StatusLabel));
             OnPropertyChanged(nameof(EmptyStateTitle));
@@ -1374,6 +1377,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
     public string PauseButtonText => IsUserPaused ? "Resume" : "Pause";
+    public string PauseButtonTooltip => ShortcutCatalog.PauseHelp(IsUserPaused);
     public string PauseButtonGlyph => IsUserPaused ? "\uE768" : "\uE769";
     public ICommand ClearHistoryCommand { get; private set; } = null!;
     public ICommand ConfirmNewSessionCommand { get; private set; } = null!;
@@ -1814,6 +1818,103 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         package.SetText(CurrentResponseText);
         Clipboard.SetContent(package);
         StatusText = "Response copied";
+    }
+
+    // ── Shortcut feedback and cheat sheet ─────────────────────
+    // A global key press has no button to flash, so "Answer copied" is the only sign it worked
+    // (macOS ShortcutFeedback). Both the toast and the cheat sheet are drawn inside the overlay,
+    // so Stealth Mode hides them with everything else.
+
+    private string _shortcutToastText = string.Empty;
+    private string _shortcutToastGlyph = ToastCheckGlyph;
+    private DispatcherTimer? _shortcutToastTimer;
+    private bool _isCheatSheetOpen;
+
+    private const string ToastCheckGlyph = "\uE73E";
+
+    public string ShortcutToastText => _shortcutToastText;
+    public string ShortcutToastGlyph => _shortcutToastGlyph;
+    /// <summary>The toast steps aside while the cheat sheet covers the answer.</summary>
+    public bool ShowShortcutToast => _shortcutToastText.Length > 0 && !_isCheatSheetOpen;
+
+    public bool IsCheatSheetOpen
+    {
+        get => _isCheatSheetOpen;
+        set
+        {
+            if (!SetField(ref _isCheatSheetOpen, value)) return;
+            // Read on open, so a changed show/hide shortcut is listed as it now is.
+            if (value)
+            {
+                OnPropertyChanged(nameof(ShortcutGroupsLeft));
+                OnPropertyChanged(nameof(ShortcutGroupsRight));
+            }
+            OnPropertyChanged(nameof(ShowShortcutToast));
+        }
+    }
+
+    /// <summary>The same groups Settings lists, from <see cref="ShortcutCatalog"/>.</summary>
+    public IReadOnlyList<ShortcutGroup> ShortcutGroups => ShortcutCatalog.Groups(AppPreferences.Shared.OverlayShortcutId);
+    /// <summary>Anytime and screen-panel shortcuts, the cheat sheet's left column (macOS layout).</summary>
+    public IReadOnlyList<ShortcutGroup> ShortcutGroupsLeft => [.. ShortcutGroups.Where(group => group.Scope != ShortcutScope.Meeting)];
+    public IReadOnlyList<ShortcutGroup> ShortcutGroupsRight => [.. ShortcutGroups.Where(group => group.Scope == ShortcutScope.Meeting)];
+
+    public ICommand CloseCheatSheetCommand => new WinUIRelayCommand(() => IsCheatSheetOpen = false);
+
+    public void ShowShortcutFeedback(string text, string glyph = ToastCheckGlyph, double seconds = 2.2)
+    {
+        _shortcutToastText = text;
+        _shortcutToastGlyph = glyph;
+        OnPropertyChanged(nameof(ShortcutToastText));
+        OnPropertyChanged(nameof(ShortcutToastGlyph));
+        OnPropertyChanged(nameof(ShowShortcutToast));
+        _shortcutToastTimer?.Stop();
+        _shortcutToastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+        _shortcutToastTimer.Tick += (_, _) =>
+        {
+            _shortcutToastTimer?.Stop();
+            _shortcutToastTimer = null;
+            _shortcutToastText = string.Empty;
+            OnPropertyChanged(nameof(ShortcutToastText));
+            OnPropertyChanged(nameof(ShowShortcutToast));
+        };
+        _shortcutToastTimer.Start();
+    }
+
+    /// <summary>Ctrl+Alt+/: open or close the cheat sheet, with the overlay expanded under it.</summary>
+    public void ToggleCheatSheet()
+    {
+        if (!IsCheatSheetOpen) IsExpanded = true;
+        IsCheatSheetOpen = !IsCheatSheetOpen;
+    }
+
+    /// <summary>Ctrl+Alt+C: copy the answer without the mouse, so it can be pasted into the meeting chat.</summary>
+    public void CopyAnswerFromShortcut()
+    {
+        if (string.IsNullOrWhiteSpace(CurrentResponseText))
+        {
+            ShowShortcutFeedback("No answer to copy yet", "\uE8C8");
+            return;
+        }
+        CopyCurrentResponse();
+        ShowShortcutFeedback("Answer copied");
+    }
+
+    /// <summary>Ctrl+Alt+L: pause or resume listening, as the Pause button does.</summary>
+    public void TogglePauseFromShortcut()
+    {
+        if (!CanPauseMeeting) return;
+        var wasPaused = IsUserPaused;
+        TogglePauseCommand.Execute(null);
+        if (wasPaused) ShowShortcutFeedback("Listening again", "\uE768");
+        else ShowShortcutFeedback($"Paused · {ShortcutCatalog.Label("pause")} to resume", "\uE769");
+    }
+
+    /// <summary>Ctrl+Alt+B: key points instead of full answers. Same setting as the Glance button and Settings.</summary>
+    public void ToggleGlanceFromShortcut()
+    {
+        LiveAssist.IsGlanceMode = !LiveAssist.IsGlanceMode;
+        ShowShortcutFeedback(LiveAssist.IsGlanceMode ? "Glance mode on · key points only" : "Glance mode off", "\uE8FD");
     }
 
     private void ToggleSearch()
@@ -2450,6 +2551,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public void Dispose()
     {
         _undoTimer?.Stop();
+        _shortcutToastTimer?.Stop();
         _restoreSession = null;
         ClearSessionWithUndo = null;
         _thinkingTimer?.Stop();

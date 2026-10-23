@@ -1,0 +1,173 @@
+using System.Text.RegularExpressions;
+using MeetingFlow.WinUI.Services;
+using Xunit;
+
+namespace MeetingFlow.PolicyTests;
+
+/// <summary>
+/// The shortcut catalog (macOS ShortcutCatalogTests): every key listed in Settings, the Ctrl+Alt+/
+/// cheat sheet and the tooltips comes from one list, and no two entries may share a key.
+/// </summary>
+public sealed class ShortcutCatalogTests
+{
+    private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
+
+    private static ShortcutEntry Entry(string id) => ShortcutCatalog.All.Single(entry => entry.Id == id);
+
+    [Fact]
+    public void NoTwoShortcutsShareAKey()
+    {
+        // Every catalog shortcut except the rebindable show/hide is Ctrl+Alt + a key. Scopes are
+        // registered at different times, but two entries on one key would still let one silently
+        // win whenever both are on.
+        var keys = ShortcutCatalog.All.SelectMany(entry => entry.VirtualKeys).ToArray();
+        Assert.Equal(keys.Length, keys.Distinct().Count());
+    }
+
+    [Fact]
+    public void EveryShortcutIsListedWithKeysAndAScope()
+    {
+        foreach (var scope in Enum.GetValues<ShortcutScope>())
+            Assert.NotEmpty(ShortcutCatalog.EntriesIn(scope));
+        foreach (var entry in ShortcutCatalog.All)
+        {
+            Assert.False(string.IsNullOrWhiteSpace(entry.Title), entry.Id);
+            Assert.NotEmpty(entry.Keys);
+        }
+        Assert.Equal(ShortcutCatalog.All.Count, ShortcutCatalog.All.Select(entry => entry.Id).Distinct().Count());
+        Assert.Equal(ShortcutCatalog.All.Count, ShortcutCatalog.Groups().Sum(group => group.Entries.Count));
+    }
+
+    [Fact]
+    public void TheMeetingBasicsAreAlwaysOnOrMeetingScoped()
+    {
+        // Start/stop, answer now, copy, pause and the cheat sheet that lists the rest.
+        Assert.Equal("Ctrl+Alt+G", ShortcutCatalog.Label("startStop"));
+        Assert.Equal("Ctrl+Alt+/", ShortcutCatalog.Label("cheatSheet"));
+        Assert.Equal("Ctrl+Alt+C", ShortcutCatalog.Label("copy"));
+        Assert.Equal("Ctrl+Alt+L", ShortcutCatalog.Label("pause"));
+        Assert.Equal("Ctrl+Alt+B", ShortcutCatalog.Label("glance"));
+        Assert.Equal("Ctrl+Alt+Enter", ShortcutCatalog.Label("answerNow"));
+        Assert.Equal(ShortcutScope.Anytime, Entry("startStop").Scope);
+        Assert.Equal(ShortcutScope.Anytime, Entry("cheatSheet").Scope);
+        Assert.Equal(ShortcutScope.Meeting, Entry("copy").Scope);
+        Assert.Equal(ShortcutScope.Meeting, Entry("pause").Scope);
+        Assert.Equal(ShortcutScope.Meeting, Entry("glance").Scope);
+    }
+
+    [Fact]
+    public void ShowHideFollowsTheChosenShortcut()
+    {
+        var toggle = ShortcutCatalog.For("ctrlAltM").Single(entry => entry.Id == "toggle");
+        Assert.Equal("Ctrl+Alt+M", toggle.Label);
+        Assert.Equal(new[] { "Ctrl", "Shift", "Space" }, ShortcutCatalog.For(null).Single(entry => entry.Id == "toggle").Keys.ToArray());
+    }
+
+    [Fact]
+    public void NoShortcutTakesAKeyWindowsOwns()
+    {
+        // Ctrl+Alt+Delete is the secure attention sequence and Ctrl+Alt+Tab is the sticky Alt+Tab.
+        var used = ShortcutCatalog.All.SelectMany(entry => entry.VirtualKeys).ToHashSet();
+        Assert.DoesNotContain(0x2Eu, used);
+        Assert.DoesNotContain(0x09u, used);
+    }
+
+    [Fact]
+    public void LabelsMatchTheVirtualKeysTheyAreRegisteredWith()
+    {
+        // Labels are typed by hand next to key codes. A single-letter label must be its own
+        // virtual-key code (VK_A…VK_Z are the ASCII capitals); the pairs a user would notice if
+        // they drifted are pinned by name.
+        foreach (var entry in ShortcutCatalog.All.Where(entry => entry.VirtualKeys.Count == 1))
+        {
+            var last = entry.Keys.Last();
+            if (last.Length == 1 && last[0] is >= 'A' and <= 'Z')
+                Assert.Equal((uint)last[0], entry.VirtualKeys[0]);
+        }
+        Assert.Equal(0x47u, ShortcutCatalog.Vk.G);
+        Assert.Equal(0x43u, ShortcutCatalog.Vk.C);
+        Assert.Equal(0x4Cu, ShortcutCatalog.Vk.L);
+        Assert.Equal(0x42u, ShortcutCatalog.Vk.B);
+        Assert.Equal(0xBFu, ShortcutCatalog.Vk.Slash);
+        Assert.Equal(4, Entry("move").VirtualKeys.Count);
+        Assert.Equal(ShortcutCatalog.RefineCount, Entry("refine").VirtualKeys.Count);
+        Assert.Equal(0x31u, Entry("refine").VirtualKeys[0]);
+        Assert.Equal(0x35u, Entry("refine").VirtualKeys.Last());
+    }
+
+    [Fact]
+    public void HotkeyIdsAreUnique()
+    {
+        // A reused WM_HOTKEY id makes RegisterHotKey replace a handler without warning. 21…25 are
+        // the five refine chips (HotkeyRefineFirst + index).
+        var ids = Regex.Matches(Read("ControlSources/HotkeyService.cs.txt"), @"public const int (Hotkey\w+)\s*=\s*(\d+);")
+            .Select(match => (Name: match.Groups[1].Value, Id: int.Parse(match.Groups[2].Value)))
+            .ToList();
+        Assert.NotEmpty(ids);
+        var taken = ids.SelectMany(item => item.Name == "HotkeyRefineFirst"
+            ? Enumerable.Range(item.Id, ShortcutCatalog.RefineCount) : new[] { item.Id }).ToList();
+        Assert.Equal(taken.Count, taken.Distinct().Count());
+    }
+
+    [Fact]
+    public void AlwaysOnShortcutsRegisterInInitializeAndMeetingOnesWhileAMeetingRuns()
+    {
+        var source = Read("ControlSources/HotkeyService.cs.txt");
+        var initialize = Between(source, "public void Initialize(", "// ── Events");
+        var meeting = Between(source, "public void SetMeetingShortcutsEnabled(", "// ── Registration failures");
+        foreach (var key in new[] { "Vk.G", "Vk.Slash" })
+        {
+            Assert.Contains($"ShortcutCatalog.{key}", initialize);
+            Assert.DoesNotContain($"ShortcutCatalog.{key}", meeting);
+        }
+        foreach (var key in new[] { "Vk.C", "Vk.L", "Vk.B" })
+        {
+            Assert.Contains($"ShortcutCatalog.{key}", meeting);
+            Assert.DoesNotContain($"ShortcutCatalog.{key}", initialize);
+        }
+        // Ctrl+Alt+Shift+S, the old immediate stop, is gone: Ctrl+Alt+G twice replaces it.
+        Assert.DoesNotContain("HotkeyStopCapture", source);
+        Assert.DoesNotContain("OnStopCapture", source);
+        // The meeting-only ids are released again when the meeting ends.
+        Assert.Contains("for (var id = HotkeyCopyAnswer; id <= HotkeyGlance; id++) Unregister(id);", meeting);
+    }
+
+    [Fact]
+    public void TooltipsShowTheNewKeys()
+    {
+        var overlay = Read("OverlayWindow.xaml");
+        Assert.Contains($"Glance mode: key points only ({ShortcutCatalog.Label("glance")})", overlay);
+        Assert.Contains($"Copy the answer ({ShortcutCatalog.Label("copy")})", overlay);
+        Assert.Contains("ToolTipService.ToolTip=\"{Binding MeetingButtonTooltip}\"", overlay);
+        Assert.Contains("ToolTipService.ToolTip=\"{Binding PauseButtonTooltip}\"", overlay);
+        Assert.Contains(ShortcutCatalog.Label("startStop"), ShortcutCatalog.StartStopHelp(false));
+        Assert.Contains($"{ShortcutCatalog.Label("startStop")} twice", ShortcutCatalog.StartStopHelp(true));
+        Assert.Contains(ShortcutCatalog.Label("pause"), ShortcutCatalog.PauseHelp(false));
+        Assert.Contains(ShortcutCatalog.Label("pause"), ShortcutCatalog.PauseHelp(true));
+    }
+
+    [Fact]
+    public void SettingsAndTheCheatSheetListTheCatalogNotHandWrittenKeys()
+    {
+        var settings = Read("SettingsWindow.xaml");
+        Assert.Contains("ViewModel.ShortcutGroups", settings);
+        Assert.DoesNotContain("Ctrl + Alt + Enter", settings);
+        Assert.DoesNotContain("Ctrl + Alt + 1–5", settings);
+
+        // The cheat sheet is a layer of the overlay, so Stealth Mode hides it with the rest.
+        var overlay = Read("OverlayWindow.xaml");
+        Assert.Contains("x:Name=\"ShortcutCheatSheet\"", overlay);
+        Assert.Contains("Visibility=\"{Binding IsCheatSheetOpen, Converter={StaticResource BoolToVisibilityConverter}}\"", overlay);
+        Assert.Contains("ItemsSource=\"{Binding ShortcutGroupsLeft}\"", overlay);
+        Assert.Contains("x:Name=\"ShortcutToast\"", overlay);
+    }
+
+    private static string Between(string source, string start, string end)
+    {
+        var from = source.IndexOf(start, StringComparison.Ordinal);
+        Assert.True(from >= 0, start);
+        var to = source.IndexOf(end, from, StringComparison.Ordinal);
+        Assert.True(to > from, end);
+        return source[from..to];
+    }
+}

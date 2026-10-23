@@ -1175,6 +1175,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── Appearance ────────────────────────────────────────────
     public IReadOnlyList<OverlayShortcut> OverlayShortcutOptions => OverlayShortcut.Options;
 
+    /// <summary>
+    /// Every shortcut but Show / Hide, grouped by when it is on. Show / Hide has its own picker
+    /// above the list, so listing it again would show a key that goes stale when it is rebound.
+    /// </summary>
+    public IReadOnlyList<ShortcutGroup> ShortcutGroups { get; } =
+    [
+        .. ShortcutCatalog.Groups().Select(group => group with { Entries = [.. group.Entries.Where(entry => entry.Id != "toggle")] }),
+    ];
+
     public List<string> ThemeOptions { get; } = ["System", "Light", "Dark"];
 
     public string Theme

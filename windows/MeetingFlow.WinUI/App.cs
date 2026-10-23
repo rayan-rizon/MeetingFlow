@@ -648,8 +648,11 @@ public sealed partial class App : Application
         _hotkeys = new HotkeyService();
         _hotkeys.Initialize(_overlayWindow);
         _hotkeys.OnToggleOverlay += ToggleOverlay;
-        _hotkeys.OnStopCapture += () =>
-            _dispatcherQueue?.TryEnqueue(() => _ = StopMeetingAsync());
+        _hotkeys.OnStartStopShortcut += () => _dispatcherQueue?.TryEnqueue(StartOrStopMeetingFromShortcut);
+        _hotkeys.OnCheatSheetShortcut += () => _dispatcherQueue?.TryEnqueue(ToggleShortcutCheatSheet);
+        _hotkeys.OnCopyAnswerShortcut += () => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.CopyAnswerFromShortcut());
+        _hotkeys.OnPauseShortcut += () => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.TogglePauseFromShortcut());
+        _hotkeys.OnGlanceShortcut += () => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.ToggleGlanceFromShortcut());
         _hotkeys.OnMoveOverlay += dir =>
             _dispatcherQueue?.TryEnqueue(() => MoveOverlay(dir));
         _hotkeys.OnNextResponse += () =>
@@ -691,6 +694,65 @@ public sealed partial class App : Application
             var area = AreaCaptureService.Shared;
             if (area.AttachmentBase64 is not null || area.ErrorMessage is not null) _overlayWindow?.FocusAnswerNote();
         });
+    }
+
+    /// <summary>
+    /// A second Ctrl+Alt+G inside this window ends the meeting. Ending by accident throws away the
+    /// live session, so the first press only asks (macOS UnifiedWindowController.stopConfirmDeadline).
+    /// </summary>
+    private static readonly TimeSpan StopConfirmWindow = TimeSpan.FromSeconds(3);
+    private DateTime _stopConfirmDeadline = DateTime.MinValue;
+
+    /// <summary>
+    /// Ctrl+Alt+G. Not in a meeting: opens the start check, and a second press starts it. In a
+    /// meeting: asks to end it, and a second press inside three seconds does.
+    /// </summary>
+    private void StartOrStopMeetingFromShortcut()
+    {
+        var viewModel = _overlayWindow?.ViewModel;
+        if (viewModel is null || !viewModel.IsListening)
+        {
+            _stopConfirmDeadline = DateTime.MinValue;
+            if (_overlayWindow?.TryStartFromOpenPreflight() == true) return;
+            _ = StartMeetingFromShortcutAsync();
+            return;
+        }
+
+        if (DateTime.UtcNow < _stopConfirmDeadline)
+        {
+            _stopConfirmDeadline = DateTime.MinValue;
+            if (!viewModel.CanToggleMeeting) return;
+            viewModel.ShowShortcutFeedback("Meeting ended", "\uE71A");
+            viewModel.ToggleListeningCommand.Execute(null);
+            return;
+        }
+
+        _stopConfirmDeadline = DateTime.UtcNow + StopConfirmWindow;
+        // The question is drawn in the overlay, so it has to be on screen.
+        RevealOverlay();
+        viewModel.ShowShortcutFeedback(
+            $"Press {ShortcutCatalog.Label("startStop")} again to end the meeting", "\uE71A", StopConfirmWindow.TotalSeconds);
+    }
+
+    private async Task StartMeetingFromShortcutAsync()
+    {
+        try { await StartCalendarMeetingAsync(); }
+        catch (Exception ex) { AppLogger.Core.Error("Start from shortcut failed", ex); }
+    }
+
+    /// <summary>Ctrl+Alt+/: the cheat sheet is part of the overlay, so the overlay has to be showing.</summary>
+    private void ToggleShortcutCheatSheet()
+    {
+        if (_overlayWindow is null) ShowOverlay();
+        RevealOverlay();
+        _overlayWindow?.ViewModel.ToggleCheatSheet();
+    }
+
+    /// <summary>Brings the overlay back if Ctrl+Shift+Space (or the tray) hid it.</summary>
+    private void RevealOverlay()
+    {
+        if (_overlayWindow is null) { ShowOverlay(); return; }
+        if (_overlayWindow.AppWindow?.IsVisible != true) _overlayWindow.AppWindow?.Show();
     }
 
     /// <summary>

@@ -25,6 +25,42 @@
             <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
             <converters:InverseBooleanToVisibilityConverter x:Key="BoolToInverseVisibilityConverter"/>
             <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter"/>
+            <!-- The Ctrl+Alt+/ cheat sheet: one group of ShortcutCatalog entries (macOS ShortcutCheatSheetView). -->
+            <DataTemplate x:Key="ShortcutGroupTemplate">
+                <StackPanel Spacing="6" Margin="0,0,0,16">
+                    <TextBlock Text="{Binding Heading}" FontSize="10" FontWeight="Bold" CharacterSpacing="60"
+                               Foreground="{StaticResource TextSecondary}"/>
+                    <ItemsControl ItemsSource="{Binding Entries}" IsTabStop="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnSpacing="10" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Title}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"
+                                               Foreground="{StaticResource TextPrimary}"/>
+                                    <ItemsControl Grid.Column="1" ItemsSource="{Binding Keys}" IsTabStop="False" VerticalAlignment="Center">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="3"/></ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border CornerRadius="5" Padding="6,2" MinWidth="20" BorderThickness="0.5">
+                                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.08"/></Border.Background>
+                                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                                    <TextBlock Text="{Binding}" FontSize="10" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                                               FontFamily="{StaticResource RoundedFont}" Foreground="{StaticResource TextPrimary}"/>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </DataTemplate>
             <!-- ── Local overrides (dark-mode defaults; code-behind updates on theme change) ── -->
             <SolidColorBrush x:Key="OverlayBg" Color="#B8131318"/>
             <!-- Glass card: macOS GlassCard semi-transparent dark -->
@@ -395,7 +431,7 @@
                                 <Button x:Name="MinimizedStopButton"
                                         Style="{StaticResource ChromelessButtonStyle}"
                                         AutomationProperties.Name="Stop meeting"
-                                        ToolTipService.ToolTip="Stop meeting"
+                                        ToolTipService.ToolTip="Stop the meeting and build the report (Ctrl+Alt+G twice)"
                                         Command="{Binding ToggleListeningCommand}"
                                         Visibility="{Binding ShowMeetingElapsed, Converter={StaticResource BoolToVisibilityConverter}}"
                                         Width="18" Height="18" Padding="0"
@@ -534,6 +570,7 @@
                                         x:Name="MeetingButton"
                                         Style="{StaticResource ChromelessButtonStyle}"
                                         AutomationProperties.Name="{Binding MeetingButtonText}"
+                                        ToolTipService.ToolTip="{Binding MeetingButtonTooltip}"
                                         Visibility="{Binding ShowMeetingButton, Converter={StaticResource BoolToVisibilityConverter}}"
                                         IsEnabled="{Binding CanToggleMeeting}"
                                         Command="{Binding ToggleListeningCommand}"
@@ -727,6 +764,7 @@
                                         Style="{StaticResource ChromelessButtonStyle}" Command="{Binding TogglePauseCommand}" IsEnabled="{Binding CanPauseMeeting}"
                                         Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"
                                         AutomationProperties.Name="{Binding PauseButtonText}"
+                                        ToolTipService.ToolTip="{Binding PauseButtonTooltip}"
                                         HorizontalAlignment="Left" VerticalAlignment="Center" Margin="8,0,8,0"
                                         Padding="0" BorderThickness="0" Background="Transparent" CornerRadius="18">
                                     <Border CornerRadius="18" Padding="9,6" BorderThickness="0.5"
@@ -1443,7 +1481,7 @@
                             </Button>
                             <Button x:Name="GlanceBtn" Style="{StaticResource CircleHoverButtonStyle}" Command="{Binding ToggleGlanceCommand}"
                                     Width="28" Height="28" Padding="0" CornerRadius="14" Background="Transparent" BorderThickness="0"
-                                    ToolTipService.ToolTip="Glance mode" AutomationProperties.Name="Toggle glance mode">
+                                    ToolTipService.ToolTip="Glance mode: key points only (Ctrl+Alt+B)" AutomationProperties.Name="Toggle glance mode">
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
                                     <Ellipse Fill="#267DD3FC" Visibility="{Binding LiveAssist.IsGlanceMode, Converter={StaticResource BoolToVisibilityConverter}}"/>
@@ -1476,7 +1514,7 @@
                                     CornerRadius="14"
                                     Background="Transparent"
                                     BorderThickness="0"
-                                    ToolTipService.ToolTip="Copy Response" AutomationProperties.Name="Copy response">
+                                    ToolTipService.ToolTip="Copy the answer (Ctrl+Alt+C)" AutomationProperties.Name="Copy response">
                                 <Grid Width="28" Height="28">
                                     <Ellipse Fill="#14FFFFFF"/>
                                     <controls:AppIcon FontFamily="Segoe Fluent Icons"
@@ -2659,6 +2697,70 @@
                         Margin="12,0,12,12"
                         HorizontalAlignment="Stretch"
                         VerticalAlignment="Stretch"/>
+
+                    <!-- ═══ SHORTCUT CHEAT SHEET + TOAST (Ctrl+Alt+/, macOS ShortcutCheatSheetView) ═══
+                         Drawn inside the overlay, not in a window of its own, so Stealth Mode hides it
+                         with everything else. Clicking it, or pressing Ctrl+Alt+/ again, closes it. -->
+                    <Border Grid.Row="2" x:Name="ShortcutCheatSheet"
+                            Visibility="{Binding IsCheatSheetOpen, Converter={StaticResource BoolToVisibilityConverter}}"
+                            Margin="8" CornerRadius="12" BorderThickness="0.5"
+                            Background="{StaticResource GlassPopoverBg}" BorderBrush="{StaticResource CardBorder}"
+                            AutomationProperties.Name="Keyboard shortcuts"
+                            Tapped="ShortcutCheatSheet_Tapped">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <Grid Margin="16,12,12,8" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Shortcuts" FontSize="14" FontWeight="SemiBold" FontFamily="{StaticResource RoundedFont}"
+                                           Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="Press Ctrl+Alt+/ or click to close" FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                <Button Grid.Column="2" Command="{Binding CloseCheatSheetCommand}"
+                                        Style="{StaticResource CircleHoverButtonStyle}" Background="Transparent" BorderThickness="0"
+                                        Padding="4" AutomationProperties.Name="Close shortcuts"
+                                        ToolTipService.ToolTip="Close (Ctrl+Alt+/)">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE711;" FontSize="10"
+                                                      Foreground="{StaticResource TextDimmed}"/>
+                                </Button>
+                            </Grid>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="16,0,16,0">
+                                <Grid ColumnSpacing="28">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ItemsControl ItemsSource="{Binding ShortcutGroupsLeft}" ItemTemplate="{StaticResource ShortcutGroupTemplate}" IsTabStop="False"/>
+                                    <ItemsControl Grid.Column="1" ItemsSource="{Binding ShortcutGroupsRight}" ItemTemplate="{StaticResource ShortcutGroupTemplate}" IsTabStop="False"/>
+                                </Grid>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+
+                    <!-- One-line confirmation for a shortcut with no button to flash ("Answer copied"). -->
+                    <Border Grid.Row="2" x:Name="ShortcutToast"
+                            Visibility="{Binding ShowShortcutToast, Converter={StaticResource BoolToVisibilityConverter}}"
+                            HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,10,0,0"
+                            CornerRadius="{StaticResource PillRadius}" BorderThickness="1" Padding="12,7"
+                            IsHitTestVisible="False"
+                            AutomationProperties.LiveSetting="Polite"
+                            AutomationProperties.Name="{Binding ShortcutToastText}">
+                        <Border.Background><SolidColorBrush Color="#000000" Opacity="0.78"/></Border.Background>
+                        <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.14"/></Border.BorderBrush>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="{Binding ShortcutToastGlyph}" FontSize="12"
+                                              Foreground="{StaticResource AccentOrange}" VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding ShortcutToastText}" FontSize="12" FontWeight="Medium"
+                                       FontFamily="{StaticResource RoundedFont}" MaxLines="1" TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
 
                     </Grid>   <!-- /2-row outer Grid (ControlBar + Content) -->
                 </Grid>       <!-- /liquid background layer -->

@@ -157,6 +157,9 @@ public sealed partial class OverlayWindow : Window
         CloseQuestionCorrection();
     }
 
+    private void ShortcutCheatSheet_Tapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) =>
+        ViewModel.IsCheatSheetOpen = false;
+
     /// <summary>Ctrl+Alt+N: open the overlay and put the cursor in the note field.</summary>
     public void FocusAnswerNote()
     {
@@ -1570,6 +1573,21 @@ public sealed partial class OverlayWindow : Window
     /// Mirrors macOS InterviewPreflightView: 384pt wide, header with a tinted state badge, one
     /// row per check, and a trailing brand-orange "Start interview".
     /// </remarks>
+    private Action? _startFromPreflight;
+
+    /// <summary>
+    /// Ctrl+Alt+G with the start check open: the second press starts the meeting. False when no
+    /// check is open, so the caller opens one instead.
+    /// </summary>
+    public bool TryStartFromOpenPreflight()
+    {
+        var start = _startFromPreflight;
+        if (start is null) return false;
+        _startFromPreflight = null;
+        start();
+        return true;
+    }
+
     public Task<bool> ShowInterviewPreflightAsync(InterviewPreflightSnapshot snapshot)
     {
         var completion = new TaskCompletionSource<bool>(
@@ -1803,10 +1821,15 @@ public sealed partial class OverlayWindow : Window
 
             preflightFlyout = flyout;
             bool started = false;
-            start.Click += (_, _) => { started = true; flyout.Hide(); };
+            void StartNow() { started = true; flyout.Hide(); }
+            start.Click += (_, _) => StartNow();
+            // Ctrl+Alt+G while this is open starts the meeting (macOS ControlBarView: second press).
+            _startFromPreflight = StartNow;
+            Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(start, ShortcutCatalog.StartStopHelp(false));
             cancel.Click += (_, _) => flyout.Hide();
             flyout.Closed += (_, _) =>
             {
+                _startFromPreflight = null;
                 AppLogger.UI.Info($"Interview preflight closed: started={started}");
                 completion.TrySetResult(started);
             };
@@ -1824,6 +1847,7 @@ public sealed partial class OverlayWindow : Window
         {
             // A broken preflight must never block starting a meeting.
             AppLogger.UI.Error("Interview preflight popover failed", ex);
+            _startFromPreflight = null;
             completion.TrySetResult(true);
         }
 

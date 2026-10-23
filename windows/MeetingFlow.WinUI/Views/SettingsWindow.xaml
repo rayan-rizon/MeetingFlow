@@ -13,6 +13,35 @@
 
     <Grid x:Name="RootGrid">
         <Grid.Resources>
+            <!-- One scope of ShortcutCatalog entries (title, then the keys as caps). -->
+            <DataTemplate x:Key="ShortcutGroupTemplate">
+                <StackPanel Spacing="10" Margin="0,4,0,0">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                        <TextBlock Text="{Binding Caption}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
+                    </StackPanel>
+                    <ItemsControl ItemsSource="{Binding Entries}" IsTabStop="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnSpacing="8" Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium" TextWrapping="Wrap"
+                                               VerticalAlignment="Center" Foreground="{StaticResource TextPrimary}"/>
+                                    <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5" VerticalAlignment="Top">
+                                        <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
+                                        <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
+                                        <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas"
+                                                   Foreground="{StaticResource TextSecondary}"/>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </DataTemplate>
             <converters:InverseBooleanToVisibilityConverter x:Key="UnselectedHoverVisibility"/>
 
             <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#FF171719"/>
@@ -1273,89 +1302,10 @@
 </Grid>
 <TextBlock x:Name="OverlayShortcutError" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{StaticResource AccentRed}" FontSize="11" AutomationProperties.LiveSetting="Polite"/>
 
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="Move transcript panel" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Or drag the overlay itself."
-                                               FontSize="12" Foreground="{StaticResource TextMuted}"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Top">
-                                    <Border CornerRadius="4" Padding="6,3" BorderThickness="0.5">
-                                        <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
-                                        <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
-                                        <TextBlock Text="Ctrl" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
-                                    </Border>
-                                    <TextBlock Text="+" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
-                                    <Border CornerRadius="4" Padding="6,3" BorderThickness="0.5">
-                                        <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
-                                        <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
-                                        <TextBlock Text="Alt" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
-                                    </Border>
-                                    <TextBlock Text="+" FontSize="12" Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
-                                    <Border CornerRadius="4" Padding="6,3" BorderThickness="0.5">
-                                        <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
-                                        <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
-                                        <TextBlock Text="Arrows" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
-                                    </Border>
-                                </StackPanel>
-                            </Grid>
-
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <StackPanel Spacing="2">
-                                    <TextBlock Text="Select an area of the screen to ask about" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Works in or out of a meeting." FontSize="12" Foreground="{StaticResource TextMuted}"/>
-                                </StackPanel>
-                                <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5" VerticalAlignment="Top">
-                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
-                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
-                                    <TextBlock Text="Ctrl + Alt + A" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
-                                </Border>
-                            </Grid>
-
-                            <!-- Meeting-only shortcuts (macOS AppearanceSettingsView parity). -->
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Answer the latest speech now" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5">
-                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
-                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
-                                    <TextBlock Text="Ctrl + Alt + Enter" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
-                                </Border>
-                            </Grid>
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Refine the answer" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5">
-                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
-                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
-                                    <TextBlock Text="Ctrl + Alt + 1–5" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
-                                </Border>
-                            </Grid>
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Earlier / newer answer" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5">
-                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
-                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
-                                    <TextBlock Text="Ctrl + Alt + [ ]" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
-                                </Border>
-                            </Grid>
-                            <Grid ColumnSpacing="8">
-                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Tell AI what to change, or ask it something" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
-                                <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5">
-                                    <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
-                                    <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
-                                    <TextBlock Text="Ctrl + Alt + N" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas" Foreground="{StaticResource TextSecondary}"/>
-                                </Border>
-                            </Grid>
-                            <TextBlock Text="Active only during a meeting."
-                                       FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                            <!-- Every other shortcut, listed from ShortcutCatalog: the same groups the overlay's
+                                 Ctrl+Alt+/ cheat sheet shows. Show / Hide is the row above, because it can be rebound. -->
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.ShortcutGroups}"
+                                          ItemTemplate="{StaticResource ShortcutGroupTemplate}" IsTabStop="False"/>
 
 
                         </StackPanel>
