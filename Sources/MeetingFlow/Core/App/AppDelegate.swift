@@ -38,6 +38,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(fitMovedWindow(_:)),
             name: NSWindow.didChangeScreenNotification, object: nil)
+        // First, so the Keychain read behind profile and history loading is
+        // already in flight when the main thread reaches it below.
+        LocalDataProtection.prewarmKey()
         configureSentry()
         UpdateService.shared.start()
         // Starts watching for meeting start so the AI path is warmed up then.
@@ -173,6 +176,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             options.debug = sentryDebugEnabled
             options.tracesSampleRate = NSNumber(value: tracesSampleRate)
             options.environment = isDevelopmentBuild ? "development" : "production"
+            // Every request already surfaces its failure through our own error
+            // handling, with context and the expected-error policy applied. The
+            // SDK's automatic capture reported each upstream 5xx (a Supabase
+            // gateway 504 on /auth/v1/token) as an issue with no app frames.
+            options.enableCaptureFailedRequests = false
         }
     }
 
@@ -527,8 +535,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return false
         }) { [weak self] event in
             if case .errorOccurred(let error) = event {
+                // Log only. Every error published here was already reported by
+                // the code that raised it (STTService logs before it publishes),
+                // so reporting again here opened a second Sentry issue for the
+                // same failure — the one wrapped as `transcriptionFailed`.
                 AppLogger.app.error("Global Error: \(error.localizedDescription)")
-                AppLogger.logError(error, context: "Global event handler", logger: AppLogger.app)
                 if case .audioPermissionDenied = error {
                     Task { @MainActor [weak self] in
                         self?.showPermissionAlert()
@@ -1024,7 +1035,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         guard await ensureMicrophonePermission(for: capture) else { return false }
 
         do {
-            try capture.startCapture()
+            try await capture.startCapture()
             guard await startConfiguredSystemAudioCapture() else {
                 capture.stopCapture()
                 audioCaptureService = nil
@@ -1627,7 +1638,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.addButton(withTitle: "Dismiss")
         alert.alertStyle = .warning
 
-        if alert.runModal() == .alertFirstButtonReturn {
+        if alert.runModalWithoutHangTracking() == .alertFirstButtonReturn {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")!)
         }
     }

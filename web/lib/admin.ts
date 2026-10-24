@@ -266,7 +266,10 @@ async function rpc<T>(
       details: error.details,
       hint: error.hint,
     });
-    throw new Error("admin_data_load_failed");
+    // Name the RPC and Postgres code in the message itself: the console.error
+    // above never reaches Sentry, so a bare "admin_data_load_failed" left the
+    // issue with nothing to say which of the ~25 readers failed or why.
+    throw new Error(`admin_data_load_failed: ${name} (${error.code ?? "no code"}) ${error.message}`);
   }
   return data as T;
 }

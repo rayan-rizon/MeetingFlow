@@ -26,6 +26,8 @@ public final class AudioCaptureService: ObservableObject {
     private var inputNode: AVAudioInputNode?
     /// Set instead of the engine when a non-default microphone is recorded.
     private var deviceCapture: DeviceMicrophoneCapture?
+    /// Test double's teardown, held where the real hardware handles would be.
+    private var stubStop: (@Sendable () -> Void)?
     private let outputFormat = AVAudioFormat(
         commonFormat: .pcmFormatFloat32,
         sampleRate: AppConfig.audioSampleRate,
@@ -40,6 +42,18 @@ public final class AudioCaptureService: ObservableObject {
     )
     private var cancellables = Set<AnyCancellable>()
 
+    /// Where microphone hardware is opened and closed. Serial, so a stop always
+    /// finishes before the start queued behind it.
+    private let captureQueue = DispatchQueue(
+        label: "com.interviewai.audio.capture-lifecycle",
+        qos: .userInitiated
+    )
+    /// Bumped by every `stopCapture`; a start remembers the value it began under.
+    private var captureGeneration = 0
+    /// The generation of a start currently awaiting hardware, if any.
+    private var startingGeneration: Int?
+    private let startHardware: @Sendable (_ deliver: @escaping @Sendable (RawFrames) -> Void) throws -> StartedCapture
+
     /// Debounced restart after an `AVAudioEngineConfigurationChange`. Declared
     /// here rather than beside its handler because `stopCapture` cancels it.
     private var reconfigurationTask: Task<Void, Never>?
@@ -50,8 +64,20 @@ public final class AudioCaptureService: ObservableObject {
 
     // MARK: - Init
 
-    public init() {
-        permissionStatus = AVCaptureDevice.authorizationStatus(for: .audio)
+    public convenience init() {
+        self.init(permissionStatus: AVCaptureDevice.authorizationStatus(for: .audio), startHardware: nil)
+    }
+
+    /// `startHardware` replaces the blocking hardware bring-up so tests can
+    /// stall it on purpose and watch what the main actor does meanwhile.
+    init(
+        permissionStatus: AVAuthorizationStatus,
+        startHardware: (@Sendable (_ deliver: @escaping @Sendable (RawFrames) -> Void) throws -> StartedCapture)?
+    ) {
+        self.permissionStatus = permissionStatus
+        self.startHardware = startHardware ?? { deliver in
+            try Self.bringUpHardware(deliver: deliver, copyFrames: Self.copyFrames(from:))
+        }
         setupNotifications()
     }
 
@@ -91,30 +117,93 @@ public final class AudioCaptureService: ObservableObject {
 
     // MARK: - Capture Lifecycle
 
-    public func startCapture() throws {
+    /// Starts the microphone. Suspends while the hardware comes up.
+    ///
+    /// `AVAudioEngine.inputNode` and `start()` are synchronous round trips to
+    /// the audio server, and the Core Audio device queries behind
+    /// `MicrophoneRouting` are too. Run on the main actor they froze the whole
+    /// app for as long as `coreaudiod` took to answer — over two seconds when a
+    /// Bluetooth headset was switching profiles or another app held the device,
+    /// reported as "App Hanging" at `startCapture` and at `inputNode`. The
+    /// hardware work now happens on `captureQueue`; only the bookkeeping lands
+    /// back here.
+    public func startCapture() async throws {
         guard permissionStatus == .authorized else {
             EventBus.shared.publish(.errorOccurred(.audioPermissionDenied))
             throw AppError.audioPermissionDenied
         }
         guard !isCapturing else { return }
+        // A start that is still bringing hardware up for the current
+        // generation will finish the job; a second one would race it for the
+        // device. One left over from before a `stopCapture` is stale — it
+        // tears itself down when it lands — so it does not block a new start.
+        if startingGeneration == captureGeneration { return }
+
+        let generation = captureGeneration
+        startingGeneration = generation
+        defer { if startingGeneration == generation { startingGeneration = nil } }
 
         let targetFormat = self.outputFormat
         // Conversion follows each buffer's own format (see `ConverterCache`).
         let converterCache = ConverterCache()
+        let deliver: @Sendable (RawFrames) -> Void = { [weak self] frames in
+            self?.process(frames, targetFormat: targetFormat, converters: converterCache)
+        }
 
+        let startHardware = self.startHardware
+        let started: StartedCapture = try await withCheckedThrowingContinuation { continuation in
+            captureQueue.async {
+                continuation.resume(with: Result {
+                    try startHardware(deliver)
+                })
+            }
+        }
+
+        // `stopCapture` ran while the hardware was starting (or another start
+        // won): this result belongs to a capture nobody wants any more.
+        guard generation == captureGeneration, !isCapturing else {
+            tearDown(started)
+            return
+        }
+
+        switch started {
+        case .device(let capture, let name):
+            deviceCapture = capture
+            AppLogger.audio.info("Audio capture started — \(name, privacy: .public) via capture session → 16kHz")
+        case .engine(let engine, let input, let hardwareRate):
+            audioEngine = engine
+            inputNode = input
+            AppLogger.audio.info("Audio capture started — hardware: \(hardwareRate, privacy: .public)Hz → 16kHz")
+        case .stub(let stop):
+            stubStop = stop
+        }
+        isCapturing = true
+    }
+
+    /// Hardware a start produced, handed from `captureQueue` back to the main
+    /// actor. Not `Sendable` by type; safe because exactly one side holds it at
+    /// a time and the queue never touches it again after returning it.
+    enum StartedCapture: @unchecked Sendable {
+        case device(DeviceMicrophoneCapture, name: String)
+        case engine(AVAudioEngine, AVAudioInputNode, hardwareRate: Double)
+        /// Stands in for hardware in tests; `stop` runs when it is torn down.
+        case stub(stop: @Sendable () -> Void)
+    }
+
+    /// Opens the microphone. Blocking — only ever called on `captureQueue`.
+    nonisolated private static func bringUpHardware(
+        deliver: @escaping @Sendable (RawFrames) -> Void,
+        copyFrames: @escaping @Sendable (AVAudioPCMBuffer) -> RawFrames
+    ) throws -> StartedCapture {
         // A Bluetooth headset's mic would drop its playback into call mode, so
         // another microphone is recorded instead, through a capture session.
         if let device = MicrophoneRouting.preferredDevice(),
-           let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { [weak self] samples, frames, channels, rate in
-               self?.process(RawFrames(samples: samples, frameCount: AVAudioFrameCount(frames),
-                                       channelCount: channels, sampleRate: rate),
-                             targetFormat: targetFormat, converters: converterCache)
+           let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { samples, frames, channels, rate in
+               deliver(RawFrames(samples: samples, frameCount: AVAudioFrameCount(frames),
+                                 channelCount: channels, sampleRate: rate))
            }) {
             capture.start()
-            deviceCapture = capture
-            isCapturing = true
-            AppLogger.audio.info("Audio capture started — \(device.name, privacy: .public) via capture session → 16kHz")
-            return
+            return .device(capture, name: device.name)
         }
 
         let engine = AVAudioEngine()
@@ -125,11 +214,9 @@ public final class AudioCaptureService: ObservableObject {
             throw AppError.audioInputUnavailable
         }
 
-
         // Install tap — fires on AVAudioEngine's private thread.
         // Keep extraction, metering, chunk assembly, and event publication off-main.
-        input.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
-            guard let self else { return }
+        input.installTap(onBus: 0, bufferSize: 4096, format: nil) { buffer, _ in
             // The engine reuses `buffer` as soon as this closure returns, so the
             // data has to be copied here — but *only* copied. Format conversion
             // used to run here too, which meant `AVAudioPCMBuffer` allocation and
@@ -138,7 +225,7 @@ public final class AudioCaptureService: ObservableObject {
             // latency charged directly to transcription, and the allocator locks
             // it takes are shared with the rest of the process. Copy here,
             // convert on `processingQueue`.
-            self.process(self.copyFrames(from: buffer), targetFormat: targetFormat, converters: converterCache)
+            deliver(copyFrames(buffer))
         }
 
         do {
@@ -148,11 +235,25 @@ public final class AudioCaptureService: ObservableObject {
             AppLogger.audio.error("Audio engine start failed: \(error.localizedDescription, privacy: .public)")
             throw AppError.audioInputUnavailable
         }
+        return .engine(engine, input, hardwareRate: hardwareFormat.sampleRate)
+    }
 
-        audioEngine = engine
-        inputNode  = input
-        isCapturing = true
-        AppLogger.audio.info("Audio capture started — hardware: \(hardwareFormat.sampleRate, privacy: .public)Hz → 16kHz")
+    /// Stops hardware off the main actor. `AVAudioEngine.stop` and
+    /// `AVCaptureSession.stopRunning` block on the audio server just as the
+    /// start does, and the shared serial queue keeps a stop ordered before the
+    /// start that follows it (a route-change restart is exactly that pair).
+    private func tearDown(_ started: StartedCapture) {
+        captureQueue.async {
+            switch started {
+            case .device(let capture, _):
+                capture.stop()
+            case .engine(let engine, let input, _):
+                input.removeTap(onBus: 0)
+                engine.stop()
+            case .stub(let stop):
+                stop()
+            }
+        }
     }
 
     /// Converts, meters, chunks and publishes one copied buffer, off the
@@ -181,6 +282,11 @@ public final class AudioCaptureService: ObservableObject {
     }
 
     public func stopCapture() {
+        // Invalidates a start that is still bringing hardware up, even when
+        // nothing is capturing yet: it sees the new generation when it lands
+        // and tears itself down instead of switching the microphone on after
+        // the user asked for it to be off.
+        captureGeneration &+= 1
         guard isCapturing else { return }
         // A route-change recovery may be sitting in its 2-second debounce. It
         // ends by calling `startCapture()`, so leaving it pending means the
@@ -189,10 +295,15 @@ public final class AudioCaptureService: ObservableObject {
         // so cancelling here never cancels the recovery in progress.
         reconfigurationTask?.cancel()
         reconfigurationTask = nil
-        deviceCapture?.stop()
+        if let deviceCapture {
+            tearDown(.device(deviceCapture, name: ""))
+        } else if let audioEngine, let inputNode {
+            tearDown(.engine(audioEngine, inputNode, hardwareRate: 0))
+        } else if let stubStop {
+            tearDown(.stub(stop: stubStop))
+        }
+        stubStop = nil
         deviceCapture = nil
-        inputNode?.removeTap(onBus: 0)
-        audioEngine?.stop()
         audioEngine = nil
         inputNode   = nil
         isCapturing = false
@@ -209,7 +320,7 @@ public final class AudioCaptureService: ObservableObject {
 
     /// One channel-interleaved copy of a tap buffer, plus the frame count needed
     /// to rebuild it off the audio thread.
-    private struct RawFrames {
+    struct RawFrames {
         var samples: [Float]
         var frameCount: AVAudioFrameCount
         var channelCount: Int
@@ -219,7 +330,7 @@ public final class AudioCaptureService: ObservableObject {
     /// Copy the tap buffer's samples out. Called on the audio thread, so it does
     /// nothing but read memory — no conversion, no Objective-C, no framework
     /// calls that could take a lock the audio thread must not wait on.
-    nonisolated private func copyFrames(from buffer: AVAudioPCMBuffer) -> RawFrames {
+    nonisolated private static func copyFrames(from buffer: AVAudioPCMBuffer) -> RawFrames {
         let frameCount = buffer.frameLength
         let channelCount = Int(buffer.format.channelCount)
         guard let floatData = buffer.floatChannelData, frameCount > 0, channelCount > 0 else {
@@ -390,30 +501,28 @@ public final class AudioCaptureService: ObservableObject {
             try? await Task.sleep(nanoseconds: settleSeconds * 1_000_000_000)
             guard !Task.isCancelled else { return }
             
-            await MainActor.run {
-                // Hand off ownership before stopping: `stopCapture` cancels
-                // `reconfigurationTask`, which is this task. Clearing it first
-                // makes that a no-op instead of a self-cancellation.
-                self.reconfigurationTask = nil
+            // Hand off ownership before stopping: `stopCapture` cancels
+            // `reconfigurationTask`, which is this task. Clearing it first
+            // makes that a no-op instead of a self-cancellation.
+            self.reconfigurationTask = nil
 
-                // Re-check rather than trusting the entry guard from two seconds
-                // ago — capture may have been stopped while this was debouncing,
-                // and recovery must not resurrect it.
-                guard self.isCapturing else {
-                    AppLogger.audio.info("Audio reconfiguration recovery abandoned — capture was stopped while debouncing.")
-                    return
-                }
+            // Re-check rather than trusting the entry guard from two seconds
+            // ago — capture may have been stopped while this was debouncing,
+            // and recovery must not resurrect it.
+            guard self.isCapturing else {
+                AppLogger.audio.info("Audio reconfiguration recovery abandoned — capture was stopped while debouncing.")
+                return
+            }
 
-                self.stopCapture()
-                do {
-                    // Re-request permission check just in case
-                    try self.startCapture()
-                    AppLogger.audio.info("Audio capture successfully recovered after reconfiguration")
-                } catch {
-                    AppLogger.audio.error("Audio capture failed to recover: \(error.localizedDescription, privacy: .public)")
-                    // Notify user if recovery failed after multiple attempts
-                    EventBus.shared.publish(.errorOccurred(.audioInputUnavailable))
-                }
+            self.stopCapture()
+            do {
+                // Re-request permission check just in case
+                try await self.startCapture()
+                AppLogger.audio.info("Audio capture successfully recovered after reconfiguration")
+            } catch {
+                AppLogger.audio.error("Audio capture failed to recover: \(error.localizedDescription, privacy: .public)")
+                // Notify user if recovery failed after multiple attempts
+                EventBus.shared.publish(.errorOccurred(.audioInputUnavailable))
             }
         }
     }

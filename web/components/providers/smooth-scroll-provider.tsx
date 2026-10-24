@@ -70,6 +70,25 @@ function nativeScrollTo(target: number | string | HTMLElement, options?: ScrollT
   frame = window.requestAnimationFrame(step);
 }
 
+/**
+ * The element a URL fragment points at, or null.
+ *
+ * Not `querySelector(hash)`: a fragment is an id, not a selector. Auth
+ * providers also hand errors back in it (`#error=server_error&error_code=...`),
+ * which is not a valid selector and made every one of those landings throw a
+ * SyntaxError out of the timers below.
+ */
+function elementForHash(hash: string): HTMLElement | null {
+  const id = hash.startsWith("#") ? hash.slice(1) : hash;
+  if (!id) return null;
+  try {
+    return document.getElementById(decodeURIComponent(id));
+  } catch {
+    // Malformed percent-encoding: the raw fragment is still a legal id.
+    return document.getElementById(id);
+  }
+}
+
 const SmoothScrollContext = createContext<SmoothScrollContextValue>({
   getLenis: () => null, scrollTo: nativeScrollTo, stop: () => {}, start: () => {}, refresh: () => {},
 });
@@ -134,7 +153,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
       const home = window.location.pathname === "/";
       const hash = href.startsWith("#") ? href : home && href.startsWith("/#") ? href.slice(1) : null;
       if (hash && hash !== "#") {
-        const target = document.querySelector<HTMLElement>(hash);
+        const target = elementForHash(hash);
         if (!target) return;
         event.preventDefault();
         scrollTo(target, { duration: 1.2 });
@@ -144,7 +163,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
       }
     };
     const onHash = () => {
-      const target = window.location.hash && document.querySelector<HTMLElement>(window.location.hash);
+      const target = elementForHash(window.location.hash);
       if (target) scrollTo(target, { duration: 1.2 });
     };
     document.addEventListener("click", onAnchor, true);
@@ -157,7 +176,7 @@ export function SmoothScrollProvider({ children }: { children: ReactNode }) {
     previousPath.current = pathname;
     const timer = window.setTimeout(() => {
       refreshRef.current();
-      const target = window.location.hash && document.querySelector<HTMLElement>(window.location.hash);
+      const target = elementForHash(window.location.hash);
       if (target) scrollTo(target, { duration: 1 });
     }, 100);
     return () => window.clearTimeout(timer);

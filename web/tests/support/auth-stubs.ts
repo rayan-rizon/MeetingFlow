@@ -15,6 +15,7 @@ export const authState = {
   user: { id: "test-user", email: "test@example.com" } as { id: string; email: string } | null,
   claims: null as Record<string, unknown> | null,
   rpcError: null as null | { code: string; message: string },
+  catalogue: { data: [] as Record<string, unknown>[] | null, error: null as null | { code: string; message: string } },
 };
 
 export function getCloudflareContext() { return { env: authState.env, cf: authState.cf, ctx: { waitUntil(task: Promise<unknown>) { authState.background.push(task); } } }; }
@@ -32,6 +33,12 @@ export async function createClient() {
     async signOut() { authState.calls.push({ method: "signout", input: null }); return { error: null }; },
   },
   async rpc(name: string) { authState.calls.push({ method: "rpc", input: name }); return { error: authState.rpcError }; },
+  from(table: string) {
+    authState.calls.push({ method: "from", input: table });
+    const result = () => ({ data: authState.catalogue.error ? null : authState.catalogue.data, error: authState.catalogue.error });
+    const query = { select: () => query, eq: () => query, order: () => query, then: (resolve: (value: ReturnType<typeof result>) => unknown) => resolve(result()) };
+    return query;
+  },
   };
 }
 

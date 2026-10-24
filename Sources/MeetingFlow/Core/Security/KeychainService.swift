@@ -179,6 +179,9 @@ public enum KeychainService {
             kSecAttrAccount: key,
         ]
         let status = SecItemDelete(query as CFDictionary)
+        // Only this key is cached; deleting a token (sign-out) must not force the
+        // next seal or open back through the Keychain.
+        if key == LocalDataProtection.keyName { LocalDataProtection.invalidateCachedKey() }
         return status == errSecSuccess || status == errSecItemNotFound
     }
 
@@ -192,6 +195,7 @@ public enum KeychainService {
             kSecAttrService: AppConfig.keychainService,
         ]
         let status = SecItemDelete(query as CFDictionary)
+        LocalDataProtection.invalidateCachedKey()
         AppLogger.security.info("Keychain wipe: status=\(status, privacy: .public)")
     }
 

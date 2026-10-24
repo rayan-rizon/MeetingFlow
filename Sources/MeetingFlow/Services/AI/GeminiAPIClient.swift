@@ -346,13 +346,17 @@ public actor GeminiAPIClient {
                     }
                     continuation.finish(throwing: appError)
                 } catch {
-                    await rateLimiter.recordError()
-                    AppLogger.logError(error, context: "GeminiAPIClient.stream", logger: AppLogger.ai)
                     let nsError = error as NSError
+                    // A cancelled request is the caller moving on (a newer
+                    // question superseded it), not a failed one. Checked before
+                    // `recordError`, which doubles the backoff delay: every
+                    // cancellation was making the next answer wait longer.
                     if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
                         continuation.finish()
                         return
                     }
+                    await rateLimiter.recordError()
+                    AppLogger.logError(error, context: "GeminiAPIClient.stream", logger: AppLogger.ai)
 
                     if AppConfig.enableModelFallback,
                        nsError.domain == NSURLErrorDomain,

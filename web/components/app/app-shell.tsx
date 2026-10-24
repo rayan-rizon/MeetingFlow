@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Activity,
@@ -434,6 +434,7 @@ export function AppShell({
   const crumb = useCrumb(pathname);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const signingOut = useRef(false);
 
   const collapsed = useSyncExternalStore(
     subscribeCollapsed,
@@ -452,8 +453,17 @@ export function AppShell({
   }, [menuOpen]);
 
   async function signOut() {
-    const supabase = createClient();
-    await supabase.auth.signOut();
+    // A second click while the first is in flight asks supabase-js for the
+    // same auth-token lock, which "steals" it and rejects the first call with
+    // an unhandled error. One sign-out at a time; the rest are no-ops.
+    if (signingOut.current) return;
+    signingOut.current = true;
+    try {
+      await createClient().auth.signOut();
+    } catch {
+      // Lock contention from another tab's sign-out: that one clears the
+      // session, so leaving the dashboard is still correct.
+    }
     router.push("/");
     router.refresh();
   }

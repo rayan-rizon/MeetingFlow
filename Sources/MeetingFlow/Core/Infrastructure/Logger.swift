@@ -44,12 +44,27 @@ public final class AppLogger: @unchecked Sendable {
         let safeMessage = "\(context): \(error.localizedDescription)"
         logger.error("\(safeMessage, privacy: .public) [\(file.split(separator: "/").last ?? "", privacy: .public):\(line, privacy: .public)]")
         
-        // Report to Sentry
+        // Expected conditions (cancellation, connectivity, expired session,
+        // missing offline model…) leave a breadcrumb so a later real defect
+        // still shows what led up to it, but do not open an issue.
+        guard SentryReportPolicy.shouldReport(error) else {
+            let breadcrumb = Breadcrumb(level: .warning, category: "expected-error")
+            breadcrumb.message = safeMessage
+            SentrySDK.addBreadcrumb(breadcrumb)
+            return
+        }
+        // One report per distinct failure per minute; the count of copies that
+        // were dropped rides along on the one that goes out.
+        guard let suppressedCopies = SentryReportThrottle.shared.admit(error) else { return }
+
         SentrySDK.capture(error: error) { scope in
             scope.setTag(value: context, key: "context")
             scope.setTag(value: String(file.split(separator: "/").last ?? ""), key: "file")
             scope.setTag(value: "\(line)", key: "line")
             scope.setExtra(value: safeMessage, key: "message")
+            if suppressedCopies > 0 {
+                scope.setExtra(value: suppressedCopies, key: "suppressed_duplicates")
+            }
         }
     }
 

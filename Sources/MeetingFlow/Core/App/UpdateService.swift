@@ -125,7 +125,7 @@ final class UpdateService: NSObject, ObservableObject, SPUUpdaterDelegate, SPUSt
             alert.messageText = "A meeting is running"
             alert.informativeText = "The update will install the next time you quit Meeting Flow."
             alert.addButton(withTitle: "OK")
-            alert.runModal()
+            alert.runModalWithoutHangTracking()
             return
         }
         AppLogger.app.info("Updates: restarting to install \(self.readyVersion ?? "update", privacy: .public)")
@@ -176,7 +176,7 @@ final class UpdateService: NSObject, ObservableObject, SPUUpdaterDelegate, SPUSt
         alert.messageText = message.title
         alert.informativeText = message.detail
         alert.addButton(withTitle: "OK")
-        alert.runModal()
+        alert.runModalWithoutHangTracking()
     }
 
     // MARK: - Published feeds
