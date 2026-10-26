@@ -442,7 +442,7 @@ public final class SupabaseService: ObservableObject {
 
     // MARK: - Session Management
 
-    private func restoreSession() async {
+    private func restoreSession(retryAttempt: Int = 0) async {
         guard accessToken != nil else {
             await MainActor.run { isLoading = false }
             return
@@ -467,7 +467,15 @@ public final class SupabaseService: ObservableObject {
                     isLoading = false
                 }
             } catch {
-                // Refresh also failed — clear session
+                // Only the server rejecting the session ends it. A launch that
+                // is offline, times out or meets an outage used to delete a
+                // valid refresh token here and sign the user out for good.
+                guard Self.isDefinitiveAuthRejection(error) else {
+                    AppLogger.network.warning("Session restore deferred (\(error.localizedDescription, privacy: .public)); retrying")
+                    await MainActor.run { isLoading = false }
+                    scheduleSessionRestoreRetry(after: retryAttempt)
+                    return
+                }
                 accessToken = nil
                 refreshToken = nil
                 await MainActor.run {
@@ -476,6 +484,32 @@ public final class SupabaseService: ObservableObject {
                     isLoading = false
                 }
             }
+        }
+    }
+
+    /// Whether an auth failure means the session itself is invalid, as opposed
+    /// to the network or the server being unavailable.
+    nonisolated static func isDefinitiveAuthRejection(_ error: Error) -> Bool {
+        switch error as? SupabaseError {
+        case .notAuthenticated, .noRefreshToken, .authFailed:
+            return true
+        case .apiError(let statusCode, _):
+            return (400..<500).contains(statusCode) && statusCode != 408 && statusCode != 429
+        default:
+            return false
+        }
+    }
+
+    private var sessionRestoreRetryTask: Task<Void, Never>?
+
+    /// Backs off to once a minute; stops once signed in or signed out.
+    private func scheduleSessionRestoreRetry(after attempt: Int) {
+        sessionRestoreRetryTask?.cancel()
+        let delay = min(60, 2 << min(attempt, 5))
+        sessionRestoreRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, !Task.isCancelled, !self.isAuthenticated, self.refreshToken != nil else { return }
+            await self.restoreSession(retryAttempt: attempt + 1)
         }
     }
 

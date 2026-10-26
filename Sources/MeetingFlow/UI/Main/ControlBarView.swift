@@ -53,6 +53,17 @@ struct ControlBarView: View {
             isMinimized = false
             toggleMeeting()
         }
+        // ⌥⌘G: the first press opens the start check, the second one starts.
+        .onReceive(NotificationCenter.default.publisher(for: .startMeetingShortcutPressed)) { _ in
+            guard !sttService.isListening else { return }
+            if showInterviewPreflight {
+                showInterviewPreflight = false
+                startMeeting()
+            } else {
+                isMinimized = false
+                toggleMeeting()
+            }
+        }
     }
 
     /// Matches the native panel's frame animation (duration and ease), so the
@@ -377,6 +388,9 @@ struct ControlBarView: View {
                     }
                     .accessibilityLabel(isStartingMeeting ? "Starting meeting" : (sttService.isListening ? "Stop Meeting" : "Start Meeting"))
                     .accessibilityHint(sttService.isListening ? "Stops the current meeting session" : "Starts a new meeting session")
+                    .help(sttService.isListening
+                          ? "Stop the meeting and build the report (\(MeetingShortcut.startStopLabel) twice)"
+                          : "Start a meeting (\(MeetingShortcut.startStopLabel))")
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                     .popover(isPresented: $showInterviewPreflight, arrowEdge: .bottom) {
                         InterviewPreflightView(
@@ -443,8 +457,8 @@ struct ControlBarView: View {
             // no answers, and no credits until it is resumed.
             if sttService.isListening {
                 let pauseHelp = sttService.isPaused
-                    ? "Resume listening to the meeting"
-                    : "Pause audio capture; requested AI actions still use credits"
+                    ? "Resume listening to the meeting (\(MeetingShortcut.pauseLabel))"
+                    : "Pause audio capture; requested AI actions still use credits (\(MeetingShortcut.pauseLabel))"
                 // Sized to its label like its neighbours: the overlay has one
                 // fixed width, so there is no gap to fill, and a stretched glass
                 // capsule drew taller than the other buttons.

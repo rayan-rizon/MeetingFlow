@@ -236,7 +236,7 @@ public struct AudioModelSettingsView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.statusInfo.opacity(0.8))
                             .padding(.top, 1)
-                        Text("Captures the speaker's voice. Needs Screen Recording permission.")
+                        Text("Captures the speaker's voice. Needs Screen & System Audio Recording permission.")
                             .font(.system(size: 11))
                             .foregroundStyle(Color.settingsSecondary)
                             .lineSpacing(2)

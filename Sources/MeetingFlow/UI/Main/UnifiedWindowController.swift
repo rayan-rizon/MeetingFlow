@@ -89,10 +89,12 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var hotKeyRefRight: EventHotKeyRef?
     private var hotKeyRefUp: EventHotKeyRef?
     private var hotKeyRefDown: EventHotKeyRef?
-    private var hotKeyRefCapture: EventHotKeyRef?
-    private var hotKeyRefClickThrough: EventHotKeyRef?
-    private var hotKeyRefSelectArea: EventHotKeyRef?
-    private var hotKeyRefRecapture: EventHotKeyRef?
+    /// The rebindable always-on shortcuts (read the screen, start/stop, …),
+    /// re-registered whenever the user changes a key.
+    private var alwaysOnHotKeyRefs: [EventHotKeyRef] = []
+    /// ⌥⌘G while a meeting runs only asks "end it?". A second press inside this
+    /// window ends it; ending by accident throws away the live session.
+    private var stopConfirmDeadline: Date?
     /// ⌥⌘J / ⌥⌘K / ⌥⌘T, held only while the capture panel is open.
     private var capturePanelHotKeyRefs: [EventHotKeyRef] = []
     /// Refine, answer-browse and note shortcuts; only while a meeting runs.
@@ -1086,6 +1088,11 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 case 22: ScreenCaptureViewModel.shared.scroll(by: 1)
                 case 23: ScreenCaptureViewModel.shared.scroll(by: -1)
                 case 24: UnifiedWindowController.shared.focusCapturePanel()
+                case 25: UnifiedWindowController.shared.startOrStopMeetingFromShortcut()
+                case 26: UnifiedWindowController.shared.toggleShortcutCheatSheet()
+                case 27: UnifiedWindowController.shared.copyAnswerFromShortcut()
+                case 28: UnifiedWindowController.shared.togglePauseFromShortcut()
+                case 29: UnifiedWindowController.shared.toggleGlanceFromShortcut()
                 default: break
                 }
             }
@@ -1093,29 +1100,20 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
         InstallEventHandler(GetApplicationEventTarget(), handler, 1, &eventType, nil, &eventHandlerRef)
 
-        let moveModifiers = UInt32(optionKey | cmdKey)
-        let leftID = EventHotKeyID(signature: 0x4D4F5633, id: 3)
-        let rightID = EventHotKeyID(signature: 0x4D4F5634, id: 4)
-        let upID = EventHotKeyID(signature: 0x4D4F5635, id: 5)
-        let downID = EventHotKeyID(signature: 0x4D4F5636, id: 6)
-        let captureID = EventHotKeyID(signature: 0x4D465343, id: 7)
-        // ⌥⌘P toggles click-through. Registered globally (Carbon) so it still
-        // fires while the overlay is ignoring the pointer and cannot be clicked.
-        let clickThroughID = EventHotKeyID(signature: 0x4D464350, id: 8)
-        RegisterEventHotKey(UInt32(123), moveModifiers, leftID, GetApplicationEventTarget(), 0, &hotKeyRefLeft)
-        RegisterEventHotKey(UInt32(124), moveModifiers, rightID, GetApplicationEventTarget(), 0, &hotKeyRefRight)
-        RegisterEventHotKey(UInt32(126), moveModifiers, upID, GetApplicationEventTarget(), 0, &hotKeyRefUp)
-        RegisterEventHotKey(UInt32(125), moveModifiers, downID, GetApplicationEventTarget(), 0, &hotKeyRefDown)
-        RegisterEventHotKey(UInt32(1), moveModifiers, captureID, GetApplicationEventTarget(), 0, &hotKeyRefCapture)
-        RegisterEventHotKey(UInt32(35), moveModifiers, clickThroughID, GetApplicationEventTarget(), 0, &hotKeyRefClickThrough)
-        // ⌥⌘A works at any time, like ⌥⌘S: a question about the screen does
-        // not wait for a meeting to start.
-        let selectAreaID = EventHotKeyID(signature: 0x4D464D53, id: 20)
-        RegisterEventHotKey(MeetingShortcut.selectAreaKeyCode, moveModifiers, selectAreaID, GetApplicationEventTarget(), 0, &hotKeyRefSelectArea)
-        // ⌥⌘R takes the last window or area again with no picker: the fast loop
-        // when the problem on the same screen changes.
-        let recaptureID = EventHotKeyID(signature: 0x4D464D53, id: 21)
-        RegisterEventHotKey(MeetingShortcut.recaptureKeyCode, moveModifiers, recaptureID, GetApplicationEventTarget(), 0, &hotKeyRefRecapture)
+        registerMoveHotkeys()
+        // Capture, start/stop, click-through, recapture and the cheat sheet are
+        // the user's to rebind, so they are registered from their bindings (and
+        // again whenever one changes). ⌥⌘P still fires while the overlay is
+        // ignoring the pointer, because it is a global Carbon hotkey.
+        registerRebindableHotkeys()
+        NotificationCenter.default.publisher(for: .shortcutBindingsChanged)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.registerRebindableHotkeys()
+                self.setMeetingHotkeysRegistered(STTService.shared.isListening)
+            }
+            .store(in: &cancellables)
 
         registerToggleHotkey()
     }
@@ -1156,6 +1154,69 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         }
     }
 
+    /// ⌥⌘ + arrows move the overlay.
+    private func registerMoveHotkeys() {
+        [hotKeyRefLeft, hotKeyRefRight, hotKeyRefUp, hotKeyRefDown].compactMap { $0 }.forEach { UnregisterEventHotKey($0) }
+        let modifiers = UInt32(optionKey | cmdKey)
+        let move = MeetingShortcut.moveKeyCodes   // ← → ↑ ↓, in direction-id order 3…6
+        RegisterEventHotKey(move[0], modifiers, EventHotKeyID(signature: 0x4D4F5633, id: 3), GetApplicationEventTarget(), 0, &hotKeyRefLeft)
+        RegisterEventHotKey(move[1], modifiers, EventHotKeyID(signature: 0x4D4F5634, id: 4), GetApplicationEventTarget(), 0, &hotKeyRefRight)
+        RegisterEventHotKey(move[2], modifiers, EventHotKeyID(signature: 0x4D4F5635, id: 5), GetApplicationEventTarget(), 0, &hotKeyRefUp)
+        RegisterEventHotKey(move[3], modifiers, EventHotKeyID(signature: 0x4D4F5636, id: 6), GetApplicationEventTarget(), 0, &hotKeyRefDown)
+    }
+
+    /// While Settings is recording a new shortcut every hotkey is released. A
+    /// registered combination is taken by macOS before any window sees it, so
+    /// pressing the key you are replacing would run it instead of recording it.
+    func setShortcutRecording(_ recording: Bool) {
+        if recording {
+            alwaysOnHotKeyRefs.forEach { UnregisterEventHotKey($0) }
+            alwaysOnHotKeyRefs.removeAll()
+            meetingHotKeyRefs.forEach { UnregisterEventHotKey($0) }
+            meetingHotKeyRefs.removeAll()
+            capturePanelHotKeyRefs.forEach { UnregisterEventHotKey($0) }
+            capturePanelHotKeyRefs.removeAll()
+            [hotKeyRef1, hotKeyRefLeft, hotKeyRefRight, hotKeyRefUp, hotKeyRefDown].compactMap { $0 }.forEach { UnregisterEventHotKey($0) }
+            hotKeyRef1 = nil
+        } else {
+            registerRebindableHotkeys()
+            setMeetingHotkeysRegistered(STTService.shared.isListening)
+            setCapturePanelHotkeysRegistered(isCodePanelVisible)
+            registerToggleHotkey()
+            registerMoveHotkeys()
+        }
+    }
+
+    /// Registers one rebindable shortcut, or says why it could not be.
+    private func registerHotKey(_ binding: ShortcutBinding, id: UInt32) -> EventHotKeyRef? {
+        var ref: EventHotKeyRef?
+        let hotKeyID = EventHotKeyID(signature: 0x4D464D53, id: id)
+        let status = RegisterEventHotKey(binding.keyCode, binding.carbonModifiers, hotKeyID,
+                                         GetApplicationEventTarget(), 0, &ref)
+        return status == noErr ? ref : nil
+    }
+
+    /// The always-on shortcuts the user can rebind, registered from their keys.
+    private func registerRebindableHotkeys() {
+        alwaysOnHotKeyRefs.forEach { UnregisterEventHotKey($0) }
+        alwaysOnHotKeyRefs.removeAll()
+        var unavailable: [String] = []
+        for entry in ShortcutCatalog.all where entry.scope == .anytime && entry.isRebindable {
+            guard let binding = entry.binding, let id = entry.hotKeyID else { continue }
+            if let ref = registerHotKey(binding, id: id) {
+                alwaysOnHotKeyRefs.append(ref)
+            } else {
+                unavailable.append(binding.label)
+            }
+        }
+        if !unavailable.isEmpty {
+            // Another app owns the combination. Say so — otherwise the key just
+            // does nothing and there is no way to tell why.
+            STTService.shared.warningMessage =
+                "\(unavailable.joined(separator: ", ")) \(unavailable.count == 1 ? "is" : "are") in use by another app. Pick a different key in Settings › Shortcuts."
+        }
+    }
+
     /// ⌥⌘1–5 and friends take keys from every other app while registered, so
     /// they exist only for the length of a meeting.
     private func setMeetingHotkeysRegistered(_ registered: Bool) {
@@ -1164,14 +1225,17 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         guard registered else { return }
         let modifiers = UInt32(optionKey | cmdKey)
         var keys: [(UInt32, UInt32)] = MeetingShortcut.refineKeyCodes.enumerated().map { (UInt32(11 + $0.offset), $0.element) }
-        keys += [(16, MeetingShortcut.olderAnswerKeyCode), (17, MeetingShortcut.newerAnswerKeyCode), (18, MeetingShortcut.noteKeyCode),
-                 (19, MeetingShortcut.answerNowKeyCode)]
+        keys += [(16, MeetingShortcut.olderAnswerKeyCode), (17, MeetingShortcut.newerAnswerKeyCode)]
         for (id, keyCode) in keys {
-            var ref: EventHotKeyRef?
-            let hotKeyID = EventHotKeyID(signature: 0x4D464D53, id: id)
-            if RegisterEventHotKey(keyCode, modifiers, hotKeyID, GetApplicationEventTarget(), 0, &ref) == noErr, let ref {
+            if let ref = registerHotKey(ShortcutBinding(keyCode: keyCode, carbonModifiers: modifiers, keyLabel: ""), id: id) {
                 meetingHotKeyRefs.append(ref)
             }
+        }
+        // Answer now, note, copy, pause and glance follow the user's keys.
+        for entry in ShortcutCatalog.all where entry.scope == .meeting && entry.isRebindable {
+            guard let binding = entry.binding, let id = entry.hotKeyID,
+                  let ref = registerHotKey(binding, id: id) else { continue }
+            meetingHotKeyRefs.append(ref)
         }
     }
 
@@ -1196,6 +1260,79 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 capturePanelHotKeyRefs.append(ref)
             }
         }
+    }
+
+    /// ⌥⌘G. Not in a meeting: opens the start check, and a second press starts
+    /// it. In a meeting: asks to end it, and a second press inside three
+    /// seconds does.
+    func startOrStopMeetingFromShortcut() {
+        guard STTService.shared.isListening else {
+            stopConfirmDeadline = nil
+            NotificationCenter.default.post(name: .startMeetingShortcutPressed, object: nil)
+            return
+        }
+        if let deadline = stopConfirmDeadline, deadline > Date() {
+            stopConfirmDeadline = nil
+            ShortcutFeedback.shared.show("Meeting ended", systemImage: "stop.circle.fill")
+            (NSApp.delegate as? AppDelegate)?.finishMeeting()
+            return
+        }
+        stopConfirmDeadline = Date().addingTimeInterval(3)
+        // The question is drawn in the overlay, so it has to be on screen.
+        revealOverlay()
+        ShortcutFeedback.shared.show("Press \(MeetingShortcut.startStopLabel) again to end the meeting",
+                                     systemImage: "stop.circle", duration: 3)
+    }
+
+    /// ⌥⌘/: opens or closes the cheat sheet inside the overlay.
+    func toggleShortcutCheatSheet() {
+        let sheet = ShortcutCheatSheetState.shared
+        if !sheet.isPresented { revealOverlay() }
+        sheet.isPresented.toggle()
+    }
+
+    /// Brings the transcript panel back, from a minimized pill or a hidden
+    /// transcript, so a shortcut's answer has somewhere to be drawn.
+    private func revealOverlay() {
+        if isBarMinimized {
+            transcriptHiddenByMinimize = true
+            setBarMinimized(false)
+        } else if !presentation.isTranscriptVisible {
+            setTranscriptVisible(true)
+        }
+    }
+
+    /// ⌥⌘C: copies the answer without touching the mouse, so it can be pasted
+    /// into the meeting chat while the call stays in front.
+    func copyAnswerFromShortcut() {
+        if ResponseManager.shared.copyAnswerToPasteboard() {
+            ShortcutFeedback.shared.show("Answer copied")
+        } else {
+            ShortcutFeedback.shared.show("No answer to copy yet", systemImage: "doc.on.doc")
+        }
+    }
+
+    /// ⌥⌘L: pause or resume listening.
+    func togglePauseFromShortcut() {
+        let stt = STTService.shared
+        guard stt.isListening else { return }
+        if stt.isPaused {
+            stt.resumeListening()
+            ShortcutFeedback.shared.show("Listening again", systemImage: "play.fill")
+        } else {
+            stt.pauseListening()
+            ShortcutFeedback.shared.show("Paused · \(MeetingShortcut.pauseLabel) to resume", systemImage: "pause.fill")
+        }
+    }
+
+    /// ⌥⌘B: key points instead of full answers. Same setting as the overlay's
+    /// Glance button and Settings; they all read `isGlanceMode`.
+    func toggleGlanceFromShortcut() {
+        let defaults = UserDefaults.standard
+        let enabled = !defaults.bool(forKey: "isGlanceMode")
+        defaults.set(enabled, forKey: "isGlanceMode")
+        ShortcutFeedback.shared.show(enabled ? "Glance mode on · key points only" : "Glance mode off",
+                                     systemImage: "list.bullet.rectangle.fill")
     }
 
     /// ⌥⌘T: gives the capture panel the keyboard, then switches its tab on

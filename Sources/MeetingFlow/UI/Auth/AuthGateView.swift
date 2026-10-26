@@ -47,7 +47,12 @@ struct AuthGateView: View {
             if auth.isAuthenticated {
                 SignedInConfirmation(
                     user: auth.currentUser,
-                    stealth: isStealthMode,
+                    footnote: .init(
+                        icon: isStealthMode ? "eye.slash" : "menubar.rectangle",
+                        text: isStealthMode
+                            ? "Stealth mode is on — hidden from screen sharing"
+                            : "Meeting Flow is running in your menu bar"
+                    ),
                     primary: primaryTextColor,
                     secondary: subtitleColor,
                     reduceMotion: reduceMotion
@@ -236,9 +241,14 @@ struct AuthGateView: View {
 /// Seen once per sign-in, so it can spend a little motion: the ring draws, the
 /// check follows it, then the text rises in a short stagger. Everything is on
 /// the strong ease-out so each piece is moving on its first frame.
-private struct SignedInConfirmation: View {
+struct SignedInConfirmation: View {
+    struct Footnote {
+        let icon: String
+        let text: String
+    }
+
     let user: SupabaseUser?
-    let stealth: Bool
+    let footnote: Footnote?
     let primary: Color
     let secondary: Color
     let reduceMotion: Bool
@@ -273,16 +283,18 @@ private struct SignedInConfirmation: View {
                     .reveal(textVisible, index: 1, reduceMotion: reduceMotion)
             }
 
-            HStack(spacing: 6) {
-                Image(systemName: stealth ? "eye.slash" : "menubar.rectangle")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.brandOrange)
-                Text(stealth ? "Stealth mode is on — hidden from screen sharing" : "Meeting Flow is running in your menu bar")
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(secondary)
+            if let footnote {
+                HStack(spacing: 6) {
+                    Image(systemName: footnote.icon)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Color.brandOrange)
+                    Text(footnote.text)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(secondary)
+                }
+                .padding(.top, 18)
+                .reveal(textVisible, index: 3, reduceMotion: reduceMotion)
             }
-            .padding(.top, 18)
-            .reveal(textVisible, index: 3, reduceMotion: reduceMotion)
         }
         .multilineTextAlignment(.center)
         .accessibilityElement(children: .combine)

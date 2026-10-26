@@ -47,6 +47,20 @@ final class AppLifecycleTests: XCTestCase {
         ))
     }
 
+    func testOnlyAServerRejectionEndsARestoredSession() {
+        // An outage or no network at launch must keep the refresh token.
+        XCTAssertFalse(SupabaseService.isDefinitiveAuthRejection(URLError(.timedOut)))
+        XCTAssertFalse(SupabaseService.isDefinitiveAuthRejection(URLError(.notConnectedToInternet)))
+        XCTAssertFalse(SupabaseService.isDefinitiveAuthRejection(SupabaseError.networkError("Invalid response")))
+        XCTAssertFalse(SupabaseService.isDefinitiveAuthRejection(SupabaseError.apiError(statusCode: 503, message: "")))
+        XCTAssertFalse(SupabaseService.isDefinitiveAuthRejection(SupabaseError.apiError(statusCode: 429, message: "")))
+        XCTAssertFalse(SupabaseService.isDefinitiveAuthRejection(SupabaseError.apiError(statusCode: 408, message: "")))
+        // The server saying the token is invalid ends it.
+        XCTAssertTrue(SupabaseService.isDefinitiveAuthRejection(SupabaseError.apiError(statusCode: 400, message: "invalid_grant")))
+        XCTAssertTrue(SupabaseService.isDefinitiveAuthRejection(SupabaseError.notAuthenticated))
+        XCTAssertTrue(SupabaseService.isDefinitiveAuthRejection(SupabaseError.noRefreshToken))
+    }
+
     func testDelayedKeychainRestoreCannotOverwriteNewlyCreatedSession() {
         XCTAssertFalse(SupabaseService.shouldApplyPersistedSession(
             currentAccessToken: "new-access-token",

@@ -26,7 +26,7 @@ public final class StatusBarController {
         item.button?.image = Self.statusBarIcon
         item.button?.imageScaling = .scaleProportionallyDown
         item.button?.setAccessibilityLabel("Meeting Flow")
-        item.button?.toolTip = "Meeting Flow — ⌥Space to show or hide transcript"
+        item.button?.toolTip = Self.statusTooltip
 
         let menu = buildMenu()
         item.menu = menu
@@ -81,8 +81,9 @@ public final class StatusBarController {
         let meetingItem = NSMenuItem(
             title: STTService.shared.isListening ? "Stop Meeting" : "Start Meeting",
             action: #selector(toggleInterview),
-            keyEquivalent: ""
+            keyEquivalent: "g"
         )
+        meetingItem.keyEquivalentModifierMask = [.option, .command]
         meetingItem.target = self
         menu.addItem(meetingItem)
         self.meetingMenuItem = meetingItem
@@ -95,6 +96,15 @@ public final class StatusBarController {
         overlayItem.keyEquivalentModifierMask = [.option]
         overlayItem.target = self
         menu.addItem(overlayItem)
+
+        let shortcutsItem = NSMenuItem(
+            title: "Keyboard Shortcuts",
+            action: #selector(showShortcuts),
+            keyEquivalent: "/"
+        )
+        shortcutsItem.keyEquivalentModifierMask = [.option, .command]
+        shortcutsItem.target = self
+        menu.addItem(shortcutsItem)
 
         menu.addItem(.separator())
 
@@ -221,6 +231,11 @@ public final class StatusBarController {
         }
     }
 
+    /// Open the shortcut cheat sheet inside the overlay.
+    @objc private func showShortcuts() {
+        UnifiedWindowController.shared.toggleShortcutCheatSheet()
+    }
+
     /// Toggle the floating AI overlay.
     @objc private func toggleOverlay() {
         EventBus.shared.publish(.overlayToggleRequested)
@@ -258,11 +273,16 @@ public final class StatusBarController {
 
     // MARK: - State Updates
 
+    /// Follows the user's chosen show/hide shortcut rather than assuming ⌥Space.
+    private static var statusTooltip: String {
+        "Meeting Flow — \(ToggleHotkeyBinding.current.displayName) to show or hide transcript"
+    }
+
     public func updateInterviewState(_ isListening: Bool) {
         statusItem?.button?.image = Self.statusBarIcon
         statusItem?.button?.toolTip = isListening
             ? "Meeting Flow — Meeting in progress"
-            : "Meeting Flow — ⌥Space to show or hide transcript"
+            : Self.statusTooltip
         meetingMenuItem?.title = isListening ? "Stop Meeting" : "Start Meeting"
     }
 

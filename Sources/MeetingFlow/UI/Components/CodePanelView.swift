@@ -521,7 +521,7 @@ struct CodePanelView: View {
             analyzingView
         } else {
             emptyStateView(icon: "camera.viewfinder", title: "Nothing captured yet",
-                           message: "Press ⌥⌘S, then drag an area, click a window, or press F for the whole screen.")
+                           message: "Press \(MeetingShortcut.captureLabel), then drag an area, click a window, or press F for the whole screen.")
         }
         if let error = viewModel.errorMessage, viewModel.screenAnalysis != nil {
             inlineError(error)
@@ -760,11 +760,11 @@ struct CodePanelView: View {
                         .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: 8) {
-                        pillButton("Capture again", icon: "camera.viewfinder", hint: "⌥⌘S", prominent: true) {
+                        pillButton("Capture again", icon: "camera.viewfinder", hint: MeetingShortcut.captureLabel, prominent: true) {
                             viewModel.beginCapture()
                         }
                         if viewModel.canRecapture {
-                            pillButton("Recapture", icon: "arrow.clockwise", hint: "⌥⌘R", prominent: false) {
+                            pillButton("Recapture", icon: "arrow.clockwise", hint: MeetingShortcut.recaptureLabel, prominent: false) {
                                 viewModel.recaptureLast()
                             }
                         }
@@ -1067,11 +1067,11 @@ struct CodePanelView: View {
             }
 
             HStack(spacing: 8) {
-                pillButton("Capture again", icon: "camera.viewfinder", hint: "⌥⌘S", prominent: true) {
+                pillButton("Capture again", icon: "camera.viewfinder", hint: MeetingShortcut.captureLabel, prominent: true) {
                     viewModel.beginCapture()
                 }
                 if viewModel.canRecapture {
-                    pillButton("Recapture", icon: "arrow.clockwise", hint: "⌥⌘R", prominent: false) {
+                    pillButton("Recapture", icon: "arrow.clockwise", hint: MeetingShortcut.recaptureLabel, prominent: false) {
                         viewModel.recaptureLast()
                     }
                 }

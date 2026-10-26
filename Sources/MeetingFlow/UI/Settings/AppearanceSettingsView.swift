@@ -90,29 +90,35 @@ public struct AppearanceSettingsView: View {
 
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        hotkeyRow(label: "Move transcript panel", keys: ["⌥", "⌘", "Arrows"])
-                        Text("Or drag the panel itself.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.settingsSecondary)
+                    // Everything below comes from `ShortcutCatalog`, the same
+                    // list the ⌥⌘/ cheat sheet shows, so the two cannot disagree.
+                    ForEach(ShortcutScope.allCases) { scope in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(scope.title)
+                                .font(.system(size: 13, weight: .semibold))
+                            Text(scope.caption)
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.settingsSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            ForEach(ShortcutCatalog.entries(in: scope).filter { $0.id != "toggle" }) { entry in
+                                if entry.isRebindable {
+                                    ShortcutRecorderRow(entryID: entry.id)
+                                } else {
+                                    hotkeyRow(label: entry.title, keys: entry.keys)
+                                }
+                            }
+                        }
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        hotkeyRow(label: "Select an area of the screen to ask about", keys: ["⌥", "⌘", "A"])
-                        Text("Works in or out of a meeting.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.settingsSecondary)
-                    }
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        hotkeyRow(label: "Answer the latest speech now", keys: ["⌥", "⌘", "↩"])
-                        hotkeyRow(label: "Refine the answer", keys: ["⌥", "⌘", "1–5"])
-                        hotkeyRow(label: "Earlier / newer answer", keys: ["⌥", "⌘", "[ ]"])
-                        hotkeyRow(label: "Tell AI what to change, or ask it something", keys: ["⌥", "⌘", "N"])
-                        Text("Active only during a meeting.")
+                    HStack(spacing: 8) {
+                        Text("Click any key to change it. Delete in the box restores the default.")
                             .font(.system(size: 12))
                             .foregroundStyle(Color.settingsSecondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 8)
+                        Button("Reset all") { ShortcutStore.resetAll() }
+                            .buttonStyle(.pill)
+                            .accessibilityHint("Puts every shortcut back to its default key")
                     }
                 }
                 .onChange(of: toggleHotkeyRaw) { _, _ in
@@ -245,21 +251,12 @@ public struct AppearanceSettingsView: View {
     }
 
     private func hotkeyRow(label: String, keys: [String]) -> some View {
-        HStack {
+        HStack(spacing: 12) {
             Text(label)
                 .font(.system(size: 13, weight: .medium))
-            Spacer()
-            HStack(spacing: 4) {
-                ForEach(keys, id: \.self) { key in
-                    KeyCapView(label: key)
-                    if key != keys.last {
-                        Text("+")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.settingsSecondary)
-                    }
-                }
-            }
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            ShortcutKeys(keys: keys)
         }
     }
 }
-

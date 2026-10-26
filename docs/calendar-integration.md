@@ -136,10 +136,10 @@ Pitfalls found while connecting:
   a bad one (both fail on the code first). Only a real sign-in proves the
   secret. Probe `…/consumers/oauth2/v2.0/authorize?client_id=…` instead to
   prove the *client ID* is accepted for personal accounts.
-- **Google is in Testing mode.** Only listed test users can connect, and Google
-  expires their refresh tokens after 7 days, so each test user must reconnect
-  weekly. Publishing needs the Branding page completed and Google's
-  verification for the sensitive calendar scope.
+- **Historical setup (2026-10-19): Google was in Testing mode.** Only listed test users could connect,
+  with refresh tokens expiring after 7 days. On 2026-10-22 the app was moved
+  to production and verified branding was published; sensitive calendar scope
+  verification remains pending (see below).
 - The sign-in page and macOS permission prompt cannot be hidden from screen
   sharing, so the app refuses to open them while Stealth Mode is on.
 - Debug builds only: `meetingflow://debug/calendar-connect?provider=google|microsoft`
@@ -153,17 +153,36 @@ Both screens say "unverified" for different reasons, and neither is a bug.
 
 ### Google: "Google hasn't verified this app"
 
-Shown while the consent screen is in **Testing** or unverified. Steps, in order:
+**Live update (2026-10-22):** The Google project is now **In production**.
+The Meeting Flow name, 120×120 orange app logo, homepage, privacy policy,
+and terms links were saved, branding verification passed, and the verified
+branding was published. Google confirms: "Your branding has been verified and
+is being shown to users." Search Console confirms verified ownership of
+`meetingflowapp.com`. No redirect URI or Supabase hostname change was needed.
 
-1. **Branding** (Google Auth Platform → Branding): app name "Meeting Flow" (today the
-   consent screen shows the Supabase hostname because no name is set), a 120×120 logo,
+Browser verification: fresh requests from the website's Google login button
+and the Calendar client's authorization endpoint both show **Meeting Flow**
+and its logo on Google's account chooser. Website login returned to the
+dashboard. The Calendar check was an authorization-screen preview only;
+no calendar permission was granted or token exchange/event fetch tested.
+Calendar still shows Google's unverified-app warning after account selection
+because sensitive-scope data access verification is separate and remains pending.
+The submission form explicitly requires a scope justification and YouTube demo
+video; Confirm is disabled without them. No data-access review was submitted.
+
+Draft scope justification (912 characters; saved here, not in Google because the
+form requires the video URL before it can save):
+
+> Meeting Flow is a desktop meeting assistant. When a user explicitly connects Google Calendar, calendar.events.readonly reads upcoming events from their primary calendar to show today’s meetings, join links, and a five-minute reminder. Starting a meeting can use its title, agenda and attendees to prefill meeting context. An optional paid feature can send a limited event title, duration, attendee count and company domains for AI meeting-type classification, only after user opt-in. Free/busy access cannot supply titles, agenda, attendees or join links. We do not create, modify or delete calendar events, so broader calendar write scopes are unnecessary. Refresh tokens are encrypted on the server; disconnect deletes the stored token and revokes Google access. Google data is not sold or used to train general AI models. Our privacy policy describes calendar processing and the Google Limited Use commitment.
+
+Original setup checklist (branding and production steps are now complete):
+
+1. **Branding** (Google Auth Platform → Branding): app name "Meeting Flow", a 120×120 logo,
    support email, home page `https://www.meetingflowapp.com`, privacy
    `https://www.meetingflowapp.com/privacy`, terms `…/terms`.
 2. **Authorized domain.** Add `meetingflowapp.com` and verify it in Google Search Console
-   (a DNS TXT record). Google expects the redirect URI's domain to be one you own, and
-   `supabase.co` can't be verified. The clean fix is to register a redirect on your own
-   domain that forwards to the function (or put a custom domain on the Supabase project),
-   then update both providers' redirect URI and the `REDIRECT_URI` in `calendar-oauth`.
+   (a DNS TXT record). The current Supabase redirect domain was accepted by Google's
+   automated brand verification. A custom auth domain is optional for this branding fix.
 3. **Privacy policy.** The draft in `web/app/(site)/privacy/page.tsx` has the calendar
    section and the Limited Use sentence Google requires. It must be live before you submit.
 4. **Publish** the app (Audience → Publish app), then **submit for verification**

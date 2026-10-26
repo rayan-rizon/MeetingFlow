@@ -703,6 +703,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 UserDefaults.standard.set(seconds, forKey: ReplyMode.pauseSecondsKey)
             }
             AppLogger.app.info("REPLYMODE mode=\(ReplyMode.current.rawValue, privacy: .public) pause=\(UserDefaults.standard.bool(forKey: ReplyMode.answerAfterPauseKey), privacy: .public) seconds=\(ResponseManager.answerPauseSeconds, privacy: .public)")
+        case "/new-session":
+            // Clears conversation context, as the control bar's New Session does.
+            ResponseManager.shared.startNewSession()
+        case "/eval":
+            // `?cache=0` answers every question fresh, for prompt evaluations.
+            // Debug builds only.
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            UserDefaults.standard.set(items.first(where: { $0.name == "cache" })?.value == "0", forKey: "debugSkipResponseCache")
+            AppLogger.app.info("EVAL skipCache=\(UserDefaults.standard.bool(forKey: "debugSkipResponseCache"), privacy: .public)")
         case "/answer-now":
             // The ⌥⌘↩ / Answer now path.
             ResponseManager.shared.answerLatestSpeech()
@@ -957,8 +966,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             // Smart Saver (the default) always transcribes the microphone with
             // Whisper, whatever the engine preference says; skipping it there
             // left a ~28s cold load for the first meeting.
-            let whisperInUse = engineRaw == TranscriptionEngine.whisper.rawValue
-                || modeRaw == TranscriptionRoutingMode.smartSaver.rawValue
+            // Judge by the engine the meeting will really run, not the raw
+            // preference: Cloud Quality never runs Whisper, Local Privacy does.
+            let mode = TranscriptionRoutingMode(rawValue: modeRaw) ?? .smartSaver
+            let selected = TranscriptionEngine(rawValue: engineRaw) ?? .whisper
+            let whisperInUse = mode == .smartSaver
+                || TranscriptionRoutingMode.liveEngine(routing: mode, selected: selected) == .whisper
             guard whisperInUse else {
                 AppLogger.app.info("Skipping Whisper warm-up — engine is \(engineRaw, privacy: .public)")
                 return

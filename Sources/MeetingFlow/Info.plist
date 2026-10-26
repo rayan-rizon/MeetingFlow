@@ -75,6 +75,9 @@
     <key>NSCalendarsFullAccessUsageDescription</key>
     <string>Meeting Flow reads your calendar on this Mac to show today's meetings and start each one with the right setup. It never changes your events or uploads them. Only if you turn on AI for unclear meetings is a meeting's title sent, without names or notes.</string>
 
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Meeting Flow records system audio from Zoom, Google Meet, or Teams so it can hear your interviewer's voice. Nothing else on your Mac is recorded.</string>
+
     <key>NSScreenCaptureUsageDescription</key>
     <string>Meeting Flow uses Screen Recording to capture system audio from Zoom, Google Meet, or Teams so it can hear your interviewer's voice.</string>
 

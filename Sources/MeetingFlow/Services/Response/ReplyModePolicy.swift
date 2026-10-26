@@ -37,7 +37,7 @@ public enum ReplyMode: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .questions: "Answers when the other person asks something. Greetings and small talk are skipped."
         case .everything: "Answers every time the other person finishes speaking, question or not."
-        case .onRequest: "Nothing is answered on its own. Press Answer now or ⌥⌘↩ when you want one."
+        case .onRequest: "Nothing is answered on its own. Press Answer now or \(MeetingShortcut.answerNowLabel) when you want one."
         }
     }
 

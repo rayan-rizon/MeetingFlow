@@ -216,8 +216,9 @@ public actor ResponseCache {
     /// Bump when an answer-prompt change should retire cached answers. The key
     /// otherwise covers only the question, category, policy and profile, so a
     /// prompt fix (fill-in cues written in the answer's language, 2026-10-22)
-    /// never reached a question that had been answered before.
-    nonisolated static let answerPromptRevision = "2026-10-22.localized-cues-2"
+    /// never reached a question that had been answered before. 2026-10-23:
+    /// misheard-word rule, so an answer to "threat" for "thread" is retired.
+    nonisolated static let answerPromptRevision = "2026-10-23.misheard-words"
 
     nonisolated static func scopeHash(for profile: UserProfile) -> String {
         sha256(profile.cacheFingerprintSource + "\n" + answerPromptRevision)

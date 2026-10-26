@@ -932,6 +932,16 @@ public final class ResponseManager: ObservableObject {
         return false
     }
 
+    /// Debug-only evaluation switch (`meetingflow://debug/eval?cache=0`): every
+    /// question reaches the model, and nothing it answers is cached.
+    private static var debugSkipsResponseCache: Bool {
+        #if DEBUG
+        UserDefaults.standard.bool(forKey: "debugSkipResponseCache")
+        #else
+        false
+        #endif
+    }
+
     private func deliverCachedResponseIfAvailable(
         for turn: ConversationTurn,
         responseId: UUID,
@@ -939,6 +949,7 @@ public final class ResponseManager: ObservableObject {
         profile: UserProfile,
         policy: AdaptiveResponsePolicy
     ) async -> Bool {
+        if Self.debugSkipsResponseCache { return false }
         guard let cached = await cache.get(
             question: turn.text,
             profile: profile,
@@ -1087,6 +1098,10 @@ public final class ResponseManager: ObservableObject {
     ) async throws -> Bool {
         let stream = await openGeminiStream(request: request)
         let consumedState = try await consumeInitialStreamState(from: stream, request: request)
+        // A newer question cancels this one, and the client ends a cancelled
+        // stream quietly. Without this check that read as a provider cut-off
+        // and paid for a recovery request nobody would see.
+        try Task.checkCancellation()
 
         guard let streamState = try await recoverStreamStateOrFallback(consumedState, request: request) else {
             return false
@@ -1269,7 +1284,7 @@ public final class ResponseManager: ObservableObject {
             latencyMs: metrics.latencyMs
         )
 
-        if !streamState.streamTimedOut && processed.confidence >= 0.60 {
+        if !streamState.streamTimedOut && processed.confidence >= 0.60 && !Self.debugSkipsResponseCache {
             await cache.set(
                 question: request.turn.text,
                 profile: request.profile,

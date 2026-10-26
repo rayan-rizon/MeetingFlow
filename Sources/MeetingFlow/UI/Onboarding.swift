@@ -26,13 +26,32 @@ struct OnboardingView: View {
         case permissions, auth, personalize, hotkey, preview, done
     }
 
+    /// How long the signed-in confirmation stays up before setup moves on.
+    static let signedInHold: Duration = .milliseconds(1500)
+
     @State private var step: Step = .permissions
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
+    /// Observed so a sign-in that completes on the account step re-renders this
+    /// view. Reading `SupabaseService.shared.isAuthenticated` without observing
+    /// it left `onChange` below dead: nothing invalidated the body, so the
+    /// account form stayed on screen after a successful sign-in.
+    @ObservedObject private var auth = SupabaseService.shared
+
     @State private var permissions: OnboardingPermissions
 
-    init(permissions: OnboardingPermissions = OnboardingPermissions()) {
+    /// Reports each step the flow lands on. Lets a test observe navigation
+    /// without reading private state.
+    private let onStepChange: ((Step) -> Void)?
+
+    init(
+        permissions: OnboardingPermissions = OnboardingPermissions(),
+        initialStep: Step = .permissions,
+        onStepChange: ((Step) -> Void)? = nil
+    ) {
         _permissions = State(initialValue: permissions)
+        _step = State(initialValue: initialStep)
+        self.onStepChange = onStepChange
     }
 
     // AppStorage bindings for tailored settings
@@ -92,7 +111,7 @@ struct OnboardingView: View {
         .preferredColorScheme(.dark)
         .onAppear {
             permissions.refresh()
-            advancePastAuthIfNeeded()
+            advancePastAuthIfNeeded(after: .zero)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             permissions.didBecomeActive()
@@ -106,32 +125,35 @@ struct OnboardingView: View {
             Text("If you enabled Meeting Flow in System Settings, restart the app to apply access. Your setup choices are saved. If you haven't enabled it yet, choose Not yet, then click Open Settings.")
         }
         .onChange(of: step) { _, newStep in
+            onStepChange?(newStep)
             guard newStep == .auth else { return }
             // A persisted session can already be valid when the user reaches
             // this screen. Do not leave the account form visible in that case.
-            advancePastAuthIfNeeded()
+            advancePastAuthIfNeeded(after: .zero)
         }
-        .onChange(of: SupabaseService.shared.isAuthenticated) { _, isAuthenticated in
+        .onChange(of: auth.isAuthenticated) { _, isAuthenticated in
             guard isAuthenticated else { return }
-            advancePastAuthIfNeeded()
+            // Signed in on this screen: let the confirmation play, then move on.
+            advancePastAuthIfNeeded(after: Self.signedInHold)
         }
     }
 
     // ─── Logic ────────────────────────────────────────────────────────
 
-    private func advancePastAuthIfNeeded() {
+    private func advancePastAuthIfNeeded(after delay: Duration) {
         guard OnboardingFlowPolicy.shouldAdvancePastAuth(
             from: step,
-            isAuthenticated: SupabaseService.shared.isAuthenticated
+            isAuthenticated: auth.isAuthenticated
         ) else { return }
 
-        // Defer the mutation until the publisher/view update has finished.
-        // The guards also prevent a delayed callback from skipping the
-        // personalize step if the user manually continues first.
-        DispatchQueue.main.async {
+        // Always defer: the mutation must wait for the publisher/view update to
+        // finish. The guards re-check after the wait, so a user who continues
+        // manually (or signs out) in the meantime is not skipped past a step.
+        Task { @MainActor in
+            if delay > .zero { try? await Task.sleep(for: delay) }
             guard OnboardingFlowPolicy.shouldAdvancePastAuth(
                 from: step,
-                isAuthenticated: SupabaseService.shared.isAuthenticated
+                isAuthenticated: auth.isAuthenticated
             ) else { return }
             advance()
         }
@@ -548,8 +570,37 @@ private struct AuthStep: View {
     @ObservedObject var auth = SupabaseService.shared
 
     @State private var appear = false
+    /// A restored session advances straight past this step, so only a sign-in
+    /// that happens here earns the confirmation.
+    @State private var enteredSignedIn = SupabaseService.shared.isAuthenticated
+
+    private var showsConfirmation: Bool { auth.isAuthenticated && !enteredSignedIn }
 
     var body: some View {
+        ZStack {
+            form
+                .opacity(showsConfirmation ? 0 : 1)
+                .scaleEffect(showsConfirmation && !reduceMotion ? 0.98 : 1)
+                .blur(radius: showsConfirmation && !reduceMotion ? 4 : 0)
+                .allowsHitTesting(!showsConfirmation)
+                .accessibilityHidden(showsConfirmation)
+                // The form leaves faster than the confirmation arrives.
+                .animation(reduceMotion ? .easeOut(duration: 0.12) : OverlayMotion.surface(0.2), value: showsConfirmation)
+
+            if showsConfirmation {
+                SignedInConfirmation(
+                    user: auth.currentUser,
+                    footnote: .init(icon: "arrow.right.circle", text: "Continuing setup…"),
+                    primary: .white.opacity(0.95),
+                    secondary: .white.opacity(0.55),
+                    reduceMotion: reduceMotion
+                )
+                .padding(.horizontal, 48)
+            }
+        }
+    }
+
+    private var form: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 32) {
                 VStack(spacing: 12) {
@@ -893,6 +944,16 @@ private struct HotkeyStep: View {
                         .foregroundStyle(.white.opacity(0.5))
                         .frame(width: 24)
                     Text("Press ⌘, to open Settings anytime")
+                        .font(.system(size: 15))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+
+                HStack(spacing: 14) {
+                    Image(systemName: "keyboard.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(.white.opacity(0.5))
+                        .frame(width: 24)
+                    Text("\(MeetingShortcut.startStopLabel) starts a meeting · \(MeetingShortcut.cheatSheetLabel) shows every shortcut")
                         .font(.system(size: 15))
                         .foregroundStyle(.white.opacity(0.6))
                 }

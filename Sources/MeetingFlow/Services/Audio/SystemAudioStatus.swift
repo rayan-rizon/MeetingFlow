@@ -27,7 +27,7 @@ public final class SystemAudioStatus: ObservableObject {
         case starting
         /// Capturing speaker audio right now.
         case active
-        /// Screen Recording permission is missing — the user must grant it.
+        /// Screen / System Audio Recording permission is missing — the user must grant it.
         case permissionRequired
         /// Capture failed for some other reason.
         case failed(String)
@@ -61,7 +61,7 @@ public final class SystemAudioStatus: ObservableObject {
         case .disabled, .idle, .starting, .active:
             return nil
         case .permissionRequired:
-            return "Meeting Flow needs Screen Recording permission to hear the other speaker. Grant access once, then start the meeting."
+            return "Meeting Flow needs Screen & System Audio Recording permission to hear the other speaker. Allow it once in System Settings, then start the meeting."
         case .failed(let reason):
             return "Speaker capture could not start: \(reason)"
         case .degraded(let reason):

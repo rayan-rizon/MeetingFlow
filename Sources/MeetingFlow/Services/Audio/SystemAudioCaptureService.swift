@@ -6,11 +6,15 @@ import ScreenCaptureKit
 
 // MARK: - SystemAudioCaptureService
 
-/// Captures system audio output (e.g., Zoom/Meet/Teams speaker audio) using ScreenCaptureKit.
+/// Captures system audio output (e.g., Zoom/Meet/Teams speaker audio).
 /// This lets Meeting Flow "hear" the interviewer's voice through the system speakers/headphones,
 /// complementing the microphone capture of the candidate's voice.
 ///
-/// Requires macOS 13+ and the Screen Recording permission.
+/// On macOS 14.2+ this reads a Core Audio process tap (`SystemAudioTapSession`),
+/// which needs only the one-time System Audio Recording grant. ScreenCaptureKit
+/// is kept as the fallback for older systems and for a tap that cannot start:
+/// every ScreenCaptureKit stream makes macOS raise "requesting to bypass the
+/// system private window picker" over the meeting, so it is the last resort.
 /// The captured audio is published as `AudioChunk` events via `EventBus` using the
 /// `.systemAudioChunkReady` event, keeping it separate from mic audio.
 @MainActor
@@ -24,6 +28,9 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     // MARK: - Private
 
     private var stream: SCStream?
+    /// A `SystemAudioTapSession` (macOS 14.2+), held type-erased so this class
+    /// keeps its macOS 14.0 deployment target.
+    private var tapSession: AnyObject?
     /// Each start captures this value. Stop and retry invalidate in-flight
     /// ScreenCaptureKit work before it can install an orphaned stream.
     private var captureGeneration = 0
@@ -98,6 +105,10 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
 
         captureStartedAt = nil
         outputClock.reset()
+
+        if #available(macOS 14.2, *) {
+            if try await startTapCapture(generation: generation) { return }
+        }
 
         // 1. Check if we can get shareable content (this triggers the prompt if needed)
         let content: SCShareableContent
@@ -186,20 +197,67 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         AppLogger.audio.info("✅ System audio capture STARTED successfully via ScreenCaptureKit")
     }
 
+    /// Starts the process tap. Returns `false` only when the tap could not be
+    /// built, so the caller falls back to ScreenCaptureKit; a refused permission
+    /// throws instead, because the fallback would not help and would raise the
+    /// picker-bypass alert.
+    @available(macOS 14.2, *)
+    private func startTapCapture(generation: Int) async throws -> Bool {
+        let permission = await SystemAudioTapPermission.requestIfNeeded()
+        guard generation == captureGeneration, !Task.isCancelled else { return true }
+        if permission == .denied {
+            AppLogger.audio.error("❌ System audio: System Audio Recording permission denied")
+            hasScreenRecordingPermission = false
+            throw AppError.audioPermissionDenied
+        }
+
+        let accumulator = audioAccumulator
+        let outputClock = outputClock
+        let session = SystemAudioTapSession(
+            onSamples: { samples in accumulator.append(samples: samples) },
+            onOutput: { outputClock.markOutput() },
+            onInterrupted: { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.handleUnexpectedStop(AppError.audioInputUnavailable)
+                }
+            }
+        )
+        do {
+            try session.start()
+        } catch {
+            AppLogger.audio.warning("⚠️ System audio tap unavailable (\(error.localizedDescription, privacy: .public)); falling back to ScreenCaptureKit")
+            return false
+        }
+
+        guard generation == captureGeneration, !Task.isCancelled else {
+            session.stop()
+            return true
+        }
+        tapSession = session
+        hasScreenRecordingPermission = true
+        isCapturing = true
+        captureStartedAt = Date()
+        AppLogger.audio.info("✅ System audio capture STARTED via Core Audio tap")
+        return true
+    }
+
     // MARK: - Stop Capture
 
     public func stopCapture() {
-        guard isCapturing || stream != nil || startingGeneration != nil else { return }
+        guard isCapturing || stream != nil || tapSession != nil || startingGeneration != nil else { return }
         captureGeneration &+= 1
         // Let an immediate user-requested restart begin while the invalidated
         // startup unwinds; its generation guard prevents the old task winning.
         startingGeneration = nil
 
         let streamToStop = stream
+        let tapToStop = tapSession
         // Silence the handler *first*: dropping our reference does not stop
         // ScreenCaptureKit from delivering frames it has already queued.
         streamOutput?.isActive = false
+        if #available(macOS 14.2, *) { (tapToStop as? SystemAudioTapSession)?.deactivate() }
         stream = nil
+        tapSession = nil
         streamOutput = nil
         streamDelegate = nil
         isCapturing = false
@@ -212,6 +270,7 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
         // resources fails with -3801 — which is what a quick stop/start, the
         // usual shape of toggling capture off and back on, produces.
         teardownTask = Task {
+            if #available(macOS 14.2, *) { (tapToStop as? SystemAudioTapSession)?.stop() }
             do {
                 try await streamToStop?.stopCapture()
             } catch {
@@ -224,6 +283,10 @@ public final class SystemAudioCaptureService: NSObject, ObservableObject {
     private func handleUnexpectedStop(_ error: Error) {
         guard isCapturing else { return }
 
+        if #available(macOS 14.2, *) {
+            (tapSession as? SystemAudioTapSession)?.stop()
+        }
+        tapSession = nil
         streamOutput?.isActive = false
         stream = nil
         streamOutput = nil

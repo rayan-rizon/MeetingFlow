@@ -18,8 +18,8 @@ struct CaptureOptionsButton: View {
             icon: count > 0 ? "photo.stack" : "ellipsis",
             color: count > 0 ? .brandOrange : .secondary,
             tooltip: count > 0
-                ? "\(count) screenshot\(count == 1 ? "" : "s") in the stack — ⌥⌘↩ reads them as one"
-                : "Capture options: add to stack (⌥⌘A), recapture last (⌥⌘R)",
+                ? "\(count) screenshot\(count == 1 ? "" : "s") in the stack — \(MeetingShortcut.answerNowLabel) reads them as one"
+                : "Capture options: add to stack (\(MeetingShortcut.selectAreaLabel)), recapture last (\(MeetingShortcut.recaptureLabel))",
             isActive: showsOptions,
             action: { showsOptions.toggle() }
         )
@@ -127,14 +127,14 @@ private struct CaptureOptionsMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            row("Capture and read", icon: "camera.viewfinder", shortcut: "⌥⌘S") { captureVM.beginCapture() }
-            row("Add to stack", icon: "plus.rectangle.on.rectangle", shortcut: "⌥⌘A") { captureVM.beginCapture(stackOnly: true) }
-            row("Recapture last", icon: "arrow.clockwise", shortcut: "⌥⌘R", enabled: captureVM.canRecapture) {
+            row("Capture and read", icon: "camera.viewfinder", shortcut: MeetingShortcut.captureLabel) { captureVM.beginCapture() }
+            row("Add to stack", icon: "plus.rectangle.on.rectangle", shortcut: MeetingShortcut.selectAreaLabel) { captureVM.beginCapture(stackOnly: true) }
+            row("Recapture last", icon: "arrow.clockwise", shortcut: MeetingShortcut.recaptureLabel, enabled: captureVM.canRecapture) {
                 captureVM.recaptureLast()
             }
             if captureVM.stackCount > 0 {
                 Divider().padding(.vertical, 3)
-                row("Read \(captureVM.stackCount) as one", icon: "text.viewfinder", shortcut: "⌥⌘↩", prominent: true) {
+                row("Read \(captureVM.stackCount) as one", icon: "text.viewfinder", shortcut: MeetingShortcut.answerNowLabel, prominent: true) {
                     captureVM.analyzeStack()
                 }
                 row("Clear stack", icon: "xmark.circle", shortcut: nil) {

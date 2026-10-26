@@ -14,6 +14,8 @@ public struct ProfileHeaderView: View {
     @ObservedObject private var subscriptionService = SubscriptionService.shared
     @Environment(\.colorScheme) private var colorScheme
     @State private var showingProfileMenu = false
+    @State private var showingActionsMenu = false
+    @State private var hoveredControl: HeaderControl?
     @State private var showingAddProfile = false
     @State private var newProfileName = ""
     @State private var profileError: String?
@@ -94,14 +96,26 @@ public struct ProfileHeaderView: View {
                 .padding(.horizontal, PillChrome.horizontalPadding)
                 .padding(.vertical, PillChrome.verticalPadding)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // The Spacer between name and chevron is not hit-testable in a
+                // plain button, so clicks on the empty part of the pill did
+                // nothing. The shape makes the whole capsule the target.
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .frame(width: 200)
             .background(profilePickerFill, in: Capsule())
             .overlay {
                 Capsule()
-                    .stroke(profilePickerStroke, lineWidth: 0.8)
+                    .fill(hoverTint(for: .picker))
+                    .allowsHitTesting(false)
             }
+            .overlay {
+                Capsule()
+                    .stroke(profilePickerStroke, lineWidth: 0.8)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Capsule())
+            .onHover { hoveredControl = $0 ? .picker : (hoveredControl == .picker ? nil : hoveredControl) }
             .accessibilityLabel("Active Profile")
             .accessibilityValue(profileManager.activeProfile.profileName)
             .accessibilityHint("Opens the profile selector")
@@ -112,26 +126,24 @@ public struct ProfileHeaderView: View {
                     .followsStealthMode()
             }
             
-            // Rename and delete live together in one menu. Delete used to be a
-            // bare trash button that removed the profile on a single click.
-            Menu {
-                Button("Rename…", action: beginRename)
-                Divider()
-                Button("Delete Profile…", role: .destructive) { confirmingDelete = true }
-                    .disabled(profileManager.profiles.count < 2)
+            // Rename and delete live together behind one chip. A plain button
+            // with a popover, because `Menu` drops the chip's background and
+            // left only bare dots.
+            Button {
+                showingActionsMenu.toggle()
             } label: {
-                iconChip("ellipsis")
+                iconChip("ellipsis", control: .actions)
             }
-            // `.button` menus draw their own smaller chrome around the label,
-            // which left this control shorter than the picker beside it.
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .fixedSize()
+            .buttonStyle(.plain)
             .help("Rename or delete this profile")
             .accessibilityLabel("Profile actions")
+            .popover(isPresented: $showingActionsMenu, arrowEdge: .bottom) {
+                profileActionsPopover
+                    .followsStealthMode()
+            }
 
             Button(action: beginCreate) {
-                iconChip("plus")
+                iconChip("plus", control: .add)
             }
             .buttonStyle(.plain)
             .help("Add New Profile")
@@ -146,14 +158,70 @@ public struct ProfileHeaderView: View {
 
     /// The picker's height and chrome, as a circle: the two icon controls and
     /// the picker read as one row of the same size.
-    private func iconChip(_ symbol: String) -> some View {
+    private func iconChip(_ symbol: String, control: HeaderControl) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 12, weight: .semibold))
             .foregroundStyle(.primary)
             .frame(width: Self.chipSize, height: Self.chipSize)
             .background(profilePickerFill, in: Circle())
+            .overlay { Circle().fill(hoverTint(for: control)) }
             .overlay { Circle().stroke(profilePickerStroke, lineWidth: 0.8) }
             .contentShape(Circle())
+            .onHover { hoveredControl = $0 ? control : (hoveredControl == control ? nil : hoveredControl) }
+    }
+
+    private enum HeaderControl { case picker, actions, add }
+
+    private func hoverTint(for control: HeaderControl) -> Color {
+        guard hoveredControl == control else { return .clear }
+        return Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06)
+    }
+
+    private var profileActionsPopover: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            actionRow("Rename", symbol: "pencil") {
+                showingActionsMenu = false
+                // Let this popover dismiss before the rename one anchors.
+                DispatchQueue.main.async { beginRename() }
+            }
+            Divider().padding(.vertical, 2)
+            actionRow(
+                "Delete Profile",
+                symbol: "trash",
+                role: .destructive,
+                enabled: profileManager.profiles.count > 1
+            ) {
+                showingActionsMenu = false
+                DispatchQueue.main.async { confirmingDelete = true }
+            }
+        }
+        .padding(6)
+        .frame(width: 190)
+    }
+
+    private func actionRow(
+        _ title: String,
+        symbol: String,
+        role: ButtonRole? = nil,
+        enabled: Bool = true,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(role: role, action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 16)
+                Text(title)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(role == .destructive ? Color.red : Color.primary)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.4)
     }
 
     /// `PillChrome`'s 13pt label plus its 6pt vertical padding on each side.

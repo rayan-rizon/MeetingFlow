@@ -28,6 +28,8 @@ struct OverlayView: View {
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @ObservedObject private var liveAssist       = LiveAssistService.shared
     @ObservedObject private var muteMonitor      = MicrophoneMuteMonitor.shared
+    @ObservedObject private var shortcutFeedback = ShortcutFeedback.shared
+    @ObservedObject private var cheatSheet       = ShortcutCheatSheetState.shared
     @State private var copyConfirm   = false
     @State private var clearConfirm  = false
     @State private var showUndoToast = false
@@ -383,6 +385,25 @@ struct OverlayView: View {
         .frame(minHeight: 200, maxHeight: .infinity, alignment: .top)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onHover { h in withAnimation(.easeOut(duration: 0.15)) { hovering = h } }
+        // ⌥⌘/ lists every shortcut over the answer; a key press that has no
+        // button to flash ("Answer copied") confirms itself with a toast.
+        .overlay {
+            if cheatSheet.isPresented {
+                ShortcutCheatSheetView { cheatSheet.isPresented = false }
+                    .padding(8)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .top) {
+            if let message = shortcutFeedback.message, !cheatSheet.isPresented {
+                ShortcutToastView(message: message)
+                    .padding(.top, 10)
+                    .transition(.opacity.combined(with: .offset(y: -OverlayMotion.enterDistance)))
+                    .allowsHitTesting(false)
+            }
+        }
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: cheatSheet.isPresented)
+        .animation(OverlayMotion.swap(OverlayMotion.fast), value: shortcutFeedback.message)
         .onReceive(NotificationCenter.default.publisher(for: .newSessionRequested)) { _ in
             // Auto-dismiss report on new session
             MeetingReportService.shared.dismissReport()
@@ -547,7 +568,7 @@ struct OverlayView: View {
                     TranscriptActionButton(
                         icon: isBusy ? "camera.fill" : "camera.viewfinder",
                         color: isBusy ? .statusInfo : .secondary,
-                        tooltip: "Capture and read: drag an area, click a window, or F for full screen (⌥⌘S)",
+                        tooltip: "Capture and read: drag an area, click a window, or F for full screen (\(MeetingShortcut.captureLabel))",
                         isActive: isBusy,
                         action: { captureVM.beginCapture() }
                     )
@@ -1636,13 +1657,8 @@ struct OverlayView: View {
 
     private func copyResponse() {
         // Find best text to copy: current streaming or last successful history item
-        let textToCopy = !streamingText.isEmpty ? streamingText : (responseManager.currentResponse?.text ?? responseManager.responseHistory.last?.text ?? "")
-        
-        guard !textToCopy.isEmpty else { return }
-        
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(textToCopy, forType: .string)
-        
+        guard responseManager.copyAnswerToPasteboard() else { return }
+
         withAnimation(.spring(response: 0.25)) { copyConfirm = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             withAnimation { copyConfirm = false }

@@ -67,6 +67,17 @@ public enum ToggleHotkeyBinding: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// The same shortcut as separate key caps, for the cheat sheet and Settings.
+    public var keyCaps: [String] {
+        switch self {
+        case .optionSpace:        return ["⌥", "Space"]
+        case .controlOptionSpace: return ["⌃", "⌥", "Space"]
+        case .optionBackslash:    return ["⌥", "\\"]
+        case .optionGrave:        return ["⌥", "`"]
+        case .controlOptionM:     return ["⌃", "⌥", "M"]
+        }
+    }
+
     /// Shown next to the choice so the trade-off is visible before picking.
     public var note: String? {
         switch self {
