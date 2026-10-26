@@ -15,6 +15,18 @@ export type Release = {
  */
 export const RELEASES: Release[] = [
   {
+    version: "1.0.1-beta.8",
+    date: "2026-10-26",
+    title: "Bengali transcription on your Mac",
+    summary: "Bengali now transcribes and streams on this Mac, and the language list tells you which settings each language works accurately in.",
+    changes: [
+      { kind: "fixed", text: "Bengali speech from your microphone is no longer dropped in Smart Saver and Local Privacy, and live captions stream while you speak." },
+      { kind: "fixed", text: "Broken characters and repeated syllables no longer appear in on-device Bengali and Hindi transcripts." },
+      { kind: "improved", text: "The language list shows which settings each language works accurately in; on-device Bengali is marked as needing Cloud Quality." },
+      { kind: "added", text: "Shortcuts can be rebound in Settings, and system audio is captured through the macOS audio tap." },
+    ],
+  },
+  {
     version: "1.0.1-beta.7",
     date: "2026-10-23",
     title: "Accurate transcripts and answers in every language",
