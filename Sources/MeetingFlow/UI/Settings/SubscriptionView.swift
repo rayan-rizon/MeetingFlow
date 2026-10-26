@@ -156,12 +156,13 @@ struct SubscriptionView: View {
             Text("Plans & billing")
                 .font(.title2.weight(.bold))
 
-            Text(auth.isAuthenticated
-                 ? "Choose the right amount of room for your next meeting."
-                 : "Simple plans for clearer, more confident meetings.")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Color.settingsSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            // Signed in, the hero below says everything a subtitle would.
+            if !auth.isAuthenticated {
+                Text("Simple plans for clearer, more confident meetings.")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.settingsSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .layoutPriority(1)
     }
@@ -175,15 +176,21 @@ struct SubscriptionView: View {
             .padding(3)
             .meetingFlowCapsuleGlass(isInteractive: false)
 
-            Text("Billed yearly")
-                .font(.system(size: 9.5, weight: .bold))
-                .foregroundStyle(.statusSuccess)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 5)
-                .background(Color.statusSuccess.opacity(0.14))
-                .clipShape(Capsule())
+            // "Billed yearly" sat beside Monthly too, describing an option that
+            // was not selected. The saving is the reason to look at Annual.
+            if let saving = annualSavingsPercent {
+                Text("Save \(saving)%")
+                    .font(.system(size: 10, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(isAnnualBilling ? Color.white : Color.statusSuccess)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(isAnnualBilling ? Color.statusSuccess : Color.statusSuccess.opacity(0.14), in: Capsule())
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isAnnualBilling)
+                    .accessibilityLabel("Annual billing saves \(saving) percent")
+            }
         }
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityElement(children: .contain)
@@ -191,12 +198,21 @@ struct SubscriptionView: View {
         .accessibilityValue(isAnnualBilling ? "Annual billing" : "Monthly")
     }
 
+    /// The largest saving annual billing gives over twelve monthly payments.
+    private var annualSavingsPercent: Int? {
+        let savings = subscriptionService.allPlans
+            .filter { $0.price_usd_cents > 0 && $0.annualPriceUsdCents > 0 }
+            .map { 1 - Double($0.annualPriceUsdCents) / Double($0.price_usd_cents * 12) }
+        guard let best = savings.max(), best >= 0.01 else { return nil }
+        return Int((best * 100).rounded())
+    }
+
     private func billingOption(_ title: String, annual: Bool) -> some View {
         let isSelected = isAnnualBilling == annual
 
         return Button {
             guard isAnnualBilling != annual else { return }
-            withAnimation(reduceMotion ? nil : .smooth(duration: 0.32)) {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.26)) {
                 isAnnualBilling = annual
             }
         } label: {
@@ -225,7 +241,7 @@ struct SubscriptionView: View {
         if let credits = successPackCredits {
             return credits > 0 ? "\(credits.formatted()) credits added" : "Credit pack purchased"
         }
-        return successPlanName.isEmpty ? "Subscription Activated" : "Upgraded to \(successPlanName)!"
+        return successPlanName.isEmpty ? "Subscription activated" : "Upgraded to \(successPlanName)"
     }
 
     private var successBanner: some View {
@@ -262,11 +278,11 @@ struct SubscriptionView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .fill(Color.statusSuccess.opacity(0.12))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .stroke(Color.statusSuccess.opacity(0.3), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.statusSuccess.opacity(0.3), lineWidth: 1)
                 )
         )
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -312,11 +328,17 @@ struct SubscriptionView: View {
 
     // MARK: - Unified Hero Status & Usage Card
 
+    /// The plan, then one number: credits left, with the meeting time it buys.
+    /// The old card spelled the same facts out three times in small text.
     private var heroStatusCard: some View {
-        VStack(spacing: 12) {
-            // Top Row: Current Plan Badge, Name, Renewal Date, and Monthly Price
+        let used = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
+        let limit = subscriptionService.creditLimit
+        let remaining = limit == -1 ? nil : max(0, limit - used)
+        let level = runwayLevel
+        let levelColor = level.color
+
+        return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
-                // Tier Icon with ambient backdrop
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(tierAccentColor.opacity(0.15))
@@ -327,180 +349,139 @@ struct SubscriptionView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(subscriptionService.displayPlanName)
-                            .font(.system(size: 17, weight: .bold))
-                    }
-
-                    if let sub = subscriptionService.subscription,
-                       let periodEnd = sub.current_period_end {
-                        HStack(spacing: 4) {
-                            Image(systemName: "calendar")
-                                .font(.system(size: 9))
-                            Text("Renews \(formattedDate(periodEnd))")
-                                .font(.system(size: 10.5, weight: .medium))
-                            if sub.cancel_at_period_end == true {
-                                Text("• Cancels on renewal")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundColor(.brandOrange)
-                            }
-                        }
-                        .foregroundStyle(Color.settingsSecondary)
-                    } else {
-                        Text(subscriptionStatusLine)
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(Color.settingsSecondary)
-                    }
+                    Text(subscriptionService.displayPlanName)
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                    Text(heroStatusLine)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(subscriptionService.subscription?.cancel_at_period_end == true
+                                         ? AnyShapeStyle(Color.brandOrange) : AnyShapeStyle(Color.settingsSecondary))
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
-                // Price display
                 if !subscriptionService.isFreePlan {
-                    VStack(alignment: .trailing, spacing: 1) {
-                        HStack(alignment: .firstTextBaseline, spacing: 2) {
-                            Text(subscriptionService.formatPrice(
-                                usdCents: subscriptionService.currentPlan?.price_usd_cents ?? 0
-                            ))
+                    HStack(alignment: .firstTextBaseline, spacing: 2) {
+                        Text(subscriptionService.formatPrice(usdCents: subscriptionService.currentPlan?.price_usd_cents ?? 0))
                             .font(.system(size: 17, weight: .bold, design: .rounded))
-                            .foregroundStyle(.brandOrange)
-
-                            Text("/mo")
-                                .font(.system(size: 10.5, weight: .medium))
-                                .foregroundStyle(Color.settingsSecondary)
-                        }
-
-                        Text(subscriptionService.subscription == nil ? "Plan access" : "Active subscription")
-                            .font(.system(size: 9.5, weight: .medium))
-                            .foregroundColor(.statusSuccess)
-                    }
-                } else {
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("Free Tier")
-                            .font(.system(size: 12, weight: .bold))
+                            .monospacedDigit()
+                        Text("/mo")
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Color.settingsSecondary)
-                        Text("Upgrade for full access")
-                            .font(.system(size: 9.5))
+                    }
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(alignment: .lastTextBaseline, spacing: 8) {
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
+                        Text(remaining.map { $0.formatted() } ?? "Unlimited")
+                            .font(.system(size: 30, weight: .bold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(levelColor ?? .primary)
+                            .contentTransition(.numericText())
+                        Text("credits left")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Color.settingsSecondary)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    if let remaining,
+                       let time = MeetingCreditEstimate.approximateMeetingTime(credits: Double(remaining) + subscriptionService.packCreditsAvailable) {
+                        Label("\(time) of meetings", systemImage: "clock")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(levelColor ?? .primary.opacity(0.85))
+                            .help("Estimated at the default Smart Saver transcription rate. Other engines use credits at different rates.")
+                    }
+                }
+
+                if limit > 0 {
+                    usageBar
+
+                    HStack(spacing: 6) {
+                        Text("\(used.formatted()) of \(limit.formatted()) used this month")
+                            .monospacedDigit()
+                        if subscriptionService.packCreditsAvailable > 0 {
+                            Text("·")
+                            Label("+\(Int(subscriptionService.packCreditsAvailable).formatted()) Boost", systemImage: "bolt.fill")
+                                .foregroundStyle(.brandOrange)
+                        }
+                        Spacer(minLength: 4)
+                        // The fine print moved behind this icon: it read as a
+                        // headline when it sat between the plan and its meter.
+                        Image(systemName: subscriptionService.pendingAIRequests > 0 ? "hourglass" : "info.circle")
                             .foregroundStyle(.tertiary)
+                            .help((subscriptionService.pendingAIRequests > 0 ? "AI usage pending; your balance updates after processing. " : "")
+                                  + "Charges sync from the server. Interrupted requests may use an estimate. Audio and AI actions use credits separately.")
                     }
-                }
-            }
-
-            Divider()
-                .opacity(0.35)
-
-            if subscriptionService.pendingAIRequests > 0 {
-                Text("AI usage pending · balance updates after processing")
-                    .font(.caption).foregroundStyle(Color.settingsSecondary)
-            }
-            Text("Charges sync from the server. Interrupted requests may use an estimate. Audio and AI actions use credits separately.")
-                .font(.caption).foregroundStyle(Color.settingsSecondary)
-
-            // Usage Bar & Metrics
-            VStack(spacing: 7) {
-                HStack(alignment: .center) {
-                    Text("Monthly Credit Allowance")
-                        .font(.system(size: 11.5, weight: .semibold))
-
-                    Spacer()
-
-                    let totalUsed = Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)
-                    let remainingCredits = subscriptionService.creditLimit == -1
-                        ? nil
-                        : max(0, subscriptionService.creditLimit - totalUsed)
-
-                    HStack(spacing: 5) {
-                        Text(
-                            remainingCredits.map { "\(totalUsed) used · \($0) left" }
-                                ?? "\(totalUsed) used · unlimited left"
-                        )
-                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
-
-                        if subscriptionService.creditLimit > 0 {
-                            Text("\(Int(subscriptionService.usagePercent * 100))% used")
-                                .font(.system(size: 9.5, weight: .bold))
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1.5)
-                                .background(usageColor.opacity(0.18))
-                                .foregroundColor(usageColor)
-                                .clipShape(Capsule())
-                        }
-                    }
-                }
-
-                // Progress Bar with Gradient and Glow
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(Color.primary.opacity(0.08))
-                            .frame(height: 7)
-
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(
-                                LinearGradient(
-                                    colors: usageGradientColors,
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: max(4, geo.size.width * min(max(subscriptionService.usagePercent, 0), 1)), height: 7)
-                            .animation(.easeInOut(duration: 0.4), value: subscriptionService.usagePercent)
-                    }
-                }
-                .frame(height: 7)
-
-                // Wrap usage facts when the detail pane is narrow.
-                FlowLayout(spacing: 12) {
-                    let remaining = subscriptionService.creditLimit == -1
-                        ? "Unlimited"
-                        : "\(max(0, subscriptionService.creditLimit - Int(subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits)))"
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "clock")
-                            .font(.system(size: 9))
-                            .foregroundColor(.secondary)
-                        Text(timeLeftLine(remainingCredits: remaining))
-                            .font(.system(size: 10.5, weight: .medium))
-                    }
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(Color.settingsSecondary)
-                    .help("Estimated at the default Smart Saver transcription rate. Other engines use credits at different rates.")
-
-                    HStack(spacing: 4) {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 9))
-                            .foregroundColor(.brandOrange)
-                        Text("\(subscriptionService.usageSummary?.total_requests ?? 0) requests this period")
-                            .font(.system(size: 10.5, weight: .medium))
-                    }
-                    .foregroundStyle(Color.settingsSecondary)
-
-                    if subscriptionService.packCreditsAvailable > 0 {
-                        HStack(spacing: 4) {
-                            Image(systemName: "sparkles")
-                                .font(.system(size: 9))
-                            Text("+\(Int(subscriptionService.packCreditsAvailable)) boost credits")
-                                .font(.system(size: 10.5, weight: .bold))
-                        }
-                        .foregroundColor(.brandOrange)
-                    }
-
                 }
-                .padding(.top, 1)
+
+                if let warning = runwayWarning(level) {
+                    Label(warning, systemImage: level == .critical ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(levelColor ?? Color.settingsSecondary)
+                        .labelStyle(FootnoteLabelStyle())
+                        .transition(.opacity)
+                }
             }
+            // Colour changes ease in; this page is opened often, so no pulse.
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: level)
+            .padding(12)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .padding(14)
-        .meetingFlowRoundedGlass(cornerRadius: 16)
+        .meetingFlowRoundedGlass(cornerRadius: 16, tint: tierAccentColor.opacity(0.05))
     }
 
-    /// "≈ 20 h of meetings left (5,436 credits)": time first, the credit
-    /// figure kept for anyone reconciling it with a receipt.
-    private func timeLeftLine(remainingCredits: String) -> String {
-        guard let credits = Double(remainingCredits) else { return "Unlimited meeting time" }
-        let total = credits + subscriptionService.packCreditsAvailable
-        guard let time = MeetingCreditEstimate.approximateMeetingTime(credits: total) else {
-            return "No meeting time left"
+    /// How close the account is to running out, from what is left (allowance
+    /// plus Boost) rather than from "% used": 70% used is 8 minutes on Free
+    /// and still hours on Premium.
+    private var runwayLevel: CreditRunway {
+        let limit = subscriptionService.creditLimit
+        guard limit > 0 else { return .normal }
+        let used = subscriptionService.creditsUsed + subscriptionService.pendingLocalCredits
+        return CreditRunway.level(
+            remainingCredits: max(0, Double(limit) - used) + subscriptionService.packCreditsAvailable,
+            creditLimit: limit
+        )
+    }
+
+    private func runwayWarning(_ level: CreditRunway) -> String? {
+        guard level != .normal else { return nil }
+        let refill = subscriptionService.creditsResetDate.map {
+            " Refills \($0.formatted(.dateTime.month(.abbreviated).day()))."
+        } ?? ""
+        let way = subscriptionService.isFreePlan
+            ? " Upgrade for more each month."
+            : " A Boost below can cover the next meeting."
+        return (level == .critical ? "Almost out." : "Running low.") + refill + way
+    }
+
+    private var heroStatusLine: String {
+        guard let sub = subscriptionService.subscription, let periodEnd = sub.current_period_end else {
+            return subscriptionStatusLine
         }
-        return "\(time) of meetings left (\(Int(credits).formatted()) credits)"
+        return sub.cancel_at_period_end == true
+            ? "Ends \(formattedDate(periodEnd))"
+            : "Renews \(formattedDate(periodEnd))"
+    }
+
+    private var usageBar: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.08))
+                Capsule()
+                    .fill(LinearGradient(colors: usageGradientColors, startPoint: .leading, endPoint: .trailing))
+                    .frame(width: max(8, geo.size.width * min(max(subscriptionService.usagePercent, 0), 1)))
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: subscriptionService.usagePercent)
+            }
+        }
+        .frame(height: 8)
+        .accessibilityElement()
+        .accessibilityLabel("Credits used")
+        .accessibilityValue("\(Int(subscriptionService.usagePercent * 100)) percent")
     }
 
     private var tierIconName: String {
@@ -548,23 +529,11 @@ struct SubscriptionView: View {
         }
     }
 
-    private var usageColor: Color {
-        if subscriptionService.usagePercent > 0.9 {
-            return .statusDanger
-        } else if subscriptionService.usagePercent > 0.7 {
-            return .brandOrange
-        } else {
-            return .statusSuccess
-        }
-    }
-
     private var usageGradientColors: [Color] {
-        if subscriptionService.usagePercent > 0.9 {
-            return [Color.statusDanger, Color.brandOrange]
-        } else if subscriptionService.usagePercent > 0.7 {
-            return [Color.brandOrange, Color.brandOrangeSoft]
-        } else {
-            return [Color.statusSuccess, Color(red: 0.3, green: 0.85, blue: 0.5)]
+        switch runwayLevel {
+        case .critical: return [Color.statusDanger, Color.brandOrange]
+        case .low: return [Color.brandOrange, Color.brandOrangeSoft]
+        case .normal: return [Color.statusSuccess, Color(red: 0.3, green: 0.85, blue: 0.5)]
         }
     }
 
@@ -573,22 +542,19 @@ struct SubscriptionView: View {
     private var planGridSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Choose your plan")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                    Text("Every plan includes live assistance and instant meeting recaps.")
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(Color.settingsSecondary)
-                }
+                Text("Choose your plan")
+                    .font(.system(size: 14, weight: .bold, design: .rounded))
                 Spacer(minLength: 8)
-                Text("Secure checkout")
-                    .font(.system(size: 9.5, weight: .semibold))
+                Label("Secure checkout", systemImage: "lock.fill")
+                    .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Color.settingsSecondary)
             }
 
+            // Top-aligned: centred cells of different heights left the cards
+            // in a row starting at different lines.
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 270, maximum: 440), spacing: 8)],
-                spacing: 8
+                columns: [GridItem(.adaptive(minimum: 270, maximum: 440), spacing: 10, alignment: .top)],
+                spacing: 10
             ) {
                 ForEach(subscriptionService.allPlans, id: \.id) { plan in
                     planGridCard(plan)
@@ -600,6 +566,7 @@ struct SubscriptionView: View {
     private func planGridCard(_ plan: PlanRow) -> some View {
         let isCurrent = plan.id == subscriptionService.planId
         let canUpgrade = plan.sort_order > (subscriptionService.currentPlan?.sort_order ?? 0)
+        let isRecommended = plan.id == "pro" && !isCurrent && (canUpgrade || !auth.isAuthenticated)
 
         return VStack(alignment: .leading, spacing: 9) {
             // Header: Name + Badges
@@ -622,22 +589,26 @@ struct SubscriptionView: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                     Text(displayedPrice(for: plan))
-                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .contentTransition(.numericText())
 
                     if plan.price_usd_cents > 0 {
                         Text("/mo")
-                            .font(.system(size: 10))
+                            .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(Color.settingsSecondary)
                     }
                 }
 
-                if isAnnualBilling && plan.price_usd_cents > 0 {
-                    Text(subscriptionService.formatAnnualPrice(usdCents: plan.price_usd_cents, annualCents: plan.annualPriceUsdCents) + "/yr billed annually")
-                        .font(.system(size: 8.5))
-                        .foregroundStyle(.tertiary)
+                if isAnnualBilling {
+                    Text(plan.price_usd_cents > 0
+                         ? subscriptionService.formatAnnualPrice(usdCents: plan.price_usd_cents, annualCents: plan.annualPriceUsdCents) + "/yr billed annually"
+                         : "Free forever")
+                        .font(.system(size: 10, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.settingsSecondary)
                         .lineLimit(1)
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                        .transition(.opacity.combined(with: .offset(y: -4)))
                 }
             }
 
@@ -647,38 +618,36 @@ struct SubscriptionView: View {
                 .lineLimit(1)
 
             // Compact Features List
-            VStack(alignment: .leading, spacing: 5) {
-                let regionalCreditLimit = plan.credit_limit
+            Rectangle()
+                .fill(Color.primary.opacity(0.08))
+                .frame(height: 1)
+                .padding(.vertical, 2)
 
-                HStack(spacing: 4) {
-                    Image(systemName: "bolt.fill")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundColor(.brandOrange)
-                    if regionalCreditLimit == -1 {
-                        Text("Unlimited credits")
-                            .font(.system(size: 10.5, weight: .medium))
-                    } else {
-                        Text(planAllowanceLine(credits: regionalCreditLimit))
-                            .font(.system(size: 10.5, weight: .medium))
-                            .help("Hours are an estimate at the default Smart Saver transcription rate.")
-                    }
-                }
-                .foregroundStyle(Color.settingsSecondary)
+            // One icon column: the cloud row was a `Label` with its own
+            // spacing and sat a few points right of the rows above it.
+            VStack(alignment: .leading, spacing: 6) {
+                planFeatureRow(
+                    plan.credit_limit == -1 ? "Unlimited credits" : planAllowanceLine(credits: plan.credit_limit),
+                    systemImage: "bolt.fill",
+                    tint: .brandOrange
+                )
+                .help("Hours are an estimate at the default Smart Saver transcription rate.")
 
-                HStack(spacing: 4) {
-                    Image(systemName: "person.crop.rectangle.stack")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundColor(.statusInfo)
-                    Text(plan.max_profiles < 0 ? "Unlimited profiles" : "\(plan.max_profiles) saved profile\(plan.max_profiles == 1 ? "" : "s")")
-                        .font(.system(size: 10.5, weight: .medium))
-                }
-                .foregroundStyle(Color.settingsSecondary)
+                planFeatureRow(
+                    plan.max_profiles < 0 ? "Unlimited profiles" : "\(plan.max_profiles) saved profile\(plan.max_profiles == 1 ? "" : "s")",
+                    systemImage: "person.crop.rectangle.stack",
+                    tint: .statusInfo
+                )
 
+                planFeatureRow(
+                    plan.id == "free" ? "Profiles stay on this device" : "Profile, context & settings sync",
+                    systemImage: plan.id == "free" ? "laptopcomputer" : "icloud",
+                    tint: Color.settingsSecondary
+                )
             }
+            .padding(.top, 1)
 
-            Label(plan.id == "free" ? "Profiles stay on this device" : "Profile, context & settings sync", systemImage: "icloud")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Color.settingsSecondary)
+            Spacer(minLength: 2)
 
             // Action Button
             if isCurrent {
@@ -692,13 +661,12 @@ struct SubscriptionView: View {
                         .foregroundStyle(.primary.opacity(0.85))
                     Spacer()
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: planActionHeight)
                 // A status, not a control: a quiet green capsule with a hairline,
                 // the same shape as the action buttons on the cards beside it
                 // but without their orange, so it can't be mistaken for one.
-                .background(Capsule().fill(Color.statusSuccess.opacity(0.14)))
-                .overlay(Capsule().strokeBorder(Color.statusSuccess.opacity(0.35), lineWidth: 0.75))
+                .background(Capsule().fill(Color.statusSuccess.opacity(colorScheme == .dark ? 0.20 : 0.16)))
+                .overlay(Capsule().strokeBorder(Color.statusSuccess.opacity(0.55), lineWidth: 1))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Current plan: \(plan.name)")
             } else if auth.isAuthenticated && !canUpgrade
@@ -716,16 +684,14 @@ struct SubscriptionView: View {
                             Text("Opening…")
                         } else {
                             Text("Switch to \(plan.name)")
-                                .underline()
+                            Image(systemName: "arrow.right")
+                                .font(.system(size: 9, weight: .semibold))
                         }
                     }
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(Color.settingsSecondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .contentShape(Rectangle())
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: planActionHeight - 2 * PillChrome.verticalPadding)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RaisedPillButtonStyle())
                 .disabled(upgradingPlanId != nil)
                 .accessibilityLabel("Downgrade to \(plan.name)")
                 .accessibilityHint("Reviews switching to the \(plan.name) plan")
@@ -733,12 +699,25 @@ struct SubscriptionView: View {
                 planActionButton(plan, canUpgrade: canUpgrade)
             }
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .meetingFlowRoundedGlass(
             cornerRadius: 16,
-            tint: isCurrent ? Color.statusSuccess.opacity(0.07) : nil
+            tint: isCurrent ? Color.statusSuccess.opacity(0.07)
+                : isRecommended ? Color.brandOrange.opacity(0.06) : nil
         )
+        // The one card to look at: yours, or the recommended upgrade.
+        .overlay {
+            if isCurrent || isRecommended {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [(isCurrent ? Color.statusSuccess : Color.brandOrange).opacity(0.55),
+                                     (isCurrent ? Color.statusSuccess : Color.brandOrange).opacity(0.12)],
+                            startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1)
+            }
+        }
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: isAnnualBilling)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(plan.name) plan")
@@ -784,7 +763,7 @@ struct SubscriptionView: View {
             Spacer()
         }
         .font(.system(size: 10.5, weight: .semibold))
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, minHeight: planActionHeight - 2 * PillChrome.verticalPadding)
 
         // Upgrading is the card's one primary action, so it gets the brand pill
         // used everywhere else; sideways moves stay a neutral pill. The glass
@@ -792,13 +771,13 @@ struct SubscriptionView: View {
         // other button in the app.
         Group {
             if canUpgrade {
-                Button(action: tap) { label.padding(.vertical, 3) }
+                Button(action: tap) { label }
                     .buttonStyle(.pillProminent)
             } else {
                 // `.buttonBorderShape(.capsule)` is ignored by the glass style, which
                 // drew these as small-radius rectangles beside the pill above.
-                Button(action: tap) { label.padding(.vertical, 3) }
-                    .buttonStyle(.pill)
+                Button(action: tap) { label }
+                    .buttonStyle(RaisedPillButtonStyle())
             }
         }
         .disabled(upgradingPlanId != nil)
@@ -814,16 +793,17 @@ struct SubscriptionView: View {
     ) -> some View {
         HStack(spacing: 4) {
             Image(systemName: systemImage)
-                .font(.system(size: 8, weight: .bold))
-            Text(title)
                 .font(.system(size: 8.5, weight: .bold))
+            Text(title)
+                .font(.system(size: 9, weight: .bold))
+                .tracking(0.4)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .foregroundStyle(emphasized ? Color.white : accent)
         .background(emphasized ? accent : accent.opacity(0.15))
         .clipShape(Capsule())
-        .overlay(Capsule().stroke(accent.opacity(emphasized ? 0.9 : 0.38), lineWidth: 0.7))
+        .overlay(Capsule().strokeBorder(accent.opacity(emphasized ? 0.9 : 0.38), lineWidth: 0.7))
         .fixedSize()
     }
 
@@ -834,6 +814,23 @@ struct SubscriptionView: View {
         case "pro": return "For frequent interview and work calls"
         case "unlimited": return "For back-to-back meetings, every week"
         default: return "More room for your meeting workflow"
+        }
+    }
+
+    /// One height for Upgrade, Current plan and Switch to, so every card in a
+    /// row ends on the same line whichever of the three it shows.
+    private let planActionHeight: CGFloat = 30
+
+    private func planFeatureRow(_ text: String, systemImage: String, tint: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 7) {
+            Image(systemName: systemImage)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 14)
+            Text(text)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.settingsSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -869,8 +866,9 @@ struct SubscriptionView: View {
                 Spacer()
 
                 if subscriptionService.packCreditsAvailable > 0 {
-                    Text("\(Int(subscriptionService.packCreditsAvailable)) active")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    Text("\(Int(subscriptionService.packCreditsAvailable).formatted()) credits active")
+                        .font(.system(size: 10, weight: .bold))
+                        .monospacedDigit()
                         .foregroundStyle(.statusSuccess)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -879,7 +877,7 @@ struct SubscriptionView: View {
             }
 
             LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 210, maximum: 300), spacing: 10)],
+                columns: [GridItem(.adaptive(minimum: 210, maximum: 300), spacing: 10, alignment: .top)],
                 spacing: 10
             ) {
                 ForEach(subscriptionService.creditPacks) { pack in
@@ -889,8 +887,9 @@ struct SubscriptionView: View {
 
             // Footnote
             Label("Purchases are secured by Stripe. Boost credits expire 30 days after purchase.", systemImage: "lock.shield.fill")
-                .font(.system(size: 9.5, weight: .medium))
+                .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(Color.settingsSecondary)
+                .labelStyle(FootnoteLabelStyle())
         }
         .padding(14)
         .meetingFlowRoundedGlass(cornerRadius: 16)
@@ -917,18 +916,26 @@ struct SubscriptionView: View {
                 Spacer()
             }
 
-            VStack(alignment: .leading, spacing: 3) {
+            // Price first, like the plan cards; then what it buys, one fact a
+            // line, so every card wraps the same way and the three line up.
+            VStack(alignment: .leading, spacing: 4) {
+                Text(regionalPrice)
+                    .font(.system(size: 19, weight: .bold, design: .rounded))
+                    .monospacedDigit()
                 Text("\(regionalCredits.formatted()) credits")
                     .font(.system(size: 12, weight: .semibold))
+                    .monospacedDigit()
                     .foregroundStyle(.primary)
-                Text(MeetingCreditEstimate.approximateMeetingTime(credits: Double(regionalCredits))
-                        .map { "\($0) of meetings · lasts 30 days" } ?? "Lasts 30 days")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.settingsSecondary)
-
-                Text(regionalPrice)
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 3) {
+                    if let time = MeetingCreditEstimate.approximateMeetingTime(credits: Double(regionalCredits)) {
+                        Label("\(time) of meetings", systemImage: "clock")
+                    }
+                    Label("Valid 30 days", systemImage: "calendar")
+                }
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Color.settingsSecondary)
+                .labelStyle(FootnoteLabelStyle())
+                .padding(.top, 1)
             }
 
             Button {
@@ -936,26 +943,29 @@ struct SubscriptionView: View {
             } label: {
                 HStack(spacing: 5) {
                     if buyingPackId == pack.id {
-                        ProgressView().controlSize(.mini)
+                        ProgressView().controlSize(.mini).scaleEffect(0.6)
                     } else {
-                        Image(systemName: "plus.circle.fill")
+                        Image(systemName: "plus")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(.brandOrange)
                     }
-                    Text(buyingPackId == pack.id ? "Opening…" : "Buy credits")
+                    Text(buyingPackId == pack.id ? "Opening…" : "Buy \(pack.name)")
                 }
                 .font(.system(size: 11, weight: .semibold))
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: planActionHeight - 2 * PillChrome.verticalPadding)
             }
-            .controlSize(.large)
-            .meetingFlowGlassButtonStyle(prominent: true)
+            // Raised neutral pill: upgrading a plan stays the page's one orange
+            // action, but this must still read as a button on the card.
+            .buttonStyle(RaisedPillButtonStyle())
             .disabled(buyingPackId != nil)
-            .help("Buy non-expiring credits with Stripe")
+            .help("Buy \(regionalCredits.formatted()) credits that last 30 days, with Stripe")
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 13, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.6)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.6)
         }
     }
 
@@ -1029,8 +1039,7 @@ struct SubscriptionView: View {
                     .font(.system(size: 11.5, weight: .semibold))
                     .padding(.horizontal, 8)
                 }
-                .controlSize(.large)
-                .meetingFlowGlassButtonStyle(prominent: true)
+                .buttonStyle(.pillProminent)
                 .disabled(promoCode.trimmingCharacters(in: .whitespaces).isEmpty || isCheckingPromo)
             }
 
@@ -1049,8 +1058,8 @@ struct SubscriptionView: View {
                 .transition(.opacity)
             }
         }
-        .padding(10)
-        .meetingFlowRoundedGlass(cornerRadius: 14)
+        .padding(12)
+        .meetingFlowRoundedGlass(cornerRadius: 16)
     }
 
     // MARK: - Account & Billing Management Section
@@ -1072,15 +1081,16 @@ struct SubscriptionView: View {
                             Spacer()
                             Image(systemName: "creditcard.fill")
                                 .font(.system(size: 10.5))
-                            Text("Manage Billing")
+                            Text("Manage billing")
                             Image(systemName: "arrow.up.right")
-                                .font(.system(size: 8.5))
+                                .font(.system(size: 8.5, weight: .semibold))
                             Spacer()
                         }
                         .font(.system(size: 11.5, weight: .medium))
+                        .frame(maxWidth: .infinity, minHeight: planActionHeight - 2 * PillChrome.verticalPadding)
                     }
-                    .controlSize(.large)
-                    .buttonStyle(.bordered)
+                    .buttonStyle(RaisedPillButtonStyle())
+                    .help("Opens the Stripe billing portal")
                 }
 
                 Button(action: {
@@ -1103,15 +1113,15 @@ struct SubscriptionView: View {
                             Image(systemName: "arrow.clockwise")
                                 .font(.system(size: 10.5))
                         }
-                        Text(isSyncing ? "Checking…" : "Check for Purchases")
+                        Text(isSyncing ? "Checking…" : "Check for purchases")
                         Spacer()
                     }
                     .font(.system(size: 11.5, weight: .medium))
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: planActionHeight - 2 * PillChrome.verticalPadding)
                 }
-                .controlSize(.large)
-                .buttonStyle(.bordered)
+                .buttonStyle(RaisedPillButtonStyle())
                 .disabled(isSyncing)
+                .help("Refreshes your plan and credits after a purchase")
             }
 
             // Cancelling lives only here: the billing portal does not offer it,
@@ -1129,15 +1139,13 @@ struct SubscriptionView: View {
                              ? "Renew subscription"
                              : "Cancel subscription")
                             .font(.system(size: 10.5, weight: .medium))
-                            .underline()
-                            .foregroundStyle(Color.settingsSecondary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(QuietLinkButtonStyle())
                 }
             }
         }
-        .padding(12)
-        .meetingFlowRoundedGlass(cornerRadius: 14)
+        .padding(14)
+        .meetingFlowRoundedGlass(cornerRadius: 16)
     }
 
     // MARK: - Payment Failure Banner
@@ -1149,7 +1157,7 @@ struct SubscriptionView: View {
                 .foregroundColor(.statusDanger)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("Payment Failed")
+                Text("Payment failed")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.statusDanger)
                 Text(subscriptionService.isInPaymentGrace
@@ -1162,15 +1170,10 @@ struct SubscriptionView: View {
             Spacer()
 
             Button(action: openPortal) {
-                Text("Update")
+                Text("Update card")
                     .font(.system(size: 10.5, weight: .semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Color.statusDanger)
-                    .foregroundColor(.white)
-                    .clipShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pillDestructive)
         }
         .padding(10)
         .background(
@@ -1344,5 +1347,125 @@ struct SubscriptionView: View {
             return df.string(from: date)
         }
         return isoString
+    }
+}
+
+// MARK: - Small shared styles
+
+/// Icon pinned to the first line of wrapping fine print, so a two-line note
+/// doesn't centre its icon between the lines.
+private struct FootnoteLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            configuration.icon
+                .imageScale(.small)
+            configuration.title
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// A secondary button that stays visible on a glass card.
+///
+/// The shared neutral pill is a 12% white fill: on these translucent cards it
+/// sank into the surface and "Switch to", "Buy" and "Check for purchases" read
+/// as labels. This one is lit from above, has a real edge and a short shadow,
+/// brightens under the pointer and settles on press.
+struct RaisedPillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        RaisedPillBody(configuration: configuration)
+    }
+}
+
+private struct RaisedPillBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        let lift = isHovered && isEnabled ? 0.05 : 0
+        let pressed = isEnabled && configuration.isPressed
+
+        configuration.label
+            .font(PillChrome.buttonFont)
+            .foregroundStyle(isEnabled ? Color.primary : Color.primary.opacity(0.4))
+            .padding(.horizontal, PillChrome.horizontalPadding)
+            .padding(.vertical, PillChrome.verticalPadding)
+            .background {
+                Capsule().fill(
+                    dark
+                        ? LinearGradient(colors: [.white.opacity(0.20 + lift), .white.opacity(0.13 + lift)], startPoint: .top, endPoint: .bottom)
+                        : LinearGradient(colors: [.white, Color(white: 0.955 - lift)], startPoint: .top, endPoint: .bottom)
+                )
+            }
+            .overlay {
+                Capsule().strokeBorder(
+                    LinearGradient(
+                        colors: dark
+                            ? [.white.opacity(0.30 + lift), .white.opacity(0.10)]
+                            : [.black.opacity(0.10), .black.opacity(0.18)],
+                        startPoint: .top, endPoint: .bottom),
+                    lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(isEnabled ? (dark ? 0.35 : 0.10) : 0), radius: pressed ? 1 : 2.5, y: pressed ? 0.5 : 1.5)
+            .opacity(isEnabled ? 1 : 0.5)
+            .scaleEffect(pressed ? 0.97 : 1)
+            .contentShape(Capsule())
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isHovered)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: configuration.isPressed)
+            .onHover { isHovered = $0 }
+    }
+}
+
+/// A secondary text action: grey at rest, full contrast under the pointer, a
+/// little dimmer while pressed. Replaces underlined text, which read as a web link.
+private struct QuietLinkButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        QuietLinkBody(configuration: configuration)
+    }
+}
+
+private struct QuietLinkBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isHovered = false
+
+    var body: some View {
+        configuration.label
+            .foregroundStyle(isHovered && isEnabled ? Color.primary : Color.settingsSecondary)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
+            .contentShape(Rectangle())
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+            .onHover { isHovered = $0 }
+    }
+}
+
+/// How much meeting time an account has left, as a colour.
+enum CreditRunway: Equatable {
+    case normal, low, critical
+
+    /// Low below 20% of the allowance, or under an hour of meetings once half is
+    /// gone. Critical below 5%, or under 15 minutes once three quarters are gone.
+    /// The "once … gone" halves keep a small plan (Free is ~27 min in total) from
+    /// starting the month already orange.
+    static func level(remainingCredits: Double, creditLimit: Int) -> CreditRunway {
+        guard creditLimit > 0 else { return .normal }
+        let share = remainingCredits / Double(creditLimit)
+        let minutes = remainingCredits / AppConfig.estimatedMixedCreditsPerMinute
+        if share < 0.05 || (minutes < 15 && share < 0.25) { return .critical }
+        if share < 0.20 || (minutes < 60 && share < 0.5) { return .low }
+        return .normal
+    }
+
+    var color: Color? {
+        switch self {
+        case .normal: return nil
+        case .low: return .brandOrange
+        case .critical: return .statusDanger
+        }
     }
 }

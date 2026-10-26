@@ -96,10 +96,14 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     // instead of the neutral grey, and never reads as an orange action.
     public Brush PlanActionBrush => CanUpgrade
         ? Vertical(Color.FromArgb(255, 255, 112, 41), Color.FromArgb(255, 255, 85, 0), Color.FromArgb(255, 230, 77, 0))
-        : new SolidColorBrush(IsCurrent ? Color.FromArgb(36, 52, 211, 153) : Color.FromArgb(50, 128, 128, 128));
+        // Sideways moves get the raised neutral surface (SubscriptionActionStyle);
+        // "Current plan" a firmer green, so neither sinks into the card.
+        : IsCurrent ? new SolidColorBrush(Color.FromArgb(51, 52, 211, 153))
+        : Vertical(Color.FromArgb(51, 255, 255, 255), Color.FromArgb(42, 255, 255, 255), Color.FromArgb(33, 255, 255, 255));
     public Brush PlanActionEdgeBrush => CanUpgrade
         ? Vertical(Color.FromArgb(107, 255, 255, 255), Color.FromArgb(15, 255, 255, 255), Color.FromArgb(46, 0, 0, 0))
-        : new SolidColorBrush(IsCurrent ? Color.FromArgb(89, 52, 211, 153) : Color.FromArgb(36, 255, 255, 255));
+        : IsCurrent ? new SolidColorBrush(Color.FromArgb(140, 52, 211, 153))
+        : Vertical(Color.FromArgb(77, 255, 255, 255), Color.FromArgb(40, 255, 255, 255), Color.FromArgb(26, 255, 255, 255));
 
     private static LinearGradientBrush Vertical(Color top, Color middle, Color bottom) => new()
     {
@@ -112,7 +116,15 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
             new GradientStop { Color = bottom, Offset = 1 },
         },
     };
-    public Brush PlanSurfaceBrush => new SolidColorBrush(IsCurrent ? Color.FromArgb(30, 52, 211, 153) : Color.FromArgb(18, 128, 128, 128));
+    public Brush PlanSurfaceBrush => new SolidColorBrush(IsCurrent ? Color.FromArgb(30, 52, 211, 153)
+        : IsRecommended ? Color.FromArgb(18, 255, 85, 0) : Color.FromArgb(18, 128, 128, 128));
+    // macOS planGridCard: the one card to look at is yours, or the recommended upgrade.
+    public bool IsRecommended => Id == "pro" && !IsCurrent && (CanUpgrade || !SupabaseService.Shared.IsAuthenticated);
+    public Brush PlanBorderBrush => IsCurrent || IsRecommended
+        ? Vertical(IsCurrent ? Color.FromArgb(140, 52, 211, 153) : Color.FromArgb(140, 255, 85, 0),
+                   IsCurrent ? Color.FromArgb(70, 52, 211, 153) : Color.FromArgb(70, 255, 85, 0),
+                   IsCurrent ? Color.FromArgb(30, 52, 211, 153) : Color.FromArgb(30, 255, 85, 0))
+        : new SolidColorBrush(Color.FromArgb(31, 255, 255, 255));
     public string CurrentLabel => "CURRENT PLAN";
     public Visibility ShowCurrentLabel => IsCurrent ? Visibility.Visible : Visibility.Collapsed;
 

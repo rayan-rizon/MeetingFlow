@@ -1709,7 +1709,40 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    public string CreditAllowanceText => "Monthly Credit Allowance";
+    public string CreditAllowanceText => "Monthly credit allowance";
+    // macOS heroStatusCard: one big number, the meeting time it buys, and the
+    // allowance underneath. The fine print sits behind an info icon's tooltip.
+    public Visibility SubscriptionSubtitleVisibility => IsAuthenticated ? Visibility.Collapsed : Visibility.Visible;
+    public string HeroCreditsLeftValue => Sub.CreditLimit < 0 ? "Unlimited"
+        : $"{Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)):N0}";
+    public string HeroMeetingTimeText
+    {
+        get
+        {
+            if (Sub.CreditLimit < 0) return string.Empty;
+            var remaining = Math.Max(0, Sub.CreditLimit - Sub.CreditsUsed - Sub.PendingLocalCredits) + Sub.PackCreditsAvailable;
+            return remaining <= 0 ? "No meeting time left" : $"{MeetingTimeText.Describe(remaining).Replace("about ", "~")} of meetings";
+        }
+    }
+    public string HeroUsedOfLimitText => Sub.CreditLimit > 0
+        ? $"{(int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits):N0} of {Sub.CreditLimit:N0} used this month"
+        : string.Empty;
+    public Visibility HeroMeterVisibility => Sub.CreditLimit > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string HeroFinePrintText => (HasPendingAIUsage ? "AI usage pending; your balance updates after processing. " : "")
+        + "Charges sync from the server. Interrupted requests may use an estimate. Audio and AI actions use credits separately.";
+    public string HeroBoostText => $"+{Sub.PackCreditsAvailable:N0} Boost";
+    // "Billed yearly" sat beside Monthly too; the saving is the reason to look at Annual.
+    public string AnnualSavingsText
+    {
+        get
+        {
+            var best = Sub.AllPlans.Where(p => p.PriceUsdCents > 0 && p.AnnualPriceUsdCents > 0)
+                .Select(p => 1 - p.AnnualPriceUsdCents / (double)(p.PriceUsdCents * 12))
+                .DefaultIfEmpty(0).Max();
+            return best >= 0.01 ? $"Save {Math.Round(best * 100):0}%" : string.Empty;
+        }
+    }
+    public Visibility AnnualSavingsVisibility => string.IsNullOrEmpty(AnnualSavingsText) ? Visibility.Collapsed : Visibility.Visible;
     public string RequestsThisPeriodText => $"{Sub.UsageSummary?.TotalRequests ?? 0} requests this period";
     public string CreditsLeftText => Sub.CreditLimit < 0 ? "Credits left: unlimited" :
         $"Credits left: {Math.Max(0, Sub.CreditLimit - (int)Math.Round(Sub.CreditsUsed + Sub.PendingLocalCredits)):N0}";
@@ -1811,14 +1844,43 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string UsagePercentText => $"{(int)Math.Round(Sub.UsagePercent * 100)}%";
-    // macOS usageColor / usageGradientColors: green until 70 %, orange until 90 %, then red.
+    // macOS CreditRunway: colour follows the meeting time left, not "% used".
+    public CreditRunwayLevel RunwayLevel => Sub.CreditLimit <= 0 ? CreditRunwayLevel.Normal
+        : CreditRunway.Level(Math.Max(0, Sub.CreditLimit - Sub.CreditsUsed - Sub.PendingLocalCredits) + Sub.PackCreditsAvailable, Sub.CreditLimit);
+    private static readonly Windows.UI.Color RunwayOrange = Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x00);
+    private static readonly Windows.UI.Color RunwayRed = Windows.UI.Color.FromArgb(255, 0xF8, 0x71, 0x71);
+    /// <summary>Big number and meeting time: primary text normally, orange when low, red when almost out.</summary>
+    public Microsoft.UI.Xaml.Media.Brush HeroRunwayBrush => RunwayLevel switch
+    {
+        CreditRunwayLevel.Critical => new Microsoft.UI.Xaml.Media.SolidColorBrush(RunwayRed),
+        CreditRunwayLevel.Low => new Microsoft.UI.Xaml.Media.SolidColorBrush(RunwayOrange),
+        // The settings window's own TextPrimary (#F5F5F7); the app-level key follows the
+        // system theme and would turn dark on this always-dark page.
+        _ => new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xF5, 0xF5, 0xF7)),
+    };
+    public string HeroRunwayWarningText
+    {
+        get
+        {
+            if (RunwayLevel == CreditRunwayLevel.Normal) return string.Empty;
+            var refill = Sub.CreditsResetAt is { } date ? $" Refills {date.ToLocalTime():MMM d}." : "";
+            var way = Sub.IsFreePlan ? " Upgrade for more each month." : " A Boost below can cover the next meeting.";
+            return (RunwayLevel == CreditRunwayLevel.Critical ? "Almost out." : "Running low.") + refill + way;
+        }
+    }
+    public Visibility HeroRunwayWarningVisibility => RunwayLevel == CreditRunwayLevel.Normal ? Visibility.Collapsed : Visibility.Visible;
+    public string HeroRunwayWarningGlyph => RunwayLevel == CreditRunwayLevel.Critical ? "warning" : "info";
+
     public Microsoft.UI.Xaml.Media.Brush UsageGradientBrush
     {
         get
         {
-            var (a, b) = Sub.UsagePercent > 0.9 ? (Windows.UI.Color.FromArgb(255, 0xF8, 0x71, 0x71), Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x00))
-                : Sub.UsagePercent > 0.7 ? (Windows.UI.Color.FromArgb(255, 0xFF, 0x55, 0x00), Windows.UI.Color.FromArgb(255, 0xFF, 0x9D, 0x5C))
-                : (Windows.UI.Color.FromArgb(255, 0x34, 0xD3, 0x99), Windows.UI.Color.FromArgb(255, 0x4D, 0xD9, 0x80));
+            var (a, b) = RunwayLevel switch
+            {
+                CreditRunwayLevel.Critical => (RunwayRed, RunwayOrange),
+                CreditRunwayLevel.Low => (RunwayOrange, Windows.UI.Color.FromArgb(255, 0xFF, 0x9D, 0x5C)),
+                _ => (Windows.UI.Color.FromArgb(255, 0x34, 0xD3, 0x99), Windows.UI.Color.FromArgb(255, 0x4D, 0xD9, 0x80)),
+            };
             return new Microsoft.UI.Xaml.Media.LinearGradientBrush
             {
                 StartPoint = new Windows.Foundation.Point(0, 0.5),
@@ -1863,6 +1925,19 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(BillingPeriodVisibility));
         OnPropertyChanged(nameof(CreditUsageSummaryText));
         OnPropertyChanged(nameof(CreditsLeftText));
+        OnPropertyChanged(nameof(HeroCreditsLeftValue));
+        OnPropertyChanged(nameof(HeroMeetingTimeText));
+        OnPropertyChanged(nameof(HeroUsedOfLimitText));
+        OnPropertyChanged(nameof(HeroMeterVisibility));
+        OnPropertyChanged(nameof(HeroFinePrintText));
+        OnPropertyChanged(nameof(HeroBoostText));
+        OnPropertyChanged(nameof(RunwayLevel));
+        OnPropertyChanged(nameof(HeroRunwayBrush));
+        OnPropertyChanged(nameof(HeroRunwayWarningText));
+        OnPropertyChanged(nameof(HeroRunwayWarningVisibility));
+        OnPropertyChanged(nameof(HeroRunwayWarningGlyph));
+        OnPropertyChanged(nameof(AnnualSavingsText));
+        OnPropertyChanged(nameof(AnnualSavingsVisibility));
         OnPropertyChanged(nameof(RequestsThisPeriodText));
         OnPropertyChanged(nameof(CreditUsagePercentBadgeText));
         OnPropertyChanged(nameof(PackBoostText));
@@ -2079,6 +2154,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     {
         OnPropertyChanged(nameof(IsAuthenticated));
         OnPropertyChanged(nameof(ShowCreditBoosts));
+        OnPropertyChanged(nameof(SubscriptionSubtitleVisibility));
         OnPropertyChanged(nameof(CanApplyPromo));
         OnPropertyChanged(nameof(CurrentUserEmail));
         OnPropertyChanged(nameof(CurrentUserName));

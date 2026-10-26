@@ -88,8 +88,20 @@ public final class SubscriptionService: ObservableObject {
     }
 
     /// Credits used this billing period (from server summary).
+    #if DEBUG
+    /// `meetingflow://debug/credits?left=N` shows the Plans page as if only N
+    /// allowance credits were left, to screenshot the low-balance states. Display
+    /// only: nothing is sent to the server. `?left=real` clears it.
+    @Published public var debugCreditsLeftOverride: Double?
+    #endif
+
     public var creditsUsed: Double {
-        creditStatus?.credits_used ?? usageSummary?.total_credits ?? 0
+        #if DEBUG
+        if let left = debugCreditsLeftOverride, let limit = creditStatus?.credit_limit ?? currentPlan?.credit_limit, limit > 0 {
+            return max(0, Double(limit) - left)
+        }
+        #endif
+        return creditStatus?.credits_used ?? usageSummary?.total_credits ?? 0
     }
 
     /// Credit limit for the current plan (-1 = unlimited).

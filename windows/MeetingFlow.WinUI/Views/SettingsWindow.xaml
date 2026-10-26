@@ -115,23 +115,42 @@
                 <Setter Property="Padding" Value="10,6"/>
                 <Setter Property="FontSize" Value="11"/>
                 <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="CornerRadius" Value="9"/>
-                <Setter Property="Background" Value="#24808080"/>
-                <Setter Property="BorderBrush" Value="{StaticResource CardBorder}"/>
-                <Setter Property="BorderThickness" Value="0.5"/>
+                <Setter Property="CornerRadius" Value="15"/>
+                <!-- Raised neutral surface (macOS RaisedPillButtonStyle): the old #24808080
+                     fill sank into the glass cards, so the buttons read as labels. -->
+                <Setter Property="Background">
+                    <Setter.Value>
+                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                            <GradientStop Color="#33FFFFFF" Offset="0"/>
+                            <GradientStop Color="#21FFFFFF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="BorderBrush">
+                    <Setter.Value>
+                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                            <GradientStop Color="#4DFFFFFF" Offset="0"/>
+                            <GradientStop Color="#1AFFFFFF" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="BorderThickness" Value="1"/>
                 <Setter Property="HorizontalContentAlignment" Value="Center"/>
                 <Setter Property="UseSystemFocusVisuals" Value="True"/>
                 <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-                    <Border x:Name="ActionSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" BackgroundSizing="OuterBorderEdge">
+                    <Grid x:Name="ActionRoot">
                         <VisualStateManager.VisualStateGroups><VisualStateGroup x:Name="CommonStates">
                             <VisualState x:Name="Normal"/>
-                            <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="ActionSurface.Opacity" Value="0.88"/></VisualState.Setters></VisualState>
-                            <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="ActionSurface.Opacity" Value="0.7"/></VisualState.Setters></VisualState>
-                            <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="ActionSurface.Opacity" Value="0.45"/></VisualState.Setters></VisualState>
+                            <!-- Brighten under the pointer; fading on hover made a button look less available. -->
+                            <VisualState x:Name="PointerOver"><VisualState.Setters><Setter Target="ActionSheen.Opacity" Value="0.08"/></VisualState.Setters></VisualState>
+                            <VisualState x:Name="Pressed"><VisualState.Setters><Setter Target="ActionSheen.Opacity" Value="0"/><Setter Target="ActionSurface.Opacity" Value="0.82"/></VisualState.Setters></VisualState>
+                            <VisualState x:Name="Disabled"><VisualState.Setters><Setter Target="ActionRoot.Opacity" Value="0.45"/></VisualState.Setters></VisualState>
                             <VisualStateGroup.Transitions><VisualTransition GeneratedDuration="0:0:0.12"/></VisualStateGroup.Transitions>
                         </VisualStateGroup></VisualStateManager.VisualStateGroups>
+                        <Border x:Name="ActionSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" BackgroundSizing="OuterBorderEdge"/>
+                        <Border x:Name="ActionSheen" Background="White" Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" IsHitTestVisible="False"/>
                         <ContentPresenter Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}" HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalContentAlignment="Center"/>
-                    </Border>
+                    </Grid>
                 </ControlTemplate></Setter.Value></Setter>
             </Style>
             <!-- Glass card style reusable — macOS-like compact spacing -->
@@ -1677,7 +1696,8 @@
                             <TextBlock Text="Plans &amp; billing" Style="{StaticResource PageTitle}"/>
                             <TextBlock Text="{x:Bind ViewModel.SubscriptionPageSubtitle, Mode=OneWay}"
                                        FontSize="11.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"
-                                       TextWrapping="Wrap" MaxLines="2"/>
+                                       TextWrapping="Wrap" MaxLines="2"
+                                       Visibility="{x:Bind ViewModel.SubscriptionSubtitleVisibility, Mode=OneWay}"/>
                         </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom" Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}">
                             <Border Padding="3" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" BorderThickness="0.5" CornerRadius="17">
@@ -1689,7 +1709,7 @@
                                     </StackPanel>
                                 </Grid>
                             </Border>
-                            <Border Background="#1A34D399" CornerRadius="11" Padding="7,4" VerticalAlignment="Center"><TextBlock Text="Billed yearly" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/></Border>
+                            <Border Background="#1A34D399" CornerRadius="11" Padding="8,5" VerticalAlignment="Center" Visibility="{x:Bind ViewModel.AnnualSavingsVisibility, Mode=OneWay}"><TextBlock Text="{x:Bind ViewModel.AnnualSavingsText, Mode=OneWay}" FontSize="10" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/></Border>
                         </StackPanel>
                     </Grid>
 
@@ -1749,49 +1769,66 @@
                                     <TextBlock Text="{x:Bind ViewModel.SubscriptionRenewalText, Mode=OneWay}"
                                                FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextSecondary}"/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="2" Spacing="1" HorizontalAlignment="Right">
+                                <StackPanel Grid.Column="2" Spacing="1" HorizontalAlignment="Right" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="2" HorizontalAlignment="Right">
-                                        <TextBlock Text="{x:Bind ViewModel.CurrentPlanPriceValueText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource AccentOrange}" VerticalAlignment="Bottom"/>
+                                        <TextBlock Text="{x:Bind ViewModel.CurrentPlanPriceValueText, Mode=OneWay}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" VerticalAlignment="Bottom"/>
                                         <TextBlock Text="/mo" FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Bottom" Margin="0,0,0,2"
                                                    Visibility="{x:Bind ViewModel.CurrentPlanPriceSuffixVisibility, Mode=OneWay}"/>
                                     </StackPanel>
-                                    <TextBlock Text="{x:Bind ViewModel.CurrentPlanStatusText, Mode=OneWay}" FontSize="9.5" FontWeight="Medium" Foreground="{StaticResource AccentGreen}" HorizontalAlignment="Right"/>
                                 </StackPanel>
                             </Grid>
-                            <Border Background="{StaticResource Divider}" Height="1"/>
-                            <TextBlock Text="Charges sync from the server. Interrupted requests may use an estimate. Audio and AI actions use credits separately." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-                            <TextBlock Text="AI usage pending · balance updates after processing" FontSize="12" Foreground="{StaticResource TextMuted}" Visibility="{x:Bind VisibilityFor(ViewModel.HasPendingAIUsage), Mode=OneWay}"/>
-                            <StackPanel Spacing="7">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="{x:Bind ViewModel.CreditAllowanceText, Mode=OneWay}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
-                                        <TextBlock Text="{x:Bind ViewModel.CreditUsageSummaryText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                        <Border CornerRadius="9" Background="{x:Bind ViewModel.UsageBadgeFill, Mode=OneWay}" Padding="6,2"><TextBlock Text="{x:Bind ViewModel.CreditUsagePercentBadgeText, Mode=OneWay}" FontSize="9.5" FontWeight="Bold" Foreground="{x:Bind ViewModel.UsageAccentBrush, Mode=OneWay}"/></Border>
+                            <!-- macOS heroStatusCard: one number, the meeting time it buys,
+                                 then the allowance. The fine print is the info icon's tooltip. -->
+                            <Border Background="#0AFFFFFF" CornerRadius="12" Padding="12">
+                                <StackPanel Spacing="9">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="{x:Bind ViewModel.HeroCreditsLeftValue, Mode=OneWay}" FontSize="30" FontWeight="Bold" Foreground="{x:Bind ViewModel.HeroRunwayBrush, Mode=OneWay}"/>
+                                            <TextBlock Text="credits left" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Bottom" Margin="0,0,0,6"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Bottom" Margin="0,0,0,6"
+                                                    ToolTipService.ToolTip="Estimated at the default Smart Saver transcription rate. Other engines use credits at different rates.">
+                                            <controls:AppIcon Glyph="clock" FontSize="12" Foreground="{x:Bind ViewModel.HeroRunwayBrush, Mode=OneWay}"/>
+                                            <TextBlock Text="{x:Bind ViewModel.HeroMeetingTimeText, Mode=OneWay}" FontSize="12" FontWeight="SemiBold" Foreground="{x:Bind ViewModel.HeroRunwayBrush, Mode=OneWay}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.UsageProgressBarValue, Mode=OneWay}"
+                                                 Height="8" MinHeight="8" CornerRadius="4" Background="#14FFFFFF"
+                                                 Foreground="{x:Bind ViewModel.UsageGradientBrush, Mode=OneWay}"
+                                                 Visibility="{x:Bind ViewModel.HeroMeterVisibility, Mode=OneWay}">
+                                        <ProgressBar.Resources>
+                                            <x:Double x:Key="ProgressBarTrackHeight">8</x:Double>
+                                            <x:Double x:Key="ProgressBarMinHeight">8</x:Double>
+                                            <CornerRadius x:Key="ProgressBarCornerRadius">4</CornerRadius>
+                                        </ProgressBar.Resources>
+                                    </ProgressBar>
+                                    <Grid ColumnSpacing="8" Visibility="{x:Bind ViewModel.HeroMeterVisibility, Mode=OneWay}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <TextBlock Text="{x:Bind ViewModel.HeroUsedOfLimitText, Mode=OneWay}" FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextSecondary}"/>
+                                            <StackPanel Orientation="Horizontal" Spacing="4" Visibility="{x:Bind VisibilityFor(ViewModel.ShowPackBoost), Mode=OneWay}">
+                                                <controls:AppIcon Glyph="bolt-fill" FontSize="10" Foreground="{StaticResource AccentOrange}"/>
+                                                <TextBlock Text="{x:Bind ViewModel.HeroBoostText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource AccentOrange}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <controls:AppIcon Grid.Column="1" Glyph="info" FontSize="11" Foreground="{StaticResource TextMuted}"
+                                                          ToolTipService.ToolTip="{x:Bind ViewModel.HeroFinePrintText, Mode=OneWay}"/>
+                                    </Grid>
+                                    <!-- Low-credit warning (macOS runwayWarning): the reason and the way forward. -->
+                                    <StackPanel Orientation="Horizontal" Spacing="5" Visibility="{x:Bind ViewModel.HeroRunwayWarningVisibility, Mode=OneWay}">
+                                        <controls:AppIcon Glyph="{x:Bind ViewModel.HeroRunwayWarningGlyph, Mode=OneWay}" FontSize="11" Foreground="{x:Bind ViewModel.HeroRunwayBrush, Mode=OneWay}" VerticalAlignment="Top" Margin="0,2,0,0"/>
+                                        <TextBlock Text="{x:Bind ViewModel.HeroRunwayWarningText, Mode=OneWay}" FontSize="11" FontWeight="SemiBold" TextWrapping="Wrap"
+                                                   Foreground="{x:Bind ViewModel.HeroRunwayBrush, Mode=OneWay}"/>
                                     </StackPanel>
-                                </Grid>
-                                <ProgressBar Minimum="0" Maximum="100" Value="{x:Bind ViewModel.UsageProgressBarValue, Mode=OneWay}"
-                                             Height="7" MinHeight="7" CornerRadius="4" Background="#14FFFFFF"
-                                             Foreground="{x:Bind ViewModel.UsageGradientBrush, Mode=OneWay}">
-                                    <ProgressBar.Resources>
-                                        <x:Double x:Key="ProgressBarTrackHeight">7</x:Double>
-                                        <x:Double x:Key="ProgressBarMinHeight">7</x:Double>
-                                        <CornerRadius x:Key="ProgressBarCornerRadius">4</CornerRadius>
-                                    </ProgressBar.Resources>
-                                </ProgressBar>
-                                <StackPanel Orientation="Horizontal" Spacing="10">
-
-                                    <StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="bolt-fill" FontSize="12" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind ViewModel.CreditsLeftText, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/></StackPanel>
-                                    <StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="bolt-fill" FontSize="11" Foreground="{StaticResource AccentOrange}"/><TextBlock Text="{x:Bind ViewModel.RequestsThisPeriodText, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/></StackPanel>
-                                    <Border Background="#1AF6A50D" CornerRadius="10" Padding="8,4"
-                                            Visibility="{x:Bind VisibilityFor(ViewModel.ShowPackBoost), Mode=OneWay}">
-                                        <TextBlock Text="{x:Bind ViewModel.PackBoostText, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource AccentOrange}"/>
-                                    </Border>
                                 </StackPanel>
-                            </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
 
@@ -1805,18 +1842,18 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Every plan includes live assistance and instant meeting recaps." TextWrapping="Wrap"
-                                           FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/>
-                                <TextBlock Grid.Column="1" Text="Secure checkout" FontSize="9.5" FontWeight="SemiBold"
-                                           Foreground="{StaticResource TextMuted}" HorizontalAlignment="Right"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right">
+                                    <controls:AppIcon Glyph="lock-simple" FontSize="10" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="Secure checkout" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource TextMuted}"/>
+                                </StackPanel>
                             </Grid>
 
                             <ItemsControl ItemsSource="{x:Bind ViewModel.PlanCards, Mode=OneWay}">
                                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><controls:AdaptiveCardPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="services:PlanCardModel">
-                                        <Border Background="{x:Bind PlanSurfaceBrush}" CornerRadius="16" Padding="14"
-                                                BorderBrush="{StaticResource CardBorder}" BorderThickness="1">
+                                        <Border Background="{x:Bind PlanSurfaceBrush}" CornerRadius="16" Padding="16"
+                                                BorderBrush="{x:Bind PlanBorderBrush}" BorderThickness="1">
                                             <Grid RowSpacing="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                                                 <!-- Header: plan name + semantic badges -->
                                                 <controls:ChipFlowPanel Grid.Row="0" CenterRows="False" Spacing="7">
@@ -1838,24 +1875,25 @@
 
                                                 <StackPanel Grid.Row="1" Spacing="1">
                                                     <controls:AnimatedPriceText Text="{x:Bind PriceText, Mode=OneWay}" Foreground="{StaticResource TextPrimary}"/>
-                                                    <TextBlock Loaded="BillingDetail_Loaded" Text="{x:Bind BillingDetailText, Mode=OneWay}" FontSize="8.5" Foreground="{StaticResource TextMuted}"
+                                                    <TextBlock Loaded="BillingDetail_Loaded" Text="{x:Bind BillingDetailText, Mode=OneWay}" FontSize="10" FontWeight="Medium" Foreground="{StaticResource TextSecondary}"
                                                                Visibility="{x:Bind ShowBillingDetail, Mode=OneWay}"/>
                                                 </StackPanel>
                                                 <TextBlock Grid.Row="2" Text="{x:Bind Tagline}" FontSize="10" FontWeight="Medium"
                                                            Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/>
 
-                                                <StackPanel Grid.Row="3" Spacing="5" VerticalAlignment="Top">
+                                                <StackPanel Grid.Row="3" Spacing="6" VerticalAlignment="Top">
+                                                    <Border Height="1" Background="{StaticResource Divider}" Margin="0,0,0,4"/>
                                                     <StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="bolt-fill" FontSize="11" Foreground="{StaticResource AccentOrange}"/><TextBlock Text="{x:Bind CreditsText}" FontSize="10.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
                                                     <StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="profiles" FontSize="11" Foreground="{StaticResource AccentBlue}"/><TextBlock Text="{x:Bind ProfilesText}" FontSize="10.5" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/></StackPanel>
                                                 </StackPanel>
 
                                                 <!-- Upgrade button; a lower tier is a quiet link that reviews the switch in the app -->
                                                 <Button Grid.Row="4" Visibility="{x:Bind SwitchLinkVisibility}" Click="PlanAction_Click"
+                                                        Style="{StaticResource SubscriptionActionStyle}"
                                                         AutomationProperties.Name="{x:Bind SwitchLinkAutomationName}"
-                                                        HorizontalAlignment="Stretch" MinHeight="30" Padding="0,6"
-                                                        Background="Transparent" BorderThickness="0">
-                                                    <TextBlock Text="{x:Bind SwitchLinkText}" FontSize="10.5" FontWeight="Medium" TextDecorations="Underline"
-                                                               Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center"/>
+                                                        HorizontalAlignment="Stretch" MinHeight="30" Padding="0,6">
+                                                    <TextBlock FontSize="10.5" FontWeight="SemiBold"
+                                                               Foreground="{StaticResource TextPrimary}" HorizontalAlignment="Center"><Run Text="{x:Bind SwitchLinkText}"/><Run Text="  →"/></TextBlock>
                                                 </Button>
                                                 <Button Grid.Row="4" Visibility="{x:Bind PlanButtonVisibility}" Style="{StaticResource SubscriptionActionStyle}" IsEnabled="{x:Bind CanChoosePlan}" AutomationProperties.Name="{x:Bind PlanActionText}"
                                                         Click="PlanAction_Click"
@@ -1900,10 +1938,11 @@
                                                                Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
                                                 <StackPanel Spacing="3"><TextBlock Text="{x:Bind CreditsDisplay}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/><TextBlock Text="Cloud usage balance" FontSize="10" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind PriceUsdText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,1,0,0"/></StackPanel>
-                                                <controls:PrimaryPillButton HorizontalAlignment="Stretch"
+                                                <Button HorizontalAlignment="Stretch" Style="{StaticResource SubscriptionActionStyle}"
+                                                        MinHeight="30" Foreground="{StaticResource TextPrimary}"
                                                         Click="PackAction_Click"
                                                         CommandParameter="{x:Bind Id}"
-                                                        AutomationProperties.Name="Buy credit pack"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="plus-circle" FontSize="12"/><TextBlock Text="Buy credits"/></StackPanel></controls:PrimaryPillButton>
+                                                        AutomationProperties.Name="Buy credit pack"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="plus-circle" FontSize="12" Foreground="{StaticResource AccentOrange}"/><TextBlock Text="Buy credits"/></StackPanel></Button>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -1938,7 +1977,7 @@
                         <StackPanel Spacing="10">
                             <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <Button AutomationProperties.Name="Manage billing" Visibility="{x:Bind ViewModel.BillingPeriodVisibility, Mode=OneWay}" Style="{StaticResource SubscriptionActionStyle}" Command="{x:Bind ViewModel.OpenBillingPortalCommand}" HorizontalAlignment="Stretch"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="&#xE8EA;" FontSize="12"/><TextBlock Text="Manage billing"/></StackPanel></Button>
-                                <Button Grid.Column="1" AutomationProperties.Name="Check for purchases" Style="{StaticResource SubscriptionActionStyle}" Command="{x:Bind ViewModel.RefreshSubscriptionCommand}" HorizontalAlignment="Stretch"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="refresh" FontSize="12"/><TextBlock Text="Check for Purchases"/></StackPanel></Button>
+                                <Button Grid.Column="1" AutomationProperties.Name="Check for purchases" Style="{StaticResource SubscriptionActionStyle}" Command="{x:Bind ViewModel.RefreshSubscriptionCommand}" HorizontalAlignment="Stretch"><StackPanel Orientation="Horizontal" Spacing="5"><controls:AppIcon Glyph="refresh" FontSize="12"/><TextBlock Text="Check for purchases"/></StackPanel></Button>
                             </Grid>
                             <HyperlinkButton Content="{x:Bind ViewModel.CancellationActionText, Mode=OneWay}" Visibility="{x:Bind ViewModel.CancellationActionVisibility, Mode=OneWay}" Click="CancelSubscription_Click" HorizontalAlignment="Right" FontSize="10" Padding="0" Foreground="{StaticResource TextMuted}"/>
                         </StackPanel>

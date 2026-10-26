@@ -785,6 +785,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             let on = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "on" })?.value != "0"
             UserDefaults.standard.set(on, forKey: "isStealthMode")
+        case "/credits":
+            // `?left=40` previews a low balance on the Plans page; `?left=real` restores it.
+            let left = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "left" })?.value
+            SubscriptionService.shared.debugCreditsLeftOverride = left.flatMap(Double.init)
         case "/seed-history":
             MeetingReportService.shared.seedSampleHistory()
         case "/clear-samples":
