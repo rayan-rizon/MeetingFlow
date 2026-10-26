@@ -6,15 +6,15 @@ let handler: (r:Request)=>Promise<Response>;
 Deno.serve = ((h:typeof handler)=>{handler=h;}) as typeof Deno.serve;
 await import('../../supabase/functions/create-checkout/index.ts');
 let promo:any, reservationAllowed=true, stripeCalls:Array<{path:string,params:URLSearchParams}>=[];
-let snapshotError=false; let snapshot:any; let rpcCalls:Array<{name:string,args:any}>=[];
+let snapshotError=false; let canBuyPacks=true; let snapshot:any; let rpcCalls:Array<{name:string,args:any}>=[];
 const uuid='11111111-1111-4111-8111-111111111111';
 function reset(){
  promo={id:uuid,discount_percent:25,valid_from:null,valid_until:null,max_redemptions:3,current_redemptions:0,applicable_plans:null,stripe_coupon_id:null,is_active:true};
- reservationAllowed=true; stripeCalls=[]; snapshotError=false;rpcCalls=[];snapshot={pack_name:'Boost',amount_cents:499,credits:660};
+ reservationAllowed=true; stripeCalls=[]; snapshotError=false;canBuyPacks=true;rpcCalls=[];snapshot={pack_name:'Boost',amount_cents:499,credits:660};
  setClient({auth:{getUser:async()=>({data:{user:{id:uuid,email:'test@example.test'}},error:null})},
  from(table:string){const q:any={select(){return q},eq(){return q},update(){return q},limit(){return q},
   async maybeSingle(){return q.single()},async single(){return {error:null,data:table==='profiles'?{country_code:'US'}:table==='credit_packs'?{id:'boost',name:'Boost',credits:660,price_usd_cents:499,stripe_price_id_usd:'price_pack'}:table==='subscription_plans'?{id:'pro',name:'Pro',price_usd_cents:1499,price_usd_annual_cents:14999,stripe_price_id_usd:'price_monthly',stripe_price_id_usd_annual:'price_annual'}:table==='promo_codes'?promo:table==='user_subscriptions'?{stripe_customer_id:'cus_test',stripe_subscription_id:null,status:'active'}:null}},then(resolve:any){return Promise.resolve({data:null,error:null}).then(resolve)}};return q},
- async rpc(name:string,args:any){rpcCalls.push({name,args});return {error:name==='prepare_credit_pack_order'&&snapshotError?{message:'unavailable'}:null,data:name==='prepare_credit_pack_order'?snapshot:name==='claim_checkout_intent'?[{allowed:true}]:name==='reserve_promo_redemption'?(reservationAllowed?uuid:null):true}}});
+ async rpc(name:string,args:any){rpcCalls.push({name,args});return {error:name==='prepare_credit_pack_order'&&snapshotError?{message:'unavailable'}:null,data:name==='prepare_credit_pack_order'?snapshot:name==='claim_checkout_intent'?[{allowed:true}]:name==='reserve_promo_redemption'?(reservationAllowed?uuid:null):name==='can_buy_credit_packs'?canBuyPacks:true}}});
  globalThis.fetch=async (input:any, init:any)=>{
   const path=new URL(String(input)).pathname; const params=new URLSearchParams(init?.body);stripeCalls.push({path,params});
   if(path.startsWith('/v1/prices/'))return Response.json({id:path.split('/').at(-1),active:true,currency:'usd',product:'prod_pack',unit_amount:path.endsWith('price_pack')?499:path.endsWith('price_annual')?14999:1499,recurring:{interval:path.endsWith('price_annual')?'year':'month',interval_count:1}});
@@ -58,6 +58,13 @@ Deno.test('pack Checkout preserves the offer before Stripe and binds its purchas
  assert.equal(session.params.get('metadata[order_id]'),uuid);assert.equal(session.params.get('payment_intent_data[metadata][order_id]'),uuid);
  reset();snapshotError=true;
  assert.equal((await checkout({plan_id:undefined,pack_id:'boost',promo_code:undefined})).status,500);
+ assert.equal(stripeCalls.length,0);
+});
+Deno.test('a free account cannot open pack Checkout',async()=>{
+ reset();canBuyPacks=false;
+ const response=await checkout({plan_id:undefined,pack_id:'boost',promo_code:undefined});
+ assert.equal(response.status,403);assert.equal((await response.json()).code,'subscription_required');
+ assert.equal(rpcCalls.some(c=>c.name==='prepare_credit_pack_order'||c.name==='claim_checkout_intent'),false);
  assert.equal(stripeCalls.length,0);
 });
 Deno.test('a retried pack Checkout keeps the original price instead of the changed catalogue',async()=>{

@@ -20,7 +20,7 @@ import {
   num,
   pct,
 } from "@/components/console/kit";
-import { getAccountSnapshot } from "@/lib/account";
+import { getAccountSnapshot, packExpiryHint } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
@@ -108,7 +108,7 @@ export default async function UsagePage() {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard/usage");
 
-  const { plan, usage, packCredits } = snapshot;
+  const { plan, usage, packCredits, credit } = snapshot;
   const creditLimit =
     plan?.credit_limit ?? 0;
 
@@ -215,7 +215,7 @@ export default async function UsagePage() {
         <RailCell
           label="Add-on balance"
           value={num(packCredits, Number.isInteger(packCredits) ? 0 : 1)}
-          sub="Non-expiring pack credits"
+          sub={packExpiryHint(credit, packCredits)}
         />
 
         <RailCell

@@ -22,7 +22,7 @@ try {
     plugins: [{ name: 'usage-fixtures', setup(b) {
       b.onResolve({ filter: /^@\/lib\/(account|supabase\/server)$/ }, args => ({ path: args.path, namespace: 'fixture' }));
       b.onLoad({ filter: /.*/, namespace: 'fixture' }, args => ({ contents: args.path.endsWith('account')
-        ? `export const getAccountSnapshot=async()=>globalThis.${fixtureKey}.snapshot;`
+        ? `export const getAccountSnapshot=async()=>globalThis.${fixtureKey}.snapshot;export const packExpiryHint=()=>'Valid 30 days';`
         : `export const createClient=async()=>({rpc:async(name,args)=>{globalThis.${fixtureKey}.calls.push({name,args});return {data:globalThis.${fixtureKey}.dashboard,error:null}}});`, loader: 'js' }));
     } }], logLevel: 'silent' });
   const Page = require(path.join(temporary, 'page.cjs')).default;

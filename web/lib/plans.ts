@@ -175,7 +175,7 @@ export const PRICING_FAQ = [
   },
   {
     q: "What happens to unused credits?",
-    a: "Plan credits reset at the start of each billing cycle and do not roll over. Credits you buy as a top-up pack never expire, and are only used once the monthly allowance runs out.",
+    a: "Plan credits reset at the start of each billing cycle and do not roll over. Paid plans can add a Credit Boost pack: its credits last 30 days and are only used once the monthly allowance runs out.",
   },
   {
     q: "What uses credits, and how do I make them last?",

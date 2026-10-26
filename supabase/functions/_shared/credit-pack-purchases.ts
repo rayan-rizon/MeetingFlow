@@ -2,6 +2,10 @@
 // These paths may run concurrently; only the SQL transaction grants credits.
 export const PURCHASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Shown when an account without a paid plan tries to buy a Credit Boost pack. */
+export const CREDIT_PACKS_NEED_PLAN =
+  "Credit Boost packs are for paid plans. Choose a plan to get more credits every month.";
+
 export async function fulfillPackPayment(db: any, payment: {
   userId: string; packId: string; orderId?: string; sessionId: string;
   paymentIntentId: string; amount: number; currency: string;

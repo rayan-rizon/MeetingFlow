@@ -130,9 +130,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       {
         symptom: "I need more credits before my cycle resets",
         cause:
-          "Top-up packs exist for this. Pack credits never expire and are used only after the monthly allowance is gone.",
+          "Paid plans can add a Credit Boost pack for this. Boost credits last 30 days and are used only after the monthly allowance is gone.",
         steps: [
-          "Open Dashboard → Billing and choose a pack.",
+          "Open Dashboard → Billing and choose a Boost pack. On Free, choose a plan instead.",
           "If you are regularly running out, upgrading is better value per credit than repeat top-ups.",
         ],
         link: { label: "Compare plans", href: "/pricing" },

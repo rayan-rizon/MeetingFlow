@@ -96,13 +96,14 @@ const requestId = "22222222-2222-4222-8222-222222222222";
 let topupOrder: Record<string, any>;
 let topupAttempt: Record<string, any> | null;
 let granted = false;
+let canBuyPacks = true;
 let catalogue = { id: "boost", name: "Boost", credits: 400, price_usd_cents: 499, is_active: true };
 function paidIntent() {
   return { id: "pi_test", status: "succeeded", amount: 499, amount_received: 499, currency: "usd", customer: "cus_test",
     metadata: { app: "meeting-flow", source: "quick_top_up", supabase_user_id: user, request_id: requestId, order_id: requestId, pack_id: "boost" } };
 }
 function resetTopup() {
-  reset(); admissionAllowed = true; admissionError = false; cancelConfirmed = true; grantError = false; granted = false;legacyUnsettled=false;
+  reset(); admissionAllowed = true; admissionError = false; cancelConfirmed = true; grantError = false; granted = false;legacyUnsettled=false;canBuyPacks=true;
   catalogue = { id: "boost", name: "Boost", credits: 400, price_usd_cents: 499, is_active: true };
   topupAttempt = null;
   topupOrder = { id: requestId, user_id: user, pack_id: "boost", source: "quick_top_up", pack_name: "Boost", credits: 400, amount_cents: 499,
@@ -140,7 +141,8 @@ function resetTopup() {
       if(name==="resolve_quick_top_up" && topupAttempt) topupAttempt.payment_intent_id=args.p_payment_intent_id;
       if(name==="fulfill_credit_pack_order" && !grantError) {granted=true;topupOrder.fulfilled_at=new Date().toISOString();}
       return Promise.resolve({data:name==="prepare_credit_pack_order"?topupOrder:name==="dispatch_credit_pack_order"?admissionAllowed
-        :name==="find_unsettled_credit_pack_attempt"?(legacyUnsettled?{request_id:requestId}:null):0,
+        :name==="find_unsettled_credit_pack_attempt"?(legacyUnsettled?{request_id:requestId}:null)
+        :name==="can_buy_credit_packs"?canBuyPacks:0,
         error:name==="dispatch_credit_pack_order"&&admissionError?{message:"unavailable"}:name==="fulfill_credit_pack_order"&&grantError?{message:"grant unavailable"}:null});
     },
   });
@@ -168,6 +170,13 @@ Deno.test("saved-card preview binds an immutable purchase and confirmed grant",a
   assert.deepEqual(await(await topup(topupRequest())).json(),{status:"succeeded",credits:400,request_id:requestId});
   assert.ok(calls.includes("fulfill_credit_pack_order"));
   assert.equal(writes.find(x=>x.name==="resolve_quick_top_up")?.args.p_state,"succeeded");
+});
+Deno.test("a free account gets no saved-card offer and is never charged",async()=>{
+  resetTopup(); canBuyPacks=false;
+  const response=await topup(topupRequest("preview"));
+  assert.equal(response.status,403);assert.equal((await response.json()).code,"subscription_required");
+  assert.equal(calls.includes("prepare_credit_pack_order"),false);
+  assert.equal(calls.some(x=>x.startsWith("https://")),false);
 });
 Deno.test("legacy clients use Checkout; cap and admission errors never charge",async()=>{
   resetTopup();

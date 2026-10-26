@@ -134,7 +134,7 @@ export function CreditPackSelector({
         })}
       </div>
       <p className="text-xs leading-relaxed text-ink-faint text-pretty">
-        Pack credits are used only after your monthly allowance and do not expire.
+        Pack credits are used only after your monthly allowance, and expire 30 days after purchase.
         Local transcription does not use pack credits. Cloud transcription and AI work are billed from this balance.
       </p>
     </div>

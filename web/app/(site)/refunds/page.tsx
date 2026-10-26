@@ -95,7 +95,8 @@ export default function RefundsPage() {
 
       <h2 id="packs">Credit packs</h2>
       <ul>
-        <li>Pack credits do not expire, and are consumed only after your monthly allowance runs out.</li>
+        <li>Credit Boost packs are available to paid plans only.</li>
+        <li>Pack credits expire 30 days after purchase, and are consumed only after your monthly allowance runs out. Credits that expire unused are not refunded. Pack credits bought before 26 October 2026 do not expire.</li>
         <li>
           An <strong>entirely unused pack</strong> can be refunded within 14 days
           of purchase.

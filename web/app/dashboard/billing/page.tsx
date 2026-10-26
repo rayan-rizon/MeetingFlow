@@ -29,7 +29,7 @@ import {
   CreditPackSelector,
   type CreditPack,
 } from "@/components/app/credit-pack-selector";
-import { formatDate, getAccountSnapshot, syncSubscriptionWithStripe } from "@/lib/account";
+import { canBuyCreditPacks, formatDate, getAccountSnapshot, syncSubscriptionWithStripe } from "@/lib/account";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { formatMoney } from "@/lib/plans";
@@ -123,6 +123,7 @@ export default async function BillingPage({
     []) as CreditPack[];
   const packBalance = packCredits;
   const isPaid = (plan?.price_usd_cents ?? 0) > 0;
+  const canBuyPacks = canBuyCreditPacks(credit, plan);
   const cancelling = Boolean(subscription?.cancel_at_period_end);
   const pastDue =
     subscription?.status === "past_due" || subscription?.status === "unpaid";
@@ -221,14 +222,25 @@ export default async function BillingPage({
               You&apos;re out of credits
             </p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-danger/85">
-              Add a{" "}
-              <a href="#credit-packs" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
-                credit pack
-              </a>{" "}
-              to keep going right away, or{" "}
-              <a href="#plans" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
-                upgrade your plan
-              </a>
+              {canBuyPacks ? (
+                <>
+                  Add a{" "}
+                  <a href="#credit-packs" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
+                    Boost pack
+                  </a>{" "}
+                  to keep going right away, or{" "}
+                  <a href="#plans" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
+                    upgrade your plan
+                  </a>
+                </>
+              ) : (
+                <>
+                  <a href="#plans" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
+                    Choose a plan
+                  </a>{" "}
+                  to keep going right away
+                </>
+              )}
               .{resetsAt ? ` Your monthly credits refill on ${formatDate(resetsAt)}.` : ""}{" "}
               A meeting already in progress can finish on a small overdraft,
               repaid from your next pack.
@@ -246,11 +258,23 @@ export default async function BillingPage({
               {pct(usedShare)} of this month&apos;s credits used
             </p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-warn/85">
-              A{" "}
-              <a href="#credit-packs" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
-                credit pack
-              </a>{" "}
-              never expires and is only used once your allowance runs out.
+              {canBuyPacks ? (
+                <>
+                  A{" "}
+                  <a href="#credit-packs" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
+                    Boost pack
+                  </a>{" "}
+                  lasts 30 days and is only used once your allowance runs out.
+                </>
+              ) : (
+                <>
+                  A{" "}
+                  <a href="#plans" className="underline underline-offset-2 hover:opacity-80 active:opacity-60">
+                    paid plan
+                  </a>{" "}
+                  gives you more credits every month.
+                </>
+              )}
               {resetsAt ? ` Allowance refills ${formatDate(resetsAt)}.` : ""}
             </p>
           </div>
@@ -408,15 +432,17 @@ export default async function BillingPage({
         </Deck>
       </div>
 
-      <section id="credit-packs" className="space-y-3 scroll-mt-20 sm:scroll-mt-24">
-        <PageHead
-          as="h2"
-          eyebrow="Add-on balance"
-          title="Credit packs"
-          description="For a heavy week without moving to a larger monthly plan."
-        />
-        <CreditPackSelector packs={packs} />
-      </section>
+      {canBuyPacks ? (
+        <section id="credit-packs" className="space-y-3 scroll-mt-20 sm:scroll-mt-24">
+          <PageHead
+            as="h2"
+            eyebrow="Add-on balance"
+            title="Credit Boost"
+            description="Ran out before your plan refills? A Boost covers the next meeting. For more every month, a larger plan is better value."
+          />
+          <CreditPackSelector packs={packs} />
+        </section>
+      ) : null}
 
       <section id="plans" className="space-y-3 scroll-mt-20 sm:scroll-mt-24">
         <PageHead

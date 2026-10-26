@@ -342,7 +342,9 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
         {
             ReportError(!SubscriptionService.Shared.CanUseVision
                 ? "Screen capture is not included in this plan."
-                : "You're out of credits. Add a credit pack or upgrade to keep going.");
+                : SubscriptionService.Shared.IsFreePlan
+                    ? "You're out of credits. Choose a plan to keep going."
+                    : "You're out of credits. Add a Boost pack or upgrade to keep going.");
             return;
         }
 

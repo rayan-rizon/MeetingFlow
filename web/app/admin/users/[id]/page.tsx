@@ -4,7 +4,7 @@ import { CountryFlag } from "@/components/admin/country-flag";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, History, Receipt, Sparkles } from "lucide-react";
+import { ArrowLeft, History, Receipt, Sparkles, Zap } from "lucide-react";
 import { Lifespan, Spark, StackStrip } from "@/components/console/charts";
 import {
   Blank,
@@ -31,8 +31,10 @@ import {
 import { formatDate } from "@/lib/account";
 import {
   getUserAccessState,
+  getUserCreditPacks,
   getUserDetail,
   getUserEconomics,
+  type UserCreditPack,
   getUserUsageBreakdown,
   requireAdmin,
   withAdmin,
@@ -145,6 +147,13 @@ function verdict(
   };
 }
 
+const PACK_TONE: Record<UserCreditPack["status"], SignalTone> = {
+  active: "ok",
+  used: "idle",
+  expired: "warn",
+  refunded: "danger",
+};
+
 export default async function AdminUserDetailPage({
   params,
 }: {
@@ -158,7 +167,7 @@ export default async function AdminUserDetailPage({
   }
 
   const supabase = await createClient();
-  const [session, [detail, access, economics, creditUsage, plansResult, software]] =
+  const [session, [detail, access, economics, creditUsage, plansResult, software, packs]] =
     await withAdmin(() => Promise.all([
       getUserDetail(id),
       getUserAccessState(id),
@@ -169,6 +178,7 @@ export default async function AdminUserDetailPage({
         .select("id,name,price_usd_cents")
         .order("sort_order"),
       getSoftwareAdoption(90, id),
+      getUserCreditPacks(id),
     ]));
   const planRows = requireSupabaseData(
     plansResult,
@@ -185,6 +195,8 @@ export default async function AdminUserDetailPage({
   // last_seen were measured on, so the lifespan track stays internally
   // consistent (and reading Date.now() during render would not be pure).
   const now = new Date(economics.generated_at).getTime();
+
+  const activePacks = packs.filter((pack) => pack.status === "active");
 
   const currentPlan = planRows?.find(
     (plan) => plan.id === subscription.plan_id,
@@ -433,11 +445,13 @@ export default async function AdminUserDetailPage({
           label="Credit packs"
           value={num(economics.pack_credits, 0)}
           sub={
-            economics.pack_spend_cents > 0
-              ? `${formatMoney(economics.pack_spend_cents)} spent on packs`
-              : "no packs purchased"
+            activePacks.length > 0
+              ? `${activePacks.map((pack) => pack.pack_name).join(", ")} active`
+              : economics.pack_spend_cents > 0
+                ? `${formatMoney(economics.pack_spend_cents)} spent on packs`
+                : "no packs purchased"
           }
-          tip="Non-expiring credits bought outside the subscription. These are spent before plan credits."
+          tip="Credits bought outside the subscription. Spent after plan credits, soonest-expiring first; packs bought since 26 Oct 2026 expire after 30 days."
         />
       </Rail>
 
@@ -564,6 +578,51 @@ export default async function AdminUserDetailPage({
                     </Row>
                   );
                 })}
+              </Grid>
+            )}
+          </Deck>
+
+          <Deck className="overflow-hidden">
+            <DeckHeader
+              label="Credit Boost"
+              title="Packs on this account"
+              note="Spent after plan credits, soonest-expiring first. Packs bought since 26 Oct 2026 expire 30 days after purchase."
+            />
+            {packs.length === 0 ? (
+              <Blank icon={Zap} title="No packs">
+                Credit Boost purchases appear here with what is left and when it
+                expires.
+              </Blank>
+            ) : (
+              <Grid
+                minWidth={560}
+                columns={[
+                  { key: "pack", label: "Pack" },
+                  { key: "bought", label: "Bought" },
+                  { key: "left", label: "Left", align: "right" },
+                  { key: "expires", label: "Expires", align: "right" },
+                ]}
+              >
+                {packs.map((pack) => (
+                  <Row key={pack.lot_id} className="mf-row-nudge">
+                    <Cell className="text-ink">
+                      {pack.pack_name}
+                      <Chip tone={PACK_TONE[pack.status]} className="ml-2">
+                        {pack.status}
+                      </Chip>
+                    </Cell>
+                    <Cell className={cn(NUM, "text-ink-faint")}>
+                      {formatDate(pack.purchased_at)}
+                      {pack.amount_cents ? ` · ${formatMoney(pack.amount_cents)}` : ""}
+                    </Cell>
+                    <Cell align="right" className={NUM}>
+                      {num(pack.remaining_credits, 0)} / {num(pack.granted_credits, 0)}
+                    </Cell>
+                    <Cell align="right" className={cn(NUM, "text-ink-faint")}>
+                      {pack.expires_at ? formatDate(pack.expires_at) : "never"}
+                    </Cell>
+                  </Row>
+                ))}
               </Grid>
             )}
           </Deck>

@@ -270,7 +270,7 @@ export default async function AdminPlansPage() {
         <div className="flex items-baseline justify-between gap-3">
           <h2 className={cn(MICRO, MUTED)}>Top-up packs</h2>
           <span className="text-[11px] text-ink-tertiary">
-            Non-expiring top-up credits
+            Paid-plan top-ups, valid 30 days
           </span>
         </div>
         <PacksManager

@@ -204,9 +204,12 @@ public final class SubscriptionService: ObservableObject {
     }
 
     /// The one sentence every surface shows when credits run out: what happened
-    /// and the three ways forward, in the order most people want them.
-    nonisolated public static func outOfCreditsMessage(resetsAt: Date?) -> String {
-        var message = "You're out of credits. Add a credit pack in Settings › Subscription to keep going instantly, or upgrade your plan"
+    /// and the ways forward, in the order most people want them. Boost packs are
+    /// sold to paid plans only, so Free is pointed at a plan instead.
+    nonisolated public static func outOfCreditsMessage(resetsAt: Date?, canBuyPacks: Bool = true) -> String {
+        var message = canBuyPacks
+            ? "You're out of credits. Add a Boost pack in Settings › Subscription to keep going instantly, or upgrade your plan"
+            : "You're out of credits. Choose a plan in Settings › Subscription to keep going"
         if let resetsAt {
             let formatter = DateFormatter()
             formatter.dateStyle = .medium
@@ -220,7 +223,7 @@ public final class SubscriptionService: ObservableObject {
 
     public var outOfCreditsMessage: String {
         if let freeTierRefusal { return Self.freeTierRefusalMessage(freeTierRefusal) }
-        return Self.outOfCreditsMessage(resetsAt: creditsResetDate)
+        return Self.outOfCreditsMessage(resetsAt: creditsResetDate, canBuyPacks: !isFreePlan)
     }
 
     /// Mirrors the AI endpoints' refusal text for each Free-tier admission code.
@@ -489,9 +492,9 @@ public final class SubscriptionService: ObservableObject {
     ]
 
     private let fallbackCreditPacks: [CreditPackRow] = [
-        CreditPackRow(id: "boost", name: "Boost", credits: 660, credits_bdt: 660, price_usd_cents: 499, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 10),
-        CreditPackRow(id: "plus", name: "Plus", credits: 1440, credits_bdt: 1440, price_usd_cents: 999, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 20),
-        CreditPackRow(id: "power", name: "Power", credits: 3120, credits_bdt: 3120, price_usd_cents: 1999, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 30),
+        CreditPackRow(id: "boost", name: "Boost", credits: 250, credits_bdt: 250, price_usd_cents: 499, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 10),
+        CreditPackRow(id: "plus", name: "Plus", credits: 550, credits_bdt: 550, price_usd_cents: 999, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 20),
+        CreditPackRow(id: "power", name: "Power", credits: 1200, credits_bdt: 1200, price_usd_cents: 1999, price_bdt_cents: 0, stripe_price_id_usd: nil, stripe_price_id_bdt: nil, sort_order: 30),
     ]
 
     // MARK: - Offline Grace Period

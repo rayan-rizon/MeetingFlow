@@ -284,5 +284,78 @@ try:
     for fn in ['prepare_credit_pack_order','dispatch_credit_pack_order','fulfill_credit_pack_order','update_credit_pack_dispute','claim_credit_pack_reconciliation','find_unsettled_credit_pack_attempt']:
         assert sql(f"select bool_or(has_function_privilege('authenticated',oid,'EXECUTE') or has_function_privilege('anon',oid,'EXECUTE')) from pg_proc where proname='{fn}';")=='f'
     print('PASS wallet journal reconciles / service-only contracts / append-only journal permissions')
+
+    # 30-day Boost expiry. An order prepared before the policy keeps its promise.
+    for n in range(1100, 1110):
+        add_user(n)
+    sql(f"insert into test_entitlements values('{uid(1100)}','starter'),('{uid(1102)}','pro'),('{uid(1103)}','starter');")
+    before_policy = order(1100)
+    sql(f"insert into credit_pack_balances(user_id,available_credits) values('{uid(1101)}',70);")
+    sql(source("*_credit_boost_30_day_expiry.sql"))
+    def lots(n):
+        return sql(f"select string_agg(remaining_credits||':'||coalesce(extract(day from expires_at-created_at)::int::text,'never'),',' order by id) from credit_pack_lots where user_id='{uid(n)}';")
+    def in_step():
+        return sql('''select count(*) from credit_pack_balances b where abs(b.available_credits-coalesce((select sum(l.remaining_credits)
+          from credit_pack_lots l where l.user_id=b.user_id),0))>0.0001;''')=='0'
+    assert lots(1101)=='70:never' and in_step()
+    assert sql("select credits from credit_packs where id='boost';")=='250'
+
+    # Free accounts cannot open a new order; a replayed one keeps its contract.
+    assert 'MF402' in sql(f"\\set VERBOSITY verbose\nselect prepare_credit_pack_order('{uid(1101)}','{uuid.uuid4()}','boost','checkout',499,250);",fails=True)
+    sql(f"select prepare_credit_pack_order('{uid(1100)}','{uuid.uuid4()}','boost','checkout',499,400);",fails=True)
+    assert sql(f"select can_buy_credit_packs('{uid(1100)}'), can_buy_credit_packs('{uid(1101)}');")=='t|f'
+    assert fulfill(1100, before_policy, 'pi_before_policy')=='t' and lots(1100)=='400:never'
+    def new_order(n, payment):
+        key=str(uuid.uuid4())
+        sql(f"select prepare_credit_pack_order('{uid(n)}','{key}','boost','checkout',499,250);")
+        return fulfill(n, key, payment)
+    assert new_order(1100, 'pi_after_policy')=='t' and lots(1100)=='400:never,250:30'
+    print('PASS subscriber-only packs / new sizes / pre-policy orders keep never-expiring credits')
+
+    # Soonest-expiring first; refunds go back where they came from.
+    sql(f"update credit_pack_balances set available_credits=available_credits-100 where user_id='{uid(1100)}';")
+    assert lots(1100)=='400:never,150:30'
+    sql(f"update credit_pack_balances set available_credits=available_credits+40 where user_id='{uid(1100)}';")
+    assert lots(1100)=='400:never,190:30'
+    sql(f"update credit_pack_balances set available_credits=available_credits-250 where user_id='{uid(1100)}';")
+    assert lots(1100)=='340:never,0:30' and balance(1100)==340
+    sql(f"update credit_pack_balances set available_credits=available_credits+10 where user_id='{uid(1100)}';")
+    assert lots(1100)=='340:never,10:30', lots(1100)
+    print('PASS soonest-expiring spend order / refunds never become never-expiring credit')
+
+    # Expiry removes exactly the lot's remainder and journals it.
+    assert new_order(1102, 'pi_expiring')=='t' and new_order(1102, 'pi_later')=='t'
+    sql(f"update credit_pack_balances set available_credits=available_credits-50 where user_id='{uid(1102)}';")
+    sql("update credit_pack_lots set expires_at=now()-interval '1 second' where payment_intent_id='pi_expiring';")
+    assert sql(f"select expire_credit_pack_lots('{uid(1102)}');")=='1' and balance(1102)==250
+    assert sql("select remaining_credits, expired_credits, expired_at is not null from credit_pack_lots where payment_intent_id='pi_expiring';")=='0|200|t'
+    assert sql(f"select sum(available_delta) from credit_pack_wallet_events where user_id='{uid(1102)}' and reason='expiry';")=='-200'
+    assert sql("select expire_credit_pack_lots();")=='0'
+    # A late refund to an expired purchase is swept again, never kept.
+    sql("update credit_pack_lots set expires_at=now()-interval '1 second' where payment_intent_id='pi_later';")
+    sql(f"select expire_credit_pack_lots('{uid(1102)}');")
+    sql(f"update credit_pack_balances set available_credits=available_credits+5 where user_id='{uid(1102)}';")
+    sql(f"select expire_credit_pack_lots('{uid(1102)}');")
+    assert balance(1102)==0 and in_step()
+    print('PASS 30-day expiry sweep / journal / late refunds to expired credit')
+
+    # A refunded purchase loses its own credits, not an older never-expiring lot.
+    sql(f"insert into credit_pack_balances(user_id,available_credits) values('{uid(1103)}',60);")
+    assert new_order(1103, 'pi_refunded')=='t'
+    assert sql("select revoke_credit_pack_purchase('pi_refunded',1);")=='250' and lots(1103)=='60:never,0:30'
+    assert sql("select has_function_privilege('authenticated','expire_credit_pack_lots(uuid)','EXECUTE') or has_table_privilege('authenticated','credit_pack_lots','SELECT');")=='f'
+    assert in_step()
+    assert sql('''select count(*) from credit_pack_balances b where abs(b.available_credits-coalesce((select sum(e.available_delta) from credit_pack_wallet_events e where e.user_id=b.user_id),0))>0.0001;''')=='0'
+    print('PASS reversals hit their own purchase / lots and journal stay in step with every balance')
+
+    # Support sees which pack each credit came from and why it is gone.
+    sql("create function is_staff(p_user uuid default null) returns boolean language sql as $$ select coalesce(current_setting('test.admin',true),'')='on'; $$;")
+    sql(f"set test.admin='off'; select * from admin_user_credit_packs('{uid(1100)}');",fails=True)
+    packs=lambda n: sql(f"set test.admin='on'; select string_agg(pack_name||':'||status||':'||remaining_credits||':'||(expires_at is null),',' order by lot_id) from admin_user_credit_packs('{uid(n)}');").splitlines()[-1]
+    assert packs(1100)=='Boost:active:340:true,Boost:active:10:false', packs(1100)
+    assert packs(1101)=='Earlier balance:active:70:true'
+    assert packs(1102)=='Boost:expired:0:false,Boost:expired:0:false', packs(1102)
+    assert packs(1103)=='Earlier balance:active:60:true,Boost:refunded:0:false', packs(1103)
+    print('PASS admin pack view: names, status and expiry per purchase')
 finally:
     sql(f'drop database {DB} with (force);', "postgres")

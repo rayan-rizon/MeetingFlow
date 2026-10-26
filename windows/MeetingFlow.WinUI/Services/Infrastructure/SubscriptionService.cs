@@ -40,9 +40,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     }
     private static readonly List<CreditPackRow> FallbackCreditPacks =
     [
-        new("boost", "Boost", 660, 660, 499, 0, null, null, 10),
-        new("plus", "Plus", 1440, 1440, 999, 0, null, null, 20),
-        new("power", "Power", 3120, 3120, 1999, 0, null, null, 30),
+        new("boost", "Boost", 250, 250, 499, 0, null, null, 10),
+        new("plus", "Plus", 550, 550, 999, 0, null, null, 20),
+        new("power", "Power", 1200, 1200, 1999, 0, null, null, 30),
     ];
 
     // ── Dispatcher ────────────────────────────────────────
@@ -347,10 +347,13 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     public DateTimeOffset? CreditsResetAt => CreditStatus?.ResetsAt;
     public bool IsInPaymentGrace => CreditStatus?.InPaymentGrace ?? false;
 
-    /// <summary>The one sentence every surface shows when credits run out. macOS parity.</summary>
-    public static string OutOfCreditsMessageFor(DateTimeOffset? resetsAt)
+    /// <summary>The one sentence every surface shows when credits run out. Boost packs are
+    /// sold to paid plans only, so Free is pointed at a plan instead. macOS parity.</summary>
+    public static string OutOfCreditsMessageFor(DateTimeOffset? resetsAt, bool canBuyPacks = true)
     {
-        var message = "You're out of credits. Add a credit pack in Settings › Subscription to keep going instantly, or upgrade your plan";
+        var message = canBuyPacks
+            ? "You're out of credits. Add a Boost pack in Settings › Subscription to keep going instantly, or upgrade your plan"
+            : "You're out of credits. Choose a plan in Settings › Subscription to keep going";
         return resetsAt is { } date
             ? $"{message} — your monthly credits refill on {date.ToLocalTime():MMM d, yyyy}."
             : message + ".";
@@ -358,7 +361,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
     public string OutOfCreditsMessage => FreeTierRefusal is { } reason
         ? FreeTierRefusalMessage(reason)
-        : OutOfCreditsMessageFor(CreditsResetAt);
+        : OutOfCreditsMessageFor(CreditsResetAt, !IsFreePlan);
 
     /// <summary>Mirrors the AI endpoints' text for each Free-tier admission code.</summary>
     public static string FreeTierRefusalMessage(string reason) => reason switch

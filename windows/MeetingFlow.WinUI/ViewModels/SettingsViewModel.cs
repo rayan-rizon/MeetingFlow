@@ -1746,7 +1746,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     public string CreditPackButtonText => "Buy credits";
 
-    public bool CreditPackPurchaseAvailable => SupabaseService.Shared.IsAuthenticated;
+    public bool CreditPackPurchaseAvailable => SupabaseService.Shared.IsAuthenticated && !Sub.IsFreePlan;
+    /// <summary>Credit Boost packs are sold to paid plans only.</summary>
+    public bool ShowCreditBoosts => IsAuthenticated && !Sub.IsFreePlan;
 
     private void RebuildPlanCards()
     {
@@ -1881,6 +1883,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CreditPacks));
         OnPropertyChanged(nameof(PackCreditsAvailableText));
         OnPropertyChanged(nameof(CreditPackPurchaseAvailable));
+        OnPropertyChanged(nameof(ShowCreditBoosts));
     }
 
     private void HandleProfileManagerChanged(object? sender, PropertyChangedEventArgs e)
@@ -2075,6 +2078,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private void HandleSupabaseStateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         OnPropertyChanged(nameof(IsAuthenticated));
+        OnPropertyChanged(nameof(ShowCreditBoosts));
         OnPropertyChanged(nameof(CanApplyPromo));
         OnPropertyChanged(nameof(CurrentUserEmail));
         OnPropertyChanged(nameof(CurrentUserName));

@@ -162,7 +162,7 @@ function PackForm({
           ) : null}
         </div>
         <span className="text-[11px] text-ink-tertiary">
-          Top-up credits never expire and activate after monthly allowances
+          Paid plans only. Credits expire 30 days after purchase and activate after monthly allowances
         </span>
       </div>
     </form>

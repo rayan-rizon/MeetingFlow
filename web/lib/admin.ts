@@ -763,6 +763,26 @@ export function getUserEconomics(userId: string) {
   return rpc<UserEconomics>("admin_user_economics", { p_user: userId });
 }
 
+export type UserCreditPack = {
+  lot_id: number;
+  pack_id: string | null;
+  pack_name: string;
+  amount_cents: number | null;
+  purchased_at: string;
+  granted_credits: number;
+  remaining_credits: number;
+  expired_credits: number;
+  revoked_credits: number;
+  /** Null for balances bought before the 30-day policy: they never expire. */
+  expires_at: string | null;
+  status: "active" | "used" | "expired" | "refunded";
+};
+
+/** Every Credit Boost purchase on an account, newest first. */
+export function getUserCreditPacks(userId: string) {
+  return rpc<UserCreditPack[]>("admin_user_credit_packs", { p_user: userId });
+}
+
 /* ── Operator incident surface ────────────────────────────────────────────── */
 
 export type ProviderIncident = {

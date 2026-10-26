@@ -102,7 +102,7 @@ final class ProxyErrorMappingTests: XCTestCase {
         }
         let text = message ?? ""
         XCTAssertFalse(text.contains("Usage limit exceeded"))
-        XCTAssertTrue(text.contains("credit pack"))
+        XCTAssertTrue(text.contains("Boost pack"))
         XCTAssertTrue(text.contains("upgrade"))
     }
 
@@ -111,6 +111,13 @@ final class ProxyErrorMappingTests: XCTestCase {
         let message = SubscriptionService.outOfCreditsMessage(resetsAt: resetsAt)
         XCTAssertTrue(message.contains("refill on"))
         XCTAssertTrue(message.contains("2026"))
+    }
+
+    func testOutOfCreditsMessageOffersFreeAPlanNotABoostPack() {
+        let message = SubscriptionService.outOfCreditsMessage(resetsAt: nil, canBuyPacks: false)
+        XCTAssertFalse(message.contains("Boost"))
+        XCTAssertTrue(message.contains("Choose a plan"))
+        XCTAssertTrue(SubscriptionService.outOfCreditsMessage(resetsAt: nil).contains("Boost pack"))
     }
 
     func testRetryAfterHeaderIsHonouredWhenTheBodyOmitsIt() {

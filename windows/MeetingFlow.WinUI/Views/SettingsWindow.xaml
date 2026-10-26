@@ -1878,10 +1878,10 @@
                     <!-- Credit packs — macOS SubscriptionView parity. These are
                          non-expiring top-ups and use the same server-backed pack
                          catalogue and create-checkout pack_id contract. -->
-                    <Border Style="{StaticResource GlassCard}" CornerRadius="16" Padding="14" Visibility="{x:Bind VisibilityFor(ViewModel.IsAuthenticated), Mode=OneWay}">
+                    <Border Style="{StaticResource GlassCard}" CornerRadius="16" Padding="14" Visibility="{x:Bind VisibilityFor(ViewModel.ShowCreditBoosts), Mode=OneWay}">
                         <StackPanel Spacing="10">
                             <Grid ColumnSpacing="8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <StackPanel Spacing="2"><StackPanel Orientation="Horizontal" Spacing="8"><controls:AppIcon Glyph="boost" FontSize="16"/><TextBlock Text="Credit boosts" FontSize="14" FontWeight="Bold"/></StackPanel><TextBlock Text="Non-expiring credits for heavier meeting days." FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
+                                <StackPanel Spacing="2"><StackPanel Orientation="Horizontal" Spacing="8"><controls:AppIcon Glyph="boost" FontSize="16"/><TextBlock Text="Credit boosts" FontSize="14" FontWeight="Bold"/></StackPanel><TextBlock Text="Ran out before your plan refills? Credits last 30 days." FontSize="10.5" FontWeight="Medium" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
                                 <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="10" Background="#1A34D399" Padding="8,4" Visibility="{x:Bind ViewModel.ShowPackBoost, Mode=OneWay}"><TextBlock Text="{x:Bind ViewModel.PackCreditsAvailableText, Mode=OneWay}" FontSize="10" FontFamily="Consolas" FontWeight="Bold" Foreground="{StaticResource AccentGreen}"/></Border>
                             </Grid>
                             <ItemsControl ItemsSource="{x:Bind ViewModel.CreditPacks, Mode=OneWay}">
@@ -1909,7 +1909,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Glyph="shield" FontSize="10" Foreground="{StaticResource TextMuted}"/><TextBlock Text="Purchases are secured by Stripe. Credits never expire." FontSize="10" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Glyph="shield" FontSize="10" Foreground="{StaticResource TextMuted}"/><TextBlock Text="Purchases are secured by Stripe. Boost credits expire 30 days after purchase." FontSize="10" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
                         </StackPanel>
                     </Border>
 

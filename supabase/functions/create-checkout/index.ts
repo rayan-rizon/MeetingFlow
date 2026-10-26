@@ -6,6 +6,7 @@ import {
 } from "../_shared/outbound-fetch.ts";
 import { changePageUrl, deferredPlanChange } from "../_shared/subscription-changes.ts";
 import { meetingFlowPortalConfiguration } from "../_shared/stripe-portal.ts";
+import { CREDIT_PACKS_NEED_PLAN } from "../_shared/credit-pack-purchases.ts";
 import {
   checkoutIntentFingerprint,
   resolveCheckoutRequestId,
@@ -289,6 +290,17 @@ Deno.serve(async (req: Request) => {
     const region = await resolveBillingRegion(supabase, userId);
     const normalizedCurrency = region.currency;
     const isPack = typeof pack_id === "string" && pack_id.length > 0;
+    if (isPack) {
+      // Boost packs top up a paid plan; they are not a cheaper way around one.
+      const { data: canBuy, error: canBuyError } = await supabase.rpc("can_buy_credit_packs", { p_user_id: userId });
+      if (canBuyError) throw new Error("Could not check credit pack eligibility");
+      if (canBuy !== true) {
+        return new Response(
+          JSON.stringify({ error: CREDIT_PACKS_NEED_PLAN, code: "subscription_required" }),
+          { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+    }
     const normalizedPromoCode = typeof promo_code === "string"
       ? promo_code.trim().toUpperCase()
       : "";

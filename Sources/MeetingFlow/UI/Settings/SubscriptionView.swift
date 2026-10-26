@@ -62,8 +62,10 @@ struct SubscriptionView: View {
             planGridSection
 
             if auth.isAuthenticated {
-                // Credit Boosts (3-Column Grid)
-                creditBoostsSection
+                // Credit Boosts (3-Column Grid). Paid plans only.
+                if !subscriptionService.isFreePlan {
+                    creditBoostsSection
+                }
 
                 // Promo Code Section
                 promoCodeSection
@@ -242,7 +244,7 @@ struct SubscriptionView: View {
                     .foregroundColor(.primary)
                 Text(successPackCredits == nil
                      ? "Your new plan features and credits are now active."
-                     : "Pack credits never expire and are used after your monthly allowance.")
+                     : "Boost credits last 30 days and are used after your monthly allowance.")
                     .font(.system(size: 11))
                     .foregroundColor(.secondary)
             }
@@ -859,7 +861,7 @@ struct SubscriptionView: View {
                     Label("Credit boosts", systemImage: "bolt.badge.clock.fill")
                         .font(.system(size: 14, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary)
-                    Text("Non-expiring credits for heavier meeting days.")
+                    Text("Ran out before your plan refills? Credits last 30 days.")
                         .font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(Color.settingsSecondary)
                 }
@@ -886,7 +888,7 @@ struct SubscriptionView: View {
             }
 
             // Footnote
-            Label("Purchases are secured by Stripe. Credits never expire.", systemImage: "lock.shield.fill")
+            Label("Purchases are secured by Stripe. Boost credits expire 30 days after purchase.", systemImage: "lock.shield.fill")
                 .font(.system(size: 9.5, weight: .medium))
                 .foregroundStyle(Color.settingsSecondary)
         }
@@ -920,7 +922,7 @@ struct SubscriptionView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.primary)
                 Text(MeetingCreditEstimate.approximateMeetingTime(credits: Double(regionalCredits))
-                        .map { "\($0) of meetings · never expires" } ?? "Never expires")
+                        .map { "\($0) of meetings · lasts 30 days" } ?? "Lasts 30 days")
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(Color.settingsSecondary)
 

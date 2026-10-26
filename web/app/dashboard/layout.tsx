@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app/app-shell";
 import { AccountNotices, type CreditNotice } from "@/components/app/account-notices";
 import {
+  canBuyCreditPacks,
   displayName,
   getAccountSnapshot,
   initialsFor,
@@ -33,10 +34,11 @@ export default async function DashboardLayout({
   const creditsUsed = usage?.total_credits ?? 0;
   const usedPct = effectiveCreditLimit > 0 ? (creditsUsed / effectiveCreditLimit) * 100 : 0;
   const resetsAt = credit?.resets_at ?? subscription?.current_period_end ?? null;
+  const canBuyPacks = canBuyCreditPacks(credit, plan);
   const creditNotice: CreditNotice = credit?.is_exhausted
-    ? { kind: "exhausted", resetsAt }
+    ? { kind: "exhausted", resetsAt, canBuyPacks }
     : effectiveCreditLimit > 0 && usedPct >= 80 && packCredits <= 0
-      ? { kind: "low", usedPct, resetsAt }
+      ? { kind: "low", usedPct, resetsAt, canBuyPacks }
       : null;
 
   return (

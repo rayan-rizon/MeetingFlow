@@ -69,6 +69,7 @@ export function userFailure(operation: UserOperation, error?: unknown, status?: 
     return { message: `${serverMessage} Edit or remove the promo code, then try again.`, recovery: "edit" };
   }
   if (operation === "checkout" && serverMessage === "This price changed. Reload Billing before continuing.") return { message: serverMessage, recovery: "reload" };
+  if (operation === "checkout" && httpStatus === 403) return { message: "Credit Boost packs are for paid plans. Choose a plan to get more credits every month.", recovery: "reload" };
   if (operation === "checkout" && httpStatus === 409) return { message: "Another checkout is being prepared. Wait a moment and try again with the same selection.", recovery: "retry" };
   if (operation === "portal" && httpStatus === 404) return { message: "We couldn’t find an active subscription to manage. Reload Billing to check your current plan before trying again.", recovery: "reload" };
   if (operation === "checkout" && httpStatus === 400) return { message: "This checkout option is no longer available. Reload Billing to see the current plans and credit packs.", recovery: "reload" };

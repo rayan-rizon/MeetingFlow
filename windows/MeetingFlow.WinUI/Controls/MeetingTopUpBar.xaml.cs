@@ -64,7 +64,8 @@ public sealed partial class MeetingTopUpBar : UserControl
     {
         get
         {
-            if (!Sub.IsLiveMeetingActive || Sub.FreeTierRefusal is not null) return false;
+            // Boost packs are sold to paid plans only; Free is offered a plan instead.
+            if (!Sub.IsLiveMeetingActive || Sub.IsFreePlan || Sub.FreeTierRefusal is not null) return false;
             if (Sub.CreditPacks.Count == 0 || RemainingCredits is not { } remaining) return false;
             if (Sub.IsOutOfCredits) return true;
             return remaining <= Math.Max(60, Sub.CreditLimit * 0.10);

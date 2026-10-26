@@ -80,7 +80,9 @@ extension SubscriptionService {
     /// allowance. Free-tier refusals are a different problem (a pack would not
     /// help a disposable address).
     public var showsMeetingTopUp: Bool {
+        // Boost packs are sold to paid plans only; Free is offered a plan instead.
         guard STTService.shared.isListening,
+              !isFreePlan,
               freeTierRefusal == nil,
               !creditPacks.isEmpty,
               let remaining = creditsRemainingIncludingPacks else { return false }

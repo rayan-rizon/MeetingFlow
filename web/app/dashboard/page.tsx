@@ -25,6 +25,7 @@ import {
   formatDate,
   formatRelative,
   getAccountSnapshot,
+  packExpiryHint,
   subscriptionTone,
   type SessionRow,
 } from "@/lib/account";
@@ -288,7 +289,7 @@ export default async function DashboardOverviewPage() {
               icon={Sparkles}
               label="Pack credits"
               value={Math.round(packCredits).toLocaleString()}
-              hint="Never expire"
+              hint={packExpiryHint(credit, packCredits)}
             />
           </dl>
         </div>

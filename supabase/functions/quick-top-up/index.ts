@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { fetchWithDeadline } from "../_shared/outbound-fetch.ts";
-import { fulfillPackPayment, reconcileTopUp, resolve } from "../_shared/credit-pack-purchases.ts";
+import { CREDIT_PACKS_NEED_PLAN, fulfillPackPayment, reconcileTopUp, resolve } from "../_shared/credit-pack-purchases.ts";
 
 /**
  * One-tap credit packs, for the moment credits run low in a live meeting.
@@ -212,6 +212,9 @@ Deno.serve(async (req: Request) => {
       .is("canceled_at", null).is("fulfilled_at", null).order("created_at").limit(1).maybeSingle();
     if (pendingError) throw new Error("Purchase recovery unavailable");
     if (pending) return await statusFor(pending);
+    const { data: canBuy, error: canBuyError } = await supabase.rpc("can_buy_credit_packs", { p_user_id: userId });
+    if (canBuyError) throw new Error("Credit pack eligibility unavailable");
+    if (canBuy !== true) return json({ error: CREDIT_PACKS_NEED_PLAN, code: "subscription_required" }, 403);
     const [{ data: pack, error: packError }, { data: sub, error: subError }] = await Promise.all([
       supabase.from("credit_packs").select("id,name,credits,price_usd_cents,is_active").eq("id", packId).maybeSingle(),
       supabase.from("user_subscriptions").select("stripe_customer_id,stripe_subscription_id").eq("user_id", userId).maybeSingle(),

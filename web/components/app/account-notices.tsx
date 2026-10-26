@@ -14,8 +14,8 @@ export type ServiceNotice = {
 };
 
 export type CreditNotice =
-  | { kind: "exhausted"; resetsAt: string | null }
-  | { kind: "low"; usedPct: number; resetsAt: string | null }
+  | { kind: "exhausted"; resetsAt: string | null; canBuyPacks: boolean }
+  | { kind: "low"; usedPct: number; resetsAt: string | null; canBuyPacks: boolean }
   | null;
 
 function formatDay(iso: string | null): string {
@@ -81,13 +81,21 @@ export function AccountNotices({
             <p className="text-[12px] font-semibold text-danger">You&apos;re out of credits</p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-danger/85">
               AI answers and cloud transcription are paused.{" "}
-              <Link href="/dashboard/billing#credit-packs" className="underline underline-offset-2">
-                Add a credit pack
-              </Link>{" "}
-              or{" "}
-              <Link href="/dashboard/billing#plans" className="underline underline-offset-2">
-                upgrade
-              </Link>
+              {credit.canBuyPacks ? (
+                <>
+                  <Link href="/dashboard/billing#credit-packs" className="underline underline-offset-2">
+                    Add a Boost pack
+                  </Link>{" "}
+                  or{" "}
+                  <Link href="/dashboard/billing#plans" className="underline underline-offset-2">
+                    upgrade
+                  </Link>
+                </>
+              ) : (
+                <Link href="/dashboard/billing#plans" className="underline underline-offset-2">
+                  Choose a plan
+                </Link>
+              )}
               .{credit.resetsAt ? ` Your monthly credits refill on ${formatDay(credit.resetsAt)}.` : ""}
             </p>
           </div>
@@ -102,10 +110,21 @@ export function AccountNotices({
               {Math.round(credit.usedPct)}% of this month&apos;s credits used
             </p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-warn/85">
-              <Link href="/dashboard/billing#credit-packs" className="underline underline-offset-2">
-                A credit pack
-              </Link>{" "}
-              never expires and is only used once your allowance runs out.
+              {credit.canBuyPacks ? (
+                <>
+                  <Link href="/dashboard/billing#credit-packs" className="underline underline-offset-2">
+                    A Boost pack
+                  </Link>{" "}
+                  lasts 30 days and is only used once your allowance runs out.
+                </>
+              ) : (
+                <>
+                  <Link href="/dashboard/billing#plans" className="underline underline-offset-2">
+                    A paid plan
+                  </Link>{" "}
+                  gives you more credits every month.
+                </>
+              )}
               {credit.resetsAt ? ` Allowance refills ${formatDay(credit.resetsAt)}.` : ""}
             </p>
           </div>

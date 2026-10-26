@@ -82,7 +82,9 @@ public static class CaptureBilling
     {
         var subscription = SubscriptionService.Shared;
         if (!subscription.CanUseVision) return "Screen capture is not included in this plan.";
-        if (!subscription.CanStartBillableRequest) return "You're out of credits. Add a credit pack or upgrade to keep going.";
+        if (!subscription.CanStartBillableRequest) return subscription.IsFreePlan
+            ? "You're out of credits. Choose a plan to keep going."
+            : "You're out of credits. Add a Boost pack or upgrade to keep going.";
         bool allowed = kind == Kind.Vision ? subscription.TryBeginScreenCapture() : subscription.TryBeginCaptureTextRequest();
         if (!allowed)
             return kind == Kind.Vision

@@ -52,6 +52,11 @@ export type CreditStatus = {
   overdraft_limit: number;
   total_available: number | null;
   is_exhausted: boolean;
+  /** Absent before the 30-day Boost policy. NULL when no pack credit expires. */
+  pack_next_expiry?: string | null;
+  pack_next_expiry_credits?: number | null;
+  /** Credit Boost packs are sold to paid plans only. */
+  can_buy_packs?: boolean;
 };
 
 export type SessionRow = {
@@ -235,6 +240,22 @@ export function formatUsd(cents: number): string {
     currency: "USD",
     minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
   }).format(cents / 100);
+}
+
+/** Whether this account may buy a Credit Boost pack (paid plans only). */
+export function canBuyCreditPacks(credit: CreditStatus | null, plan: Plan | null): boolean {
+  if (credit?.can_buy_packs !== undefined) return credit.can_buy_packs;
+  return credit ? credit.plan_id !== "free" : (plan?.price_usd_cents ?? 0) > 0;
+}
+
+/** Short line about when pack credits run out, for the balance figure. */
+export function packExpiryHint(credit: CreditStatus | null, packCredits: number): string {
+  if (credit?.pack_next_expiry) {
+    const credits = Math.round(credit.pack_next_expiry_credits ?? 0).toLocaleString();
+    return `${credits} expire ${formatDate(credit.pack_next_expiry)}`;
+  }
+  if (packCredits > 0) return "Never expire";
+  return "Valid 30 days";
 }
 
 export function formatDate(value: string | null | undefined): string {

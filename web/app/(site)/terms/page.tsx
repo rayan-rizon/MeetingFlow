@@ -91,9 +91,11 @@ export default function TermsPage() {
         </li>
         <li>Allowances reset at the start of each billing period.</li>
         <li>
-          <strong>Unused plan credits do not roll over.</strong> Credits bought
-          as a top-up pack do not expire and are consumed only after the monthly
-          allowance is used up.
+          <strong>Unused plan credits do not roll over.</strong> Credit Boost
+          packs are available to paid plans only. Their credits expire 30 days
+          after purchase and are consumed only after the monthly allowance is
+          used up, soonest-expiring first. Pack credits bought before 26 October
+          2026 do not expire.
         </li>
         <li>
           When an allowance is exhausted, AI features stop until the period
