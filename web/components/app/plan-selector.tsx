@@ -545,7 +545,7 @@ export function PlanSelector({
                 onClick={() => checkout(plan.id)}
                 disabled={pending !== null || isCurrent}
                 className={cn(
-                  "mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer disabled:cursor-not-allowed select-none",
+                  "mt-6 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full text-[13px] font-bold transition-all duration-200 cursor-pointer disabled:cursor-not-allowed select-none",
                   isCurrent
                     ? "border border-white/10 bg-white/[0.04] text-ink-tertiary shadow-[inset_0_1px_0_0_rgba(255,255,255,0.02)]"
                     : copy?.featured || isRequested

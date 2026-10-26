@@ -965,6 +965,37 @@ public sealed class SupabaseService : INotifyPropertyChanged
     public Task<BasicSyncRecord> WriteBasicSyncAsync(string userId, string key, long revision, System.Text.Json.Nodes.JsonObject payload, bool deleted) =>
         PostAsync<BasicSyncRecord>("/rest/v1/rpc/write_basic_sync", new { p_key = key, p_expected_revision = revision, p_payload = payload, p_deleted = deleted }, authenticated: true, expectedUserId: userId);
 
+    /// <summary>
+    /// Records a finished meeting for the web dashboard. Keyed on the session id,
+    /// so a retry never records it twice. Up to three attempts; never throws.
+    /// </summary>
+    public async Task RecordUserSessionAsync(MeetingFlow.WinUI.Models.MeetingSessionRecord record)
+    {
+        if (!IsAuthenticated) return;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            try
+            {
+                await PostAsync<string>("/rest/v1/rpc/record_user_session", new
+                {
+                    p_client_session_id = record.SessionId.ToString("D"),
+                    p_meeting_type = record.MeetingType,
+                    p_question_count = record.QuestionCount,
+                    p_duration_minutes = record.DurationMinutes,
+                    p_started_at = record.StartedAtUtc.ToString("o"),
+                    p_ended_at = record.EndedAtUtc.ToString("o"),
+                    p_summary = record.Summary,
+                }, authenticated: true);
+                return;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Net.Warning($"Session record attempt {attempt + 1} failed: {ex.Message}");
+                await Task.Delay(TimeSpan.FromSeconds(10 << attempt));
+            }
+        }
+    }
+
     private async Task<T> PostAsync<T>(string path, object body, bool authenticated, CancellationToken cancellationToken = default, string? expectedUserId = null)
     {
         if (expectedUserId is not null && CurrentUser?.Id != expectedUserId) throw new SupabaseException("Account changed. Retry sync.");

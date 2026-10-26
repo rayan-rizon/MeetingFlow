@@ -168,7 +168,7 @@ export function ResetPasswordForm() {
           type="submit"
           disabled={busy}
           className={cn(
-            "group relative flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-xs font-bold uppercase tracking-wider text-brand-fg shadow-btn-3d",
+            "group relative flex h-11 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-xs font-bold uppercase tracking-wider text-brand-fg shadow-btn-3d",
             "transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:translate-y-0 cursor-pointer",
           )}
         >

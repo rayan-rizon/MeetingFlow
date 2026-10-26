@@ -30,6 +30,7 @@ import {
   type CreditPack,
 } from "@/components/app/credit-pack-selector";
 import { canBuyCreditPacks, formatDate, getAccountSnapshot, syncSubscriptionWithStripe } from "@/lib/account";
+import { RUNWAY_TONE, creditRunway } from "@/lib/credit-runway";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { formatMoney } from "@/lib/plans";
@@ -144,7 +145,9 @@ export default async function BillingPage({
   const outOfCredits =
     credit?.is_exhausted ??
     (effectiveCreditLimit >= 0 && creditsRemaining <= 0);
-  const runningLow = !outOfCredits && usedShare >= 80 && packBalance <= 0;
+  // Same rule as the apps and the gauge: meeting time left, not "% used".
+  const runway = creditRunway(creditsRemaining, effectiveCreditLimit);
+  const runningLow = !outOfCredits && runway !== "normal";
   // When the allowance refills: the server's window end, which is monthly
   // even on annual billing and is the calendar month on Free.
   const resetsAt = credit?.resets_at ?? subscription?.current_period_end;
@@ -325,9 +328,7 @@ export default async function BillingPage({
               ? `of ${compact(effectiveCreditLimit)}`
               : undefined
           }
-          tone={
-            usedShare >= 95 ? "danger" : usedShare >= 80 ? "warn" : undefined
-          }
+          tone={runway === "normal" ? undefined : RUNWAY_TONE[runway]}
           sub={
             effectiveCreditLimit > 0
               ? `${pct(usedShare)} of this period's allowance`
@@ -371,9 +372,7 @@ export default async function BillingPage({
             <Meter
               label="Monthly credits"
               pct={Math.min(usedShare, 100)}
-              tone={
-                usedShare >= 95 ? "danger" : usedShare >= 80 ? "warn" : "brand"
-              }
+              tone={RUNWAY_TONE[runway]}
               value={num(Math.round(usage?.total_credits ?? 0))}
               trailing={
                 <span className={cn(NUM, "shrink-0 text-[10px]", MUTED)}>

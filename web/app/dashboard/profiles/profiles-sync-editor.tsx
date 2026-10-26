@@ -406,7 +406,7 @@ export function ProfilesSyncEditor({
               disabled={busy || Boolean(conflict) || preferenceDirty.length > 0}
               onClick={() => void refresh()}
               className={cn(
-                "h-8 min-w-[88px] justify-center rounded-lg text-xs font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out active:scale-[0.97]",
+                "h-8 min-w-[88px] justify-center rounded-full text-xs font-medium transition-[background-color,border-color,color,box-shadow,transform] duration-200 ease-out active:scale-[0.97]",
                 syncState === "synced" &&
                   "border-ok/40 bg-ok/[0.08] text-ok shadow-[0_0_12px_rgba(52,211,153,0.12)]",
                 syncState === "error" &&
@@ -561,7 +561,7 @@ export function ProfilesSyncEditor({
               <h2 className="text-sm font-semibold text-ink">Profiles <span className="ml-1 text-ink-tertiary">{profiles.length}</span></h2>
               <p className="mt-1 text-xs text-ink-tertiary">Your role-specific context presets</p>
             </div>
-            <Link href="/dashboard/profiles/new" aria-disabled={busy || loadFailed || Boolean(conflict)} className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-3 text-[12px] font-semibold text-brand-fg shadow-btn-3d transition-all hover:-translate-y-0.5 hover:shadow-btn-3d-hover aria-disabled:pointer-events-none aria-disabled:opacity-60"><Plus className="size-3.5" /> New profile</Link>
+            <Link href="/dashboard/profiles/new" aria-disabled={busy || loadFailed || Boolean(conflict)} className="inline-flex h-8.5 items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-3 text-[12px] font-semibold text-brand-fg shadow-btn-3d transition-all hover:-translate-y-0.5 hover:shadow-btn-3d-hover aria-disabled:pointer-events-none aria-disabled:opacity-60"><Plus className="size-3.5" /> New profile</Link>
           </div>
           {profiles.length ? (
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -622,7 +622,7 @@ export function ProfilesSyncEditor({
                   <p className="mt-1 truncate text-[clamp(8px,1.3vw,11px)] leading-tight text-white/60">Meridian Co.</p>
                 </article>
               </div>
-              <Link href="/dashboard/profiles/new" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-6 text-sm font-semibold text-brand-fg shadow-btn-3d transition-all hover:-translate-y-0.5 hover:shadow-btn-3d-hover"><Plus className="size-4" /> New profile</Link>
+              <Link href="/dashboard/profiles/new" className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-6 text-sm font-semibold text-brand-fg shadow-btn-3d transition-all hover:-translate-y-0.5 hover:shadow-btn-3d-hover"><Plus className="size-4" /> New profile</Link>
             </Deck>
           )}
         </section>
@@ -1168,7 +1168,7 @@ export function ProfilesSyncEditor({
           <Deck className="flex min-h-[240px] flex-col items-center justify-center p-8 text-center">
             <h3 className="text-base font-semibold text-ink">This profile isn’t available</h3>
             <p className="mt-1 max-w-sm text-sm leading-relaxed text-ink-tertiary">It may have been deleted or discarded. Head back to your profiles to pick another or create a new one.</p>
-            <Link href="/dashboard/profiles" className="mt-5 inline-flex h-9 items-center justify-center gap-2 rounded-lg border border-hairline-strong bg-white/[0.04] px-3.5 text-sm font-medium text-ink transition-[background-color,transform] duration-150 hover:bg-white/[0.07] active:scale-[0.97]"><ArrowLeft aria-hidden="true" className="size-4" /> Back to profiles</Link>
+            <Link href="/dashboard/profiles" className="mt-5 inline-flex h-9 items-center justify-center gap-2 rounded-full border border-hairline-strong bg-white/[0.04] px-3.5 text-sm font-medium text-ink transition-[background-color,transform] duration-150 hover:bg-white/[0.07] active:scale-[0.97]"><ArrowLeft aria-hidden="true" className="size-4" /> Back to profiles</Link>
           </Deck>
         ) : null}
       </div>

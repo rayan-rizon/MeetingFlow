@@ -306,7 +306,7 @@ function SidebarContent({
               <Link
                 href="/dashboard/billing"
                 onClick={onNavigate}
-                className="inline-flex h-6 shrink-0 items-center rounded-md border border-white/[0.08] bg-white/[0.03] px-2 text-[11px] font-medium text-ink-secondary transition-all duration-150 ease-out hover:border-white/[0.14] hover:bg-white/[0.07] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+                className="inline-flex h-6 shrink-0 items-center rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-medium text-ink-secondary transition-all duration-150 ease-out hover:border-white/[0.14] hover:bg-white/[0.07] hover:text-ink active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
               >
                 Manage
               </Link>
@@ -351,7 +351,7 @@ function SidebarContent({
               <Link
                 href="/dashboard/billing#plans"
                 onClick={onNavigate}
-                className="group flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-3 text-[12px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
+                className="group flex h-8 w-full items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-3 text-[12px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-400"
               >
                 <span>Upgrade to Pro</span>
                 <ArrowRight

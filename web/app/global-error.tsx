@@ -59,7 +59,7 @@ export default function GlobalError({
             <button
               type="button"
               onClick={reset}
-              className="inline-flex h-10 items-center justify-center rounded-xl bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
+              className="inline-flex h-10 items-center justify-center rounded-full bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
             >
               Reload
             </button>
@@ -69,7 +69,7 @@ export default function GlobalError({
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a
               href="/"
-              className="inline-flex h-10 items-center justify-center rounded-xl border border-hairline bg-white/[0.04] px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
+              className="inline-flex h-10 items-center justify-center rounded-full border border-hairline bg-white/[0.04] px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
             >
               Go home
             </a>

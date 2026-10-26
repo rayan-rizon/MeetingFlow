@@ -43,6 +43,17 @@ export const metadata: Metadata = {
 /** Sentence-case override for the shared, all-caps status pill. */
 const PILL = "px-2.5 py-0.5 font-sans text-[12px] font-medium normal-case tracking-normal";
 
+/** Request types only a running meeting produces: live transcription and answers. */
+const MEETING_REQUEST_TYPES = [
+  "deepgram_flux",
+  "deepgram_nova",
+  "soniox_stream",
+  "openrouter_stt",
+  "openrouter_stream",
+  "openrouter_generate",
+  "openrouter_decision",
+];
+
 export default async function DashboardOverviewPage() {
   const snapshot = await getAccountSnapshot();
   if (!snapshot) redirect("/sign-in?next=/dashboard");
@@ -50,7 +61,7 @@ export default async function DashboardOverviewPage() {
   const { user, plan, subscription, usage, packCredits, credit } = snapshot;
   const supabase = await createClient();
 
-  const [sessionResult, lifetimeRequestResult, downloadCta] = await Promise.all(
+  const [sessionResult, lifetimeRequestResult, meetingRequestResult, downloadCta] = await Promise.all(
     [
       supabase
         .from("user_sessions")
@@ -65,6 +76,15 @@ export default async function DashboardOverviewPage() {
       // gating on it made the getting-started checklist reappear for anyone who
       // used the app last month and not this one.
       supabase.from("usage_logs").select("id").eq("user_id", user.id).limit(1),
+      // Any live transcription or answer means a meeting ran. The apps keep
+      // meetings on the device; `user_sessions` has never been written, so
+      // gating on it left this checklist up forever.
+      supabase
+        .from("usage_logs")
+        .select("id")
+        .eq("user_id", user.id)
+        .in("request_type", MEETING_REQUEST_TYPES)
+        .limit(1),
       getDownloadCta(),
     ],
   );
@@ -76,6 +96,10 @@ export default async function DashboardOverviewPage() {
   const lifetimeRequestRows = requireSupabaseData(
     lifetimeRequestResult,
     "load dashboard lifetime usage",
+  );
+  const meetingRequestRows = requireSupabaseData(
+    meetingRequestResult,
+    "load dashboard meeting usage",
   );
   const sessionCount = sessionResult.count;
 
@@ -105,9 +129,10 @@ export default async function DashboardOverviewPage() {
      the whole band disappears once they are done. */
   const hasSession = totalSessions > 0;
   const hasUsage = (lifetimeRequestRows?.length ?? 0) > 0;
+  const hasMeeting = hasSession || (meetingRequestRows?.length ?? 0) > 0;
   // Sessions and requests can only be produced by the desktop app, so either
   // signal proves it is installed — there is nothing else to detect it with.
-  const hasApp = hasSession || hasUsage;
+  const hasApp = hasMeeting || hasUsage;
 
   /*
    * Two steps, both of which happen off the web.
@@ -118,19 +143,18 @@ export default async function DashboardOverviewPage() {
    */
   const steps = [
     { key: "app", done: hasApp },
-    { key: "meeting", done: hasSession },
+    { key: "meeting", done: hasMeeting },
   ];
   const doneCount = steps.filter((step) => step.done).length;
 
   /*
-   * Keep the first-meeting action visible until a session is actually saved.
-   * A request without a completed session still leaves the user without the
-   * product's primary aha moment, so hiding this band based on usage alone
-   * made partially active accounts lose their next best action.
+   * Shown until the app is installed and a meeting has run (live
+   * transcription or an answer), or until it is dismissed. Requests outside a
+   * meeting, such as a CV upload, keep the first-meeting step open.
    */
   const gettingStartedDismissed =
     (await cookies()).get(GETTING_STARTED_COOKIE)?.value === user.id;
-  const showGettingStarted = !hasSession && !gettingStartedDismissed;
+  const showGettingStarted = !(hasApp && hasMeeting) && !gettingStartedDismissed;
 
   return (
     <div className="mf-stagger space-y-5 sm:space-y-6">
@@ -209,7 +233,7 @@ export default async function DashboardOverviewPage() {
                 )}
               </li>
               <li className="border-t border-hairline-subtle sm:border-l sm:border-t-0">
-                {hasSession ? (
+                {hasMeeting ? (
                   <DoneStep title="Run your first meeting" />
                 ) : (
                   <div className="flex h-full items-start gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
@@ -302,7 +326,7 @@ export default async function DashboardOverviewPage() {
             </p>
             <Link
               href="/dashboard/billing"
-              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-warn px-4 text-xs font-bold text-surface-base transition-opacity hover:opacity-90 active:scale-[0.98]"
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-warn px-4 text-xs font-bold text-surface-base transition-opacity hover:opacity-90 active:scale-[0.98]"
             >
               Increase limit
             </Link>
@@ -451,7 +475,7 @@ export default async function DashboardOverviewPage() {
             </dl>
             <Link
               href="/dashboard/billing"
-              className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-hairline bg-white/[0.04] text-[13px] font-semibold text-ink transition-all hover:bg-white/[0.08] active:scale-[0.98] sm:h-10 sm:rounded-lg"
+              className="mt-5 flex h-11 w-full items-center justify-center rounded-full border border-hairline bg-white/[0.04] text-[13px] font-semibold text-ink transition-all hover:bg-white/[0.08] active:scale-[0.98] sm:h-10 sm:rounded-lg"
             >
               {plan && plan.price_usd_cents > 0
                 ? "Manage plan"

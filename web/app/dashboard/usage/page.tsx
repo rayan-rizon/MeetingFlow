@@ -21,6 +21,7 @@ import {
   pct,
 } from "@/components/console/kit";
 import { getAccountSnapshot, packExpiryHint } from "@/lib/account";
+import { RUNWAY_TEXT, RUNWAY_TONE, creditRunway } from "@/lib/credit-runway";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
 import { cn } from "@/lib/utils";
@@ -172,6 +173,7 @@ export default async function UsagePage() {
 
   const periodUsed = usage?.total_credits ?? 0;
   const periodShare = creditLimit > 0 ? (periodUsed / creditLimit) * 100 : 0;
+  const runway = creditRunway(Math.max(0, creditLimit - periodUsed) + packCredits, creditLimit);
 
   return (
     <div className="mf-stagger space-y-3">
@@ -192,13 +194,7 @@ export default async function UsagePage() {
           label="This billing period"
           value={num(Math.round(periodUsed))}
           unit={creditLimit > 0 ? `of ${compact(creditLimit)}` : undefined}
-          tone={
-            periodShare >= 95
-              ? "danger"
-              : periodShare >= 80
-                ? "warn"
-                : undefined
-          }
+          tone={runway === "normal" ? undefined : RUNWAY_TONE[runway]}
           sub={
             creditLimit > 0
               ? `${pct(periodShare)} allowance used`
@@ -277,21 +273,15 @@ export default async function UsagePage() {
             <Meter
               label="Monthly credits"
               pct={Math.min(periodShare, 100)}
-              tone={
-                periodShare >= 95
-                  ? "danger"
-                  : periodShare >= 80
-                    ? "warn"
-                    : "brand"
-              }
+              tone={RUNWAY_TONE[runway]}
               value={
                 creditLimit > 0
-                  ? `${Math.round(periodUsed)} / ${compact(creditLimit)}`
+                  ? `${num(Math.round(periodUsed))} / ${num(creditLimit)}`
                   : num(Math.round(periodUsed))
               }
               trailing={
                 creditLimit > 0 ? (
-                  <span className="font-sans text-[11px] font-semibold text-brand-300">
+                  <span className={cn("font-sans text-[11px] font-semibold", runway === "critical" ? RUNWAY_TEXT.critical : "text-brand-300")}>
                     ({pct(periodShare)})
                   </span>
                 ) : null

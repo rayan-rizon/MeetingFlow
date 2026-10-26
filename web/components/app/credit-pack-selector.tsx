@@ -120,7 +120,7 @@ export function CreditPackSelector({
                 onClick={() => buy(pack.id)}
                 disabled={pending !== null}
                 className={cn(
-                  "relative mt-5 inline-flex h-11 sm:h-10 w-full items-center justify-center gap-2 rounded-xl text-[13px] font-bold transition-all duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 select-none active:scale-[0.98]",
+                  "relative mt-5 inline-flex h-11 sm:h-10 w-full items-center justify-center gap-2 rounded-full text-[13px] font-bold transition-all duration-200 cursor-pointer disabled:cursor-not-allowed disabled:opacity-55 select-none active:scale-[0.98]",
                   best
                     ? "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active disabled:hover:translate-y-0"
                     : "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-white shadow-btn-3d-dark hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active",

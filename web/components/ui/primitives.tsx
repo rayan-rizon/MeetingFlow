@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { RUNWAY_BAR, creditRunway } from "@/lib/credit-runway";
 
 /* ── Surfaces ─────────────────────────────────────────────────────────────── */
 
@@ -140,13 +141,11 @@ export function Meter({
       ? Math.min((used / limit) * 100, 100)
       : 0;
 
-  // Colour is a signal, not decoration: the bar only leaves brand amber when
-  // the user is actually close to being cut off.
-  const tone =
-    pct >= 95 ? "bg-danger" : pct >= 80 ? "bg-warn" : "bg-brand-400";
+  // Brand orange, red only when almost out (lib/credit-runway).
+  const tone = unlimited ? RUNWAY_BAR.normal : RUNWAY_BAR[creditRunway(Math.max(0, limit - used), limit)];
 
-  const format = (n: number) =>
-    Number.isInteger(n) ? n.toLocaleString() : n.toFixed(1);
+  // Whole credits: "353.0 / 5,500" read as a different unit from the limit.
+  const format = (n: number) => Math.round(n).toLocaleString();
 
   return (
     <div className={cn("space-y-2", className)}>
@@ -173,7 +172,7 @@ export function Meter({
         aria-label={label}
       >
         <div
-          className={cn("mf-grow h-full rounded-full", tone)}
+          className={cn("mf-grow h-full rounded-full transition-colors duration-200 ease-out", tone)}
           style={{ width: `${unlimited ? 100 : pct}%` }}
         />
       </div>

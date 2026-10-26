@@ -373,7 +373,7 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                     : `/sign-in?next=/dashboard/billing&plan=${plan.id}`
                 }
                 className={cn(
-                  "mt-6 inline-flex h-10 w-full items-center justify-center rounded-xl text-[13px] font-bold transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out cursor-pointer active:scale-[0.96]",
+                  "mt-6 inline-flex h-10 w-full items-center justify-center rounded-full text-[13px] font-bold transition-[transform,background-color,border-color,box-shadow] duration-150 ease-out cursor-pointer active:scale-[0.96]",
                   plan.featured
                     ? "bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] text-brand-fg shadow-btn-3d [@media(hover:hover)]:hover:from-[#ff7733] [@media(hover:hover)]:hover:via-[#ff5e0d] [@media(hover:hover)]:hover:to-[#eb4d00] [@media(hover:hover)]:hover:shadow-btn-3d-hover [@media(hover:hover)]:hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active"
                     : "border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] text-white shadow-btn-3d-dark [@media(hover:hover)]:hover:border-white/15 [@media(hover:hover)]:hover:from-white/[0.12] [@media(hover:hover)]:hover:to-white/[0.04] [@media(hover:hover)]:hover:shadow-btn-3d-dark-hover [@media(hover:hover)]:hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active",

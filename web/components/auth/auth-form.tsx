@@ -601,7 +601,7 @@ export function AuthForm({ turnstileSiteKey }: { turnstileSiteKey: string }) {
         <button
           type="submit"
           disabled={busy || !turnstileToken}
-          className="group mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-400 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-[background-color,box-shadow] duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover disabled:cursor-not-allowed disabled:opacity-60"
+          className="group mt-5 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-brand-400 text-[14.5px] font-bold text-brand-fg shadow-btn-3d transition-[background-color,box-shadow] duration-200 hover:bg-brand-hover hover:shadow-btn-3d-hover disabled:cursor-not-allowed disabled:opacity-60"
         >
           {busy ? (
             <Loader2 className="size-4 animate-spin" />

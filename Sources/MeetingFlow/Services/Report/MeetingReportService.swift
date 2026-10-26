@@ -110,8 +110,71 @@ public final class MeetingReportService: ObservableObject {
         currentReport = report
         EventBus.shared.publish(.meetingReportReady(report))
         AppLogger.app.info("MeetingReportService: report generated — \(report.interviewerQuestions) questions, \(report.formattedDuration)")
+        recordSession(report)
 
         // Stopping saves locally. Create/finalize is an explicit, metered action.
+    }
+
+    // MARK: - Dashboard session record
+
+    /// Sends the meeting's length, question count and a one-line summary to
+    /// `record_user_session`, so the web dashboard's Recent sessions shows it.
+    /// The transcript and full notes stay on this Mac. Keyed on the session id,
+    /// so a retry never records the meeting twice.
+    private func recordSession(_ report: MeetingReport) {
+        guard SupabaseService.shared.isAuthenticated else { return }
+        #if DEBUG
+        guard report.profileName != Self.sampleProfileName else { return }
+        #endif
+        let record = Self.sessionRecord(for: report)
+        Task.detached(priority: .utility) {
+            for attempt in 0..<3 {
+                do {
+                    try await SupabaseService.shared.insertUserSession(
+                        sessionID: record.sessionID,
+                        meetingType: record.meetingType,
+                        questionCount: record.questionCount,
+                        durationMinutes: record.durationMinutes,
+                        startedAt: record.startedAt,
+                        endedAt: record.endedAt,
+                        summary: record.summary
+                    )
+                    return
+                } catch {
+                    AppLogger.network.warning("Session record attempt \(attempt + 1) failed: \(error.localizedDescription, privacy: .public)")
+                    try? await Task.sleep(for: .seconds(Double(10 << attempt)))
+                }
+            }
+        }
+    }
+
+    struct SessionRecord: Equatable {
+        let sessionID: UUID
+        let meetingType: String
+        let questionCount: Int
+        let durationMinutes: Int
+        let startedAt: Date
+        let endedAt: Date
+        let summary: String?
+    }
+
+    /// The live recap's title and first point when there is one; otherwise no
+    /// summary rather than a made-up one.
+    nonisolated static func sessionRecord(for report: MeetingReport) -> SessionRecord {
+        let duration = max(0, report.durationSeconds)
+        let recapLine = [report.recap?.title, report.recap?.summary.first?.text]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " — ")
+        return SessionRecord(
+            sessionID: report.sessionId,
+            meetingType: report.meetingType?.rawValue ?? MeetingType.meeting.rawValue,
+            questionCount: max(0, report.interviewerQuestions),
+            durationMinutes: min(1440, Int((duration / 60).rounded())),
+            startedAt: report.date.addingTimeInterval(-duration),
+            endedAt: report.date,
+            summary: recapLine.isEmpty ? nil : String(recapLine.prefix(500))
+        )
     }
 
     // MARK: - AI recap (server-metered provider usage)

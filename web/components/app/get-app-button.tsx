@@ -57,7 +57,7 @@ export function GetAppButton({
         // Brand fill rather than the previous ghost border: this is the one
         // action on the page that moves someone from "signed up" to "using
         // it", and it was styled like a tertiary link.
-        "group hidden h-8 items-center gap-2 rounded-lg bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-3 text-[12.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active sm:inline-flex",
+        "group hidden h-8 items-center gap-2 rounded-full bg-gradient-to-b from-[#ff6b26] via-brand-400 to-[#e04500] px-3 text-[12.5px] font-bold text-brand-fg shadow-btn-3d transition-all duration-200 hover:from-[#ff7733] hover:via-[#ff5e0d] hover:to-[#eb4d00] hover:shadow-btn-3d-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-active sm:inline-flex",
         className,
       )}
     >

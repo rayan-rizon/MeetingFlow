@@ -114,7 +114,7 @@ export default function HelpPage() {
           {email ? (
             <a
               href={`mailto:${email}?subject=${encodeURIComponent("[Support] ")}`}
-              className="mt-1 inline-flex h-10 items-center gap-2 rounded-lg border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-5 text-[13px] font-semibold text-ink shadow-btn-3d-dark transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active"
+              className="mt-1 inline-flex h-10 items-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-5 text-[13px] font-semibold text-ink shadow-btn-3d-dark transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active"
             >
               <Mail className="size-3.5" />
               Email support
@@ -122,7 +122,7 @@ export default function HelpPage() {
           ) : (
             <Link
               href="/contact"
-              className="mt-1 inline-flex h-10 items-center gap-2 rounded-lg border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-5 text-[13px] font-semibold text-ink shadow-btn-3d-dark transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active"
+              className="mt-1 inline-flex h-10 items-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-white/[0.08] to-white/[0.02] px-5 text-[13px] font-semibold text-ink shadow-btn-3d-dark transition-all duration-200 hover:border-white/15 hover:from-white/[0.12] hover:to-white/[0.04] hover:shadow-btn-3d-dark-hover hover:-translate-y-0.5 active:translate-y-0.5 active:shadow-btn-3d-dark-active"
             >
               Contact us
               <ArrowUpRight className="size-3.5" />

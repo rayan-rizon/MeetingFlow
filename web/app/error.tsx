@@ -47,14 +47,14 @@ export default function RootError({
           <button
             type="button"
             onClick={reset}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-brand-400 px-5 text-[13px] font-bold text-brand-fg transition-colors hover:bg-brand-300"
           >
             <RefreshCw className="size-4" />
             Try again
           </button>
           <Link
             href="/"
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-hairline bg-white/[0.04] px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-hairline bg-white/[0.04] px-5 text-[13px] font-semibold text-ink transition-colors hover:bg-white/[0.08]"
           >
             <Home className="size-4" />
             Go home

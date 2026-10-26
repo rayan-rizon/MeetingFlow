@@ -8,6 +8,7 @@ import {
   getAccountSnapshot,
   initialsFor,
 } from "@/lib/account";
+import { creditRunway } from "@/lib/credit-runway";
 import { getDownloadCta } from "@/lib/platform";
 
 export default async function DashboardLayout({
@@ -37,7 +38,7 @@ export default async function DashboardLayout({
   const canBuyPacks = canBuyCreditPacks(credit, plan);
   const creditNotice: CreditNotice = credit?.is_exhausted
     ? { kind: "exhausted", resetsAt, canBuyPacks }
-    : effectiveCreditLimit > 0 && usedPct >= 80 && packCredits <= 0
+    : creditRunway(Math.max(0, effectiveCreditLimit - creditsUsed) + packCredits, effectiveCreditLimit) !== "normal"
       ? { kind: "low", usedPct, resetsAt, canBuyPacks }
       : null;
 

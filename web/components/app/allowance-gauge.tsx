@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { RUNWAY_STROKE, RUNWAY_TEXT, creditRunway } from "@/lib/credit-runway";
 
 /**
  * Credit allowance as a 270° arc.
@@ -36,14 +37,9 @@ export function AllowanceGauge({
   const remaining = unlimited ? Infinity : Math.max(limit - used, 0);
   const consumed = unlimited || limit === 0 ? 0 : Math.min(used / limit, 1);
 
-  // Colour is a signal, not decoration: the arc only leaves brand amber when
-  // the customer is genuinely close to being cut off mid-meeting.
-  const tone =
-    consumed >= 0.95
-      ? "var(--color-danger)"
-      : consumed >= 0.8
-        ? "var(--color-warn)"
-        : "var(--color-brand-400)";
+  // Brand orange, red only when almost out (lib/credit-runway).
+  const level = unlimited ? "normal" : creditRunway(remaining + packCredits, limit);
+  const tone = RUNWAY_STROKE[level];
 
   const headline = unlimited
     ? "∞"
@@ -101,7 +97,7 @@ export function AllowanceGauge({
       </svg>
 
       <div className="absolute inset-0 flex flex-col items-center justify-center pb-2.5 sm:pb-3 text-center">
-        <span className="tabular font-display text-[28px] sm:text-[34px] font-bold leading-none text-ink">
+        <span className={cn("tabular font-display text-[28px] sm:text-[34px] font-bold leading-none transition-colors duration-200 ease-out", RUNWAY_TEXT[level])}>
           {headline}
         </span>
         <span className="mf-eyebrow mt-1.5 sm:mt-2 !text-[9.5px] sm:!text-[10px]">

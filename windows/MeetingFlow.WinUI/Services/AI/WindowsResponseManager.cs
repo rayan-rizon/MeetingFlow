@@ -541,6 +541,10 @@ internal sealed partial class WindowsResponseManager : IDisposable
             }
             SessionStore.Shared.Save(session);
             EventBus.Shared.PublishMeetingReportReady(report);
+            // Length, question count and a one-line summary for the web dashboard.
+            _ = SupabaseService.Shared.RecordUserSessionAsync(MeetingFlow.WinUI.Models.MeetingSessionRecord.From(
+                session.Id, sessionReport.MeetingType, report.InterviewerQuestions,
+                session.StartedAt, session.EndedAt ?? DateTime.UtcNow, sessionReport.Recap));
             // Notes are created/finalized explicitly from the saved report.
             _currentSessionSaved = true;
         }
