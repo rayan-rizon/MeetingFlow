@@ -70,6 +70,19 @@ public sealed class WinUiParityTests
     }
 
     [Fact]
+    public void TranscriptDraftStabilizer_BridgesARollingWindowToTheAcceptedDraft()
+    {
+        var stabilizer = new TranscriptDraftStabilizer();
+        for (int i = 0; i < 3; i++) stabilizer.Ingest("a b c d e");
+        Assert.Equal("a b c d", stabilizer.Text);
+
+        // The window has dropped its opening words; two overlapping words bridge it to the draft.
+        stabilizer.Ingest("c d e f g h");
+        stabilizer.Ingest("c d e f g h");
+        Assert.Equal("a b c d e f g", stabilizer.Ingest("c d e f g h"));
+    }
+
+    [Fact]
     public void SessionSpeakerMapping_UsesReportCompatibleInterviewerRole()
     {
         Assert.Equal("interviewer", WinUiServices.CoreMappings.ToSessionSpeaker(SpeakerLabel.Interviewer));

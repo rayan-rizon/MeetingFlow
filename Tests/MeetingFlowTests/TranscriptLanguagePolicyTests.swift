@@ -50,11 +50,33 @@ final class TranscriptLanguagePolicyTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: #function) }
         defaults.set("Auto-detect", forKey: "onboardingMeetingAudioLanguage")
 
-        XCTAssertEqual(WhisperModelResolver.resolvedModel(userDefaults: defaults), .base)
-        XCTAssertEqual(
-            WhisperModelResolver.compatibleModel(.baseEn, userDefaults: defaults),
-            .base
-        )
+        XCTAssertFalse(WhisperModelResolver.resolvedModel(userDefaults: defaults).rawValue.hasSuffix(".en"))
+        XCTAssertFalse(WhisperModelResolver.compatibleModel(.baseEn, userDefaults: defaults).rawValue.hasSuffix(".en"))
+    }
+
+    func testNonEnglishMeetingsUseAtLeastTheSmallWhisperModel() {
+        let rule = WhisperModelResolver.model(_:forLanguage:computeTier:)
+        // English keeps whatever the user prefers.
+        XCTAssertEqual(rule(.baseEn, "en", .medium), .baseEn)
+        XCTAssertEqual(rule(.tinyEn, "en", .low), .tinyEn)
+        // Latin-script languages and Auto-detect: never below Small on Apple silicon.
+        for preferred in [WhisperModelSize.tinyEn, .baseEn, .base, .distilSmallEn] {
+            XCTAssertEqual(rule(preferred, "es", .medium), .small)
+            XCTAssertEqual(rule(preferred, "auto", .high), .small)
+        }
+        // A stronger explicit choice is kept; Intel stays on base.
+        XCTAssertEqual(rule(.distilLargeV3, "fr", .medium), .distilLargeV3)
+        XCTAssertEqual(rule(.base, "de", .low), .base)
+        // Non-Latin scripts keep the large multilingual model.
+        XCTAssertEqual(rule(.small, "bn", .medium), .distilLargeV3)
+    }
+
+    func testSettingsReloadFollowsTheMeetingLanguage() {
+        let defaults = UserDefaults(suiteName: #function)!
+        defer { defaults.removePersistentDomain(forName: #function) }
+        defaults.set("Spanish", forKey: "onboardingMeetingAudioLanguage")
+
+        XCTAssertNotEqual(WhisperModelResolver.compatibleModel(.baseEn, userDefaults: defaults), .baseEn)
     }
 
     func testLocaleTagsAreTreatedAsTheirBaseLanguage() {

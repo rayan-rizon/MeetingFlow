@@ -381,11 +381,10 @@ public actor WhisperEngine {
         // - Partials: faster (fewer fallbacks, no word timestamps, no language detection)
         // - Finals: higher quality (full fallbacks, word timestamps)
         //
-        // NOTE: usePrefillPrompt is intentionally DISABLED.
-        // Providing prior transcription text as a Whisper prompt causes the decoder to
-        // try to "continue" from that text. When the audio doesn't match the prompt,
-        // Whisper hallucinates or produces wrong output. Disabling it gives cleaner,
-        // independent transcriptions for each segment.
+        // `usePrefillPrompt` is how WhisperKit forces the language and task
+        // tokens; without it `language` and `.translate` are silently ignored.
+        // Prior transcript text is a different option (`promptTokens`), which
+        // stays unused so each segment is decoded independently.
         //
         // noSpeechThreshold lowered to 0.3 (from 0.6) — the higher value was too
         // aggressive and caused valid speech segments to return empty results.
@@ -407,6 +406,7 @@ public actor WhisperEngine {
         }
 
         let decodingTask: DecodingTask = (translateToEnglish && !isEnglishOnly) ? .translate : .transcribe
+        let forcesLanguageAndTask = Self.forcesLanguageAndTask(language: targetLangCode, task: decodingTask)
 
         let options: DecodingOptions
         if isFinal {
@@ -418,7 +418,7 @@ public actor WhisperEngine {
                 temperatureIncrementOnFallback: 0.2,
                 temperatureFallbackCount: Self.temperatureFallbackCount,
                 topK: 5,
-                usePrefillPrompt: false,
+                usePrefillPrompt: forcesLanguageAndTask,
                 usePrefillCache: false,
                 detectLanguage: shouldDetectLanguage,
                 skipSpecialTokens: true,
@@ -442,7 +442,7 @@ public actor WhisperEngine {
                 temperatureIncrementOnFallback: 0.3,
                 temperatureFallbackCount: Self.temperatureFallbackCount,
                 topK: 3,
-                usePrefillPrompt: false,
+                usePrefillPrompt: forcesLanguageAndTask,
                 usePrefillCache: false,
                 detectLanguage: shouldDetectLanguage,
                 skipSpecialTokens: true,
@@ -467,9 +467,12 @@ public actor WhisperEngine {
 
         let language = firstResult.language
 
-        let segments = Self.speechSegments(firstResult.segments)
+        let segments = Self.speechSegments(firstResult.segments, language: language, isFinal: isFinal)
         if segments.count < firstResult.segments.count {
-            AppLogger.stt.warning("Discarding \(firstResult.segments.count - segments.count, privacy: .public) of \(firstResult.segments.count, privacy: .public) Whisper segments as non-speech")
+            let measures = firstResult.segments
+                .map { "lp=\(String(format: "%.2f", $0.avgLogprob)) cr=\(String(format: "%.2f", $0.compressionRatio)) words=\($0.text.split(whereSeparator: \.isWhitespace).count)" }
+                .joined(separator: "; ")
+            AppLogger.stt.warning("Discarding \(firstResult.segments.count - segments.count, privacy: .public) of \(firstResult.segments.count, privacy: .public) Whisper segments as non-speech [\(measures, privacy: .public)]")
         }
         guard !segments.isEmpty else {
             return TranscriptionResult(
@@ -482,10 +485,13 @@ public actor WhisperEngine {
         }
 
         // WhisperKit returns segments; combine them
-        let fullText = segments
-            .map { $0.text }
-            .joined(separator: " ")
-            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
+        let fullText = Self.cleanedText(
+            segments.map { $0.text }.joined(separator: " "),
+            language: language
+        )
+        guard !fullText.isEmpty else {
+            return TranscriptionResult(text: "", confidence: 0, isFinal: isFinal, latencyMs: elapsed, rejectedAsNonSpeech: true)
+        }
 
         // Derive confidence from average logprob (higher = better; cap at 1.0)
         let avgLogProb = segments
@@ -538,10 +544,36 @@ public actor WhisperEngine {
         isLoaded && currentModelSize == model
     }
 
+    /// Whether to force the language and task tokens for this pass.
+    ///
+    /// A non-English meeting needs them: unforced, a Spanish meeting came back
+    /// as an English translation or English-sounding gibberish (2026-10-23),
+    /// and translation never happened at all. English is left to the model,
+    /// as before: forcing it there doubled the sentences invented from
+    /// reversed-speech noise (4 of 12 clips against 2) with no gain in accuracy.
+    static func forcesLanguageAndTask(language: String?, task: DecodingTask) -> Bool {
+        task == .translate || (language != nil && language != "en")
+    }
+
     /// Whisper's own failure floors: a segment averaging below -1.0 log-prob per
     /// token, or compressing past 2.4 (repetition), is not a transcript.
     static let minimumSegmentAvgLogProb: Float = -1.0
     static let maximumSegmentCompressionRatio: Float = 2.4
+
+    /// Bengali and Hindi tokenise into long runs of byte-level tokens, so their
+    /// token-ID compression ratio is high for perfectly good speech. Measured
+    /// on large-v3 (2026-10-26): clean Bengali sentences came back at 3.2–4.5
+    /// with log-prob around -0.2, and a Hindi sentence at 2.2, while Russian,
+    /// Japanese, Korean and Arabic stayed at 0.9–1.4. Real repetition loops in
+    /// the same Bengali run measured 19–42. The Latin-script 2.4 ceiling threw
+    /// every Bengali segment away, so the candidate's speech never appeared.
+    static let indicScriptLanguages: Set<String> = ["bn", "hi"]
+    static let maximumIndicSegmentCompressionRatio: Float = 8.0
+
+    static func maximumCompressionRatio(forLanguage language: String?) -> Float {
+        guard let language, indicScriptLanguages.contains(language) else { return maximumSegmentCompressionRatio }
+        return maximumIndicSegmentCompressionRatio
+    }
 
     /// The segments that are speech rather than invented text.
     ///
@@ -553,13 +585,86 @@ public actor WhisperEngine {
     /// candidate speaking. The log-prob floor is the half of that rule we can
     /// still apply, per segment, so a real sentence keeps its words while a
     /// hallucinated tail after it is dropped.
-    static func speechSegments(_ segments: [TranscriptionSegment]) -> [TranscriptionSegment] {
-        segments.filter {
-            $0.avgLogprob >= minimumSegmentAvgLogProb &&
-                $0.compressionRatio <= maximumSegmentCompressionRatio &&
-                !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    ///
+    /// A short segment needs more certainty. With the meeting language forced,
+    /// the decoder fills the quiet tail after a question with a few words in
+    /// that language — "¡No, no, no, no!" at -0.91, "¡Párate!" at -0.55 — and
+    /// one was committed as a new question and answered. Real speech in the
+    /// same run decoded at -0.1 to -0.25.
+    ///
+    /// A segment that fails only the repetition check may still hold real speech
+    /// that came before the loop, which is how large-v3 tends to end a long
+    /// Bengali sentence. The words before the loop are kept, provided enough of
+    /// them came first for it to be speech and not a loop from the start.
+    ///
+    /// The short-segment rule guards what gets committed, so it applies to
+    /// finals only. A partial is replaced by the final a moment later, and
+    /// holding partials to it hid nearly every live Bengali caption (its
+    /// short-phrase log-probs run -0.5 to -0.7), so the row never streamed.
+    static func speechSegments(_ segments: [TranscriptionSegment], language: String? = nil, isFinal: Bool = true) -> [TranscriptionSegment] {
+        let maximumCompressionRatio = maximumCompressionRatio(forLanguage: language)
+        return segments.compactMap { segment in
+            var segment = segment
+            var text = segment.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            if segment.compressionRatio > maximumCompressionRatio {
+                guard let spoken = speechBeforeRepetition(text) else { return nil }
+                text = spoken
+                segment.text = " " + spoken
+            }
+            let isShort = isFinal && text.split(whereSeparator: \.isWhitespace).count <= shortSegmentMaxWords
+            return segment.avgLogprob >= (isShort ? minimumShortSegmentAvgLogProb : minimumSegmentAvgLogProb) ? segment : nil
         }
     }
+
+    /// The words ahead of the first repetition loop (a run of one to six words
+    /// repeated three times over), or nil when the text has no loop or has fewer
+    /// than `minimumWordsBeforeRepetition` words before it.
+    static func speechBeforeRepetition(_ text: String) -> String? {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        for start in words.indices {
+            for period in 1...maximumRepetitionPeriod {
+                let end = start + period * 3
+                guard end <= words.count else { continue }
+                guard (start..<(end - period)).allSatisfy({ words[$0] == words[$0 + period] }) else { continue }
+                return start >= minimumWordsBeforeRepetition
+                    ? words[..<start].joined(separator: " ")
+                    : nil
+            }
+        }
+        return nil
+    }
+
+    static let maximumRepetitionPeriod = 6
+    static let minimumWordsBeforeRepetition = 3
+
+    /// Whisper writes Bengali as byte-level tokens, and a segment that ends in
+    /// the middle of a character decodes to U+FFFD ("হত�", "ভা�িটাই" on a live
+    /// caption). Those marks are never speech. Indic text also loops inside a
+    /// single word ("জায়গায়ায়ায়"): a unit of two to six characters repeated
+    /// three or more times is collapsed to one.
+    static func cleanedText(_ text: String, language: String?) -> String {
+        var cleaned = text.replacingOccurrences(of: "\u{FFFD}", with: "")
+        if let language, indicScriptLanguages.contains(language),
+           let loop = try? NSRegularExpression(pattern: "(.{2,6}?)\\1{2,}", options: [.dotMatchesLineSeparators]) {
+            cleaned = loop.stringByReplacingMatches(
+                in: cleaned,
+                range: NSRange(cleaned.startIndex..., in: cleaned),
+                withTemplate: "$1"
+            )
+        }
+        return cleaned
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+    }
+
+    /// Languages where on-device Whisper is measurably poor, as opposed to merely
+    /// heavy: it garbles words and loops after a few seconds of Bengali. Settings
+    /// steers these to a cloud engine.
+    static let lowAccuracyLanguages: Set<String> = ["bn"]
+
+    static let shortSegmentMaxWords = 4
+    static let minimumShortSegmentAvgLogProb: Float = -0.5
 
     // MARK: - Model Management
 

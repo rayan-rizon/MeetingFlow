@@ -126,10 +126,82 @@ final class STTHardeningTests: XCTestCase {
             engine: .whisper
         ).wasRejectedAsNonSpeech, "An ordinary empty final still recovers the live caption")
         XCTAssertEqual(
-            WhisperEngine.speechSegments([TranscriptionSegment(text: " Yes.", avgLogprob: -1.0, compressionRatio: 0.9)]).count,
+            WhisperEngine.speechSegments([TranscriptionSegment(text: " How would you scale this service?", avgLogprob: -1.0, compressionRatio: 0.9)]).count,
             1,
             "Whisper's own floor is inclusive at -1.0"
         )
+    }
+
+    func testWhisperForcesTheLanguageOnlyWhereItIsNeeded() {
+        XCTAssertTrue(WhisperEngine.forcesLanguageAndTask(language: "es", task: .transcribe))
+        XCTAssertTrue(WhisperEngine.forcesLanguageAndTask(language: nil, task: .translate))
+        XCTAssertFalse(WhisperEngine.forcesLanguageAndTask(language: "en", task: .transcribe))
+        XCTAssertFalse(WhisperEngine.forcesLanguageAndTask(language: nil, task: .transcribe))
+    }
+
+    func testWhisperKeepsBengaliAndHindiSpeechThatCompressesWell() {
+        // Measured on large-v3, 2026-10-26: clean Bengali scored 3.2–4.5 at a
+        // log-prob near -0.2, and every one was discarded as non-speech.
+        let bengali = TranscriptionSegment(text: " আপনি কি আপনার কাজের অভিজ্ঞতা সম্পর্কে একটু বিস্তারিত বলতে পারবেন", avgLogprob: -0.2, compressionRatio: 4.4)
+        let hindi = TranscriptionSegment(text: " मैं पिछले पाँच सालों से एक सॉफ्टवेयर कंपनी में काम कर रहा हूँ", avgLogprob: -0.13, compressionRatio: 2.6)
+        XCTAssertEqual(WhisperEngine.speechSegments([bengali], language: "bn").count, 1)
+        XCTAssertEqual(WhisperEngine.speechSegments([hindi], language: "hi").count, 1)
+
+        // The same ratio in a Latin-script meeting is still a repetition loop.
+        XCTAssertTrue(WhisperEngine.speechSegments([bengali], language: "en").isEmpty)
+        XCTAssertTrue(WhisperEngine.speechSegments([bengali]).isEmpty)
+
+        // A real loop (measured 19 and 41.7 in Bengali) and low confidence still go.
+        let loop = TranscriptionSegment(text: " আআআআআআআআআআআআআআআআ", avgLogprob: -0.32, compressionRatio: 19.0)
+        let invented = TranscriptionSegment(text: " আপনি কি আপনার কাজের অভিজ্ঞতা সম্পর্কে একটু বিস্তারিত বলতে পারবেন", avgLogprob: -1.4, compressionRatio: 4.4)
+        XCTAssertTrue(WhisperEngine.speechSegments([loop, invented], language: "bn").isEmpty)
+    }
+
+    func testRealSpeechAheadOfARepetitionLoopIsKeptAndTheLoopIsDropped() {
+        let spoken = "আমি গত পাঁচ বছর ধরে একটি কোম্পানিতে কাজ করছি"
+        let loop = String(repeating: " ধন্যবাদ আপনাকে", count: 5)
+        let tail = TranscriptionSegment(text: " " + spoken + loop, avgLogprob: -0.39, compressionRatio: 11.1)
+        XCTAssertEqual(WhisperEngine.speechSegments([tail], language: "bn").map { $0.text.trimmingCharacters(in: .whitespaces) }, [spoken])
+
+        // A loop from the first word is invented text, however confident.
+        let fromTheStart = TranscriptionSegment(text: " ধন্যবাদ আপনাকে ধন্যবাদ আপনাকে ধন্যবাদ আপনাকে ধন্যবাদ আপনাকে", avgLogprob: -0.3, compressionRatio: 11)
+        XCTAssertTrue(WhisperEngine.speechSegments([fromTheStart], language: "bn").isEmpty)
+        // And one word that is itself a long loop.
+        let oneWord = TranscriptionSegment(text: " " + String(repeating: "আ", count: 120), avgLogprob: -0.3, compressionRatio: 39.8)
+        XCTAssertTrue(WhisperEngine.speechSegments([oneWord], language: "bn").isEmpty)
+        // The rescued speech still has to be confident.
+        let unsure = TranscriptionSegment(text: " " + spoken + loop, avgLogprob: -1.3, compressionRatio: 11.1)
+        XCTAssertTrue(WhisperEngine.speechSegments([unsure], language: "bn").isEmpty)
+    }
+
+    func testBengaliPartialsStreamEvenWhenShortAndLessConfident() {
+        let partial = TranscriptionSegment(text: " আমি গত পাঁচ বছর", avgLogprob: -0.62, compressionRatio: 3.6)
+        XCTAssertEqual(WhisperEngine.speechSegments([partial], language: "bn", isFinal: false).count, 1)
+        // A final still needs the extra certainty, and a partial still needs the ordinary floor.
+        XCTAssertTrue(WhisperEngine.speechSegments([partial], language: "bn", isFinal: true).isEmpty)
+        let junk = TranscriptionSegment(text: " আমি গত পাঁচ বছর", avgLogprob: -1.2, compressionRatio: 3.6)
+        XCTAssertTrue(WhisperEngine.speechSegments([junk], language: "bn", isFinal: false).isEmpty)
+    }
+
+    func testWhisperTextLosesBrokenBytesAndInWordLoops() {
+        XCTAssertEqual(WhisperEngine.cleanedText("এমন য়দি হত\u{FFFD}", language: "bn"), "এমন য়দি হত")
+        XCTAssertEqual(WhisperEngine.cleanedText("ভা\u{FFFD}িটাই পের", language: "bn"), "ভািটাই পের")
+        XCTAssertEqual(WhisperEngine.cleanedText("জায়গায়ায়ায়ায় আর", language: "bn"), "জায়গায় আর")
+        // Latin text is never touched beyond broken bytes and spacing.
+        XCTAssertEqual(WhisperEngine.cleanedText("hahaha  so funny", language: "en"), "hahaha so funny")
+    }
+
+    func testWhisperDropsShortPhrasesInventedFromTheQuietTail() {
+        let phantoms = [
+            TranscriptionSegment(text: " ¡No, no, no, no!", avgLogprob: -0.91, compressionRatio: 1.0),
+            TranscriptionSegment(text: " ¡Párate!", avgLogprob: -0.55, compressionRatio: 1.0),
+        ]
+        XCTAssertTrue(WhisperEngine.speechSegments(phantoms).isEmpty)
+
+        // Short real speech decodes far above the short-segment floor.
+        let shortQuestion = TranscriptionSegment(text: " Why is that?", avgLogprob: -0.2, compressionRatio: 0.9)
+        let yes = TranscriptionSegment(text: " Yes.", avgLogprob: -0.5, compressionRatio: 0.9)
+        XCTAssertEqual(WhisperEngine.speechSegments([shortQuestion, yes]).count, 2)
     }
 
     func testEmptyFinalPromotesLatestLiveTranscript() {

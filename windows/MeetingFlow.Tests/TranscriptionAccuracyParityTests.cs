@@ -27,6 +27,27 @@ public sealed class TranscriptionAccuracyParityTests
     }
 
     [Fact]
+    public void WhisperTextLosesBrokenBytesAndInWordLoops()
+    {
+        Assert.Equal("এমন য়দি হত", WhisperService.CleanText("এমন য়দি হত\uFFFD", "bn"));
+        Assert.Equal("ভািটাই পের", WhisperService.CleanText("ভা\uFFFDিটাই পের", "bn"));
+        Assert.Equal("জায়গায় আর", WhisperService.CleanText("জায়গায়ায়ায়ায় আর", "bn"));
+        // Latin text is never touched beyond broken bytes and spacing.
+        Assert.Equal("hahaha so funny", WhisperService.CleanText("hahaha  so funny", "en"));
+    }
+
+    [Fact]
+    public void RealSpeechAheadOfARepetitionLoopIsKeptAndTheLoopIsDropped()
+    {
+        const string spoken = "আমি গত পাঁচ বছর ধরে একটি কোম্পানিতে কাজ করছি";
+        Assert.Equal(spoken, WhisperService.TrimRepetition(spoken + string.Concat(Enumerable.Repeat(" ধন্যবাদ আপনাকে", 5))));
+        Assert.Equal(spoken, WhisperService.TrimRepetition(spoken));
+        // A loop from the first word is invented text, however confident.
+        Assert.Null(WhisperService.TrimRepetition("ধন্যবাদ আপনাকে ধন্যবাদ আপনাকে ধন্যবাদ আপনাকে"));
+        Assert.Null(WhisperService.TrimRepetition("the road is closed the road is closed the road is closed"));
+    }
+
+    [Fact]
     public void SmartSaverIsPricedAsOneSonioxLane()
     {
         Assert.Equal(AppConfig.CreditCostSonioxPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("soniox", "en"));

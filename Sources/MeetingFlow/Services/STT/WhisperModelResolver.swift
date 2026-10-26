@@ -39,56 +39,38 @@ enum WhisperModelResolver {
     }
 
     static func resolvedModel(userDefaults: UserDefaults = .standard) -> WhisperModelSize {
-        let langCode = currentLanguageCode(userDefaults: userDefaults)
-        if langCode == automaticLanguageCode {
-            // `.en` models cannot identify or transcribe another language.
-            // Use Whisper's multilingual base model whenever the user opted
-            // into auto-detection, even if an old English-only preference is
-            // still stored.
-            if let raw = userDefaults.string(forKey: preferenceKey),
-               let model = WhisperModelSize(rawValue: raw),
-               !model.rawValue.hasSuffix(".en") {
-                return model
-            }
-            return .base
-        }
-        let isNonEnglish = langCode != "en"
-        let isNonLatin = nonLatinLanguageCodes.contains(langCode)
+        let preferred = userDefaults.string(forKey: preferenceKey).flatMap(WhisperModelSize.init(rawValue:))
+            ?? HardwareInfo.current.recommendedWhisperModel
+        return model(preferred, forLanguage: currentLanguageCode(userDefaults: userDefaults))
+    }
 
-        // The legacy preference maps to multilingual Whisper Large v3 Turbo,
-        // never the English-trained Distil-Whisper checkpoint.
-        if isNonLatin {
-            return .distilLargeV3
-        }
-
-        if let raw = userDefaults.string(forKey: preferenceKey),
-           let model = WhisperModelSize(rawValue: raw) {
-            
-            // Auto-upgrade if user has a .en model selected but their language is non-English
-            if model.rawValue.hasSuffix(".en") && isNonEnglish {
-                return model == .tinyEn ? .base : .small
-            }
-            return model
-        }
-
-        let recommended = HardwareInfo.current.recommendedWhisperModel
-        // Auto-upgrade recommendation if needed
-        if recommended.rawValue.hasSuffix(".en") && isNonEnglish {
-            return recommended == .tinyEn ? .base : .small
-        }
-        return recommended
+    /// The model a meeting in `languageCode` actually runs, given the one the
+    /// user prefers.
+    ///
+    /// English keeps the preference. Non-Latin scripts need the multilingual
+    /// Large v3 Turbo. Every other language — and Auto-detect, which must
+    /// identify the language first — needs at least Small: `base` turned a
+    /// spoken Spanish question into "Call us law differential on Trigon
+    /// processor" (2026-10-23), and the `.en` models cannot transcribe it at
+    /// all. Intel Macs stay on `base`; Small is too slow there on the CPU.
+    static func model(
+        _ preferred: WhisperModelSize,
+        forLanguage languageCode: String,
+        computeTier: HardwareInfo.ComputeTier = HardwareInfo.current.computeTier
+    ) -> WhisperModelSize {
+        if languageCode == "en" { return preferred }
+        if nonLatinLanguageCodes.contains(languageCode) { return .distilLargeV3 }
+        if preferred == .small || preferred == .distilLargeV3 { return preferred }
+        return computeTier == .low ? .base : .small
     }
 
     /// Settings can request an immediate model reload without going through
-    /// `resolvedModel()`. Keep that shortcut from accidentally reloading an
-    /// English-only model after the user opted into Auto-detect.
+    /// `resolvedModel()`. It follows the same language rule, so picking a
+    /// model never loads one the meeting language cannot use.
     static func compatibleModel(
         _ requested: WhisperModelSize,
         userDefaults: UserDefaults = .standard
     ) -> WhisperModelSize {
-        currentLanguageCode(userDefaults: userDefaults) == automaticLanguageCode
-            && requested.rawValue.hasSuffix(".en")
-            ? .base
-            : requested
+        model(requested, forLanguage: currentLanguageCode(userDefaults: userDefaults))
     }
 }

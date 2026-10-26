@@ -129,9 +129,41 @@ public sealed class LanguageHandlingTests
     {
         Assert.Equal(10, TranscriptionLanguageSupport.DeepgramLiveLanguages.Count);
         Assert.True(TranscriptionLanguageSupport.Describe("cloud_quality", "deepgram_flux", "Japanese").Supported);
-        var korean = TranscriptionLanguageSupport.Describe("cloud_quality", "nova_3", "Korean");
+        // Flux has only the multilingual model.
+        var korean = TranscriptionLanguageSupport.Describe("cloud_quality", "deepgram_flux", "Korean");
         Assert.False(korean.Supported);
         Assert.Contains("Soniox", korean.Message);
+    }
+
+    [Fact]
+    public void Nova3PinsEveryPickerLanguageButNotUnlistedOnes()
+    {
+        foreach (var name in new[] { "English", "Korean", "Bengali", "Finnish", "Chinese (Simplified)" })
+            Assert.True(TranscriptionLanguageSupport.Describe("cloud_quality", "nova_3", name).Supported, name);
+        Assert.False(TranscriptionLanguageSupport.Describe("cloud_quality", "nova_3", "Thai").Supported);
+    }
+
+    [Fact]
+    public void SmartSaverIsJudgedOnYourMicrophoneAsWellAsTheSpeaker()
+    {
+        var bengali = TranscriptionLanguageSupport.Describe("smart_saver", "whisper", "Bengali");
+        Assert.True(bengali.Supported);
+        Assert.StartsWith("Your voice", bengali.Message);
+        Assert.Contains("Cloud Quality", bengali.Message);
+        Assert.True(bengali.Message.Length < 110, bengali.Message);
+        Assert.Contains("Live captions work in English", TranscriptionLanguageSupport.Describe("smart_saver", "whisper", "English").Message);
+    }
+
+    [Fact]
+    public void LocalPrivacyAdmitsBengaliIsNotAccurateAndNamesTheSettingThatIs()
+    {
+        var note = TranscriptionLanguageSupport.Describe("local_privacy", "whisper", "Bengali");
+        Assert.False(note.Supported);
+        Assert.Contains("Cloud Quality", note.Message);
+        Assert.Equal("Bengali · needs Cloud Quality", TranscriptionLanguageSupport.PickerLabel("Bengali", "local_privacy", "whisper"));
+        Assert.True(TranscriptionLanguageSupport.IsSupported("local_privacy", "whisper", "Japanese"));
+        Assert.True(TranscriptionLanguageSupport.IsSupported("cloud_quality", "soniox", "Bengali"));
+        Assert.True(TranscriptionLanguageSupport.IsSupported("smart_saver", "whisper", "Bengali"));
     }
 
     [Fact]
@@ -139,7 +171,7 @@ public sealed class LanguageHandlingTests
     {
         var note = TranscriptionLanguageSupport.Describe("smart_saver", "whisper", "Korean");
         Assert.True(note.Supported);
-        Assert.Contains("microphone", note.Message);
+        Assert.Contains("Your voice", note.Message);
         Assert.DoesNotContain("Whisper", note.Message);
     }
 
@@ -147,9 +179,10 @@ public sealed class LanguageHandlingTests
     public void UnsupportedRowsStayListedButSayWhatToChoose()
     {
         Assert.False(TranscriptionLanguageSupport.IsSupported("cloud_quality", "nova_3", "Thai"));
-        Assert.Equal("Korean · needs Soniox", TranscriptionLanguageSupport.PickerLabel("Korean", "cloud_quality", "nova_3"));
+        Assert.Equal("Korean · needs Soniox", TranscriptionLanguageSupport.PickerLabel("Korean", "cloud_quality", "deepgram_flux"));
         Assert.Equal("English", TranscriptionLanguageSupport.PickerLabel("English", "cloud_quality", "nova_3"));
         Assert.True(TranscriptionLanguageSupport.IsSupported("cloud_quality", "nova_3", "Auto-detect"));
+        Assert.False(TranscriptionLanguageSupport.IsSupported("cloud_quality", "deepgram_flux", "Korean"));
         Assert.True(TranscriptionLanguageSupport.IsSupported("cloud_quality", "soniox", "Korean"));
     }
 

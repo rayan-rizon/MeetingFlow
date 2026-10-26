@@ -143,16 +143,77 @@ final class LanguageHandlingTests: XCTestCase {
 
     func testDeepgramStreamingCoversExactlyTheDocumentedTenLanguages() {
         XCTAssertEqual(TranscriptionLanguageSupport.deepgramLiveLanguages.count, 10)
-        for engine in [TranscriptionEngine.nova3, .deepgramFlux] {
-            for language in SupportedLanguage.all {
-                let level = TranscriptionLanguageSupport.level(for: engine, languageCode: language.code)
-                XCTAssertEqual(
-                    level.isSupported,
-                    TranscriptionLanguageSupport.deepgramLiveLanguages.contains(language.code),
-                    "\(engine) \(language.displayName)"
-                )
-            }
+        // Flux has only the multilingual model.
+        for language in SupportedLanguage.all {
+            XCTAssertEqual(
+                TranscriptionLanguageSupport.level(for: .deepgramFlux, languageCode: language.code).isSupported,
+                TranscriptionLanguageSupport.deepgramLiveLanguages.contains(language.code),
+                "flux \(language.displayName)"
+            )
         }
+    }
+
+    func testNova3PinsEveryPickerLanguageButNotUnlistedOnes() {
+        for language in SupportedLanguage.all {
+            XCTAssertTrue(TranscriptionLanguageSupport.level(for: .nova3, languageCode: language.code).isSupported, language.displayName)
+        }
+        XCTAssertFalse(TranscriptionLanguageSupport.level(for: .nova3, languageCode: "th").isSupported)
+        // Auto-detect rides on `multi`, which covers ten of them.
+        if case .supportedWithNote = TranscriptionLanguageSupport.level(for: .nova3, languageCode: "auto") {} else {
+            XCTFail("Auto-detect on Nova-3 should say it follows only ten languages")
+        }
+    }
+
+    func testSmartSaverIsJudgedOnYourMicrophoneAsWellAsTheSpeaker() {
+        let lanes = TranscriptionLanguageSupport.lanes(routing: .smartSaver, selected: .soniox, languageCode: "bn")
+        XCTAssertEqual(lanes.microphone, .whisper)
+        XCTAssertEqual(lanes.speaker, .soniox)
+
+        // Bengali: Soniox is fine, but the voice on this Mac needs the big model,
+        // so the picker must say so instead of "live captions work".
+        let bengali = TranscriptionLanguageSupport.summary(routing: .smartSaver, selected: .whisper, languageCode: "bn")
+        guard case .supportedWithNote(let note) = bengali.level else { return XCTFail("\(bengali.level)") }
+        XCTAssertTrue(note.contains("Your voice"), note)
+        XCTAssertTrue(note.contains("Cloud Quality"), note)
+        XCTAssertEqual(TranscriptionLanguageSupport.level(routing: .smartSaver, selected: .whisper, languageCode: "en"), .supported)
+    }
+
+    func testLocalPrivacyExplainsTheWhisperFallbackForApplesMissingLanguages() {
+        let summary = TranscriptionLanguageSupport.summary(
+            routing: .localPrivacy, selected: .appleDictation, languageCode: "es", hasAppleLocale: { $0 == "en" }
+        )
+        XCTAssertTrue(summary.level.isSupported)
+        XCTAssertEqual(summary.engine, .whisper)
+        XCTAssertTrue(summary.message.contains("Apple Dictation has no on-device model for Spanish"), summary.message)
+        XCTAssertTrue(summary.message.contains("Local Whisper"), summary.message)
+    }
+
+    func testLocalPrivacyAdmitsBengaliIsNotAccurateAndNamesTheSettingThatIs() {
+        for selected in [TranscriptionEngine.whisper, .appleDictation] {
+            let summary = TranscriptionLanguageSupport.summary(
+                routing: .localPrivacy, selected: selected, languageCode: "bn", hasAppleLocale: { $0 == "en" }
+            )
+            guard case .unsupported = summary.level else { return XCTFail("\(selected): \(summary.level)") }
+            XCTAssertTrue(summary.message.contains("Cloud Quality"), summary.message)
+            XCTAssertLessThan(summary.message.count, 110, summary.message)
+        }
+        XCTAssertEqual(
+            TranscriptionLanguageSupport.pickerTitle("Bengali", level: .unsupported("x"), needs: TranscriptionLanguageSupport.pickerSuggestion(routing: .localPrivacy, selected: .whisper, languageCode: "bn")),
+            "Bengali · needs Cloud Quality"
+        )
+        // Cloud and Smart Saver keep Bengali selectable; the latter only carries a caveat.
+        XCTAssertEqual(TranscriptionLanguageSupport.level(routing: .cloudQuality, selected: .soniox, languageCode: "bn"), .supported)
+        XCTAssertTrue(TranscriptionLanguageSupport.level(routing: .smartSaver, selected: .whisper, languageCode: "bn").isSupported)
+        XCTAssertTrue(TranscriptionLanguageSupport.level(routing: .localPrivacy, selected: .whisper, languageCode: "ja").isSupported)
+    }
+
+    func testCloudQualityFluxGraysOutLanguagesItCannotStream() {
+        let level = TranscriptionLanguageSupport.level(routing: .cloudQuality, selected: .deepgramFlux, languageCode: "ko")
+        XCTAssertFalse(level.isSupported)
+        XCTAssertEqual(
+            TranscriptionLanguageSupport.blockingEngine(routing: .cloudQuality, selected: .deepgramFlux, languageCode: "ko"),
+            .deepgramFlux
+        )
     }
 
     func testUnsupportedPairingNamesTheFix() {
@@ -172,7 +233,8 @@ final class LanguageHandlingTests: XCTestCase {
         if case .supportedWithNote = TranscriptionLanguageSupport.level(for: .whisper, languageCode: "ja") {} else {
             XCTFail("Japanese on Whisper should carry the larger-model note")
         }
-        XCTAssertEqual(TranscriptionLanguageSupport.level(for: .whisper, languageCode: "de"), .supported)
+        XCTAssertTrue(TranscriptionLanguageSupport.level(for: .whisper, languageCode: "de").isSupported)
+        XCTAssertEqual(TranscriptionLanguageSupport.level(for: .whisper, languageCode: "en"), .supported)
     }
 
     func testSettingsAndTheMeetingAgreeOnTheEngine() {
@@ -180,7 +242,9 @@ final class LanguageHandlingTests: XCTestCase {
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .deepgramFlux), .deepgramFlux)
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .cloudQuality, selected: .whisper), .soniox)
         XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .soniox), .whisper)
-        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation), .appleDictation)
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation, languageCode: "en", hasOnDeviceApple: { _ in true }), .appleDictation)
+        // No on-device Apple model: stay on this Mac with Whisper, never Apple's servers.
+        XCTAssertEqual(TranscriptionRoutingMode.liveEngine(routing: .localPrivacy, selected: .appleDictation, languageCode: "es", hasOnDeviceApple: { $0 == "en" }), .whisper)
     }
 
     func testAnswerCaptionDoesNotNameModels() {

@@ -29,6 +29,52 @@ public sealed class WhisperService : IDisposable
     /// </summary>
     internal const float MinimumSegmentAvgLogProb = -1.0f;
 
+    /// <summary>Bengali and Hindi decode as byte-level tokens: a segment cut mid-character comes back as
+    /// U+FFFD, and the text loops inside a word ("জায়গায়ায়ায়"). macOS parity: <c>WhisperEngine.cleanedText</c>.</summary>
+    internal static readonly HashSet<string> IndicScriptLanguages = new(StringComparer.OrdinalIgnoreCase) { "bn", "hi" };
+
+    private static readonly System.Text.RegularExpressions.Regex InWordLoop =
+        new(@"(.{2,6}?)\1{2,}", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Broken-byte marks are never speech; an Indic unit of two to six characters repeated three or
+    /// more times collapses to one. Latin text only loses the marks and extra spacing.</summary>
+    internal static string CleanText(string text, string? languageCode)
+    {
+        var cleaned = text.Replace("\uFFFD", string.Empty);
+        if (languageCode is not null && IndicScriptLanguages.Contains(languageCode))
+            cleaned = InWordLoop.Replace(cleaned, "$1");
+        return string.Join(' ', cleaned.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    internal const int MaximumRepetitionPeriod = 6;
+    internal const int MinimumWordsBeforeRepetition = 3;
+
+    /// <summary>
+    /// The text up to a repetition loop (a run of one to six words repeated three times over), the text
+    /// unchanged when it has no loop, or null when a loop starts with fewer than
+    /// <see cref="MinimumWordsBeforeRepetition"/> words before it, which is invented text.
+    /// Large-v3 tends to end a long Bengali sentence in such a loop; the words before it are real.
+    /// macOS parity: <c>WhisperEngine.speechBeforeRepetition</c>, which runs where WhisperKit's compression
+    /// ratio flags the segment. whisper.cpp reports no ratio, so a loop itself is the signal here.
+    /// </summary>
+    internal static string? TrimRepetition(string text)
+    {
+        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        for (int start = 0; start < words.Length; start++)
+        {
+            for (int period = 1; period <= MaximumRepetitionPeriod; period++)
+            {
+                int end = start + period * 3;
+                if (end > words.Length) continue;
+                bool loops = true;
+                for (int i = start; i < end - period && loops; i++) loops = words[i] == words[i + period];
+                if (!loops) continue;
+                return start >= MinimumWordsBeforeRepetition ? string.Join(' ', words[..start]) : null;
+            }
+        }
+        return text;
+    }
+
     /// <summary>
     /// Whether a decoded segment is speech rather than invented text.
     /// <para>
@@ -289,7 +335,15 @@ public sealed class WhisperService : IDisposable
                     continue;
                 }
 
-                segments.Add(segment.Text.Trim());
+                var cleaned = CleanText(segment.Text, languageCode);
+                var spoken = cleaned.Length == 0 ? null : TrimRepetition(cleaned);
+                if (spoken is null)
+                {
+                    AppLogger.STT.Debug("Discarding Whisper segment that is empty or a repetition loop");
+                    continue;
+                }
+
+                segments.Add(spoken);
                 totalProb += segment.Probability;
                 segmentCount += 1;
             }

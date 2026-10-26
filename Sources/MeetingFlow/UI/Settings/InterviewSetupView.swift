@@ -360,11 +360,12 @@ public struct InterviewSetupView: View {
 
     // MARK: - Language support
 
-    private var liveEngine: TranscriptionEngine {
-        TranscriptionRoutingMode.liveEngine(
-            routing: TranscriptionRoutingMode(rawValue: routingModeRaw) ?? .smartSaver,
-            selected: TranscriptionEngine(rawValue: selectedEngineRaw) ?? .whisper
-        )
+    private var routingMode: TranscriptionRoutingMode {
+        TranscriptionRoutingMode(rawValue: routingModeRaw) ?? .smartSaver
+    }
+
+    private var selectedEngine: TranscriptionEngine {
+        TranscriptionEngine(rawValue: selectedEngineRaw) ?? .whisper
     }
 
     private func languageCode(forAudioChoice choice: String) -> String {
@@ -374,19 +375,24 @@ public struct InterviewSetupView: View {
         return SupportedLanguage.all.first { $0.displayName == choice }?.code ?? "en"
     }
 
+    /// Judged on every audio lane the mode runs: in Smart Saver your own voice
+    /// goes through Whisper on this Mac even though the other side is cloud.
     private var audioSupport: TranscriptionLanguageSupport.Summary {
         TranscriptionLanguageSupport.summary(
-            for: liveEngine,
+            routing: routingMode,
+            selected: selectedEngine,
             languageCode: languageCode(forAudioChoice: meetingAudioLanguageBinding.wrappedValue)
         )
     }
 
-    /// Languages the active engine cannot stream stay listed but grayed out, and
-    /// say what to choose instead. The current selection is always selectable so
-    /// the picker never traps a value that was valid when it was chosen.
+    /// Languages the active setup cannot transcribe stay listed but grayed out,
+    /// and say what to choose instead. The current selection is always
+    /// selectable so the picker never traps a value that was valid when it was
+    /// chosen.
     private func audioLevel(_ choice: String) -> TranscriptionLanguageSupport.Level {
         TranscriptionLanguageSupport.level(
-            for: liveEngine,
+            routing: routingMode,
+            selected: selectedEngine,
             languageCode: languageCode(forAudioChoice: choice)
         )
     }
@@ -399,7 +405,12 @@ public struct InterviewSetupView: View {
         // The selected value stays plain: the pill is narrow and the note under
         // it already explains any problem.
         if choice == meetingAudioLanguageBinding.wrappedValue { return choice }
-        return TranscriptionLanguageSupport.pickerTitle(choice, level: audioLevel(choice), engine: liveEngine)
+        let code = languageCode(forAudioChoice: choice)
+        return TranscriptionLanguageSupport.pickerTitle(
+            choice,
+            level: audioLevel(choice),
+            needs: TranscriptionLanguageSupport.pickerSuggestion(routing: routingMode, selected: selectedEngine, languageCode: code)
+        )
     }
 
     private var outputLanguageName: String {

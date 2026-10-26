@@ -28,6 +28,17 @@ public sealed class TranscriptDraftStabilizer
         var words = WordsIn(hypothesis);
         if (words.Count == 0) return Text;
 
+        // A rolling audio window drops a different set of opening words on every pass. Align it to
+        // the accepted draft before comparing recent hypotheses; comparing their raw prefixes never
+        // reaches agreement once the window starts moving, so nothing streamed. Only an exact
+        // overlap of at least two words can bridge the window, and new words still need consensus.
+        // macOS parity: TranscriptDraftStabilizer.ingest.
+        if (_stable.Count > 0 && !StartsWith(words, _stable))
+        {
+            int bridge = LongestOverlap(_stable, words);
+            if (bridge >= 2) words = _stable.Concat(words.Skip(bridge)).ToList();
+        }
+
         _recent.Add(words);
         while (_recent.Count > _agreementCount)
             _recent.RemoveAt(0);

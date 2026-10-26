@@ -147,6 +147,39 @@ public actor AppleSpeechEngine {
         SFSpeechRecognizer.authorizationStatus() == .authorized
     }
 
+    /// Whether this Mac can dictate `languageCode` without a server. Settings
+    /// uses it to gray out languages Apple Dictation would refuse.
+    /// Cached briefly: transcription asks on every segment, and a model the
+    /// user installs in System Settings is picked up within a minute.
+    nonisolated static func hasOnDeviceRecognizer(for languageCode: String) -> Bool {
+        onDeviceSupportCache.value(for: languageCode) {
+            guard let locale = bestLocale(for: languageCode),
+                  let recognizer = SFSpeechRecognizer(locale: locale) else { return false }
+            return recognizer.supportsOnDeviceRecognition
+        }
+    }
+
+    private static let onDeviceSupportCache = OnDeviceSupportCache()
+
+    private final class OnDeviceSupportCache: @unchecked Sendable {
+        private let lock = NSLock()
+        private var entries: [String: (supported: Bool, checkedAt: Date)] = [:]
+
+        func value(for code: String, compute: () -> Bool) -> Bool {
+            lock.lock()
+            if let entry = entries[code], Date().timeIntervalSince(entry.checkedAt) < 60 {
+                lock.unlock()
+                return entry.supported
+            }
+            lock.unlock()
+            let supported = compute()
+            lock.lock()
+            entries[code] = (supported, Date())
+            lock.unlock()
+            return supported
+        }
+    }
+
     nonisolated static func isDraftLaneAvailable(languageCode: String) -> Bool {
         guard SFSpeechRecognizer.authorizationStatus() == .authorized else { return false }
         guard let locale = bestLocale(for: languageCode),
@@ -269,14 +302,16 @@ public actor AppleSpeechEngine {
     public func beginStreamingSegment() {
         endStreamingSegment()
 
-        guard isLoaded, let recognizer = speechRecognizer, recognizer.isAvailable else {
-            AppLogger.stt.warning("AppleSpeechEngine: cannot start a live draft session — recognizer unavailable")
+        guard isLoaded, let recognizer = speechRecognizer, recognizer.isAvailable,
+              recognizer.supportsOnDeviceRecognition else {
+            AppLogger.stt.warning("AppleSpeechEngine: cannot start a live draft session — no on-device recognizer")
             return
         }
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+        // Never server-side: the draft lane only runs where an on-device model exists.
+        request.requiresOnDeviceRecognition = true
 
         let capturedOnPartial = self.onPartial
         streamingBox.set(request)
@@ -369,6 +404,9 @@ public actor AppleSpeechEngine {
         guard let recognizer = speechRecognizer, recognizer.isAvailable else {
             throw AppError.transcriptionFailed(reason: "SFSpeechRecognizer is not available. Please check internet connection if offline dictation is not supported on this Mac.")
         }
+        guard recognizer.supportsOnDeviceRecognition else {
+            throw AppError.transcriptionFailed(reason: "This language has no on-device dictation model on this Mac. Choose Local Whisper to keep transcription on this Mac.")
+        }
         
         guard !samples.isEmpty else {
             return TranscriptionResult(text: "", confidence: 0, isFinal: true)
@@ -386,11 +424,10 @@ public actor AppleSpeechEngine {
         // allowing the user to see words as Apple Speech processes them.
         request.shouldReportPartialResults = true
 
-        // On-device recognition avoids sending audio to Apple's servers and drops
-        // the network round-trip for partials. Demanding it from a locale that has
-        // no local model, though, fails the whole request — so ask only when this
-        // recognizer actually supports it.
-        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
+        // Apple Dictation is only offered as an on-device engine (Local Privacy,
+        // or the on-device draft lane), so audio must never go to Apple's
+        // servers. A locale with no local model is refused above instead.
+        request.requiresOnDeviceRecognition = true
 
         request.append(buffer)
         request.endAudio()

@@ -698,7 +698,10 @@ public final class STTService: ObservableObject {
             async let whisperReady: Void = {
                 guard !(await WhisperEngine.shared.isLoaded(WhisperModelResolver.resolvedModel())) else { return }
                 await MainActor.run { self.isModelLoading = true }
-                try? await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
+                try? await WhisperEngine.shared.loadModel(
+                    WhisperModelResolver.resolvedModel(),
+                    retry: await self.shouldRetryFailedWhisperLoad()
+                )
                 await MainActor.run { self.isModelLoading = false }
             }()
             if isSystemAudioServiceRunning {
@@ -724,7 +727,10 @@ public final class STTService: ObservableObject {
             AppLogger.stt.info("⏳ Pre-loading Whisper model…")
             isModelLoading = true
             do {
-                try await WhisperEngine.shared.loadModel(WhisperModelResolver.resolvedModel())
+                try await WhisperEngine.shared.loadModel(
+                    WhisperModelResolver.resolvedModel(),
+                    retry: shouldRetryFailedWhisperLoad()
+                )
                 isModelLoading = false
                 guard isListening, !Task.isCancelled else { return }
                 AppLogger.stt.info("✅ Whisper pre-load complete")
@@ -762,6 +768,14 @@ public final class STTService: ObservableObject {
             guard isListening, !Task.isCancelled else { return }
             lastSpeechEndTime = Date()
         }
+    }
+
+    /// A load that failed earlier (low disk or memory at launch, say) blocks
+    /// every later attempt until Retry in Settings. Starting a meeting is an
+    /// explicit request, so it tries once more; a download the user paused
+    /// stays paused, and per-chunk loads still never retry.
+    private func shouldRetryFailedWhisperLoad() -> Bool {
+        WhisperState.shared.phase == .failed
     }
 
     // MARK: - Deepgram Flux
@@ -820,6 +834,7 @@ public final class STTService: ObservableObject {
             // disabling the batch fallback — silence, with no error raised. The
             // `Connected` frame flips the flag instead.
             AppLogger.stt.info("⚡ \(kind.logName, privacy: .public) connecting (\(languageHint, privacy: .public))…")
+            scheduleStreamingHandshakeDeadline()
 
             // Prepare the batch path's draft lane too: it stays in charge until
             // the socket confirms, and takes over again if it ever drops.
@@ -1148,6 +1163,25 @@ public final class STTService: ObservableObject {
                     self.disconnectFluxLanes()
                 }
             }
+        }
+    }
+
+    /// The relay can accept a socket and keep it alive while the provider never
+    /// confirms. A live run sat like that for a whole meeting — on the slower
+    /// batch path, with no retry. A lane set not live by this deadline is
+    /// treated like a dropped socket.
+    private static let streamingHandshakeTimeout: TimeInterval = 12
+
+    private func scheduleStreamingHandshakeDeadline() {
+        let generation = streamingGeneration
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.streamingHandshakeTimeout))
+            guard let self, self.streamingGeneration == generation,
+                  self.isListening, !self.isPaused, !self.isFluxConnected,
+                  !self.isFluxShutdownInProgress, !self.requiredFluxSources.isEmpty else { return }
+            AppLogger.stt.error("⚡ \(self.activeStreamingKind.logName, privacy: .public) not live after \(Int(Self.streamingHandshakeTimeout), privacy: .public)s — reconnecting")
+            self.disconnectFluxLanes()
+            self.scheduleStreamingReconnect()
         }
     }
 
