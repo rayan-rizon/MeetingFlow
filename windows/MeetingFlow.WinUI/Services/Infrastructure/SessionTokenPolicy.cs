@@ -26,4 +26,18 @@ public static class SessionTokenPolicy
             return true;
         }
     }
+
+    /// <summary>
+    /// Whether an auth failure means the session itself is invalid, as opposed to the
+    /// network or the server being unavailable. Only these may delete stored tokens.
+    /// macOS parity: <c>SupabaseService.isDefinitiveAuthRejection</c>.
+    /// </summary>
+    public static bool IsDefinitiveAuthRejection(Exception error) =>
+        error is SupabaseException failure &&
+        (failure.Message is "Not authenticated" or "No refresh token" or "Refresh failed" ||
+         failure.StatusCode is >= 400 and < 500 and not 408 and not 429);
+
+    /// <summary>Restore retry backoff: 2, 4, 8, 16, 32 s, then once a minute.</summary>
+    public static TimeSpan RestoreRetryDelay(int attempt) =>
+        TimeSpan.FromSeconds(Math.Min(60, 2 << Math.Clamp(attempt, 0, 5)));
 }

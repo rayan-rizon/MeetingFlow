@@ -408,24 +408,23 @@ public sealed class SupabaseService : INotifyPropertyChanged
         }
     }
 
-    private async Task RestoreSessionWithWatchdogAsync()
+    private async Task RestoreSessionWithWatchdogAsync(int retryAttempt = 0)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try
         {
-            await RestoreSessionAsync(timeout.Token);
+            await RestoreSessionAsync(retryAttempt, timeout.Token);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
-            ClearSession();
-            CurrentUser = null;
-            IsAuthenticated = false;
+            // A slow network or an auth outage is not a rejected session: keep the tokens.
             IsLoading = false;
-            AppLogger.Net.Warning("Session restore exceeded the 30 second watchdog");
+            AppLogger.Net.Warning("Session restore exceeded the 30 second watchdog; retrying");
+            ScheduleSessionRestoreRetry(retryAttempt);
         }
     }
 
-    private async Task RestoreSessionAsync(CancellationToken cancellationToken)
+    private async Task RestoreSessionAsync(int retryAttempt, CancellationToken cancellationToken)
     {
         // No stored session at all — nothing to restore.
         if (_accessToken is null && _refreshToken is null)
@@ -434,58 +433,67 @@ public sealed class SupabaseService : INotifyPropertyChanged
             return;
         }
 
-        // Access token missing but a refresh token exists (e.g. it failed to persist on an
-        // older build): recover the session by refreshing rather than appearing signed out.
-        if (_accessToken is null)
-        {
-            try
-            {
-                await RefreshSessionAsync(cancellationToken);
-                CurrentUser = await GetUserAsync(cancellationToken);
-                IsAuthenticated = true;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch
-            {
-                ClearSession();
-                CurrentUser = null;
-                IsAuthenticated = false;
-            }
-            finally
-            {
-                IsLoading = false;
-            }
-            return;
-        }
-
         try
         {
-            var user = await GetUserAsync(cancellationToken);
-            CurrentUser = user;
+            CurrentUser = await FetchRestoredUserAsync(cancellationToken);
             IsAuthenticated = true;
         }
-        catch (OperationCanceledException) { throw; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (!SessionTokenPolicy.IsDefinitiveAuthRejection(ex))
+        {
+            // Only the server rejecting the session ends it. A launch that is offline, times
+            // out or meets an outage used to delete a valid refresh token here and sign the
+            // user out for good.
+            AppLogger.Net.Warning($"Session restore deferred ({ex.Message}); retrying");
+            ScheduleSessionRestoreRetry(retryAttempt);
+        }
         catch
         {
-            try
-            {
-                await RefreshSessionAsync(cancellationToken);
-                var user = await GetUserAsync(cancellationToken);
-                CurrentUser = user;
-                IsAuthenticated = true;
-            }
-            catch (OperationCanceledException) { throw; }
-            catch
+            // A sign-in that completed while this restore was in flight owns the tokens now.
+            if (!IsAuthenticated)
             {
                 ClearSession();
                 CurrentUser = null;
-                IsAuthenticated = false;
             }
         }
         finally
         {
             IsLoading = false;
         }
+    }
+
+    private async Task<SupabaseUser> FetchRestoredUserAsync(CancellationToken cancellationToken)
+    {
+        if (_accessToken is not null)
+        {
+            try { return await GetUserAsync(cancellationToken); }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+            catch { /* Expired or unreadable access token: the refresh below decides. */ }
+        }
+
+        // Also covers an access token missing beside a refresh token (e.g. it failed to persist
+        // on an older build): recover by refreshing rather than appearing signed out.
+        await RefreshSessionAsync(cancellationToken);
+        return await GetUserAsync(cancellationToken);
+    }
+
+    private CancellationTokenSource? _sessionRestoreRetry;
+
+    /// <summary>Backs off to once a minute; stops once signed in or signed out.</summary>
+    private void ScheduleSessionRestoreRetry(int attempt)
+    {
+        _sessionRestoreRetry?.Cancel();
+        _sessionRestoreRetry?.Dispose();
+        _sessionRestoreRetry = new CancellationTokenSource();
+        _ = RetrySessionRestoreAsync(attempt, _sessionRestoreRetry.Token);
+    }
+
+    private async Task RetrySessionRestoreAsync(int attempt, CancellationToken cancellationToken)
+    {
+        try { await Task.Delay(SessionTokenPolicy.RestoreRetryDelay(attempt), cancellationToken); }
+        catch (OperationCanceledException) { return; }
+        if (IsAuthenticated || _refreshToken is null) return;
+        await RestoreSessionWithWatchdogAsync(attempt + 1);
     }
 
     private async Task RefreshSessionAsync(CancellationToken cancellationToken = default)
@@ -762,6 +770,11 @@ public sealed class SupabaseService : INotifyPropertyChanged
         return _accessToken;
     }
 
+    /// <summary>
+    /// Returns false once the session is gone. A refresh that fails because the network or
+    /// Supabase is unavailable keeps the session and rethrows, so callers report a connection
+    /// failure instead of asking the user to sign in again.
+    /// </summary>
     public async Task<bool> RefreshAccessTokenIfPossibleAsync()
     {
         if (_refreshToken is null)
@@ -773,6 +786,11 @@ public sealed class SupabaseService : INotifyPropertyChanged
         {
             await RefreshSessionAsync();
             return _accessToken is not null;
+        }
+        catch (Exception ex) when (!SessionTokenPolicy.IsDefinitiveAuthRejection(ex))
+        {
+            AppLogger.Auth.Warning($"Token refresh deferred, session kept: {ex.Message}");
+            throw;
         }
         catch (Exception ex)
         {
