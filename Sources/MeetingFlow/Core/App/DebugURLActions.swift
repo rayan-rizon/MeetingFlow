@@ -211,12 +211,21 @@ struct DebugURLActions {
     private func debugRoute(_ request: DebugURLRequest) {
         let url = request.url
         // Routing only — no answer is generated. Logs "ROUTE <route> <text>".
-        let text = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-            .queryItems?.first(where: { $0.name == "q" })?.value ?? ""
+        // `&prev=o:…&prev=u:…&prev=a:…` scripts the turns before it (other
+        // speaker, you, on-screen answer) in place of the meeting's history.
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let text = items.first(where: { $0.name == "q" })?.value ?? ""
         guard !text.isEmpty else { return }
+        let scripted: [ConversationTurn] = items.filter { $0.name == "prev" }.compactMap { item in
+            guard let value = item.value, value.count > 2 else { return nil }
+            let speaker: SpeakerLabel = value.hasPrefix("u:") ? .candidate : value.hasPrefix("a:") ? .ai : .interviewer
+            return ConversationTurn(speaker: speaker, text: String(value.dropFirst(2)), confidence: 0.95)
+        }
         Task { @MainActor in
             let turn = ConversationTurn(speaker: .interviewer, text: text, confidence: 0.95)
-            guard let (decision, _) = await ResponseManager.shared.decideRoute(for: turn) else { return }
+            guard let (decision, _) = await ResponseManager.shared.decideRoute(
+                for: turn, history: scripted.isEmpty ? nil : scripted
+            ) else { return }
             AppLogger.app.info("ROUTE \(decision.route.rawValue, privacy: .public) by=\(decision.model, privacy: .public) conf=\(String(format: "%.2f", decision.confidence), privacy: .public) :: \(text, privacy: .public)")
         }
     }

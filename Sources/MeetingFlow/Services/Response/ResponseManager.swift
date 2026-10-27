@@ -308,7 +308,8 @@ public final class ResponseManager: ObservableObject {
                     let remote = try await LiveTurnDecisionClient.shared.decide(
                         text: text,
                         phase: .partial,
-                        analysis: analysis
+                        analysis: analysis,
+                        context: self.decisionContext(before: nil)
                     )
                     decision = LiveTurnRoutingPolicy.accepted(
                         remote,
@@ -628,10 +629,20 @@ public final class ResponseManager: ObservableObject {
         await deliver(response: response, streaming: false, turn: lastTurn)
     }
 
+    /// The conversation a routed turn replies to, for the decision model.
+    private func decisionContext(before turnID: UUID?, history: [ConversationTurn]? = nil) -> LiveTurnDecisionContext {
+        LiveTurnDecisionContext.from(
+            history: history ?? context.history,
+            before: turnID,
+            meetingType: ProfileManager.shared.activeProfile.meetingType
+        )
+    }
+
     /// Decide whether a committed interviewer turn gets an answer, a brief
     /// reply, or nothing. Shared by live generation and the debug route probe,
     /// so a probe measures exactly what a meeting does. `nil` = cancelled.
-    func decideRoute(for turn: ConversationTurn) async -> (LiveTurnDecision, TurnIntentAnalysis)? {
+    /// `history` replaces the meeting's own for a probe that scripts the turns before.
+    func decideRoute(for turn: ConversationTurn, history: [ConversationTurn]? = nil) async -> (LiveTurnDecision, TurnIntentAnalysis)? {
         let classified = QuestionClassifier.shared.analyze(turn.text)
         let analysis = TurnIntentAnalysis(
             category: turn.questionCategory == .unknown ? classified.category : turn.questionCategory,
@@ -649,7 +660,8 @@ public final class ResponseManager: ObservableObject {
                 let remote = try await LiveTurnDecisionClient.shared.decide(
                     text: turn.text,
                     phase: .final,
-                    analysis: analysis
+                    analysis: analysis,
+                    context: decisionContext(before: turn.id, history: history)
                 )
                 #if DEBUG
                 AppLogger.ai.info("Jev raw \(remote.route.rawValue, privacy: .public) conf=\(remote.confidence, privacy: .public)")

@@ -194,4 +194,24 @@ final class LiveTurnDecisionTests: XCTestCase {
         let data = Data(#"{"route":"answer","confidence":1.4,"category":"technical","model":"typesafe/jev-1.13"}"#.utf8)
         XCTAssertThrowsError(try LiveTurnDecisionClient.decode(data))
     }
+
+    func testDecisionContextIsTheConversationBeforeTheTurn() {
+        let asked = ConversationTurn(speaker: .interviewer, text: "How would you scale the feed?", confidence: 0.9)
+        let suggestion = ConversationTurn(speaker: .ai, text: String(repeating: "s", count: 900), confidence: 1)
+        let spoken = ConversationTurn(speaker: .candidate, text: "I'd add caching.", confidence: 0.9)
+        let pushback = ConversationTurn(speaker: .interviewer, text: "That's still too high level.", confidence: 0.9)
+        let later = ConversationTurn(speaker: .candidate, text: "Sure, let me go deeper.", confidence: 0.9)
+        let history = [asked, suggestion, spoken, pushback, later]
+
+        let context = LiveTurnDecisionContext.from(history: history, before: pushback.id, meetingType: .interview)
+        XCTAssertEqual(context.meetingType, "interview")
+        XCTAssertEqual(context.recentTurns.map(\.speaker), ["other", "assistant", "user"])
+        XCTAssertEqual(context.recentTurns[1].text.count, LiveTurnDecisionContext.maxSuggestionCharacters)
+
+        // A partial is not in history yet: the latest turns are its context.
+        let partial = LiveTurnDecisionContext.from(history: history, before: nil, meetingType: .clientCall)
+        XCTAssertEqual(partial.recentTurns.count, LiveTurnDecisionContext.maxTurns)
+        XCTAssertEqual(partial.recentTurns.last?.text, "Sure, let me go deeper.")
+        XCTAssertEqual(partial.meetingType, "client_call")
+    }
 }

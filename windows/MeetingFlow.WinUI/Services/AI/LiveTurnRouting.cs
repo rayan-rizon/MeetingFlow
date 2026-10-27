@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -35,7 +37,70 @@ public sealed record LiveTurnDecision(
     double? CategoryConfidence,
     string Model)
 {
-    public const string JevModel = "typesafe/jev-1.13";
+    public const string JevModel = "typesafe/jev-1.14";
+}
+
+/// <summary>
+/// Port of <c>LiveTurnDecisionContext</c>: what the decided turn is a reply to.
+/// Without it the model reads "that's still too high level" as one isolated sentence.
+/// </summary>
+public sealed record LiveTurnDecisionContext(IReadOnlyList<LiveTurnDecisionContext.Turn> RecentTurns, string MeetingType)
+{
+    /// <summary>"other", "user", or "assistant" (the suggestion shown on screen).</summary>
+    public sealed record Turn(
+        [property: JsonPropertyName("speaker")] string Speaker,
+        [property: JsonPropertyName("text")] string Text);
+
+    public const int MaxTurns = 4;
+    /// <summary>The server rejects longer turns; the tail is what the reply refers to.</summary>
+    public const int MaxTurnCharacters = 600;
+    public const int MaxSuggestionCharacters = 400;
+    public static readonly LiveTurnDecisionContext Empty = new(Array.Empty<Turn>(), "general");
+
+    /// <summary>
+    /// The turns before <paramref name="decidedText"/>, oldest first. The decided
+    /// turn may or may not be in history yet, so a trailing copy of it is dropped.
+    /// </summary>
+    public static LiveTurnDecisionContext From(IReadOnlyList<ConversationTurn> history, string decidedText, string? meetingType)
+    {
+        int end = history.Count;
+        string decided = decidedText.Trim();
+        while (end > 0 && history[end - 1].Speaker != "ai"
+               && string.Equals(history[end - 1].Text.Trim(), decided, StringComparison.Ordinal))
+            end--;
+
+        var turns = new List<Turn>();
+        for (int i = 0; i < end; i++)
+        {
+            var turn = history[i];
+            string text = turn.Text.Trim();
+            if (text.Length > 0)
+                turns.Add(turn.Speaker switch
+                {
+                    "ai" => new Turn("assistant", Head(text, MaxSuggestionCharacters)),
+                    "candidate" => new Turn("user", Tail(text, MaxTurnCharacters)),
+                    _ => new Turn("other", Tail(text, MaxTurnCharacters)),
+                });
+            if (turn.Speaker != "ai" && !string.IsNullOrWhiteSpace(turn.AiResponse))
+                turns.Add(new Turn("assistant", Head(turn.AiResponse.Trim(), MaxSuggestionCharacters)));
+        }
+        return new LiveTurnDecisionContext(turns.Skip(Math.Max(0, turns.Count - MaxTurns)).ToList(), WireName(meetingType));
+    }
+
+    /// <summary>macOS <c>MeetingType</c> display names (and their legacy values) to the wire name.</summary>
+    public static string WireName(string? meetingType) => meetingType?.Trim() switch
+    {
+        _ when MeetingModePolicy.IsInterview(meetingType) => "interview",
+        "Business Meeting" or "Team Sync / Standup" or "1:1 Meeting" or "Project Planning" => "meeting",
+        _ when MeetingModePolicy.IsClient(meetingType) => "client_call",
+        _ when MeetingModePolicy.IsPresentation(meetingType) => "presentation",
+        "Casual Conversation" or "Networking Event" => "casual",
+        "Brainstorming / Ideation" => "brainstorming",
+        _ => "general",
+    };
+
+    private static string Head(string text, int max) => text.Length <= max ? text : text[..max];
+    private static string Tail(string text, int max) => text.Length <= max ? text : text[^max..];
 }
 
 /// <summary>
@@ -205,8 +270,10 @@ public sealed class LiveTurnDecisionClient
         string text,
         LiveTurnPhase phase,
         TurnIntentAnalysis analysis,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        LiveTurnDecisionContext? context = null)
     {
+        context ??= LiveTurnDecisionContext.Empty;
         string token = await SupabaseService.Shared.GetAccessTokenAsync(false);
         using var request = new HttpRequestMessage(HttpMethod.Post, SupabaseService.ProxyUrl);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -224,6 +291,8 @@ public sealed class LiveTurnDecisionClient
             phase = phase == LiveTurnPhase.Partial ? "partial" : "final",
             local_intent = LiveTurnRoutingPolicy.IntentRawValue(analysis.Intent),
             local_category = analysis.Category.ToFirestoreString(),
+            recent_turns = context.RecentTurns,
+            meeting_type = context.MeetingType,
         });
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
 

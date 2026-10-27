@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import {
   buildJevDecisionRequest,
+  JEV_ACCEPTED_MODELS,
   JEV_DECISION_MODEL,
   normalizeJevDecisionResponse,
   validateLiveTurnDecisionPayload,
@@ -28,6 +29,35 @@ assert.deepEqual(Object.keys(request.questions.route.criteria), ["wait", "ignore
 // endpoint and make Decisions reject an otherwise valid request with HTTP 400.
 assert.equal(request.provider, undefined);
 assert.equal(JSON.stringify(request).includes("API_KEY"), false);
+
+// Conversation context: what the turn is a reply to, and the meeting setting.
+const withContext = {
+  ...partial,
+  phase: "final" as const,
+  text: "That's still too high level for me.",
+  local_intent: "statement",
+  meeting_type: "interview",
+  recent_turns: [
+    { speaker: "other" as const, text: "How would you scale the feed service?" },
+    { speaker: "user" as const, text: "I'd add caching and shard the database." },
+  ],
+};
+assert.equal(validateLiveTurnDecisionPayload(withContext), null);
+const contextual = buildJevDecisionRequest(withContext) as any;
+assert.equal(contextual.state.meeting_type, "interview");
+assert.equal(
+  contextual.state.recent_conversation,
+  "Other speaker: How would you scale the feed service?\nListener: I'd add caching and shard the database.",
+);
+// Older app builds send no context; the model still gets a stable state shape.
+assert.equal(request.state.meeting_type, "general");
+assert.equal(request.state.recent_conversation, "(start of the conversation)");
+assert.match(validateLiveTurnDecisionPayload({ ...withContext, meeting_type: "party" }) ?? "", /meeting type/);
+assert.match(validateLiveTurnDecisionPayload({ ...withContext, recent_turns: [{ speaker: "boss", text: "hi" }] }) ?? "", /speaker/);
+assert.match(validateLiveTurnDecisionPayload({ ...withContext, recent_turns: Array(7).fill({ speaker: "other", text: "hi" }) }) ?? "", /recent turns/);
+assert.match(validateLiveTurnDecisionPayload({ ...withContext, recent_turns: [{ speaker: "other", text: "x".repeat(601) }] }) ?? "", /text/);
+assert.ok(JEV_ACCEPTED_MODELS.has("typesafe/jev-1.13"), "old app builds keep working");
+assert.equal(JEV_DECISION_MODEL, "typesafe/jev-1.14");
 
 const normalized = normalizeJevDecisionResponse({
   model: "typesafe/jev-1.13-20260917",

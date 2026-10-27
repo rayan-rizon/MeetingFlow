@@ -22,7 +22,7 @@ import { UsageAccounting } from "./usage-accounting.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
   buildJevDecisionRequest,
-  JEV_DECISION_MODEL,
+  JEV_ACCEPTED_MODELS,
   normalizeJevDecisionResponse,
   validateLiveTurnDecisionPayload,
 } from "./live-turn-decision.ts";
@@ -407,6 +407,7 @@ const TOKEN_PRICES: Record<string, { input: number; output: number; fee: number 
     fee: OPENROUTER_FEE_FACTOR,
   }])),
   "typesafe/jev-1.13":      { input: 0.042, output: 0, fee: OPENROUTER_FEE_FACTOR },
+  "typesafe/jev-1.14":      { input: 0.042, output: 0, fee: OPENROUTER_FEE_FACTOR },
 };
 
 // An unlisted model must never be cheap by accident. This rate is far above
@@ -515,7 +516,9 @@ function calculateReservationCredits(
     return roundCreditsUp((minutes * providerRate * COST_BUFFER) / USD_PER_CREDIT);
   }
   if (requestType === "openrouter_decision") {
-    const text = typeof body?.text === "string" ? body.text : "";
+    const turns = Array.isArray(body?.recent_turns) ? body.recent_turns : [];
+    const text = [body?.text, ...turns.map((turn: any) => turn?.text)]
+      .filter((part) => typeof part === "string").join("\n");
     // Include the fixed state/questions schema as conservative prompt overhead.
     return creditsForTokens(requestedModel, estimateTokensForText(text) + 800, 0);
   }
@@ -928,7 +931,7 @@ Deno.serve(async (req: Request) => {
       !STT_MODELS_BY_REQUEST_TYPE.get(requestType)?.has(requestedModel)) {
     return jsonResponse({ error: "Unsupported transcription model" }, 403);
   }
-  if (requestType === "openrouter_decision" && requestedModel !== JEV_DECISION_MODEL) {
+  if (requestType === "openrouter_decision" && !JEV_ACCEPTED_MODELS.has(requestedModel)) {
     return jsonResponse({ error: "Unsupported decision model" }, 403);
   }
 

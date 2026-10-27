@@ -1,10 +1,29 @@
-export const JEV_DECISION_MODEL = "typesafe/jev-1.13";
+export const JEV_DECISION_MODEL = "typesafe/jev-1.14";
+/// App builds before 1.14 still send the old id; they are served the current model.
+export const JEV_ACCEPTED_MODELS = new Set([JEV_DECISION_MODEL, "typesafe/jev-1.13"]);
+
+export type RecentTurn = { speaker: "other" | "user" | "assistant"; text: string };
 
 export type LiveTurnDecisionPayload = {
   text: string;
   phase: "partial" | "final";
   local_intent: string;
   local_category: string;
+  /// Earlier turns, oldest first. Optional: older app builds send none.
+  recent_turns?: RecentTurn[];
+  meeting_type?: string;
+};
+
+export const MAX_RECENT_TURNS = 6;
+export const MAX_RECENT_TURN_CHARS = 600;
+const RECENT_SPEAKERS = new Set(["other", "user", "assistant"]);
+const MEETING_TYPES = new Set([
+  "interview", "meeting", "client_call", "presentation", "casual", "brainstorming", "general",
+]);
+const SPEAKER_LABELS: Record<RecentTurn["speaker"], string> = {
+  other: "Other speaker",
+  user: "Listener",
+  assistant: "Listener's on-screen suggestion",
 };
 
 const ALLOWED_INTENTS = new Set([
@@ -25,7 +44,28 @@ export function validateLiveTurnDecisionPayload(value: unknown): string | null {
   if (body.phase !== "partial" && body.phase !== "final") return "Invalid transcript phase";
   if (typeof body.local_intent !== "string" || !ALLOWED_INTENTS.has(body.local_intent)) return "Invalid local intent";
   if (typeof body.local_category !== "string" || !ALLOWED_CATEGORIES.has(body.local_category)) return "Invalid local category";
+  if (body.recent_turns !== undefined) {
+    if (!Array.isArray(body.recent_turns) || body.recent_turns.length > MAX_RECENT_TURNS) return "Invalid recent turns";
+    for (const turn of body.recent_turns) {
+      if (!turn || typeof turn !== "object") return "Invalid recent turns";
+      const { speaker, text } = turn as Record<string, unknown>;
+      if (typeof speaker !== "string" || !RECENT_SPEAKERS.has(speaker)) return "Invalid recent turn speaker";
+      if (typeof text !== "string" || text.length > MAX_RECENT_TURN_CHARS) return "Invalid recent turn text";
+    }
+  }
+  if (body.meeting_type !== undefined &&
+      (typeof body.meeting_type !== "string" || !MEETING_TYPES.has(body.meeting_type))) return "Invalid meeting type";
   return null;
+}
+
+/// What the turn is a reply to: without it, "that's too high level" or "not
+/// sure about that" has to be guessed from one sentence.
+function recentConversation(turns: RecentTurn[] | undefined): string {
+  return (turns ?? [])
+    .map((turn) => ({ label: SPEAKER_LABELS[turn.speaker], text: turn.text.trim() }))
+    .filter((turn) => turn.text.length > 0)
+    .map((turn) => `${turn.label}: ${turn.text}`)
+    .join("\n");
 }
 
 export function buildJevDecisionRequest(body: LiveTurnDecisionPayload): Record<string, unknown> {
@@ -38,11 +78,17 @@ export function buildJevDecisionRequest(body: LiveTurnDecisionPayload): Record<s
       phase: body.phase,
       local_intent: body.local_intent,
       local_category: body.local_category,
+      meeting_type: body.meeting_type ?? "general",
+      recent_conversation: recentConversation(body.recent_turns) || "(start of the conversation)",
     },
     questions: {
       route: {
         type: "choice",
-        instructions: "Choose what a real-time meeting copilot should do for this speaker turn.",
+        instructions: "Choose what a real-time meeting copilot should do for the other speaker's latest turn (transcript). " +
+          "The listener is the copilot's user. recent_conversation shows the turns before it, oldest first: read the " +
+          "transcript as a reply to them, so a short remark on what the listener just said is pushback, not narration. " +
+          "meeting_type tells you the setting: in an interview the listener is the candidate; in other meetings the " +
+          "listener should respond when they are addressed, asked, challenged or handed the floor.",
         criteria: {
           wait: "The transcript is an incomplete mid-speech fragment or the speaker is likely still forming the request. Do not answer yet.",
           ignore: "Background or context the speaker is giving, thinking aloud, filler, or an acknowledgement — speech after which the listener is not expected to respond.",

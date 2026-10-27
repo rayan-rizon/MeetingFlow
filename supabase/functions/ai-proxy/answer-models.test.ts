@@ -58,7 +58,7 @@ function testOlderClientsAreServedByTheCurrentModels() {
 function testNonAnswerRoutesAreUntouched() {
   for (const [type, model] of [
     ["openrouter_stt", "microsoft/mai-transcribe-2"],
-    ["openrouter_decision", "typesafe/jev-1.13"],
+    ["openrouter_decision", "typesafe/jev-1.14"],
     ["made_up", "anything"],
   ]) {
     assert.deepEqual(resolveAnswerRoute(type, model), { requestType: type, model, legacy: false });

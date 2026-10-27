@@ -13,13 +13,68 @@ enum LiveTurnRoute: String, Codable, Sendable {
 }
 
 struct LiveTurnDecision: Sendable, Equatable {
-    static let jevModel = "typesafe/jev-1.13"
+    static let jevModel = "typesafe/jev-1.14"
 
     let route: LiveTurnRoute
     let confidence: Double
     let category: QuestionCategory?
     let categoryConfidence: Double?
     let model: String
+}
+
+/// What the decided turn is a reply to. Without it the model reads "that's
+/// still too high level" or "not sure about that" as one isolated sentence.
+struct LiveTurnDecisionContext: Sendable, Equatable {
+    struct Turn: Sendable, Equatable, Encodable {
+        /// "other" (the person the copilot listens to), "user", or "assistant"
+        /// (the suggestion shown on screen, which the user may have read out).
+        let speaker: String
+        let text: String
+    }
+
+    static let maxTurns = 4
+    /// The server rejects longer turns; the tail is what the reply refers to.
+    static let maxTurnCharacters = 600
+    static let maxSuggestionCharacters = 400
+    static let empty = LiveTurnDecisionContext(recentTurns: [], meetingType: "general")
+
+    let recentTurns: [Turn]
+    let meetingType: String
+
+    /// The turns before `turn` (or the latest ones when it is not in history
+    /// yet, as for a partial), oldest first.
+    static func from(
+        history: [ConversationTurn],
+        before turnID: UUID?,
+        meetingType: MeetingType
+    ) -> LiveTurnDecisionContext {
+        var earlier = history
+        if let turnID, let index = history.lastIndex(where: { $0.id == turnID }) {
+            earlier = Array(history[..<index])
+        }
+        let turns = earlier.suffix(maxTurns).compactMap { turn -> Turn? in
+            let text = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            switch turn.speaker {
+            case .interviewer, .unknown: return Turn(speaker: "other", text: String(text.suffix(maxTurnCharacters)))
+            case .candidate: return Turn(speaker: "user", text: String(text.suffix(maxTurnCharacters)))
+            case .ai: return Turn(speaker: "assistant", text: String(text.prefix(maxSuggestionCharacters)))
+            }
+        }
+        return LiveTurnDecisionContext(recentTurns: turns, meetingType: wireName(meetingType))
+    }
+
+    static func wireName(_ type: MeetingType) -> String {
+        switch type {
+        case .interview: return "interview"
+        case .meeting: return "meeting"
+        case .clientCall: return "client_call"
+        case .presentation: return "presentation"
+        case .casual: return "casual"
+        case .brainstorming: return "brainstorming"
+        case .unknown: return "general"
+        }
+    }
 }
 
 /// Deterministic guardrails around the remote decision model.

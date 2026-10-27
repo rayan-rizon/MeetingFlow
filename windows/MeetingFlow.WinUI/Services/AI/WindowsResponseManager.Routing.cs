@@ -54,6 +54,11 @@ internal sealed partial class WindowsResponseManager
         }
     }
 
+    /// <summary>The conversation a routed turn replies to, for the decision model.</summary>
+    private static LiveTurnDecisionContext DecisionContext(string text) =>
+        LiveTurnDecisionContext.From(
+            ConversationContextManager.Shared.History, text, ProfileManager.Shared.ActiveProfile.MeetingType);
+
     private readonly record struct RoutedTurn(LiveTurnDecision Decision, TurnIntentAnalysis Analysis);
 
     /// <summary>
@@ -69,7 +74,7 @@ internal sealed partial class WindowsResponseManager
         try
         {
             LiveTurnDecision remote = await LiveTurnDecisionClient.Shared.DecideAsync(
-                text, LiveTurnPhase.Final, analysis, cancellationToken);
+                text, LiveTurnPhase.Final, analysis, cancellationToken, DecisionContext(text));
             return new RoutedTurn(
                 LiveTurnRoutingPolicy.Accepted(remote, LiveTurnPhase.Final, analysis),
                 analysis);
@@ -131,7 +136,7 @@ internal sealed partial class WindowsResponseManager
         try
         {
             LiveTurnDecision remote = await LiveTurnDecisionClient.Shared.DecideAsync(
-                text, LiveTurnPhase.Partial, analysis, cts.Token);
+                text, LiveTurnPhase.Partial, analysis, cts.Token, DecisionContext(text));
             decision = LiveTurnRoutingPolicy.Accepted(remote, LiveTurnPhase.Partial, analysis);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)

@@ -8,11 +8,15 @@ actor LiveTurnDecisionClient {
         let phase: LiveTurnDecisionPhase
         let localIntent: String
         let localCategory: String
+        let recentTurns: [LiveTurnDecisionContext.Turn]
+        let meetingType: String
 
         enum CodingKeys: String, CodingKey {
             case text, phase
             case localIntent = "local_intent"
             case localCategory = "local_category"
+            case recentTurns = "recent_turns"
+            case meetingType = "meeting_type"
         }
     }
 
@@ -46,7 +50,8 @@ actor LiveTurnDecisionClient {
     func decide(
         text: String,
         phase: LiveTurnDecisionPhase,
-        analysis: TurnIntentAnalysis
+        analysis: TurnIntentAnalysis,
+        context: LiveTurnDecisionContext = .empty
     ) async throws -> LiveTurnDecision {
         let token = try await SupabaseService.shared.getAccessToken()
         var request = URLRequest(url: SupabaseService.proxyURL)
@@ -72,7 +77,9 @@ actor LiveTurnDecisionClient {
             text: text,
             phase: phase,
             localIntent: analysis.intent.rawValue,
-            localCategory: analysis.category.rawValue
+            localCategory: analysis.category.rawValue,
+            recentTurns: context.recentTurns,
+            meetingType: context.meetingType
         ))
 
         let (data, response) = try await session.data(for: request)
