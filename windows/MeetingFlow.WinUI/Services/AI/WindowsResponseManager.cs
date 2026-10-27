@@ -279,6 +279,9 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private string? _speculativePartialText;
     private ProxyGenerationResult? _speculativeResult;
     private PrimaryGenerationRequest? _lastFailedRequest;
+    // When the last answer failed because the connection or our servers were
+    // down; a reconnect inside ConnectivityNotices.AutoRetryWindow retries it.
+    private DateTimeOffset? _connectivityFailureAt;
     private int _generationSequence;
 
     private const string ProxyUrl = SupabaseService.ProxyUrl;
@@ -295,6 +298,69 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
         _ = credentials;
         _networkMonitor = networkMonitor;
+        EventBus.Shared.OnNetworkStatusChanged += HandleNetworkStatusChanged;
+        SubscriptionService.Shared.PropertyChanged += HandleSubscriptionChanged;
+    }
+
+    private void HandleNetworkStatusChanged(bool isOnline)
+    {
+        if (isOnline) RetryConnectivityFailureIfRecent();
+    }
+
+    private void HandleSubscriptionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SubscriptionService.IsAccountUnreachable)
+            && !SubscriptionService.Shared.IsAccountUnreachable)
+            RetryConnectivityFailureIfRecent();
+    }
+
+    /// <summary>
+    /// The connection is back: answer the question that failed because it dropped,
+    /// so the user does not have to notice and press Retry. Only a failure from the
+    /// last few seconds is still worth answering; an older one keeps its Retry button.
+    /// </summary>
+    private void RetryConnectivityFailureIfRecent()
+    {
+        PrimaryGenerationRequest? request;
+        lock (_requestLock)
+        {
+            if (!ConnectivityNotices.ShouldAutoRetry(_connectivityFailureAt, DateTimeOffset.UtcNow)) return;
+            _connectivityFailureAt = null;
+            if (_activeGenerationCts is not null || _lastFailedRequest is null) return;
+            request = _lastFailedRequest;
+        }
+        if (!_networkMonitor.IsConnected || SubscriptionService.Shared.IsAccountUnreachable) return;
+
+        AppLogger.AI.Info("Connection restored; retrying the answer that failed offline");
+        _ = GenerateResponseAsync(request.Question, request.Category, request.DetectedLanguage, request.Analysis);
+    }
+
+    /// <summary>A failure caused by the network or our servers, not by the request.</summary>
+    private bool IsConnectivityFailure(Exception error) =>
+        !_networkMonitor.IsConnected
+        || SubscriptionService.Shared.IsAccountUnreachable
+        || error is HttpRequestException { StatusCode: null }
+        || error.Message == ConnectivityNotices.OfflineAnswerFailure;
+
+    /// <summary>
+    /// Why a control the user pressed cannot run right now, or null when it can.
+    /// These used to return silently, so the button looked broken. macOS parity.
+    /// </summary>
+    internal string? UserActionBlockReason(bool needsVision = false)
+    {
+        if (!_networkMonitor.IsConnected) return ConnectivityNotices.OfflineActionBlocked;
+        if (SubscriptionService.Shared.IsAccountUnreachable) return SubscriptionService.AccountUnreachableMessage;
+        if (needsVision && !SubscriptionService.Shared.CanUseVision) return ConnectivityNotices.VisionNotIncluded;
+        if (!SubscriptionService.Shared.CanStartBillableRequest) return SubscriptionService.Shared.BillableUnavailableReason;
+        return null;
+    }
+
+    /// <summary>Shows <see cref="UserActionBlockReason"/> when there is one; true when blocked.</summary>
+    private bool ReportIfBlocked(bool needsVision = false)
+    {
+        if (UserActionBlockReason(needsVision) is not { } reason) return false;
+        EventBus.Shared.PublishWarning(new WarningEvent("AI", reason));
+        return true;
     }
 
     public int QuestionsAnswered { get; private set; }
@@ -565,6 +631,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _currentSessionSaved = false;
         _sessionStartedAtUtc = DateTime.UtcNow;
         _lastFailedRequest = null;
+        _connectivityFailureAt = null;
     }
 
     public void Clear()
@@ -584,6 +651,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _latencyCount = 0;
         _currentSessionSaved = false;
         _lastFailedRequest = null;
+        _connectivityFailureAt = null;
     }
 
     private CancellationTokenSource? _pauseAnswerCts;
@@ -651,7 +719,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
             EventBus.Shared.PublishReplyRoutingNotice("Nothing to answer yet. Answer now answers what the other person says.");
             return;
         }
-        if (selected is null || !selected.IsUsable || !SubscriptionService.Shared.CanStartBillableRequest) return;
+        if (selected is null || !selected.IsUsable || ReportIfBlocked()) return;
         lock (_requestLock) { if (_activeGenerationCts != null) return; }
         if (!SubscriptionService.Shared.TryBeginRegeneration()) return;
         EventBus.Shared.PublishReplyRoutingNotice(null);
@@ -674,6 +742,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 if (generation.Sequence == _generationSequence)
                 {
                     _lastFailedRequest = null;
+                    _connectivityFailureAt = null;
                 }
             }
         }
@@ -690,6 +759,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 if (generation.Sequence == _generationSequence)
                 {
                     _lastFailedRequest = request;
+                    _connectivityFailureAt = IsConnectivityFailure(ex) ? DateTimeOffset.UtcNow : null;
                 }
             }
             AppLogger.AI.Error($"Response generation failed: {ex.Message}", ex);
@@ -2399,6 +2469,8 @@ Recent Conversation:
     {
         _insightsCts?.Cancel();
         EventBus.Shared.OnSpeakerLabelChanged -= NameSpeaker;
+        EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
+        SubscriptionService.Shared.PropertyChanged -= HandleSubscriptionChanged;
         LiveMeetingNotesService.Shared.Generate = null;
         LiveMeetingNotesService.Shared.Reset();
         CancelPendingWork();

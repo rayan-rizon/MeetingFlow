@@ -23,6 +23,9 @@ public final class SubscriptionService: ObservableObject {
     /// Why the server will not admit this Free account's requests from this
     /// device (see `fetchFreeAdmissionRefusal`); nil when it will.
     @Published public private(set) var freeTierRefusal: String?
+    /// Automatic Credit Boost purchases; nil until loaded, or on a server
+    /// without the feature, which hides the setting.
+    @Published public private(set) var autoTopUp: AutoTopUpStatus?
     @Published public var creditPacks: [CreditPackRow] = []
     @Published public var allPlans: [PlanRow] = []
     @Published public var isLoading = false
@@ -93,6 +96,16 @@ public final class SubscriptionService: ObservableObject {
     /// allowance credits were left, to screenshot the low-balance states. Display
     /// only: nothing is sent to the server. `?left=real` clears it.
     @Published public var debugCreditsLeftOverride: Double?
+
+    /// `meetingflow://debug/topup?stage=…` shows the meeting top-up strip at one
+    /// of its stages without a running meeting or a real balance. Display only.
+    struct DebugTopUpPreview: Equatable {
+        var creditsLeft: Double
+        var reserveCredits: Double
+        var outOfCredits: Bool
+        var showsPacks = false
+    }
+    @Published var debugTopUpPreview: DebugTopUpPreview?
     #endif
 
     public var creditsUsed: Double {
@@ -210,7 +223,8 @@ public final class SubscriptionService: ObservableObject {
     /// Allowance and packs are spent. During a live meeting this is the moment
     /// the overlay should offer a top-up; outside one, nothing billable starts.
     public var isOutOfCredits: Bool {
-        guard creditLimit >= 0 else { return false }
+        // Unknown is not empty: never upsell credits we could not even read.
+        guard creditLimit >= 0, !isAccountUnreachable else { return false }
         if let creditStatus { return creditStatus.is_exhausted }
         return creditsUsed + pendingLocalCredits >= Double(creditLimit) && packCreditsAvailable <= 0
     }
@@ -233,7 +247,14 @@ public final class SubscriptionService: ObservableObject {
         return message
     }
 
+    /// Shown instead of the out-of-credits upsell when the gate is closed only
+    /// because the account could not be loaded. A Supabase outage used to tell
+    /// paying users they had run out of credits and offer them a Boost pack.
+    nonisolated public static let accountUnreachableMessage =
+        "Can't reach Meeting Flow right now, so answers are paused. Your plan and credits are safe — this retries automatically."
+
     public var outOfCreditsMessage: String {
+        if isAccountUnreachable { return Self.accountUnreachableMessage }
         if let freeTierRefusal { return Self.freeTierRefusalMessage(freeTierRefusal) }
         return Self.outOfCreditsMessage(resetsAt: creditsResetDate, canBuyPacks: !isFreePlan)
     }
@@ -513,9 +534,66 @@ public final class SubscriptionService: ObservableObject {
     /// account after a failed refresh restored the first account's plan.
     private static let cachedUserKey = "subscription_cached_user"
     /// Trust cached subscription data for 24 hours without warning.
-    private static let gracePeriodSeconds: TimeInterval = 24 * 3600
+    nonisolated private static let gracePeriodSeconds: TimeInterval = 24 * 3600
     /// Degrade to free tier after 72 hours offline.
     private static let maxGracePeriodSeconds: TimeInterval = 72 * 3600
+
+    /// The last refresh failed for a reason on the network or server side and
+    /// there is no trustworthy plan to fall back on. Billable requests are
+    /// blocked either way; this decides which message explains why.
+    @Published public private(set) var isAccountUnreachable = false
+    private var unreachableRetryTask: Task<Void, Never>?
+    private var unreachableRetryAttempt = 0
+
+    /// Whether a failed refresh leaves the gate closed for a reason the user
+    /// cannot fix by buying credits. A definitive auth rejection is excluded:
+    /// that is a sign-in problem, handled by the session flow.
+    nonisolated static func refreshFailureIsUnreachable(
+        _ error: Error,
+        hasUsage: Bool,
+        cacheAge: TimeInterval?
+    ) -> Bool {
+        guard !SupabaseService.isDefinitiveAuthRejection(error) else { return false }
+        guard hasUsage else { return true }
+        if let cacheAge, cacheAge > gracePeriodSeconds { return true }
+        return false
+    }
+
+    /// 5s, 10s, 20s … capped at a minute, until a refresh succeeds.
+    private func scheduleUnreachableRetry() {
+        unreachableRetryTask?.cancel()
+        let delay = min(60, 5 << min(unreachableRetryAttempt, 4))
+        unreachableRetryAttempt += 1
+        unreachableRetryTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, self.isAccountUnreachable else { return }
+            await self.refresh()
+        }
+    }
+
+    private func clearUnreachable() {
+        isAccountUnreachable = false
+        unreachableRetryTask?.cancel()
+        unreachableRetryTask = nil
+        unreachableRetryAttempt = 0
+    }
+
+    /// Turns automatic Credit Boost purchases on (recording consent) or off.
+    func setAutoTopUp(enabled: Bool, packId: String) async throws {
+        autoTopUp = try await SupabaseService.shared.setAutoTopUp(enabled: enabled, packId: packId)
+    }
+
+    #if DEBUG
+    /// `meetingflow://debug/auto-top-up?state=…` previews the setting.
+    func debugSetAutoTopUp(_ status: AutoTopUpStatus?) { autoTopUp = status }
+    #endif
+
+    #if DEBUG
+    /// `meetingflow://debug/simulate-failure?kind=outage`.
+    func debugSetAccountUnreachable(_ on: Bool) {
+        if on { isAccountUnreachable = true } else { clearUnreachable() }
+    }
+    #endif
 
     // MARK: - Init
 
@@ -528,6 +606,7 @@ public final class SubscriptionService: ObservableObject {
         reconciliationTask = nil
         meteredRequests.removeAll()
         pendingAIRequests = 0
+        autoTopUp = nil
         LiveMeetingNotesService.shared.reset()
         currentPlan = nil
         subscription = nil
@@ -540,6 +619,7 @@ public final class SubscriptionService: ObservableObject {
         hasLoadedInitialData = false
         pendingLocalCredits = 0
         isUsingCachedData = false
+        clearUnreachable()
         lastRegenerationTime = nil
         lastCaptureTime = nil
         actionTimestamps = ["response": [], "regeneration": [], "capture": [], "alternatives": [], "intentBubble": []]
@@ -619,6 +699,13 @@ public final class SubscriptionService: ObservableObject {
                 ? (try? await SupabaseService.shared.fetchFreeAdmissionRefusal()) ?? nil
                 : nil
             currentPlan = allPlans.first(where: { $0.id == effectivePlanId }) ?? allPlans.first(where: { $0.id == "free" })
+            // A failed read keeps the last known setting: a blip must not make
+            // the row vanish. Only a server without the feature leaves it nil.
+            do {
+                autoTopUp = try await SupabaseService.shared.fetchAutoTopUp()
+            } catch {
+                AppLogger.network.warning("Auto top-up status unavailable: \(error.localizedDescription, privacy: .public)")
+            }
 
             let usageArray = try await SupabaseService.shared.fetchUsageSummary(
                 subscriptionPeriodStart: creditStatus?.period_start ?? subscription?.current_period_start
@@ -641,6 +728,7 @@ public final class SubscriptionService: ObservableObject {
             pendingLocalCredits = 0
             hasLoadedInitialData = true
             isUsingCachedData = false
+            clearUnreachable()
 
             // Sync rate limiter to plan RPM and warm the proxy connection
             await GeminiAPIClient.shared.syncBurstLimitToSubscription()
@@ -657,6 +745,18 @@ public final class SubscriptionService: ObservableObject {
                 // No cache available — use hardcoded fallbacks
                 if allPlans.isEmpty { allPlans = fallbackPlans }
                 if currentPlan == nil { currentPlan = allPlans.first(where: { $0.id == "free" }) }
+            }
+            let cachedAt = UserDefaults.standard.double(forKey: Self.cachedRefreshDateKey)
+            let unreachable = Self.refreshFailureIsUnreachable(
+                error,
+                hasUsage: usageSummary != nil,
+                cacheAge: isUsingCachedData && cachedAt > 0 ? Date().timeIntervalSince1970 - cachedAt : nil
+            )
+            if unreachable {
+                isAccountUnreachable = true
+                scheduleUnreachableRetry()
+            } else {
+                clearUnreachable()
             }
             hasLoadedInitialData = true
         }

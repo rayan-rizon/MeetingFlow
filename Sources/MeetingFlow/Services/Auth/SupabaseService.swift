@@ -494,7 +494,10 @@ public final class SupabaseService: ObservableObject {
         case .notAuthenticated, .noRefreshToken, .authFailed:
             return true
         case .apiError(let statusCode, _):
-            return (400..<500).contains(statusCode) && statusCode != 408 && statusCode != 429
+            // 402 is Supabase restricting the whole project (org over its
+            // quota): an outage on our side, not this session being invalid.
+            // Treating it as a rejection would sign every user out.
+            return (400..<500).contains(statusCode) && ![402, 408, 429].contains(statusCode)
         default:
             return false
         }
@@ -855,6 +858,21 @@ public final class SupabaseService: ObservableObject {
             authenticated: true
         )
         return rows.first
+    }
+
+    /// Whether a Credit Boost pack is bought automatically when about ten
+    /// minutes of credits are left, which pack, and how many this month.
+    public func fetchAutoTopUp() async throws -> AutoTopUpStatus {
+        try await post(path: "/rest/v1/rpc/get_my_auto_top_up", body: [String: Any](), authenticated: true)
+    }
+
+    /// Turning it on records consent and clears a pause; the server refuses Free.
+    public func setAutoTopUp(enabled: Bool, packId: String) async throws -> AutoTopUpStatus {
+        try await post(
+            path: "/rest/v1/rpc/set_my_auto_top_up",
+            body: ["p_enabled": enabled, "p_pack_id": packId],
+            authenticated: true
+        )
     }
 
     /// Why this device may not spend Free credits on this account (one Free
@@ -1351,6 +1369,32 @@ public struct PlanRow: Codable {
 }
 
 /// Row returned by `get_my_credit_status()`. Nullable numbers mean "unmetered".
+/// `get_my_auto_top_up` / `set_my_auto_top_up`.
+public struct AutoTopUpStatus: Codable, Equatable, Sendable {
+    public var enabled: Bool
+    public var pack_id: String
+    /// `card_declined`, `authentication_required`, `no_saved_card` or `plan_ended`.
+    public var paused_reason: String?
+    public var used_this_month: Int
+    public var monthly_limit: Int
+    public var threshold_credits: Double
+
+    public var isActive: Bool { enabled && paused_reason == nil && used_this_month < monthly_limit }
+    public var hasReachedMonthlyLimit: Bool { enabled && used_this_month >= monthly_limit }
+
+    /// What the person needs to know when it stopped on its own.
+    public var pauseExplanation: String? {
+        switch paused_reason {
+        case "card_declined": return "Paused: your card was declined. Update it, then turn auto top-up on again."
+        case "authentication_required": return "Paused: your bank asked to confirm a payment. Turn it on again to retry next time."
+        case "no_saved_card": return "Paused: there's no card on file. Add one in Manage billing, then turn it on again."
+        case "plan_ended": return "Paused: auto top-up needs a paid plan."
+        default:
+            return hasReachedMonthlyLimit ? "Used \(monthly_limit) of \(monthly_limit) this month. It resumes next month." : nil
+        }
+    }
+}
+
 public struct CreditStatusRow: Codable, Equatable {
     public let plan_id: String
     public let subscription_status: String?

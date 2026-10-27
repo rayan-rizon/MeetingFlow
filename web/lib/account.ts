@@ -1,8 +1,10 @@
 import type { ServiceNotice } from "@/components/app/account-notices";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { requireSupabaseData } from "@/lib/supabase/result";
+import { AccountUnavailableError, isAuthOutage, isDataOutage } from "@/lib/service-outage";
 
 export type Plan = {
   id: string;
@@ -93,11 +95,25 @@ export type AccountSnapshot = {
 export const getAccountSnapshot = cache(
   async (): Promise<AccountSnapshot | null> => {
     const supabase = await createClient();
-    const {
+    let {
       data: { user },
+      error: authError,
     } = await supabase.auth.getUser();
+    // Development only: `mf-debug-outage=auth` replays what getUser() returns
+    // when Auth is unreachable, so the outage page can be checked without
+    // taking Supabase down. Never read in production builds.
+    if (process.env.NODE_ENV !== "production" && (await cookies()).get("mf-debug-outage")?.value === "auth") {
+      user = null;
+      authError = Object.assign(new Error("fetch failed"), { name: "AuthRetryableFetchError", status: 0 }) as typeof authError;
+    }
 
-    if (!user) return null;
+    if (!user) {
+      if (isAuthOutage(authError)) {
+        console.error("[account] auth unavailable", { name: authError?.name, status: authError?.status });
+        throw new AccountUnavailableError();
+      }
+      return null;
+    }
 
     const [
       subscriptionResult,
@@ -148,6 +164,12 @@ export const getAccountSnapshot = cache(
       supabase.rpc("get_service_status"),
     ]);
 
+    // The subscription row is the first read every page needs; if the
+    // database itself is unreachable, say so instead of a generic failure.
+    if (isDataOutage(subscriptionResult.error)) {
+      console.error("[account] database unavailable", { code: subscriptionResult.error?.code });
+      throw new AccountUnavailableError();
+    }
     const subscriptionData = requireSupabaseData(
       subscriptionResult,
       "load account subscription",

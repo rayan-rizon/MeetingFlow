@@ -141,6 +141,12 @@ public final class AreaCaptureService: ObservableObject {
             }
             // The stack is only cleared once the question is actually sent: an
             // answer already generating used to swallow the screenshots silently.
+            // Name the actual reason: offline, plan and credits all used to
+            // read "wait for the current answer", even with nothing generating.
+            if let reason = ResponseManager.shared.imageQuestionBlockReason() {
+                errorMessage = reason
+                return
+            }
             guard ResponseManager.shared.askAboutImage(trimmed, imageBase64: combined, imageCount: attachments.count) else {
                 errorMessage = "Wait for the current answer to finish, then send again."
                 return
@@ -151,6 +157,10 @@ public final class AreaCaptureService: ObservableObject {
             ResponseManager.shared.sendNote(trimmed)
         }
     }
+
+    #if DEBUG
+    func debugSetError(_ message: String?) { errorMessage = message }
+    #endif
 
     private func capture(_ rect: CGRect, on screen: NSScreen) async {
         do {

@@ -180,6 +180,86 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         private set { _freeTierRefusal = value; OnPropertyChanged(); OnPropertyChanged(nameof(OutOfCreditsMessage)); }
     }
 
+    /// <summary>
+    /// What every surface says while the plan cannot be loaded because the network or
+    /// our servers are down. It replaces the out-of-credits upsell, which was wrong:
+    /// the user's credits are fine, we just cannot see them. macOS parity.
+    /// </summary>
+    public const string AccountUnreachableMessage =
+        "Can't reach Meeting Flow right now, so answers are paused. Your plan and credits are safe — this retries automatically.";
+
+    private bool _isAccountUnreachable;
+
+    /// <summary>The last refresh failed on the network or our servers and no trusted balance is left.</summary>
+    public bool IsAccountUnreachable
+    {
+        get => _isAccountUnreachable;
+        private set
+        {
+            if (_isAccountUnreachable == value) return;
+            _isAccountUnreachable = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(OutOfCreditsMessage));
+            OnPropertyChanged(nameof(IsOutOfCredits));
+        }
+    }
+
+    /// <summary>
+    /// Whether a failed refresh means "we can't reach the account" rather than a
+    /// sign-in problem. A rejected session is not an outage; a fresh cached balance
+    /// is still trusted; no balance, or one past the grace period, is unreachable.
+    /// </summary>
+    public static bool RefreshFailureIsUnreachable(Exception error, bool hasUsage, double? cacheAgeSeconds)
+    {
+        if (SessionTokenPolicy.IsDefinitiveAuthRejection(error)) return false;
+        if (!hasUsage) return true;
+        return cacheAgeSeconds is { } age && age > GracePeriodHours * 3600;
+    }
+
+    /// <summary>Unreachable retry backoff: 5, 10, 20, 40 s, then once a minute.</summary>
+    public static TimeSpan UnreachableRetryDelay(int attempt) =>
+        TimeSpan.FromSeconds(Math.Min(60, 5 << Math.Clamp(attempt, 0, 4)));
+
+    private CancellationTokenSource? _unreachableRetryCts;
+    private int _unreachableRetryAttempt;
+
+    private void ScheduleUnreachableRetry()
+    {
+        var cts = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _unreachableRetryCts, cts);
+        previous?.Cancel();
+        var delay = UnreachableRetryDelay(_unreachableRetryAttempt++);
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(delay, cts.Token); }
+            catch (OperationCanceledException) { return; }
+            if (!cts.IsCancellationRequested) await RefreshAsync();
+        });
+    }
+
+    private void ClearUnreachable()
+    {
+        Interlocked.Exchange(ref _unreachableRetryCts, null)?.Cancel();
+        _unreachableRetryAttempt = 0;
+        IsAccountUnreachable = false;
+    }
+
+    private AutoTopUpStatus? _autoTopUp;
+
+    /// <summary>
+    /// Automatic Credit Boost purchases; null until loaded, or on a server without
+    /// the feature, which hides the setting. macOS parity.
+    /// </summary>
+    public AutoTopUpStatus? AutoTopUp
+    {
+        get => _autoTopUp;
+        private set { _autoTopUp = value; OnPropertyChanged(); }
+    }
+
+    /// <summary>Turns automatic Credit Boost purchases on (recording consent) or off.</summary>
+    public async Task SetAutoTopUpAsync(bool enabled, string packId) =>
+        AutoTopUp = await SupabaseService.Shared.SetAutoTopUpAsync(enabled, packId);
+
     /// <summary>Set by the meeting session; a running meeting may finish on the server's overdraft.</summary>
     public bool IsLiveMeetingActive { get; set; }
 
@@ -313,7 +393,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         }
     }
 
-    public string BillableUnavailableReason => FreeTierRefusal is { } refusal
+    public string BillableUnavailableReason => IsAccountUnreachable
+        ? AccountUnreachableMessage
+        : FreeTierRefusal is { } refusal
         ? FreeTierRefusalMessage(refusal)
         : (IsCachedBalanceExpired || CurrentPlan is null || (CreditStatus is null && UsageSummary is null)
             ? "Credit balance is unavailable. Refresh your subscription, then try again."
@@ -330,7 +412,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     public bool CanUseMeetingOverdraft =>
         IsLiveMeetingActive && CreditStatus is { MeetingOverdraftRemaining: > 0 };
 
-    public bool IsOutOfCredits => CreditLimit >= 0 && (CreditStatus?.IsExhausted
+    public bool IsOutOfCredits => CreditLimit >= 0 && !IsAccountUnreachable && (CreditStatus?.IsExhausted
         ?? (CreditsUsed + PendingLocalCredits >= CreditLimit && PackCreditsAvailable <= 0));
 
     public DateTimeOffset? CreditsResetAt => CreditStatus?.ResetsAt;
@@ -348,7 +430,9 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             : message + ".";
     }
 
-    public string OutOfCreditsMessage => FreeTierRefusal is { } reason
+    public string OutOfCreditsMessage => IsAccountUnreachable
+        ? AccountUnreachableMessage
+        : FreeTierRefusal is { } reason
         ? FreeTierRefusalMessage(reason)
         : OutOfCreditsMessageFor(CreditsResetAt, !IsFreePlan);
 
@@ -496,6 +580,8 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         IsLoading = false;
         HasLoadedInitialData = false;
         IsUsingCachedData = false;
+        AutoTopUp = null;
+        ClearUnreachable();
         System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes, 0);
         lock (_featureCooldownLock)
         {
@@ -556,6 +642,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
 
             if (!SupabaseService.Shared.IsAuthenticated)
             {
+                ClearUnreachable();
                 HasLoadedInitialData = true;
                 IsLoading = false;
                 return;
@@ -588,6 +675,16 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 AppLogger.Net.Warning($"Free admission check failed; the server still enforces it: {ex.Message}");
                 FreeTierRefusal = null;
             }
+            // A failed read keeps the last known setting: a blip must not make the
+            // row vanish. Only a server without the feature leaves it null.
+            try
+            {
+                AutoTopUp = await SupabaseService.Shared.FetchAutoTopUpAsync();
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Net.Warning($"Auto top-up status unavailable: {ex.Message}");
+            }
             UsageSummary = await SupabaseService.Shared.FetchUsageSummaryAsync(
                 CreditStatus?.PeriodStart is { Length: > 0 } windowStart ? windowStart : Subscription?.CurrentPeriodStart);
             AppLogger.Net.Info($"Subscription readiness: plan={PlanId}, creditStatus={CreditStatus is not null}, usageSummary={UsageSummary is not null}");
@@ -618,6 +715,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             System.Threading.Interlocked.Exchange(ref _pendingLocalMinutes, 0);
             HasLoadedInitialData = true;
             IsUsingCachedData = false;
+            ClearUnreachable();
 
             // Persist for offline grace period
             PersistToCache();
@@ -630,6 +728,17 @@ public sealed class SubscriptionService : INotifyPropertyChanged
                 // No cache available — keep whatever state we have
             }
             HasLoadedInitialData = true;
+
+            // A network or server failure with no trusted balance is our outage,
+            // not the user's plan: say so instead of "out of credits", and keep
+            // retrying until the account loads (macOS parity).
+            double? cacheAge = IsUsingCachedData
+                ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() - _cachedAtUnix
+                : null;
+            bool unreachable = RefreshFailureIsUnreachable(
+                ex, hasUsage: UsageSummary is not null || CreditStatus is not null, cacheAge);
+            IsAccountUnreachable = unreachable;
+            if (unreachable) ScheduleUnreachableRetry();
         }
 
         IsLoading = false;

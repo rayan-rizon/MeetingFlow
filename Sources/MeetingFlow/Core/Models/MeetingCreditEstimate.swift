@@ -71,4 +71,42 @@ enum MeetingCreditEstimate {
 
     /// Fewer than this many minutes left reads as urgent.
     static let urgentMinutes = 3.0
+
+    /// Fewer than this many minutes before the allowance runs out, the meeting
+    /// strip warns: early enough to top up before the reserve takes over.
+    static let warnBeforeReserveMinutes = 10.0
+}
+
+/// How close a running meeting is to stopping, in the order the top-up strip
+/// escalates. Hiding the strip hides one stage; the next one shows again, so a
+/// quiet "running low" can't silence "your reserve is about to end".
+enum MeetingCreditStage: Int, Comparable, Sendable {
+    /// The last tenth of the allowance.
+    case low
+    /// A few minutes left before the meeting falls back on its reserve.
+    case endingSoon
+    /// The allowance is used up; the meeting runs on the overdraft reserve.
+    case onReserve
+    /// The reserve is nearly gone; captions and answers stop with it.
+    case reserveEnding
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+
+    static func current(
+        isOutOfCredits: Bool,
+        minutesLeft: Double?,
+        reserveCreditsLeft: Double,
+        reserveMinutesLeft: Double?
+    ) -> Self {
+        if isOutOfCredits {
+            if reserveCreditsLeft <= 0 { return .reserveEnding }
+            if let reserve = reserveMinutesLeft, reserve < MeetingCreditEstimate.urgentMinutes { return .reserveEnding }
+            return .onReserve
+        }
+        if let minutes = minutesLeft, minutes < MeetingCreditEstimate.warnBeforeReserveMinutes { return .endingSoon }
+        return .low
+    }
+
+    /// Red once the meeting is close to stopping; brand orange before that.
+    var isCritical: Bool { self == .reserveEnding || self == .onReserve }
 }

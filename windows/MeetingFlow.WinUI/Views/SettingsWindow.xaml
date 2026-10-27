@@ -1942,6 +1942,7 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <controls:AutoTopUpCard/>
                             <StackPanel Orientation="Horizontal" Spacing="6"><controls:AppIcon Glyph="shield" FontSize="10" Foreground="{StaticResource TextMuted}"/><TextBlock Text="Purchases are secured by Stripe. Boost credits expire 30 days after purchase." FontSize="10" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
                         </StackPanel>
                     </Border>

@@ -242,7 +242,8 @@ internal sealed partial class WindowsResponseManager
     {
         if (!_networkMonitor.IsConnected)
         {
-            throw new UserFacingException("No internet connection. Check your network, then try again.");
+            // Retried by RetryConnectivityFailureIfRecent when the network returns.
+            throw new UserFacingException(ConnectivityNotices.OfflineAnswerFailure);
         }
 
         if (!SupabaseService.Shared.IsAuthenticated)

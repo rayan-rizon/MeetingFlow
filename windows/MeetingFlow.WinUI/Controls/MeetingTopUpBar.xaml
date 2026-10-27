@@ -23,15 +23,25 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <FontIcon Grid.Column="0"
-                      x:Name="LeadIcon"
-                      FontFamily="Segoe Fluent Icons"
-                      Glyph="&#xE945;"
-                      FontSize="11"
-                      Foreground="{StaticResource AccentOrange}"
-                      VerticalAlignment="Center"/>
+            <!-- The ring empties with the time left, so urgency reads at a glance. -->
+            <Grid Grid.Column="0" Width="26" Height="26" VerticalAlignment="Center"
+                  AutomationProperties.AccessibilityView="Raw">
+                <ProgressRing x:Name="CreditGauge"
+                              IsIndeterminate="False"
+                              Minimum="0" Maximum="1"
+                              Width="26" Height="26"
+                              Background="#1AFFFFFF"
+                              Foreground="{StaticResource AccentOrange}"/>
+                <FontIcon x:Name="LeadIcon"
+                          FontFamily="Segoe Fluent Icons"
+                          Glyph="&#xE945;"
+                          FontSize="10"
+                          Foreground="{StaticResource AccentOrange}"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"/>
+            </Grid>
 
-            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+            <StackPanel Grid.Column="1" x:Name="TextColumn" Spacing="3" VerticalAlignment="Center" MinHeight="32">
                 <TextBlock x:Name="MessageText"
                            Foreground="{StaticResource TextPrimary}"
                            FontSize="12"
@@ -53,7 +63,14 @@
                 </StackPanel>
             </StackPanel>
 
-            <!-- Pack buttons, or Confirm / Cancel while confirming -->
+            <!-- Equal-width pack cards, shown in place of the text once Top up is pressed -->
+            <Grid Grid.Column="1"
+                  x:Name="PacksGrid"
+                  ColumnSpacing="6"
+                  Visibility="Collapsed"
+                  VerticalAlignment="Center"/>
+
+            <!-- Top up, or Confirm / Cancel while confirming -->
             <StackPanel Grid.Column="2"
                         x:Name="ActionsPanel"
                         Orientation="Horizontal"
@@ -63,8 +80,8 @@
             <Button Grid.Column="3"
                     x:Name="DismissButton"
                     Click="Dismiss_Click"
-                    AutomationProperties.Name="Hide for this meeting"
-                    ToolTipService.ToolTip="Hide for this meeting"
+                    AutomationProperties.Name="Hide until it gets more urgent"
+                    ToolTipService.ToolTip="Hide until it gets more urgent"
                     Background="Transparent"
                     BorderThickness="0"
                     Padding="4"

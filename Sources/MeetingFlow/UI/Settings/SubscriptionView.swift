@@ -44,7 +44,9 @@ struct SubscriptionView: View {
             if subscriptionService.hasPaymentFailure {
                 paymentFailureBanner
             } else if auth.isAuthenticated,
-                      subscriptionService.freeTierRefusal != nil || subscriptionService.isOutOfCredits {
+                      subscriptionService.isAccountUnreachable
+                        || subscriptionService.freeTierRefusal != nil
+                        || subscriptionService.isOutOfCredits {
                 accessLimitBanner
             }
 
@@ -884,6 +886,8 @@ struct SubscriptionView: View {
                 }
             }
 
+            AutoTopUpSettingRow()
+
             // Footnote
             Label("Purchases are secured by Stripe. Boost credits expire 30 days after purchase.", systemImage: "lock.shield.fill")
                 .font(.system(size: 10, weight: .medium))
@@ -1183,16 +1187,23 @@ struct SubscriptionView: View {
         )
     }
 
+    /// An unreachable account is named first: the plan shown below is a
+    /// fallback, not the user's real plan.
+    private var accessLimitTitle: String {
+        if subscriptionService.isAccountUnreachable { return "Can't load your plan" }
+        return subscriptionService.freeTierRefusal != nil ? "Free credits unavailable" : "Out of credits"
+    }
+
     /// Out of credits, or Free credits refused on this device: the reason and
     /// the way forward, above the plans that resolve it.
     private var accessLimitBanner: some View {
         HStack(spacing: 10) {
-            Image(systemName: "bolt.slash.fill")
+            Image(systemName: subscriptionService.isAccountUnreachable ? "icloud.slash" : "bolt.slash.fill")
                 .font(.system(size: 14))
                 .foregroundColor(.brandOrange)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(subscriptionService.freeTierRefusal != nil ? "Free credits unavailable" : "Out of credits")
+                Text(accessLimitTitle)
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(.brandOrange)
                 Text(subscriptionService.outOfCreditsMessage)

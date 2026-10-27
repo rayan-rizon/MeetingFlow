@@ -11,6 +11,7 @@ struct UnifiedView: View {
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
     @ObservedObject private var responseManager = ResponseManager.shared
     @ObservedObject private var calendarReminder = CalendarReminderCenter.shared
+    @ObservedObject private var subscription = SubscriptionService.shared
     @AppStorage("isControlBarMinimized") private var isMinimized: Bool = false
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
@@ -22,11 +23,19 @@ struct UnifiedView: View {
             && sttService.errorMessage == nil
     }
 
+    /// The STT warning to show. "Out of credits, captions stopped" is left to
+    /// the meeting top-up strip when it is up: it says the same and holds the fix.
+    private var sttWarning: String? {
+        guard let warning = sttService.warningMessage else { return nil }
+        if warning == STTService.creditsStoppedWarning, subscription.showsMeetingTopUp { return nil }
+        return warning
+    }
+
     /// A banner sits below the control bar inside a fixed-size panel, so the
     /// window has to grow by its height or the message is clipped off the bottom.
     private var isBannerVisible: Bool {
         sttService.errorMessage != nil
-            || sttService.warningMessage != nil
+            || sttWarning != nil
             || responseManager.lastErrorMessage != nil
             || showsPermissionBanner
             || calendarReminder.current != nil
@@ -54,6 +63,7 @@ struct UnifiedView: View {
                         withAnimation(.easeOut(duration: 0.2)) { sttService.errorMessage = nil }
                     }
                 )
+                .transition(bannerTransition)
             } else if showsPermissionBanner {
                 WarningBannerView(
                     message: "Screen Recording access is required before the meeting can start, so Meeting Flow can hear the other speaker.",
@@ -67,16 +77,12 @@ struct UnifiedView: View {
                         }
                     }
                 )
-            } else if let warning = sttService.warningMessage {
-                WarningBannerView(
-                    message: warning,
-                    isError: false,
-                    settingsTab: "Audio & Models",
-                    onDismiss: {
-                        withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }
-                    }
-                )
+                .transition(bannerTransition)
             } else if let error = responseManager.lastErrorMessage {
+                // A failed answer outranks STT warnings: some of those (speaker
+                // capture off, slow captions) stay up for a whole meeting, and
+                // the answer area is empty while an answer error stands, so a
+                // hidden error meant a question got no answer and no reason.
                 WarningBannerView(
                     message: error,
                     isError: true,
@@ -89,6 +95,18 @@ struct UnifiedView: View {
                         }
                     }
                 )
+                .transition(bannerTransition)
+            } else if let warning = sttWarning {
+                WarningBannerView(
+                    message: warning,
+                    isError: false,
+                    settingsTab: "Audio & Models",
+                    showsAction: STTService.warningOpensSettings(warning),
+                    onDismiss: {
+                        withAnimation(.easeOut(duration: 0.2)) { sttService.warningMessage = nil }
+                    }
+                )
+                .transition(bannerTransition)
             } else if calendarReminder.current != nil {
                 // Lowest priority: never hides an error that needs attention.
                 WarningBannerView(
@@ -101,6 +119,7 @@ struct UnifiedView: View {
                         withAnimation(.easeOut(duration: 0.2)) { calendarReminder.dismiss() }
                     }
                 )
+                .transition(bannerTransition)
             }
 
             // The native panel owns show/hide geometry while SwiftUI owns the
@@ -178,6 +197,20 @@ struct UnifiedView: View {
         reduceMotion
             ? .identity
             : .offset(y: -12).combined(with: .opacity)
+    }
+
+    /// Banners drop out from under the bar and leave the same way, a little
+    /// faster than they arrive. Reduce Motion keeps the fade, not the slide.
+    private var bannerTransition: AnyTransition {
+        let enter = Animation.easeOut(duration: 0.2)
+        let exit = Animation.easeOut(duration: 0.15)
+        guard !reduceMotion else {
+            return .asymmetric(insertion: .opacity.animation(enter), removal: .opacity.animation(exit))
+        }
+        return .asymmetric(
+            insertion: .offset(y: -8).combined(with: .opacity).animation(enter),
+            removal: .offset(y: -8).combined(with: .opacity).animation(exit)
+        )
     }
 
 

@@ -13,9 +13,7 @@ internal sealed partial class WindowsResponseManager
     /// </summary>
     public void GenerateIntentResponse(string intent, string? displayedAnswer = null, Guid responseId = default)
     {
-        if (!SupabaseService.Shared.IsAuthenticated ||
-            !_networkMonitor.IsConnected ||
-            !SubscriptionService.Shared.CanStartBillableRequest)
+        if (!SupabaseService.Shared.IsAuthenticated || ReportIfBlocked())
         {
             return;
         }
@@ -168,8 +166,7 @@ internal sealed partial class WindowsResponseManager
         var latest = SnapshotSessionTurns().LastOrDefault(turn =>
             string.Equals(turn.Speaker, "interviewer", StringComparison.OrdinalIgnoreCase) &&
             !string.IsNullOrWhiteSpace(turn.AiResponse));
-        if (latest is null || clean.Length == 0 || clean == latest.Text ||
-            !_networkMonitor.IsConnected || !SubscriptionService.Shared.CanStartBillableRequest) return;
+        if (latest is null || clean.Length == 0 || clean == latest.Text || ReportIfBlocked()) return;
         lock (_requestLock) { if (_activeGenerationCts is not null) return; }
         if (!SubscriptionService.Shared.TryBeginRegeneration()) return;
 
@@ -191,8 +188,7 @@ internal sealed partial class WindowsResponseManager
     /// </summary>
     public async Task AskAboutImageAsync(string question, string imageBase64)
     {
-        if (!_networkMonitor.IsConnected || !SubscriptionService.Shared.CanUseVision ||
-            !SubscriptionService.Shared.CanStartBillableRequest) return;
+        if (ReportIfBlocked(needsVision: true)) return;
         lock (_requestLock) { if (_activeGenerationCts is not null) return; }
         CancelPauseAnswer();
         var typed = question.Trim();

@@ -7,6 +7,7 @@ using MeetingFlow.WinUI.Services;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 
 namespace MeetingFlow.WinUI.Controls;
@@ -26,7 +27,10 @@ public sealed partial class MeetingTopUpBar : UserControl
 
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(5) };
     private Phase _phase = Phase.Idle;
-    private bool _dismissed;
+    /// <summary>The stage the user hid; a more urgent stage shows the bar again.</summary>
+    private MeetingCreditStage? _dismissedStage;
+    /// <summary>The packs replace the notice once the user taps Top up.</summary>
+    private bool _showsPacks;
     private bool _wasLive;
     private QuickTopUpPreview? _preview;
     private Guid _requestId;
@@ -60,17 +64,28 @@ public sealed partial class MeetingTopUpBar : UserControl
             ? null
             : Math.Max(0, Sub.CreditLimit - Sub.CreditsUsed - Sub.PendingLocalCredits) + Sub.PackCreditsAvailable;
 
-    private static bool ShouldOffer
+    internal static bool ShouldOffer
     {
         get
         {
             // Boost packs are sold to paid plans only; Free is offered a plan instead.
-            if (!Sub.IsLiveMeetingActive || Sub.IsFreePlan || Sub.FreeTierRefusal is not null) return false;
+            // While the account can't be reached the balance is unknown; selling a
+            // pack against it would be an upsell for our own outage.
+            if (!Sub.IsLiveMeetingActive || Sub.IsFreePlan || Sub.FreeTierRefusal is not null
+                || Sub.IsAccountUnreachable) return false;
             if (Sub.CreditPacks.Count == 0 || RemainingCredits is not { } remaining) return false;
             if (Sub.IsOutOfCredits) return true;
             return remaining <= Math.Max(60, Sub.CreditLimit * 0.10);
         }
     }
+
+    private static double ReserveCredits => Sub.CreditStatus?.MeetingOverdraftRemaining ?? 0;
+
+    private static MeetingCreditStage Stage =>
+        MeetingCreditStages.Current(Sub.IsOutOfCredits, RemainingCredits, ReserveCredits);
+
+    /// <summary>Captions have stopped: the reserve is spent too.</summary>
+    internal static bool HasStopped => Sub.IsOutOfCredits && ReserveCredits <= 0;
 
     private void Evaluate()
     {
@@ -78,88 +93,154 @@ public sealed partial class MeetingTopUpBar : UserControl
         if (_wasLive && !live)
         {
             // A new meeting starts with the bar available again.
-            _dismissed = false;
+            _dismissedStage = null;
+            _showsPacks = false;
             _phase = Phase.Idle;
         }
         _wasLive = live;
 
-        var visible = live && !_dismissed && (_phase != Phase.Idle || ShouldOffer);
+        var hidden = _dismissedStage is { } dismissed && Stage <= dismissed;
+        var visible = live && (_phase != Phase.Idle || (ShouldOffer && !hidden));
         Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
         if (visible && _phase == Phase.Idle) RenderPicker();
     }
 
     // ── Rendering ─────────────────────────────────────────
 
-    // "57 credits left" was a bare number with no scale. The bar now leads with
-    // the time the balance buys, keeps the exact credits as supporting detail,
-    // shows how much of the allowance is left, and names each pack by what it adds.
+    // One quiet row, so a meeting is not crowded by billing: what is left, in
+    // minutes, and one Top up button. It escalates through MeetingCreditStage —
+    // running low, ending soon, on the reserve, reserve ending — and each step
+    // may show again after the previous one was hidden. Packs appear on request.
     private void RenderPicker()
     {
-        bool outOfCredits = Sub.IsOutOfCredits;
-        double? remaining = RemainingCredits;
-        bool urgent = outOfCredits ||
-            (remaining is { } r && MeetingTimeText.Minutes(r) < MeetingTimeText.UrgentMinutes);
-        var tint = (Brush)Application.Current.Resources[urgent ? "AccentRed" : "AccentOrange"];
-
-        if (outOfCredits)
-        {
-            MessageText.Text = "You're out of credits";
-        }
-        else if (remaining is { } left)
-        {
-            var phrase = MeetingTimeText.Describe(left);
-            MessageText.Text = $"{char.ToUpperInvariant(phrase[0])}{phrase[1..]} of meeting left";
-        }
-        else
-        {
-            MessageText.Text = "Running low on credits";
-        }
-
-        DetailRow.Visibility = Visibility.Visible;
-        CreditBar.Foreground = tint;
+        var stage = Stage;
+        var tint = (Brush)Application.Current.Resources[stage.IsCritical() ? "AccentRed" : "AccentOrange"];
         LeadIcon.Foreground = tint;
-        if (outOfCredits)
+        LeadIcon.Glyph = HasStopped ? "" : "";
+        CreditGauge.Foreground = tint;
+        CreditGauge.Value = GaugeFraction(stage);
+        CreditBar.Visibility = Visibility.Collapsed;
+        DetailRow.Visibility = Visibility.Collapsed;
+        ActionsPanel.Children.Clear();
+
+        if (_showsPacks)
         {
-            CreditBar.Visibility = Visibility.Collapsed;
-            DetailText.Text = "This meeting is running on a short reserve. Add credits to keep transcribing.";
-        }
-        else if (remaining is { } credits)
-        {
-            bool hasAllowance = Sub.CreditLimit > 0;
-            CreditBar.Visibility = hasAllowance ? Visibility.Visible : Visibility.Collapsed;
-            if (hasAllowance)
+            TextColumn.Visibility = Visibility.Collapsed;
+            PacksGrid.Visibility = Visibility.Visible;
+            PacksGrid.Children.Clear();
+            PacksGrid.ColumnDefinitions.Clear();
+            int column = 0;
+            foreach (var pack in Sub.CreditPacks.Take(3))
             {
-                CreditBar.Value = Math.Clamp(credits / Math.Max(Sub.CreditLimit, credits), 0, 1);
+                PacksGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var button = PackButton(pack);
+                ToolTipService.SetToolTip(button, $"Add {pack.Credits:N0} credits for {pack.PriceUsdText}");
+                AutomationProperties.SetName(button, $"Add {pack.Credits:N0} credits for {pack.PriceUsdText}");
+                button.Click += async (_, _) => await StartAsync(pack.Id);
+                Grid.SetColumn(button, column++);
+                PacksGrid.Children.Add(button);
             }
-            DetailText.Text = hasAllowance
-                ? $"{credits:N0} of {Sub.CreditLimit:N0} credits left"
-                : $"{credits:N0} credits left";
-        }
-        else
-        {
-            CreditBar.Visibility = Visibility.Collapsed;
-            DetailText.Text = "Add credits to keep going.";
+            var back = PillButton("Back", primary: false);
+            back.Click += (_, _) => { _showsPacks = false; Evaluate(); };
+            ActionsPanel.Children.Add(back);
+            DismissButton.Visibility = Visibility.Visible;
+            return;
         }
 
-        ActionsPanel.Children.Clear();
-        ActionsPanel.Children.Add(new TextBlock
+        ShowTextColumn();
+        // One line: the minutes lead, a short phrase follows; the fuller
+        // explanation is the tooltip.
+        MessageText.Inlines.Clear();
+        MessageText.Inlines.Add(new Run
         {
-            Text = "Add credits",
-            FontSize = 10.5,
-            Foreground = (Brush)Application.Current.Resources["TextDimmed"],
-            VerticalAlignment = VerticalAlignment.Center,
+            Text = TimeValue(stage),
+            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+            Foreground = stage.IsCritical() ? tint : (Brush)Application.Current.Resources["TextPrimary"],
         });
-        foreach (var pack in Sub.CreditPacks.Take(3))
+        MessageText.Inlines.Add(new Run
         {
-            var button = PackButton(pack);
-            ToolTipService.SetToolTip(button, $"Add {pack.Credits:N0} credits for {pack.PriceUsdText}");
-            AutomationProperties.SetName(button, $"Add {pack.Credits:N0} credits for {pack.PriceUsdText}");
-            button.IsEnabled = _phase == Phase.Idle;
-            button.Click += async (_, _) => await StartAsync(pack.Id);
-            ActionsPanel.Children.Add(button);
-        }
-        DismissButton.Visibility = Visibility.Visible;
+            Text = "  " + TimeLabel(stage),
+            FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+            Foreground = (Brush)Application.Current.Resources["TextDimmed"],
+        });
+        ToolTipService.SetToolTip(TextColumn, Detail(stage));
+        AutomationProperties.SetName(TextColumn, $"{TimeValue(stage)} {TimeLabel(stage)}. {Detail(stage)}");
+
+        var filled = stage >= MeetingCreditStage.EndingSoon && !AutoTopUpCovers(stage);
+        var topUp = PillButton(HasStopped ? "Add credits" : "Top up", primary: filled, tint);
+        topUp.Click += (_, _) => { _showsPacks = true; Evaluate(); };
+        ActionsPanel.Children.Add(topUp);
+        // Once captions have stopped this row is the only explanation and the
+        // only way forward, so it stays (it also stands in for the caption warning).
+        DismissButton.Visibility = HasStopped ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private void ShowTextColumn()
+    {
+        TextColumn.Visibility = Visibility.Visible;
+        PacksGrid.Visibility = Visibility.Collapsed;
+        ToolTipService.SetToolTip(TextColumn, null);
+    }
+
+    /// <summary>The minutes this stage counts down: the allowance, then the reserve.</summary>
+    private static double? StageMinutes(MeetingCreditStage stage) => stage.IsCritical()
+        ? MeetingTimeText.Minutes(ReserveCredits)
+        : RemainingCredits is { } left ? MeetingTimeText.Minutes(left) : null;
+
+    /// <summary>A full ring is half an hour of allowance, or fifteen minutes of reserve.</summary>
+    private static double GaugeFraction(MeetingCreditStage stage)
+    {
+        if (HasStopped) return 0;
+        if (StageMinutes(stage) is not { } minutes) return 0.35;
+        return Math.Clamp(minutes / (stage.IsCritical() ? 15.0 : 30.0), 0.04, 1);
+    }
+
+    private static string TimeValue(MeetingCreditStage stage)
+    {
+        if (HasStopped) return "Out of credits";
+        var credits = stage.IsCritical() ? ReserveCredits : RemainingCredits;
+        if (credits is not { } value) return "Low on credits";
+        var text = MeetingTimeText.Describe(value).Replace("about ", "", StringComparison.Ordinal);
+        return $"{char.ToUpperInvariant(text[0])}{text[1..]}";
+    }
+
+    /// <summary>
+    /// Auto top-up will buy a pack before the reserve: the bar says so and stops
+    /// pressing for a manual purchase. macOS parity.
+    /// </summary>
+    private static bool AutoTopUpCovers(MeetingCreditStage stage) =>
+        Sub.AutoTopUp?.IsActive == true && !stage.IsCritical();
+
+    private static string AutoPackCredits()
+    {
+        var id = Sub.AutoTopUp?.PackId;
+        var pack = Sub.CreditPacks.FirstOrDefault(p => p.Id == id);
+        return pack is null ? "a credit pack" : $"{pack.Credits:N0} credits";
+    }
+
+    private static string TimeLabel(MeetingCreditStage stage) => HasStopped
+        ? "captions and answers paused"
+        : AutoTopUpCovers(stage)
+        ? (stage == MeetingCreditStage.EndingSoon ? $"left · auto top-up adds {AutoPackCredits()}" : "of credits left · auto top-up on")
+        : stage switch
+        {
+            MeetingCreditStage.Low => RemainingCredits is null ? "top up anytime" : "of credits left",
+            MeetingCreditStage.EndingSoon => "until credits run out",
+            MeetingCreditStage.OnReserve => "left on reserve",
+            _ => "of reserve left",
+        };
+
+    private static string Detail(MeetingCreditStage stage) => AutoTopUpCovers(stage)
+        ? $"Auto top-up buys {AutoPackCredits()} on your saved card when about 10 minutes are left."
+        : stage switch
+    {
+        MeetingCreditStage.Low => "Your meeting keeps going. Top up anytime.",
+        MeetingCreditStage.EndingSoon => "Top up now so this meeting isn't interrupted.",
+        MeetingCreditStage.OnReserve => "Your credits are used up. When the reserve ends, captions and answers stop.",
+        _ => HasStopped
+            ? "Captions and answers have stopped. Add credits to resume."
+            : "Captions and answers stop when the reserve runs out.",
+    };
 
     /// <summary>A pack named by what it adds: "660 credits" over "$4.99 · ~2 h 27 min".</summary>
     private Button PackButton(CreditPackRow pack)
@@ -184,6 +265,8 @@ public sealed partial class MeetingTopUpBar : UserControl
         return new Button
         {
             Content = content,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
             Padding = new Thickness(10, 4, 10, 4),
             CornerRadius = new CornerRadius(8),
             BorderThickness = new Thickness(1),
@@ -195,6 +278,8 @@ public sealed partial class MeetingTopUpBar : UserControl
 
     private void RenderConfirm(QuickTopUpPreview preview)
     {
+        ShowTextColumn();
+        MessageText.Inlines.Clear();
         MessageText.Text = $"Add {preview.Credits ?? 0:N0} credits for {Price(preview.AmountCents)} on {preview.CardLabel}?";
         DetailRow.Visibility = Visibility.Collapsed;
         ActionsPanel.Children.Clear();
@@ -209,6 +294,8 @@ public sealed partial class MeetingTopUpBar : UserControl
 
     private void RenderMessage(string text, bool withOk)
     {
+        ShowTextColumn();
+        MessageText.Inlines.Clear();
         MessageText.Text = text;
         DetailRow.Visibility = Visibility.Collapsed;
         ActionsPanel.Children.Clear();
@@ -221,9 +308,9 @@ public sealed partial class MeetingTopUpBar : UserControl
         DismissButton.Visibility = Visibility.Collapsed;
     }
 
-    private Button PillButton(string text, bool primary)
+    private Button PillButton(string text, bool primary, Brush? tint = null)
     {
-        var orange = (Brush)Application.Current.Resources["AccentOrange"];
+        var orange = tint ?? (Brush)Application.Current.Resources["AccentOrange"];
         return new Button
         {
             Content = new TextBlock { Text = text, FontSize = 10.5, FontWeight = Microsoft.UI.Text.FontWeights.Bold },
@@ -335,6 +422,8 @@ public sealed partial class MeetingTopUpBar : UserControl
     private void ShowPurchaseComplete(int credits)
     {
         _phase = Phase.Done;
+        _showsPacks = false;
+        _dismissedStage = null;
         RenderMessage($"Purchased {credits:N0} credits. Balance updated.", withOk: false);
         var done = PillButton("Done", primary: false);
         done.Click += (_, _) =>
@@ -374,7 +463,8 @@ public sealed partial class MeetingTopUpBar : UserControl
 
     private void Dismiss_Click(object sender, RoutedEventArgs e)
     {
-        _dismissed = true;
+        _dismissedStage = Stage;
+        _showsPacks = false;
         Evaluate();
     }
 

@@ -454,10 +454,63 @@ public final class ResponseManager: ObservableObject {
             return false
         }) { [weak self] event in
             if case .networkStatusChanged(let online) = event {
-                Task { @MainActor in self?.isOnline = online }
+                Task { @MainActor in
+                    self?.isOnline = online
+                    if online { self?.retryConnectivityFailureIfRecent() }
+                }
             }
         }
         .store(in: &cancellables)
+
+        // The account coming back after an outage is the same moment for an
+        // answer that failed only because the plan could not be loaded.
+        SubscriptionService.shared.$isAccountUnreachable
+            .removeDuplicates()
+            .dropFirst()
+            .filter { !$0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.retryConnectivityFailureIfRecent() }
+            .store(in: &cancellables)
+    }
+
+    /// When the last answer failed only because the connection (or our
+    /// servers) dropped, and the user is plausibly still waiting for it.
+    private var connectivityFailureAt: Date?
+    static let connectivityRetryWindow: TimeInterval = 30
+
+    /// A question asked seconds before the network came back is still the one
+    /// on the table. Older ones are not: the conversation has moved on, and
+    /// answering them would spend credits on a reply nobody needs.
+    static func shouldAutoRetry(failedAt: Date?, now: Date = Date()) -> Bool {
+        guard let failedAt else { return false }
+        return now.timeIntervalSince(failedAt) <= connectivityRetryWindow
+    }
+
+    private func retryConnectivityFailureIfRecent() {
+        guard canRetryLastResponse, lastFailedTurn != nil, !isGenerating,
+              Self.shouldAutoRetry(failedAt: connectivityFailureAt) else { return }
+        connectivityFailureAt = nil
+        AppLogger.ai.info("Connection restored — retrying the answer that failed offline")
+        retryLastFailedResponse()
+    }
+
+    /// Why a user-initiated action cannot start, or nil when it can. Those
+    /// actions used to return silently, which reads as a broken button.
+    var userActionBlockReason: String? {
+        if !isOnline { return "You're offline. Reconnect, then try again." }
+        let subscription = SubscriptionService.shared
+        if subscription.isAccountUnreachable { return SubscriptionService.accountUnreachableMessage }
+        return nil
+    }
+
+    /// Why a screenshot question cannot be sent right now, or nil when it can.
+    func imageQuestionBlockReason() -> String? {
+        if let reason = userActionBlockReason { return reason }
+        let subscription = SubscriptionService.shared
+        if !subscription.canUseVision { return "Screenshot questions aren't included in your plan. Upgrade in Settings › Subscription." }
+        if !subscription.canStartBillableRequest { return subscription.outOfCreditsMessage }
+        if isGenerating || isGeneratingIntent { return "Wait for the current answer to finish, then send again." }
+        return nil
     }
 
     // MARK: - Main Generation Flow
@@ -465,8 +518,11 @@ public final class ResponseManager: ObservableObject {
     public func regenerateLastResponse() {
         let subscription = SubscriptionService.shared
         guard let lastTurn = context.history.last(where: { $0.speaker == .interviewer }),
-              !isGenerating,
-              isOnline else { return }
+              !isGenerating else { return }
+        if let reason = userActionBlockReason {
+            lastErrorMessage = reason
+            return
+        }
         guard subscription.canStartBillableRequest,
               subscription.canRegenerate,
               subscription.canPerformAction("regeneration") else {
@@ -770,6 +826,10 @@ public final class ResponseManager: ObservableObject {
     }
 
     public func requestReply(for turn: ConversationTurn) {
+        if let reason = userActionBlockReason {
+            lastErrorMessage = reason
+            return
+        }
         guard !isGenerating, !isGeneratingIntent, isOnline,
               context.history.contains(where: { $0.id == turn.id && $0.speaker != .ai }),
               SubscriptionService.shared.canStartBillableRequest,
@@ -924,8 +984,9 @@ public final class ResponseManager: ObservableObject {
         if !isOnline {
             presentGenerationFailure(
                 for: turn,
-                message: "No internet connection. Check your network, then try again."
+                message: "You're offline. It retries automatically when you reconnect."
             )
+            connectivityFailureAt = Date()
             return true
         }
 
@@ -1899,6 +1960,11 @@ public final class ResponseManager: ObservableObject {
         context: StaticString
     ) async {
         AppLogger.logError(error, context: String(describing: context), logger: AppLogger.ai)
+        var lostConnection = error.requiresOfflineFallback
+        if case .planUpgradeRequired(let message) = error,
+           message == SubscriptionService.accountUnreachableMessage {
+            lostConnection = true
+        }
 
         if ResponseTransientRecoveryPolicy.shouldAttemptNonStreamingFallback(for: error),
            await recoverWithNonStreamingFallback(
@@ -1910,6 +1976,7 @@ public final class ResponseManager: ObservableObject {
         }
 
         presentGenerationFailure(for: turn, message: error.userFacingMessage)
+        if lostConnection { connectivityFailureAt = Date() }
     }
 
     /// Streaming has already tried the selected model and its streaming backup.
@@ -2003,6 +2070,7 @@ public final class ResponseManager: ObservableObject {
     }
 
     private func presentGenerationFailure(for turn: ConversationTurn, message: String) {
+        connectivityFailureAt = nil
         generationTask = nil
         streamingText = ""
         streamingQuestionText = nil
@@ -2546,6 +2614,20 @@ public final class ResponseManager: ObservableObject {
     }
 
     #if DEBUG
+    /// `meetingflow://debug/simulate-failure`: a failed answer with the given
+    /// banner text, as the real failure path leaves it (no answer, Retry).
+    func debugPresentFailure(_ message: String) {
+        let turn = context.history.last(where: { $0.speaker == .interviewer })
+            ?? ConversationTurn(speaker: .interviewer, text: "How would you design a rate limiter?", confidence: 0.95)
+        presentGenerationFailure(for: turn, message: message)
+    }
+
+    /// `meetingflow://debug/simulate-failure?kind=reason`: what an explicit
+    /// action reports while blocked.
+    func debugUserActionBlockReason() -> String? { userActionBlockReason }
+
+    func debugSetOnline(_ online: Bool) { isOnline = online }
+
     /// `meetingflow://debug/seed-answers`: three answered questions, for checking
     /// the answer pager, Fix, highlights and the note field without a live meeting.
     func seedSampleAnswers() {

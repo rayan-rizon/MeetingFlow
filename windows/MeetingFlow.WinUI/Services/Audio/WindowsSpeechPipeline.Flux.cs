@@ -466,6 +466,11 @@ internal sealed partial class WindowsSpeechPipeline
     {
         if (!IsListening || _isStopping) return;
         AppLogger.STT.Warning(message);
+        // Offline, the lane dropped because the network did, not the model: the
+        // batch engine picks the audio up again once the connection is back.
+        if (!NetworkMonitor.Shared.IsConnected) message = ConnectivityNotices.OfflineWarning;
+        // The relay refuses a renewal the reserve can't cover; not a model problem.
+        else if (MeetingCreditStages.CaptionsStoppedForCredits) message = MeetingCreditStages.CaptionsStoppedWarning;
         EventBus.Shared.PublishWarning(new WarningEvent("STT", message));
     }
 

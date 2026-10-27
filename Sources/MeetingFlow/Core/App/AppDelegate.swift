@@ -806,6 +806,124 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             MeetingReportService.shared.seedSampleHistory()
         case "/clear-samples":
             MeetingReportService.shared.clearSampleHistory()
+        case "/simulate-failure":
+            // `?kind=outage|offline|hidden|capture|clear` — the failure states
+            // from the 2026-10-27 error audit, without breaking the network.
+            let kind = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "kind" })?.value ?? "clear"
+            let manager = ResponseManager.shared
+            let stt = STTService.shared
+            manager.dismissError()
+            stt.warningMessage = nil
+            AreaCaptureService.shared.debugSetError(nil)
+            SubscriptionService.shared.debugSetAccountUnreachable(false)
+            manager.debugSetOnline(true)
+            switch kind {
+            case "outage":
+                SubscriptionService.shared.debugSetAccountUnreachable(true)
+                manager.debugPresentFailure(SubscriptionService.shared.outOfCreditsMessage)
+            case "offline":
+                manager.debugSetOnline(false)
+                stt.warningMessage = STTService.offlineWarning
+            case "offline-answer":
+                manager.debugSetOnline(false)
+                manager.debugPresentFailure("You're offline. It retries automatically when you reconnect.")
+            case "hidden":
+                // The persistent warning that used to cover a failed answer.
+                stt.warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
+                manager.debugPresentFailure(AppError.modelOverloaded.userFacingMessage)
+            case "capture":
+                manager.debugSetOnline(false)
+                AreaCaptureService.shared.debugSetError(manager.imageQuestionBlockReason())
+            default:
+                break
+            }
+            AppLogger.app.info("SIMULATE kind=\(kind, privacy: .public) reason=\(manager.debugUserActionBlockReason() ?? "none", privacy: .public) outOfCredits=\(SubscriptionService.shared.outOfCreditsMessage, privacy: .public)")
+            UnifiedWindowController.shared.show()
+        case "/snapshot":
+            // `?window=settings&out=name.png` — the app draws its own window into
+            // a PNG in Downloads/MeetingFlow Snapshots (the sandbox allows
+            // Downloads), for screenshots when screen capture is unavailable.
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let which = items.first(where: { $0.name == "window" })?.value ?? "settings"
+            guard let out = items.first(where: { $0.name == "out" })?.value else { break }
+            if which == "auto-top-up" {
+                // The row alone, drawn by SwiftUI at 2x on the settings background.
+                let renderer = ImageRenderer(content: AutoTopUpSettingRow()
+                    .frame(width: 680)
+                    .padding(16)
+                    .background(Color(nsColor: .windowBackgroundColor))
+                    .environment(\.colorScheme, .dark))
+                renderer.scale = 2
+                if let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                   let rep = NSBitmapImageRep(data: tiff),
+                   let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+                    let folder = downloads.appendingPathComponent("MeetingFlow Snapshots", isDirectory: true)
+                    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    try? rep.representation(using: .png, properties: [:])?
+                        .write(to: folder.appendingPathComponent((out as NSString).lastPathComponent))
+                }
+                break
+            }
+            guard
+                  let window = (which == "settings" ? settingsWindow : NSApp.windows.first { $0.isVisible && $0 !== settingsWindow }),
+                  let view = window.contentView?.superview ?? window.contentView,
+                  let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { break }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { break }
+            let folder = downloads.appendingPathComponent("MeetingFlow Snapshots", isDirectory: true)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let file = folder.appendingPathComponent((out as NSString).lastPathComponent)
+            try? rep.representation(using: .png, properties: [:])?.write(to: file)
+            AppLogger.app.info("SNAPSHOT window=\(which, privacy: .public)")
+        case "/auto-top-up":
+            // `?state=off|on|paused|limit|clear` — the auto top-up setting and
+            // the strip's wording, without touching the server or a card.
+            let state = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "state" })?.value ?? "clear"
+            func status(enabled: Bool, paused: String? = nil, used: Int = 1) -> AutoTopUpStatus {
+                AutoTopUpStatus(enabled: enabled, pack_id: "plus", paused_reason: paused,
+                                used_this_month: used, monthly_limit: 3, threshold_credits: 45)
+            }
+            switch state {
+            case "off": SubscriptionService.shared.debugSetAutoTopUp(status(enabled: false, used: 0))
+            case "on": SubscriptionService.shared.debugSetAutoTopUp(status(enabled: true))
+            case "paused": SubscriptionService.shared.debugSetAutoTopUp(status(enabled: true, paused: "card_declined"))
+            case "limit": SubscriptionService.shared.debugSetAutoTopUp(status(enabled: true, used: 3))
+            default: SubscriptionService.shared.debugSetAutoTopUp(nil)
+            }
+            AppLogger.app.info("AUTO-TOP-UP preview state=\(state, privacy: .public) plan=\(SubscriptionService.shared.planId, privacy: .public)")
+        case "/topup":
+            // `?stage=low|soon|reserve|ending|stopped|clear` — the meeting
+            // top-up strip at each stage, with no meeting or real balance.
+            let stage = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "stage" })?.value ?? "clear"
+            let perMinute = MeetingCreditEstimate.creditsPerMinute(engine: STTService.shared.currentTranscriptionEngine())
+                ?? AppConfig.estimatedMixedCreditsPerMinute
+            let subscription = SubscriptionService.shared
+            STTService.shared.warningMessage = nil
+            switch stage {
+            case "low":
+                subscription.debugTopUpPreview = .init(creditsLeft: perMinute * 25, reserveCredits: perMinute * 12, outOfCredits: false)
+            case "soon":
+                subscription.debugTopUpPreview = .init(creditsLeft: perMinute * 7, reserveCredits: perMinute * 12, outOfCredits: false)
+            case "reserve":
+                subscription.debugTopUpPreview = .init(creditsLeft: 0, reserveCredits: perMinute * 12, outOfCredits: true)
+            case "ending":
+                subscription.debugTopUpPreview = .init(creditsLeft: 0, reserveCredits: perMinute * 2, outOfCredits: true)
+            case "stopped":
+                subscription.debugTopUpPreview = .init(creditsLeft: 0, reserveCredits: 0, outOfCredits: true)
+                STTService.shared.warningMessage = STTService.creditsStoppedWarning
+            default:
+                subscription.debugTopUpPreview = nil
+            }
+            // `&packs=1` opens the pack row, as if Top up was pressed.
+            if URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.contains(where: { $0.name == "packs" && $0.value == "1" }) == true {
+                subscription.debugTopUpPreview?.showsPacks = true
+            }
+            AppLogger.app.info("TOPUP stage=\(stage, privacy: .public) packs=\(subscription.creditPacks.count, privacy: .public)")
+            UnifiedWindowController.shared.show()
         case "/overlay":
             // Brings the floating panel forward, for screenshots of the banners.
             UnifiedWindowController.shared.show()

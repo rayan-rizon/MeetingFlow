@@ -42,10 +42,11 @@ export function AccountNotices({
 
   return (
     <div className="mb-4 space-y-2" role="status" aria-live="polite">
-      {service === null ? <Deck className="border-hairline-subtle px-4 py-3 text-[12px] text-ink-secondary">
-        <p>We couldn’t check service status just now. Your account is still available.</p>
-        <p className="mt-1">Refresh this page to check again. If a feature is unavailable, try again later.</p>
-      </Deck> : null}
+      {/* A failed health check is not an outage: one quiet line, not a card
+          that looks scarier than a real incident. */}
+      {service === null ? <p className="px-1 text-[11px] text-ink-faint">
+        Service status couldn’t be checked just now. Your account is fine.
+      </p> : null}
       {(service ?? []).map((notice) => {
         const down = notice.status === "down";
         return (

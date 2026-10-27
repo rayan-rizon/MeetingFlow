@@ -35,3 +35,6 @@ verify_jwt = false
 # and the user's token (POST) are checked inside the function.
 [functions.calendar-oauth]
 verify_jwt = false
+
+[functions.auto-top-up]
+verify_jwt = false

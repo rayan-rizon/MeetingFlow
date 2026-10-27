@@ -83,6 +83,9 @@ public static class ErrorPresentation
     public static bool ShouldContactAccountDeletionSupport(Exception? error) =>
         error is IAccountDeletionStatusFailure { CanContactSupport: true };
 
+    public const string ServersNotResponding =
+        "Meeting Flow's servers aren't responding. Your data is safe — try again in a moment.";
+
     private const string SecureConnection =
         "Couldn't establish a secure connection. If you're on a work or public network, it may be blocking the app.";
 
@@ -118,7 +121,11 @@ public static class ErrorPresentation
     {
         SocketError.HostNotFound or SocketError.TryAgain or SocketError.NoData
             => "Couldn't reach the server. Check your connection and try again.",
-        SocketError.ConnectionRefused or SocketError.HostUnreachable
+        // A refused connection means the network works and our server is down;
+        // telling the user to check their connection sends them the wrong way.
+        SocketError.ConnectionRefused
+            => ServersNotResponding,
+        SocketError.HostUnreachable
             => "Couldn't reach the server. Check your connection and try again.",
         SocketError.TimedOut
             => "The request timed out. Check your connection and try again.",

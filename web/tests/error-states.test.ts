@@ -89,3 +89,19 @@ test("admin failures show a safe code, permission hint and traceable reference",
     assert.deepEqual(fieldFailure("email", "Enter a valid email." ).fieldErrors, { email: "Enter a valid email." });
   } finally { console.error = original; }
 });
+
+test("an Auth or database outage is not treated as being signed out", async () => {
+  const { isAuthOutage, isDataOutage } = await import("../lib/service-outage");
+  // Signed out, or a rejected session: the normal sign-in redirect.
+  assert.equal(isAuthOutage(null), false);
+  assert.equal(isAuthOutage({ name: "AuthSessionMissingError", status: 400 }), false);
+  assert.equal(isAuthOutage({ name: "AuthApiError", status: 401, code: "bad_jwt" }), false);
+  assert.equal(isAuthOutage({ name: "AuthApiError", status: 403 }), false);
+  // Our outage: keep the visitor signed in and say so.
+  assert.equal(isAuthOutage({ name: "AuthRetryableFetchError", status: 0 }), true);
+  assert.equal(isAuthOutage({ name: "AuthApiError", status: 503 }), true);
+  assert.equal(isAuthOutage({ name: "AuthApiError", status: 402 }), true, "Supabase org over quota");
+  assert.equal(isDataOutage({ message: "TypeError: fetch failed" }), true);
+  assert.equal(isDataOutage({ code: "42501", message: "permission denied for table user_subscriptions" }), false);
+  assert.equal(isDataOutage(null), false);
+});

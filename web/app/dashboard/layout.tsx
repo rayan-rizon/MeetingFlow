@@ -10,16 +10,26 @@ import {
 } from "@/lib/account";
 import { creditRunway } from "@/lib/credit-runway";
 import { getDownloadCta } from "@/lib/platform";
+import { AccountUnavailableError } from "@/lib/service-outage";
+import { ServiceOutage } from "@/components/app/service-outage";
 
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const [snapshot, downloadCta] = await Promise.all([
-    getAccountSnapshot(),
-    getDownloadCta(),
-  ]);
+  let snapshot: Awaited<ReturnType<typeof getAccountSnapshot>>;
+  let downloadCta: Awaited<ReturnType<typeof getDownloadCta>>;
+  try {
+    [snapshot, downloadCta] = await Promise.all([
+      getAccountSnapshot(),
+      getDownloadCta(),
+    ]);
+  } catch (error) {
+    // An outage is not a sign-out: keep the visitor here with the reason.
+    if (error instanceof AccountUnavailableError) return <ServiceOutage />;
+    throw error;
+  }
 
   if (!snapshot) {
     redirect("/sign-in?next=/dashboard");

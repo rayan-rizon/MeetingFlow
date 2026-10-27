@@ -632,7 +632,10 @@ struct AuthFormCard: View {
     }
 
     private func presentError(_ error: Error) {
-        rejectSubmit()
+        // A shake says "what you entered is wrong". Only the server rejecting
+        // the credentials earns one; an outage or a dropped connection is not
+        // the user's mistake and just shows its message.
+        if SupabaseService.isDefinitiveAuthRejection(error) { rejectSubmit() }
         errorMessage = ErrorPresentation.message(for: error, fallback: "Couldn't complete sign-in. Try again.")
         canContactSupport = ErrorPresentation.shouldContactSupport(for: error)
     }

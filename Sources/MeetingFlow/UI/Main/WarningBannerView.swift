@@ -33,7 +33,6 @@ struct WarningBannerView: View {
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundColor(.primary)
                 .fixedSize(horizontal: false, vertical: true)
-                .fixedSize(horizontal: false, vertical: true)
             
             Spacer()
             

@@ -885,6 +885,25 @@ public sealed class SupabaseService : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// Whether a Credit Boost pack is bought automatically when about ten minutes of
+    /// credits are left, which pack, and how many this month. macOS parity:
+    /// <c>SupabaseService.fetchAutoTopUp()</c>.
+    /// </summary>
+    public async Task<AutoTopUpStatus> FetchAutoTopUpAsync()
+    {
+        var json = await PostJsonAsync("/rest/v1/rpc/get_my_auto_top_up", new { }, authenticated: true);
+        return AutoTopUpStatus.FromJson(json);
+    }
+
+    /// <summary>Turning it on records consent and clears a pause; the server refuses Free.</summary>
+    public async Task<AutoTopUpStatus> SetAutoTopUpAsync(bool enabled, string packId)
+    {
+        var json = await PostJsonAsync("/rest/v1/rpc/set_my_auto_top_up",
+            new { p_enabled = enabled, p_pack_id = packId }, authenticated: true);
+        return AutoTopUpStatus.FromJson(json);
+    }
+
+    /// <summary>
     /// Why this device may not spend Free credits on this account (one Free
     /// account per device per month, no disposable or aliased mailboxes), or
     /// null when it may. Always null on a paid plan.
@@ -1293,6 +1312,47 @@ public record UserSubscriptionRow(string PlanId, string Status, string? CurrentP
 }
 
 /// <summary>Row returned by <c>get_my_credit_status()</c>. Null numbers mean "unmetered".</summary>
+/// <summary><c>get_my_auto_top_up</c> / <c>set_my_auto_top_up</c>. macOS parity: <c>AutoTopUpStatus</c>.</summary>
+public sealed record AutoTopUpStatus(
+    bool Enabled,
+    string PackId,
+    // card_declined, authentication_required, no_saved_card or plan_ended.
+    string? PausedReason,
+    int UsedThisMonth,
+    int MonthlyLimit,
+    double ThresholdCredits)
+{
+    public bool IsActive => Enabled && PausedReason is null && UsedThisMonth < MonthlyLimit;
+    public bool IsPaused => Enabled && PausedReason is not null;
+    public bool HasReachedMonthlyLimit => Enabled && UsedThisMonth >= MonthlyLimit;
+
+    /// <summary>What the person needs to know when it stopped on its own.</summary>
+    public string? PauseExplanation => PausedReason switch
+    {
+        "card_declined" => "Paused: your card was declined. Update it, then turn auto top-up on again.",
+        "authentication_required" => "Paused: your bank asked to confirm a payment. Turn it on again to retry next time.",
+        "no_saved_card" => "Paused: there's no card on file. Add one in Manage billing, then turn it on again.",
+        "plan_ended" => "Paused: auto top-up needs a paid plan.",
+        _ => HasReachedMonthlyLimit ? $"Used {MonthlyLimit} of {MonthlyLimit} this month. It resumes next month." : null,
+    };
+
+    public static AutoTopUpStatus FromJson(JsonElement json)
+    {
+        if (json.ValueKind != JsonValueKind.Object) throw new SupabaseException("Auto top-up status unavailable");
+        static string? Text(JsonElement o, string name) =>
+            o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        static double Number(JsonElement o, string name, double fallback) =>
+            o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : fallback;
+        return new AutoTopUpStatus(
+            json.TryGetProperty("enabled", out var e) && e.ValueKind == JsonValueKind.True,
+            Text(json, "pack_id") ?? "boost",
+            Text(json, "paused_reason"),
+            (int)Number(json, "used_this_month", 0),
+            (int)Number(json, "monthly_limit", 3),
+            Number(json, "threshold_credits", 45));
+    }
+}
+
 public record CreditStatusRow(
     string PlanId,
     string? SubscriptionStatus,

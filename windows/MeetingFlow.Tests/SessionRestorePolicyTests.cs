@@ -26,6 +26,7 @@ public class SessionRestorePolicyTests
         Assert.True(SessionTokenPolicy.IsDefinitiveAuthRejection(new SupabaseException(message)));
 
     [Theory]
+    [InlineData(402)] // Supabase restricting the project (org over quota)
     [InlineData(408)]
     [InlineData(429)]
     [InlineData(500)]

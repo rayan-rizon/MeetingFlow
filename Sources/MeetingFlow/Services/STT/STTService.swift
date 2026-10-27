@@ -115,6 +115,37 @@ public final class STTService: ObservableObject {
         "Live transcription is unavailable. Choose another transcription model in Settings → Audio & Models."
     static let streamingDroppedWarning =
         "Live transcription was interrupted. Choose another transcription model in Settings → Audio & Models."
+    /// A lost connection is not a model problem: telling an offline user to
+    /// switch models sent them to Settings for something Settings cannot fix.
+    static let offlineWarning =
+        "You're offline. Live captions and answers resume automatically when you reconnect."
+    /// Settings cannot fix a lost connection, so these banners carry no button.
+    static func isOfflineWarning(_ message: String?) -> Bool {
+        message == offlineWarning || message == offlineLocalWarning
+    }
+
+    /// On-device engines keep transcribing offline; only answers stop.
+    static let offlineLocalWarning =
+        "You're offline. Captions continue on this Mac; answers resume when you reconnect."
+
+    /// Live captions stopped because the credits and the meeting reserve ran
+    /// out. The relay refuses the next lane renewal; changing the model would
+    /// not help, so this names the real cause and points at the top-up strip.
+    static let creditsStoppedWarning =
+        "You're out of credits, so live captions stopped. Add credits to resume."
+
+    /// Warnings that Settings cannot fix get no Settings button.
+    static func warningOpensSettings(_ message: String) -> Bool {
+        !isOfflineWarning(message) && message != creditsStoppedWarning
+    }
+
+    /// Credits were just added: captions that stopped for lack of them come back now.
+    func resumeLiveCaptionsAfterTopUp() {
+        guard warningMessage == Self.creditsStoppedWarning else { return }
+        warningMessage = nil
+        streamingReconnectAttempts = 0
+        scheduleStreamingReconnect()
+    }
 
     /// When the last speech segment ended (for continuation detection).
     /// If new speech starts within `continuationWindow` of the last segment end,
@@ -323,6 +354,30 @@ public final class STTService: ObservableObject {
         AppLogger.stt.info("🔊 System audio service STARTED — isSystemAudioServiceRunning=\(self.isSystemAudioServiceRunning)")
     }
 
+    /// Offline: say so, instead of letting the lanes exhaust their retries and
+    /// blame the transcription model. Back online: clear it and reconnect —
+    /// the retry budget may already be spent, and nothing else restarts it.
+    func handleNetworkStatusChange(isOnline: Bool) {
+        guard isListening else { return }
+        let ownsWarning = warningMessage == nil
+            || warningMessage == Self.offlineWarning
+            || warningMessage == Self.offlineLocalWarning
+            || warningMessage == Self.streamingUnavailableWarning
+            || warningMessage == Self.streamingDroppedWarning
+        if !isOnline {
+            let engine = currentTranscriptionEngine()
+            let onDevice = engine == .whisper || engine == .appleDictation
+            if ownsWarning { warningMessage = onDevice ? Self.offlineLocalWarning : Self.offlineWarning }
+            return
+        }
+        if ownsWarning { warningMessage = nil }
+        guard !isPaused, !isFluxConnected, !isFluxShutdownInProgress,
+              currentTranscriptionEngine().detectsEndOfTurn else { return }
+        AppLogger.stt.info("⚡ Network back — reconnecting live transcription")
+        streamingReconnectAttempts = 0
+        scheduleStreamingReconnect()
+    }
+
     /// Called by AppDelegate when SystemAudioCaptureService stops.
     public func deactivateSystemAudioMode() {
         guard isSystemAudioServiceRunning else { return }
@@ -330,7 +385,7 @@ public final class STTService: ObservableObject {
         
         // Restore warning message if we're still listening (meeting active)
         if isListening {
-            warningMessage = "⚠️ No System Audio — enable in Settings to capture Speaker."
+            warningMessage = "No system audio. Turn it on in Settings to capture the other speaker."
         }
         
         lastSystemAudioSpeechTime = nil
@@ -519,6 +574,17 @@ public final class STTService: ObservableObject {
                 default: break
                 }
             }
+        }
+        .store(in: &cancellables)
+
+        EventBus.shared.subscribe(
+            filter: { event in
+                if case .networkStatusChanged = event { return true }
+                return false
+            }
+        ) { [weak self] event in
+            guard case .networkStatusChanged(let online) = event else { return }
+            Task { @MainActor in self?.handleNetworkStatusChange(isOnline: online) }
         }
         .store(in: &cancellables)
 
@@ -914,7 +980,8 @@ public final class STTService: ObservableObject {
             let readySource = readiness == .relay ? "relay" : "provider"
             AppLogger.stt.info("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
             streamingReconnectAttempts = 0
-            if warningMessage == Self.streamingUnavailableWarning { warningMessage = nil }
+            if warningMessage == Self.streamingUnavailableWarning
+                || warningMessage == Self.offlineWarning { warningMessage = nil }
 
         case .disconnected(let reason):
             // A dead socket must never keep swallowing audio with the batch
@@ -1190,7 +1257,15 @@ public final class STTService: ObservableObject {
     /// a worker restart); only a lasting failure is worth telling the user.
     private func scheduleStreamingReconnect() {
         guard streamingReconnectAttempts < Self.streamingReconnectDelays.count else {
-            warningMessage = Self.streamingUnavailableWarning
+            let subscription = SubscriptionService.shared
+            if !NetworkMonitorService.shared.isOnline {
+                warningMessage = Self.offlineWarning
+            } else if subscription.isOutOfCredits && !subscription.canStartBillableRequest {
+                // The relay refuses a renewal the reserve can't cover.
+                warningMessage = Self.creditsStoppedWarning
+            } else {
+                warningMessage = Self.streamingUnavailableWarning
+            }
             return
         }
         let delay = Self.streamingReconnectDelays[streamingReconnectAttempts]

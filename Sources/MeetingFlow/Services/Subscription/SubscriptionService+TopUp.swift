@@ -71,8 +71,19 @@ extension SubscriptionService {
     }
     /// Remaining allowance plus pack credits, or nil on an unlimited plan.
     public var creditsRemainingIncludingPacks: Double? {
+        #if DEBUG
+        if let preview = debugTopUpPreview { return preview.creditsLeft }
+        #endif
         guard creditLimit >= 0 else { return nil }
         return max(0, Double(creditLimit) - creditsUsed - pendingLocalCredits) + Double(packCreditsAvailable)
+    }
+
+    /// `isOutOfCredits` as the meeting strip sees it (a debug preview can stand in).
+    var meetingIsOutOfCredits: Bool {
+        #if DEBUG
+        if let preview = debugTopUpPreview { return preview.outOfCredits }
+        #endif
+        return isOutOfCredits
     }
 
     /// Whether the live overlay should offer credit packs: a meeting is running
@@ -80,12 +91,48 @@ extension SubscriptionService {
     /// allowance. Free-tier refusals are a different problem (a pack would not
     /// help a disposable address).
     public var showsMeetingTopUp: Bool {
+        #if DEBUG
+        if debugTopUpPreview != nil { return true }
+        #endif
+        return Self.offersMeetingTopUp(
+            isListening: STTService.shared.isListening,
+            isFreePlan: isFreePlan,
+            hasFreeTierRefusal: freeTierRefusal != nil,
+            isAccountUnreachable: isAccountUnreachable,
+            hasCreditPacks: !creditPacks.isEmpty,
+            remaining: creditsRemainingIncludingPacks,
+            isOutOfCredits: isOutOfCredits,
+            creditLimit: creditLimit
+        )
+    }
+
+    /// Credits left on this meeting's overdraft reserve; 0 when it has none or it is spent.
+    public var meetingReserveCreditsLeft: Double {
+        #if DEBUG
+        if let preview = debugTopUpPreview { return preview.reserveCredits }
+        #endif
+        return creditStatus?.meetingOverdraftRemaining ?? 0
+    }
+
+    nonisolated static func offersMeetingTopUp(
+        isListening: Bool,
+        isFreePlan: Bool,
+        hasFreeTierRefusal: Bool,
+        isAccountUnreachable: Bool,
+        hasCreditPacks: Bool,
+        remaining: Double?,
+        isOutOfCredits: Bool,
+        creditLimit: Int
+    ) -> Bool {
         // Boost packs are sold to paid plans only; Free is offered a plan instead.
-        guard STTService.shared.isListening,
+        // While the account can't be reached the balance is unknown; selling a
+        // pack against it would be an upsell for our own outage.
+        guard isListening,
               !isFreePlan,
-              freeTierRefusal == nil,
-              !creditPacks.isEmpty,
-              let remaining = creditsRemainingIncludingPacks else { return false }
+              !hasFreeTierRefusal,
+              !isAccountUnreachable,
+              hasCreditPacks,
+              let remaining else { return false }
         if isOutOfCredits { return true }
         let threshold = max(60, Double(creditLimit) * 0.10)
         return remaining <= threshold

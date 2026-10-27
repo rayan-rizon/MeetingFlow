@@ -2344,6 +2344,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         {
             return;
         }
+        // The meeting top-up bar already says this and holds the fix.
+        if (evt.Message == MeetingCreditStages.CaptionsStoppedWarning
+            && MeetingFlow.WinUI.Controls.MeetingTopUpBar.ShouldOffer)
+        {
+            return;
+        }
         WarningMessage = evt.Message;
     }
 
@@ -2409,6 +2415,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     private void HandleNetworkStatusChanged(bool isOnline)
     {
         _isOnline = isOnline;
+        // Say plainly that the connection is the problem, and take it back down
+        // when the connection returns. An error already on screen keeps priority.
+        if (!isOnline && IsListening && !HasError)
+            WarningMessage = ConnectivityNotices.OfflineWarningFor(WindowsSpeechPipeline.AnyLaneUsesCloudTranscription);
+        else if (isOnline && ConnectivityNotices.IsOfflineWarning(WarningMessage))
+            WarningMessage = string.Empty;
         NotifyAlternatives();
         OnPropertyChanged(nameof(IsOnline));
         OnPropertyChanged(nameof(StatusHeadline));

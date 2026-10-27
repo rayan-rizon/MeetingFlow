@@ -58,8 +58,11 @@ public enum ErrorPresentation {
                 return "No internet connection. Check your network and try again."
             case .timedOut:
                 return "The request timed out. Check your connection and try again."
-            case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+            case .cannotFindHost, .dnsLookupFailed:
                 return "Couldn't reach the server. Check your connection and try again."
+            case .cannotConnectToHost, .badServerResponse:
+                // The lookup worked, so the network is fine: the fault is ours.
+                return "Meeting Flow's servers aren't responding. Your data is safe — try again in a moment."
             case .secureConnectionFailed, .serverCertificateUntrusted:
                 return "Couldn't establish a secure connection. If you're on a work or public network, it may be blocking the app."
             case .cancelled:

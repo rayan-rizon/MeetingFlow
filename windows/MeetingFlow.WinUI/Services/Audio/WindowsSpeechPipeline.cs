@@ -115,6 +115,10 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         AppPreferences.Shared.TranscriptionRoutingMode, AppPreferences.Shared.TranscriptionEngine, speaker == SpeakerLabel.Interviewer);
     private static bool UsesFlux => UsesFluxFor(SpeakerLabel.Candidate) || UsesFluxFor(SpeakerLabel.Interviewer);
 
+    /// <summary>Either lane needs the network to caption (decides the offline banner's wording).</summary>
+    internal static bool AnyLaneUsesCloudTranscription =>
+        UsesCloudTranscriptionFor(SpeakerLabel.Candidate) || UsesCloudTranscriptionFor(SpeakerLabel.Interviewer);
+
     private static bool UsesCloudTranscriptionFor(SpeakerLabel speaker) =>
         CoreMethods.TranscriptionUsesCloud(AppPreferences.Shared.TranscriptionRoutingMode, speaker == SpeakerLabel.Interviewer);
 
@@ -594,6 +598,12 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
                     language,
                     audio.Length / (double)AppConfig.AudioSampleRate);
             }
+        }
+        catch (Exception ex) when (MeetingCreditStages.CaptionsStoppedForCredits)
+        {
+            // One calm notice, not a red error for every refused segment.
+            AppLogger.STT.Warning($"Batch transcription refused, out of credits: {ex.Message}");
+            EventBus.Shared.PublishWarning(new WarningEvent("STT", MeetingCreditStages.CaptionsStoppedWarning));
         }
         catch (Exception ex)
         {

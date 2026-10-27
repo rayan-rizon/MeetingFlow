@@ -49,5 +49,60 @@ public static class MeetingTimeText
     /// <summary>Fewer than this many minutes left reads as urgent.</summary>
     public const double UrgentMinutes = 3.0;
 
+    /// <summary>
+    /// Fewer than this many minutes before the allowance runs out, the meeting bar
+    /// warns: early enough to top up before the reserve takes over.
+    /// </summary>
+    public const double WarnBeforeReserveMinutes = 10.0;
+
     public static double Minutes(double credits) => credits / AppConfig.EstimatedMixedCreditsPerMinute;
+}
+
+/// <summary>
+/// How close a running meeting is to stopping, in the order the top-up bar
+/// escalates. Hiding the bar hides one stage; the next one shows again, so a quiet
+/// "running low" can't silence "your reserve is about to end".
+/// macOS parity: <c>MeetingCreditStage</c>.
+/// </summary>
+public enum MeetingCreditStage
+{
+    /// <summary>The last tenth of the allowance.</summary>
+    Low,
+    /// <summary>A few minutes left before the meeting falls back on its reserve.</summary>
+    EndingSoon,
+    /// <summary>The allowance is used up; the meeting runs on the overdraft reserve.</summary>
+    OnReserve,
+    /// <summary>The reserve is nearly gone; captions and answers stop with it.</summary>
+    ReserveEnding,
+}
+
+public static class MeetingCreditStages
+{
+    /// <summary>
+    /// Live captions stopped because the credits and the meeting reserve ran out.
+    /// Changing the model would not help, so this names the real cause.
+    /// macOS parity: <c>STTService.creditsStoppedWarning</c>.
+    /// </summary>
+    public const string CaptionsStoppedWarning =
+        "You're out of credits, so live captions stopped. Add credits to resume.";
+
+    /// <summary>Billable transcription is refused because the credits and reserve are spent.</summary>
+    public static bool CaptionsStoppedForCredits =>
+        SubscriptionService.Shared.IsOutOfCredits && !SubscriptionService.Shared.CanStartBillableRequest;
+
+    public static MeetingCreditStage Current(bool isOutOfCredits, double? creditsLeft, double reserveCreditsLeft)
+    {
+        if (isOutOfCredits)
+        {
+            return reserveCreditsLeft <= 0 || MeetingTimeText.Minutes(reserveCreditsLeft) < MeetingTimeText.UrgentMinutes
+                ? MeetingCreditStage.ReserveEnding
+                : MeetingCreditStage.OnReserve;
+        }
+        return creditsLeft is { } left && MeetingTimeText.Minutes(left) < MeetingTimeText.WarnBeforeReserveMinutes
+            ? MeetingCreditStage.EndingSoon
+            : MeetingCreditStage.Low;
+    }
+
+    /// <summary>Red once the meeting is close to stopping; brand orange before that.</summary>
+    public static bool IsCritical(this MeetingCreditStage stage) => stage >= MeetingCreditStage.OnReserve;
 }
