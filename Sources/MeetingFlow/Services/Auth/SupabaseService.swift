@@ -1273,10 +1273,10 @@ public struct PlanRow: Codable {
             // Only a database that predates `credit_limit` lands here. Use the
             // current allowances; derive anything else from the minute estimate.
             switch id {
-            case "free":      credit_limit = 200
-            case "starter":   credit_limit = 1600
-            case "pro":       credit_limit = 4200
-            case "unlimited": credit_limit = 9000
+            case "free":      credit_limit = 120
+            case "starter":   credit_limit = 1000
+            case "pro":       credit_limit = 2500
+            case "unlimited": credit_limit = 5000
             default:
                 credit_limit = usage_limit_minutes < 0
                     ? -1

@@ -51,7 +51,7 @@ enum MeetingCreditEstimate {
     }
 
     /// Planning figure for a plan or pack, at the default Smart Saver rate:
-    /// "~20 h", "~2 h 25 min". The engine in use can change the real figure,
+    /// "~18 h", "~2 h 25 min". The engine in use can change the real figure,
     /// which is why every caller labels it as an estimate.
     static func approximateMeetingTime(credits: Double) -> String? {
         guard credits > 0 else { return nil }

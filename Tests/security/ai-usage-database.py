@@ -142,7 +142,7 @@ try:
     sql(f"update auth.users set email_confirmed_at=null where id='{uid(11)}';")
     assert admit(11)['reason']=='verification'
     assert json.loads(sql(f"set test.free_refusal='duplicate_email'; select admit_ai_request('{uid(12)}','openrouter_stream','interactive',null,'device',null);"))['free_reason']=='duplicate_email'
-    assert admit(13,'openai_stt')['allowed']
+    assert admit(13,'openrouter_stt')['allowed']
     assert sql(f"select count(*) from request_budgets where user_id='{uid(13)}';")=='0'
     assert sql(f"select count(*) from saved_profile_slots where user_id='{uid(13)}';")=='0'
     sql(f"update request_budgets set burst_tokens=4,burst_updated_at=now() where user_id='{uid(9)}';")

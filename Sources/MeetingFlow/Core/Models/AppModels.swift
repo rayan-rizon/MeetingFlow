@@ -254,7 +254,9 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         case .whisper, .appleDictation:
             return 0
         case .nova3:
-            return AppConfig.creditCostNovaStreamingPerLaneMinute
+            return AppConfig.novaMonolingualLanguages.contains(WhisperModelResolver.currentLanguageCode())
+                ? AppConfig.creditCostNovaStreamingPerLaneMinute
+                : AppConfig.creditCostNovaMultilingualStreamingPerLaneMinute
         case .deepgramFlux:
             return WhisperModelResolver.currentLanguageCode() == "en"
                 ? AppConfig.creditCostFluxPerLaneMinute

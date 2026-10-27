@@ -170,11 +170,6 @@ public final class SubscriptionService: ObservableObject {
     /// Whether this plan reaches the sharper (and dearer) vision model.
     public var canUseAdvancedVision: Bool { visionTier == .advanced }
 
-    /// What one screen analysis is expected to cost on this plan.
-    public var visionCreditEstimate: Double {
-        canUseAdvancedVision ? AppConfig.creditCostVision : AppConfig.creditCostVisionBasic
-    }
-
     /// Why multimodal is unavailable, phrased for the person reading it.
     public var visionUnavailableReason: String? {
         guard !canUseVision else { return nil }
@@ -268,15 +263,6 @@ public final class SubscriptionService: ObservableObject {
 
     /// Tracks the last known billing period start to detect period changes.
     private var lastKnownPeriodStart: String?
-
-    /// Credit cost for a given model.
-    public static func creditCost(for model: GeminiModel) -> Double {
-        // A local estimate only — the proxy settles on what OpenRouter billed.
-        switch model {
-        case .gpt6Luna, .deepSeekV4Flash:
-            return AppConfig.creditCostFlashLite
-        }
-    }
 
     /// Record optimistic local credits before server confirms.
     /// E.g., add credits when a request is sent, before the server usage_summaries row updates.
@@ -491,7 +477,7 @@ public final class SubscriptionService: ObservableObject {
         PlanRow(
             id: "unlimited", name: "Premium",
             price_usd_cents: 1999, price_bdt_cents: 0,
-            credit_limit: 5500, credit_limit_bdt: nil, usage_limit_minutes: 1222,
+            credit_limit: 5000, credit_limit_bdt: nil, usage_limit_minutes: 1111,
             max_rpm: 60, allowed_models: AppConfig.planAnswerModels,
             max_languages: -1, max_history_sessions: -1,
             max_profiles: -1, ai_insights_enabled: true,

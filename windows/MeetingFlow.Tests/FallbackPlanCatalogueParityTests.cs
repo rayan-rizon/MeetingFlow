@@ -62,7 +62,7 @@ public sealed class FallbackPlanCatalogueParityTests
         Assert.Equal((2_500, 40, 10, "advanced"),
             (Plan("pro").CreditLimit, Plan("pro").MaxRpm,
              Plan("pro").MaxProfiles, Plan("pro").VisionTier));
-        Assert.Equal((5_500, 60, -1, "advanced"),
+        Assert.Equal((5_000, 60, -1, "advanced"),
             (Plan("unlimited").CreditLimit, Plan("unlimited").MaxRpm,
              Plan("unlimited").MaxProfiles, Plan("unlimited").VisionTier));
     }

@@ -28,7 +28,7 @@ Deno.test("background shedding keeps retry headers and never requests an upgrade
   assert.equal((await result.json()).upgrade_required, false);
 });
 Deno.test("STT bypasses answer budgets; missing admission and profile failures fail closed", async () => {
-  assert.ok(!((await admission({ allowed: true, plan, budget: null }, "openai_stt")) instanceof Response));
+  assert.ok(!((await admission({ allowed: true, plan, budget: null }, "openrouter_stt")) instanceof Response));
   for (const data of [null, { allowed: true, plan, budget: null }, { allowed: true, plan: { ...plan, is_verified: false }, budget }]) {
     const result = await admission(data); assert.ok(result instanceof Response); assert.equal(result.status, 503);
   }

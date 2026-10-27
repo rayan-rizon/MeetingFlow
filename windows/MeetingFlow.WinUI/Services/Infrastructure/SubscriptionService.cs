@@ -27,17 +27,6 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     private readonly Dictionary<string, string> _checkoutRequestIds = new();
     private static readonly string[] ModelPreferenceOrder = AppConfig.PlanAnswerModels;
 
-    /// <summary>Matches the macOS optimistic credit display; server billing remains authoritative.</summary>
-    /// <remarks>
-    /// macOS parity (<c>SubscriptionService.creditCost(for:)</c>): both answer
-    /// models use the light rate. A local estimate only — the proxy settles on
-    /// what OpenRouter actually billed.
-    /// </remarks>
-    public static double CreditCostForModel(string model)
-    {
-        _ = model;
-        return AppConfig.CreditCostFlashLite;
-    }
     private static readonly List<CreditPackRow> FallbackCreditPacks =
     [
         new("boost", "Boost", 250, 250, 499, 0, null, null, 10),
@@ -118,7 +107,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         new PlanRow(
             Id: "unlimited", Name: "Premium",
             PriceUsdCents: 1_999, PriceBdtCents: 0,
-            UsageLimitMinutes: 1222, MaxRpm: 60,
+            UsageLimitMinutes: 1111, MaxRpm: 60,
             AllowedModels: [.. AppConfig.PlanAnswerModels],
             MaxLanguages: -1, MaxHistorySessions: -1, SortOrder: 3,
             StripePriceIdUsd: "price_1T82jR87jcnM05LFvwh96Cj8",
@@ -127,7 +116,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             StripePriceIdBdtAnnual: null,
             Features: null)
         {
-            CreditLimit = 5_500, CreditLimitBdt = 5_500,
+            CreditLimit = 5_000, CreditLimitBdt = 5_000,
             VisionTier = "advanced", MaxProfiles = -1, AiInsightsEnabled = true
         },
     ];

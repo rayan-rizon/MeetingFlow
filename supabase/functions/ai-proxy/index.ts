@@ -1,7 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
-import { OPENROUTER_MAX_PRICE, reportedCostUSD } from "./openrouter-cost.ts";
+import { IncompleteStreamError, createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
+import { lookupGenerationUsage, OPENROUTER_MAX_PRICE, reportedCostUSD } from "./openrouter-cost.ts";
 import {
   PRIMARY_ANSWER_MODEL,
   resolveAnswerRoute,
@@ -66,7 +66,6 @@ const DECISION_DEADLINE_MS = 5_000;
 // Checked *after* `resolveAnswerRoute`, which maps the retired `gemini_*` and
 // `openai_vision` types older app builds still send onto these.
 const ALLOWED_REQUEST_TYPES = new Set([
-  "openai_stt",
   "openrouter_stt",
   "openrouter_generate",
   "openrouter_stream",
@@ -74,7 +73,7 @@ const ALLOWED_REQUEST_TYPES = new Set([
   "openrouter_decision",
   "openrouter_warmup",
 ]);
-const STT_REQUEST_TYPES = new Set(["openai_stt", "openrouter_stt"]);
+const STT_REQUEST_TYPES = new Set(["openrouter_stt"]);
 const VISION_REQUEST_TYPES = new Set(["openrouter_vision"]);
 const ALLOWED_VISION_IMAGE_MIME_TYPES = new Set([
   "image/jpeg",
@@ -158,7 +157,6 @@ function healthIdentity(requestType: string, model: string): { component: string
   return { component: "ai-proxy", provider: "OpenRouter" };
 }
 const STT_MODELS_BY_REQUEST_TYPE = new Map<string, Set<string>>([
-  ["openai_stt", new Set(["gpt-4o-mini-transcribe"])],
   ["openrouter_stt", new Set(["microsoft/mai-transcribe-2"])],
 ]);
 
@@ -445,12 +443,8 @@ function roundCreditsUp(value: number): number {
   return Math.ceil(Math.max(0.1, value) * 100) / 100;
 }
 
-// Published provider rates per 1M tokens, verified August 2026.
-//
-// This is an explicit table rather than substring matching. The previous
-// `normalized.includes("pro")` branch would have priced any future model whose
-// id merely contains "pro" at Gemini 2.5 Pro's $1.25/$10.00 — a silent, large
-// mispricing waiting on the next allowlist entry.
+// Reservation rates in USD per 1M tokens, looked up by exact model id so a new
+// model can never inherit another model's price by accident.
 const TOKEN_PRICES: Record<string, { input: number; output: number; fee: number }> = {
   // Reservation rate = the routing ceiling sent as `provider.max_price`, so a
   // hold can never be smaller than what any permitted endpoint charges. Answers
@@ -470,9 +464,9 @@ const TOKEN_PRICES: Record<string, { input: number; output: number; fee: number 
   },
 };
 
-// An unlisted model must never be cheap by accident. This is the dearest rate
-// in the table, so a missing entry over-reserves and is reconciled down rather
-// than being served below cost.
+// An unlisted model must never be cheap by accident. This rate is far above
+// any served model, so a missing entry over-reserves and is reconciled down
+// rather than being served below cost.
 const UNKNOWN_MODEL_PRICE = { input: 1.25, output: 10.0, fee: OPENROUTER_FEE_FACTOR };
 
 function tokenPricesPerMillion(model: string): { input: number; output: number; fee: number } {
@@ -490,10 +484,14 @@ function tokenPricesPerMillion(model: string): { input: number; output: number; 
  */
 function measuredCredits(model: string, counts: TokenCounts): number {
   if (typeof counts.costUSD === "number" && counts.costUSD > 0) {
-    const fee = tokenPricesPerMillion(model).fee;
-    return roundCreditsUp((counts.costUSD * fee * COST_BUFFER) / USD_PER_CREDIT);
+    return creditsForBilledUSD(model, counts.costUSD);
   }
   return creditsForTokens(model, counts.tokensIn, counts.tokensOut);
+}
+
+function creditsForBilledUSD(model: string, costUSD: number): number {
+  const fee = tokenPricesPerMillion(model).fee;
+  return roundCreditsUp((costUSD * fee * COST_BUFFER) / USD_PER_CREDIT);
 }
 
 function creditsForTokens(model: string, tokensIn: number, tokensOut: number): number {
@@ -608,9 +606,7 @@ function calculateReservationCredits(
 ): number {
   if (STT_REQUEST_TYPES.has(requestType)) {
     const minutes = Math.max(1, durationSeconds ?? 1) / 60.0;
-    const providerRate = requestType === "openrouter_stt"
-      ? openRouterSTTRatePerMinute(requestedModel) * OPENROUTER_FEE_FACTOR
-      : 0.003;
+    const providerRate = openRouterSTTRatePerMinute(requestedModel) * OPENROUTER_FEE_FACTOR;
     return roundCreditsUp((minutes * providerRate * COST_BUFFER) / USD_PER_CREDIT);
   }
   if (requestType === "openrouter_decision") {
@@ -865,31 +861,6 @@ async function proxyOpenRouterVision(
   };
 }
 
-async function proxyOpenAISTT(audioData: Uint8Array, model: string): Promise<Response> {
-  if (!openaiApiKey) {
-    return new Response(JSON.stringify({ error: "OpenAI not configured" }), {
-      status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  }
-
-  const formData = new FormData();
-  formData.append("file", new Blob([audioData.buffer as ArrayBuffer], { type: "audio/wav" }), "audio.wav");
-  formData.append("model", model || "gpt-4o-mini-transcribe");
-  formData.append("response_format", "text");
-
-  const response = await fetchWithDeadline("https://api.openai.com/v1/audio/transcriptions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${openaiApiKey}` },
-    body: formData,
-  }, TRANSCRIPTION_DEADLINE_MS);
-
-  const text = await response.text();
-  return new Response(JSON.stringify({ text }), {
-    status: response.status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" },
-  });
-}
-
 function bytesToBase64(bytes: Uint8Array): string {
   const chunks: string[] = [];
   const chunkSize = 0x8000;
@@ -1133,6 +1104,9 @@ Deno.serve(async (req: Request) => {
   let reservation: UsageReservation | null = null;
   let generationDispatched = false;
   let reservedCreditsCost = 1;
+  // Input-token estimate behind a stream's reservation, kept for settling a
+  // stream that ends before its usage chunk.
+  let streamInputTokens = 0;
   // The model that actually produced the response. Diverges from the requested
   // model only when the batch STT lane falls back, and the usage log must carry
   // the served one so the cost views price the row against what was paid.
@@ -1166,30 +1140,26 @@ Deno.serve(async (req: Request) => {
       reservation = reserveResult;
       await accounting.dispatch();
       generationDispatched = true;
-      if (requestType === "openrouter_stt") {
-        const stt = await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"));
-        response = stt.response;
-        servedModel = stt.servedModel;
-        if (stt.maskedFailure) {
-          // Filed against the failing model, not the one that rescued the
-          // request, so the incident view attributes it correctly.
-          recordHealth("error", stt.maskedFailure.code, stt.maskedFailure.model);
-          if (
-            stt.maskedFailure.code === "PROVIDER_OUT_OF_CREDIT" ||
-            stt.maskedFailure.code === "PROVIDER_AUTH_FAILED"
-          ) {
-            console.error(
-              `PROVIDER INCIDENT ${stt.maskedFailure.code} — ${health.provider} / ${stt.maskedFailure.model} (masked by fallback)`,
-            );
-          }
+      const stt = await proxyOpenRouterSTT(audioData, requestedModel, req.headers.get("x-language"));
+      response = stt.response;
+      servedModel = stt.servedModel;
+      if (stt.maskedFailure) {
+        // Filed against the failing model, not the one that rescued the
+        // request, so the incident view attributes it correctly.
+        recordHealth("error", stt.maskedFailure.code, stt.maskedFailure.model);
+        if (
+          stt.maskedFailure.code === "PROVIDER_OUT_OF_CREDIT" ||
+          stt.maskedFailure.code === "PROVIDER_AUTH_FAILED"
+        ) {
+          console.error(
+            `PROVIDER INCIDENT ${stt.maskedFailure.code} — ${health.provider} / ${stt.maskedFailure.model} (masked by fallback)`,
+          );
         }
-        if (servedModel !== requestedModel) {
-          // The fallback is dearer than the model the hold was sized for, so
-          // settle up. STT rows are otherwise logged at the reserved figure.
-          reservedCreditsCost = calculateReservationCredits(requestType, servedModel, trustedAudioDurationSeconds);
-        }
-      } else {
-        response = await proxyOpenAISTT(audioData, requestedModel);
+      }
+      if (servedModel !== requestedModel) {
+        // The fallback is dearer than the model the hold was sized for, so
+        // settle up. STT rows are otherwise logged at the reserved figure.
+        reservedCreditsCost = calculateReservationCredits(requestType, servedModel, trustedAudioDurationSeconds);
       }
     } else if (requestType === "openrouter_decision") {
       const body = await req.json();
@@ -1320,6 +1290,7 @@ Deno.serve(async (req: Request) => {
       // Admission, profile authorization and input safety all precede paid
       // work. Screening and the credit reservation run side by side.
       reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
+      streamInputTokens = estimatedTextTokens(body);
       const reserveResult = await screenAndReserve(
         () => moderateOpenRouterInput(options)
           .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503)),
@@ -1406,6 +1377,23 @@ Deno.serve(async (req: Request) => {
           ? await Promise.race([tokenCountsPromise, tokenCountsTimeout(STREAM_DEADLINE_MS + 5_000)])
           : finalTokenCounts;
       } catch (error) {
+        if (error instanceof IncompleteStreamError) {
+          // Charging the whole reservation billed a cancelled answer ~7x what
+          // it cost (5% of streams, Oct 2026). Settle on what OpenRouter billed
+          // for the generation, else on the tokens that had arrived.
+          const billed = error.generationId
+            ? await lookupGenerationUsage(error.generationId, openRouterApiKey)
+            : undefined;
+          const tokensIn = billed?.tokensIn || streamInputTokens;
+          const tokensOut = billed?.tokensOut || estimateTokensForText(error.outputText);
+          const credits = billed
+            ? creditsForBilledUSD(requestedModel, billed.costUSD)
+            : creditsForTokens(requestedModel, tokensIn, tokensOut);
+          await accounting.complete({ outcome: "settled", model: servedModel,
+            credits: Math.min(credits, reservedCreditsCost), tokensIn, tokensOut, durationSeconds });
+          if (!error.closedByClient) recordHealth("error", "PROVIDER_STREAM_FAILED");
+          return;
+        }
         await accounting.complete({ outcome: "unknown", model: servedModel, credits: reservedCreditsCost,
           tokensIn: 0, tokensOut: 0, durationSeconds });
         recordHealth("error", isOutboundRequestTimeout(error) ? "PROVIDER_TIMEOUT" : "PROVIDER_STREAM_FAILED");

@@ -138,7 +138,7 @@ export const PAID_PLANS: PlanCopy[] = [
     visionTier: "advanced",
     maxProfiles: -1,
     fallbackUsdCents: 1999,
-    fallbackCredits: 5500,
+    fallbackCredits: 5000,
   },
 ];
 

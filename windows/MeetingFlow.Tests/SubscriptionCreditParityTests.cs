@@ -33,7 +33,7 @@ public sealed class SubscriptionCreditParityTests
     [InlineData("free", 120)]
     [InlineData("starter", 1000)]
     [InlineData("pro", 2500)]
-    [InlineData("unlimited", 5500)]
+    [InlineData("unlimited", 5000)]
     public void MissingCreditLimit_UsesMacBackwardCompatibleMapping(string id, int expected)
     {
         using var json = JsonDocument.Parse($$"""
@@ -43,12 +43,6 @@ public sealed class SubscriptionCreditParityTests
 
         Assert.Equal(expected, PlanRow.FromJson(json.RootElement).CreditLimit);
     }
-
-    [Theory]
-    [InlineData("openai/gpt-6-luna", 0.5)]
-    [InlineData("deepseek/deepseek-v4-flash-0731", 0.5)]
-    public void ModelCreditCosts_MatchMac(string model, double expected)
-        => Assert.Equal(expected, SubscriptionService.CreditCostForModel(model));
 
     [Fact]
     public void PlanIndexedLimits_MatchMac()

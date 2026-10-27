@@ -30,17 +30,15 @@ final class UsageCostModelTests: XCTestCase {
         XCTAssertEqual(AppConfig.creditCostSTTPerMinute, (0.10 / 60) * 1.055 * 1.20 / 0.001, accuracy: 0.02)
     }
 
-    func testNovaStreamingRateMatchesTheDirectDeepgramLease() {
-        XCTAssertEqual(
-            AppConfig.creditCostNovaStreamingPerLaneMinute,
-            0.0048 * 1.20 / 0.001,
-            accuracy: 0.001
-        )
-        XCTAssertEqual(
-            TranscriptionEngine.nova3.creditsPerLaneMinute,
-            AppConfig.creditCostNovaStreamingPerLaneMinute,
-            accuracy: 0.001
-        )
+    func testNovaStreamingRatesMatchTheDeepgramLease() {
+        // `multi` (English and most languages) is billed at Deepgram's
+        // Multilingual rate; only pinned languages are monolingual.
+        XCTAssertEqual(AppConfig.creditCostNovaStreamingPerLaneMinute, 0.0048 * 1.20 / 0.001, accuracy: 0.001)
+        XCTAssertEqual(AppConfig.creditCostNovaMultilingualStreamingPerLaneMinute, 0.0058 * 1.20 / 0.001, accuracy: 0.001)
+        let expected = AppConfig.novaMonolingualLanguages.contains(WhisperModelResolver.currentLanguageCode())
+            ? AppConfig.creditCostNovaStreamingPerLaneMinute
+            : AppConfig.creditCostNovaMultilingualStreamingPerLaneMinute
+        XCTAssertEqual(TranscriptionEngine.nova3.creditsPerLaneMinute, expected, accuracy: 0.001)
     }
 
     func testFluxLaneRatesMatchTheServerLeaseTable() {

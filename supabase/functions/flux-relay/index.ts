@@ -2,7 +2,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { AudioBudget } from "./audio-budget.ts";
 import { closeQuietly } from "./ws-close.ts";
-import { novaStreamingLanguage } from "./nova-language.ts";
+import { novaLeaseModel, novaStreamingLanguage } from "./nova-language.ts";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
@@ -147,6 +147,8 @@ Deno.serve(async (request) => {
     : language === "en" || language.startsWith("en-")
     ? "flux-general-en"
     : "flux-general-multi";
+  // Same as `model` except Nova-3, whose price depends on the language mode.
+  const leaseModel = engine === "nova3" ? novaLeaseModel(language) : model;
 
   let finalizationPromise: Promise<void> | null = null;
   let healthRecorded = false;
@@ -194,7 +196,7 @@ Deno.serve(async (request) => {
     "start_deepgram_stream_usage_lease",
     {
       p_user_id: userData.user.id,
-      p_model: model,
+      p_model: leaseModel,
       p_lane_count: 1,
       p_lane: lane,
     },

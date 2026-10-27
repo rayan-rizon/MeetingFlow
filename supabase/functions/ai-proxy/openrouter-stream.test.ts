@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
-import { createModeratedOpenRouterSSEStream, isSafetyBoundary } from "./openrouter-stream.ts";
-import { reportedCostUSD } from "./openrouter-cost.ts";
+import { createModeratedOpenRouterSSEStream, IncompleteStreamError, isSafetyBoundary } from "./openrouter-stream.ts";
+import { lookupGenerationUsage, reportedCostUSD } from "./openrouter-cost.ts";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -184,6 +184,41 @@ async function testUnmoderatedStreamPassesTheFirstWordsThroughAndAuditsTheWhole(
   assert.equal(released, 1);
 }
 
+async function testClientCancelKeepsWhatSettlementNeeds() {
+  // A cancelled answer never gets its usage chunk. Settlement must still learn
+  // which generation to look up, rather than charging the whole reservation.
+  const upstream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encoder.encode(`data: ${JSON.stringify({ id: "gen-abc123", choices: [{ delta: { content: "Partial answer." } }] })}\n\n`));
+    },
+  });
+  const adapted = createModeratedOpenRouterSSEStream(upstream, {});
+  const reader = adapted.stream.getReader();
+  await reader.read();
+  await reader.cancel();
+  const error = await adapted.tokenCounts.then(() => null, (e) => e);
+  assert.ok(error instanceof IncompleteStreamError);
+  assert.equal(error.generationId, "gen-abc123");
+  assert.equal(error.outputText, "Partial answer.");
+  assert.equal(error.closedByClient, true);
+}
+
+async function testGenerationLookupRetriesUntilTheRecordExists() {
+  let calls = 0;
+  const fetcher = (async (url: string) => {
+    calls += 1;
+    assert.match(url, /generation\?id=gen-abc123$/);
+    if (calls === 1) return new Response("{}", { status: 404 });
+    return Response.json({ data: { total_cost: 0.00012, tokens_prompt: 2800, tokens_completion: 40 } });
+  }) as typeof fetch;
+  assert.deepEqual(await lookupGenerationUsage("gen-abc123", "key", fetcher, [0, 0, 0]),
+    { costUSD: 0.00012, tokensIn: 2800, tokensOut: 40 });
+  assert.equal(calls, 2);
+  // A malformed id is never sent upstream.
+  assert.equal(await lookupGenerationUsage("../etc", "key", fetcher, [0]), undefined);
+  assert.equal(calls, 2);
+}
+
 async function main() {
   await testUnmoderatedStreamPassesTheFirstWordsThroughAndAuditsTheWhole();
   testFirstSegmentReleasesAtAClause();
@@ -192,6 +227,8 @@ async function main() {
   await testFirstSafeSegmentArrivesBeforeProviderCompletes();
   await testProviderErrorsDoNotExposeAResponse();
   await testBilledCostIsCapturedForSettlement();
+  await testClientCancelKeepsWhatSettlementNeeds();
+  await testGenerationLookupRetriesUntilTheRecordExists();
   console.log("openrouter streaming adapter tests passed");
 }
 

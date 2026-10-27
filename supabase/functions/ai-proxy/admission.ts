@@ -61,7 +61,7 @@ export async function admitAIRequest(
       default: return json({ error: "Usage accounting unavailable" }, 503);
     }
   }
-  if (!p.allowed || !p.is_verified || (budget && !budget.allowed) || (!budget && requestType !== "openai_stt" && requestType !== "openrouter_stt")) {
+  if (!p.allowed || !p.is_verified || (budget && !budget.allowed) || (!budget && requestType !== "openrouter_stt")) {
     return json({ error: "Usage accounting unavailable" }, 503);
   }
   return { plan: { planId: p.plan_id, creditsUsed: p.credits_used, creditsLimit: p.credit_limit }, budget };

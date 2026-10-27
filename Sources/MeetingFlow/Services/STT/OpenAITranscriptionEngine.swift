@@ -275,7 +275,7 @@ public actor OpenAITranscriptionEngine {
 
     nonisolated static func responseFormat(for model: String) -> String {
         switch model {
-        case "microsoft/mai-transcribe-2", "deepgram/nova-3", "gpt-4o-mini-transcribe", "gpt-4o-transcribe":
+        case "microsoft/mai-transcribe-2", "deepgram/nova-3":
             return "json"
         default:
             return "verbose_json"

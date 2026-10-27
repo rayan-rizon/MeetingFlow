@@ -953,7 +953,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     internal static double? SttCreditsPerLaneMinute(string engine, string languageCode) => engine switch
     {
         "soniox" => AppConfig.CreditCostSonioxPerLaneMinute,
-        "nova_3" => AppConfig.CreditCostNovaStreamingPerLaneMinute,
+        "nova_3" => AppConfig.NovaMonolingualLanguages.Contains(languageCode)
+            ? AppConfig.CreditCostNovaStreamingPerLaneMinute
+            : AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute,
         "deepgram_flux" => languageCode == "en"
             ? AppConfig.CreditCostFluxPerLaneMinute
             : AppConfig.CreditCostFluxMultilingualPerLaneMinute,

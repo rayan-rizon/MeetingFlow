@@ -38,7 +38,7 @@ struct SettingsAccountFooter: View {
         email.first.map { String($0).uppercased() } ?? "•"
     }
 
-    /// "Premium · ~20 h left". Time, not credits: a bare credit count has no
+    /// "Premium · ~18 h left". Time, not credits: a bare credit count has no
     /// scale anyone can plan a meeting around.
     private var planLine: String {
         if let previewAccount { return previewAccount.plan }

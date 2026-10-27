@@ -34,7 +34,7 @@ function reset() {
       if (name === "admit_ai_request" && !profileAllowed) return Promise.resolve({ data: null, error: { code: "P0003", message: "profile limit" } });
       const data = name === "admit_ai_request" ? { allowed: true,
         plan: { allowed: true, plan_id: "pro", vision_tier: "advanced", is_verified: true, credit_limit: 1000, credits_used: 0 },
-        budget: args.p_request_type === "openai_stt" || args.p_request_type === "openrouter_stt" ? null : { allowed: true, burst_remaining: 20 } }
+        budget: args.p_request_type === "openrouter_stt" ? null : { allowed: true, burst_remaining: 20 } }
         : name === "reserve_ai_usage" ? [{ allowed: reserveAllowed, credits_used: 1, credit_limit: 1000, plan_id: "pro" }]
         : name === "complete_ai_usage" ? { state: args.p_outcome, pending: false }
         : true;

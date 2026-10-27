@@ -144,7 +144,7 @@ export function Meter({
   // Brand orange, red only when almost out (lib/credit-runway).
   const tone = unlimited ? RUNWAY_BAR.normal : RUNWAY_BAR[creditRunway(Math.max(0, limit - used), limit)];
 
-  // Whole credits: "353.0 / 5,500" read as a different unit from the limit.
+  // Whole credits: "353.0 / 5,000" read as a different unit from the limit.
   const format = (n: number) => Math.round(n).toLocaleString();
 
   return (

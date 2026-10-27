@@ -21,3 +21,9 @@ export function novaStreamingLanguage(language: string): string {
   const base = language.trim().toLowerCase().split(/[-_]/)[0];
   return NOVA_PINNED_LANGUAGES.some((code) => code === base) ? base : "multi";
 }
+
+// The lease model a Nova-3 lane is billed under. Deepgram prices `multi` at its
+// Multilingual rate; a pinned language is billed as monolingual Nova-3.
+export function novaLeaseModel(language: string): "nova-3" | "nova-3-multi" {
+  return novaStreamingLanguage(language) === "multi" ? "nova-3-multi" : "nova-3";
+}

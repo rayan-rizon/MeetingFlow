@@ -136,7 +136,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         ("free",      "Free",      0,    0, 120,  120,  "2 AI models",                 new[] { "AI meeting assistance" }),
         ("starter",   "Starter",   999,  0, 1000, 1000, "2 AI models",         new[] { "Credits refresh each billing cycle" }),
         ("pro",       "Pro",       1499, 0, 2500, 2500, "All AI models",    new[] { "Screen capture support", "Priority support" }),
-        ("unlimited", "Premium",   1999, 0, 5500, 5500, "All AI models", new[] { "Screen capture + code panel", "Early access to new features" }),
+        ("unlimited", "Premium",   1999, 0, 5000, 5000, "All AI models", new[] { "Screen capture + code panel", "Early access to new features" }),
     ];
 
     /// <summary>Build the ordered plan-card list from live plans, falling back to defaults.</summary>

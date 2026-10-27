@@ -7,6 +7,26 @@ export interface TokenCounts {
   costUSD?: number;
 }
 
+/**
+ * A stream that ended before OpenRouter's final usage chunk: the client closed
+ * it (the user moved on, or a newer question superseded it), output moderation
+ * stopped it, or the provider failed mid-answer. OpenRouter still bills what it
+ * generated, so settlement looks the generation up by `generationId` rather
+ * than charging the whole reservation. `outputText` is what had arrived, for
+ * an estimate when the lookup cannot answer.
+ */
+export class IncompleteStreamError extends Error {
+  constructor(
+    readonly failure: Error,
+    readonly generationId: string | undefined,
+    readonly outputText: string,
+    readonly closedByClient: boolean,
+  ) {
+    super(failure.message);
+    this.name = "IncompleteStreamError";
+  }
+}
+
 interface OpenRouterStreamOptions {
   /**
    * Returns an error when the segment may not be shown to the client. When
@@ -123,6 +143,8 @@ export function createModeratedOpenRouterSSEStream(
         let tokensIn = 0;
         let tokensOut = 0;
         let costUSD: number | undefined;
+        let generationId: string | undefined;
+        let closedByClient = false;
         let lineBuffer = "";
         const decoder = new TextDecoder();
         const reader = upstream.getReader();
@@ -134,7 +156,11 @@ export function createModeratedOpenRouterSSEStream(
         let sawText = false;
         let failure: Error | null = null;
         let releaseChain: Promise<void> = Promise.resolve();
-        abandon = () => fail(new Error("OpenRouter stream was closed by the client"));
+        const clientClosed = () => {
+          closedByClient = true;
+          fail(new Error("OpenRouter stream was closed by the client"));
+        };
+        abandon = clientClosed;
 
         const fail = (error: Error) => {
           if (failure) return;
@@ -159,7 +185,7 @@ export function createModeratedOpenRouterSSEStream(
               }
               controller.enqueue(encoder.encode(events));
             } catch {
-              fail(new Error("OpenRouter stream was closed by the client"));
+              clientClosed();
             }
             return;
           }
@@ -187,7 +213,7 @@ export function createModeratedOpenRouterSSEStream(
               }
               controller.enqueue(encoder.encode(events));
             } catch {
-              fail(new Error("OpenRouter stream was closed by the client"));
+              clientClosed();
             }
           });
         };
@@ -209,6 +235,7 @@ export function createModeratedOpenRouterSSEStream(
             // Ignore malformed provider keepalive chunks, matching the legacy adapter.
             return;
           }
+          if (typeof parsed?.id === "string" && !generationId) generationId = parsed.id;
           if (parsed?.error) throw new Error("OpenRouter returned an error");
           const text = responseText(parsed);
           if (parsed?.usage) {
@@ -257,7 +284,9 @@ export function createModeratedOpenRouterSSEStream(
           // Stops any segment still awaiting its verdict from writing to an
           // errored controller.
           failure = streamFailure;
-          rejectCounts(streamFailure);
+          rejectCounts(new IncompleteStreamError(
+            streamFailure, generationId, answerSoFar + pendingText, closedByClient,
+          ));
           await reader.cancel(streamFailure).catch(() => undefined);
           controller.error(streamFailure);
         }

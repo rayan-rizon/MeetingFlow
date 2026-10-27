@@ -54,6 +54,17 @@ public sealed class TranscriptionAccuracyParityTests
         Assert.Equal(AppConfig.CreditCostFluxMultilingualPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("deepgram_flux", "bn"));
         Assert.Null(SettingsViewModel.SttCreditsPerLaneMinute("whisper", "en"));
     }
+
+    [Fact]
+    public void NovaIsPricedByTheLanguageModeTheRelayLeases()
+    {
+        // Must match start_deepgram_stream_usage_lease: `multi` at Deepgram's
+        // Multilingual rate, a pinned language at monolingual Nova-3.
+        Assert.Equal(0.0058 * 1.20 / 0.001, AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute, 6);
+        Assert.Equal(0.0048 * 1.20 / 0.001, AppConfig.CreditCostNovaStreamingPerLaneMinute, 6);
+        Assert.Equal(AppConfig.CreditCostNovaMultilingualStreamingPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("nova_3", "en"));
+        Assert.Equal(AppConfig.CreditCostNovaStreamingPerLaneMinute, SettingsViewModel.SttCreditsPerLaneMinute("nova_3", "bn"));
+    }
 }
 
 /// <summary>macOS parity: mic bleed in unspaced scripts is compared as character pairs.</summary>

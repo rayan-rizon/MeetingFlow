@@ -184,36 +184,28 @@ public enum AppConfig {
 
     // MARK: - Credit Costs
     //
-    // These are OPTIMISTIC LOCAL ESTIMATES ONLY, used to move the usage gauge
-    // before the server confirms. The server measures real provider tokens and
-    // is always authoritative — see `settle_reserved_usage`.
-    //
-    // They were previously whole numbers well above measured cost (vision was
-    // charged as 3 against a real 0.9–2.1), so the gauge jumped and then
-    // silently walked back, which reads as the app eating credits. They now
-    // track measured server cost.
+    // Local estimates of what the server meters, used for the usage gauge and
+    // meeting-time figures. The server is always authoritative. AI answers,
+    // vision and reports have no local rate: the proxy settles each one on
+    // what OpenRouter billed, and the app refreshes usage afterwards.
 
-    /// Credits charged per AI response, keyed by model tier.
-    public static let creditCostFlashLite: Double = 0.5
-    public static let creditCostFlash: Double = 1.5
-    public static let creditCostPro: Double = 6.0
-    /// Credits for screen capture + vision analysis (advanced tier).
-    public static let creditCostVision: Double = 2.0
-    /// Credits for the basic (Gemini) vision path available on Starter.
-    public static let creditCostVisionBasic: Double = 0.8
-    /// Credits per alternative batch (2 alternatives, uses Flash Lite).
-    public static let creditCostAlternatives: Double = 0.5
-    /// Credits per intent-bubble interaction (Elaborate / Example / Next Point).
-    public static let creditCostIntentBubble: Double = 0.5
     /// Buffered credits per 60s of OpenRouter MAI-Transcribe 2 audio: the
     /// $0.10-per-audio-*hour* list price carried through the OpenRouter fee
     /// (1.055) and the cost buffer (1.20), at $0.001 per credit. The server
     /// remains authoritative; this is only the optimistic usage shown before
     /// refresh, so it must track `calculateReservationCredits` in ai-proxy.
     public static let creditCostSTTPerMinute: Double = 2.11
-    /// Buffered credits per 60 seconds of one direct Deepgram Nova-3 stream.
-    /// Nova streaming is metered separately from the legacy batch path.
+    /// Buffered credits per 60 seconds of one Nova-3 lane pinned to a single
+    /// language ($0.0048/min). Must match `start_deepgram_stream_usage_lease`.
     public static let creditCostNovaStreamingPerLaneMinute: Double = 5.76
+    /// Nova-3 in `multi` (code-switching) mode, which Deepgram bills at its
+    /// Multilingual rate ($0.0058/min).
+    public static let creditCostNovaMultilingualStreamingPerLaneMinute: Double = 6.96
+    /// Languages the relay pins Nova-3 to instead of `multi`. Must match
+    /// `NOVA_PINNED_LANGUAGES` in flux-relay/nova-language.ts.
+    public static let novaMonolingualLanguages: Set<String> = [
+        "zh", "ar", "ko", "tr", "pl", "sv", "da", "no", "fi", "bn",
+    ]
     /// Buffered credits per 60 seconds of ONE live Flux lane, English model.
     /// The multilingual model is 1.2× this.
     public static let creditCostFluxPerLaneMinute: Double = 7.8

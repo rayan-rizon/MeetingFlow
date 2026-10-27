@@ -134,10 +134,4 @@ public sealed class GeminiModelParityTests
     [InlineData("")]
     public void RetiredModelIds_ResolveToThePrimary(string modelId)
         => Assert.Equal("openai/gpt-6-luna", CoreMappings.ParseGeminiModel(modelId).ToModelId());
-
-    [Theory]
-    [InlineData("openai/gpt-6-luna", 0.5)]
-    [InlineData("deepseek/deepseek-v4-flash-0731", 0.5)]
-    public void CreditCost_MatchesMacModelTiers(string model, double expected)
-        => Assert.Equal(expected, SubscriptionService.CreditCostForModel(model));
 }

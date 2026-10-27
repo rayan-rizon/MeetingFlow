@@ -46,7 +46,6 @@ function testOlderClientsAreServedByTheCurrentModels() {
 function testNonAnswerRoutesAreUntouched() {
   for (const [type, model] of [
     ["openrouter_stt", "microsoft/mai-transcribe-2"],
-    ["openai_stt", "gpt-4o-mini-transcribe"],
     ["openrouter_decision", "typesafe/jev-1.13"],
     ["made_up", "anything"],
   ]) {
