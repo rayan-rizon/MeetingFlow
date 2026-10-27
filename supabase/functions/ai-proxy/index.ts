@@ -1378,13 +1378,24 @@ Deno.serve(async (req: Request) => {
       await accounting.dispatch();
       mark("dispatch");
       generationDispatched = true;
+      // The stream buffers provider text while screening runs, so text is
+      // released to the client only once it is both written and screened.
+      let textBuffered = false;
+      let screenPassed = false;
+      let releaseLogged = false;
+      const logFirstRelease = () => {
+        if (releaseLogged || !textBuffered || !screenPassed) return;
+        releaseLogged = true;
+        mark("first_release");
+        console.log(`timing ${requestType} ${requestedModel} ${timingMarks.join(",")}`);
+      };
       const screened = await generateWhileScreening(
         screening,
         (signal) => proxyOpenRouterStream(requestedModel, options, signal, {
           onFirstText: () => mark("first_text"),
           onFirstRelease: () => {
-            mark("first_release");
-            console.log(`timing ${requestType} ${requestedModel} ${timingMarks.join(",")}`);
+            textBuffered = true;
+            logFirstRelease();
           },
         }),
         async (generation) => {
@@ -1401,6 +1412,8 @@ Deno.serve(async (req: Request) => {
         reservation = null;
         return screened.blocked;
       }
+      screenPassed = true;
+      logFirstRelease();
       const result = screened.result;
       response = result.response;
       if (response.ok) response.headers.set("Server-Timing", timingMarks.join(", "));
