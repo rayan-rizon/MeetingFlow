@@ -1161,14 +1161,18 @@ public final class STTService: ObservableObject {
               currentTranscriptionEngine().detectsEndOfTurn else { return }
 
         let now = Date()
-        for source in requiredFluxSources where !suspendedFluxSources.contains(source) {
+        for source in requiredFluxSources
+        where !suspendedFluxSources.contains(source) && !resumingFluxSources.contains(source) {
             // Never cut a lane mid-turn. Flux finalizes after 1.8s of silence,
             // so an open turn here means the speaker is still going and closing
             // the socket would drop the tail of what they said.
             guard !turnAssembly(for: source).isTurnOpen else { continue }
 
-            let lastSpeech = fluxLaneLastSpeechAt[source] ?? now
-            guard now.timeIntervalSince(lastSpeech) >= AppConfig.fluxIdleSuspendSeconds else { continue }
+            guard Self.fluxLaneIsIdle(
+                now: now,
+                lastSpeechAt: fluxLaneLastSpeechAt[source] ?? now,
+                liveSince: fluxLaneOpenedAt[source]
+            ) else { continue }
 
             suspendedFluxSources.insert(source)
             fluxSuspendStartedAt[source] = now
@@ -1177,6 +1181,14 @@ public final class STTService: ObservableObject {
             Task { await engine.suspend() }
         }
         recycleAgedFluxLanes(now: now)
+    }
+
+    /// Idle is counted from when the lane last went live as well as from the
+    /// last speech: a resume the relay took 15s+ to admit has only just flushed
+    /// the sentence that woke it, and the provider has not answered yet.
+    nonisolated static func fluxLaneIsIdle(now: Date, lastSpeechAt: Date, liveSince: Date?) -> Bool {
+        let idleSince = max(lastSpeechAt, liveSince ?? .distantPast)
+        return now.timeIntervalSince(idleSince) >= AppConfig.fluxIdleSuspendSeconds
     }
 
     /// Reopen a lane's socket before the relay's 110-second limit ends it.
@@ -1240,6 +1252,10 @@ public final class STTService: ObservableObject {
                     self.resumingFluxSources.remove(source)
                     self.fluxLaneOpenedAt[source] = Date()
                 }
+            } catch is CancellationError {
+                // The lane was closed while the relay admitted it (the meeting
+                // stopped or reconnected); whoever closed it owns what follows.
+                await MainActor.run { _ = self.resumingFluxSources.remove(source) }
             } catch {
                 // A lane that cannot reopen must not stay silently closed —
                 // that would look exactly like transcription being broken.

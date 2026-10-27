@@ -253,14 +253,16 @@ public enum AppConfig {
     /// Covers reconnect latency so speech onset is never clipped.
     public static let fluxResumePreRollSeconds: TimeInterval = 1.5
     /// Retries when a resume races its own lease finalization (relay 409).
-    public static let fluxResumeMaxAttempts: Int = 4
+    /// With the linear backoff below the attempts span ~10s, the relay's
+    /// one-stream guard window.
+    public static let fluxResumeMaxAttempts: Int = 5
     /// A live lane's socket is reopened after this long, in a gap in speech.
     public static let fluxLaneRecycleSeconds: TimeInterval = 90
     /// Past this, the lane is reopened even mid-speech: the relay ends every
     /// socket at 110 seconds, and a relay-side close is a hard failure that
     /// drops the meeting to batch transcription.
     public static let fluxLaneRecycleDeadlineSeconds: TimeInterval = 104
-    public static let fluxResumeRetryDelaySeconds: TimeInterval = 0.3
+    public static let fluxResumeRetryDelaySeconds: TimeInterval = 1.0
 
     // MARK: - Cooldowns [indexed by plan sort_order: free=0, starter=1, pro=2, premium=3]
     //

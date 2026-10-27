@@ -809,6 +809,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             ScreenCaptureViewModel.shared.debugLogState()
         case "/capture-tab":
             UnifiedWindowController.shared.focusCapturePanel()
+        case "/relay-stall":
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            DeepgramFluxEngine.debugResumeStall = (items.first { $0.name == "ms" }?.value).flatMap(Double.init).map { $0 / 1000 } ?? 0
+            DeepgramFluxEngine.debugRefuseResumes = (items.first { $0.name == "refuse" }?.value).flatMap(Int.init) ?? 0
+            AppLogger.app.info("🧪 relay-stall \(DeepgramFluxEngine.debugResumeStall, privacy: .public)s refuse=\(DeepgramFluxEngine.debugRefuseResumes, privacy: .public)")
         case "/seed-answers":
             ResponseManager.shared.seedSampleAnswers()
             NotificationCenter.default.post(name: .showTranscript, object: nil)

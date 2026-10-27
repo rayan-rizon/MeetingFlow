@@ -163,12 +163,61 @@ public actor DeepgramFluxEngine {
             return socket
         }
 
-        func markRealSent() {
+        /// Audio held while a resume waits for the relay to accept the socket.
+        /// Nil when no resume is in flight.
+        private var backlog: [Float]?
+        /// Relay admission has been measured at 20s; past this a resume is
+        /// stale anyway, and the relay would reject a larger burst.
+        private static let backlogCapacity = Int(AppConfig.audioSampleRate * 30)
+
+        /// Sends on the live socket, or holds the samples while there is none.
+        /// One lock covers both, so a chunk can never overtake the backlog an
+        /// `attach` is flushing.
+        func sendOrHold(_ samples: [Float], ring: RecentSampleBuffer) {
             lock.lock(); defer { lock.unlock() }
+            guard let socket else {
+                if backlog != nil {
+                    backlog!.append(contentsOf: samples)
+                    let overflow = backlog!.count - Self.backlogCapacity
+                    if overflow > 0 { backlog!.removeFirst(overflow) }
+                } else {
+                    ring.append(samples)
+                }
+                return
+            }
             lastRealSendAt = Date()
             lastAnySendAt = Date()
+            DeepgramFluxEngine.enqueue(samples, on: socket)
+        }
+
+        /// Start holding everything until `attach`, beginning with the ring.
+        func beginHandshake(draining ring: RecentSampleBuffer) {
+            lock.lock(); defer { lock.unlock() }
+            backlog = RecentSampleBuffer.resumeAudio(ring.drain())
+        }
+
+        /// Make `task` the live socket and flush the backlog onto it first.
+        /// Returns how many samples were flushed.
+        func attach(_ task: URLSessionWebSocketTask) -> Int {
+            lock.lock(); defer { lock.unlock() }
+            let pending = backlog ?? []
+            backlog = nil
+            socket = task
+            lastRealSendAt = Date()
+            lastAnySendAt = Date()
+            if !pending.isEmpty { DeepgramFluxEngine.enqueue(pending, on: task) }
+            return pending.count
+        }
+
+        func endHandshake() {
+            lock.lock(); defer { lock.unlock() }
+            backlog = nil
         }
     }
+
+    /// Bumped by every connect, disconnect and suspend, so a resume that was
+    /// waiting on the relay can tell its lane was closed under it.
+    private var connectionGeneration = 0
 
     /// A fixed-duration ring of the most recent audio, kept while the lane is
     /// suspended.
@@ -194,6 +243,7 @@ public actor DeepgramFluxEngine {
     /// The provider credential is never delivered to the desktop client.
     public func connect(accessToken: String, languageHint: String) throws {
         disconnect()
+        connectionGeneration += 1
         lastLanguageHint = languageHint
         isSuspended = false
 
@@ -344,6 +394,8 @@ public actor DeepgramFluxEngine {
         silencePumpTask = nil
         socketBox.current?.cancel(with: .goingAway, reason: nil)
         socketBox.set(nil)
+        socketBox.endHandshake()
+        connectionGeneration += 1
         isConnected = false
         isSuspended = false
         preRoll.clear()
@@ -369,59 +421,119 @@ public actor DeepgramFluxEngine {
         silencePumpTask = nil
         socketBox.current?.cancel(with: .normalClosure, reason: nil)
         socketBox.set(nil)
+        connectionGeneration += 1
         isConnected = false
         isSuspended = true
         AppLogger.stt.info("💤 Flux lane suspended — \(self.lane, privacy: .public) idle, meter stopped")
     }
 
-    /// Reopen a suspended lane and replay whatever the pre-roll caught.
+    /// Reopen a suspended lane and replay everything said since it woke.
     ///
-    /// The relay can answer 409 when a resume outruns its own lease
-    /// finalization — the socket closed locally, but the server has not yet
-    /// committed the finalize. Retrying briefly is correct: audio is still
-    /// accumulating in the ring, so nothing is lost while we wait.
+    /// Returns only once the relay has accepted the socket. Its admission
+    /// (auth, free-tier check, lease) usually takes about a second but has been
+    /// measured at 5-20s when the database stalls. The old resume handed the
+    /// socket over immediately, so:
+    /// - the lane counted as open while the relay was still admitting, and the
+    ///   idle audit closed it again before any word came back — the sentence
+    ///   that woke it was never transcribed;
+    /// - a refused upgrade (409 while an earlier lease was still active) only
+    ///   surfaced later as "bad response from the server" on the socket, which
+    ///   dropped the whole meeting to batch. The retry below never saw it.
+    /// Audio is held in a backlog meanwhile and flushed ahead of newer chunks.
     public func resume(accessToken: String) async throws {
         guard isSuspended else { return }
+        let generation = connectionGeneration
+        let startedAt = Date()
+        socketBox.beginHandshake(draining: preRoll)
 
         var attempt = 0
         while true {
-            try Task.checkCancellation()
             attempt += 1
+            guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: lastLanguageHint) else {
+                socketBox.endHandshake()
+                throw AppError.transcriptionFailed(reason: "Could not build Deepgram streaming URL")
+            }
+            var request = URLRequest(url: url)
+            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            request.setDeviceIdentity()
+            request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
+            #if DEBUG
+            if Self.debugRefuseResumes > 0 {
+                Self.debugRefuseResumes -= 1
+                request.setValue(nil, forHTTPHeaderField: "Authorization")
+            }
+            #endif
+
+            let task = session.webSocketTask(with: request)
+            task.resume()
             do {
-                guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: lastLanguageHint) else {
-                    throw AppError.transcriptionFailed(reason: "Could not build Deepgram streaming URL")
+                let first = try await Self.firstMessage(on: task, timeout: Self.resumeHandshakeTimeout)
+                #if DEBUG
+                // After the request reached the relay, so its audio budget
+                // runs from arrival exactly as in a real slow admission.
+                if attempt == 1, Self.debugResumeStall > 0 {
+                    try? await Task.sleep(for: .seconds(Self.debugResumeStall))
                 }
-                var request = URLRequest(url: url)
-                request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-                request.setDeviceIdentity()
-                request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
-
-                let task = session.webSocketTask(with: request)
-                socketBox.set(task)
-                isConnected = true
+                #endif
+                guard generation == connectionGeneration else {
+                    // Disconnected or suspended while waiting: this socket is
+                    // not wanted, and the backlog belongs to nobody.
+                    task.cancel(with: .normalClosure, reason: nil)
+                    throw CancellationError()
+                }
                 isSuspended = false
+                isConnected = true
+                let flushed = socketBox.attach(task)
+                handle(first)
                 listen(on: task)
-                task.resume()
                 startSilencePump()
-
-                // Everything captured while the lane was closed, in order,
-                // ahead of any newly arriving chunk.
-                let buffered = RecentSampleBuffer.resumeAudio(preRoll.drain())
-                if !buffered.isEmpty { send(buffered) }
-
+                let waitedMs = Int(Date().timeIntervalSince(startedAt) * 1000)
                 AppLogger.stt.info(
-                    "⚡ Flux lane resumed — \(self.lane, privacy: .public), replayed \(buffered.count, privacy: .public) samples"
+                    "⚡ Flux lane resumed — \(self.lane, privacy: .public), relay accepted in \(waitedMs, privacy: .public)ms (attempt \(attempt, privacy: .public)), replayed \(flushed, privacy: .public) samples"
                 )
                 return
             } catch {
-                guard attempt < AppConfig.fluxResumeMaxAttempts else {
-                    isSuspended = true
+                task.cancel(with: .goingAway, reason: nil)
+                guard generation == connectionGeneration, !(error is CancellationError),
+                      attempt < AppConfig.fluxResumeMaxAttempts else {
+                    if generation == connectionGeneration { socketBox.endHandshake() }
                     throw error
                 }
-                try await Task.sleep(for: .seconds(AppConfig.fluxResumeRetryDelaySeconds))
+                AppLogger.stt.warning(
+                    "⚡ Flux lane resume attempt \(attempt, privacy: .public) refused (\(self.lane, privacy: .public)): \(error.localizedDescription, privacy: .public) — retrying"
+                )
+                // A refusal is usually the relay's one-stream guard: the lease
+                // of the socket just closed is not finalized yet. Back off long
+                // enough for it to settle; audio keeps accumulating meanwhile.
+                try? await Task.sleep(for: .seconds(AppConfig.fluxResumeRetryDelaySeconds * Double(attempt)))
             }
         }
     }
+
+    /// The relay sends `Connected` the moment it upgrades, so the first frame
+    /// is the proof of admission; a refused upgrade throws here instead.
+    nonisolated static let resumeHandshakeTimeout: TimeInterval = 25
+
+    private static func firstMessage(
+        on task: URLSessionWebSocketTask,
+        timeout: TimeInterval
+    ) async throws -> URLSessionWebSocketTask.Message {
+        let watchdog = Task {
+            try? await Task.sleep(for: .seconds(timeout))
+            guard !Task.isCancelled else { return }
+            task.cancel(with: .goingAway, reason: Data("Relay handshake timed out".utf8))
+        }
+        defer { watchdog.cancel() }
+        return try await task.receive()
+    }
+
+    #if DEBUG
+    /// `meetingflow://debug/relay-stall?ms=N&refuse=K`: the next resumes wait
+    /// N ms before opening (a slow relay admission) and the next K upgrades are
+    /// refused (sent without a token, so the relay answers 401 before any lease).
+    nonisolated(unsafe) static var debugResumeStall: TimeInterval = 0
+    nonisolated(unsafe) static var debugRefuseResumes = 0
+    #endif
 
     // MARK: - Audio
 
@@ -442,20 +554,18 @@ public actor DeepgramFluxEngine {
     /// re-uploaded and the cost does not grow with utterance length.
     public nonisolated func send(_ samples: [Float]) {
         guard !samples.isEmpty else { return }
-        guard let socket = socketBox.current else {
-            // Suspended (or mid-reconnect): hold the newest audio so the resume
-            // can replay it. The ring is bounded, so a lane that stays quiet
-            // for an hour costs the same memory as one quiet for a second.
-            preRoll.append(samples)
-            return
-        }
+        // Suspended: hold the newest audio in the bounded ring so the resume
+        // can replay it — a lane quiet for an hour costs the same memory as one
+        // quiet for a second. Resuming: hold all of it until the relay accepts.
+        socketBox.sendOrHold(samples, ring: preRoll)
+    }
 
+    nonisolated static func enqueue(_ samples: [Float], on socket: URLSessionWebSocketTask) {
         var pcm = [Int16](repeating: 0, count: samples.count)
         for index in samples.indices {
             let clamped = max(-1.0, min(1.0, samples[index]))
             pcm[index] = Int16(clamped * Float(Int16.max)).littleEndian
         }
-        socketBox.markRealSent()
         let samplesPerFrame = Self.recommendedFrameSampleCount
         for start in stride(from: 0, to: pcm.count, by: samplesPerFrame) {
             let end = min(pcm.count, start + samplesPerFrame)
