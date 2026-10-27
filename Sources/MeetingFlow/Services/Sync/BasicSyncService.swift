@@ -62,6 +62,7 @@ final class BasicSyncService: ObservableObject {
     static let shared = BasicSyncService()
     @Published private(set) var status = "Available on Starter, Pro and Premium."
     @Published private(set) var isSyncing = false
+    @Published private(set) var lastSyncedAt: Date?
     @Published private(set) var conflictKeys: [String] = []
     var conflictNames: [String] {
         conflicts.values.map { row in
@@ -192,6 +193,7 @@ final class BasicSyncService: ObservableObject {
             baseline = remote
             try persist(userID)
             status = "Synced across your devices."
+            lastSyncedAt = Date()
         } catch {
             guard run == generation else { return }
             status = "Sync paused. Local changes are safe. Retry sync. \(ErrorPresentation.message(for: error, fallback: "Check your connection."))"

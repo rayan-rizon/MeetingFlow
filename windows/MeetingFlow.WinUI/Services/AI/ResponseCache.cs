@@ -225,7 +225,7 @@ public sealed class ResponseCache
 
     /// <summary>Bump when an answer-prompt change should retire cached answers
     /// (macOS <c>ResponseCache.answerPromptRevision</c>).</summary>
-    internal const string AnswerPromptRevision = "2026-10-23.misheard-words";
+    internal const string AnswerPromptRevision = "2026-10-27.answer-language-rule";
 
     private static string ComputeKey(string question, string? scopeKey = null, string? policyVariant = null)
     {

@@ -437,6 +437,14 @@ public final class LocalWebServer: ObservableObject {
         }
         AppLogger.app.info("LocalWebServer: phone command \(String(describing: command), privacy: .public)")
         let responses = ResponseManager.shared
+        // Anything on the phone that sends a request to the AI needs a running
+        // meeting. The desktop shortcuts are not gated this way; the phone is a
+        // remote for the meeting, and a stray tap there should not spend credits.
+        if Self.requiresMeeting(command), !STTService.shared.isListening {
+            AreaCaptureService.shared.report("Start a meeting on your Mac first. Screenshots and questions from the phone work during a meeting.")
+            scheduleStatePush()
+            return
+        }
         switch command {
         case .answerNow:
             responses.answerLatestSpeech()
@@ -458,6 +466,15 @@ public final class LocalWebServer: ObservableObject {
         // Commands that change nothing (no credits, nothing to answer) still
         // get a fresh state, so the phone never waits on a spinner.
         scheduleStatePush()
+    }
+
+    /// Phone commands that grab the screen or send an AI request. Answering the
+    /// latest speech, refining and clearing need a meeting by their nature.
+    static func requiresMeeting(_ command: CompanionCommand) -> Bool {
+        switch command {
+        case .ask, .captureScreen, .readStack, .captureFollowUp: return true
+        case .answerNow, .refine, .clearAttachment: return false
+        }
     }
 
     // MARK: - Meeting state for the phone

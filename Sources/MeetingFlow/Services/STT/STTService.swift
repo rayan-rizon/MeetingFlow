@@ -2127,12 +2127,18 @@ public final class STTService: ObservableObject {
     private func applyFinalTranscription(_ application: TranscriptionApplication) -> Bool {
         let pipeline = application.source == .microphone ? micPipeline : systemPipeline
         pipeline.resetPartialPeak()
-        application.turn.appendConfirmedText(application.text)
+        var text = application.text
+        if application.source == .microphone, isSystemAudioServiceRunning,
+           let residual = Self.textWithoutSpeakerBleed(text, speakerTexts: liveSystemTranscriptCandidates()) {
+            AppLogger.stt.info("🔇 Removed speaker bleed from the microphone line, kept the candidate's own words")
+            text = residual
+        }
+        application.turn.appendConfirmedText(text)
         setPartialTranscript(application.turn.confirmedText, for: application.source)
 
         if application.source == .microphone {
             updateMicSpeakerOverride(
-                text: application.text,
+                text: text,
                 confidence: application.envelope.confidence,
                 turn: application.turn
             )
@@ -2910,7 +2916,8 @@ public final class STTService: ObservableObject {
                 systemTranscribing: isSystemTranscribing || isSystemCloudTranscribing,
                 recentSystemActivity: isSystemAudioRecentlyActiveForAttribution,
                 elapsed: Date().timeIntervalSince(startedAt),
-                startedDuringSystemAudioActivity: turn.startedDuringSystemAudioActivity
+                startedDuringSystemAudioActivity: turn.startedDuringSystemAudioActivity,
+                textDistinctFromSpeaker: micTextIsDistinctFromSpeaker()
             )
             if Self.shouldDeferCandidateAttribution(attributionContext) {
                 isCandidateAttributionPending = true
@@ -2958,6 +2965,16 @@ public final class STTService: ObservableObject {
         EventBus.shared.publish(.transcriptionFinal(conversationTurn))
         scheduleLiveTextClearIfNeeded(text: text, source: source)
         finishCommittedTurn(source: source, turn: turn)
+    }
+
+    /// Whether what the microphone transcribed is unlike everything the other
+    /// side has said, in whole or in any full sentence: speech of the user's own.
+    private func micTextIsDistinctFromSpeaker() -> Bool {
+        let text = confirmedMicTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return false }
+        let speakerTexts = liveSystemTranscriptCandidates()
+        return !Self.candidateTextMatchesSpeakerText(.init(candidateText: text, speakerTexts: speakerTexts))
+            && Self.textWithoutSpeakerBleed(text, speakerTexts: speakerTexts) == nil
     }
 
     private func drainConfirmedTranscript(for source: AudioSource) -> String {

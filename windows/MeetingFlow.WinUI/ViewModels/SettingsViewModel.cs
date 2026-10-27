@@ -1166,7 +1166,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     /// <summary>How the answer language is chosen.</summary>
     public string AnswerLanguageSupportText =>
-        TranscriptionLanguageSupport.AnswerCaption(ProfileManager.Shared.ActiveProfile.InterviewLanguage);
+        TranscriptionLanguageSupport.AnswerCaption(
+            ProfileManager.Shared.ActiveProfile.InterviewLanguage,
+            string.Equals(AppPreferences.Shared.MeetingAudioLanguage, "Auto-detect", StringComparison.OrdinalIgnoreCase));
 
     public string MeetingAudioLanguage
     {

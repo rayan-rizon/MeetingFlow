@@ -126,9 +126,9 @@ extension ResponseManager {
               !ResponseQualityValidator.hasProfileFactConflict(
                 responseText: text, question: turn.text, profile: profile) else { return false }
         let quality = ResponseQualityValidator.validate(text, question: turn.text,
-            policy: policy, expectedLanguage: turn.detectedLanguage)
+            policy: policy, expectedLanguage: turn.expectedAnswerLanguage)
         return !quality.requiresReplacement && !ResponseQualityValidator.isLikelyGenericOffTopic(
-            text, question: turn.text, expectedLanguage: turn.detectedLanguage)
+            text, question: turn.text, expectedLanguage: turn.expectedAnswerLanguage)
     }
 
     nonisolated static func isUsableFocusedResponse(_ text: String) -> Bool {

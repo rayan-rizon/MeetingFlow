@@ -71,6 +71,12 @@ public final class AreaCaptureService: ObservableObject {
         return true
     }
 
+    /// Why a capture is refused with no meeting running; nil during one. A
+    /// screenshot only means something to a meeting, so nothing is grabbed.
+    static var noMeetingReason: String? {
+        STTService.shared.isListening ? nil : "Start a meeting first. Screenshots work during a meeting."
+    }
+
     /// Reports a failure from the capture overlay where the composer shows it.
     func report(_ message: String) {
         errorMessage = message
@@ -105,6 +111,10 @@ public final class AreaCaptureService: ObservableObject {
     /// which cannot drag out an area), leaving out this app's own windows.
     public func captureFullScreen() {
         guard !isSelecting, !isFull else { return }
+        if let reason = Self.noMeetingReason {
+            errorMessage = reason
+            return
+        }
         if let reason = SubscriptionService.shared.visionUnavailableReason {
             errorMessage = reason
             return

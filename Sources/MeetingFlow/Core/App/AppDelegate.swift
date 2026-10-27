@@ -669,6 +669,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             } else {
                 var profile = UserProfile(id: manager.activeProfile.id, profileName: "QA empty")
                 profile.extraContext = items.first(where: { $0.name == "extra" })?.value ?? ""
+                // `&lang=bn`: the Answer Language, to check it against the meeting language.
+                if let lang = items.first(where: { $0.name == "lang" })?.value { profile.interviewLanguage = lang }
                 manager.debugOverrideActiveProfile(profile)
             }
             AppLogger.app.info("Debug profile: role=\(manager.activeProfile.role, privacy: .public) extra=\(manager.activeProfile.extraContext.count, privacy: .public) chars")

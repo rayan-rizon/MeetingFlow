@@ -97,7 +97,18 @@ public sealed class LanguageHandlingTests
     {
         var rule = SpokenText.LanguageRule("de");
         Assert.StartsWith("Respond in German", rule);
-        Assert.Contains("another language", rule);
+        Assert.Contains("LANGUAGE line", rule);
+    }
+
+    [Fact]
+    public void ASpecificMeetingLanguageKeepsTheAnswerLanguageAndAutoDetectFollowsTheQuestion()
+    {
+        var fixedMode = SpokenText.LanguageDirective("en", "bn", followsQuestion: false);
+        Assert.Contains("answer in Bengali", fixedMode);
+        Assert.DoesNotContain("Answer in English", fixedMode);
+        Assert.Contains("Answer in English", SpokenText.LanguageDirective("en", "bn", followsQuestion: true));
+        Assert.Contains("always written in Bengali", TranscriptionLanguageSupport.AnswerCaption("bn"));
+        Assert.Contains("language of the question", TranscriptionLanguageSupport.AnswerCaption("bn", followsQuestion: true));
     }
 
     [Fact]

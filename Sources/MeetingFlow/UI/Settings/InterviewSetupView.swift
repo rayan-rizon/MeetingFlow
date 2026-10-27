@@ -259,7 +259,10 @@ public struct InterviewSetupView: View {
                         }
                         LanguageSupportNote(
                             level: .supported,
-                            text: AnswerLanguageSupport.caption(outputLanguageName: outputLanguageName)
+                            text: AnswerLanguageSupport.caption(
+                                outputLanguageName: outputLanguageName,
+                                followsQuestion: meetingAudioLanguageBinding.wrappedValue == WhisperModelResolver.automaticLanguageDisplayName
+                            )
                         )
 
                         HStack {

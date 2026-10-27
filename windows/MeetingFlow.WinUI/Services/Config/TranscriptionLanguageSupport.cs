@@ -131,9 +131,11 @@ public static class TranscriptionLanguageSupport
             : $"{displayName} · needs {(routingMode == "local_privacy" ? CloudQualityName : SuggestedEngineName)}";
 
     /// <summary>Caption under the Output Language picker. Every listed language is supported, so nothing is grayed out.</summary>
-    public static string AnswerCaption(string outputLanguageCode)
+    public static string AnswerCaption(string outputLanguageCode, bool followsQuestion = false)
     {
         string name = SpokenText.LanguageName(outputLanguageCode) ?? outputLanguageCode;
-        return $"Answers are written in {name}. If someone asks in another language, the answer follows it.";
+        return followsQuestion
+            ? $"Answers are written in {name}, or in the language of the question when it differs."
+            : $"Answers are always written in {name}.";
     }
 }

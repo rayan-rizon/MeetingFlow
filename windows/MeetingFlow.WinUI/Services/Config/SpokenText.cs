@@ -96,14 +96,14 @@ public static class SpokenText
     public static string LanguageRule(string outputLanguage)
     {
         string name = LanguageName(outputLanguage) ?? $"the language with code: {outputLanguage}";
-        return $"Respond in {name}. If the latest question is in another language, answer in that language.";
+        return $"Respond in {name}. A LANGUAGE line on the latest question, when present, names the language to answer in instead.";
     }
 
     /// <summary>
     /// Per-question line naming the language of <em>this</em> question, or null when it
     /// is already the Output Language. Identical to the shared core's text.
     /// </summary>
-    public static string? LanguageDirective(string? turnLanguage, string outputLanguage)
+    public static string? LanguageDirective(string? turnLanguage, string outputLanguage, bool followsQuestion = true)
     {
         if (string.IsNullOrEmpty(turnLanguage) ||
             string.Equals(turnLanguage, outputLanguage, StringComparison.OrdinalIgnoreCase) ||
@@ -111,6 +111,10 @@ public static class SpokenText
         string? spoken = LanguageName(turnLanguage);
         if (spoken is null) return null;
         string output = LanguageName(outputLanguage) ?? outputLanguage;
+        // With a specific Meeting Audio Language the Answer Language always wins; only
+        // Auto-detect follows the question. macOS parity: ConversationContextManager.languageDirective.
+        if (!followsQuestion)
+            return $"The question above is in {spoken}, but answer in {output}, the language chosen for answers.";
         return $"The question above is in {spoken}. Answer in {spoken}, not {output}.";
     }
 }

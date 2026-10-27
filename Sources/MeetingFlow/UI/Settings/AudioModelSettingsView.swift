@@ -932,11 +932,13 @@ private struct RoutingModeCard: View {
             .foregroundStyle(Color.brandOrangeSoft)
             .lineLimit(1)
             .fixedSize()
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1.5)
-            // Opaque underlay: the badge straddles the card's border.
-            .background(Capsule().fill(Color.brandOrange.opacity(0.14)))
+            .tracking(0.3)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2.5)
+            // Opaque underlay: the badge is centred on the card's border.
+            .background(Capsule().fill(Color.brandOrange.opacity(0.16)))
             .background(Capsule().fill(Color(nsColor: .windowBackgroundColor)))
+            .overlay(Capsule().strokeBorder(Color.brandOrange.opacity(0.35), lineWidth: 0.6))
     }
 
     var body: some View {
@@ -969,7 +971,9 @@ private struct RoutingModeCard: View {
                     }
                 }
             }
-            .padding(10)
+            // Extra top inset on every card keeps the title clear of the
+            // badge sitting on the border, and the three cards aligned.
+            .padding(EdgeInsets(top: 17, leading: 10, bottom: 10, trailing: 10))
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -982,10 +986,10 @@ private struct RoutingModeCard: View {
                     .strokeBorder(isSelected ? Color.brandOrange.opacity(0.55) : Color.primary.opacity(0.10),
                                   lineWidth: isSelected ? 1 : 0.6)
             )
-            // On the top edge rather than in the title row, where it squeezed
-            // "Smart Saver" to "Smart…" at the default window width.
+            // Centred on the top edge rather than in the title row, where it
+            // squeezed "Smart Saver" to "Smart…" at the default window width.
             .overlay(alignment: .topLeading) {
-                if mode.isRecommended { recommendedBadge.offset(x: 10, y: -8) }
+                if mode.isRecommended { recommendedBadge.offset(x: 12, y: -9) }
             }
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }

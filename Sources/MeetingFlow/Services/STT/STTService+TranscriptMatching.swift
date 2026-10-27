@@ -56,6 +56,8 @@ extension STTService {
         let recentSystemActivity: Bool
         let elapsed: TimeInterval
         let startedDuringSystemAudioActivity: Bool
+        /// The microphone's words share nothing with what the other side has said.
+        let textDistinctFromSpeaker: Bool
 
         init(
             systemAudioEnabled: Bool,
@@ -66,7 +68,8 @@ extension STTService {
             systemTranscribing: Bool,
             recentSystemActivity: Bool,
             elapsed: TimeInterval,
-            startedDuringSystemAudioActivity: Bool = false
+            startedDuringSystemAudioActivity: Bool = false,
+            textDistinctFromSpeaker: Bool = false
         ) {
             self.systemAudioEnabled = systemAudioEnabled
             self.hasSpeakerOverride = hasSpeakerOverride
@@ -77,6 +80,7 @@ extension STTService {
             self.recentSystemActivity = recentSystemActivity
             self.elapsed = elapsed
             self.startedDuringSystemAudioActivity = startedDuringSystemAudioActivity
+            self.textDistinctFromSpeaker = textDistinctFromSpeaker
         }
     }
 
@@ -203,7 +207,7 @@ extension STTService {
         guard !normalizedMic.isEmpty else { return false }
 
         let micWordCount = normalizedMic.split(separator: " ").count
-        let isNonEnglish = WhisperModelResolver.currentLanguageCode() != "en"
+        let isNonEnglish = !isEnglishText(match.candidateText)
         let suppressThreshold: Double = isNonEnglish ? 0.92 : 0.65
         let micWords = normalizedMic.split(separator: " ").map(String.init)
 
@@ -236,6 +240,52 @@ extension STTService {
 
         return false
     }
+
+    /// Whether `text` is English, whatever language the meeting is set to.
+    ///
+    /// The bleed rules are stricter for other languages because Whisper's wording
+    /// of the same speech varies more there. They used to key on the *meeting*
+    /// language, so English bleed in a meeting set to Spanish was held to the
+    /// strict rules and the interviewer's words were committed as the candidate's.
+    /// Text too short to identify keeps the meeting's language.
+    nonisolated static func isEnglishText(_ text: String) -> Bool {
+        let configured = WhisperModelResolver.currentLanguageCode()
+        if configured == "en" { return true }
+        return SpokenLanguageDetector.detect(text, fallback: configured) == "en"
+    }
+
+    /// The candidate's own words from a microphone line that also carries the
+    /// other person's speech picked up through the speakers.
+    ///
+    /// A whole-line match misses a line that is mostly bleed with the candidate
+    /// speaking at its end ("…pull down to refresh. What are you doing right
+    /// now?"), so it all stayed under "You". Sentences of three or more words
+    /// that sit almost entirely inside a speaker transcript are bleed and are
+    /// dropped. Returns nil when nothing is bleed, when everything is (the
+    /// whole-line checks own that case), or when too little is left to be speech.
+    nonisolated static func textWithoutSpeakerBleed(_ text: String, speakerTexts: [String]) -> String? {
+        let speakerTokens = speakerTexts.map { Set(ComparisonTokens.tokens($0)) }.filter { !$0.isEmpty }
+        guard !speakerTokens.isEmpty,
+              let splitter = try? NSRegularExpression(pattern: "[^.?!。？！]+[.?!。？！]?") else { return nil }
+        let range = NSRange(text.startIndex..., in: text)
+        let sentences = splitter.matches(in: text, range: range).compactMap { Range($0.range, in: text).map { String(text[$0]) } }
+        guard sentences.count >= 2 else { return nil }
+
+        var kept: [String] = []
+        var droppedAny = false
+        for sentence in sentences {
+            let tokens = ComparisonTokens.tokens(sentence)
+            let isBleed = tokens.count >= 3 && speakerTokens.contains { speaker in
+                Double(tokens.filter { speaker.contains($0) }.count) / Double(tokens.count) >= sentenceBleedContainment
+            }
+            if isBleed { droppedAny = true } else { kept.append(sentence.trimmingCharacters(in: .whitespaces)) }
+        }
+        let residual = kept.joined(separator: " ")
+        guard droppedAny, ComparisonTokens.tokens(residual).count >= 2 else { return nil }
+        return residual
+    }
+
+    nonisolated static let sentenceBleedContainment = 0.8
 
     nonisolated private static func isShortContainedEnglishFragment(_ context: ShortContainedEnglishFragmentContext) -> Bool {
         !context.isNonEnglish &&
@@ -356,7 +406,12 @@ extension STTService {
     ) -> Bool {
         guard context.systemAudioEnabled, !context.hasSpeakerOverride else { return false }
         if context.startedDuringSystemAudioActivity {
-            return true
+            // Speaking over the other side is not proof the words are theirs: a
+            // candidate who answers while the interviewer finishes was filed under
+            // "Speaker", so their own sentence moved to the other column. It stays
+            // theirs when the microphone is clearly the stronger voice *and* the
+            // words are not the speaker's; loudspeaker bleed fails the second test.
+            return !(context.micClearlyDominant && context.textDistinctFromSpeaker)
         }
         let unresolvedSystemFinal = context.systemSpeechActive ||
             context.systemFinalPending ||

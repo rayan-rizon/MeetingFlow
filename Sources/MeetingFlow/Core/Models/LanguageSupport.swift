@@ -325,8 +325,9 @@ extension TranscriptionEngine {
 /// a question in another language is handled.
 enum AnswerLanguageSupport {
 
-    static func caption(outputLanguageName: String) -> String {
-        "Answers are written in \(outputLanguageName)."
-            + " If someone asks in another language, the answer follows it."
+    static func caption(outputLanguageName: String, followsQuestion: Bool = false) -> String {
+        followsQuestion
+            ? "Answers are written in \(outputLanguageName), or in the language of the question when it differs."
+            : "Answers are always written in \(outputLanguageName)."
     }
 }

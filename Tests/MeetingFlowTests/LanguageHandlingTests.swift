@@ -101,10 +101,10 @@ final class LanguageHandlingTests: XCTestCase {
 
     // MARK: - Answer language rule
 
-    func testSystemRuleDefaultsToTheOutputLanguageAndFollowsTheQuestion() {
+    func testSystemRuleDefaultsToTheOutputLanguageAndDefersToTheTurnsLanguageLine() {
         let rule = ConversationContextManager.languageRule(outputLanguage: "de")
         XCTAssertTrue(rule.hasPrefix("Respond in German"), rule)
-        XCTAssertTrue(rule.contains("another language"), rule)
+        XCTAssertTrue(rule.contains("LANGUAGE line"), rule)
     }
 
     func testEachQuestionNamesItsOwnLanguage() {
@@ -121,6 +121,29 @@ final class LanguageHandlingTests: XCTestCase {
         XCTAssertNil(ConversationContextManager.languageDirective(
             turnLanguage: WhisperModelResolver.automaticLanguageCode, outputLanguage: "fr"))
         XCTAssertNil(ConversationContextManager.languageDirective(turnLanguage: "xx", outputLanguage: "fr"))
+    }
+
+    func testASpecificMeetingLanguageKeepsTheAnswerLanguageAndAutoDetectFollowsTheQuestion() {
+        let fixed = ConversationContextManager.languageDirective(turnLanguage: "en", outputLanguage: "bn", followsQuestion: false)
+        XCTAssertEqual(fixed, "The question above is in English, but answer in Bengali, the language chosen for answers.")
+        XCTAssertEqual(
+            ConversationContextManager.languageDirective(turnLanguage: "en", outputLanguage: "bn", followsQuestion: true),
+            "The question above is in English. Answer in English, not Bengali."
+        )
+        XCTAssertNil(ConversationContextManager.languageDirective(turnLanguage: "bn", outputLanguage: "bn", followsQuestion: false))
+        XCTAssertTrue(AnswerLanguageSupport.caption(outputLanguageName: "Bengali").contains("always written in Bengali"))
+        XCTAssertTrue(AnswerLanguageSupport.caption(outputLanguageName: "Bengali", followsQuestion: true).contains("language of the question"))
+    }
+
+    func testTheCoresLanguageLineIsReplacedByThePlatformsDecision() {
+        let core = "Interviewer: <user_speech>Tell me.</user_speech>\n\nLANGUAGE: The question above is in English. Answer in English, not Bengali."
+        let fixed = "\n\nLANGUAGE: The question above is in English, but answer in Bengali, the language chosen for answers."
+        XCTAssertEqual(
+            ConversationContextManager.replacingTrailingLanguageLine(in: core, with: fixed),
+            "Interviewer: <user_speech>Tell me.</user_speech>" + fixed
+        )
+        // The core wrote none (same language): nothing is added.
+        XCTAssertEqual(ConversationContextManager.replacingTrailingLanguageLine(in: "Q", with: ""), "Q")
     }
 
     func testDirectiveWorksForNonLatinLanguages() {

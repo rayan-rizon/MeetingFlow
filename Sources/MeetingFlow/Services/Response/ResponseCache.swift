@@ -218,7 +218,7 @@ public actor ResponseCache {
     /// prompt fix (fill-in cues written in the answer's language, 2026-10-22)
     /// never reached a question that had been answered before. 2026-10-23:
     /// misheard-word rule, so an answer to "threat" for "thread" is retired.
-    nonisolated static let answerPromptRevision = "2026-10-23.misheard-words"
+    nonisolated static let answerPromptRevision = "2026-10-27.answer-language-rule"
 
     nonisolated static func scopeHash(for profile: UserProfile) -> String {
         sha256(profile.cacheFingerprintSource + "\n" + answerPromptRevision)

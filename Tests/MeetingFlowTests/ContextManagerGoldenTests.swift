@@ -36,7 +36,15 @@ final class ContextManagerGoldenTests: XCTestCase {
     func testContextManagerPromptsMatchGolden() throws {
         let pm = ProfileManager.shared
         let original = pm.activeProfile
+        // The golden is the shared core's output, whose per-question language line always
+        // follows the question. That is the Auto-detect behaviour; with a specific meeting
+        // language the platform swaps the line (see the language tests).
+        let defaults = UserDefaults.standard
+        let previousMeetingLanguage = defaults.object(forKey: "onboardingMeetingAudioLanguage")
+        defaults.set(WhisperModelResolver.automaticLanguageDisplayName, forKey: "onboardingMeetingAudioLanguage")
         defer {
+            if let previousMeetingLanguage { defaults.set(previousMeetingLanguage, forKey: "onboardingMeetingAudioLanguage") }
+            else { defaults.removeObject(forKey: "onboardingMeetingAudioLanguage") }
             pm.saveProfile(original)
             ConversationContextManager.shared.clear()
             ConversationContextManager.shared.invalidateSystemPromptCache()

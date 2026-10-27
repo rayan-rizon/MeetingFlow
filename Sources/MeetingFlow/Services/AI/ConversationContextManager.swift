@@ -215,8 +215,11 @@ public final class ConversationContextManager: ObservableObject {
                 pinnedTurns: pinnedTurns.map { $0.toRust() },
                 screenContext: screenContext
             )
-            // The Rust prompt already ends with the per-question language line.
-            return prompt + buildLiveRecoverySection(for: turn)
+            // The Rust prompt ends with its own per-question language line, which
+            // always follows the question. The platform decides whether the
+            // question or the Answer Language wins, so it writes that line.
+            return Self.replacingTrailingLanguageLine(in: prompt, with: buildLanguageDirective(for: turn))
+                + buildLiveRecoverySection(for: turn)
         }
         #endif
         let historySection = buildHistorySection()
@@ -607,33 +610,57 @@ public final class ConversationContextManager: ObservableObject {
 
     /// The language rule for the answer, in the system instruction.
     ///
-    /// The configured Output Language is the default; the answer follows the
-    /// question when it is asked in another language. Which language the
+    /// The configured Output Language is the default; the per-turn LANGUAGE line
+    /// (`languageDirective`) says when a question should be answered otherwise. Which language the
     /// question is in is stated per turn (`languageDirective`), not here: it
     /// used to be inferred from shared state that lagged the question, so the
     /// first attempt for each new language came back in the previous one.
     nonisolated static func languageRule(outputLanguage: String) -> String {
         let outputName = SupportedLanguage.all.first { $0.code == outputLanguage }?.displayName
             ?? "the language with code: \(outputLanguage)"
-        return "Respond in \(outputName). If the latest question is in another language, answer in that language."
+        return "Respond in \(outputName). A LANGUAGE line on the latest question, when present, names the language to answer in instead."
     }
 
-    /// Per-turn instruction naming the language of *this* question, or nil when
-    /// it is already the Output Language (or not known to be anything else).
-    nonisolated static func languageDirective(turnLanguage: String, outputLanguage: String) -> String? {
+    /// Per-turn instruction naming the language to answer *this* question in, or
+    /// nil when the question is already in the Output Language (or not known to
+    /// be anything else).
+    ///
+    /// With a specific Meeting Audio Language the Answer Language is always the
+    /// answer's language, so an English question in a meeting set to Spanish
+    /// still gets the Bengali answer that was chosen. Only Auto-detect, where
+    /// speakers may change languages, follows the question.
+    nonisolated static func languageDirective(turnLanguage: String, outputLanguage: String, followsQuestion: Bool = true) -> String? {
         guard turnLanguage != outputLanguage,
               turnLanguage != WhisperModelResolver.automaticLanguageCode,
               let spoken = SupportedLanguage.all.first(where: { $0.code == turnLanguage }) else {
             return nil
         }
         let outputName = SupportedLanguage.all.first { $0.code == outputLanguage }?.displayName ?? outputLanguage
+        if !followsQuestion {
+            return "The question above is in \(spoken.displayName), but answer in \(outputName), the language chosen for answers."
+        }
         return "The question above is in \(spoken.displayName). Answer in \(spoken.displayName), not \(outputName)."
+    }
+
+    /// The language an answer to this question should be in: the question's own
+    /// only when speakers may switch (Auto-detect), else the Answer Language.
+    nonisolated static func answerLanguage(turnLanguage: String, outputLanguage: String, followsQuestion: Bool) -> String {
+        followsQuestion ? turnLanguage : outputLanguage
+    }
+
+    /// `prompt` with the shared core's trailing `LANGUAGE:` line swapped for `directive`.
+    nonisolated static func replacingTrailingLanguageLine(in prompt: String, with directive: String) -> String {
+        guard let marker = prompt.range(of: "\n\nLANGUAGE: The question above is in ", options: .backwards) else {
+            return prompt + directive
+        }
+        return String(prompt[..<marker.lowerBound]) + directive
     }
 
     private func buildLanguageDirective(for turn: ConversationTurn) -> String {
         guard let directive = Self.languageDirective(
             turnLanguage: turn.detectedLanguage,
-            outputLanguage: ProfileManager.shared.activeProfile.interviewLanguage
+            outputLanguage: ProfileManager.shared.activeProfile.interviewLanguage,
+            followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode
         ) else { return "" }
         return "\n\nLANGUAGE: \(directive)"
     }
@@ -1787,5 +1814,21 @@ public final class ConversationContextManager: ObservableObject {
         }
 
         return max(1, Int(ceil(Double(text.count) / divisor)))
+    }
+}
+
+
+extension ConversationTurn {
+    /// What the answer validators should expect this turn's answer to be written in.
+    nonisolated func expectedAnswerLanguage(outputLanguage: String) -> String {
+        ConversationContextManager.answerLanguage(
+            turnLanguage: detectedLanguage,
+            outputLanguage: outputLanguage,
+            followsQuestion: WhisperModelResolver.currentLanguageCode() == WhisperModelResolver.automaticLanguageCode
+        )
+    }
+
+    @MainActor var expectedAnswerLanguage: String {
+        expectedAnswerLanguage(outputLanguage: ProfileManager.shared.activeProfile.interviewLanguage)
     }
 }

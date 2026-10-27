@@ -267,6 +267,7 @@ public sealed class ScreenCaptureViewModel : INotifyPropertyChanged, IDisposable
     {
         int count = _area.Attachments.Count;
         if (count == 0) return;
+        if (!_isMeetingActive) { _area.Report(AreaCaptureService.NoMeetingReason); return; }
         var base64 = _area.AttachmentBase64;
         if (base64 is null) return;
         await ReadEncodedAsync(base64, signature: null, imageCount: count,

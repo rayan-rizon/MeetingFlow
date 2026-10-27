@@ -561,7 +561,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool OverlayExpanded { get; set; }
         public bool ControlBarMinimized { get; set; }
         // See-through by default and the standard 14 pt reading size (macOS OverlaySurface).
-        public double OverlayOpacity { get; set; } = 0.8;
+        public double OverlayOpacity { get; set; } = 0.35;
         public double TranscriptFontSize { get; set; } = 14.0;
         public bool StealthMode { get; set; } = true;
         public bool ClickThrough { get; set; }

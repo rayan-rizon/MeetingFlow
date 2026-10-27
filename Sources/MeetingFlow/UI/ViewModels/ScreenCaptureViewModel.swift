@@ -228,6 +228,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// ⌥⌘S (read now) and ⌥⌘A (add to stack): open the one capture overlay.
     public func beginCapture(stackOnly: Bool = false) {
         guard selection == nil, !area.isSelecting else { return }
+        if let reason = AreaCaptureService.noMeetingReason {
+            stackOnly ? area.report(reason) : flashStatus(reason, seconds: 3)
+            return
+        }
         guard SubscriptionService.shared.canUseVision else {
             let reason = SubscriptionService.shared.visionUnavailableReason ?? "Screen capture isn't on your plan."
             stackOnly ? area.report(reason) : flashStatus(reason, seconds: 3)
@@ -262,6 +266,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// ⌥⌘R: take the last window or area again and read it, with no picker.
     /// The fast loop for a problem that changed on the same screen.
     public func recaptureLast() {
+        if let reason = AreaCaptureService.noMeetingReason {
+            flashStatus(reason, seconds: 3)
+            return
+        }
         guard let lastSource else {
             beginCapture()
             return
@@ -280,6 +288,10 @@ public final class ScreenCaptureViewModel: ObservableObject {
     /// stack as one screen.
     public func analyzeStack() {
         guard !area.attachments.isEmpty else { return }
+        if let reason = AreaCaptureService.noMeetingReason {
+            area.report(reason)
+            return
+        }
         let images = area.attachments.map(\.image)
         Task { await read(images, sourceName: images.count == 1 ? "Screenshot" : "\(images.count) screenshots", fromStack: true) }
     }

@@ -334,6 +334,7 @@ public actor WhisperEngine {
                 samples,
                 whisperKit: whisperKit,
                 isFinal: isFinal,
+                lane: lane,
                 translateToEnglish: translateToEnglish
             )
             try Task.checkCancellation()
@@ -367,6 +368,7 @@ public actor WhisperEngine {
         _ samples: [Float],
         whisperKit: WhisperKit,
         isFinal: Bool,
+        lane: Lane = .microphone,
         translateToEnglish: Bool = false
     ) async throws -> TranscriptionResult {
 
@@ -403,6 +405,15 @@ public actor WhisperEngine {
         if isEnglishOnly && translateToEnglish {
             // An English-only model cannot translate; it just decodes English.
             targetLangCode = "en"
+        }
+
+        // A decoder pinned to Spanish turns English speech into Spanish: it
+        // translates, which put a second, Spanish copy of the interviewer into
+        // the transcript and rendered the candidate's English in Spanish. Pinning
+        // is right for the configured language, so check the audio first and
+        // drop to English only when it clearly is English.
+        if !translateToEnglish, !isEnglishOnly, let configured = targetLangCode, configured != "en" {
+            targetLangCode = await spokenLanguage(configured: configured, samples: samples, lane: lane, isFinal: isFinal, whisperKit: whisperKit)
         }
 
         let decodingTask: DecodingTask = (translateToEnglish && !isEnglishOnly) ? .translate : .transcribe
@@ -543,6 +554,82 @@ public actor WhisperEngine {
     public func isLoaded(_ model: WhisperModelSize) -> Bool {
         isLoaded && currentModelSize == model
     }
+
+    // MARK: - Spoken-language check
+
+    /// The language the audio is in, for a decoder pinned to `configured`.
+    ///
+    /// The model's own language detector runs on the clip. Only a clear English
+    /// verdict overrides the pin: English is the one language people routinely
+    /// speak in a meeting set to another, while the detector confuses close
+    /// languages (Bengali and Hindi, say), and a wrong override is worse than the pin.
+    /// The verdict is kept for a few seconds per lane so partials and the final
+    /// of one utterance agree and detection is not paid for on every pass.
+    private func spokenLanguage(
+        configured: String,
+        samples: [Float],
+        lane: Lane,
+        isFinal: Bool,
+        whisperKit: WhisperKit
+    ) async -> String {
+        let now = Date()
+        let previous = laneLanguages[lane].flatMap { $0.configured == configured ? $0 : nil }
+        // A partial reuses the lane's recent verdict. A final never does: it has
+        // the whole utterance, while the verdict may have been made on its first
+        // second (or on the previous speaker's last), and a wrong early guess
+        // would otherwise decode — and translate — the whole utterance.
+        if !isFinal, let previous, now.timeIntervalSince(previous.decidedAt) < Self.languageVerdictLifetime {
+            return previous.language
+        }
+        guard samples.count >= Self.minimumDetectionSamples else { return previous?.language ?? configured }
+
+        let language: String
+        do {
+            let detection = try await whisperKit.detectLangauge(
+                audioArray: Array(samples.prefix(Self.maximumDetectionSamples))
+            )
+            let probability = detection.langProbs[detection.language].map { exp($0) }
+            language = Self.spokenLanguage(
+                configured: configured,
+                detected: detection.language,
+                probability: probability,
+                previous: previous.map { now.timeIntervalSince($0.decidedAt) < Self.languageVerdictLifetime * 2 ? $0.language : nil } ?? nil
+            )
+            AppLogger.stt.info("🌐 Whisper heard \(detection.language, privacy: .public) p=\(String(format: "%.2f", probability ?? -1), privacy: .public) over \(samples.count / 16_000, privacy: .public)s \(isFinal ? "final" : "partial", privacy: .public) (meeting \(configured, privacy: .public)) → decoding as \(language, privacy: .public)")
+        } catch {
+            language = previous?.language ?? configured
+        }
+        laneLanguages[lane] = LaneLanguage(configured: configured, language: language, decidedAt: now)
+        return language
+    }
+
+    /// `configured` unless the detector says English with real confidence.
+    ///
+    /// A recent English verdict is sticky: the detector's guess on a second of
+    /// accented or noisy speech swings, and going back to the pinned language on
+    /// a weak "Spanish" flipped one speaker's English between English and Spanish
+    /// sentence by sentence. Leaving English again takes a confident verdict.
+    static func spokenLanguage(configured: String, detected: String, probability: Float?, previous: String? = nil) -> String {
+        guard configured != "en" else { return configured }
+        let p = probability ?? 0
+        if detected == "en" { return p >= englishOverrideProbability ? "en" : (previous == "en" ? "en" : configured) }
+        if previous == "en", !(detected == configured && p >= leaveEnglishProbability) { return "en" }
+        return configured
+    }
+
+    static let englishOverrideProbability: Float = 0.5
+    static let leaveEnglishProbability: Float = 0.8
+    static let languageVerdictLifetime: TimeInterval = 8
+    static let minimumDetectionSamples = 16_000
+    static let maximumDetectionSamples = 16_000 * 30
+
+    private struct LaneLanguage {
+        let configured: String
+        let language: String
+        let decidedAt: Date
+    }
+
+    private var laneLanguages: [Lane: LaneLanguage] = [:]
 
     /// Whether to force the language and task tokens for this pass.
     ///

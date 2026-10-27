@@ -1497,7 +1497,7 @@ public final class ResponseManager: ObservableObject {
             fullText,
             question: request.turn.text,
             policy: request.policy,
-            expectedLanguage: request.turn.detectedLanguage,
+            expectedLanguage: request.turn.expectedAnswerLanguage,
             baseConfidence: baseConfidence
         )
 
@@ -1535,7 +1535,7 @@ public final class ResponseManager: ObservableObject {
             trimmed,
             question: request.turn.text,
             policy: request.policy,
-            expectedLanguage: request.turn.detectedLanguage
+            expectedLanguage: request.turn.expectedAnswerLanguage
         )
 
         // The depth retry has already run. A complete one-line reply ("17% of 2,340
@@ -1555,7 +1555,7 @@ public final class ResponseManager: ObservableObject {
             ResponseQualityValidator.isLikelyGenericOffTopic(
                 trimmed,
                 question: request.turn.text,
-                expectedLanguage: request.turn.detectedLanguage
+                expectedLanguage: request.turn.expectedAnswerLanguage
             )
 
         guard mustRescue else { return trimmed }
@@ -1605,7 +1605,7 @@ public final class ResponseManager: ObservableObject {
             original: currentText,
             refined: retried,
             question: request.turn.text,
-            expectedLanguage: request.turn.detectedLanguage
+            expectedLanguage: request.turn.expectedAnswerLanguage
         ) else {
             return currentText
         }
@@ -1711,7 +1711,7 @@ public final class ResponseManager: ObservableObject {
         if ResponseQualityValidator.isLikelyGenericOffTopic(
             fullText,
             question: request.turn.text,
-            expectedLanguage: request.turn.detectedLanguage
+            expectedLanguage: request.turn.expectedAnswerLanguage
         ) {
             AppLogger.ai.warning("Detected likely generic/off-topic response. Attempting relevance retry.")
             if let retried = await qualityRetry(request: request, forceRelevance: true),
@@ -1719,7 +1719,7 @@ public final class ResponseManager: ObservableObject {
                    original: fullText,
                    refined: retried,
                    question: request.turn.text,
-                   expectedLanguage: request.turn.detectedLanguage
+                   expectedLanguage: request.turn.expectedAnswerLanguage
                ) {
                 fullText = retried
             }

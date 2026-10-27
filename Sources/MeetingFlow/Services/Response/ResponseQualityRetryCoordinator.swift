@@ -41,7 +41,7 @@ struct ResponseQualityRetryCoordinator {
                 trimmed,
                 question: request.turn.text,
                 policy: request.policy,
-                expectedLanguage: request.turn.detectedLanguage,
+                expectedLanguage: request.turn.expectedAnswerLanguage,
                 baseConfidence: 0.75
             )
             guard acceptsRetry(trimmed, quality: retryQuality, request: request) else {
@@ -96,7 +96,7 @@ struct ResponseQualityRetryCoordinator {
         if ResponseQualityValidator.isLikelyGenericOffTopic(
             trimmed,
             question: request.turn.text,
-            expectedLanguage: request.turn.detectedLanguage
+            expectedLanguage: request.turn.expectedAnswerLanguage
         ) {
             AppLogger.ai.warning("Quality retry still generic/off-topic")
             return false

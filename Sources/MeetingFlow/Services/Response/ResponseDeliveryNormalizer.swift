@@ -28,7 +28,7 @@ enum ResponseDeliveryNormalizer {
             policy: policy
         ))
 
-        if shouldUseFallback(text: text, request: request, policy: policy) {
+        if shouldUseFallback(text: text, request: request, policy: policy, outputLanguage: context.profile.interviewLanguage) {
             // The delivery layer cannot verify a replacement answer. Preserve the
             // provider result for the caller's explicit validation/error path
             // rather than silently swapping in invented prose.
@@ -42,13 +42,14 @@ enum ResponseDeliveryNormalizer {
     private static func shouldUseFallback(
         text: String,
         request: ResponseDeliveryRequest,
-        policy: AdaptiveResponsePolicy
+        policy: AdaptiveResponsePolicy,
+        outputLanguage: String
     ) -> Bool {
         let quality = ResponseQualityValidator.validate(
             text,
             question: request.question,
             policy: policy,
-            expectedLanguage: request.turn.detectedLanguage
+            expectedLanguage: request.turn.expectedAnswerLanguage(outputLanguage: outputLanguage)
         )
 
         return ResponseTextProcessor.isInvalidGeneratedOutput(ResponseText(text)) ||
@@ -61,7 +62,7 @@ enum ResponseDeliveryNormalizer {
             ResponseQualityValidator.isLikelyGenericOffTopic(
                 text,
                 question: request.question,
-                expectedLanguage: request.turn.detectedLanguage
+                expectedLanguage: request.turn.expectedAnswerLanguage(outputLanguage: outputLanguage)
             )
     }
 }

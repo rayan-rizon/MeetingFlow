@@ -3,7 +3,7 @@ import XCTest
 
 final class OverlayComposerTests: XCTestCase {
     func testDefaultsAreSeeThroughAndStandardSize() {
-        XCTAssertEqual(OverlaySurface.defaultOpacity, 0.8)
+        XCTAssertEqual(OverlaySurface.defaultOpacity, 0.35)
         XCTAssertEqual(OverlaySurface.defaultFontSize, 14)
         XCTAssertTrue(OverlaySurface.opacityRange.contains(OverlaySurface.defaultOpacity))
         XCTAssertTrue(OverlaySurface.fontSizeRange.contains(OverlaySurface.defaultFontSize))

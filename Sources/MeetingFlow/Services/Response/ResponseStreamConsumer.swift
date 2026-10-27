@@ -121,7 +121,7 @@ struct ResponseStreamConsumer {
         guard ResponseStreamingPreviewPolicy.shouldDisplayStreamingPreview(ResponseStreamingPreviewRequest(
             text: ResponsePreviewText(rawValue: previewText),
             question: turn.text,
-            expectedLanguage: turn.detectedLanguage,
+            expectedLanguage: turn.expectedAnswerLanguage,
             policy: policy
         )) else {
             return
@@ -142,7 +142,7 @@ struct ResponseStreamConsumer {
         let health = ResponseQualityValidator.streamCheckpoint(
             progress.state.fullText,
             question: turn.text,
-            expectedLanguage: turn.detectedLanguage
+            expectedLanguage: turn.expectedAnswerLanguage
         )
         guard health != .degenerate else {
             let textLength = progress.state.fullText.count
@@ -168,7 +168,7 @@ struct ResponseStreamConsumer {
         if ResponseStreamingPreviewPolicy.shouldDisplayStreamingPreview(ResponseStreamingPreviewRequest(
             text: ResponsePreviewText(rawValue: previewText),
             question: turn.text,
-            expectedLanguage: turn.detectedLanguage,
+            expectedLanguage: turn.expectedAnswerLanguage,
             policy: policy
         )) || willAccept {
             setStreamingText(previewText)

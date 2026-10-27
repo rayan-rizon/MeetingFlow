@@ -60,7 +60,7 @@ struct MeetingFlowCircleGlass: ViewModifier {
 enum OverlaySurface {
     /// See-through by default: the meeting stays visible behind the panel,
     /// while answers and the transcript keep their own solid reading surfaces.
-    static let defaultOpacity = 0.8
+    static let defaultOpacity = 0.35
     static let opacityRange: ClosedRange<Double> = 0.2...1.0
     /// The answer and transcript text size. 14 pt is macOS's standard reading
     /// size; 13 read as small at arm's length during a call.

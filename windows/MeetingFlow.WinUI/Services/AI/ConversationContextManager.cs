@@ -512,7 +512,8 @@ public sealed class ConversationContextManager
 
             // Names the language of THIS question (identical to the shared core's text).
             var languageDirective = SpokenText.LanguageDirective(
-                turn.DetectedLanguage, ProfileManager.Shared.ActiveProfile.InterviewLanguage);
+                turn.DetectedLanguage, ProfileManager.Shared.ActiveProfile.InterviewLanguage,
+                followsQuestion: string.Equals(AppPreferences.Shared.MeetingAudioLanguage, "Auto-detect", StringComparison.OrdinalIgnoreCase));
             var languageSection = languageDirective is null ? string.Empty : $"\n\nLANGUAGE: {languageDirective}";
 
             return $"{adaptiveSection}{historySection}\n{pinnedSection}{screenSection}\n{PromptLeadIn(turn)}: <user_speech>{EscapePromptData(punctuatedText)}</user_speech>\n{PromptReplyCue(turn)}{languageSection}{BuildLiveRecoverySection(turn)}";

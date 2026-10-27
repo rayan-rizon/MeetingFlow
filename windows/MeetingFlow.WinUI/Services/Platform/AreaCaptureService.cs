@@ -58,9 +58,17 @@ public sealed class AreaCaptureService
         Changed?.Invoke();
     }
 
-    /// <summary>Only the plan's vision tier is checked before a grab; credits are taken on send.</summary>
+    /// <summary>Shown when a capture is tried with no meeting running.</summary>
+    public const string NoMeetingReason = "Start a meeting first. Screenshots work during a meeting.";
+
+    /// <summary>
+    /// Captures belong to a meeting: with none running there is nothing to ask about, so nothing
+    /// is grabbed. The plan's vision tier is checked before a grab; credits are taken on send.
+    /// </summary>
     public static string? BlockReason() =>
-        SubscriptionService.Shared.CanUseVision ? null : "Screen capture is not included in this plan.";
+        !MeetingFlow.WinUI.ViewModels.ScreenCaptureViewModel.Shared.IsMeetingActive ? NoMeetingReason
+        : SubscriptionService.Shared.CanUseVision ? null
+        : "Screen capture is not included in this plan.";
 
     /// <summary>Adds a captured image to the stack. Returns false when the stack is full.</summary>
     public bool Append(System.Drawing.Image image)

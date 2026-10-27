@@ -865,6 +865,13 @@ public sealed partial class App : Application
         {
             var vm = _overlayWindow?.ViewModel;
             var area = AreaCaptureService.Shared;
+            // The phone cannot capture or ask with no meeting running (macOS requiresMeeting).
+            if (command is not (CompanionCommand.AnswerNow or CompanionCommand.Refine or CompanionCommand.ClearAttachment)
+                && vm is not null && !vm.IsListening)
+            {
+                area.Report(AreaCaptureService.NoMeetingReason);
+                return;
+            }
             switch (command)
             {
                 case CompanionCommand.AnswerNow:

@@ -191,6 +191,33 @@ final class STTHardeningTests: XCTestCase {
         XCTAssertEqual(WhisperEngine.cleanedText("hahaha  so funny", language: "en"), "hahaha so funny")
     }
 
+    func testWhisperKeepsTheMeetingLanguageUnlessItClearlyHearsEnglish() {
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "es", detected: "en", probability: 0.9), "en")
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "es", detected: "en", probability: 0.4), "es")
+        // A recent English verdict is sticky: a weak Spanish guess does not flip it back,
+        // a confident one does, and a weak English guess does not flip Spanish to English.
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "es", detected: "es", probability: 0.6, previous: "en"), "en")
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "es", detected: "es", probability: 0.9, previous: "en"), "es")
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "es", detected: "en", probability: 0.3, previous: "en"), "en")
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "es", detected: "fr", probability: 0.9, previous: "en"), "en")
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "es", detected: "en", probability: 0.3, previous: "es"), "es")
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "es", detected: "es", probability: 0.95), "es")
+        // Close languages are never second-guessed, and an English meeting stays put.
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "bn", detected: "hi", probability: 0.99), "bn")
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "en", detected: "es", probability: 0.99), "en")
+        XCTAssertEqual(WhisperEngine.spokenLanguage(configured: "es", detected: "en", probability: nil), "es")
+    }
+
+    func testCandidatesOwnWordsSurviveSpeakerBleedOnTheSameLine() {
+        let speaker = ["Got it, General, and then Software Update. If you're still not seeing it, pull down to refresh; you'll see it."]
+        let line = "Go to general and then software update. If you're still not seeing it, pull down to refresh. You'll see it. What are you doing right now?"
+        XCTAssertEqual(STTService.textWithoutSpeakerBleed(line, speakerTexts: speaker), "What are you doing right now?")
+        // Nothing to remove, or nothing left: the whole-line checks decide.
+        XCTAssertNil(STTService.textWithoutSpeakerBleed("What are you doing right now? Tell me more.", speakerTexts: speaker))
+        XCTAssertNil(STTService.textWithoutSpeakerBleed("If you're still not seeing it, pull down to refresh. You'll see it.", speakerTexts: speaker))
+        XCTAssertNil(STTService.textWithoutSpeakerBleed(line, speakerTexts: []))
+    }
+
     func testWhisperDropsShortPhrasesInventedFromTheQuietTail() {
         let phantoms = [
             TranscriptionSegment(text: " ¡No, no, no, no!", avgLogprob: -0.91, compressionRatio: 1.0),
@@ -446,6 +473,26 @@ final class STTHardeningTests: XCTestCase {
             recentSystemActivity: true,
             elapsed: AppConfig.speakerAttributionResolutionWindow
         )))
+    }
+
+    func testCandidateWhoSpeaksOverTheSpeakerKeepsTheirOwnWordsOnlyWithEvidence() {
+        func resolves(dominant: Bool, distinct: Bool) -> Bool {
+            STTService.shouldResolveCandidateAsInterviewerAfterDeferral(.init(
+                systemAudioEnabled: true,
+                hasSpeakerOverride: false,
+                micClearlyDominant: dominant,
+                systemSpeechActive: false,
+                systemFinalPending: false,
+                systemTranscribing: false,
+                recentSystemActivity: true,
+                elapsed: AppConfig.speakerAttributionResolutionWindow,
+                startedDuringSystemAudioActivity: true,
+                textDistinctFromSpeaker: distinct
+            ))
+        }
+        XCTAssertFalse(resolves(dominant: true, distinct: true), "a clearly louder local voice saying something new is the candidate")
+        XCTAssertTrue(resolves(dominant: true, distinct: false), "loudspeaker bleed repeats the speaker's words")
+        XCTAssertTrue(resolves(dominant: false, distinct: true), "a quiet mic over active system audio is still bleed")
     }
 
     func testMicTurnThatStartedDuringSystemAudioAlwaysResolvesAsInterviewer() {
