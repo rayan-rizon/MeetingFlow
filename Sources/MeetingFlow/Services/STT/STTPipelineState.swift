@@ -45,6 +45,15 @@ final class STTPipelineState {
     /// Most recent partial text produced for the current segment.
     var lastPartialText: String = ""
 
+    /// Per-chunk loudness of the segment in progress, with where each chunk
+    /// ends in `speechFrames`. Finds the pause to cut a long segment at.
+    var segmentChunkLevels: [(end: Int, rms: Float)] = []
+
+    /// Live hypotheses for segment heads that were cut off and are still being
+    /// transcribed, by final generation. They stay on the live row until each
+    /// head's final lands, so the opening words do not blink out meanwhile.
+    var pendingSplitHeadText: [Int: String] = [:]
+
     func reset() {
         vad.reset()
         flushSpeech()
@@ -55,6 +64,7 @@ final class STTPipelineState {
     func beginSegment() {
         lastPartialText = ""
         streamingPartialRequestCount = 0
+        segmentChunkLevels = []
     }
 
     /// Audio for the next streaming partial: the most recent `maxSamples` of the
@@ -78,6 +88,7 @@ final class STTPipelineState {
 
         let removedCount = speechFrames.count - maxSamples
         speechFrames = Array(speechFrames.suffix(maxSamples))
+        segmentChunkLevels = []
         // This offset belongs to the retained buffer. Old samples leaving
         // must not count as newly transcribed audio; keep the unprocessed tail
         // accumulating so caption cadence survives a long speech segment.
@@ -136,6 +147,20 @@ final class STTPipelineState {
         speechStartTime = nil
         partialPeakLength = 0
         partialPeakLastUpdateTime = nil
+        pendingSplitHeadText.removeAll()
         beginSegment()
+    }
+
+    /// Cut the first `count` samples off the segment in progress. The rest
+    /// continues as the same segment; offsets that pointed into it shift.
+    func takeSegmentHead(_ count: Int) -> [Float] {
+        let head = Array(speechFrames.prefix(count))
+        speechFrames.removeFirst(min(count, speechFrames.count))
+        lastTranscribedFrameCount = max(0, lastTranscribedFrameCount - count)
+        segmentChunkLevels = segmentChunkLevels
+            .filter { $0.end > count }
+            .map { (end: $0.end - count, rms: $0.rms) }
+        lastPartialText = ""
+        return head
     }
 }

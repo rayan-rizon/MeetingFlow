@@ -82,6 +82,16 @@ public enum AppConfig {
     public static let defaultWhisperModel: WhisperModelSize = .baseEn
     /// Maximum audio window fed to Whisper (seconds).
     public static let maxWhisperContextSeconds: Double = 30.0
+    /// A batch speech segment this long is cut at the next pause and its head
+    /// transcribed while the person keeps talking. Under the live caption
+    /// window, so the caption rarely has to splice windows of one segment (the
+    /// splice garbled the opening words: "We rye led the migration…").
+    public static let longSegmentCutMinSeconds: Double = 5.0
+    /// With no pause by this length, the segment is cut at its quietest chunk.
+    /// Well under `maxWhisperContextSeconds`, where audio used to be dropped.
+    public static let longSegmentCutHardSeconds: Double = 20.0
+    /// A chunk this far below the segment's median loudness is a pause.
+    public static let longSegmentPauseLevelRatio: Float = 0.35
     /// Interval for triggering partial transcriptions (seconds).
     /// 0.3s = fires on every audio chunk after speech detected — maximally responsive.
     /// "Latest wins" cancellation in STTService prevents Whisper queue buildup.

@@ -1688,6 +1688,10 @@ public final class STTService: ObservableObject {
 
         pipeline.isSpeechDetected = true
         pipeline.speechFrames.append(contentsOf: chunk.samples)
+        pipeline.segmentChunkLevels.append((
+            end: pipeline.speechFrames.count,
+            rms: Self.computeRMS(.init(samples: chunk.samples))
+        ))
 
         if source == .microphone {
             isSpeechDetected = true
@@ -1705,8 +1709,92 @@ public final class STTService: ObservableObject {
             scheduleStreamingPartialIfNeeded(for: source)
         }
 
+        let segmentSeconds = Double(pipeline.speechFrames.count) / AppConfig.audioSampleRate
+        let levels = pipeline.segmentChunkLevels
+        if let cut = Self.longSegmentCutIndex(levels: levels.map(\.rms), segmentSeconds: segmentSeconds) {
+            cutLongSpeechSegment(
+                pipeline: pipeline,
+                source: source,
+                at: levels[cut].end,
+                atSegmentEnd: cut == levels.count - 1
+            )
+        }
+
+        // Backstop only: a segment is cut long before it reaches this.
         let maxSamples = Int(AppConfig.maxWhisperContextSeconds * AppConfig.audioSampleRate)
         pipeline.trimSpeechFrames(maxSamples: maxSamples)
+    }
+
+    /// Transcribe the head of a long unbroken segment while the person keeps
+    /// talking.
+    ///
+    /// The segment used to grow until a long-enough silence, and past 30s
+    /// `trimSpeechFrames` kept only the newest audio: a 39s answer was
+    /// committed without its first three sentences (replay, 2026-10-28). It
+    /// also left all of the transcription for after the person stopped. Cutting
+    /// at a pause keeps every word and leaves only the tail to transcribe at
+    /// the end. Finals are chained, so the pieces land in order, and the turn
+    /// cannot commit while speech is still active.
+    private func cutLongSpeechSegment(
+        pipeline: STTPipelineState,
+        source: AudioSource,
+        at sampleCount: Int,
+        atSegmentEnd: Bool
+    ) {
+        // The live hypothesis covers the head exactly only when the cut is at
+        // the newest chunk; otherwise it already includes words after the cut.
+        let hypothesis = atSegmentEnd ? pipeline.lastPartialText : ""
+        let head = pipeline.takeSegmentHead(sampleCount)
+
+        pipeline.partialProcessingTask?.cancel()
+        pipeline.partialProcessingTask = nil
+        pipeline.partialRefreshQueued = false
+        if usesLocalDraftLane(for: source) {
+            // The draft session transcribes from its own start; restart it so
+            // the head is not shown twice once its final is confirmed.
+            endLocalDraftSession(source: source)
+            beginLocalDraftSession(source: source)
+        }
+
+        pipeline.transcriptionGeneration += 1
+        let generation = pipeline.transcriptionGeneration
+        if !hypothesis.isEmpty { pipeline.pendingSplitHeadText[generation] = hypothesis }
+        let srcName = source == .microphone ? "🎤" : "🔊"
+        AppLogger.stt.info(
+            "✂️ \(srcName, privacy: .public) long segment cut at \(String(format: "%.1f", Double(head.count) / AppConfig.audioSampleRate), privacy: .public)s — transcribing it while speech continues"
+        )
+        startFinalTranscriptionTask(
+            samples: head,
+            pipeline: pipeline,
+            source: source,
+            generation: generation,
+            fallbackText: hypothesis,
+            capturedAt: Date()
+        )
+    }
+
+    /// Where to cut a long unbroken segment: the index of the last chunk of the
+    /// head, or nil to keep growing. Past `longSegmentCutMinSeconds` the first
+    /// clearly quiet chunk (a breath between sentences) is the cut; past
+    /// `longSegmentCutHardSeconds` with no such pause, the quietest chunk of the
+    /// second half is.
+    nonisolated static func longSegmentCutIndex(levels: [Float], segmentSeconds: Double) -> Int? {
+        guard segmentSeconds >= AppConfig.longSegmentCutMinSeconds, levels.count >= 4 else { return nil }
+        let speechLevel = levels.sorted()[levels.count / 2]
+        if let last = levels.last, last < speechLevel * AppConfig.longSegmentPauseLevelRatio {
+            return levels.count - 1
+        }
+        guard segmentSeconds >= AppConfig.longSegmentCutHardSeconds else { return nil }
+        return (levels.count / 2..<(levels.count - 1)).min { levels[$0] < levels[$1] }
+    }
+
+    /// Confirmed text plus the hypotheses of segment heads still being
+    /// transcribed, ready to prefix the live hypothesis of the newest audio.
+    private func liveTextPrefix(source: AudioSource, turn: TurnAssembly) -> String {
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        let pending = pipeline.pendingSplitHeadText.sorted { $0.key < $1.key }.map(\.value)
+        let parts = ([turn.confirmedText] + pending).filter { !$0.isEmpty }
+        return parts.isEmpty ? "" : parts.joined(separator: " ") + " "
     }
 
     private func beginLocalDraftSession(source: AudioSource) {
@@ -1845,6 +1933,7 @@ public final class STTService: ObservableObject {
 
     private func finalizeMicTranscriptionTask(generation: Int) {
         micPipeline.finalProcessingTasks[generation] = nil
+        micPipeline.pendingSplitHeadText[generation] = nil
         if micPipeline.latestFinalGeneration == generation {
             micPipeline.latestFinalProcessingTask = nil
             micPipeline.latestFinalGeneration = nil
@@ -1855,6 +1944,7 @@ public final class STTService: ObservableObject {
 
     private func finalizeSystemTranscriptionTask(generation: Int) {
         systemPipeline.finalProcessingTasks[generation] = nil
+        systemPipeline.pendingSplitHeadText[generation] = nil
         if systemPipeline.latestFinalGeneration == generation {
             systemPipeline.latestFinalProcessingTask = nil
             systemPipeline.latestFinalGeneration = nil
@@ -2122,7 +2212,8 @@ public final class STTService: ObservableObject {
                 isFinal: isFinal,
                 source: source,
                 turn: turn,
-                audioDuration: durationSeconds
+                audioDuration: durationSeconds,
+                generation: generation
             ))
             guard appliedFinal else { return }
             guard recordFinalTranscriptionForDeduplication(
@@ -2194,6 +2285,7 @@ public final class STTService: ObservableObject {
         let source: AudioSource
         let turn: TurnAssembly
         var audioDuration: Double? = nil
+        var generation: Int = 0
     }
 
     private func shouldApplyTranscriptionResult(isFinal: Bool, source: AudioSource, generation: Int) -> Bool {
@@ -2230,7 +2322,7 @@ public final class STTService: ObservableObject {
 
         // Live text = the turn's finalised segments, plus the recognizer's
         // current hypothesis for the segment in progress.
-        let prefix = turn.confirmedText.isEmpty ? "" : turn.confirmedText + " "
+        let prefix = liveTextPrefix(source: source, turn: turn)
         applyStreamingPartial(
             fullPartial: prefix + processedText,
             processedText: processedText,
@@ -2250,7 +2342,15 @@ public final class STTService: ObservableObject {
             text = residual
         }
         application.turn.appendConfirmedText(text)
-        setPartialTranscript(application.turn.confirmedText, for: application.source)
+        pipeline.pendingSplitHeadText[application.generation] = nil
+        // A cut segment's head lands while the person is still talking: keep
+        // showing the hypothesis for what they have said since.
+        let liveTail = pipeline.isSpeechDetected ? pipeline.lastPartialText : ""
+        setPartialTranscript(
+            (liveTextPrefix(source: application.source, turn: application.turn) + liveTail)
+                .trimmingCharacters(in: .whitespaces),
+            for: application.source
+        )
 
         if application.source == .microphone {
             updateMicSpeakerOverride(
@@ -2507,7 +2607,7 @@ public final class STTService: ObservableObject {
         lastApplePartialUpdateTime[source] = Date()
 
         let turn = turnAssembly(for: source)
-        let prefix = turn.confirmedText.isEmpty ? "" : turn.confirmedText + " "
+        let prefix = liveTextPrefix(source: source, turn: turn)
         let fullPartial = prefix + partialText
 
         if !partialText.isEmpty {
