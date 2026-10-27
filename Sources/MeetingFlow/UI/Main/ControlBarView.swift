@@ -1084,7 +1084,7 @@ struct ControlBarProfilePopover: View {
             }
         }
         .padding(16)
-        .frame(width: 320)
+        .frame(width: 264)
         .background(
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -1122,8 +1122,7 @@ struct ControlBarProfilePopover: View {
                     .font(.system(size: 13, weight: profile.id == profileManager.activeProfile.id ? .semibold : .medium))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: 235, alignment: .leading)
-                Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 5)

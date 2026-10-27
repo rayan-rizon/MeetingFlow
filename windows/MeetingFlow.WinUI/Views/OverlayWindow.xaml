@@ -789,8 +789,8 @@
                                                 ShouldConstrainToRootBounds="False"
                                                 FlyoutPresenterStyle="{StaticResource GlassFlyoutPresenterStyle}">
                                             <Flyout.SystemBackdrop><DesktopAcrylicBackdrop/></Flyout.SystemBackdrop>
-                                            <!-- macOS ControlBarProfilePopover: width 320, padding 16, VStack spacing 10. -->
-                                            <Border Width="320" CornerRadius="16" Padding="16"
+                                            <!-- macOS ControlBarProfilePopover: width 264, padding 16, VStack spacing 10. -->
+                                            <Border Width="264" CornerRadius="16" Padding="16"
                                                     BorderThickness="0.75"
                                                     Background="{StaticResource GlassPopoverBg}">
                                                 <Border.BorderBrush>
@@ -836,7 +836,7 @@
                                                                         </Grid>
                                                                         <TextBlock Text="{Binding ProfileName}"
                                                                                    FontSize="13" FontWeight="{Binding NameWeight}"
-                                                                                   MaxWidth="235" TextTrimming="CharacterEllipsis"
+                                                                                   MaxWidth="188" TextTrimming="CharacterEllipsis"
                                                                                    Foreground="{Binding NameBrush}"/>
                                                                     </StackPanel>
                                                                 </Button>

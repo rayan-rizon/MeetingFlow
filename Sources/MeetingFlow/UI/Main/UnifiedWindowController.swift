@@ -357,13 +357,23 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         logWindowState("user-resized")
     }
 
-    private func reconcilePanelFrame(animated: Bool = false) {
-        guard let panel, let collapsedBarFrame else { return }
+    /// `transcriptVisible` sizes for a visibility that is not committed yet;
+    /// `onCovered` runs once the window covers the old and new frames (see
+    /// `applyPanelFrame`).
+    private func reconcilePanelFrame(
+        animated: Bool = false,
+        transcriptVisible: Bool? = nil,
+        onCovered: (() -> Void)? = nil
+    ) {
+        guard let panel, let collapsedBarFrame else {
+            onCovered?()
+            return
+        }
         let visibleFrame = activeVisibleFrame(for: panel)
         let desired: NSRect
 
         if OverlayWindowLayout.shouldExpand(
-            transcriptVisible: presentation.isTranscriptVisible,
+            transcriptVisible: transcriptVisible ?? presentation.isTranscriptVisible,
             hasReport: MeetingReportService.shared.currentReport != nil
         ) {
             desired = OverlayWindowLayout.expandedFrame(
@@ -381,7 +391,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             )
         }
 
-        applyPanelFrame(desired, animated: animated)
+        applyPanelFrame(desired, animated: animated, onCovered: onCovered)
     }
 
     /// Where the visible surface is, or is heading, in screen coordinates.
@@ -400,16 +410,28 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     /// Instead the panel jumps at once to a rectangle covering both the old and
     /// new frames, the SwiftUI surface animates between them inside it, and
     /// the panel settles on the final frame when the surface arrives.
-    private func applyPanelFrame(_ frame: NSRect, animated: Bool = false) {
-        guard let panel else { return }
+    ///
+    /// `onCovered` runs after the window has grown to the covering frame and
+    /// before the surface starts moving. A content change made there animates
+    /// inside an already-sized window; made earlier, SwiftUI folded the window
+    /// growth into the content animation and the bar dropped, then slid back.
+    private func applyPanelFrame(_ frame: NSRect, animated: Bool = false, onCovered: (() -> Void)? = nil) {
+        guard let panel else {
+            onCovered?()
+            return
+        }
         let current = visiblePanelFrame ?? panel.frame
-        guard current != frame || panel.frame != frame else { return }
+        guard current != frame || panel.frame != frame else {
+            onCovered?()
+            return
+        }
 
         frameAnimationGeneration += 1
         let generation = frameAnimationGeneration
         isApplyingFrame = true
 
         guard animated else {
+            onCovered?()
             applyPanelSizeConstraints(for: frame)
             // Non-animated geometry changes remain atomic for settings,
             // banners, and screen changes. Invalidate any older animation first
@@ -439,6 +461,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             // showed one frame of stale content with the bar pushed up.
             setSurfaceRect(localRect(current, in: cover), animated: false)
             resizeSynchronously(panel, to: cover)
+            onCovered?()
             // Start moving on the next update, from the committed start.
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.frameAnimationGeneration == generation else { return }
@@ -448,6 +471,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             if wasSettled {
                 setSurfaceRect(localRect(current, in: cover), animated: false)
             }
+            onCovered?()
             startSurface()
         }
 
@@ -522,11 +546,15 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 : nil
         )
         transaction.disablesAnimations = !shouldAnimate
-        withTransaction(transaction) {
-            presentation.setTranscriptVisible(visible)
+        // The window grows to cover both frames first; only then does the
+        // content change, so the bar never rides along with the window resize.
+        reconcilePanelFrame(animated: shouldAnimate, transcriptVisible: visible) { [weak self] in
+            guard let self else { return }
+            withTransaction(transaction) {
+                self.presentation.setTranscriptVisible(visible)
+            }
+            self.applyPanelCornerMask(animated: shouldAnimate)
         }
-        applyPanelCornerMask(animated: shouldAnimate)
-        reconcilePanelFrame(animated: shouldAnimate)
         applyMouseTransparency()
         panel?.orderFrontRegardless()
         logWindowState(visible ? "transcript-shown" : "transcript-hidden")
