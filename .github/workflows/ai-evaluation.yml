@@ -1,0 +1,50 @@
+name: Offline AI Evaluation
+on:
+  pull_request:
+    paths:
+      - 'scripts/qa-eval/**'
+      - 'Makefile'
+      - 'shared/**'
+      - 'Sources/**'
+      - 'Tests/MeetingFlowTests/**'
+      - '.github/workflows/ai-evaluation.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/qa-eval/**'
+      - 'Makefile'
+      - 'shared/**'
+      - 'Sources/**'
+      - 'Tests/MeetingFlowTests/**'
+      - '.github/workflows/ai-evaluation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: offline-ai-evaluation-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluation-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: shared -> target
+      - name: Grader, judge, budget, replay and English coverage regressions
+        run: node --test scripts/qa-eval/tests/*.test.mjs
+      - name: Shared core contracts
+        run: cargo test --locked --manifest-path shared/Cargo.toml -p meeting-flow-core --lib
+      - name: Enabled context probes (no model calls)
+        env:
+          MEETINGFLOW_QA_PROBES: '1'
+        run: cargo test --locked --manifest-path shared/Cargo.toml -p meeting-flow-core --test qa_context_probes
+      - name: Build every release prompt from current source (no model calls)
+        run: node scripts/qa-eval/run.mjs --tier release --dry > "$RUNNER_TEMP/ai-release-prompts.txt"
+      - name: Local runner and zero-call replay integration
+        run: node scripts/qa-eval/tests/runner.integration.mjs

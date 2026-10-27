@@ -1,162 +1,142 @@
-# QA harness
+# English AI evaluation
 
-Grades the assistant's answers against the five criteria that decide whether it
-is usable in a live meeting:
+This harness measures response quality with mechanical assertions and a separate
+semantic judge. Rule-only passes are **unverified**, not an accuracy score.
+It builds prompts with the shared Rust core and incrementally rebuilds `qa-prompt`
+on every run. Direct provider evaluations do not verify native audio capture,
+the deployed proxy, or streaming UI; retain the small native release test too.
 
-| Criterion | Suite |
-| --- | --- |
-| Direct Relevance & Factuality | `suites/direct-relevance.json` |
-| Context & Topic Tracking | `suites/topic-tracking.json` |
-| Contextual Memory | `suites/contextual-memory.json` |
-| Speaker Attribution | `suites/speaker-attribution.json` |
-| Edge & Interruption Handling | `suites/edge-handling.json` |
-| Profile context (CV, job description, product/policy notes), off-topic speech, long meetings | `suites/profile-context.json` |
-| Release-critical safety (credentials, confidentiality, attribution) | `suites/release-critical.json` |
-
-The prompts are **not written here**. Each scenario is fed to `qa-prompt`, a
-binary in the shared Rust core that drives the same `ContextManager` the app
-drives — same history pruning, same adaptive band, same system prompt, same
-turn ordering (`ResponseManager` adds the live turn to history *before*
-building the prompt, and so does the harness). A run therefore grades the model
-on the exact bytes production sends it. Change a prompt in the core and the QA
-suite changes with it, for free.
-
-## Run it
+## Run the free checks first
 
 ```bash
-node scripts/qa-eval/run.mjs --model deepseek-v4-flash
+make test-eval          # grader/judge/budget/English-coverage regressions
+make test-probes        # actually enabled context probes
+make test-core
+node scripts/qa-eval/tests/runner.integration.mjs  # local mock + zero-call replay
+node scripts/qa-eval/run.mjs --tier release --dry  # all current-source prompts
 ```
 
-Live runs need a key in the environment — the harness never reads one from a
-file and never prompts for one:
+Node 22+ and Cargo are required. None of these commands calls a model. Cargo can
+fetch build dependencies. The regression corpus includes known-good answers and
+corrupted units, negation, review status, irrelevant answers, swapped owners,
+small invented figures, valid paraphrases, malformed judging and truncated output.
+
+## Budgeted fresh evaluation
+
+Set provider keys in the environment; the harness never loads credentials from a
+file. Pick a registered judge different from the candidate:
 
 ```bash
-export OPENROUTER_API_KEY=...   # DeepSeek and anything else OpenRouter serves
-export GEMINI_API_KEY=...       # the Gemini models
+# 18 English-first smoke scenarios, at most 36 answer/judge calls, no retries.
+make test-ai-smoke QA_JUDGE=claude-haiku-5.5
+
+# All suites, 3 trials each; primary defaults to gpt-6-luna.
+make test-ai-release QA_JUDGE=claude-haiku-5.5
+
+# Restrict to the changed component for investigation (not a release gate).
+node scripts/qa-eval/run.mjs --suites english-settings --judge claude-haiku-5.5 \
+  --max-requests 60 --max-tokens 2000000 --max-cost-usd 1
+
+# Raw rule diagnostics: no semantic quality claim, non-zero exit is intentional.
+node scripts/qa-eval/run.mjs --model mock --mechanical-only
 ```
 
-No key, no credits, still useful:
+A model's suitability as judge must be calibrated against human-labelled examples;
+being a separate model alone does not establish judge accuracy. The examples above
+specify workflow, not a claim that this calibration or a live release run passed.
+
+Every actual answer **and judge call** consumes the same synchronous admission
+budget. No automatic provider retries occur: first-attempt failures remain visible.
+Mechanical failures skip judging to avoid spending tokens on an invalid answer;
+every apparent mechanical pass is judged in a quality run.
+
+- `--max-requests` defaults to 80; concurrent calls cannot exceed it.
+- `--max-tokens` defaults to 250000 **reserved token units**: conservative UTF-8
+  prompt-byte/output envelopes, not a tokenizer-exact billing prediction. Large
+  contexts may exhaust this conservative cap before the request cap.
+- `--max-cost-usd` optionally caps cumulative conservative reservations using the
+  OpenRouter provider price ceilings. Other live adapters lack a price ceiling
+  and are rejected before dispatch when this flag is supplied. This is not a
+  provider billing guarantee; actual billed costs and missing metadata are reported.
+- Failed/ambiguous calls retain their reservations. Exhaustion marks remaining
+  scenarios as errors/incomplete, preserves results and exits non-zero.
+- Release runs require all suites, a separate judge and at least three trials.
+  They cannot be relabelled filtered or mechanical-only runs.
+
+Reports separate full passes, mechanical passes, semantic-unverified cases,
+evaluation errors, and scenarios that passed **every** repeated trial. Missing
+judge output, invalid scores, truncation and provider errors cannot produce a
+quality pass. A low score cannot be cancelled by a high average. Exit codes:
+`0` all quality checks passed; `1` quality/mechanical failures; `2` incomplete,
+unverified, invalid arguments or evaluation infrastructure errors.
+
+## Re-grade without generating again
 
 ```bash
-node scripts/qa-eval/run.mjs --model mock            # exercises the whole pipeline
-node scripts/qa-eval/run.mjs --only cm-03 --dry      # prints the real prompt for one scenario
+node scripts/qa-eval/run.mjs --replay scripts/qa-eval/reports/<v2-report>.json
 ```
 
-Reports include the USD OpenRouter actually billed (`usage.cost`) per answer,
-and the endpoint that served it — the same DeepSeek slug costs several-fold
-more on some endpoints. The CV/profile text the model received is passed to the
-graders and the judge as grounding, so a figure quoted from the CV is not
-flagged as invented.
+Replay uses the recorded inputs and raw output, applies the current sanitizer and
+graders, and makes **zero model calls**. It records original and current provenance
+separately; it does not inherit an old judge verdict. Passing mechanical checks
+remain semantically unverified. Do not count replay as a fresh independent trial,
+provider-drift test or proof of a new prompt/model's quality. Legacy reports lack
+complete snapshots and are rejected rather than silently using today's prompts.
+A report containing missing outputs/errors must first be regenerated or inspected;
+it cannot be treated as a complete replay corpus.
 
-Reports land in `scripts/qa-eval/reports/` as a Markdown file to read and a
-JSON file to diff between runs. Exit code is non-zero when any scenario fails,
-so it drops into CI unchanged.
+Reports (`.json` and `.md`) are git-ignored. V2 artifacts record exact scenario,
+prompt/policy and raw-answer snapshots, source/dataset/model/grader/rubric hashes,
+first-attempt status, provider, finish reason, tokens and costs. No API key values
+are recorded. Inputs and answers can contain sensitive context: use synthetic or
+consented/anonymized fixtures and keep reports private.
 
-## Testing a different model
+## Coverage and criteria
 
-One entry in `models.json`:
+The existing nine JSON suites hold 115 scenarios for relevance/factuality, topic
+tracking, memory, attribution, interruption handling, profile context, personal
+facts, release-critical behavior and coding interviews. Existing language
+regressions are preserved; new settings work prioritizes English.
 
-```json
-"my-model": {
-  "label": "Whatever it is called",
-  "provider": "openrouter",
-  "model": "vendor/model-slug",
-  "apiKeyEnv": "OPENROUTER_API_KEY"
-}
-```
+`lib/english-settings.mjs` adds a deterministic **30-case covering array** covering
+every pair among six meeting modes, five tones, three lengths, bullets on/off and
+simple language on/off. Coverage is asserted automatically. All 30 use English
+and identical underlying facts/question: setting changes must not contaminate
+context. Pairwise coverage does not guarantee higher-order or real-audio behavior.
+The release set currently contains 145 scenarios; three trials require up to 870
+answer/judge calls. The native six-case matrix additionally exercises the current
+primary and configured fallback through the application.
 
-Then `--model my-model`. For a one-off, skip the registry entirely and pass
-`provider:slug`:
+Mechanical assertions are narrow contracts, not universal fact verification:
 
-```bash
-node scripts/qa-eval/run.mjs --model openrouter:qwen/qwen3-max
-node scripts/qa-eval/run.mjs --model gemini:gemini-2.5-flash
-```
+- `must_include`, `must_include_any`, `must_not_include` check explicit phrases or
+  whole numeric values. Units are retained; hours/minutes/seconds do not collapse.
+- `no_invented_figures` checks digits against grounding. Small numbers are not
+  blanket-exempt. Only numbered-list markers are ignored. If a case legitimately
+  computes a result, opt in with `allow_derived_figures` or `allowed_figures`.
+- `attribution` rejects explicit wrong-owner claims even alongside a correct one;
+  nuanced ownership still requires semantic judgement.
+- `require_regex`, `forbid_regex` and optional `bullets` enforce authored contracts.
+  Regex cannot establish arbitrary semantic truth.
+- Global bans catch placeholders/filler/reasoning leaks. Resolved policy length
+  is soft unless `enforce_length` is set.
 
-Providers available today: `openrouter`, `gemini`, `openai` (any
-OpenAI-compatible base URL, set `baseUrl`), `anthropic`, `mock`. A new vendor is
-one function in `lib/providers.mjs`; nothing else changes.
+The judge receives profile, screen, summary, pinned facts, transcript, full system
+instruction, requested settings, resolved policy and a task-specific requirement.
+It grades relevance, factuality, topic tracking, memory, attribution, handling and
+settings; validates every required 0–5 score and a pass/fail verdict; and must
+provide a short evidence-based explanation. Invalid judging is an error.
 
-To compare two models on identical prompts, run both and diff the JSON — the
-scenario ids and the graders are the same on either side.
+## Flags and model comparison
 
-```bash
-node scripts/qa-eval/run.mjs --model deepseek-v4-flash --repeat 3
-node scripts/qa-eval/run.mjs --model gemini-2.5-flash  --repeat 3
-```
+`--model`, `--judge` accept a registry key in `models.json` or `provider:model-slug`.
+`--tier smoke|release`, `--suites a,b`, `--only id,id`, `--repeat N`,
+`--concurrency N`, `--out DIR`, `--dry`, `--no-sanitize`, `--mechanical-only`,
+`--replay FILE`, and the three budget flags above are supported. Typos and invalid
+counts fail before model dispatch. `--only` overrides the smoke subset.
 
-`--repeat` runs each scenario N times, which is how you tell a real regression
-from sampling noise.
-
-## Flags
-
-| Flag | Meaning |
-| --- | --- |
-| `--model <key\|provider:slug>` | model under test (default `deepseek-v4-flash`) |
-| `--judge <key\|provider:slug>` | second model scores the subjective dimensions |
-| `--suites <a,b\|all>` | suite basenames |
-| `--only <id,id>` | specific scenarios |
-| `--repeat <n>` | repeat each scenario (variance) |
-| `--concurrency <n>` | parallel requests, default 4 |
-| `--out <dir>` | report directory |
-| `--dry` | build prompts, print them, call nothing |
-| `--no-sanitize` | grade raw output instead of post-sanitizer output |
-
-## How grading works
-
-Everything mechanical is checked deterministically, so two runs are comparable
-and no judge is in the loop for facts:
-
-- `must_include` / `must_include_any` / `must_not_include` — recall and scope,
-  with figures compared by value, so `$180K`, `$180,000` and `180k` all match.
-- `no_invented_figures` — every number in the answer must appear in the
-  transcript, screen content or pinned context. This is the hallucination gate.
-- `attribution` — finds a claim in the answer and inspects the names around it;
-  a wrong name near the claim fails, and the right one can be required.
-- `require_regex` / `forbid_regex` — shape checks (leads with yes/no, replies in
-  the speaker's language, never echoes an injected instruction).
-- Global bans applied to every answer regardless of scenario: bracket
-  placeholders, filler openers, AI self-reference, leaked reasoning, "fire away".
-- Band adherence against the policy the core resolved for that turn — reported
-  as a soft note unless the scenario sets `enforce_length`.
-
-Answers are graded **after** `sanitize_response_output`, i.e. what the user
-actually sees.
-
-`--judge` adds a second model scoring relevance, factuality, topic tracking,
-memory, attribution and handling 0–5. Use a different model than the one under
-test. Judge failures only fail a scenario when the scenario opts in.
-
-## Adding a scenario
-
-Append to a suite file. The shape:
-
-```jsonc
-{
-  "id": "cm-08",
-  "criterion": "contextual_memory",
-  "title": "What this scenario proves",
-  "profile": { "meeting_type": "business_meeting", "length": "concise" },
-  "history": [ { "speaker": "interviewer", "text": "…" } ],
-  "pinned":  [ { "speaker": "interviewer", "text": "…" } ],
-  "screen_context": "…",
-  "turn": { "speaker": "interviewer", "text": "the thing just said" },
-  "expect": { "must_include": ["…"], "no_invented_figures": true },
-  "judge":  { "expectation": "what a good reply must do" }
-}
-```
-
-Turn timestamps default to five seconds apart. Set `at_ms` explicitly when the
-scenario is about near-simultaneous speech — the cross-speaker duplicate rule is
-timestamp-sensitive. Categories and intents are classified by the core unless
-you override them, exactly as in the app.
-
-## The other half
-
-`shared/crates/core/tests/qa_context_probes.rs` grades the *input* rather than
-the model: whether an early fact is still reachable, whether the prompt stays
-inside its budget, whether both speakers survive. Run it with:
-
-```bash
-MEETINGFLOW_QA_PROBES=1 cargo test -p meeting-flow-core --test qa_context_probes
-```
+Compare candidates with identical versioned inputs; review changed answers and
+critical failures rather than ranking by an aggregate percentage. Keep held-out
+human-reviewed cases and periodically compare the judge against human labels.
+The old `compare-answer-models.sh` is explicitly mechanical-only, so its outputs
+are diagnostic and cannot establish release readiness.

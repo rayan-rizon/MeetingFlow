@@ -63,6 +63,14 @@ final class ReleaseSettingsDeterministicMatrixTests: XCTestCase {
         XCTAssertEqual(combinations, MeetingType.allCases.count * ResponseTone.allCases.count * ResponseLength.allCases.count)
     }
 
+    func testEvaluationVariantPreservesModelInputFacts() {
+        let profile = UserProfile(role: "Engineer", extraContext: "Latency fell by 35%.")
+        let variant = profile.evaluationVariant(suiteName: "Tone", variantIndex: 1, totalVariants: 5)
+        XCTAssertEqual(variant.extraContext, profile.extraContext)
+        XCTAssertEqual(variant.resumeText, profile.resumeText)
+        XCTAssertNotEqual(variant.id, profile.id)
+    }
+
     func testLunaIsPrimaryAndDeepSeekIsTheFallbackWithCurrentSlugs() {
         XCTAssertEqual(AppConfig.primaryGeminiModel, .gpt6Luna)
         XCTAssertEqual(AppConfig.fallbackGeminiModel, .deepSeekV4Flash)

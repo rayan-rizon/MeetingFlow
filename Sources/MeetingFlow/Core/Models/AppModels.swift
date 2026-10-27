@@ -919,12 +919,8 @@ public extension UserProfile {
         variant.id = UUID()
         variant.profileName = "\(profileName)_\(suiteName)_v\(variantIndex)"
 
-        let suffix = "Evaluation variant \(variantIndex) of \(totalVariants) for \(suiteName)."
-        if variant.extraContext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            variant.extraContext = suffix
-        } else {
-            variant.extraContext = variant.extraContext + " " + suffix
-        }
+        // Test identity belongs in metadata; changing context contaminates
+        // comparisons intended to isolate tone, length or formatting.
 
         return variant
     }

@@ -330,7 +330,7 @@ public final class ResponseTestHarness {
     public init(
         responseManager: ResponseManager,
         requestTimeoutSeconds: TimeInterval = 90,
-        maxRetries: Int = 5,
+        maxRetries: Int = 1,
         minRequestIntervalSeconds: TimeInterval = 1.25
     ) {
         self.responseManager = responseManager
@@ -416,6 +416,9 @@ public final class ResponseTestHarness {
                 }
             }
 
+            // Evaluate the actual first generation, not a cached prior test.
+            // Test identifiers must not be appended to the user's context.
+            await ResponseCache.shared.clearAll()
             var resolvedResponse: AIResponse?
             var resolvedError: String?
 

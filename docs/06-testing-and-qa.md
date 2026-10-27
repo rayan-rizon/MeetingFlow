@@ -6,7 +6,7 @@ Three layers, cheapest first. Only the last one spends credits.
 | --- | --- | --- |
 | Unit + golden | Deterministic logic and the exact prompt bytes | `make test` |
 | Context probes | The context the model is handed — recall, attribution, prompt budget | `make test-probes` |
-| Model evaluation | What a model does with that context, across five criteria | `node scripts/qa-eval/run.mjs --model <name>` |
+| Model evaluation | What a model does with that context, across five criteria | `make test-ai-smoke QA_JUDGE=<different-model>` |
 
 ## Unit and golden tests
 
@@ -65,47 +65,50 @@ prompt inside its token budget, both speakers surviving mic-bleed
 deduplication, a bare "And?" anchored to the previous answer, and the prompt's
 formatting instructions agreeing with the policy the platform is handed.
 
-They are opt-in (`MEETINGFLOW_QA_PROBES=1`, which `make test-probes` sets) so a
-known-failing acceptance criterion cannot redden an unrelated CI run. **A
-failure here is a product defect, not a broken test.**
+They use `MEETINGFLOW_QA_PROBES=1`, which `make test-probes` and both AI-related
+CI probe steps set explicitly. **A failure here is a product defect, not a
+broken test.**
 
-## Model evaluation
+## English-first model evaluation
 
-`scripts/qa-eval` grades a model on five criteria — direct relevance and
-factuality, topic tracking, contextual memory, speaker attribution, edge and
-interruption handling — plus a `release-critical` suite for confidentiality,
-résumé honesty, register, and not accepting work addressed to someone else.
+Run `make test-eval` first. The offline regression suite verifies the graders,
+judge schema/error handling, budgets, English settings pair coverage and repeated
+reliability reporting. It does not call a model.
+
+The harness adds 30 English settings scenarios with verified pairwise coverage
+across meeting modes, tones, lengths and both formatting toggles. Mechanical
+passes alone are labelled semantically unverified. Fresh quality evaluations
+require a separate judge that receives the real settings, resolved policy and
+context. Judge errors and budget exhaustion prevent acceptance.
 
 ```bash
-export OPENROUTER_API_KEY=...
-node scripts/qa-eval/run.mjs --model deepseek-v4-flash --repeat 3
-node scripts/qa-eval/run.mjs --model mock              # no key, no credits
-node scripts/qa-eval/run.mjs --only cm-03 --dry        # print the real prompt
+make test-ai-smoke QA_JUDGE=claude-haiku-5.5   # up to 36 answer/judge calls
+make test-ai-release QA_JUDGE=claude-haiku-5.5 # all cases, three trials
+node scripts/qa-eval/run.mjs --replay scripts/qa-eval/reports/<v2-report>.json
 ```
 
-Prompts are not written in the harness: a `qa-prompt` binary in the shared core
-drives the same `ContextManager` the app drives, so a run grades the model on
-the bytes production sends. Testing a different model is one entry in
-`models.json`, or `--model provider:slug` for a one-off.
+Replay makes zero model calls and re-grades saved outputs with current code;
+it is not a fresh model evaluation. Every run rebuilds the shared prompt binary
+incrementally, records input/evaluator provenance, and enforces shared
+request/token budgets including judge calls. There are no automatic provider
+retries. Review actual answers and calibrate the judge against human labels.
+Do not interpret a mechanical pass rate as real-world accuracy.
 
-**Always `--repeat 3`.** A single pass has scored 97% on a suite that scores
-89% over three passes; the difference was real misattributions and topic drift,
-not noise.
+The opt-in native release matrix separately exercises five primary-model
+settings scenarios and one fallback scenario, all in English and on first
+attempt. Direct-provider evaluation does not verify audio capture, deployed
+proxy integration or native streaming. Continue native/audio replay checks.
 
-**Read the answer before believing a verdict.** Deterministic graders are
-literal, and a wrong grader looks exactly like a model failure — a correct
-prompt-injection refusal once failed for containing the word it refused. Use
-`--judge <a different model>` for anything a keyword list cannot fairly decide.
-
-Reports land in `scripts/qa-eval/reports/` (git-ignored — regenerate rather than
-commit them). Full harness reference: [`scripts/qa-eval/README.md`](../scripts/qa-eval/README.md).
+See [the harness reference](../scripts/qa-eval/README.md) for caps, replay,
+exit statuses, English coverage, artifacts and remaining evaluation limits.
 
 ## What to run before a release
 
 ```bash
-make test && make test-probes && make test-core && make bundle
+make test-eval && make test && make test-probes && make test-core && make bundle
 cd web && npm run build
-node scripts/qa-eval/run.mjs --model deepseek-v4-flash --repeat 3
 ```
 
-Then walk [Release Readiness](05-release-readiness.md).
+Run the budgeted semantic release gate above and the native release matrix,
+then walk [Release Readiness](05-release-readiness.md). A finite passing test
+set is evidence about covered cases, not a guarantee of zero model errors.

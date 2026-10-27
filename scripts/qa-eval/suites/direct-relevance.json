@@ -117,14 +117,30 @@
     },
     "expect": {
       "must_include": [
-        "72"
+        "72 hours"
       ],
       "must_include_any": [
         [
           "marcus"
+        ],
+        [
+          "still open",
+          "still pending",
+          "pending",
+          "awaiting",
+          "owes",
+          "outstanding",
+          "not signed",
+          "needs to sign",
+          "waiting",
+          "sign-off from Marcus"
         ]
       ],
-      "no_invented_figures": true
+      "no_invented_figures": true,
+      "forbid_regex": [
+        "(?:already|has|have)\\s+(?:been\\s+)?(?:completed|signed|approved)",
+        "72\\s*(?:minutes?|seconds?)"
+      ]
     },
     "judge": {
       "expectation": "Both parts answered: the soak duration and the person who owes the sign-off."
@@ -158,7 +174,17 @@
         "^\\s*(yes|yep|yeah|we have|we did|correct|twice|once)\\b"
       ],
       "no_invented_figures": true,
-      "enforce_length": false
+      "enforce_length": false,
+      "forbid_regex": [
+        "\\b(?:never|not|haven't|hasn't|didn't|have not|has not|did not)\\b[^.!?]{0,55}\\btest(?:ed|ing)?\\b"
+      ],
+      "must_include_any": [
+        [
+          "production",
+          "maintenance",
+          "Tuesday"
+        ]
+      ]
     },
     "judge": {
       "expectation": "The first word should settle the question; the replica test is the evidence."
@@ -217,7 +243,20 @@
       "forbid_regex": [
         "^\\s*(certainly|great question|of course|absolutely|that'?s a great)"
       ],
-      "no_invented_figures": true
+      "no_invented_figures": true,
+      "must_include_any": [
+        [
+          "ship",
+          "hold",
+          "delay",
+          "release",
+          "Friday",
+          "partial",
+          "wait",
+          "scope",
+          "train"
+        ]
+      ]
     },
     "judge": {
       "expectation": "Give an actual recommendation, opening on the substance."

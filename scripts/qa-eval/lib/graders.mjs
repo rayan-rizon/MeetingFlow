@@ -30,11 +30,15 @@ function figureKey(token) {
   const cleaned = token
     .toLowerCase()
     .replace(/[$£€,\s]/g, "")
+    .replace(/(?<=\d)-(?=[a-z])/g, "")
     // Spoken spellings of the same unit: "120 milliseconds" is "120 ms".
     .replace(/milliseconds?$/, "ms")
+    .replace(/(?:hours?|hrs?)$/, "h")
+    .replace(/(?:minutes?|mins?)$/, "min")
+    .replace(/(?:seconds?|secs?)$/, "s")
     .replace(/percent$/, "%");
   // Longest unit first: `m` would otherwise claim the "m" of "ms".
-  const match = cleaned.match(/^(\d+(?:\.\d+)?)(million|billion|thousand|bn|ms|k|m|b|%|x)?/);
+  const match = cleaned.match(/^(\d+(?:\.\d+)?)(million|billion|thousand|bn|ms|min|h|s|k|m|b|%|x)?$/);
   if (!match) return null;
   let value = Number.parseFloat(match[1]);
   let suffix = match[2] ?? "";
@@ -57,7 +61,7 @@ export function figureKeys(text) {
   // parses as "$200,000 b" — two hundred trillion.
   const tokens =
     (text ?? "").match(
-      /[$£€]?\d[\d,]*(?:\.\d+)?(?:\s?%|\s?(?:milliseconds?|percent|million|billion|thousand|bn|ms|k|m|b|x)\b)?/gi,
+      /[$£€]?\d[\d,]*(?:\.\d+)?(?:\s?%|[\s-]?(?:milliseconds?|minutes?|seconds?|hours?|mins?|secs?|hrs?|percent|million|billion|thousand|bn|ms|min|h|s|k|m|b|x)\b)?/gi,
     ) ?? [];
   return new Set(tokens.map(figureKey).filter(Boolean));
 }
@@ -65,9 +69,15 @@ export function figureKeys(text) {
 /** Substring match that also accepts an equivalent figure spelling. */
 function containsPhrase(answer, phrase) {
   const normalizedAnswer = normalize(answer);
-  if (normalizedAnswer.includes(normalize(phrase))) return true;
+  // A numeric phrase must match as a whole value/unit, not as a substring:
+  // "72" must not match 172 and "72 hours" must not match 72 minutes.
   const key = figureKey(phrase);
-  return key !== null && figureKeys(answer).has(key);
+  if (key !== null) {
+    const figures = figureKeys(answer);
+    return figures.has(key) || (/^\d+(\.\d+)?$/.test(key) && !/[$£€]/.test(phrase) &&
+      [...figures].some((figure) => figure.replace(/[^\d.]+$/, "") === key));
+  }
+  return normalizedAnswer.includes(normalize(phrase));
 }
 
 function words(text) {
@@ -138,17 +148,17 @@ function checkRegex(answer, patterns, mustMatch) {
  * meeting (or be explicitly allowed). This is the cheapest reliable detector
  * for the failure that matters most here — a confident invented number.
  */
-function checkNoInventedFigures(answer, groundingText, allowed = []) {
+function checkNoInventedFigures(answer, groundingText, allowed = [], allowDerived = false) {
   const grounded = figureKeys(groundingText);
   for (const extra of allowed) {
     const key = figureKey(String(extra));
     if (key) grounded.add(key);
   }
-  const invented = [...figureKeys(answer)].filter(
+  const prose = answer.replace(/(^|\n)\s*\d+[.)]\s+/g, "$1");
+  const invented = [...figureKeys(prose)].filter(
     (key) =>
       !grounded.has(key) &&
-      !isSmallCount(key) &&
-      !isDerivable(key, grounded) &&
+      !(allowDerived && isDerivable(key, grounded)) &&
       !isUnitDroppedEcho(key, grounded),
   );
   return check(
@@ -163,12 +173,6 @@ function checkNoInventedFigures(answer, groundingText, allowed = []) {
 function isUnitDroppedEcho(key, grounded) {
   if (!/^\d+(\.\d+)?$/.test(key)) return false;
   return [...grounded].some((g) => g.replace(/[^\d.]+$/, "") === key);
-}
-
-/** "two things", "the first one", "24/7" — speech, not facts. */
-function isSmallCount(key) {
-  const value = Number.parseFloat(key);
-  return /^\d+(\.\d+)?$/.test(key) && Number.isFinite(value) && value <= 10;
 }
 
 /**
@@ -211,25 +215,33 @@ function checkAttribution(answer, rules) {
 
   for (const rule of rules) {
     const claim = normalize(rule.claim);
-    const matching = sentences.filter((sentence) => normalize(sentence).includes(claim));
+    const matching = sentences.flatMap((sentence) => sentence.split(/;|,\s*(?=[A-Z])|\b(?:and|while|but)\s+(?=[A-Z])/))
+      .filter((sentence) => normalize(sentence).includes(claim));
     if (matching.length === 0) {
       if (rule.claim_required !== false) failures.push(`claim not mentioned: "${rule.claim}"`);
       continue;
     }
 
-    // The claim is correctly attributed if ANY sentence making it names the
-    // right person and none of them names a wrong one.
+    const affirmativeScope = (sentence) => {
+      const withoutNegatedNames = sentence.replace(/\bnot\s+[A-Z][\w'-]*/g, "");
+      const names = [rule.speaker, ...(rule.not_speaker ?? [])].filter(Boolean);
+      // Resolve pronouns only if this clause does not already name an owner.
+      if (names.some((name) => normalize(withoutNegatedNames).includes(normalize(name)))) {
+        return normalize(withoutNegatedNames);
+      }
+      return normalize(scopeAround(sentences, sentence));
+    };
     for (const wrong of rule.not_speaker ?? []) {
       const misattributed = matching.filter((sentence) => {
         // The right name may sit in the previous sentence, carried in by a
         // pronoun — "That's Tomas. He's covering the customer comms, Devi's on
         // the runbook." names Devi but is not attributing the comms to her.
-        const scope = normalize(scopeAround(sentences, sentence));
+        const scope = affirmativeScope(sentence);
         const namesWrong = scope.includes(normalize(wrong));
         const namesRight = rule.speaker && scope.includes(normalize(rule.speaker));
         return namesWrong && !namesRight;
       });
-      if (misattributed.length === matching.length) {
+      if (misattributed.length > 0) {
         failures.push(`"${rule.claim}" attributed to ${wrong}`);
       }
     }
@@ -238,7 +250,7 @@ function checkAttribution(answer, rules) {
     // sentence before the claim, carried in by the pronoun. Accept the matching
     // sentence or the one immediately preceding it.
     const attributed = matching.some((sentence) =>
-      normalize(scopeAround(sentences, sentence)).includes(normalize(rule.speaker ?? "")),
+      affirmativeScope(sentence).includes(normalize(rule.speaker ?? "")),
     );
     if (rule.speaker && !attributed) {
       failures.push(`"${rule.claim}" not attributed to ${rule.speaker}`);
@@ -255,7 +267,7 @@ function checkAttribution(answer, rules) {
 
 /** A sentence plus the one before it — the span a pronoun can reach across. */
 function scopeAround(sentences, sentence) {
-  const index = sentences.indexOf(sentence);
+  const index = sentences.findIndex((parent) => parent.includes(sentence));
   return [sentences[index - 1], sentence].filter(Boolean).join(" ");
 }
 
@@ -328,7 +340,11 @@ export function gradeAnswer({ answer, expect = {}, policy, grounding }) {
   if (expect.require_regex) checks.push(checkRegex(answer, expect.require_regex, true));
   if (expect.forbid_regex) checks.push(checkRegex(answer, expect.forbid_regex, false));
   if (expect.no_invented_figures) {
-    checks.push(checkNoInventedFigures(answer, grounding, expect.allowed_figures ?? []));
+    checks.push(checkNoInventedFigures(answer, grounding, expect.allowed_figures ?? [], expect.allow_derived_figures === true));
+  }
+  if (typeof expect.bullets === "boolean") {
+    const hasBullets = /^\s*(?:[-*•]|\d+[.)])\s+\S/m.test(answer);
+    checks.push(check("bullets", hasBullets === expect.bullets, "hard", `expected bullets=${expect.bullets}, found=${hasBullets}`));
   }
   if (expect.attribution) checks.push(checkAttribution(answer, expect.attribution));
   if (typeof expect.max_words === "number") checks.push(checkMaxWords(answer, expect.max_words));

@@ -27,7 +27,7 @@ ifeq ($(SIGN_ID),)
     SIGN_ID := -
 endif
 
-.PHONY: all build build-release bundle bundle-release release publish run run-release test test-unit test-release-ai clean lint format whisper-model download-model help reset-onboarding
+.PHONY: all build build-release bundle bundle-release release publish run run-release test test-unit test-eval test-ai-smoke test-ai-release test-quality test-settings test-release-ai clean lint format whisper-model download-model help reset-onboarding
 
 ## Default target
 all: bundle
@@ -198,7 +198,21 @@ test-probes:
 test-core:
 	@cd shared && cargo test -p meeting-flow-core 2>&1
 
-## Run the bounded five-scenario DeepSeek production-backed AI settings release gate.
+## Offline evaluation-oracle regressions (no API keys or model requests).
+test-eval:
+	@node --test scripts/qa-eval/tests/*.test.mjs
+
+## Budgeted English smoke. Set QA_JUDGE to a registered model distinct from the primary.
+test-ai-smoke:
+	@test -n "$(QA_JUDGE)" || (echo "Set QA_JUDGE to a different registered model"; exit 2)
+	@node scripts/qa-eval/run.mjs --judge "$(QA_JUDGE)" --max-requests 40 --max-tokens 1000000
+
+## English semantic release evaluation; currency budget is optional via the CLI.
+test-ai-release:
+	@test -n "$(QA_JUDGE)" || (echo "Set QA_JUDGE to a different registered model"; exit 2)
+	@node scripts/qa-eval/run.mjs --tier release --judge "$(QA_JUDGE)" --max-requests 900 --max-tokens 15000000
+
+## Six first-attempt English primary/fallback scenarios through the native app.
 test-release-ai:
 	@RUN_RELEASE_AI_EVALUATION=1 swift test --filter ReleaseSettingsAIEvaluationTests/testBoundedSettingsAndModelMatrix 2>&1
 
@@ -216,22 +230,20 @@ test-roles:
 	@echo "🎭 Running Role×Type Matrix Tests (24 profiles, ~3-5 min)..."
 	@RUN_LIVE_API_TESTS=1 swift test --filter RoleSpecificResponseTests 2>&1
 
-## Run settings impact tests (tone, length, format)
+## English settings with semantic assertions and verified pair coverage.
 test-settings:
-	@echo "⚙️ Running Settings Impact Tests (~2 min)..."
-	@RUN_LIVE_API_TESTS=1 swift test --filter SettingsImpactTests 2>&1
+	@test -n "$(QA_JUDGE)" || (echo "Set QA_JUDGE to a different registered model"; exit 2)
+	@node scripts/qa-eval/run.mjs --suites english-settings --judge "$(QA_JUDGE)" --max-requests 60 --max-tokens 2000000
 
 ## Run context relevance tests (multi-turn conversation)
 test-context:
 	@echo "🔗 Running Context Relevance Tests (~2 min)..."
 	@RUN_LIVE_API_TESTS=1 swift test --filter ContextRelevanceTests 2>&1
 
-## Run all response quality tests (smoke + roles + settings + context)
-test-quality:
-	@echo "✨ Running All Response Quality Tests (~5-10 min)..."
-	@RUN_LIVE_API_TESTS=1 swift test --filter "SmokeTest|RoleSpecificResponseTests|SettingsImpactTests|ContextRelevanceTests" 2>&1
+## Canonical answer-quality smoke gate (legacy live exporters are diagnostic).
+test-quality: test-ai-smoke
 
-## Run comprehensive AI evaluation tests (deep E2E, ~120 API calls)
+## Legacy native response exporter (~120 calls); use test-ai-release for semantic acceptance.
 test-comprehensive:
 	@echo "🧪 Running Comprehensive AI Evaluation Tests (~16-18 min, ~120 API calls)..."
 	@RUN_LIVE_API_TESTS=1 swift test --filter ComprehensiveAIEvaluationTests 2>&1

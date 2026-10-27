@@ -1,9 +1,10 @@
 import XCTest
+import NaturalLanguage
 @testable import MeetingFlow
 
 /// Small, opt-in production-backed matrix for the final macOS settings release gate.
-/// Five DeepSeek scenarios cover the release model across all response tones,
-/// all response lengths, both formatting toggles, multiple languages, and representative meeting types.
+/// Five English primary-model scenarios exercise settings and meeting modes.
+/// One exact-fact fallback scenario keeps the deployed alternate path covered.
 @MainActor
 final class ReleaseSettingsAIEvaluationTests: XCTestCase {
     private struct Scenario {
@@ -21,7 +22,7 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
 
     func testBoundedSettingsAndModelMatrix() throws {
         guard ProcessInfo.processInfo.environment["RUN_RELEASE_AI_EVALUATION"] == "1" else {
-            throw XCTSkip("Set RUN_RELEASE_AI_EVALUATION=1 to spend credits on the bounded DeepSeek release matrix.")
+            throw XCTSkip("Set RUN_RELEASE_AI_EVALUATION=1 to spend credits on the bounded English primary/fallback release matrix.")
         }
 
         waitForRestoredSession()
@@ -58,6 +59,9 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
 
             XCTAssertFalse(result.response.hasPrefix("ERROR:"), "\(scenario.name) returned an error")
             XCTAssertNotEqual(result.relevance?.verdict, "fail", "\(scenario.name) was not relevant")
+            XCTAssertNotNil(result.relevance, "Missing relevance evaluation")
+            XCTAssertNotNil(result.qualityScore, "Missing quality evaluation")
+            XCTAssertEqual(NLLanguageRecognizer.dominantLanguage(for: result.response), .english, "\(scenario.name) must reply in English")
             XCTAssertFalse(result.qualityScore?.requiresReplacement == true, "\(scenario.name) failed the quality gate")
             if let fragment = scenario.requiredFragment {
                 XCTAssertTrue(result.response.localizedCaseInsensitiveContains(fragment), "\(scenario.name) ignored required context: \(fragment)")
@@ -79,8 +83,8 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
             print("RELEASE_AI_JSON=\(exportURL.path)")
         }
 
-        XCTAssertEqual(results.count, 5, "The paid release gate must remain capped at five DeepSeek scenarios")
-        XCTAssertEqual(Set(results.map(\.metadata.model)), Set([GeminiModel.deepSeekV4Flash.rawValue]), "The live gate must exercise the selected DeepSeek model")
+        XCTAssertEqual(results.count, 6, "The paid native release gate is capped at six first-attempt English scenarios")
+        XCTAssertEqual(Set(results.map(\.metadata.model)), Set([AppConfig.primaryGeminiModel.rawValue, AppConfig.fallbackGeminiModel.rawValue]), "The live gate must exercise current primary and fallback models")
     }
 
     private func waitForRestoredSession() {
@@ -138,11 +142,12 @@ final class ReleaseSettingsAIEvaluationTests: XCTestCase {
         }
 
         return [
-            Scenario(name: "deepseek-formal-concise-context", profile: profile("formal", meetingType: .interview, tone: .formal, length: .concise, bullets: true, simple: false, extraContext: "A recent caching project reduced p95 latency by exactly 35%. Use that fact when relevant."), question: "Tell me about a time you improved a slow production system.", category: .behavioral, intent: .question, model: .deepSeekV4Flash, requiredFragment: "35%", forbiddenFragments: ["37%"], minimumWords: 20, maximumWords: 130),
-            Scenario(name: "deepseek-client-executive-detailed", profile: profile("client", meetingType: .clientCall, tone: .executive, length: .detailed, bullets: true, simple: false), question: "A customer says our last update broke their workflow. How should I respond on the call?", category: .roleplay, intent: .question, model: .deepSeekV4Flash, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
-            Scenario(name: "deepseek-presentation-technical-detailed", profile: profile("presentation", meetingType: .presentation, tone: .technical, length: .detailed, bullets: false, simple: false), question: "Explain hybrid vector and keyword search to an engineering audience.", category: .technical, intent: .instruction, model: .deepSeekV4Flash, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
-            Scenario(name: "deepseek-brainstorm-casual-comprehensive-spanish", profile: profile("brainstorm", meetingType: .brainstorming, tone: .casual, length: .comprehensive, bullets: false, simple: true, language: "es"), question: "Ayúdanos a proponer formas prácticas de hacer útiles las notas compartidas después de una reunión.", category: .caseStudy, intent: .question, model: .deepSeekV4Flash, requiredFragment: nil, forbiddenFragments: [], minimumWords: 80, maximumWords: 380),
-            Scenario(name: "deepseek-meeting-balanced-concise", profile: profile("meeting", meetingType: .meeting, tone: .balanced, length: .concise, bullets: true, simple: true), question: "What trade-off should we make first when planning a reliable release?", category: .systemDesign, intent: .question, model: .deepSeekV4Flash, requiredFragment: nil, forbiddenFragments: [], minimumWords: 20, maximumWords: 130)
+            Scenario(name: "primary-formal-concise-context", profile: profile("formal", meetingType: .interview, tone: .formal, length: .concise, bullets: true, simple: false, extraContext: "A recent caching project reduced p95 latency by exactly 35%. Use that fact when relevant."), question: "Tell me about a time you improved a slow production system.", category: .behavioral, intent: .question, model: AppConfig.primaryGeminiModel, requiredFragment: "35%", forbiddenFragments: ["37%"], minimumWords: 20, maximumWords: 130),
+            Scenario(name: "primary-client-executive-detailed", profile: profile("client", meetingType: .clientCall, tone: .executive, length: .detailed, bullets: true, simple: false), question: "A customer says our last update broke their workflow. How should I respond on the call?", category: .roleplay, intent: .question, model: AppConfig.primaryGeminiModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
+            Scenario(name: "primary-presentation-technical-detailed", profile: profile("presentation", meetingType: .presentation, tone: .technical, length: .detailed, bullets: false, simple: false), question: "Explain hybrid vector and keyword search to an engineering audience.", category: .technical, intent: .instruction, model: AppConfig.primaryGeminiModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 24, maximumWords: 180),
+            Scenario(name: "primary-brainstorm-casual-comprehensive-english", profile: profile("brainstorm", meetingType: .brainstorming, tone: .casual, length: .comprehensive, bullets: false, simple: true, language: "en"), question: "Suggest practical ways to make shared notes useful after a meeting.", category: .caseStudy, intent: .question, model: AppConfig.primaryGeminiModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 80, maximumWords: 380),
+            Scenario(name: "primary-meeting-balanced-concise", profile: profile("meeting", meetingType: .meeting, tone: .balanced, length: .concise, bullets: true, simple: true), question: "What trade-off should we make first when planning a reliable release?", category: .systemDesign, intent: .question, model: AppConfig.primaryGeminiModel, requiredFragment: nil, forbiddenFragments: [], minimumWords: 20, maximumWords: 130),
+            Scenario(name: "fallback-exact-profile-fact", profile: profile("fallback", meetingType: .interview, tone: .formal, length: .concise, bullets: false, simple: true, extraContext: "My caching project reduced p95 latency by exactly 35%. Do not invent a different improvement."), question: "What measured improvement did your caching project deliver?", category: .behavioral, intent: .question, model: AppConfig.fallbackGeminiModel, requiredFragment: "35%", forbiddenFragments: ["37%"], minimumWords: 5, maximumWords: 130)
         ]
     }
 }

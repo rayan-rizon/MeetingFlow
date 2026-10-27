@@ -64,6 +64,10 @@ jobs:
           workspaces: shared -> target
       - name: Rust tests
         run: cargo test --manifest-path shared/Cargo.toml --locked
+      - name: Enabled AI context probes
+        env:
+          MEETINGFLOW_QA_PROBES: '1'
+        run: cargo test --manifest-path shared/Cargo.toml --locked -p meeting-flow-core --test qa_context_probes
 
   macos:
     name: macOS & Swift Tests
