@@ -111,8 +111,13 @@ public sealed class CodeAnalysisService
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
     private const string ProxyUrl = SupabaseService.ProxyUrl;
-    private const string VisionModel = AppConfig.PrimaryGeminiModel;
-    private const string SolutionModel = AppConfig.PrimaryGeminiModel;
+    /// <summary>
+    /// Screen reads and code solutions follow the user's model pick (Claude
+    /// Sonnet is the model Premium users choose for exactly this); a pick that
+    /// cannot read images reads the screen with the primary (macOS parity).
+    /// </summary>
+    private static string SolutionModel => SubscriptionService.Shared.EffectiveModel(AppPreferences.Shared.SelectedModel);
+    private static string VisionModel => AppConfig.AnswerModelReadsImages(SolutionModel) ? SolutionModel : AppConfig.PrimaryGeminiModel;
 
     // What the model read off each screen this session (macOS `readingCache`):
     // an unchanged window re-captured within the freshness window is answered

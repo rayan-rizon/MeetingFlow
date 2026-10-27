@@ -1,5 +1,5 @@
 {
-  "$comment": "Model registry for the QA harness. Adding a model to test is one entry here \u2014 nothing else in the harness changes. `provider` picks an adapter in lib/providers.mjs.",
+  "$comment": "Model registry for the QA harness. Adding a model to test is one entry here — nothing else in the harness changes. `provider` picks an adapter in lib/providers.mjs.",
   "deepseek-v4-flash": {
     "label": "DeepSeek V4 Flash 0731 (production fallback)",
     "provider": "openrouter",
@@ -28,6 +28,79 @@
       }
     }
   },
+  "claude-haiku-5.5": {
+    "label": "Claude Haiku 5.5 (selectable, every plan)",
+    "provider": "openrouter",
+    "model": "anthropic/claude-haiku-5.5",
+    "apiKeyEnv": "OPENROUTER_API_KEY",
+    "notes": "Selectable since 2026-10-27. `body.provider` mirrors the proxy's Anthropic routing (answer-models.ts). The proxy also marks the system prompt with cache_control; this harness does not, so reported cost is the uncached ceiling.",
+    "body": {
+      "provider": {
+        "data_collection": "deny",
+        "allow_fallbacks": true,
+        "max_price": {
+          "prompt": 0.15,
+          "completion": 0.7
+        },
+        "order": [
+          "anthropic",
+          "amazon-bedrock",
+          "google-vertex"
+        ]
+      }
+    },
+    "minOutputTokens": 256
+  },
+  "deepseek-v4.1-flash": {
+    "label": "DeepSeek V4.1 Flash (selectable, every plan)",
+    "provider": "openrouter",
+    "model": "deepseek/deepseek-v4.1-flash",
+    "apiKeyEnv": "OPENROUTER_API_KEY",
+    "notes": "Selectable since 2026-10-27. Latency-sorted under the fast-tier price ceiling, as the proxy routes it."
+  },
+  "glm-5.3-flash": {
+    "label": "GLM 5.3 Flash (selectable, every plan)",
+    "provider": "openrouter",
+    "model": "z-ai/glm-5.3-flash",
+    "apiKeyEnv": "OPENROUTER_API_KEY",
+    "notes": "Selectable since 2026-10-27. Latency-sorted under the fast-tier price ceiling, as the proxy routes it.",
+    "reasoningEffort": "low",
+    "minOutputTokens": 1024,
+    "body": {
+      "provider": {
+        "data_collection": "deny",
+        "allow_fallbacks": true,
+        "max_price": {
+          "prompt": 0.15,
+          "completion": 0.7
+        }
+      }
+    }
+  },
+  "claude-sonnet-5.5": {
+    "label": "Claude Sonnet 5.5 (Premium plan)",
+    "provider": "openrouter",
+    "model": "anthropic/claude-sonnet-5.5",
+    "apiKeyEnv": "OPENROUTER_API_KEY",
+    "notes": "Premium-only since 2026-10-27. Price ceiling $2.20/$11.00 per 1M (answer-models.ts); reported cost is uncached.",
+    "body": {
+      "provider": {
+        "data_collection": "deny",
+        "allow_fallbacks": true,
+        "max_price": {
+          "prompt": 2.2,
+          "completion": 11.0
+        },
+        "order": [
+          "anthropic",
+          "amazon-bedrock",
+          "google-vertex"
+        ]
+      }
+    },
+    "reasoningEffort": "low",
+    "minOutputTokens": 1024
+  },
   "ox-alpha": {
     "label": "Stealth Ox Alpha (free)",
     "provider": "openrouter",
@@ -35,7 +108,7 @@
     "apiKeyEnv": "OPENROUTER_API_KEY",
     "disableReasoning": false,
     "minOutputTokens": 2048,
-    "notes": "Free stealth model on OpenRouter. Its endpoint refuses reasoning:false, and reasoning spends the band budget before any answer is emitted \u2014 hence the output floor. Registered for evaluation only."
+    "notes": "Free stealth model on OpenRouter. Its endpoint refuses reasoning:false, and reasoning spends the band budget before any answer is emitted — hence the output floor. Registered for evaluation only."
   },
   "gemini-2.5-flash": {
     "label": "Gemini 2.5 Flash",

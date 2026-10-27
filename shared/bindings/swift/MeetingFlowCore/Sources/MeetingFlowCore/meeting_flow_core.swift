@@ -6610,17 +6610,20 @@ extension FollowUpRecoveryMode: Equatable, Hashable {}
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 /**
- * The models that generate answers. Both are served through OpenRouter by the
- * `ai-proxy` Edge Function. The type keeps its historical `GeminiModel` name
- * because every platform binding is generated from it; there are no Gemini
- * models any more (removed 2026-09-24 after the qa-eval comparison: GPT-6
- * Luna 168/168, DeepSeek V4 Flash 153/168).
+ * The models that generate answers. All are served through OpenRouter by the
+ * `ai-proxy` Edge Function, which owns the price ceiling, provider routing and
+ * plan gating for each (`answer-models.ts`). The type keeps its historical
+ * `GeminiModel` name because every platform binding is generated from it;
+ * there are no Gemini models any more (removed 2026-09-24).
+ *
+ * New variants go at the end: the generated bindings encode variants by
+ * position.
  */
 
 public enum GeminiModel {
     
     /**
-     * Primary: every text job and screen vision.
+     * Default: every text job and screen vision.
      */
     case gpt6Luna
     /**
@@ -6628,6 +6631,22 @@ public enum GeminiModel {
      * take both lanes down.
      */
     case deepSeekV4Flash
+    /**
+     * User-selectable, any plan.
+     */
+    case claudeHaiku55
+    /**
+     * User-selectable, any plan.
+     */
+    case deepSeekV41Flash
+    /**
+     * User-selectable, any plan.
+     */
+    case glm53Flash
+    /**
+     * User-selectable on Premium only: hard coding and reasoning questions.
+     */
+    case claudeSonnet55
 }
 
 
@@ -6645,6 +6664,14 @@ public struct FfiConverterTypeGeminiModel: FfiConverterRustBuffer {
         
         case 2: return .deepSeekV4Flash
         
+        case 3: return .claudeHaiku55
+        
+        case 4: return .deepSeekV41Flash
+        
+        case 5: return .glm53Flash
+        
+        case 6: return .claudeSonnet55
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -6659,6 +6686,22 @@ public struct FfiConverterTypeGeminiModel: FfiConverterRustBuffer {
         
         case .deepSeekV4Flash:
             writeInt(&buf, Int32(2))
+        
+        
+        case .claudeHaiku55:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .deepSeekV41Flash:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .glm53Flash:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .claudeSonnet55:
+            writeInt(&buf, Int32(6))
         
         }
     }
@@ -9058,8 +9101,9 @@ public func codeSolutionPassingCheckCount(solution: CodeSolution) -> UInt32 {
 })
 }
 /**
- * The model to retry on when `model` fails: always the *other* provider, so a
- * provider outage costs one retry rather than the answer.
+ * The model to retry on when `model` fails: always another provider, so a
+ * provider outage costs one retry rather than the answer. GPT-6 Luna (OpenAI)
+ * falls back to DeepSeek; every other model falls back to GPT-6 Luna.
  */
 public func compatibilityFallbackModel(model: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
@@ -9127,21 +9171,6 @@ public func detectSpokenLanguage(text: String, fallback: String) -> String {
     uniffi_meeting_flow_core_fn_func_detect_spoken_language(
         FfiConverterString.lower(text),
         FfiConverterString.lower(fallback),$0
-    )
-})
-}
-public func ensureAmbiguousFollowUpGroundedText(text: String, priorResponse: String?) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_func_ensure_ambiguous_follow_up_grounded_text(
-        FfiConverterString.lower(text),
-        FfiConverterOptionString.lower(priorResponse),$0
-    )
-})
-}
-public func ensureClientCallClientFirstText(text: String) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_func_ensure_client_call_client_first_text(
-        FfiConverterString.lower(text),$0
     )
 })
 }
@@ -9246,6 +9275,9 @@ public func finalizeResponseText(generatedText: String, turn: ConversationTurn, 
  *
  * Measured 2026-09-24, streamed through OpenRouter with a full profile:
  * GPT-6 Luna median 1.2 s / max 1.7 s, DeepSeek median 0.44 s / max 0.64 s.
+ * Streamed 2026-10-27 (short prompts): Haiku 5.5 median 1.1 s / max 1.9 s,
+ * DeepSeek V4.1 0.5 / 1.6 s, GLM 5.3 Flash 1.1 / 1.5 s (reasoning at `low`),
+ * Sonnet 5.5 1.0 / 1.2 s.
  */
 public func firstTokenTimeoutSeconds(model: GeminiModel) -> Double {
     return try!  FfiConverterDouble.lift(try! rustCall() {
@@ -9439,7 +9471,8 @@ public func isStaleProfileKey(key: String, currentHash: String) -> Bool {
  * Step a consistently slow model down to the faster one. DeepSeek V4 Flash
  * reaches its first token in ~0.44 s against GPT-6 Luna's ~1.2 s, at lower
  * accuracy, so this is a responsiveness trade taken only under measured
- * sustained slowness.
+ * sustained slowness. A slow Claude Sonnet steps down to GPT-6 Luna rather
+ * than all the way to the least accurate model.
  */
 public func latencyFallback(model: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
@@ -9691,7 +9724,8 @@ public func qualityRequiresReplacement(score: ResponseQualityScore) -> Bool {
  *
  * A reply that failed the quality checks is retried on the more accurate model
  * whichever model produced it — retrying Luna's miss on DeepSeek would trade a
- * fixable answer for a likelier-wrong one.
+ * fixable answer for a likelier-wrong one. Claude Sonnet is already the most
+ * accurate model, so its miss is retried on Sonnet.
  */
 public func qualityRetryModel(primaryModel: GeminiModel) -> GeminiModel {
     return try!  FfiConverterTypeGeminiModel.lift(try! rustCall() {
@@ -9749,13 +9783,6 @@ public func recoveryTokenBudget(model: GeminiModel, liveTokenBudget: UInt32, pol
         FfiConverterTypeGeminiModel.lower(model),
         FfiConverterUInt32.lower(liveTokenBudget),
         FfiConverterTypeAdaptiveResponsePolicy.lower(policy),$0
-    )
-})
-}
-public func reframeClientCallOpeningText(text: String) -> String {
-    return try!  FfiConverterString.lift(try! rustCall() {
-    uniffi_meeting_flow_core_fn_func_reframe_client_call_opening_text(
-        FfiConverterString.lower(text),$0
     )
 })
 }
@@ -10168,7 +10195,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_code_solution_passing_check_count() != 64018) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model() != 7473) {
+    if (uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model() != 47732) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_compatible_whisper_model() != 19068) {
@@ -10187,12 +10214,6 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_detect_spoken_language() != 58610) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_func_ensure_ambiguous_follow_up_grounded_text() != 30113) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_func_ensure_client_call_client_first_text() != 25176) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_ensure_client_call_plain_language_text() != 43160) {
@@ -10219,7 +10240,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_finalize_response_text() != 56281) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds() != 39687) {
+    if (uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds() != 937) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_fit_response_to_policy() != 31185) {
@@ -10270,7 +10291,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_is_stale_profile_key() != 41532) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_latency_fallback() != 26278) {
+    if (uniffi_meeting_flow_core_checksum_func_latency_fallback() != 59572) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_live_answer_coaching() != 64860) {
@@ -10336,7 +10357,7 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_quality_requires_replacement() != 1667) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_meeting_flow_core_checksum_func_quality_retry_model() != 60892) {
+    if (uniffi_meeting_flow_core_checksum_func_quality_retry_model() != 20290) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_quality_retry_temperature() != 63569) {
@@ -10352,9 +10373,6 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_recovery_token_budget() != 2537) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_meeting_flow_core_checksum_func_reframe_client_call_opening_text() != 23558) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_request_compatible_model() != 36396) {

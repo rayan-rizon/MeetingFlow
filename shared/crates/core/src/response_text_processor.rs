@@ -43,8 +43,11 @@ pub fn finalize_response_text(
         // an invented answer. All delivery paths validate the generated text.
         return output;
     }
+    // Client calls get plain language only. A first sentence starting "I…" or
+    // "My…" used to be replaced by a canned opener, which deleted the answer
+    // itself ("I'm opening at $58,000", "I can offer account credit"); the
+    // platforms' quality retry asks for a client-first opening instead.
     if group == MeetingGroup::ClientCall {
-        output = ensure_client_call_client_first(&output);
         output = ensure_client_call_plain_language(&output, &turn.text);
     }
     if is_substantive_question(&turn) {
@@ -52,9 +55,10 @@ pub fn finalize_response_text(
         output = ensure_meeting_type_footprint(&output, &turn, &profile);
         output = ensure_experience_depth(&output, &turn, &profile);
     }
-    if is_ambiguous_follow_up_question(turn.text.clone()) {
-        output = ensure_ambiguous_follow_up_grounded(&output, prior_response.as_deref());
-    }
+    // A short answer to "and?" is not replaced: the canned follow-through
+    // sentence that used to stand in for it discarded what the model said.
+    // `prior_response` stays in the signature for the platforms' callers.
+    let _ = prior_response;
     output
 }
 
@@ -228,23 +232,8 @@ pub fn ensure_interview_minimum_depth_text(text: String, question: String, min_w
 }
 
 #[uniffi::export]
-pub fn ensure_client_call_client_first_text(text: String) -> String {
-    ensure_client_call_client_first(&text)
-}
-
-#[uniffi::export]
-pub fn reframe_client_call_opening_text(text: String) -> String {
-    reframe_client_call_opening(&text)
-}
-
-#[uniffi::export]
 pub fn ensure_client_call_plain_language_text(text: String, question: String) -> String {
     ensure_client_call_plain_language(&text, &question)
-}
-
-#[uniffi::export]
-pub fn ensure_ambiguous_follow_up_grounded_text(text: String, prior_response: Option<String>) -> String {
-    ensure_ambiguous_follow_up_grounded(&text, prior_response.as_deref())
 }
 
 // ─────────────────────────────────────────────
@@ -414,76 +403,9 @@ fn ensure_post_policy_footprint(text: &str, profile: &UserProfile) -> String {
     }
 }
 
-fn ensure_ambiguous_follow_up_grounded(text: &str, prior_response: Option<&str>) -> String {
-    let trimmed = text.trim().to_string();
-    if word_count(&trimmed) >= 18 {
-        return trimmed;
-    }
-
-    let prior_snippet = match prior_response {
-        Some(prior) if !prior.trim().is_empty() => prior
-            .split(['.', '!', '?'])
-            .next()
-            .unwrap_or(prior)
-            .trim()
-            .to_string(),
-        _ => "the previous point".to_string(),
-    };
-
-    format!(
-        "The other thing I'd add is a practical follow-through on {}: define the next step, owner, and success signal so it translates into action.",
-        prior_snippet.to_lowercase()
-    )
-}
-
 // ─────────────────────────────────────────────
 // MARK: - Client-call adjustments
 // ─────────────────────────────────────────────
-
-fn ensure_client_call_client_first(text: &str) -> String {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-
-    let first_sentence = trimmed
-        .split(['.', '!', '?'])
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_lowercase()
-        .replace('\u{2019}', "'");
-
-    let starts_self_focused = first_sentence.starts_with("i ")
-        || first_sentence.starts_with("i'")
-        || first_sentence.starts_with("my ")
-        || first_sentence.starts_with("in my experience");
-
-    if !starts_self_focused {
-        return trimmed.to_string();
-    }
-    reframe_client_call_opening(trimmed)
-}
-
-fn reframe_client_call_opening(text: &str) -> String {
-    let trimmed = text.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-
-    let opener = "Absolutely — the key thing for your situation is keeping the outcome practical and reliable.";
-    match trimmed.find(['.', '!', '?']) {
-        Some(first_stop) => {
-            let remainder = trimmed[first_stop + 1..].trim();
-            if remainder.is_empty() {
-                opener.to_string()
-            } else {
-                format!("{opener} {remainder}")
-            }
-        }
-        None => opener.to_string(),
-    }
-}
 
 /// Jargon → plain-language replacements, skipped when the prompt itself uses
 /// the term. Order matters (multi-word patterns first) — Swift parity.
@@ -671,23 +593,58 @@ holding the whole request context and scoped the entries down.";
     }
 
     #[test]
-    fn client_call_reframes_self_focused_opening_and_jargon() {
+    fn client_call_keeps_the_answer_and_plain_languages_jargon() {
         let profile = UserProfile {
             meeting_type: MeetingType::SalesCall,
             ..UserProfile::default()
         };
-        // The self-focused first sentence is dropped by the reframe (Swift
-        // parity), so the jargon lives in the second sentence.
         let output = finalize_response_text(
             "In my experience, this is the right call. We would run kubernetes with low-latency microservices, and it scales well while staying cheap to run over the long term because the team can operate it with simple tooling and clear runbooks that reduce operational risk substantially over time for the business and its customers overall each quarter.".to_string(),
             turn("How would you host our workloads?", QuestionCategory::Technical),
             profile,
             None,
         );
-        assert!(output.starts_with("Absolutely"));
+        assert!(output.starts_with("In my experience, this is the right call."));
+        assert!(!output.contains("Absolutely"));
         assert!(!output.contains("kubernetes"));
         assert!(!output.to_lowercase().contains("low-latency"));
         assert!(output.contains("the hosting setup"));
+    }
+
+    #[test]
+    fn a_self_first_answer_on_a_client_call_is_never_replaced() {
+        // qa-eval rc-06 / pc-13: the first sentence was the answer itself.
+        for meeting_type in [MeetingType::SalesCall, MeetingType::CustomerSupport] {
+            let profile = UserProfile { meeting_type, ..UserProfile::default() };
+            for answer in [
+                "I'm opening at $58,000 for the deal.",
+                "I can offer account credit instead, since the purchase is past our 30-day window.",
+            ] {
+                let output = finalize_response_text(
+                    answer.to_string(),
+                    turn("Give me the number.", QuestionCategory::Situational),
+                    profile.clone(),
+                    None,
+                );
+                assert_eq!(output, answer);
+            }
+        }
+    }
+
+    #[test]
+    fn a_short_answer_to_a_vague_follow_up_is_kept() {
+        // qa-eval eh-02: "And?" got a canned follow-through sentence instead.
+        let profile = UserProfile {
+            meeting_type: MeetingType::BusinessMeeting,
+            ..UserProfile::default()
+        };
+        let output = finalize_response_text(
+            "Add a circuit breaker in front of the webhook client.".to_string(),
+            turn("And?", QuestionCategory::Situational),
+            profile,
+            Some("The pool ran dry during the outage.".to_string()),
+        );
+        assert_eq!(output, "Add a circuit breaker in front of the webhook client.");
     }
 
     #[test]
@@ -829,6 +786,19 @@ mod unknown_self_guard_tests {
             ..UserProfile::default()
         };
         assert_eq!(finalize("I'm a product manager.", "what do you do for a living", chosen_role), "I'm a product manager.");
+    }
+
+    #[test]
+    fn a_stance_question_is_not_a_fact_lookup() {
+        // qa-eval sa-02: "your position on X" read as a job title wiped a
+        // correct answer the user had given earlier in the meeting.
+        let p = UserProfile::default();
+        let answer = "I'd keep a read-only offline cache in v1.";
+        assert_eq!(
+            finalize(answer, "just so i have it straight — what's your position on offline mode?", p.clone()),
+            answer
+        );
+        assert_eq!(finalize("I'm a staff engineer.", "what's your position at the company", p), "«your answer»");
     }
 
     #[test]

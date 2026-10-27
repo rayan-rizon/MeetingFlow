@@ -521,8 +521,39 @@ public sealed class SupabaseService : INotifyPropertyChanged
 
     private async Task EnsureFreshSessionAsync(CancellationToken cancellationToken = default)
     {
-        if (_refreshToken is not null && SessionTokenPolicy.NeedsRefresh(_accessToken, DateTimeOffset.UtcNow))
+        if (_refreshToken is null) return;
+        var now = DateTimeOffset.UtcNow;
+        if (SessionTokenPolicy.NeedsRefresh(_accessToken, now))
+        {
             await RefreshSessionAsync(cancellationToken);
+        }
+        else if (SessionTokenPolicy.NeedsRefresh(_accessToken, now, SessionTokenPolicy.BackgroundRefreshLeadSeconds))
+        {
+            // Refresh ahead of expiry, off the answer's path: waiting until the
+            // token had lapsed put the refresh in front of the next answer
+            // (macOS parity, 2026-10-27). The still-valid token is used meanwhile.
+            RefreshAheadOfExpiry();
+        }
+    }
+
+    private Task? _aheadOfExpiryRefresh;
+
+    private void RefreshAheadOfExpiry()
+    {
+        if (_aheadOfExpiryRefresh is { IsCompleted: false }) return;
+        // Not awaited, and started on the caller's context like every other
+        // refresh, so the session update lands where it always has.
+        _aheadOfExpiryRefresh = RefreshAheadOfExpiryAsync();
+    }
+
+    private async Task RefreshAheadOfExpiryAsync()
+    {
+        try { await RefreshSessionAsync(); }
+        catch (Exception ex)
+        {
+            // The token is still valid; an expired one falls back to the inline refresh.
+            AppLogger.Auth.Warning($"Background token refresh failed: {ex.Message}");
+        }
     }
 
     private CancellationTokenSource? _softwareActivityCancellation;

@@ -319,7 +319,9 @@ public final class CodeAnalysisService: ObservableObject {
         let metered = SubscriptionService.shared.beginMeteredAIRequest()
         defer { SubscriptionService.shared.finishMeteredAIRequest(metered) }
 
-        let model = SubscriptionService.shared.effectiveModel(from: AppConfig.primaryGeminiModel.rawValue)
+        // Code solutions follow the user's pick: Claude Sonnet is the model
+        // Premium users choose for exactly this.
+        let model = SubscriptionService.shared.selectedAnswerModel
         let stream = await apiClient.streamResponse(
             prompt: prompt,
             systemInstruction: system,

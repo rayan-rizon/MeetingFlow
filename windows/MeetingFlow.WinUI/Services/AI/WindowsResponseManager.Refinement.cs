@@ -214,9 +214,10 @@ internal sealed partial class WindowsResponseManager
             }
         }
 
-        return ResponseQualityValidator.HasSelfFocusedClientCallOpening(current)
-            ? MeetingFlowCoreMethods.ReframeClientCallOpeningText(current)
-            : current;
+        // A retry that still opens on the speaker keeps the model's wording: the
+        // canned opener that used to replace its first sentence deleted the
+        // answer itself (macOS parity).
+        return current;
     }
 
     private static bool IsValidClientCallReplacement(string text, string question) =>

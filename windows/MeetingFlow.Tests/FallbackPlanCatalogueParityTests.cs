@@ -50,7 +50,8 @@ public sealed class FallbackPlanCatalogueParityTests
         Assert.Equal(1, free.MaxProfiles);
         Assert.Equal("none", free.VisionTier);
         Assert.False(free.AiInsightsEnabled);
-        Assert.Equal(["openai/gpt-6-luna", "deepseek/deepseek-v4-flash-0731"], free.AllowedModels);
+        Assert.Equal(["openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash",
+            "z-ai/glm-5.3-flash", "deepseek/deepseek-v4-flash-0731"], free.AllowedModels);
     }
 
     [Fact]
@@ -89,6 +90,14 @@ public sealed class FallbackPlanCatalogueParityTests
             Assert.Contains("deepseek/deepseek-v4-flash-0731", Plan(id).AllowedModels);
             Assert.DoesNotContain(Plan(id).AllowedModels, m => m.StartsWith("gemini-"));
         }
+    }
+
+    [Fact]
+    public void ModelGate_OnlyPremiumIncludesClaudeSonnet()
+    {
+        foreach (var id in new[] { "free", "starter", "pro" })
+            Assert.DoesNotContain("anthropic/claude-sonnet-5.5", Plan(id).AllowedModels);
+        Assert.Contains("anthropic/claude-sonnet-5.5", Plan("unlimited").AllowedModels);
     }
 
     [Fact]

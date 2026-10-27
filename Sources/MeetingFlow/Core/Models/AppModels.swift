@@ -503,16 +503,30 @@ public enum WhisperModelSize: String, CaseIterable, Sendable {
 
 // MARK: - Answer Model
 
-/// The models that generate answers, both served through OpenRouter by the
+/// The models that generate answers, all served through OpenRouter by the
 /// `ai-proxy` Edge Function. The type keeps its historical `GeminiModel` name
 /// because the shared Rust core's generated bindings use it; there are no
 /// Gemini models any more (removed 2026-09-24 — qa-eval: GPT-6 Luna 168/168,
 /// DeepSeek V4 Flash 153/168).
 public enum GeminiModel: String, CaseIterable, Sendable {
-    /// Primary for every text job and screen vision.
+    /// Default for every text job and screen vision.
     case gpt6Luna = "openai/gpt-6-luna"
     /// Automatic fallback only — a different upstream provider.
     case deepSeekV4Flash = "deepseek/deepseek-v4-flash-0731"
+    /// User-selectable on every plan.
+    case claudeHaiku55 = "anthropic/claude-haiku-5.5"
+    /// User-selectable on every plan.
+    case deepSeekV41Flash = "deepseek/deepseek-v4.1-flash"
+    /// User-selectable on every plan.
+    case glm53Flash = "z-ai/glm-5.3-flash"
+    /// Premium plan only: hard coding and reasoning questions.
+    case claudeSonnet55 = "anthropic/claude-sonnet-5.5"
+
+    /// The models a user can pick, in picker order. DeepSeek V4 Flash 0731 is
+    /// left out: it is the automatic fallback, superseded by V4.1 as a choice.
+    public static let selectable: [GeminiModel] = [
+        .gpt6Luna, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55,
+    ]
 
     /// Resolve a model id persisted by an older build (a saved preference, a
     /// cached answer, a queued retry). Every retired Gemini id — and anything
@@ -525,6 +539,22 @@ public enum GeminiModel: String, CaseIterable, Sendable {
         switch self {
         case .gpt6Luna: return "GPT-6 Luna"
         case .deepSeekV4Flash: return "DeepSeek V4 Flash"
+        case .claudeHaiku55: return "Claude Haiku 5.5"
+        case .deepSeekV41Flash: return "DeepSeek V4.1 Flash"
+        case .glm53Flash: return "GLM 5.3 Flash"
+        case .claudeSonnet55: return "Claude Sonnet 5.5"
+        }
+    }
+
+    /// Only the Premium plan may use it; the proxy serves GPT-6 Luna otherwise.
+    public var isPremium: Bool { self == .claudeSonnet55 }
+
+    /// Reads screenshots itself. Screen capture with any other model runs on
+    /// GPT-6 Luna (the proxy enforces the same list).
+    public var readsImages: Bool {
+        switch self {
+        case .gpt6Luna, .claudeHaiku55, .claudeSonnet55: return true
+        case .deepSeekV4Flash, .deepSeekV41Flash, .glm53Flash: return false
         }
     }
 
@@ -532,9 +562,17 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     public var useCaseHint: String {
         switch self {
         case .gpt6Luna:
-            return "Recommended — the most accurate answers."
+            return "Recommended — accurate, fast answers."
         case .deepSeekV4Flash:
             return "Faster first word, less accurate. Used automatically if GPT-6 Luna is unavailable."
+        case .claudeHaiku55:
+            return "Anthropic's fast model. Fuller, natural answers at a similar cost."
+        case .deepSeekV41Flash:
+            return "Quickest first word. Good for short, simple questions."
+        case .glm53Flash:
+            return "Low-cost alternative for everyday questions."
+        case .claudeSonnet55:
+            return "Best for coding and hard problems. About 3–6 credits per answer; the others use under 1."
         }
     }
 
@@ -542,16 +580,21 @@ public enum GeminiModel: String, CaseIterable, Sendable {
     /// The proxy bills what OpenRouter actually charged; this is for estimates.
     public var inputCostPerMillionTokens: Double {
         switch self {
-        case .gpt6Luna: return 0.10
+        case .gpt6Luna, .claudeHaiku55: return 0.10
         case .deepSeekV4Flash: return 0.087
+        case .deepSeekV41Flash: return 0.14
+        case .glm53Flash: return 0.15
+        case .claudeSonnet55: return 2.00
         }
     }
 
     /// Approximate cost per 1M output tokens in USD.
     public var outputCostPerMillionTokens: Double {
         switch self {
-        case .gpt6Luna: return 0.50
+        case .gpt6Luna, .claudeHaiku55, .glm53Flash: return 0.50
         case .deepSeekV4Flash: return 0.35
+        case .deepSeekV41Flash: return 0.42
+        case .claudeSonnet55: return 10.00
         }
     }
 }

@@ -118,8 +118,19 @@ enum ResponseOutputSanitizer {
         // "I'm ." and "from , and I live in  now." — a gap the user reads aloud.
         let placeholderRegexes = placeholderPatterns.compactMap { cachedRegex($0, []) }
         func hasPlaceholder(_ text: String) -> Bool {
-            let range = NSRange(text.startIndex..., in: text)
-            return placeholderRegexes.contains { $0.firstMatch(in: text, range: range) != nil }
+            // Code is never a placeholder (`array[high]`): only prose outside
+            // backticks counts (Rust parity).
+            let prose = text.split(separator: "`", omittingEmptySubsequences: false)
+                .enumerated().filter { $0.offset % 2 == 0 }.map { String($0.element) }.joined()
+            let range = NSRange(prose.startIndex..., in: prose)
+            return placeholderRegexes.contains { $0.firstMatch(in: prose, range: range) != nil }
+        }
+        // Lines inside a ``` fence are code and are kept whole.
+        var inFence = false
+        func keep(_ sentence: String) -> Bool {
+            let fenceLine = sentence.trimmingCharacters(in: .whitespaces).hasPrefix("```")
+            defer { if fenceLine { inFence.toggle() } }
+            return fenceLine || inFence || !hasPlaceholder(sentence)
         }
         if hasPlaceholder(result) {
             var kept = ""
@@ -138,11 +149,11 @@ enum ResponseOutputSanitizer {
                         sentence.append(chars[index])
                         index += 1
                     }
-                    if !hasPlaceholder(sentence) { kept += sentence }
+                    if keep(sentence) { kept += sentence }
                     sentence = ""
                 }
             }
-            if !hasPlaceholder(sentence) { kept += sentence }
+            if keep(sentence) { kept += sentence }
             result = kept
         }
 

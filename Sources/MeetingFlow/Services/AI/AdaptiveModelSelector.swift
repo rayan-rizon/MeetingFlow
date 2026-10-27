@@ -108,6 +108,12 @@ public actor AdaptiveModelSelector {
     /// Whether the model is currently being overridden from user preference.
     public var isOverridden: Bool { overrideActive }
 
+    /// The model a consistently slow `model` steps down to (itself when it has
+    /// no faster step).
+    public nonisolated static func latencyFallback(for model: GeminiModel) -> GeminiModel {
+        MeetingFlowCore.latencyFallback(model: model.toRust()).toSwift()
+    }
+
     /// Current network quality tier.
     public var networkTier: NetworkQualityTier { currentTier }
 

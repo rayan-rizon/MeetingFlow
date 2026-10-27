@@ -30,10 +30,18 @@ pub fn recovery_token_budget(
     live_token_budget: u32,
     policy: AdaptiveResponsePolicy,
 ) -> u32 {
-    // Both answer models are fast, non-reasoning tiers (reasoning is disabled
-    // on every request), so they share the recovery cap.
+    // The fast models are non-reasoning tiers (reasoning is disabled on every
+    // request), so they share the recovery cap. Sonnet is chosen for code and
+    // hard problems, whose complete answers run longer.
     let recovery_cap = match model {
-        GeminiModel::Gpt6Luna | GeminiModel::DeepSeekV4Flash => {
+        GeminiModel::ClaudeSonnet55 => {
+            if policy.band == ResponseBand::Expanded { 960 } else { 560 }
+        }
+        GeminiModel::Gpt6Luna
+        | GeminiModel::DeepSeekV4Flash
+        | GeminiModel::ClaudeHaiku55
+        | GeminiModel::DeepSeekV41Flash
+        | GeminiModel::Glm53Flash => {
             if policy.band == ResponseBand::Expanded { 720 } else { 420 }
         }
     };
@@ -53,7 +61,12 @@ pub fn cut_off_signal_threshold(policy: AdaptiveResponsePolicy) -> u32 {
 
 fn model_base_cap(model: GeminiModel) -> u32 {
     match model {
-        GeminiModel::Gpt6Luna | GeminiModel::DeepSeekV4Flash => 240,
+        GeminiModel::ClaudeSonnet55 => 320,
+        GeminiModel::Gpt6Luna
+        | GeminiModel::DeepSeekV4Flash
+        | GeminiModel::ClaudeHaiku55
+        | GeminiModel::DeepSeekV41Flash
+        | GeminiModel::Glm53Flash => 240,
     }
 }
 

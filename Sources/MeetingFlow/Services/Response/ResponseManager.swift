@@ -1514,7 +1514,6 @@ public final class ResponseManager: ObservableObject {
         fullText = refinedText
         fullText = await retryGenericOrShortResponsesIfNeeded(fullText, request: request)
         fullText = await retryClientCallResponseIfNeeded(fullText, request: request)
-        fullText = applyDeterministicFinalGuards(fullText, request: request)
         fullText = await retryTextIntegrityIfNeeded(fullText, request: request)
         fullText = await retryProfileFactConflictIfNeeded(fullText, request: request)
         guard let rescuedText = finalRescuedTextIfNeeded(fullText, request: request) else {
@@ -1764,22 +1763,9 @@ public final class ResponseManager: ObservableObject {
             }
         }
 
-        if ResponseQualityValidator.hasSelfFocusedClientCallOpening(fullText) {
-            fullText = ResponseTextProcessor.reframeClientCallOpening(ResponseText(fullText))
-        }
-
-        return fullText
-    }
-
-    private func applyDeterministicFinalGuards(
-        _ initialText: String,
-        request: StreamingGenerationRequest
-    ) -> String {
-        var fullText = initialText
-
-        if request.profile.meetingType == .clientCall {
-            fullText = ResponseTextProcessor.ensureClientCallClientFirst(ResponseText(fullText))
-        }
+        // A retry that still opens on the speaker keeps the model's wording: the
+        // canned opener that used to replace its first sentence deleted the
+        // answer itself.
         return fullText
     }
 

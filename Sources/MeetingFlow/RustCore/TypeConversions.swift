@@ -165,8 +165,12 @@ extension UtteranceIntent {
 extension GeminiModel {
     func toRust() -> MeetingFlowCore.GeminiModel {
         switch self {
-        case .gpt6Luna:        return .gpt6Luna
-        case .deepSeekV4Flash: return .deepSeekV4Flash
+        case .gpt6Luna:         return .gpt6Luna
+        case .deepSeekV4Flash:  return .deepSeekV4Flash
+        case .claudeHaiku55:    return .claudeHaiku55
+        case .deepSeekV41Flash: return .deepSeekV41Flash
+        case .glm53Flash:       return .glm53Flash
+        case .claudeSonnet55:   return .claudeSonnet55
         }
     }
 }
@@ -174,8 +178,12 @@ extension GeminiModel {
 extension MeetingFlowCore.GeminiModel {
     func toSwift() -> GeminiModel {
         switch self {
-        case .gpt6Luna:        return .gpt6Luna
-        case .deepSeekV4Flash: return .deepSeekV4Flash
+        case .gpt6Luna:         return .gpt6Luna
+        case .deepSeekV4Flash:  return .deepSeekV4Flash
+        case .claudeHaiku55:    return .claudeHaiku55
+        case .deepSeekV41Flash: return .deepSeekV41Flash
+        case .glm53Flash:       return .glm53Flash
+        case .claudeSonnet55:   return .claudeSonnet55
         }
     }
 }

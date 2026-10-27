@@ -1,6 +1,6 @@
 /**
- * The answer models this proxy serves, and how requests from older app builds
- * are routed onto them.
+ * The answer models this proxy serves, what each may cost, who may use it, and
+ * how requests from older app builds are routed onto them.
  *
  * Every Gemini model was removed on 2026-09-24 after the qa-eval comparison
  * (GPT-6 Luna 168/168, DeepSeek V4 Flash 153/168). Installed apps from before
@@ -9,25 +9,164 @@
  * updated, so they are served by the primary model on the equivalent OpenRouter
  * route, and the reply keeps the Gemini-shaped JSON/SSE contract those clients
  * parse (the OpenRouter adapters already emit it).
+ *
+ * Users pick their answer model in Settings (2026-10-27). Each entry below is
+ * the whole server-side contract for one model; nothing else in the proxy names
+ * a model.
  */
 
 export const PRIMARY_ANSWER_MODEL = "openai/gpt-6-luna";
 /** Automatic fallback only — a different upstream provider. */
 export const FALLBACK_ANSWER_MODEL = "deepseek/deepseek-v4-flash-0731";
+/** Claude Sonnet: for hard coding and reasoning questions, Premium plan only. */
+export const PREMIUM_ANSWER_MODEL = "anthropic/claude-sonnet-5.5";
 
 /**
- * Models any plan may use for answers and vision. Decided here rather than by
+ * Plans that may use premium models. `unlimited` is the plan sold as Premium.
+ * Credits are charged on the provider's billed cost for every model, so a
+ * premium answer costs proportionally more credits rather than a flat markup.
+ */
+export const PREMIUM_PLAN_IDS: ReadonlySet<string> = new Set(["unlimited"]);
+
+/** USD per 1M tokens. */
+export interface TokenPrice {
+  prompt: number;
+  completion: number;
+}
+
+export interface AnswerModelSpec {
+  /**
+   * Sent as `provider.max_price` and used as the reservation rate, so routing
+   * can never land on an endpoint dearer than the hold. Settlement uses the
+   * billed `usage.cost` (see openrouter-cost.ts).
+   */
+  maxPrice: TokenPrice;
+  /**
+   * Pinned provider order. Set where the prompt cache lives per provider:
+   * latency sorting would hop providers and pay full price for every turn.
+   * Without it the request is latency-sorted under the price ceiling.
+   */
+  providerOrder?: readonly string[];
+  /** Anthropic models only cache prompt prefixes marked with `cache_control`. */
+  explicitPromptCache?: boolean;
+  /**
+   * For models whose endpoints refuse `reasoning: { enabled: false }` (HTTP
+   * 400 "Reasoning is mandatory"): the lowest effort they accept. Reasoning is
+   * still excluded from the reply.
+   */
+  reasoningEffort?: "low";
+  /**
+   * Output-token floor: for models that may reason before answering, so hidden
+   * reasoning cannot spend a short reply's whole budget (a micro reply is 48
+   * tokens), and for models that overrun short budgets mid-sentence. The
+   * prompt still sets the visible length; billing settles on what was
+   * generated.
+   */
+  minOutputTokens?: number;
+  /** May read screenshots. Vision for any other model runs on `VISION_MODEL`. */
+  vision: boolean;
+  /** Only `PREMIUM_PLAN_IDS` may use it; others are served the primary model. */
+  premium: boolean;
+}
+
+/** The ceiling every cheap model shares: $0.15 in / $0.70 out per 1M. */
+const FAST_TIER_MAX_PRICE: TokenPrice = { prompt: 0.15, completion: 0.70 };
+
+/**
+ * List prices on OpenRouter, 2026-10-27 (USD per 1M in / out):
+ * GPT-6 Luna 0.10/0.50, Claude Haiku 5.5 0.10/0.50 (0.11/0.55 regional),
+ * DeepSeek V4.1 Flash ~0.09–0.30 / 0.18–1.20 across ~40 endpoints,
+ * GLM 5.3 Flash ~0.04–0.15 / 0.08–0.50, Claude Sonnet 5.5 2.00/10.00
+ * (2.20/11.00 regional).
+ */
+export const ANSWER_MODEL_SPECS: Readonly<Record<string, AnswerModelSpec>> = {
+  [PRIMARY_ANSWER_MODEL]: {
+    maxPrice: FAST_TIER_MAX_PRICE,
+    // Measured 2026-09-24: latency sorting flipped OpenAI/Azure and lost the
+    // cache, turning ~$0.0001 cached turns into ~$0.00047 uncached ones.
+    providerOrder: ["openai", "azure"],
+    vision: true,
+    premium: false,
+  },
+  [FALLBACK_ANSWER_MODEL]: {
+    maxPrice: FAST_TIER_MAX_PRICE,
+    vision: false,
+    premium: false,
+  },
+  "anthropic/claude-haiku-5.5": {
+    maxPrice: FAST_TIER_MAX_PRICE,
+    providerOrder: ["anthropic", "amazon-bedrock", "google-vertex"],
+    explicitPromptCache: true,
+    // qa-eval 2026-10-27: Haiku runs a sentence past the micro/short budgets
+    // (48/96 tokens) and was cut mid-word in 7 of 62 answers. The headroom
+    // lets it finish the sentence; the prompt still sets the length.
+    minOutputTokens: 256,
+    vision: true,
+    premium: false,
+  },
+  "deepseek/deepseek-v4.1-flash": {
+    maxPrice: FAST_TIER_MAX_PRICE,
+    vision: false,
+    premium: false,
+  },
+  "z-ai/glm-5.3-flash": {
+    maxPrice: FAST_TIER_MAX_PRICE,
+    // Probed 2026-10-27: reasoning cannot be disabled; `low` spent ~10 hidden
+    // tokens, `minimal` and the default spent 170–290.
+    reasoningEffort: "low",
+    minOutputTokens: 1024,
+    vision: false,
+    premium: false,
+  },
+  [PREMIUM_ANSWER_MODEL]: {
+    maxPrice: { prompt: 2.20, completion: 11.00 },
+    providerOrder: ["anthropic", "amazon-bedrock", "google-vertex"],
+    explicitPromptCache: true,
+    // Probed 2026-10-27: reasoning cannot be disabled; at `low` it answered a
+    // short question with no hidden reasoning in 1.5 s, and reasons adaptively
+    // on hard ones.
+    reasoningEffort: "low",
+    minOutputTokens: 1024,
+    vision: true,
+    premium: true,
+  },
+};
+
+/**
+ * Models a request may name for answers. Decided here rather than by
  * `subscription_plans.allowed_models` so the proxy and the plan migration can
  * deploy in either order without refusing anyone; the migration keeps the
- * table in step for the admin UI.
+ * table in step for the apps' model pickers.
  */
-export const ANSWER_MODELS: ReadonlySet<string> = new Set([
-  PRIMARY_ANSWER_MODEL,
-  FALLBACK_ANSWER_MODEL,
-]);
+export const ANSWER_MODELS: ReadonlySet<string> = new Set(Object.keys(ANSWER_MODEL_SPECS));
 
-/** Only the primary reads images; DeepSeek V4 Flash is text-only. */
+/** Screen vision when the chosen model cannot read images. */
 export const VISION_MODEL = PRIMARY_ANSWER_MODEL;
+
+export function answerModelSpec(model: string): AnswerModelSpec | undefined {
+  return ANSWER_MODEL_SPECS[model];
+}
+
+/** The `reasoning` request field for `model`: off where allowed, else lowest effort. */
+export function reasoningParameter(model: string): Record<string, unknown> {
+  const effort = answerModelSpec(model)?.reasoningEffort;
+  return effort ? { effort, exclude: true } : { enabled: false, exclude: true };
+}
+
+/** `max_tokens` for `model`: the requested budget, raised to the model's floor. */
+export function outputTokenLimit(model: string, requested: number): number {
+  return Math.max(requested, answerModelSpec(model)?.minOutputTokens ?? 0);
+}
+
+/**
+ * The model a plan is actually served. A premium model named by a plan that
+ * does not include it (a downgrade mid-session, a stale picker) is answered by
+ * the primary model and charged at its price, rather than refused: a refusal
+ * would cost the user the answer, and the 4xx would not trigger a fallback.
+ */
+export function modelForPlan(model: string, planId: string): string {
+  return answerModelSpec(model)?.premium && !PREMIUM_PLAN_IDS.has(planId) ? PRIMARY_ANSWER_MODEL : model;
+}
 
 const LEGACY_ROUTES: Record<string, string> = {
   gemini_generate: "openrouter_generate",
@@ -46,15 +185,16 @@ export interface AnswerRoute {
 /**
  * Map a request onto a served route. Request types outside the answer family
  * (STT, decisions) pass through untouched. An answer request naming a model
- * this proxy no longer serves is answered by the primary model; vision always
- * runs on `VISION_MODEL`.
+ * this proxy does not serve is answered by the primary model; vision runs on
+ * the named model when it reads images, otherwise on `VISION_MODEL`.
  */
 export function resolveAnswerRoute(requestType: string, model: string): AnswerRoute {
   const mappedType = LEGACY_ROUTES[requestType];
   const type = mappedType ?? requestType;
   const isAnswer = type === "openrouter_generate" || type === "openrouter_stream";
   if (type === "openrouter_vision") {
-    return { requestType: type, model: VISION_MODEL, legacy: mappedType !== undefined || model !== VISION_MODEL };
+    const servedModel = answerModelSpec(model)?.vision ? model : VISION_MODEL;
+    return { requestType: type, model: servedModel, legacy: mappedType !== undefined || model !== servedModel };
   }
   if (!isAnswer) return { requestType: type, model, legacy: false };
   const servedModel = ANSWER_MODELS.has(model) ? model : PRIMARY_ANSWER_MODEL;

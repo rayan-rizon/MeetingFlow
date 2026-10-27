@@ -1,14 +1,26 @@
 import { strict as assert } from "node:assert";
 import {
+  ANSWER_MODEL_SPECS,
   ANSWER_MODELS,
   FALLBACK_ANSWER_MODEL,
+  modelForPlan,
+  outputTokenLimit,
+  PREMIUM_ANSWER_MODEL,
   PRIMARY_ANSWER_MODEL,
+  reasoningParameter,
   resolveAnswerRoute,
 } from "./answer-models.ts";
 
+const SELECTABLE = [
+  "anthropic/claude-haiku-5.5",
+  "deepseek/deepseek-v4.1-flash",
+  "z-ai/glm-5.3-flash",
+  PREMIUM_ANSWER_MODEL,
+];
+
 function testCurrentClientsPassThrough() {
   for (const type of ["openrouter_generate", "openrouter_stream"]) {
-    for (const model of [PRIMARY_ANSWER_MODEL, FALLBACK_ANSWER_MODEL]) {
+    for (const model of [PRIMARY_ANSWER_MODEL, FALLBACK_ANSWER_MODEL, ...SELECTABLE]) {
       assert.deepEqual(resolveAnswerRoute(type, model), { requestType: type, model, legacy: false });
     }
   }
@@ -51,10 +63,58 @@ function testNonAnswerRoutesAreUntouched() {
   ]) {
     assert.deepEqual(resolveAnswerRoute(type, model), { requestType: type, model, legacy: false });
   }
-  assert.equal(ANSWER_MODELS.size, 2);
+  assert.equal(ANSWER_MODELS.size, 6);
+}
+
+function testVisionRunsOnTheChosenModelWhenItReadsImages() {
+  for (const model of ["anthropic/claude-haiku-5.5", PREMIUM_ANSWER_MODEL]) {
+    assert.deepEqual(resolveAnswerRoute("openrouter_vision", model),
+      { requestType: "openrouter_vision", model, legacy: false });
+  }
+  for (const model of ["deepseek/deepseek-v4.1-flash", "z-ai/glm-5.3-flash", "made/up"]) {
+    assert.equal(resolveAnswerRoute("openrouter_vision", model).model, PRIMARY_ANSWER_MODEL);
+  }
+}
+
+function testPremiumModelsNeedThePremiumPlan() {
+  assert.equal(modelForPlan(PREMIUM_ANSWER_MODEL, "unlimited"), PREMIUM_ANSWER_MODEL);
+  for (const plan of ["free", "starter", "pro"]) {
+    assert.equal(modelForPlan(PREMIUM_ANSWER_MODEL, plan), PRIMARY_ANSWER_MODEL);
+    for (const model of SELECTABLE.filter((m) => m !== PREMIUM_ANSWER_MODEL)) {
+      assert.equal(modelForPlan(model, plan), model);
+    }
+  }
+}
+
+function testReasoningIsOffUnlessTheEndpointRequiresIt() {
+  for (const model of [PRIMARY_ANSWER_MODEL, FALLBACK_ANSWER_MODEL, "anthropic/claude-haiku-5.5", "deepseek/deepseek-v4.1-flash"]) {
+    assert.deepEqual(reasoningParameter(model), { enabled: false, exclude: true });
+  }
+  assert.equal(outputTokenLimit(PRIMARY_ANSWER_MODEL, 48), 48);
+  // Haiku overruns short budgets mid-sentence without headroom.
+  assert.equal(outputTokenLimit("anthropic/claude-haiku-5.5", 48), 256);
+  // Both refuse `enabled: false` with HTTP 400 (probed 2026-10-27).
+  for (const model of ["z-ai/glm-5.3-flash", PREMIUM_ANSWER_MODEL]) {
+    assert.deepEqual(reasoningParameter(model), { effort: "low", exclude: true });
+    assert.equal(outputTokenLimit(model, 48), 1024);
+    assert.equal(outputTokenLimit(model, 1500), 1500);
+  }
+}
+
+function testEveryModelHasAPriceCeiling() {
+  for (const [model, spec] of Object.entries(ANSWER_MODEL_SPECS)) {
+    assert.ok(spec.maxPrice.prompt > 0 && spec.maxPrice.completion > 0, model);
+    // A cheap model with a premium-sized ceiling would reserve (and could be
+    // routed to an endpoint) far above what it should cost.
+    if (!spec.premium) assert.ok(spec.maxPrice.completion <= 0.70, model);
+  }
 }
 
 testCurrentClientsPassThrough();
 testOlderClientsAreServedByTheCurrentModels();
 testNonAnswerRoutesAreUntouched();
+testVisionRunsOnTheChosenModelWhenItReadsImages();
+testPremiumModelsNeedThePremiumPlan();
+testEveryModelHasAPriceCeiling();
+testReasoningIsOffUnlessTheEndpointRequiresIt();
 console.log("answer model routing tests passed");

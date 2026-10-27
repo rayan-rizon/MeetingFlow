@@ -16,16 +16,23 @@ await import("../../supabase/functions/reconcile-credit-packs/index.ts");
 Deno.serve = serve;
 const [ai, topup, webhook, recoveryWorker] = handlers;
 const user = "11111111-1111-4111-8111-111111111111";
+// ai-proxy reads the user from the token the gateway verified; the signature is
+// the gateway's concern, so the test token only needs the claims.
+const sessionJwt = ["{\"alg\":\"HS256\"}", JSON.stringify({ sub: user, role: "authenticated", exp: 4_102_444_800 })]
+  .map((part) => btoa(part).replace(/=+$/, "")).join(".") + ".test-signature";
 let calls: string[] = [];
 let writes: Array<{ name: string; args: Record<string, unknown> }> = [];
 let reserveAllowed = true;
 let profileAllowed = true;
 let provider: (request: RequestInit | undefined, url: string) => Response | Promise<Response>;
 let moderationFlagged = false;
+// Models whose credit hold is refused even when credits remain (a hold sized for
+// a premium model that a nearly-empty balance cannot cover).
+let reserveRefusedModels = new Set<string>();
 
 function reset() {
   calls = []; writes = []; reserveAllowed = true; profileAllowed = true;
-  moderationFlagged = false;
+  moderationFlagged = false; reserveRefusedModels = new Set();
   provider = () => { throw new Error("Unexpected provider call"); };
   setClient({
     auth: { getUser: () => Promise.resolve({ data: { user: { id: user } }, error: null }) },
@@ -35,7 +42,7 @@ function reset() {
       const data = name === "admit_ai_request" ? { allowed: true,
         plan: { allowed: true, plan_id: "pro", vision_tier: "advanced", is_verified: true, credit_limit: 1000, credits_used: 0 },
         budget: args.p_request_type === "openrouter_stt" ? null : { allowed: true, burst_remaining: 20 } }
-        : name === "reserve_ai_usage" ? [{ allowed: reserveAllowed, credits_used: 1, credit_limit: 1000, plan_id: "pro" }]
+        : name === "reserve_ai_usage" ? [{ allowed: reserveAllowed && !reserveRefusedModels.has(String(args.p_model)), credits_used: 1, credit_limit: 1000, plan_id: "pro" }]
         : name === "complete_ai_usage" ? { state: args.p_outcome, pending: false }
         : true;
       return Promise.resolve({ data, error: null });
@@ -47,15 +54,17 @@ function reset() {
     }),
   });
   globalThis.fetch = ((url: unknown, init?: RequestInit) => {
-    if (String(url).includes("/moderations")) return Promise.resolve(Response.json({ results: [{ flagged: moderationFlagged }] }));
+    if (String(url).includes("/moderations")) { calls.push("moderation"); return Promise.resolve(Response.json({ results: [{ flagged: moderationFlagged }] })); }
     calls.push("provider"); return Promise.resolve(provider(init, String(url)));
   }) as typeof fetch;
 }
-function request(type: string, body: Record<string, unknown> = { prompt: "An ordinary question", maxOutputTokens: 20 }) {
+function request(type: string, body: Record<string, unknown> = { prompt: "An ordinary question", maxOutputTokens: 20 }, model?: string) {
   return new Request("https://test.invalid", { method: "POST", headers: {
-    Authorization: "Bearer test-session", "x-request-type": type, "Content-Type": "application/json",
+    Authorization: `Bearer ${sessionJwt}`, "x-request-type": type, "Content-Type": "application/json",
+    ...(model ? { "x-model": model } : {}),
   }, body: JSON.stringify(body) });
 }
+const emptyStream = () => new Response("data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
 const jobs: Promise<unknown>[] = [];
 (globalThis as unknown as { EdgeRuntime: unknown }).EdgeRuntime = { waitUntil: (job: Promise<unknown>) => jobs.push(job) };
 async function settle() { await Promise.all(jobs.splice(0)); }
@@ -68,6 +77,66 @@ Deno.test("credit refusal and profile refusal never dispatch a stream", async ()
   assert.equal((await ai(request("openrouter_stream"))).status, 403);
   assert.equal(calls.includes("provider"), false);
   await settle();
+});
+
+Deno.test("live-answer screening starts before admission, the model only after both", async () => {
+  reset();
+  provider = () => new Response("data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
+  await ai(request("openrouter_stream"));
+  assert.ok(calls.indexOf("moderation") >= 0 && calls.indexOf("moderation") < calls.indexOf("admit_ai_request"), calls.join(","));
+  assert.ok(calls.indexOf("provider") > calls.indexOf("reserve_ai_usage"), calls.join(","));
+  await settle();
+});
+
+Deno.test("a live answer's credit hold runs beside admission", async () => {
+  reset(); provider = emptyStream;
+  await ai(request("openrouter_stream"));
+  // Both are requested before either answers: the hold no longer waits for admission.
+  assert.ok(calls.indexOf("reserve_ai_usage") < calls.indexOf("admit_ai_request"), calls.join(","));
+  assert.ok(calls.indexOf("dispatch_ai_usage") > calls.indexOf("admit_ai_request"), calls.join(","));
+  await settle();
+});
+
+Deno.test("a background request still reserves only after admission", async () => {
+  reset(); provider = emptyStream;
+  const background = request("openrouter_stream");
+  background.headers.set("x-request-priority", "background");
+  await ai(background);
+  assert.ok(calls.indexOf("reserve_ai_usage") > calls.indexOf("admit_ai_request"), calls.join(","));
+  await settle();
+});
+
+Deno.test("a hold taken for a request admission refuses is refunded, never dispatched", async () => {
+  reset(); profileAllowed = false;
+  assert.equal((await ai(request("openrouter_stream"))).status, 403);
+  await settle();
+  assert.equal(calls.includes("provider"), false);
+  assert.equal(calls.includes("dispatch_ai_usage"), false);
+  const refund = writes.find((x) => x.name === "complete_ai_usage");
+  assert.equal(refund?.args.p_outcome, "refunded");
+  assert.equal(refund?.args.p_credits, 0);
+});
+
+Deno.test("a refused premium-sized hold re-reserves at the served model, never a false out-of-credits", async () => {
+  reset(); provider = emptyStream;
+  reserveRefusedModels = new Set(["anthropic/claude-sonnet-5.5"]);
+  // The mocked plan is Pro, which is not Premium: Sonnet is served as GPT-6 Luna.
+  const response = await ai(request("openrouter_stream", undefined, "anthropic/claude-sonnet-5.5"));
+  assert.equal(response.status, 200);
+  const holds = writes.filter((x) => x.name === "reserve_ai_usage").map((x) => x.args.p_model);
+  assert.deepEqual(holds, ["anthropic/claude-sonnet-5.5", "openai/gpt-6-luna"]);
+  assert.ok(calls.includes("provider"));
+  await settle();
+});
+
+Deno.test("a granted premium-sized hold for a downgraded request settles as the served model", async () => {
+  reset(); provider = emptyStream;
+  const response = await ai(request("openrouter_stream", undefined, "anthropic/claude-sonnet-5.5"));
+  assert.equal(response.status, 200);
+  await response.text();
+  await settle();
+  assert.equal(writes.filter((x) => x.name === "reserve_ai_usage").length, 1);
+  assert.equal(writes.find((x) => x.name === "complete_ai_usage")?.args.p_model, "openai/gpt-6-luna");
 });
 
 Deno.test("flagged input has no paid dispatch; flagged paid vision output is still accounted", async () => {

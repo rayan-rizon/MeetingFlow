@@ -122,7 +122,7 @@ public final class SubscriptionService: ObservableObject {
 
     public var availableGeminiModels: [GeminiModel] {
         let resolved = allowedModels.compactMap(GeminiModel.init(rawValue:))
-        let preferredOrder: [GeminiModel] = [.gpt6Luna, .deepSeekV4Flash]
+        let preferredOrder: [GeminiModel] = GeminiModel.selectable + [.deepSeekV4Flash]
 
         let source = resolved.isEmpty ? preferredOrder : resolved
         var seen = Set<String>()
@@ -136,6 +136,11 @@ public final class SubscriptionService: ObservableObject {
     /// Check if a specific model is available on the current plan.
     public func isModelAllowed(_ model: GeminiModel) -> Bool {
         allowedModels.contains(model.rawValue)
+    }
+
+    /// The answer model the user picked in Settings, clamped to the plan.
+    public var selectedAnswerModel: GeminiModel {
+        effectiveModel(from: UserDefaults.standard.string(forKey: "selectedModel"))
     }
 
     /// Current plan's max RPM.
@@ -478,7 +483,7 @@ public final class SubscriptionService: ObservableObject {
             id: "unlimited", name: "Premium",
             price_usd_cents: 1999, price_bdt_cents: 0,
             credit_limit: 5000, credit_limit_bdt: nil, usage_limit_minutes: 1111,
-            max_rpm: 60, allowed_models: AppConfig.planAnswerModels,
+            max_rpm: 60, allowed_models: AppConfig.premiumPlanAnswerModels,
             max_languages: -1, max_history_sessions: -1,
             max_profiles: -1, ai_insights_enabled: true,
             features: nil, vision_tier: "advanced",

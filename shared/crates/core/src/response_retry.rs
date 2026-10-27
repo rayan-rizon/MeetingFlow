@@ -23,9 +23,12 @@ pub struct QualityRetryFlags {
 ///
 /// A reply that failed the quality checks is retried on the more accurate model
 /// whichever model produced it — retrying Luna's miss on DeepSeek would trade a
-/// fixable answer for a likelier-wrong one.
+/// fixable answer for a likelier-wrong one. Claude Sonnet is already the most
+/// accurate model, so its miss is retried on Sonnet.
 pub fn quality_retry_model(primary_model: GeminiModel) -> GeminiModel {
-    let _ = primary_model;
+    if primary_model == GeminiModel::ClaudeSonnet55 {
+        return primary_model;
+    }
     AppConfig::PRIMARY_GEMINI_MODEL
 }
 
@@ -133,6 +136,8 @@ mod tests {
     fn retry_model_selection() {
         assert_eq!(quality_retry_model(GeminiModel::Gpt6Luna), GeminiModel::Gpt6Luna);
         assert_eq!(quality_retry_model(GeminiModel::DeepSeekV4Flash), GeminiModel::Gpt6Luna);
+        assert_eq!(quality_retry_model(GeminiModel::Glm53Flash), GeminiModel::Gpt6Luna);
+        assert_eq!(quality_retry_model(GeminiModel::ClaudeSonnet55), GeminiModel::ClaudeSonnet55);
     }
 
     #[test]

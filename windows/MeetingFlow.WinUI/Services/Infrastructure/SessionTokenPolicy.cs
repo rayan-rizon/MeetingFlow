@@ -7,7 +7,10 @@ namespace MeetingFlow.WinUI.Services;
 // Reads expiry only; identity and permissions are always validated by Supabase.
 public static class SessionTokenPolicy
 {
-    public static bool NeedsRefresh(string? token, DateTimeOffset now)
+    /// <summary>How long before expiry a still-valid token is refreshed in the background.</summary>
+    public const int BackgroundRefreshLeadSeconds = 300;
+
+    public static bool NeedsRefresh(string? token, DateTimeOffset now, int leadSeconds = 60)
     {
         if (string.IsNullOrWhiteSpace(token)) return true;
         try
@@ -19,7 +22,7 @@ public static class SessionTokenPolicy
             using var json = JsonDocument.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(payload)));
             return !json.RootElement.TryGetProperty("exp", out var expiry)
                 || !expiry.TryGetInt64(out var seconds)
-                || seconds <= now.ToUnixTimeSeconds() + 60;
+                || seconds <= now.ToUnixTimeSeconds() + leadSeconds;
         }
         catch (Exception ex) when (ex is FormatException or JsonException or InvalidOperationException)
         {

@@ -16,6 +16,12 @@ verify_jwt = false
 [functions.flux-relay]
 verify_jwt = false
 
+# The gateway's JWT check is ai-proxy's authentication: the function reads the
+# user id from the already-verified token instead of calling the Auth server
+# before every answer (ai-proxy/gateway-auth.ts). Never turn this off.
+[functions.ai-proxy]
+verify_jwt = true
+
 # Private scheduler secret is verified inside the worker.
 [functions.purchase-event-worker]
 verify_jwt = false

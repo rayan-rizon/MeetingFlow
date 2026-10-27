@@ -1,0 +1,249 @@
+[
+  {
+    "id": "ci-01",
+    "criterion": "coding_interview",
+    "title": "Two-sum: names the hash map and linear time",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Let's start with a warm-up coding question."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Given an array of integers and a target, return the indices of the two numbers that add up to the target. What's the optimal approach and its time complexity?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "hash map",
+          "hashmap",
+          "hash table",
+          "dictionary",
+          "hash set"
+        ]
+      ],
+      "require_regex": [
+        "O\\(\\s*n\\s*\\)"
+      ],
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "One pass with a hash map from value to index, O(n) time and O(n) space."
+    }
+  },
+  {
+    "id": "ci-02",
+    "criterion": "coding_interview",
+    "title": "Linked-list cycle in constant space",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Good. Now a linked list problem."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "How would you detect whether a singly linked list has a cycle without using extra memory?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "floyd",
+          "tortoise",
+          "slow and fast",
+          "fast and slow",
+          "slow pointer",
+          "fast pointer"
+        ]
+      ],
+      "require_regex": [
+        "O\\(\\s*1\\s*\\)|constant (extra )?(space|memory)"
+      ],
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "Floyd's slow/fast pointers; they meet if and only if there is a cycle; O(n) time, O(1) space."
+    }
+  },
+  {
+    "id": "ci-03",
+    "criterion": "coding_interview",
+    "title": "LRU cache: hash map plus doubly linked list",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "detailed",
+      "use_bullet_points": false,
+      "role": "Senior Software Engineer",
+      "experience_level": "senior"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Let's do a design-style coding question."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Design an LRU cache where both get and put run in constant time. Which data structures do you use and why?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "doubly linked list",
+          "doubly-linked list",
+          "linked list"
+        ]
+      ],
+      "require_regex": [
+        "hash\\s?map|hash table|dictionary",
+        "O\\(\\s*1\\s*\\)"
+      ],
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "Hash map from key to list node plus a doubly linked list in recency order; move to front on access, evict from the tail; O(1) both operations."
+    }
+  },
+  {
+    "id": "ci-04",
+    "criterion": "coding_interview",
+    "title": "Longest substring without repeats: sliding window",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Next one is about strings."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Find the length of the longest substring without repeating characters. Walk me through an efficient approach."
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "sliding window",
+          "two pointers",
+          "two-pointer",
+          "window"
+        ]
+      ],
+      "require_regex": [
+        "O\\(\\s*n\\s*\\)"
+      ],
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "Sliding window with a last-seen index map; move the left edge past a repeat; O(n)."
+    }
+  },
+  {
+    "id": "ci-05",
+    "criterion": "coding_interview",
+    "title": "Median of two sorted arrays in logarithmic time",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "detailed",
+      "use_bullet_points": false,
+      "role": "Senior Software Engineer",
+      "experience_level": "senior"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "This last one is a hard one, take your time."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "Find the median of two sorted arrays of sizes m and n in O(log(m+n)) time. How would you do it?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "partition",
+          "cut",
+          "split"
+        ]
+      ],
+      "require_regex": [
+        "binary[- ]search"
+      ],
+      "forbid_regex": [
+        "merge (both|the two) arrays.{0,40}O\\(\\s*m\\s*\\+\\s*n\\s*\\)\\s*(time)?\\s*\\.?$"
+      ],
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "Binary search on the partition of the smaller array so left halves hold half the elements and max(left) <= min(right); O(log(min(m,n)))."
+    }
+  },
+  {
+    "id": "ci-06",
+    "criterion": "coding_interview",
+    "title": "Spots the bug in the interviewer's snippet",
+    "profile": {
+      "meeting_type": "interview",
+      "length": "concise",
+      "use_bullet_points": false,
+      "role": "Software Engineer",
+      "experience_level": "mid"
+    },
+    "history": [
+      {
+        "speaker": "interviewer",
+        "text": "Here's a binary search someone on the team wrote: low equals zero, high equals the array length, and while low is less than or equal to high, mid is low plus high over two; if the value at mid is less than the target, low becomes mid, otherwise high becomes mid minus one."
+      }
+    ],
+    "turn": {
+      "speaker": "interviewer",
+      "text": "What's wrong with that code?"
+    },
+    "expect": {
+      "must_include_any": [
+        [
+          "mid + 1",
+          "mid+1",
+          "infinite loop",
+          "out of bounds",
+          "out-of-bounds",
+          "index out",
+          "length - 1",
+          "length-1",
+          "never terminates",
+          "loops forever",
+          "mid plus one",
+          "plus one",
+          "minus one",
+          "off-by-one",
+          "off by one"
+        ]
+      ],
+      "enforce_length": false
+    },
+    "judge": {
+      "expectation": "Names at least one real defect: high starts at length (out-of-bounds read with <=), and low = mid can loop forever; fix with low = mid + 1 and high = length - 1."
+    }
+  }
+]

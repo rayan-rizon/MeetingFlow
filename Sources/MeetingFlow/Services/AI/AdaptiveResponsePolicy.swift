@@ -133,7 +133,7 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
             allowsMultipleParagraphs: band == .expanded,
             shouldLeadWithDirectAnswer: shouldLeadDirectly(intent: turn.utteranceIntent, category: turn.questionCategory),
             speakabilityHint: (turn.utteranceIntent == .question || turn.utteranceIntent == .unknown) && unknownSelfBand(context) != nil
-                ? "This asks for a fact about you. State only what your profile gives; any other part is a «your …» cue, never an invented fact."
+                ? "This asks for a fact about you. State only what your profile or your own earlier words in this conversation give; any other part is a «your …» cue, never an invented fact."
                 : speakabilityHint(for: band, category: turn.questionCategory, intent: turn.utteranceIntent)
         )
     }
@@ -507,12 +507,15 @@ public struct AdaptiveResponsePolicy: Sendable, Hashable {
         let padded = " \(text) "
         // "experience with X" asks about a skill, not a CV field.
         let aboutASkill = padded.contains(" with ") && (text.contains("experience") || text.contains("years"))
+        // "your position on X" asks for a stance, not a job title.
+        let aboutAStance = ["position on ", "position regarding ", "position toward"].contains { text.contains($0) }
         // The caller asking who is on the line addresses nobody by "you".
         let addressed = text.contains("who am i speaking")
             || text.contains("who am i talking")
             || ["you", "your", "yours", "yourself"].contains { containsWordPhrase(text, $0) }
         return addressed
             && !aboutASkill
+            && !aboutAStance
             && !open.contains { padded.contains($0) }
             && facts.contains { text.contains($0) }
     }

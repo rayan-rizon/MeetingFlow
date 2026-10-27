@@ -155,12 +155,16 @@ internal static class CoreMappings
 
     /// <summary>
     /// Model id → shared-core variant, matching <c>GeminiModel.resolving</c> on
-    /// macOS: the two current ids map 1:1, and any retired Gemini id a previous
+    /// macOS: the current ids map 1:1, and any retired Gemini id a previous
     /// build persisted resolves to the primary (GPT-6 Luna) rather than failing.
     /// </summary>
     public static CoreGeminiModel ParseGeminiModel(string raw) => raw switch
     {
         AppConfig.FallbackGeminiModel => CoreGeminiModel.DeepSeekV4Flash,
+        AppConfig.ClaudeHaikuModel => CoreGeminiModel.ClaudeHaiku55,
+        AppConfig.DeepSeekV41FlashModel => CoreGeminiModel.DeepSeekV41Flash,
+        AppConfig.Glm53FlashModel => CoreGeminiModel.Glm53Flash,
+        AppConfig.ClaudeSonnetModel => CoreGeminiModel.ClaudeSonnet55,
         // The primary, and every retired Gemini id an older build persisted.
         _ => CoreGeminiModel.Gpt6Luna,
     };
@@ -169,6 +173,10 @@ internal static class CoreMappings
     public static string ToModelId(this CoreGeminiModel model) => model switch
     {
         CoreGeminiModel.DeepSeekV4Flash => AppConfig.FallbackGeminiModel,
+        CoreGeminiModel.ClaudeHaiku55 => AppConfig.ClaudeHaikuModel,
+        CoreGeminiModel.DeepSeekV41Flash => AppConfig.DeepSeekV41FlashModel,
+        CoreGeminiModel.Glm53Flash => AppConfig.Glm53FlashModel,
+        CoreGeminiModel.ClaudeSonnet55 => AppConfig.ClaudeSonnetModel,
         _ => AppConfig.PrimaryGeminiModel,
     };
 

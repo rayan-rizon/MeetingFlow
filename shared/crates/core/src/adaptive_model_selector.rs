@@ -98,11 +98,17 @@ pub fn select_model(
 /// Step a consistently slow model down to the faster one. DeepSeek V4 Flash
 /// reaches its first token in ~0.44 s against GPT-6 Luna's ~1.2 s, at lower
 /// accuracy, so this is a responsiveness trade taken only under measured
-/// sustained slowness.
+/// sustained slowness. A slow Claude Sonnet steps down to GPT-6 Luna rather
+/// than all the way to the least accurate model.
 #[uniffi::export]
 pub fn latency_fallback(model: GeminiModel) -> GeminiModel {
     match model {
-        GeminiModel::Gpt6Luna | GeminiModel::DeepSeekV4Flash => GeminiModel::DeepSeekV4Flash,
+        GeminiModel::ClaudeSonnet55 => GeminiModel::Gpt6Luna,
+        GeminiModel::Gpt6Luna
+        | GeminiModel::DeepSeekV4Flash
+        | GeminiModel::ClaudeHaiku55
+        | GeminiModel::DeepSeekV41Flash
+        | GeminiModel::Glm53Flash => GeminiModel::DeepSeekV4Flash,
     }
 }
 
@@ -187,6 +193,8 @@ mod tests {
             GeminiModel::DeepSeekV4Flash
         );
         assert_eq!(latency_fallback(GeminiModel::Gpt6Luna), GeminiModel::DeepSeekV4Flash);
+        assert_eq!(latency_fallback(GeminiModel::ClaudeHaiku55), GeminiModel::DeepSeekV4Flash);
+        assert_eq!(latency_fallback(GeminiModel::ClaudeSonnet55), GeminiModel::Gpt6Luna);
         assert_eq!(
             latency_fallback(GeminiModel::DeepSeekV4Flash),
             GeminiModel::DeepSeekV4Flash

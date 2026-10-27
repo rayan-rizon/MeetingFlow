@@ -131,6 +131,13 @@ final class ModelLatencyBenchmarkTests: XCTestCase {
                 // max 1.7 s; end-to-end ~2.5 s.
                 XCTAssertLessThan(s.avgE2EMs, 6_000, "GPT-6 Luna live-coaching E2E regression")
                 XCTAssertLessThan(s.avgTTFTMs, 3_000, "GPT-6 Luna live-coaching TTFT regression")
+            case .claudeHaiku55, .deepSeekV41Flash, .glm53Flash:
+                XCTAssertLessThan(s.avgE2EMs, 6_000, "\(s.model.displayName) live-coaching E2E regression")
+                XCTAssertLessThan(s.avgTTFTMs, 3_000, "\(s.model.displayName) live-coaching TTFT regression")
+            case .claudeSonnet55:
+                // Chosen for hard problems; its first-token budget is 6 s.
+                XCTAssertLessThan(s.avgE2EMs, 12_000, "Claude Sonnet live-coaching E2E regression")
+                XCTAssertLessThan(s.avgTTFTMs, 5_000, "Claude Sonnet live-coaching TTFT regression")
             }
         }
     }

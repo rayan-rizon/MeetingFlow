@@ -1,6 +1,13 @@
 use super::*;
 
-const ALL_MODELS: [GeminiModel; 2] = [GeminiModel::Gpt6Luna, GeminiModel::DeepSeekV4Flash];
+const ALL_MODELS: [GeminiModel; 6] = [
+    GeminiModel::Gpt6Luna,
+    GeminiModel::DeepSeekV4Flash,
+    GeminiModel::ClaudeHaiku55,
+    GeminiModel::DeepSeekV41Flash,
+    GeminiModel::Glm53Flash,
+    GeminiModel::ClaudeSonnet55,
+];
 
 fn http(code: i32) -> AppError {
     AppError::RequestFailed {
@@ -26,6 +33,37 @@ fn test_each_model_falls_back_to_the_other_provider() {
         compatibility_fallback_model(AppConfig::PRIMARY_GEMINI_MODEL),
         AppConfig::FALLBACK_GEMINI_MODEL
     );
+}
+
+#[test]
+fn test_selectable_models_fall_back_to_gpt6_luna() {
+    for model in [
+        GeminiModel::ClaudeHaiku55,
+        GeminiModel::DeepSeekV41Flash,
+        GeminiModel::Glm53Flash,
+        GeminiModel::ClaudeSonnet55,
+    ] {
+        assert_eq!(compatibility_fallback_model(model), GeminiModel::Gpt6Luna);
+        assert!(should_fallback_after_http_error(http(503), model));
+    }
+}
+
+#[test]
+fn test_only_sonnet_is_premium() {
+    assert!(GeminiModel::ClaudeSonnet55.is_premium());
+    for model in [
+        GeminiModel::Gpt6Luna,
+        GeminiModel::DeepSeekV4Flash,
+        GeminiModel::ClaudeHaiku55,
+        GeminiModel::DeepSeekV41Flash,
+        GeminiModel::Glm53Flash,
+    ] {
+        assert!(!model.is_premium());
+    }
+    assert_eq!(GeminiModel::ClaudeSonnet55.api_name(), "anthropic/claude-sonnet-5.5");
+    assert_eq!(GeminiModel::ClaudeHaiku55.api_name(), "anthropic/claude-haiku-5.5");
+    assert_eq!(GeminiModel::DeepSeekV41Flash.api_name(), "deepseek/deepseek-v4.1-flash");
+    assert_eq!(GeminiModel::Glm53Flash.api_name(), "z-ai/glm-5.3-flash");
 }
 
 #[test]
@@ -69,6 +107,7 @@ fn test_first_token_timeout_seconds() {
     // SSE_FIRST_TOKEN_TIMEOUT_SECONDS = 6.0.
     assert_eq!(first_token_timeout_seconds(GeminiModel::Gpt6Luna), 4.0);
     assert_eq!(first_token_timeout_seconds(GeminiModel::DeepSeekV4Flash), 3.5);
+    assert_eq!(first_token_timeout_seconds(GeminiModel::ClaudeSonnet55), 6.0);
 }
 
 #[test]

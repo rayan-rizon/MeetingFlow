@@ -6,11 +6,13 @@ import MeetingFlowCore
 
 /// Exhaustive gate for the answer-model decisions in the shared Rust core,
 /// which `GeminiAPIClient` now delegates to for every model. The input space is
-/// two models × a handful of statuses, so every combination is asserted.
+/// six models × a handful of statuses, so every combination is asserted.
 #if canImport(MeetingFlowCore)
 final class GeminiRustCoreParityTests: XCTestCase {
 
-    private let allModels: [MeetingFlow.GeminiModel] = [.gpt6Luna, .deepSeekV4Flash]
+    private let allModels: [MeetingFlow.GeminiModel] = [
+        .gpt6Luna, .deepSeekV4Flash, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55,
+    ]
 
     func testSwiftAndRustModelsRoundTrip() {
         XCTAssertEqual(Set(MeetingFlow.GeminiModel.allCases), Set(allModels))
@@ -30,6 +32,10 @@ final class GeminiRustCoreParityTests: XCTestCase {
             MeetingFlowCore.compatibilityFallbackModel(model: .deepSeekV4Flash).toSwift(),
             .gpt6Luna
         )
+        // Every selectable model falls back to GPT-6 Luna, another provider.
+        for model in [MeetingFlow.GeminiModel.claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55] {
+            XCTAssertEqual(MeetingFlowCore.compatibilityFallbackModel(model: model.toRust()).toSwift(), .gpt6Luna)
+        }
         for model in allModels {
             XCTAssertEqual(MeetingFlowCore.requestCompatibleModel(model: model.toRust()).toSwift(), model)
             XCTAssertTrue(MeetingFlowCore.shouldFallbackAfterMalformed(model: model.toRust()))
@@ -59,6 +65,16 @@ final class GeminiRustCoreParityTests: XCTestCase {
         // Measured TTFT: Luna median 1.2 s / max 1.7 s; DeepSeek 0.44 s / 0.64 s.
         XCTAssertEqual(MeetingFlowCore.firstTokenTimeoutSeconds(model: .gpt6Luna), 4.0)
         XCTAssertEqual(MeetingFlowCore.firstTokenTimeoutSeconds(model: .deepSeekV4Flash), 3.5)
+        XCTAssertEqual(MeetingFlowCore.firstTokenTimeoutSeconds(model: .claudeSonnet55), 6.0)
+    }
+
+    func testSelectableModelsAndPremiumGate() {
+        XCTAssertEqual(MeetingFlow.GeminiModel.selectable,
+                       [.gpt6Luna, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash, .claudeSonnet55])
+        XCTAssertEqual(MeetingFlow.GeminiModel.allCases.filter(\.isPremium), [.claudeSonnet55])
+        XCTAssertFalse(AppConfig.planAnswerModels.contains(MeetingFlow.GeminiModel.claudeSonnet55.rawValue))
+        XCTAssertTrue(AppConfig.premiumPlanAnswerModels.contains(MeetingFlow.GeminiModel.claudeSonnet55.rawValue))
+        XCTAssertEqual(AdaptiveModelSelector.latencyFallback(for: .claudeSonnet55), .gpt6Luna)
     }
 
     func testRetiredModelIdsResolveToThePrimary() {

@@ -148,8 +148,44 @@ public static class AppConfig
     public const string PrimaryGeminiModel = "openai/gpt-6-luna";
     /// <summary>Automatic fallback only — another provider, so one outage costs a retry.</summary>
     public const string FallbackGeminiModel = "deepseek/deepseek-v4-flash-0731";
+    /// <summary>User-selectable on every plan (2026-10-27).</summary>
+    public const string ClaudeHaikuModel = "anthropic/claude-haiku-5.5";
+    /// <summary>User-selectable on every plan.</summary>
+    public const string DeepSeekV41FlashModel = "deepseek/deepseek-v4.1-flash";
+    /// <summary>User-selectable on every plan.</summary>
+    public const string Glm53FlashModel = "z-ai/glm-5.3-flash";
+    /// <summary>Premium plan only: hard coding and reasoning questions.</summary>
+    public const string ClaudeSonnetModel = "anthropic/claude-sonnet-5.5";
+    /// <summary>The models a user can pick, in picker order (macOS <c>GeminiModel.selectable</c>).</summary>
+    public static readonly string[] SelectableAnswerModels =
+        [PrimaryGeminiModel, ClaudeHaikuModel, DeepSeekV41FlashModel, Glm53FlashModel, ClaudeSonnetModel];
     /// <summary>Every plan's answer models; the fallback must be allowed or its retry is refused.</summary>
-    public static readonly string[] PlanAnswerModels = [PrimaryGeminiModel, FallbackGeminiModel];
+    public static readonly string[] PlanAnswerModels =
+        [PrimaryGeminiModel, ClaudeHaikuModel, DeepSeekV41FlashModel, Glm53FlashModel, FallbackGeminiModel];
+    /// <summary>The Premium (<c>unlimited</c>) plan's answer models; also every model id this build knows.</summary>
+    public static readonly string[] PremiumPlanAnswerModels = [.. PlanAnswerModels, ClaudeSonnetModel];
+
+    /// <summary>Display name for a model id (macOS <c>GeminiModel.displayName</c>).</summary>
+    public static string AnswerModelDisplayName(string model) => model switch
+    {
+        PrimaryGeminiModel => "GPT-6 Luna",
+        FallbackGeminiModel => "DeepSeek V4 Flash",
+        ClaudeHaikuModel => "Claude Haiku 5.5",
+        DeepSeekV41FlashModel => "DeepSeek V4.1 Flash",
+        Glm53FlashModel => "GLM 5.3 Flash",
+        ClaudeSonnetModel => "Claude Sonnet 5.5",
+        _ => model,
+    };
+
+    /// <summary>Only the Premium plan may use it; the proxy serves GPT-6 Luna otherwise.</summary>
+    public static bool IsPremiumAnswerModel(string model) => model == ClaudeSonnetModel;
+
+    /// <summary>
+    /// Reads screenshots itself. Screen capture with any other model runs on the
+    /// primary (the proxy enforces the same list).
+    /// </summary>
+    public static bool AnswerModelReadsImages(string model) =>
+        model is PrimaryGeminiModel or ClaudeHaikuModel or ClaudeSonnetModel;
     public static readonly bool EnableModelFallback = true;
     public const int MaxOutputTokens = 2048;
     /// <summary>Hard ceiling on accumulated streamed-response characters — guards against

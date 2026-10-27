@@ -728,6 +728,13 @@ public final class SupabaseService: ObservableObject {
     /// Automatically refreshes the session if the token is missing or expired.
     public func getAccessToken() async throws -> String {
         if let token = accessToken, !isTokenExpired(token) {
+            // Refresh ahead of expiry, off the answer's path: waiting until the
+            // token had lapsed put the ~1.7 s refresh in front of the first
+            // answer after it (2026-10-27). The proxy warm-up calls this every
+            // few seconds during a meeting, so the token never lapses mid-meeting.
+            if isTokenExpired(token, within: Self.backgroundRefreshLeadSeconds) {
+                refreshAheadOfExpiry()
+            }
             return token
         }
         // Try refreshing the session to get a new token
@@ -754,8 +761,26 @@ public final class SupabaseService: ObservableObject {
     /// Get the anon key for API calls.
     nonisolated public static func getAnonKey() -> String { anonKey }
 
+    /// How long before expiry a still-valid token is refreshed in the background.
+    private static let backgroundRefreshLeadSeconds: TimeInterval = 300
+    private var aheadOfExpiryRefresh: Task<Void, Never>?
+
+    private func refreshAheadOfExpiry() {
+        guard aheadOfExpiryRefresh == nil else { return }
+        aheadOfExpiryRefresh = Task { [weak self] in
+            do {
+                try await self?.refreshSession()
+            } catch {
+                // The token is still valid; the next call retries, and an
+                // expired token falls back to the inline refresh.
+                AppLogger.network.info("Background token refresh failed: \(error.localizedDescription, privacy: .public)")
+            }
+            self?.aheadOfExpiryRefresh = nil
+        }
+    }
+
     /// Checks if a JWT token is expired (or will expire in the next 60 seconds).
-    private func isTokenExpired(_ token: String) -> Bool {
+    private func isTokenExpired(_ token: String, within leadSeconds: TimeInterval = 60) -> Bool {
         let parts = token.components(separatedBy: ".")
         guard parts.count == 3 else { return true }
         var base64 = parts[1]
@@ -775,8 +800,8 @@ public final class SupabaseService: ObservableObject {
         } else {
             return true
         }
-        // Treat token as expired 60 seconds early to give buffer
-        return Date().timeIntervalSince1970 > (expInterval - 60)
+        // Treat the token as expired `leadSeconds` early (60 s by default) to give buffer.
+        return Date().timeIntervalSince1970 > (expInterval - leadSeconds)
     }
 
     // MARK: - Database Queries

@@ -271,7 +271,11 @@ pub fn sanitize_response_output(text: String) -> String {
 }
 
 fn has_placeholder(text: &str) -> bool {
-    PLACEHOLDER_PATTERNS.iter().any(|re| re.is_match(text))
+    // Code is never a placeholder: `array[high]` and `dp[i][j]` matched the
+    // lowercase pattern and deleted every sentence of a correct code answer
+    // (qa-eval ci-06, 2026-10-27). Only the prose outside backticks counts.
+    let prose: String = text.split('`').step_by(2).collect();
+    PLACEHOLDER_PATTERNS.iter().any(|re| re.is_match(&prose))
 }
 
 /// Removes every sentence (or line) that contains an unresolved placeholder token.
@@ -282,9 +286,15 @@ fn drop_placeholder_sentences(text: &str) -> String {
     let mut kept = String::with_capacity(text.len());
     let mut sentence = String::new();
     let mut chars = text.chars().peekable();
-    let flush = |sentence: &mut String, kept: &mut String| {
-        if !has_placeholder(sentence) {
+    // Lines inside a ``` fence are code and are kept whole.
+    let mut in_fence = false;
+    let mut flush = |sentence: &mut String, kept: &mut String| {
+        let fence_line = sentence.trim_start().starts_with("```");
+        if fence_line || in_fence || !has_placeholder(sentence) {
             kept.push_str(sentence);
+        }
+        if fence_line {
+            in_fence = !in_fence;
         }
         sentence.clear();
     };
@@ -645,6 +655,19 @@ mod tests {
         let input = "\n\n  Trimmed answer.  \n\n".to_string();
         let out = sanitize_response_output(input);
         assert_eq!(out, "Trimmed answer.");
+    }
+
+    #[test]
+    fn code_indexes_are_not_placeholders() {
+        let inline = "There are two bugs. With `high` set to the length, `array[high]` is out of bounds. When `array[mid] < target`, use `low = mid + 1`.";
+        assert_eq!(sanitize_response_output(inline.to_string()), inline);
+        let fenced = "Use a DP table:\n```python\ndp[i][j] = dp[i - 1][j - 1] + 1\nreturn dp[n][m]\n```\nThat is O(nm).";
+        assert_eq!(sanitize_response_output(fenced.to_string()), fenced);
+        // A placeholder in prose next to code is still dropped.
+        assert_eq!(
+            sanitize_response_output("I worked at [company name]. The fix is `low = mid + 1`.".to_string()),
+            "The fix is `low = mid + 1`."
+        );
     }
 
     #[test]

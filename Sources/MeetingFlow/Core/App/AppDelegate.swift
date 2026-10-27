@@ -735,6 +735,16 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             AppLogger.app.info("Debug engine: mode=\(UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? "default", privacy: .public) engine=\(UserDefaults.standard.string(forKey: "transcriptionEngine") ?? "default", privacy: .public)")
+        case "/answer-model":
+            // `?id=anthropic/claude-sonnet-5.5` — what Settings › Answer Model sets;
+            // the sandboxed preferences cannot be written from outside the app.
+            if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "id" })?.value, GeminiModel(rawValue: id) != nil {
+                UserDefaults.standard.set(id, forKey: "selectedModel")
+            }
+            let effective = SubscriptionService.shared.selectedAnswerModel
+            Task { await AdaptiveModelSelector.shared.setUserPreference(effective) }
+            AppLogger.app.info("Debug answer model: selected=\(UserDefaults.standard.string(forKey: "selectedModel") ?? "default", privacy: .public) effective=\(effective.rawValue, privacy: .public) plan=\(SubscriptionService.shared.currentPlan?.id ?? "none", privacy: .public)")
         case "/report":
             // A sample post-meeting report, for checking the report UI.
             MeetingReportService.shared.showSampleReport()

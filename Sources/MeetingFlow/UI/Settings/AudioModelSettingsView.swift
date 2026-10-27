@@ -24,7 +24,7 @@ public struct AudioModelSettingsView: View {
     @AppStorage(MicrophoneRouting.avoidBluetoothKey) private var avoidBluetoothMicrophone = true
     
     // AI Model settings
-    @AppStorage("selectedModel")          private var selectedModel = GeminiModel.deepSeekV4Flash.rawValue
+    @AppStorage("selectedModel")          private var selectedModel = AppConfig.primaryGeminiModel.rawValue
     @AppStorage("adaptiveModelSelection") private var adaptiveModelSelection = false
 
     public init() {}
@@ -405,7 +405,7 @@ public struct AudioModelSettingsView: View {
                             .labelsHidden()
                             .controlSize(.small)
                             .accessibilityLabel("Adaptive routing")
-                            .disabled(activeGeminiModel == .deepSeekV4Flash)
+                            .disabled(AdaptiveModelSelector.latencyFallback(for: activeGeminiModel) == activeGeminiModel)
                     }
                 }
             }
@@ -736,14 +736,15 @@ public struct AudioModelSettingsView: View {
     }
 
     private var allModelOptions: [GeminiModel] {
-        [.gpt6Luna, .deepSeekV4Flash]
+        GeminiModel.selectable
     }
 
     private var adaptiveRoutingDescription: String {
-        if activeGeminiModel == .deepSeekV4Flash {
+        let fallback = AdaptiveModelSelector.latencyFallback(for: activeGeminiModel)
+        if fallback == activeGeminiModel {
             return "Provider routing stays automatic."
         }
-        return "May switch to DeepSeek V4 Flash if GPT-6 Luna stays slow."
+        return "May switch to \(fallback.displayName) if \(activeGeminiModel.displayName) stays slow."
     }
 
     private func isModelSelectable(_ model: GeminiModel) -> Bool {
@@ -755,20 +756,23 @@ public struct AudioModelSettingsView: View {
     }
 
     private func modelOptionLabel(for model: GeminiModel) -> String {
-        isModelSelectable(model) ? model.displayName : "\(model.displayName) (Locked)"
+        if isModelSelectable(model) { return model.displayName }
+        return model.isPremium ? "\(model.displayName) (Premium)" : "\(model.displayName) (Locked)"
     }
 
     private func speedHint(for model: GeminiModel) -> String {
         switch model {
-        case .deepSeekV4Flash: return "Fastest"
-        case .gpt6Luna: return "Fast"
+        case .deepSeekV4Flash, .deepSeekV41Flash: return "Fastest"
+        case .gpt6Luna, .claudeHaiku55, .glm53Flash: return "Fast"
+        case .claudeSonnet55: return "Steady"
         }
     }
 
     private func qualityHint(for model: GeminiModel) -> String {
         switch model {
-        case .gpt6Luna: return "Best"
-        case .deepSeekV4Flash: return "Strong"
+        case .claudeSonnet55: return "Top"
+        case .gpt6Luna, .claudeHaiku55: return "Best"
+        case .deepSeekV4Flash, .deepSeekV41Flash, .glm53Flash: return "Strong"
         }
     }
 

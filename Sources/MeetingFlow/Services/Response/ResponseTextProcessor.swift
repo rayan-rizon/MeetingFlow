@@ -35,11 +35,6 @@ struct ResponsePolicyFitRequest {
     let policy: AdaptiveResponsePolicy
 }
 
-struct ResponseFollowUpGroundingRequest {
-    let text: String
-    let priorResponse: String?
-}
-
 struct ClientCallPlainLanguageRequest {
     let text: String
     let question: String
@@ -91,25 +86,10 @@ struct ResponseTextProcessor {
         )
     }
 
-    static func ensureAmbiguousFollowUpGrounded(_ request: ResponseFollowUpGroundingRequest) -> String {
-        MeetingFlowCore.ensureAmbiguousFollowUpGroundedText(
-            text: request.text,
-            priorResponse: request.priorResponse
-        )
-    }
-
-    static func ensureClientCallClientFirst(_ text: ResponseText) -> String {
-        MeetingFlowCore.ensureClientCallClientFirstText(text: text.value)
-    }
-
     static func ensureClientCallPlainLanguage(_ request: ClientCallPlainLanguageRequest) -> String {
         MeetingFlowCore.ensureClientCallPlainLanguageText(
             text: request.text,
             question: request.question
         )
-    }
-
-    static func reframeClientCallOpening(_ text: ResponseText) -> String {
-        MeetingFlowCore.reframeClientCallOpeningText(text: text.value)
     }
 }

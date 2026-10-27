@@ -39,7 +39,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
             _data.AnswerModelMigratedToGpt6Luna = true;
             Persist();
         }
-        else if (Array.IndexOf(AppConfig.PlanAnswerModels, _data.SelectedModel) < 0)
+        else if (Array.IndexOf(AppConfig.PremiumPlanAnswerModels, _data.SelectedModel) < 0)
         {
             _data.SelectedModel = AppConfig.PrimaryGeminiModel;
             Persist();

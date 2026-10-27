@@ -127,18 +127,29 @@ impl UtteranceIntent {
 // MARK: - Answer Model
 // ─────────────────────────────────────────────
 
-/// The models that generate answers. Both are served through OpenRouter by the
-/// `ai-proxy` Edge Function. The type keeps its historical `GeminiModel` name
-/// because every platform binding is generated from it; there are no Gemini
-/// models any more (removed 2026-09-24 after the qa-eval comparison: GPT-6
-/// Luna 168/168, DeepSeek V4 Flash 153/168).
+/// The models that generate answers. All are served through OpenRouter by the
+/// `ai-proxy` Edge Function, which owns the price ceiling, provider routing and
+/// plan gating for each (`answer-models.ts`). The type keeps its historical
+/// `GeminiModel` name because every platform binding is generated from it;
+/// there are no Gemini models any more (removed 2026-09-24).
+///
+/// New variants go at the end: the generated bindings encode variants by
+/// position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
 pub enum GeminiModel {
-    /// Primary: every text job and screen vision.
+    /// Default: every text job and screen vision.
     Gpt6Luna,
     /// Fallback only — a different upstream provider, so one outage cannot
     /// take both lanes down.
     DeepSeekV4Flash,
+    /// User-selectable, any plan.
+    ClaudeHaiku55,
+    /// User-selectable, any plan.
+    DeepSeekV41Flash,
+    /// User-selectable, any plan.
+    Glm53Flash,
+    /// User-selectable on Premium only: hard coding and reasoning questions.
+    ClaudeSonnet55,
 }
 
 /// Static metadata for one `GeminiModel` variant — one row per model keeps
@@ -154,8 +165,9 @@ struct GeminiModelMeta {
 
 impl GeminiModel {
     fn meta(self) -> GeminiModelMeta {
-        // OpenRouter list prices, USD per 1M tokens (2026-09-24). DeepSeek's is
-        // the typical latency-routed endpoint; the proxy settles on billed cost.
+        // OpenRouter list prices, USD per 1M tokens (2026-09-24 / 2026-10-27).
+        // The open-weight models' price is the typical latency-routed endpoint;
+        // the proxy settles on billed cost.
         let (api_name, display_name, input_cost, output_cost) = match self {
             GeminiModel::Gpt6Luna => ("openai/gpt-6-luna", "GPT-6 Luna", 0.10, 0.50),
             GeminiModel::DeepSeekV4Flash => (
@@ -164,6 +176,15 @@ impl GeminiModel {
                 0.087,
                 0.35,
             ),
+            GeminiModel::ClaudeHaiku55 => ("anthropic/claude-haiku-5.5", "Claude Haiku 5.5", 0.10, 0.50),
+            GeminiModel::DeepSeekV41Flash => (
+                "deepseek/deepseek-v4.1-flash",
+                "DeepSeek V4.1 Flash",
+                0.14,
+                0.42,
+            ),
+            GeminiModel::Glm53Flash => ("z-ai/glm-5.3-flash", "GLM 5.3 Flash", 0.15, 0.50),
+            GeminiModel::ClaudeSonnet55 => ("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5", 2.00, 10.00),
         };
         GeminiModelMeta {
             api_name,
@@ -179,6 +200,11 @@ impl GeminiModel {
 
     pub fn display_name(&self) -> &'static str {
         self.meta().display_name
+    }
+
+    /// Only the Premium plan may use it; the proxy serves GPT-6 Luna otherwise.
+    pub fn is_premium(&self) -> bool {
+        matches!(self, GeminiModel::ClaudeSonnet55)
     }
 
     /// Approximate cost per 1M input tokens in USD.

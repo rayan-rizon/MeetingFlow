@@ -1116,12 +1116,6 @@ static class _UniFFILib {
 
 
 
-
-
-
-
-
-
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -1593,14 +1587,6 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_ensure_ambiguous_follow_up_grounded_text(RustBuffer @text,RustBuffer @priorResponse,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_ensure_client_call_client_first_text(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern RustBuffer uniffi_meeting_flow_core_fn_func_ensure_client_call_plain_language_text(RustBuffer @text,RustBuffer @question,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1810,10 +1796,6 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern uint uniffi_meeting_flow_core_fn_func_recovery_token_budget(RustBuffer @model,uint @liveTokenBudget,RustBuffer @policy,ref UniffiRustCallStatus _uniffi_out_err
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_reframe_client_call_opening_text(RustBuffer @text,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2277,14 +2259,6 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_func_ensure_ambiguous_follow_up_grounded_text(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_func_ensure_client_call_client_first_text(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_ensure_client_call_plain_language_text(
     );
 
@@ -2494,10 +2468,6 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_recovery_token_budget(
-    );
-
-    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
-    public static extern ushort uniffi_meeting_flow_core_checksum_func_reframe_client_call_opening_text(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3040,8 +3010,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model();
-            if (checksum != 7473) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model` checksum `7473`, library returned `{checksum}`");
+            if (checksum != 47732) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_compatibility_fallback_model` checksum `47732`, library returned `{checksum}`");
             }
         }
         {
@@ -3078,18 +3048,6 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_detect_spoken_language();
             if (checksum != 58610) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_detect_spoken_language` checksum `58610`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_ensure_ambiguous_follow_up_grounded_text();
-            if (checksum != 30113) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_ensure_ambiguous_follow_up_grounded_text` checksum `30113`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_ensure_client_call_client_first_text();
-            if (checksum != 25176) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_ensure_client_call_client_first_text` checksum `25176`, library returned `{checksum}`");
             }
         }
         {
@@ -3142,8 +3100,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds();
-            if (checksum != 39687) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds` checksum `39687`, library returned `{checksum}`");
+            if (checksum != 937) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_first_token_timeout_seconds` checksum `937`, library returned `{checksum}`");
             }
         }
         {
@@ -3244,8 +3202,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_latency_fallback();
-            if (checksum != 26278) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_latency_fallback` checksum `26278`, library returned `{checksum}`");
+            if (checksum != 59572) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_latency_fallback` checksum `59572`, library returned `{checksum}`");
             }
         }
         {
@@ -3376,8 +3334,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_quality_retry_model();
-            if (checksum != 60892) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_retry_model` checksum `60892`, library returned `{checksum}`");
+            if (checksum != 20290) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_quality_retry_model` checksum `20290`, library returned `{checksum}`");
             }
         }
         {
@@ -3408,12 +3366,6 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_recovery_token_budget();
             if (checksum != 2537) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_recovery_token_budget` checksum `2537`, library returned `{checksum}`");
-            }
-        }
-        {
-            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_reframe_client_call_opening_text();
-            if (checksum != 23558) {
-                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_reframe_client_call_opening_text` checksum `23558`, library returned `{checksum}`");
             }
         }
         {
@@ -8642,23 +8594,42 @@ class FfiConverterTypeFollowUpRecoveryMode: FfiConverterRustBuffer<FollowUpRecov
 
 
 /// <summary>
-/// The models that generate answers. Both are served through OpenRouter by the
-/// `ai-proxy` Edge Function. The type keeps its historical `GeminiModel` name
-/// because every platform binding is generated from it; there are no Gemini
-/// models any more (removed 2026-09-24 after the qa-eval comparison: GPT-6
-/// Luna 168/168, DeepSeek V4 Flash 153/168).
+/// The models that generate answers. All are served through OpenRouter by the
+/// `ai-proxy` Edge Function, which owns the price ceiling, provider routing and
+/// plan gating for each (`answer-models.ts`). The type keeps its historical
+/// `GeminiModel` name because every platform binding is generated from it;
+/// there are no Gemini models any more (removed 2026-09-24).
+///
+/// New variants go at the end: the generated bindings encode variants by
+/// position.
 /// </summary>
 internal enum GeminiModel: int {
 
     /// <summary>
-    /// Primary: every text job and screen vision.
+    /// Default: every text job and screen vision.
     /// </summary>
     Gpt6Luna,
     /// <summary>
     /// Fallback only — a different upstream provider, so one outage cannot
     /// take both lanes down.
     /// </summary>
-    DeepSeekV4Flash
+    DeepSeekV4Flash,
+    /// <summary>
+    /// User-selectable, any plan.
+    /// </summary>
+    ClaudeHaiku55,
+    /// <summary>
+    /// User-selectable, any plan.
+    /// </summary>
+    DeepSeekV41Flash,
+    /// <summary>
+    /// User-selectable, any plan.
+    /// </summary>
+    Glm53Flash,
+    /// <summary>
+    /// User-selectable on Premium only: hard coding and reasoning questions.
+    /// </summary>
+    ClaudeSonnet55
 }
 
 class FfiConverterTypeGeminiModel: FfiConverterRustBuffer<GeminiModel> {
@@ -10634,8 +10605,9 @@ internal static class MeetingFlowCoreMethods {
 
 
     /// <summary>
-    /// The model to retry on when `model` fails: always the *other* provider, so a
-    /// provider outage costs one retry rather than the answer.
+    /// The model to retry on when `model` fails: always another provider, so a
+    /// provider outage costs one retry rather than the answer. GPT-6 Luna (OpenAI)
+    /// falls back to DeepSeek; every other model falls back to GPT-6 Luna.
     /// </summary>
     public static GeminiModel CompatibilityFallbackModel(GeminiModel @model) {
         return FfiConverterTypeGeminiModel.INSTANCE.Lift(
@@ -10702,22 +10674,6 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_detect_spoken_language(FfiConverterString.INSTANCE.Lower(@text), FfiConverterString.INSTANCE.Lower(@fallback), ref _status)
-));
-    }
-
-
-    public static string EnsureAmbiguousFollowUpGroundedText(string @text, string? @priorResponse) {
-        return FfiConverterString.INSTANCE.Lift(
-    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_meeting_flow_core_fn_func_ensure_ambiguous_follow_up_grounded_text(FfiConverterString.INSTANCE.Lower(@text), FfiConverterOptionalString.INSTANCE.Lower(@priorResponse), ref _status)
-));
-    }
-
-
-    public static string EnsureClientCallClientFirstText(string @text) {
-        return FfiConverterString.INSTANCE.Lift(
-    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_meeting_flow_core_fn_func_ensure_client_call_client_first_text(FfiConverterString.INSTANCE.Lower(@text), ref _status)
 ));
     }
 
@@ -10822,6 +10778,9 @@ internal static class MeetingFlowCoreMethods {
     ///
     /// Measured 2026-09-24, streamed through OpenRouter with a full profile:
     /// GPT-6 Luna median 1.2 s / max 1.7 s, DeepSeek median 0.44 s / max 0.64 s.
+    /// Streamed 2026-10-27 (short prompts): Haiku 5.5 median 1.1 s / max 1.9 s,
+    /// DeepSeek V4.1 0.5 / 1.6 s, GLM 5.3 Flash 1.1 / 1.5 s (reasoning at `low`),
+    /// Sonnet 5.5 1.0 / 1.2 s.
     /// </summary>
     public static double FirstTokenTimeoutSeconds(GeminiModel @model) {
         return FfiConverterDouble.INSTANCE.Lift(
@@ -11021,7 +10980,8 @@ internal static class MeetingFlowCoreMethods {
     /// Step a consistently slow model down to the faster one. DeepSeek V4 Flash
     /// reaches its first token in ~0.44 s against GPT-6 Luna's ~1.2 s, at lower
     /// accuracy, so this is a responsiveness trade taken only under measured
-    /// sustained slowness.
+    /// sustained slowness. A slow Claude Sonnet steps down to GPT-6 Luna rather
+    /// than all the way to the least accurate model.
     /// </summary>
     public static GeminiModel LatencyFallback(GeminiModel @model) {
         return FfiConverterTypeGeminiModel.INSTANCE.Lift(
@@ -11277,7 +11237,8 @@ internal static class MeetingFlowCoreMethods {
     ///
     /// A reply that failed the quality checks is retried on the more accurate model
     /// whichever model produced it — retrying Luna's miss on DeepSeek would trade a
-    /// fixable answer for a likelier-wrong one.
+    /// fixable answer for a likelier-wrong one. Claude Sonnet is already the most
+    /// accurate model, so its miss is retried on Sonnet.
     /// </summary>
     public static GeminiModel QualityRetryModel(GeminiModel @primaryModel) {
         return FfiConverterTypeGeminiModel.INSTANCE.Lift(
@@ -11333,14 +11294,6 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterUInt32.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_recovery_token_budget(FfiConverterTypeGeminiModel.INSTANCE.Lower(@model), FfiConverterUInt32.INSTANCE.Lower(@liveTokenBudget), FfiConverterTypeAdaptiveResponsePolicy.INSTANCE.Lower(@policy), ref _status)
-));
-    }
-
-
-    public static string ReframeClientCallOpeningText(string @text) {
-        return FfiConverterString.INSTANCE.Lift(
-    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_meeting_flow_core_fn_func_reframe_client_call_opening_text(FfiConverterString.INSTANCE.Lower(@text), ref _status)
 ));
     }
 

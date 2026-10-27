@@ -9,14 +9,12 @@
  * 20% buffer and Cohere by 1.68x, and the dearest endpoints would be ~5x.
  *
  * Two controls close that gap:
- *   1. `OPENROUTER_MAX_PRICE` is sent as `provider.max_price`, so routing may
- *      never land on an endpoint dearer than the reservation assumes.
+ *   1. Each model's ceiling (`maxPrice` in answer-models.ts) is sent as
+ *      `provider.max_price`, so routing may never land on an endpoint dearer
+ *      than the reservation assumes.
  *   2. Settlement uses the USD OpenRouter reports in `usage.cost` when present,
  *      falling back to the table only when it is missing.
  */
-
-/** USD per 1M tokens. Hard filter in OpenRouter routing; also the reservation rate. */
-export const OPENROUTER_MAX_PRICE = { prompt: 0.15, completion: 0.70 } as const;
 
 /** `usage.cost` from an OpenRouter response or final stream chunk, if it is usable. */
 export function reportedCostUSD(usage: unknown): number | undefined {

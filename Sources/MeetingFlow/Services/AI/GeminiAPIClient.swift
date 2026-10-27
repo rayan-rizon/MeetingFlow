@@ -559,10 +559,11 @@ public actor GeminiAPIClient {
 
     // MARK: - Vision (Multimodal) Response
 
-    /// Generates a non-streaming response with both text and image input using
-    /// GPT-6 Luna. The dedicated server route prevents a modified client from
-    /// selecting an arbitrary multimodal model or bypassing vision billing.
-    /// Used for screenshot analysis and screen context reading.
+    /// Generates a non-streaming response with both text and image input on the
+    /// user's answer model when it reads images, otherwise GPT-6 Luna. The
+    /// dedicated server route re-checks the model and the plan, so a modified
+    /// client cannot select an arbitrary multimodal model or bypass vision
+    /// billing. Used for screenshot analysis and screen context reading.
     public func generateVisionResponse(
         prompt: String,
         imageBase64: String,
@@ -578,10 +579,12 @@ public actor GeminiAPIClient {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setDeviceIdentity()
         request.setValue(SupabaseService.getAnonKey(), forHTTPHeaderField: "apikey")
-        // One vision route and one model for every tier that has vision; the
-        // plan's vision tier is still enforced server-side.
+        // One vision route for every tier that has vision; the plan's vision
+        // tier is still enforced server-side.
+        let selected = await SubscriptionService.shared.selectedAnswerModel
+        let visionModel = selected.readsImages ? selected : AppConfig.primaryGeminiModel
         request.setValue("openrouter_vision", forHTTPHeaderField: "x-request-type")
-        request.setValue(AppConfig.primaryGeminiModel.rawValue, forHTTPHeaderField: "x-model")
+        request.setValue(visionModel.rawValue, forHTTPHeaderField: "x-model")
         if let profileID = await Self.proxyCompatibleProfileIdentifier() {
             request.setValue(profileID, forHTTPHeaderField: "x-profile-id")
         }

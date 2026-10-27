@@ -25,7 +25,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
     // ── Singleton ─────────────────────────────────────────
     public static readonly SubscriptionService Shared = new();
     private readonly Dictionary<string, string> _checkoutRequestIds = new();
-    private static readonly string[] ModelPreferenceOrder = AppConfig.PlanAnswerModels;
+    private static readonly string[] ModelPreferenceOrder = [.. AppConfig.SelectableAnswerModels, AppConfig.FallbackGeminiModel];
 
     private static readonly List<CreditPackRow> FallbackCreditPacks =
     [
@@ -108,7 +108,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
             Id: "unlimited", Name: "Premium",
             PriceUsdCents: 1_999, PriceBdtCents: 0,
             UsageLimitMinutes: 1111, MaxRpm: 60,
-            AllowedModels: [.. AppConfig.PlanAnswerModels],
+            AllowedModels: [.. AppConfig.PremiumPlanAnswerModels],
             MaxLanguages: -1, MaxHistorySessions: -1, SortOrder: 3,
             StripePriceIdUsd: "price_1T82jR87jcnM05LFvwh96Cj8",
             StripePriceIdBdt: null,
@@ -843,7 +843,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         // choice and let the model picker show every known option.
         // A retired Gemini id from an older build is never a valid choice.
         if (string.IsNullOrWhiteSpace(preferredModel) ||
-            Array.IndexOf(AppConfig.PlanAnswerModels, preferredModel) < 0)
+            Array.IndexOf(AppConfig.PremiumPlanAnswerModels, preferredModel) < 0)
             preferredModel = AppConfig.PrimaryGeminiModel;
         if (CurrentPlan is null)
             return preferredModel;

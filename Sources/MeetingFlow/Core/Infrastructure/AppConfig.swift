@@ -116,12 +116,19 @@ public enum AppConfig {
     /// one provider's outage costs a retry rather than the answer.
     public static let fallbackGeminiModel: GeminiModel = .deepSeekV4Flash
     /// Every plan's answer-model allowlist (mirrors `subscription_plans.allowed_models`
-    /// after migration 20260924120000). The fallback must be on it too, or the
+    /// after migration 20261027180000). The fallback must be on it too, or the
     /// proxy would refuse the retry that the fallback exists for.
     public static let planAnswerModels: [String] = [
         GeminiModel.gpt6Luna.rawValue,
+        GeminiModel.claudeHaiku55.rawValue,
+        GeminiModel.deepSeekV41Flash.rawValue,
+        GeminiModel.glm53Flash.rawValue,
         GeminiModel.deepSeekV4Flash.rawValue,
     ]
+    /// The Premium (`unlimited`) plan's allowlist: every plan's models plus
+    /// Claude Sonnet 5.5.
+    public static let premiumPlanAnswerModels: [String] =
+        planAnswerModels + [GeminiModel.claudeSonnet55.rawValue]
     /// Model for the optional "alternative answers" batch.
     public static let alternativesModel: GeminiModel = .gpt6Luna
     /// Whether to automatically retry with fallback model on 503/429 errors.

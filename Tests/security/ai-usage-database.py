@@ -165,6 +165,38 @@ try:
     assert sum(r['allowed'] for r in rows)==10 and used(20)==100
     print('PASS admission entitlement, free eligibility, profile cap, STT and background priorities')
 
+    # ai-proxy runs a live answer's admission and credit hold side by side
+    # (2026-10-27): replay a meeting's worst case on real locks. One user,
+    # overlapping answers (a prefetch beside a live answer), each answer's two
+    # transactions on separate connections at the same moment. Admission takes
+    # the per-user advisory lock and the request_budgets row; the hold takes a
+    # per-request lock and the usage_summaries / credit_pack_balances rows.
+    audit = source('20261027120000*')
+    for name in ['billing_entitlement', 'admit_ai_request']:
+        sql(re.search(r'create or replace function public\.' + name + r'\([\s\S]*?\$function\$;', audit, re.I)[0])
+    sql(f"insert into user_subscriptions(user_id,plan_id,status,current_period_start,current_period_end) values('{uid(22)}','pro','active',now()-interval '2 days',now()+interval '28 days');")
+    def live_answer(i):
+        request = str(uuid.uuid4())
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pair:
+            admitted = pair.submit(lambda: json.loads(sql(
+                f"select admit_ai_request('{uid(22)}','openrouter_stream','interactive',null,'device',null);")))
+            held = pair.submit(lambda: reserve(22, 5, request)[1])
+            admitted, held = admitted.result(), held.result()
+        if held['allowed'] and admitted['allowed']:
+            dispatch(22, request); complete(22, request, 3); return 'settled'
+        if held['allowed']:
+            complete(22, request, 0, 'refunded', 0); return 'refunded'
+        return 'refused'
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        outcomes = list(pool.map(live_answer, range(60)))
+    settled = outcomes.count('settled')
+    # Pro's burst budget refuses part of a 60-answer burst; those holds refund.
+    assert settled > 0 and outcomes.count('refunded') > 0, outcomes
+    assert used(22) == 3 * settled, (used(22), settled)
+    assert sql(f"select count(*) from ai_usage_reservations where user_id='{uid(22)}' and state<>'settled' and state<>'refunded';") == '0'
+    assert float(sql(f"select burst_tokens from request_budgets where user_id='{uid(22)}';")) >= 0
+    print(f'PASS admission beside the credit hold: {settled} settled, {outcomes.count("refunded")} refunded, no deadlock or leak')
+
     # >1000 historical rows: exact totals, deterministic latest 12 and ownership.
     sql(f"insert into usage_logs(user_id,request_type,credit_cost,duration_seconds,tokens_out,created_at) select '{uid(14)}',case when i%2=0 then 'openrouter_stream' else 'gemini_stream' end,0.25,2,10,now()-i*interval '1 second' from generate_series(1,2505) i;")
     result=json.loads(sql(f"set request.jwt.claim.sub='{uid(14)}'; select get_my_usage_dashboard(now()-interval '30 days',now());"))

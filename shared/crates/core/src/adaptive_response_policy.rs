@@ -751,7 +751,10 @@ fn contains_word_phrase(text: &str, phrase: &str) -> bool {
 
 /// Sits next to the question in the response mode, where it is read last: the
 /// system prompt's rule alone was not enough to stop a one-line invented answer.
-const SELF_FACT_HINT: &str = "This asks for a fact about you. State only what your profile gives; any other part is a «your …» cue, never an invented fact.";
+/// It names the user's own words in the conversation as a source, as the system
+/// prompt's rule 6 does: "profile only" made models blank out a position the
+/// user had stated two lines earlier.
+const SELF_FACT_HINT: &str = "This asks for a fact about you. State only what your profile or your own earlier words in this conversation give; any other part is a «your …» cue, never an invented fact.";
 
 /// The question asks the user for something about themselves. A closed fact (name,
 /// age, school...) is one line; so is an intro ("tell me about yourself") with no CV
@@ -836,6 +839,10 @@ fn is_self_fact_lookup(text: &str, word_count: u32) -> bool {
     let padded = format!(" {} ", text);
     // "experience with X" asks about a skill, not a CV field.
     let about_a_skill = padded.contains(" with ") && (text.contains("experience") || text.contains("years"));
+    // "your position on X" asks for a stance, not a job title.
+    let about_a_stance = ["position on ", "position regarding ", "position toward"]
+        .iter()
+        .any(|s| text.contains(s));
     // The caller asking who is on the line addresses nobody by "you".
     let addressed = text.contains("who am i speaking")
         || text.contains("who am i talking")
@@ -844,6 +851,7 @@ fn is_self_fact_lookup(text: &str, word_count: u32) -> bool {
             .any(|w| contains_word_phrase(text, w));
     addressed
         && !about_a_skill
+        && !about_a_stance
         && !OPEN.iter().any(|o| padded.contains(o))
         && FACTS.iter().any(|f| text.contains(f))
 }

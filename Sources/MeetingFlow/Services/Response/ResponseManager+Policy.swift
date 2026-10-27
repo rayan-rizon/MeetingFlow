@@ -4,15 +4,23 @@ import NaturalLanguage
 extension ResponseManager {
     nonisolated static func streamIdleTimeout(for model: GeminiModel) -> TimeInterval {
         switch model {
-        case .gpt6Luna, .deepSeekV4Flash:
+        case .gpt6Luna, .deepSeekV4Flash, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash:
             return min(AppConfig.streamIdleTimeoutSeconds, 2.2)
+        case .claudeSonnet55:
+            // A larger model pauses longer between chunks while writing code;
+            // deliberately above the global idle ceiling.
+            return 4.0
         }
     }
 
     nonisolated static func streamAbortTimeout(for model: GeminiModel) -> TimeInterval {
         switch model {
-        case .gpt6Luna, .deepSeekV4Flash:
+        case .gpt6Luna, .deepSeekV4Flash, .claudeHaiku55, .deepSeekV41Flash, .glm53Flash:
             return min(AppConfig.streamAbortTimeoutSeconds, 10.0)
+        case .claudeSonnet55:
+            // Complete code answers run several times longer than a spoken
+            // one; deliberately above the global abort ceiling.
+            return 25.0
         }
     }
 
@@ -156,8 +164,7 @@ extension ResponseManager {
     }
 
     func selectedPrimaryModel() -> GeminiModel {
-        let selected = UserDefaults.standard.string(forKey: "selectedModel")
-        return SubscriptionService.shared.effectiveModel(from: selected)
+        SubscriptionService.shared.selectedAnswerModel
     }
 
     /// Small talk used to be routed to a cheaper "lite" model. The primary model
@@ -178,9 +185,9 @@ extension ResponseManager {
 
     private nonisolated static func streamTimingProfile(for model: GeminiModel) -> StreamTimingProfile {
         switch model {
-        case .deepSeekV4Flash:
+        case .deepSeekV4Flash, .deepSeekV41Flash, .glm53Flash:
             return StreamTimingProfile(timeoutMinCharacters: 16, visiblePreviewMinimum: 4)
-        case .gpt6Luna:
+        case .gpt6Luna, .claudeHaiku55, .claudeSonnet55:
             return StreamTimingProfile(timeoutMinCharacters: 24, visiblePreviewMinimum: 6)
         }
     }

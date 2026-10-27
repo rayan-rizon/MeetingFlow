@@ -293,7 +293,10 @@ const GLOBAL_BANS = [
 ];
 
 function checkGlobalBans(answer) {
-  const hits = GLOBAL_BANS.filter((ban) => ban.pattern.test(answer)).map((ban) => ban.name);
+  // Code is not prose: `array[mid]` is an index, not a placeholder (the app's
+  // sanitizer skips code the same way).
+  const prose = answer.split("`").filter((_, i) => i % 2 === 0).join("");
+  const hits = GLOBAL_BANS.filter((ban) => ban.pattern.test(prose)).map((ban) => ban.name);
   return check(
     "global_bans",
     hits.length === 0,

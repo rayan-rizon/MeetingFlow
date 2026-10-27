@@ -43,9 +43,10 @@ internal sealed partial class WindowsResponseManager
         string SystemPrompt);
     private readonly record struct StreamModel(string Id)
     {
-        // No reasoning-tier model remains; both answer models use the short
-        // timeouts (macOS ResponseManager.streamIdleTimeout parity).
-        internal bool UsesLongTimeout => false;
+        // Claude Sonnet writes long code answers and pauses longer between
+        // chunks; every other model uses the short timeouts (macOS
+        // ResponseManager.streamIdleTimeout parity).
+        internal bool UsesLongTimeout => Id == AppConfig.ClaudeSonnetModel;
 
         // First-token (TTFT) budget per model, from the shared core
         // (`first_token_timeout_seconds`): a stalled provider is abandoned for
@@ -53,10 +54,10 @@ internal sealed partial class WindowsResponseManager
         internal double FirstTokenTimeoutSeconds =>
             MeetingFlowCoreMethods.FirstTokenTimeoutSeconds(CoreMappings.ParseGeminiModel(Id));
 
-        // macOS streamTimingProfile parity: DeepSeek 4, GPT-6 Luna 6.
+        // macOS streamTimingProfile parity: DeepSeek/GLM 4, GPT-6 Luna/Claude 6.
         internal int MinimumCharactersBeforeIdleTimeout => Id switch
         {
-            AppConfig.FallbackGeminiModel => 4,
+            AppConfig.FallbackGeminiModel or AppConfig.DeepSeekV41FlashModel or AppConfig.Glm53FlashModel => 4,
             _ => 6,
         };
     }
@@ -273,15 +274,13 @@ internal sealed partial class WindowsResponseManager
     private static bool ShouldArmStreamTimeout(StreamAccumulator state, StreamModel model) =>
         state.Text.Length >= model.MinimumCharactersBeforeIdleTimeout;
 
+    // macOS parity: Sonnet idles 4.0 s and aborts at 25 s, deliberately above
+    // the global ceilings, because complete code answers run long.
     private static double StreamIdleTimeoutSeconds(StreamModel model) =>
-        model.UsesLongTimeout
-            ? Math.Min(Math.Max(AppConfig.StreamIdleTimeoutSeconds, 3.2), 4.2)
-            : Math.Min(AppConfig.StreamIdleTimeoutSeconds, 2.2);
+        model.UsesLongTimeout ? 4.0 : Math.Min(AppConfig.StreamIdleTimeoutSeconds, 2.2);
 
     private static double StreamAbortTimeoutSeconds(StreamModel model) =>
-        model.UsesLongTimeout
-            ? Math.Min(Math.Max(AppConfig.StreamAbortTimeoutSeconds, 12.0), 14.0)
-            : Math.Min(AppConfig.StreamAbortTimeoutSeconds, 10.0);
+        model.UsesLongTimeout ? 25.0 : Math.Min(AppConfig.StreamAbortTimeoutSeconds, 10.0);
 
     private StreamLineAction ProcessStreamLine(StreamPayload payload, StringBuilder streamBuilder, ref UsageMetadata? usage)
     {

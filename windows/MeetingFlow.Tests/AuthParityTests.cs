@@ -121,6 +121,10 @@ public sealed class GeminiModelParityTests
     [Theory]
     [InlineData("openai/gpt-6-luna")]
     [InlineData("deepseek/deepseek-v4-flash-0731")]
+    [InlineData("anthropic/claude-haiku-5.5")]
+    [InlineData("deepseek/deepseek-v4.1-flash")]
+    [InlineData("z-ai/glm-5.3-flash")]
+    [InlineData("anthropic/claude-sonnet-5.5")]
     public void ModelId_RoundTripsThroughTheCoreEnum(string modelId)
         => Assert.Equal(modelId, CoreMappings.ParseGeminiModel(modelId).ToModelId());
 

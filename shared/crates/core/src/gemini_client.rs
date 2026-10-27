@@ -39,13 +39,18 @@ pub struct GeminiParsedChunk {
 // platform layer (Swift/C#) calls these to decide retry/fallback behavior; the
 // live HTTP client stays native.
 
-/// The model to retry on when `model` fails: always the *other* provider, so a
-/// provider outage costs one retry rather than the answer.
+/// The model to retry on when `model` fails: always another provider, so a
+/// provider outage costs one retry rather than the answer. GPT-6 Luna (OpenAI)
+/// falls back to DeepSeek; every other model falls back to GPT-6 Luna.
 #[uniffi::export]
 pub fn compatibility_fallback_model(model: GeminiModel) -> GeminiModel {
     match model {
         GeminiModel::Gpt6Luna => GeminiModel::DeepSeekV4Flash,
-        GeminiModel::DeepSeekV4Flash => GeminiModel::Gpt6Luna,
+        GeminiModel::DeepSeekV4Flash
+        | GeminiModel::ClaudeHaiku55
+        | GeminiModel::DeepSeekV41Flash
+        | GeminiModel::Glm53Flash
+        | GeminiModel::ClaudeSonnet55 => GeminiModel::Gpt6Luna,
     }
 }
 
@@ -85,11 +90,21 @@ pub fn should_fallback_after_http_error(error: AppError, model: GeminiModel) -> 
 ///
 /// Measured 2026-09-24, streamed through OpenRouter with a full profile:
 /// GPT-6 Luna median 1.2 s / max 1.7 s, DeepSeek median 0.44 s / max 0.64 s.
+/// Streamed 2026-10-27 (short prompts): Haiku 5.5 median 1.1 s / max 1.9 s,
+/// DeepSeek V4.1 0.5 / 1.6 s, GLM 5.3 Flash 1.1 / 1.5 s (reasoning at `low`),
+/// Sonnet 5.5 1.0 / 1.2 s.
 #[uniffi::export]
 pub fn first_token_timeout_seconds(model: GeminiModel) -> f64 {
     match model {
-        GeminiModel::Gpt6Luna => AppConfig::SSE_FIRST_TOKEN_TIMEOUT_SECONDS.min(4.0),
-        GeminiModel::DeepSeekV4Flash => AppConfig::SSE_FIRST_TOKEN_TIMEOUT_SECONDS.min(3.5),
+        GeminiModel::Gpt6Luna | GeminiModel::ClaudeHaiku55 => {
+            AppConfig::SSE_FIRST_TOKEN_TIMEOUT_SECONDS.min(4.0)
+        }
+        GeminiModel::DeepSeekV4Flash | GeminiModel::DeepSeekV41Flash | GeminiModel::Glm53Flash => {
+            AppConfig::SSE_FIRST_TOKEN_TIMEOUT_SECONDS.min(3.5)
+        }
+        // A larger model: abandoning it early would hand a hard question to
+        // the cheaper fallback before Sonnet had a fair chance.
+        GeminiModel::ClaudeSonnet55 => AppConfig::SSE_FIRST_TOKEN_TIMEOUT_SECONDS.min(6.0),
     }
 }
 

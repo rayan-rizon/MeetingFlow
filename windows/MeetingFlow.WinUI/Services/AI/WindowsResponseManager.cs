@@ -1171,11 +1171,15 @@ internal sealed partial class WindowsResponseManager : IDisposable
 
     private double EstimateCost(int inputTokens, int outputTokens, string model)
     {
-        // OpenRouter list prices, 2026-09-24 (macOS GeminiModel cost parity).
-        // An estimate for telemetry; the proxy bills what OpenRouter charged.
+        // OpenRouter list prices, 2026-09-24 / 2026-10-27 (macOS GeminiModel
+        // cost parity). An estimate for telemetry; the proxy bills what
+        // OpenRouter charged.
         (double inputRate, double outputRate) = model switch
         {
             AppConfig.FallbackGeminiModel => (0.087 / 1_000_000, 0.35 / 1_000_000),
+            AppConfig.DeepSeekV41FlashModel => (0.14 / 1_000_000, 0.42 / 1_000_000),
+            AppConfig.Glm53FlashModel => (0.15 / 1_000_000, 0.50 / 1_000_000),
+            AppConfig.ClaudeSonnetModel => (2.00 / 1_000_000, 10.00 / 1_000_000),
             _ => (0.10 / 1_000_000, 0.50 / 1_000_000),
         };
 

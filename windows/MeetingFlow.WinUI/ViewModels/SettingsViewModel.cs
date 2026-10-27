@@ -478,26 +478,25 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     // ── AI Model Options (macOS GeminiModel.allCases parity) ──
-    public List<string> ModelOptions { get; } = [.. AppConfig.PlanAnswerModels];
+    public List<string> ModelOptions { get; } = [.. AppConfig.SelectableAnswerModels];
 
     public IReadOnlyList<ModelOptionItem> ModelOptionItems => ModelOptions
         .Select(rawValue => new ModelOptionItem(
             rawValue,
-            ModelDisplayName(rawValue) + (IsModelSelectable(rawValue) ? string.Empty : " (Locked)"),
+            AppConfig.AnswerModelDisplayName(rawValue) + LockSuffix(rawValue),
             IsModelSelectable(rawValue)))
         .ToList();
+
+    private string LockSuffix(string rawValue)
+    {
+        if (IsModelSelectable(rawValue)) return string.Empty;
+        return AppConfig.IsPremiumAnswerModel(rawValue) ? " (Premium)" : " (Locked)";
+    }
 
     public sealed record ModelOptionItem(string RawValue, string DisplayName, bool IsSelectable);
 
     private bool IsModelSelectable(string rawValue) =>
         Sub.CurrentPlan is null || Sub.IsModelAllowed(rawValue);
-
-    private static string ModelDisplayName(string rawValue) => rawValue switch
-    {
-        AppConfig.PrimaryGeminiModel => "GPT-6 Luna",
-        AppConfig.FallbackGeminiModel => "DeepSeek V4 Flash",
-        _ => rawValue,
-    };
 
     public void ClampSelectedModelToPlan()
     {
@@ -524,13 +523,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     // ── Per-model speed / quality / use-case hints (macOS AudioModelSettingsView parity) ──
     public string SelectedModelSpeed => SelectedModel switch
     {
-        AppConfig.FallbackGeminiModel => "Fastest",
+        AppConfig.FallbackGeminiModel or AppConfig.DeepSeekV41FlashModel => "Fastest",
+        AppConfig.ClaudeSonnetModel => "Steady",
         _ => "Fast",
     };
 
     public string SelectedModelQuality => SelectedModel switch
     {
-        AppConfig.FallbackGeminiModel => "Strong",
+        AppConfig.FallbackGeminiModel or AppConfig.DeepSeekV41FlashModel or AppConfig.Glm53FlashModel => "Strong",
+        AppConfig.ClaudeSonnetModel => "Top",
         _ => "Best",
     };
 
@@ -538,7 +539,11 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public string SelectedModelUseCaseHint => SelectedModel switch
     {
         AppConfig.FallbackGeminiModel => "Faster first word, less accurate. Used automatically if GPT-6 Luna is unavailable.",
-        _ => "Recommended — the most accurate answers.",
+        AppConfig.ClaudeHaikuModel => "Anthropic's fast model. Fuller, natural answers at a similar cost.",
+        AppConfig.DeepSeekV41FlashModel => "Quickest first word. Good for short, simple questions.",
+        AppConfig.Glm53FlashModel => "Low-cost alternative for everyday questions.",
+        AppConfig.ClaudeSonnetModel => "Best for coding and hard problems. About 3–6 credits per answer; the others use under 1.",
+        _ => "Recommended — accurate, fast answers.",
     };
 
     private void NotifyModelInfoChanged()
@@ -549,7 +554,15 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SelectedModelUseCaseHint));
     }
 
-    public bool CanChangeAdaptiveRouting => SelectedModel != AppConfig.FallbackGeminiModel;
+    // macOS parity: routing is fixed when the model has no faster step down.
+    public bool CanChangeAdaptiveRouting
+    {
+        get
+        {
+            var model = CoreMappings.ParseGeminiModel(SelectedModel);
+            return uniffi.meeting_flow_core.MeetingFlowCoreMethods.LatencyFallback(model) != model;
+        }
+    }
 
     public bool AdaptiveModelSelection
     {

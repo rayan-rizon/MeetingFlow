@@ -102,7 +102,7 @@ async function openrouter({ model, system, user, policy, options, timeoutMs }) {
       preferred_max_latency: { p90: 2.0 },
       data_collection: "deny",
       allow_fallbacks: true,
-      // Mirrors OPENROUTER_MAX_PRICE in supabase/functions/ai-proxy/openrouter-cost.ts.
+      // Mirrors the fast-tier `maxPrice` in supabase/functions/ai-proxy/answer-models.ts.
       max_price: { prompt: 0.15, completion: 0.7 },
     },
     // Ask OpenRouter for the billed USD so a run reports what it really cost —
@@ -113,8 +113,10 @@ async function openrouter({ model, system, user, policy, options, timeoutMs }) {
   // Reasoning models burn the whole output budget on thinking unless told not to.
   // Some endpoints refuse to disable it; there, keep it on but excluded from the
   // content so the graders still see only what a user would read.
-  body.reasoning =
-    options.disableReasoning === false
+  // `reasoningEffort` mirrors the proxy for endpoints that refuse to disable it.
+  body.reasoning = options.reasoningEffort
+    ? { effort: options.reasoningEffort, exclude: true }
+    : options.disableReasoning === false
       ? { enabled: true, exclude: true }
       : { enabled: false, exclude: true };
 

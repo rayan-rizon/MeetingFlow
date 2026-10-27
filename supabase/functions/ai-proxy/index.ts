@@ -1,15 +1,20 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { IncompleteStreamError, createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
-import { lookupGenerationUsage, OPENROUTER_MAX_PRICE, reportedCostUSD } from "./openrouter-cost.ts";
+import { lookupGenerationUsage, reportedCostUSD } from "./openrouter-cost.ts";
 import {
+  ANSWER_MODEL_SPECS,
+  answerModelSpec,
+  modelForPlan,
+  outputTokenLimit,
+  reasoningParameter,
   PRIMARY_ANSWER_MODEL,
   resolveAnswerRoute,
-  VISION_MODEL,
 } from "./answer-models.ts";
 import { annotateResponseWithBudget } from "./response-budget.ts";
 import { DEVICE_ID_HEADER } from "../_shared/free-tier.ts";
 import { admitAIRequest } from "./admission.ts";
+import { userIdFromVerifiedJwt } from "./gateway-auth.ts";
 import { screenAndReserve } from "./screen-and-reserve.ts";
 import { UsageAccounting } from "./usage-accounting.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
@@ -408,22 +413,21 @@ function tokenCountsTimeout(ms: number): Promise<TokenCounts> {
   });
 }
 
-async function authenticateUser(req: Request): Promise<{ user: any; token: string } | Response> {
+/** The signed-in caller, from the gateway-verified access token (gateway-auth.ts). */
+function authenticateUser(req: Request): { user: { id: string } } | Response {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) {
     return new Response(JSON.stringify({ error: "Missing authorization" }), {
       status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-  const supabase = createClient(supabaseUrl, supabaseServiceKey);
-  const token = authHeader.replace("Bearer ", "");
-  const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (error || !user) {
+  const userId = userIdFromVerifiedJwt(authHeader);
+  if (!userId) {
     return new Response(JSON.stringify({ error: "Invalid or expired token" }), {
       status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-  return { user, token };
+  return { user: { id: userId } };
 }
 
 interface UsageReservation {
@@ -446,22 +450,15 @@ function roundCreditsUp(value: number): number {
 // Reservation rates in USD per 1M tokens, looked up by exact model id so a new
 // model can never inherit another model's price by accident.
 const TOKEN_PRICES: Record<string, { input: number; output: number; fee: number }> = {
-  // Reservation rate = the routing ceiling sent as `provider.max_price`, so a
-  // hold can never be smaller than what any permitted endpoint charges. Answers
-  // settle to OpenRouter's reported `usage.cost`; see openrouter-cost.ts.
-  "deepseek/deepseek-v4-flash-0731": {
-    input: OPENROUTER_MAX_PRICE.prompt,
-    output: OPENROUTER_MAX_PRICE.completion,
+  // Answer models reserve at the routing ceiling sent as `provider.max_price`,
+  // so a hold can never be smaller than what any permitted endpoint charges.
+  // They settle to OpenRouter's reported `usage.cost`; see openrouter-cost.ts.
+  ...Object.fromEntries(Object.entries(ANSWER_MODEL_SPECS).map(([model, spec]) => [model, {
+    input: spec.maxPrice.prompt,
+    output: spec.maxPrice.completion,
     fee: OPENROUTER_FEE_FACTOR,
-  },
+  }])),
   "typesafe/jev-1.13":      { input: 0.042, output: 0, fee: OPENROUTER_FEE_FACTOR },
-  // List $0.10/$0.50. Reserved at the routing ceiling like DeepSeek, settled to
-  // OpenRouter's reported `usage.cost`.
-  "openai/gpt-6-luna": {
-    input: OPENROUTER_MAX_PRICE.prompt,
-    output: OPENROUTER_MAX_PRICE.completion,
-    fee: OPENROUTER_FEE_FACTOR,
-  },
 };
 
 // An unlisted model must never be cheap by accident. This rate is far above
@@ -615,7 +612,8 @@ function calculateReservationCredits(
     return creditsForTokens(requestedModel, estimateTokensForText(text) + 800, 0);
   }
   const inputEstimate = estimatedTextTokens(body);
-  const maxOutput = resolveMaxOutputTokens(body);
+  // Reserve for the floor a reasoning model is actually sent.
+  const maxOutput = outputTokenLimit(requestedModel, resolveMaxOutputTokens(body));
   // Vision tokens are added by the provider after image resizing, so the text
   // estimate alone misses them. Reserve for a generous 1280px screenshot and
   // settle to measured usage after the call.
@@ -690,21 +688,21 @@ function tokenCountsFromUsage(data: any): TokenCounts {
 }
 
 /**
- * Provider routing per model. GPT-6 Luna is pinned to OpenAI first (Azure as
- * backup): its prompt cache lives per provider, and latency sorting flipped
- * between the two, turning ~$0.0001 cached turns into ~$0.00047 uncached ones
- * (measured 2026-09-24). DeepSeek has ~30 interchangeable endpoints, so it is
+ * Provider routing per model (answer-models.ts). Models whose prompt cache
+ * lives per provider (GPT-6 Luna, Claude) are pinned to a provider order; the
+ * open-weight models have dozens of interchangeable endpoints, so they are
  * latency-sorted under the price ceiling.
  */
 function openRouterProviderPreferences(model: string): Record<string, unknown> {
+  const spec = answerModelSpec(model) ?? ANSWER_MODEL_SPECS[PRIMARY_ANSWER_MODEL];
   const shared = {
     data_collection: "deny",
     allow_fallbacks: true,
     // Latency sorting alone will pick a 5x-priced endpoint if it is fastest.
-    max_price: OPENROUTER_MAX_PRICE,
+    max_price: spec.maxPrice,
   };
-  if (model === PRIMARY_ANSWER_MODEL) {
-    return { ...shared, order: ["openai", "azure"] };
+  if (spec.providerOrder) {
+    return { ...shared, order: spec.providerOrder };
   }
   return {
     ...shared,
@@ -715,25 +713,43 @@ function openRouterProviderPreferences(model: string): Record<string, unknown> {
   };
 }
 
-function openRouterRequestBody(model: string, options: AnswerRequestOptions, stream: boolean): Record<string, unknown> {
-  const messages: Record<string, string>[] = [];
-  if (options.systemInstruction) messages.push({ role: "system", content: options.systemInstruction });
+/**
+ * System messages for `model`. The profile-bearing system instruction is the
+ * stable prefix of every turn in a meeting; Anthropic caches it only when it is
+ * marked, so it carries `cache_control` there (cached reads bill at 10%).
+ */
+function openRouterSystemMessages(model: string, systemInstruction: string | null | undefined): Record<string, unknown>[] {
+  const messages: Record<string, unknown>[] = [];
+  if (systemInstruction) {
+    messages.push({
+      role: "system",
+      content: answerModelSpec(model)?.explicitPromptCache
+        ? [{ type: "text", text: systemInstruction, cache_control: { type: "ephemeral" } }]
+        : systemInstruction,
+    });
+  }
   messages.push({ role: "system", content: OPENROUTER_SAFETY_INSTRUCTION });
+  return messages;
+}
+
+function openRouterRequestBody(model: string, options: AnswerRequestOptions, stream: boolean): Record<string, unknown> {
+  const messages = openRouterSystemMessages(model, options.systemInstruction);
   messages.push({ role: "user", content: options.prompt });
   const body: Record<string, unknown> = {
     model,
     messages,
     stream,
-    // This model defaults to high reasoning. Live coaching needs a visible
-    // first answer, not a short output budget consumed entirely by thinking.
-    reasoning: { enabled: false, exclude: true },
+    // Live coaching needs a visible first answer, not a short output budget
+    // consumed by thinking: reasoning is off, or at the lowest effort where a
+    // model refuses to turn it off (answer-models.ts).
+    reasoning: reasoningParameter(model),
     temperature: options.temperature,
     top_p: options.topP,
     provider: openRouterProviderPreferences(model),
     // Ask for the billed USD on every request so settlement is exact.
     usage: { include: true },
   };
-  if (typeof options.maxOutputTokens === "number") body.max_tokens = options.maxOutputTokens;
+  if (typeof options.maxOutputTokens === "number") body.max_tokens = outputTokenLimit(model, options.maxOutputTokens);
   return body;
 }
 
@@ -826,8 +842,7 @@ async function proxyOpenRouterVision(
 
   const body = openRouterRequestBody(model, options, false);
   body.messages = [
-    ...(options.systemInstruction ? [{ role: "system", content: options.systemInstruction }] : []),
-    { role: "system", content: OPENROUTER_SAFETY_INSTRUCTION },
+    ...openRouterSystemMessages(model, options.systemInstruction),
     {
       role: "user",
       content: [
@@ -979,7 +994,7 @@ Deno.serve(async (req: Request) => {
   const mark = (stage: string) => timingMarks.push(`${stage};dur=${Math.round(performance.now() - timingStart)}`);
 
   // 1. AUTHENTICATE
-  const authResult = await authenticateUser(req);
+  const authResult = authenticateUser(req);
   mark("auth");
   if (authResult instanceof Response) return authResult;
   const { user } = authResult;
@@ -991,7 +1006,7 @@ Deno.serve(async (req: Request) => {
     req.headers.get("x-model") || PRIMARY_ANSWER_MODEL,
   );
   const requestType = route.requestType;
-  const requestedModel = route.model;
+  let requestedModel = route.model;
   const requestedCapability = req.headers.get("x-capability")?.trim().toLowerCase() || null;
   let trustedAudioDurationSeconds: number | null = null;
 
@@ -1009,20 +1024,86 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: "Unsupported decision model" }, 403);
   }
 
+  // A live answer's input screening is an OpenAI round trip (~0.5-1 s from
+  // Singapore). It starts here, before admission, so it overlaps the database
+  // work instead of following it; the model still starts only once it passes.
+  let liveAnswer: { body: any; options: AnswerRequestOptions; screening: Promise<Response | null> } | null = null;
+  if (requestType === "openrouter_stream") {
+    const body = await req.json().catch(() => null);
+    const payloadError = validateGenerationPayload(body);
+    if (payloadError) return payloadError;
+    const options = {
+      prompt: body.prompt,
+      systemInstruction: body.system_instruction || body.systemInstruction || null,
+      temperature: body.temperature ?? 0.7,
+      topP: body.topP ?? 0.95,
+      topK: body.topK ?? 40,
+      maxOutputTokens: resolveMaxOutputTokens(body),
+    };
+    const screening = moderateOpenRouterInput(options)
+      .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503))
+      .finally(() => mark("moderated"));
+    liveAnswer = { body, options, screening };
+  }
+
   const supabase = createClient(supabaseUrl, supabaseServiceKey);
   const profileId = req.headers.get("x-profile-id")?.trim() || LEGACY_PROFILE_ID;
   if (!STT_REQUEST_TYPES.has(requestType) && profileId !== LEGACY_PROFILE_ID && !UUID_PATTERN.test(profileId)) {
     return jsonResponse({ error: "Invalid profile identifier" }, 400);
   }
-  const admission = await admitAIRequest(supabase, user.id, requestType,
-    req.headers.get("x-request-priority") === "background" ? "background" : "interactive",
+  // A live answer's credit hold runs beside admission instead of after it:
+  // each is a database transaction, and on this instance either can stall for
+  // a second or more, so waiting for them in turn added the stalls together.
+  // They cannot deadlock: admission locks the per-user advisory key and the
+  // `request_budgets` row; the hold locks a per-request key and the
+  // `usage_summaries` / `credit_pack_balances` rows. A hold taken for a request
+  // admission then refuses is refunded at once, so it never costs credits.
+  // Background requests (prefetch) keep the sequential order: admission sheds
+  // them most often, and a hold-then-refund would be two extra writes on a
+  // database short of disk I/O, for a request nobody is waiting on.
+  const priority = req.headers.get("x-request-priority") === "background" ? "background" : "interactive";
+  let liveHold: { accounting: UsageAccounting; credits: number; result: Promise<UsageReservation | Response> } | null = null;
+  if (liveAnswer && priority === "interactive") {
+    const holdAccounting = new UsageAccounting(supabase, user.id, requestType, requestedModel);
+    const credits = calculateReservationCredits(requestType, requestedModel, null, liveAnswer.body);
+    const result = reserveUsageCredits(holdAccounting, credits)
+      .catch((error) => {
+        console.error("reserve_ai_usage call failed:", error instanceof Error ? error.message : error);
+        return jsonResponse({ error: "Usage accounting unavailable" }, 503);
+      })
+      .finally(() => mark("reserved"));
+    liveHold = { accounting: holdAccounting, credits, result };
+  }
+  const releaseLiveHold = async () => {
+    if (!liveHold || (await liveHold.result) instanceof Response) return;
+    await liveHold.accounting.complete({ outcome: "refunded", model: requestedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
+  };
+
+  const admission = await admitAIRequest(supabase, user.id, requestType, priority,
     STT_REQUEST_TYPES.has(requestType) ? null : profileId.toLowerCase(),
     req.headers.get(DEVICE_ID_HEADER), requestedCapability, corsHeaders);
   mark("admission");
-  if (admission instanceof Response) return admission;
+  if (admission instanceof Response) {
+    // Admission's refusal (credits, verification, Free limits, rate budget)
+    // is the one the client acts on, as when it ran first.
+    await releaseLiveHold();
+    return admission;
+  }
   const { plan, budget: requestBudget } = admission;
+  // Premium models are served only to plans that include them; everyone else
+  // gets the primary model at its price (see `modelForPlan`).
+  const planModel = modelForPlan(requestedModel, plan.planId);
+  if (planModel !== requestedModel) {
+    console.log(`model ${requestedModel} not on plan ${plan.planId}; serving ${planModel}`);
+    requestedModel = planModel;
+    // The hold was sized for the premium model. A granted one stays (it only
+    // over-holds; settlement charges the served model's billed cost); a refused
+    // one must not read as "out of credits" when the cheaper model would fit,
+    // so the request reserves again at the served model's price.
+    if (liveHold && (await liveHold.result) instanceof Response) liveHold = null;
+  }
   const startTime = Date.now();
-  const accounting = new UsageAccounting(supabase, user.id,
+  const accounting = liveHold?.accounting ?? new UsageAccounting(supabase, user.id,
     requestType === "openrouter_warmup" ? "openrouter_generate" : requestType, requestedModel);
 
   // Warmups are paid provider work and use the same atomic credit boundary.
@@ -1235,7 +1316,8 @@ Deno.serve(async (req: Request) => {
       };
       await accounting.dispatch();
       generationDispatched = true;
-      const result = await proxyOpenRouterVision(VISION_MODEL, visionOptions);
+      // `resolveAnswerRoute` already chose a vision-capable model.
+      const result = await proxyOpenRouterVision(requestedModel, visionOptions);
       response = result.response;
       finalTokenCounts = result.tokenCounts;
       providerAccepted = result.providerAccepted === true;
@@ -1271,36 +1353,23 @@ Deno.serve(async (req: Request) => {
       finalTokenCounts = result.tokenCounts;
     } else {
       // The closed request-type validation above means this branch is
-      // openrouter_stream.
-      const body = await req.json();
-      const payloadError = validateGenerationPayload(body);
-      if (payloadError) return payloadError;
-      const systemInstruction = body.system_instruction || body.systemInstruction || null;
-      const topP = body.topP ?? 0.95;
-      const topK = body.topK ?? 40;
-      const maxOutputTokens = resolveMaxOutputTokens(body);
-      const options = {
-        prompt: body.prompt,
-        systemInstruction,
-        temperature: body.temperature ?? 0.7,
-        topP,
-        topK,
-        maxOutputTokens,
-      };
-      // Admission, profile authorization and input safety all precede paid
-      // work. Screening and the credit reservation run side by side.
-      reservedCreditsCost = calculateReservationCredits(requestType, requestedModel, null, body);
+      // openrouter_stream, parsed and already being screened before admission.
+      const { body, options, screening } = liveAnswer!;
+      // Admission, profile authorization, input safety and the credit hold all
+      // precede paid work. Screening and the hold started beside admission.
+      const hold = liveHold;
+      reservedCreditsCost = hold ? hold.credits : calculateReservationCredits(requestType, requestedModel, null, body);
       streamInputTokens = estimatedTextTokens(body);
       const reserveResult = await screenAndReserve(
-        () => moderateOpenRouterInput(options)
-          .catch(() => jsonResponse({ error: "OpenRouter safety moderation is unavailable" }, 503)),
-        () => reserveUsageCredits(accounting, reservedCreditsCost),
+        () => screening,
+        () => hold ? hold.result : reserveUsageCredits(accounting, reservedCreditsCost).finally(() => mark("reserved")),
         () => accounting.complete({ outcome: "refunded", model: requestedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 }),
       );
       mark("reserve");
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
       await accounting.dispatch();
+      mark("dispatch");
       generationDispatched = true;
       const result = await proxyOpenRouterStream(requestedModel, options, undefined, {
         onFirstText: () => mark("first_text"),
