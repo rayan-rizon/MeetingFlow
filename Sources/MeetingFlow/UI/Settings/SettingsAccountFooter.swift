@@ -12,6 +12,7 @@ struct SettingsAccountFooter: View {
     @ObservedObject private var auth = SupabaseService.shared
     @ObservedObject private var subscription = SubscriptionService.shared
     @State private var confirmingSignOut = false
+    @State private var showingMenu = false
 
     var body: some View {
         if auth.isAuthenticated || previewAccount != nil {
@@ -53,29 +54,34 @@ struct SettingsAccountFooter: View {
     }
 
     /// The whole card opens the account menu, like the account switcher in
-    /// macOS apps. A 24 pt "…" at the edge was the only target before.
+    /// macOS apps. It opens upward from the card at the card's own width: the
+    /// system menu used before dropped below the window's foot, wider than the
+    /// card and offset to its left, so nothing in it lined up with the avatar.
     private var signedIn: some View {
-        Menu {
-            Button {
-                openBilling()
-            } label: {
-                Label("Plan & Billing", systemImage: "creditcard")
-            }
-            Divider()
-            Button(role: .destructive) {
-                confirmingSignOut = true
-            } label: {
-                Label("Sign Out", systemImage: "rectangle.portrait.and.arrow.right")
-            }
+        Button {
+            showingMenu.toggle()
         } label: {
-            AccountCardLabel(initial: initial, name: emailName, planLine: planLine)
+            AccountCardLabel(initial: initial, name: emailName, planLine: planLine, isOpen: showingMenu)
         }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
+        .buttonStyle(AccountCardPressStyle())
         .help("\(email)\n\(planLine) (estimate at the default transcription rate)")
         .accessibilityLabel("Account: \(email), \(planLine)")
         .accessibilityHint("Opens account actions")
+        .popover(isPresented: $showingMenu, attachmentAnchor: .rect(.bounds), arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+                AccountMenuRow(title: "Plan & Billing", systemImage: "creditcard") {
+                    showingMenu = false
+                    openBilling()
+                }
+                Divider().padding(.horizontal, 8).padding(.vertical, 3)
+                AccountMenuRow(title: "Sign Out", systemImage: "rectangle.portrait.and.arrow.right", isDestructive: true) {
+                    showingMenu = false
+                    confirmingSignOut = true
+                }
+            }
+            .padding(6)
+            .frame(width: 208)
+        }
         .confirmationDialog("Sign out of Meeting Flow?", isPresented: $confirmingSignOut) {
             Button("Sign Out", role: .destructive) {
                 Task { await SupabaseService.shared.signOut() }
@@ -86,12 +92,57 @@ struct SettingsAccountFooter: View {
     }
 }
 
+/// One row of the account popover. The icon column is fixed so both titles
+/// start on the same line, and the row highlights on hover like a menu item.
+private struct AccountMenuRow: View {
+    let title: String
+    let systemImage: String
+    var isDestructive = false
+    let action: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 12, weight: .medium))
+                    .frame(width: 18)
+                Text(title)
+                    .font(.system(size: 13))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isDestructive ? Color.statusDanger : Color.primary)
+            .padding(.horizontal, 8)
+            .frame(height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(Color.primary.opacity(isHovered ? 0.08 : 0))
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.1), value: isHovered)
+    }
+}
+
+/// A slight dip on press, so the card confirms the click before the popover opens.
+private struct AccountCardPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
 /// Avatar, name and plan in one compact glass row. Hover lifts the glass
 /// slightly so the card reads as the button it is.
 private struct AccountCardLabel: View {
     let initial: String
     let name: String
     let planLine: String
+    var isOpen = false
 
     @State private var isHovered = false
     @Environment(\.colorScheme) private var colorScheme
@@ -132,15 +183,17 @@ private struct AccountCardLabel: View {
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(minHeight: 48)
+        // 9 pt round the 30 pt avatar keeps the capsule's ends concentric
+        // with it.
+        .padding(.leading, 9)
+        .padding(.trailing, 12)
+        .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Capsule())
         .meetingFlowCapsuleGlass()
         .overlay {
             Capsule()
-                .fill(Color.primary.opacity(isHovered ? (colorScheme == .dark ? 0.06 : 0.04) : 0))
+                .fill(Color.primary.opacity(isHovered || isOpen ? (colorScheme == .dark ? 0.06 : 0.04) : 0))
                 .allowsHitTesting(false)
         }
         .onHover { hovering in

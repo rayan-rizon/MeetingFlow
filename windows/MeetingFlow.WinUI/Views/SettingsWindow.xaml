@@ -455,13 +455,15 @@
 
                 <Grid Grid.Row="3" Margin="12,8,12,12">
                     <Button x:Name="AccountCardButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                            Padding="12,8" MinHeight="48" CornerRadius="24" BorderThickness="0.5"
+                            Padding="9,9,12,9" CornerRadius="24" BorderThickness="0.5"
                             Background="{StaticResource SidebarSelected}" BorderBrush="{StaticResource SidebarSelectedStroke}"
                             Visibility="{x:Bind ViewModel.IsAuthenticated, Mode=OneWay}"
                             AutomationProperties.Name="{x:Bind ViewModel.AccountStatusText, Mode=OneWay}"
                             ToolTipService.ToolTip="{x:Bind ViewModel.CurrentUserEmail, Mode=OneWay}">
                         <Button.Flyout>
-                            <MenuFlyout Placement="TopEdgeAlignedRight">
+                            <!-- Opens upward from the card's left edge, so the rows line up with the
+                                 avatar (macOS opens a popover above the card at its own width). -->
+                            <MenuFlyout Placement="TopEdgeAlignedLeft">
                                 <MenuFlyoutItem Text="Plan &amp; Billing" Click="AccountPlanBilling_Click">
                                     <MenuFlyoutItem.Icon><FontIcon Glyph="&#xE8C7;"/></MenuFlyoutItem.Icon>
                                 </MenuFlyoutItem>
@@ -997,40 +999,45 @@
 
                     <controls:ModernSettingsSection Title="Speech Recognition" IconGlyph="ph:ear">
                         <StackPanel Spacing="12">
-                            <!-- The three modes side by side with what each costs and where the
-                                 audio goes (macOS parity). The combo box stays as the single source
-                                 of the selection logic; the cards drive it. -->
-                            <TextBlock Text="Mode" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
+                            <!-- The choice is cost against accuracy against privacy (macOS parity):
+                                 each card leads with its price per meeting minute and shows the
+                                 other two as meters that line up across the three. The combo box
+                                 stays as the single source of the selection logic; the cards drive it. -->
                             <controls:RoundedComboBox x:Name="RoutingModeBox" Visibility="Collapsed" ItemsSource="{x:Bind ViewModel.TranscriptionRoutingModeOptions}" AutomationProperties.AccessibilityView="Raw" SelectionChanged="RoutingModeBox_SelectionChanged"/>
                             <Grid x:Name="RoutingModeCards" ColumnSpacing="8" AutomationProperties.Name="Transcription routing mode">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                <Button x:Name="RoutingCard0" Tag="0" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" Padding="10" CornerRadius="10" BorderThickness="1"
-                                        AutomationProperties.Name="Smart Saver, recommended" ToolTipService.ToolTip="Your voice is transcribed on this PC; the other side uses live cloud captions.">
-                                    <StackPanel Spacing="6">
-                                        <!-- Own line, not beside the title: beside it, "Smart Saver" truncated on macOS at the default width. -->
+                                <Button x:Name="RoutingCard0" Tag="0" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Top" Padding="10" CornerRadius="10" BorderThickness="1"
+                                        AutomationProperties.Name="Smart Saver, recommended, best balance" ToolTipService.ToolTip="Your voice is transcribed on this PC; the other side uses live cloud captions.">
+                                    <StackPanel Spacing="8">
                                         <Border CornerRadius="8" Padding="6,1" Background="#24FF5500" HorizontalAlignment="Left"><TextBlock Text="Recommended" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentOrange}"/></Border>
                                         <TextBlock Text="Smart Saver" FontSize="12.5" FontWeight="SemiBold"/>
-                                        <Grid><TextBlock Text="Credits" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="{x:Bind ViewModel.SmartSaverCreditsEstimate}" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
-                                        <Grid><TextBlock Text="Accuracy" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="High" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
-                                        <Grid><TextBlock Text="Audio" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="Yours on this PC" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
+                                        <StackPanel Spacing="1">
+                                            <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="{x:Bind ViewModel.SmartSaverCreditsEstimate}" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="credits/min" FontSize="10.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Bottom" Margin="0,0,0,3"/></StackPanel>
+                                            <TextBlock Text="Best balance" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="12" AutomationProperties.AccessibilityView="Raw"><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/></StackPanel><TextBlock Text="Accuracy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusSuccess}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusSuccess}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/></StackPanel><TextBlock Text="Privacy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel></StackPanel>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="RoutingCard1" Grid.Column="1" Tag="1" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" Padding="10" CornerRadius="10" BorderThickness="1"
-                                        AutomationProperties.Name="Cloud Quality" ToolTipService.ToolTip="Both sides use the cloud engine you choose below, for the best accuracy. Uses the most credits.">
-                                    <StackPanel Spacing="6">
+                                <Button x:Name="RoutingCard1" Grid.Column="1" Tag="1" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Top" Padding="10" CornerRadius="10" BorderThickness="1"
+                                        AutomationProperties.Name="Cloud Quality, most accurate" ToolTipService.ToolTip="Both sides use the cloud engine you choose below, for the best accuracy. Uses the most credits.">
+                                    <StackPanel Spacing="8">
                                         <TextBlock Text="Cloud Quality" FontSize="12.5" FontWeight="SemiBold"/>
-                                        <Grid><TextBlock Text="Credits" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="Most" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
-                                        <Grid><TextBlock Text="Accuracy" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="Highest" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
-                                        <Grid><TextBlock Text="Audio" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="Cloud" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
+                                        <StackPanel Spacing="1">
+                                            <StackPanel Orientation="Horizontal" Spacing="3"><TextBlock Text="{x:Bind ViewModel.CloudQualityCreditsEstimate, Mode=OneWay}" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="credits/min" FontSize="10.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Bottom" Margin="0,0,0,3"/></StackPanel>
+                                            <TextBlock Text="Most accurate" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="12" AutomationProperties.AccessibilityView="Raw"><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/></StackPanel><TextBlock Text="Accuracy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusSuccess}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/></StackPanel><TextBlock Text="Privacy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel></StackPanel>
                                     </StackPanel>
                                 </Button>
-                                <Button x:Name="RoutingCard2" Grid.Column="2" Tag="2" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" Padding="10" CornerRadius="10" BorderThickness="1"
-                                        AutomationProperties.Name="Local Privacy" ToolTipService.ToolTip="Both sides are transcribed on this PC and transcription uses no credits. AI answers still use the cloud.">
-                                    <StackPanel Spacing="6">
+                                <Button x:Name="RoutingCard2" Grid.Column="2" Tag="2" Click="RoutingCard_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" VerticalContentAlignment="Top" Padding="10" CornerRadius="10" BorderThickness="1"
+                                        AutomationProperties.Name="Local Privacy, free and private" ToolTipService.ToolTip="Both sides are transcribed on this PC and transcription uses no credits. AI answers still use the cloud.">
+                                    <StackPanel Spacing="8">
                                         <TextBlock Text="Local Privacy" FontSize="12.5" FontWeight="SemiBold"/>
-                                        <Grid><TextBlock Text="Credits" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="None" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
-                                        <Grid><TextBlock Text="Accuracy" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="Good, slower" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
-                                        <Grid><TextBlock Text="Audio" FontSize="10.5" Foreground="{StaticResource TextSecondary}"/><TextBlock Text="Stays on this PC" FontSize="10.5" HorizontalAlignment="Right"/></Grid>
+                                        <StackPanel Spacing="1">
+                                            <TextBlock Text="Free" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource StatusSuccess}"/>
+                                            <TextBlock Text="Free and private" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Spacing="12" AutomationProperties.AccessibilityView="Raw"><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusInfo}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="#1F808080"/></StackPanel><TextBlock Text="Accuracy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel><StackPanel Spacing="3"><StackPanel Orientation="Horizontal" Spacing="2"><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusSuccess}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusSuccess}"/><Rectangle Width="12" Height="4" RadiusX="2" RadiusY="2" Fill="{StaticResource StatusSuccess}"/></StackPanel><TextBlock Text="Privacy" FontSize="9.5" Foreground="{StaticResource TextSecondary}"/></StackPanel></StackPanel>
                                     </StackPanel>
                                 </Button>
                             </Grid>
@@ -1048,25 +1055,12 @@
 
                             <StackPanel Spacing="12" Visibility="{x:Bind VisibilityFor(ViewModel.ShowSTTEnginePicker), Mode=OneWay}">
                             <Grid ColumnSpacing="16"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                <TextBlock Text="Engine" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                <controls:RoundedComboBox x:Name="STTEngineBox" Grid.Column="1" Width="220" ItemsSource="{x:Bind ViewModel.AvailableSTTEngineDisplayOptions, Mode=OneWay}" AutomationProperties.Name="Interviewer transcription engine" SelectionChanged="STTEngineBox_SelectionChanged"/>
-                            </Grid>
-                            <TextBlock Text="{x:Bind ViewModel.SelectedSTTEngineDescription, Mode=OneWay}"
-                                       Foreground="{StaticResource TextMuted}"
-                                       FontSize="12"
-                                       TextWrapping="Wrap"/>
-
-                            <Border Background="#0A808080" CornerRadius="8" Padding="12">
-                                <StackPanel Spacing="10">
-                                    <TextBlock Text="{x:Bind ViewModel.SelectedSTTCostSummary, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
-                                    <Grid ColumnSpacing="12"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-                                        <StackPanel Spacing="2"><TextBlock Text="Accuracy" FontSize="10" Foreground="{StaticResource TextMuted}"/><TextBlock Text="High" FontSize="11"/></StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="2"><TextBlock Text="Speed" FontSize="10" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind ViewModel.SelectedSTTEngineLatency, Mode=OneWay}" FontSize="11"/></StackPanel>
-                                        <StackPanel Grid.Column="2" Spacing="2"><TextBlock Text="Audio" FontSize="10" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind ViewModel.SelectedSTTAudioLocation, Mode=OneWay}" FontSize="11"/></StackPanel>
-                                    </Grid>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Engine" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{x:Bind ViewModel.SelectedSTTCostSummary, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
                                 </StackPanel>
-                            </Border>
-
+                                <controls:RoundedComboBox x:Name="STTEngineBox" Grid.Column="1" Width="220" VerticalAlignment="Center" ItemsSource="{x:Bind ViewModel.AvailableSTTEngineDisplayOptions, Mode=OneWay}" AutomationProperties.Name="Interviewer transcription engine" ToolTipService.ToolTip="{x:Bind ViewModel.SelectedSTTEngineDescription, Mode=OneWay}" SelectionChanged="STTEngineBox_SelectionChanged"/>
+                            </Grid>
                             <StackPanel Visibility="{x:Bind ViewModel.ShowWhisperModelSelector, Mode=OneWay}"
                                         Spacing="8">
                                 <TextBlock Text="Local Whisper Model" FontSize="13" Foreground="{StaticResource TextSecondary}"/>

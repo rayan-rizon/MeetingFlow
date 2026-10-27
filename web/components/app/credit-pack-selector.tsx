@@ -3,10 +3,12 @@
 import { useRef, useState } from "react";
 import { Coins, Loader2 } from "lucide-react";
 import { formatMoney } from "@/lib/plans";
+import { meetingMinutes } from "@/lib/credit-runway";
 import { cn } from "@/lib/utils";
 
 import { RecoveryNotice } from "@/components/app/recovery-notice";
 import { readUserResponse, userFailure, UserRequestError, type UserFailure } from "@/lib/user-errors";
+import { AllowanceMeter } from "@/components/app/allowance-meter";
 
 export type CreditPack = {
   id: string;
@@ -105,12 +107,16 @@ export function CreditPackSelector({
                     <Coins className="size-4 text-ink-tertiary" aria-hidden="true" />
                   )}
                 </div>
-                <p className="relative mt-3 tabular text-3xl font-bold text-white">{credits.toLocaleString()}</p>
-                <p className="relative text-xs text-ink-tertiary">non-expiring cloud credits</p>
+                <AllowanceMeter
+                  className="relative mt-3"
+                  credits={credits}
+                  highlight={best}
+                  aside="valid 30 days"
+                />
                 <p className="relative mt-4 flex items-baseline justify-between gap-2 border-t border-white/[0.06] pt-3">
                   <span className="text-lg font-semibold text-white">{formatMoney(price)}</span>
                   <span className="tabular text-xs text-ink-tertiary">
-                    {formatMoney(Math.round((price / credits) * 1000))} per 1,000
+                    {(price / meetingMinutes(credits)).toFixed(1)}¢ per min
                   </span>
                 </p>
               </div>

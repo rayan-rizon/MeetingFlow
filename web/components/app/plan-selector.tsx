@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 
 import { RecoveryNotice } from "@/components/app/recovery-notice";
 import { readUserResponse, userFailure, UserRequestError, type UserFailure } from "@/lib/user-errors";
+import { AllowanceMeter } from "@/components/app/allowance-meter";
 
 export type SelectablePlan = {
   id: string;
@@ -479,29 +480,12 @@ export function PlanSelector({
                   ) : null}
                 </div>
 
-                {/* Allowance Box with Frosted Glass and Inset Specular */}
-                <dl className="mt-5 grid grid-cols-2 gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)] backdrop-blur-md">
-                  <div>
-                    <dt className="text-[11.5px] font-medium text-ink-tertiary">
-                      Cost-based credits
-                    </dt>
-                    <dd className="tabular mt-0.5 text-[15px] font-bold text-white">
-                      {effectiveCredits < 0
-                        ? "∞"
-                        : effectiveCredits.toLocaleString()}
-                    </dd>
-                  </div>
-                  <div className="border-s border-white/[0.06] ps-3">
-                    <dt className="text-[11.5px] font-medium text-ink-tertiary">
-                      Saved profiles
-                    </dt>
-                    <dd className="tabular mt-0.5 text-[15px] font-bold text-white">
-                      {(copy?.maxProfiles ?? 1) < 0
-                        ? "Unlimited"
-                        : (copy?.maxProfiles ?? 1).toLocaleString()}
-                    </dd>
-                  </div>
-                </dl>
+                <AllowanceMeter
+                  className="mt-5"
+                  credits={effectiveCredits}
+                  highlight={Boolean(copy?.featured || isRequested)}
+                  aside={(copy?.maxProfiles ?? 1) < 0 ? "Unlimited profiles" : `${copy?.maxProfiles ?? 1} ${(copy?.maxProfiles ?? 1) === 1 ? "profile" : "profiles"}`}
+                />
 
                 {/* Feature Bullet List */}
                 <div className="mt-5 border-t border-white/[0.06] pt-4">

@@ -14,6 +14,7 @@ import {
   type PlanCopy,
 } from "@/lib/plans";
 import { cn } from "@/lib/utils";
+import { AllowanceMeter } from "@/components/app/allowance-meter";
 
 export type DbPlan = {
   id: string;
@@ -320,26 +321,12 @@ export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
                   ) : null}
                 </div>
 
-                {/* Unified Allowance Banner */}
-                <div className="mt-3.5 flex items-center justify-between rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)] backdrop-blur-md">
-                  <div>
-                    <p className="text-[11.5px] font-medium text-ink-tertiary">
-                      Credits
-                    </p>
-                    <p className="tabular mt-0.5 text-[13.5px] font-bold text-white">
-                      {credits < 0 ? "Unlimited" : credits.toLocaleString()}
-                    </p>
-                  </div>
-                  <div className="h-5 w-px bg-white/[0.06]" />
-                  <div className="text-right">
-                    <p className="text-[11.5px] font-medium text-ink-tertiary">
-                      Saved profiles
-                    </p>
-                    <p className="tabular mt-0.5 text-[13.5px] font-bold text-white">
-                      {plan.maxProfiles < 0 ? "Unlimited" : plan.maxProfiles.toLocaleString()}
-                    </p>
-                  </div>
-                </div>
+                <AllowanceMeter
+                  className="mt-3.5"
+                  credits={credits}
+                  highlight={plan.featured}
+                  aside={plan.maxProfiles < 0 ? "Unlimited profiles" : `${plan.maxProfiles} ${plan.maxProfiles === 1 ? "profile" : "profiles"}`}
+                />
 
                 {/* Feature Bullet List */}
                 <div className="mt-4 border-t border-white/[0.06] pt-3.5">

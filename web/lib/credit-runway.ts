@@ -11,6 +11,22 @@ export type CreditRunwayLevel = "normal" | "low" | "critical";
 /** Credits per assisted minute at the default Smart Saver setup (AppConfig parity). */
 const CREDITS_PER_MINUTE = 4.5;
 
+/** Minutes of meeting `credits` buy at the default setup. */
+export function meetingMinutes(credits: number): number {
+  return credits / CREDITS_PER_MINUTE;
+}
+
+/**
+ * "55 min", "220 min", "1,100 min". It is an estimate, so it is rounded to a
+ * figure that reads as one: to 5 below 100, to 10 below 1,000, then to 50.
+ */
+export function formatMeetingTime(credits: number): string {
+  const minutes = meetingMinutes(credits);
+  const step = minutes < 100 ? 5 : minutes < 1000 ? 10 : 50;
+  const rounded = Math.max(step, Math.round(minutes / step) * step);
+  return `${rounded.toLocaleString("en-US")} min`;
+}
+
 export function creditRunway(remainingCredits: number, creditLimit: number): CreditRunwayLevel {
   if (!(creditLimit > 0)) return "normal";
   const share = remainingCredits / creditLimit;

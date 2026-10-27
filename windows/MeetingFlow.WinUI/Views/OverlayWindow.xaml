@@ -387,37 +387,33 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <Grid Grid.Row="0" x:Name="ControlBarDragArea">
 
-                        <!-- ── MINIMIZED PILL (macOS: waveform icon + live dot + chevron.right) ── -->
-                        <!-- macOS minimizedBar is content only — the panel behind it already is
-                             the glass pill, so a second filled + stroked capsule in here drew a
-                             ring inside a ring. Padding matches Swift: horizontal 10, vertical 4,
-                             leading-aligned. -->
-                        <Border x:Name="MinimizedBar"
-                                Visibility="{Binding IsBarMinimized, Converter={StaticResource BoolToVisibilityConverter}}"
-                                CornerRadius="16"
-                                Height="32"
-                                Padding="10,2"
-                                BorderThickness="0"
-                                Background="Transparent"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="8"
-                                        HorizontalAlignment="Left" VerticalAlignment="Center">
-                                <!-- macOS minimizedBar: DraggableLogoView(size: 16) → a 28pt
-                                     brand-orange disc carrying the real AppLogoMark art. -->
-                                <controls:AppLogoMarkView LogoSize="16" VerticalAlignment="Center"/>
-                                <!-- Live indicator dot. macOS turns it brand-orange when an answer
-                                     is waiting so the collapsed pill carries the cue on its own;
-                                     code-behind swaps the fill (UpdateMinimizedDot). -->
-                                <Ellipse x:Name="MinLiveIndicator"
-                                         Width="6" Height="6"
-                                         Fill="{StaticResource AccentRed}"
-                                         Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}"
-                                         VerticalAlignment="Center"/>
+                        <!-- ── MINIMIZED PILL (macOS minimizedBar) ── -->
+                        <!-- Every circle is 28 with 4 of inset on each side, so it fills the
+                             36-high pill exactly and sits concentric with its 18 radius ends.
+                             The old 96-wide pill left ~25 of empty glass round two circles and
+                             read as an oval. The live group takes the spare width, so the outer
+                             insets stay even however long the timer reads. The panel behind is
+                             already the glass, so this draws content only. -->
+                        <Grid x:Name="MinimizedBar"
+                              Visibility="{Binding IsBarMinimized, Converter={StaticResource BoolToVisibilityConverter}}"
+                              Height="36" Padding="4" ColumnSpacing="4"
+                              HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <!-- macOS DraggableLogoView: a 28 brand-orange disc carrying the logo. -->
+                            <controls:AppLogoMarkView LogoSize="16" VerticalAlignment="Center"/>
 
-                                <!-- Elapsed time. macOS added this to the collapsed pill because
-                                     the red dot alone said a recording was running but not for
-                                     how long. -->
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Visibility="{Binding IsListening, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <!-- Live dot. Turns brand-orange when an answer is waiting
+                                     (code-behind swaps the fill, UpdateMinimizedDot). -->
+                                <Ellipse x:Name="MinLiveIndicator" Width="6" Height="6"
+                                         Fill="{StaticResource AccentRed}" VerticalAlignment="Center"/>
                                 <TextBlock Text="{Binding MeetingDuration}"
                                            Visibility="{Binding ShowMeetingElapsed, Converter={StaticResource BoolToVisibilityConverter}}"
                                            FontSize="12" FontWeight="SemiBold"
@@ -425,43 +421,36 @@
                                            Foreground="{StaticResource TextSecondary}"
                                            VerticalAlignment="Center"
                                            AutomationProperties.Name="Meeting elapsed time"/>
-
-                                <!-- Stop control. Collapsing the bar used to remove every way to
-                                     end the meeting; macOS keeps this 18pt red circle reachable. -->
-                                <Button x:Name="MinimizedStopButton"
-                                        Style="{StaticResource ChromelessButtonStyle}"
-                                        AutomationProperties.Name="Stop meeting"
-                                        ToolTipService.ToolTip="Stop the meeting and build the report (Ctrl+Alt+G twice)"
-                                        Command="{Binding ToggleListeningCommand}"
-                                        Visibility="{Binding ShowMeetingElapsed, Converter={StaticResource BoolToVisibilityConverter}}"
-                                        Width="18" Height="18" Padding="0"
-                                        CornerRadius="9"
-                                        VerticalAlignment="Center">
-                                    <Border CornerRadius="9" Background="#EE2B2B">
-                                        <Rectangle Width="6" Height="6" Fill="White"
-                                                   RadiusX="1" RadiusY="1"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center"/>
-                                    </Border>
-                                </Button>
-                                <!-- Expand chevron — chevron.right on macOS -->
-                                <Button x:Name="MinimizeBarButton"
-                                        Style="{StaticResource CircleHoverButtonStyle}"
-                                        AutomationProperties.Name="Expand control bar"
-                                        Command="{Binding ToggleBarMinimizedCommand}"
-                                        Width="24" Height="24" Padding="0"
-                                        CornerRadius="12"
-                                        Background="#0FFFFFFF"
-                                        VerticalAlignment="Center"
-                                        ToolTipService.ToolTip="Expand Meeting Flow">
-                                    <!-- chevron.LEFT: the arrow points the way the bar will grow.
-                                         Sharing E76C with the collapse button meant two opposite
-                                         actions advertised the same direction. -->
-                                    <controls:AppIcon Glyph="ph:arrows-out-simple"
-                                              FontSize="10" Foreground="{StaticResource TextSecondary}"/>
-                                </Button>
                             </StackPanel>
-                        </Border>
+
+                            <!-- Stop stays reachable while minimized; same 28 circle as the rest. -->
+                            <Button x:Name="MinimizedStopButton" Grid.Column="2"
+                                    Style="{StaticResource ChromelessButtonStyle}"
+                                    AutomationProperties.Name="Stop meeting"
+                                    ToolTipService.ToolTip="Stop the meeting and build the report (Ctrl+Alt+G twice)"
+                                    Command="{Binding ToggleListeningCommand}"
+                                    Visibility="{Binding ShowMeetingElapsed, Converter={StaticResource BoolToVisibilityConverter}}"
+                                    Width="28" Height="28" Padding="0" CornerRadius="14"
+                                    VerticalAlignment="Center">
+                                <Border CornerRadius="14" Background="#EE2B2B">
+                                    <Rectangle Width="8" Height="8" Fill="White" RadiusX="1.5" RadiusY="1.5"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                            </Button>
+
+                            <!-- Expand: the arrow points the way the bar will grow. -->
+                            <Button x:Name="MinimizeBarButton" Grid.Column="3"
+                                    Style="{StaticResource CircleHoverButtonStyle}"
+                                    AutomationProperties.Name="Expand control bar"
+                                    Command="{Binding ToggleBarMinimizedCommand}"
+                                    Width="28" Height="28" Padding="0" CornerRadius="14"
+                                    Background="#14FFFFFF"
+                                    VerticalAlignment="Center"
+                                    ToolTipService.ToolTip="Expand Meeting Flow">
+                                <controls:AppIcon Glyph="ph:arrows-out-simple"
+                                                  FontSize="11" Foreground="{StaticResource TextPrimary}"/>
+                            </Button>
+                        </Grid>
 
                         <!-- ── EXPANDED BAR (macOS: HStack spacing:10, padding: .horizontal 16, .vertical 4) ── -->
                         <Border x:Name="ExpandedBar"

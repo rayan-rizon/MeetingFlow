@@ -672,8 +672,18 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         guard let panel else { return }
         let visibleFrame = activeVisibleFrame(for: panel)
         let availableWidth = OverlayWindowLayout.availableWidth(within: visibleFrame)
+        // The pill has a fixed size, so it must not be resizable at all: a
+        // locked but `.resizable` panel still showed resize cursors at its
+        // edges that did nothing when dragged.
+        let isPill = !presentation.isTranscriptVisible
+            && UserDefaults.standard.bool(forKey: "isControlBarMinimized")
+        if isPill {
+            panel.styleMask.remove(.resizable)
+        } else {
+            panel.styleMask.insert(.resizable)
+        }
         guard presentation.isTranscriptVisible else {
-            if UserDefaults.standard.bool(forKey: "isControlBarMinimized") {
+            if isPill {
                 lockPanelSize(to: frame.size)
                 return
             }
@@ -1392,13 +1402,15 @@ enum OverlayWindowLayout {
     /// of buttons. This was previously 56, 12pt taller than the bar ever drew.
     static let barHeight: CGFloat = 44
     static let minimizedBarHeight: CGFloat = 36
-    /// Idle pill: logo + expand button.
-    static let minimizedWidth: CGFloat = 96
+    /// Idle pill: logo + expand, two 28 pt circles with 4 pt insets all round.
+    /// It used to be 96, which left ~25 pt of empty glass around the two
+    /// circles and made the pill read as an oval.
+    static let minimizedWidth: CGFloat = 4 + 28 + 4 + 28 + 4
     /// Live pill: logo, recording dot, elapsed time (up to "1:23:45"), stop and
     /// expand. At the idle width these overflowed both edges — the logo was
     /// clipped and the expand button was pushed off the panel entirely, so a
     /// minimized meeting could not be brought back.
-    static let minimizedLiveWidth: CGFloat = 196
+    static let minimizedLiveWidth: CGFloat = 184
 
     static func minimizedWidth(isLive: Bool) -> CGFloat {
         isLive ? minimizedLiveWidth : minimizedWidth

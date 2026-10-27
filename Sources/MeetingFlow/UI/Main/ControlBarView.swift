@@ -73,89 +73,85 @@ struct ControlBarView: View {
 
     // MARK: - Minimized Pill
 
-    /// Ultra-compact pill: waveform icon + optional live dot + expand chevron
+    /// Diameter of every circle in the pill. With `pillInset` on each side it
+    /// fills the 36 pt pill exactly, so the circles sit concentric with its
+    /// 18 pt ends instead of floating in a wider oval of empty glass.
+    private static let pillControlSize: CGFloat = 28
+    private static let pillInset: CGFloat = 4
+
+    /// Ultra-compact pill: logo, the live meeting (when one is running), expand.
     private var minimizedBar: some View {
-        HStack(spacing: 8) {
-            // App logo — also the window's drag handle.
-            DraggableLogoView(size: 16)
+        HStack(spacing: Self.pillInset) {
+            // App logo — also the window's drag handle. Its backplate is
+            // `size + 12`, i.e. `pillControlSize`.
+            DraggableLogoView(size: Self.pillControlSize - 12)
 
-            // Live recording indicator (only visible during active meeting).
-            // Turns brand-orange when an answer is waiting, so the collapsed
-            // pill can carry the answer-ready cue on its own.
             if sttService.isListening {
-                Circle()
-                    .fill(liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.statusDanger)
-                    .frame(width: 6, height: 6)
-                    .shadow(
-                        color: (liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.statusDanger).opacity(0.8),
-                        radius: 3
-                    )
-                    .symbolEffect(.pulse, isActive: !reduceMotion)
-                    .transition(.scale.combined(with: .opacity))
-                    .animation(.easeInOut(duration: 0.25), value: liveAssist.hasUnseenAnswer)
-                    .help(liveAssist.hasUnseenAnswer ? "An AI answer is ready" : "Recording")
-
                 // Elapsed time and a stop control stay reachable while minimized.
                 // Collapsing the bar used to remove both — leaving a red dot that
                 // told you a recording was running but gave you no way to end it,
                 // and no idea how long it had been going.
-                if let startedAt = sttService.listeningStartedAt {
-                    MeetingElapsedLabel(startedAt: startedAt)
-                        .transition(.opacity)
+                HStack(spacing: 6) {
+                    // Turns brand-orange when an answer is waiting, so the
+                    // collapsed pill can carry the answer-ready cue on its own.
+                    Circle()
+                        .fill(liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.statusDanger)
+                        .frame(width: 6, height: 6)
+                        .shadow(
+                            color: (liveAssist.hasUnseenAnswer ? Color.brandOrange : Color.statusDanger).opacity(0.8),
+                            radius: 3
+                        )
+                        .symbolEffect(.pulse, isActive: !reduceMotion)
+                        .animation(.easeInOut(duration: 0.25), value: liveAssist.hasUnseenAnswer)
+                        .help(liveAssist.hasUnseenAnswer ? "An AI answer is ready" : "Recording")
+                    if let startedAt = sttService.listeningStartedAt {
+                        MeetingElapsedLabel(startedAt: startedAt)
+                    }
                 }
+                // Takes up the spare width, so the outer insets stay even
+                // however long the timer reads.
+                .frame(maxWidth: .infinity)
+                .transition(.opacity)
 
                 Button(action: stopMeetingFromPill) {
                     Image(systemName: "stop.fill")
-                        .font(.system(size: 8, weight: .black))
+                        .font(.system(size: 10, weight: .black))
                         .foregroundStyle(.white)
-                        .frame(width: 18, height: 18)
+                        .frame(width: Self.pillControlSize, height: Self.pillControlSize)
                         .background(Circle().fill(Color.destructiveAction))
-                        .contentShape(Rectangle())
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PillPressStyle())
                 .help("Stop meeting")
                 .accessibilityLabel("Stop meeting")
                 .transition(.badge)
             }
 
-            // Banners can't fit in the pill, so a blocked speaker source shows as
-            // a badge. Clicking it expands the bar, where the banner explains it.
-            if systemAudioStatus.state == .permissionRequired {
-                Button(action: toggleMinimize) {
-                    Image(systemName: "exclamationmark")
-                        .font(.system(size: 10, weight: .black))
-                        .foregroundStyle(Color.brandOrange)
-                        .frame(width: 20, height: 20)
-                        .background(Circle().fill(Color.brandOrange.opacity(0.18)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .help("Screen Recording access needed — expand to fix")
-                .accessibilityLabel("Screen Recording access needed")
-                .transition(.badge)
-            }
-
-            // Expand button. The arrow points the way the bar will grow and stays
-            // put on hover — it previously flipped direction, so the icon
-            // advertised the opposite of what clicking would do.
+            // Expand. A blocked speaker source turns it into an attention badge
+            // rather than adding a third circle the pill has no room for; either
+            // way the click expands the bar, where the banner explains it.
             Button(action: toggleMinimize) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.primary.opacity(isHoveringMinimize ? 1.0 : 0.7))
-                    .frame(width: 24, height: 24)
+                Image(systemName: needsAttention ? "exclamationmark" : "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: needsAttention ? 12 : 11, weight: needsAttention ? .black : .bold))
+                    .foregroundStyle(needsAttention
+                                     ? AnyShapeStyle(Color.brandOrange)
+                                     : AnyShapeStyle(.primary.opacity(isHoveringMinimize ? 1.0 : 0.72)))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: Self.pillControlSize, height: Self.pillControlSize)
                     .background(
-                        Circle().fill(Color.primary.opacity(isHoveringMinimize ? 0.12 : 0.06))
+                        Circle().fill(needsAttention
+                                      ? Color.brandOrange.opacity(isHoveringMinimize ? 0.26 : 0.18)
+                                      : Color.primary.opacity(isHoveringMinimize ? 0.14 : 0.08))
                     )
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PillPressStyle())
             .onHover { isHoveringMinimize = $0 }
-            .help("Expand Meeting Flow")
-            .accessibilityLabel("Expand Meeting Flow")
+            .animation(OverlayMotion.hover, value: isHoveringMinimize)
+            .help(needsAttention ? "Screen Recording access needed — expand to fix" : "Expand Meeting Flow")
+            .accessibilityLabel(needsAttention ? "Screen Recording access needed. Expand Meeting Flow" : "Expand Meeting Flow")
         }
-        .padding(.leading, 5)
-        .padding(.trailing, 6)
-        .padding(.vertical, 4)
+        .padding(Self.pillInset)
         // Minimizing hides the transcript too, so the native panel is always
         // exactly the pill (`OverlayWindowLayout.minimizedWidth(isLive:)`).
         .frame(
@@ -169,6 +165,8 @@ struct ControlBarView: View {
         .onTapGesture(count: 2, perform: toggleMinimize)
         .transition(.opacity.combined(with: .scale(scale: 0.92)))
     }
+
+    private var needsAttention: Bool { systemAudioStatus.state == .permissionRequired }
 
     /// Stop from the minimized pill. Routes through the same `finishMeeting()`
     /// as every other stop entry point so the report is still produced.
@@ -716,6 +714,16 @@ struct ControlBarView: View {
 /// the logo instead frees that space for normal, predictable layout, and
 /// clicking the one element that isn't already a button is the discoverable
 /// place to expect a drag handle.
+/// Press feedback for the pill's circles: a small dip on mouse-down, so the
+/// click registers before the panel starts resizing.
+private struct PillPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+}
+
 private struct DraggableLogoView: View {
     let size: CGFloat
 

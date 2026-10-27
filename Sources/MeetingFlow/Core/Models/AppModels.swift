@@ -301,6 +301,17 @@ public enum TranscriptionEngine: String, CaseIterable, Sendable {
         }
     }
 
+    /// What this engine is best at, in a few words, for the picker row.
+    public var strength: String {
+        switch self {
+        case .soniox:         return "Lowest cloud cost"
+        case .nova3:          return "Highest accuracy"
+        case .deepgramFlux:   return "Fastest captions"
+        case .whisper:        return "Most private"
+        case .appleDictation: return "Lightest on your Mac"
+        }
+    }
+
     /// One line pairing what an engine costs with what it gives, for the picker.
     public var costSummary: String {
         guard creditsPerLaneMinute > 0 else {
@@ -371,6 +382,33 @@ public enum TranscriptionRoutingMode: String, CaseIterable, Sendable {
     /// The mode suggested to everyone: live captions for the other side at the
     /// lowest cloud rate, with your own voice kept on this Mac.
     public var isRecommended: Bool { self == .smartSaver }
+
+    /// Who should pick this mode, in two or three words.
+    public var bestFor: String {
+        switch self {
+        case .smartSaver: return "Best balance"
+        case .cloudQuality: return "Most accurate"
+        case .localPrivacy: return "Free and private"
+        }
+    }
+
+    /// Relative accuracy and privacy on a 1–3 scale. The three modes trade one
+    /// against the other, so the cards show them as matching meters.
+    public var accuracyLevel: Int {
+        switch self {
+        case .smartSaver: return 2
+        case .cloudQuality: return 3
+        case .localPrivacy: return 1
+        }
+    }
+
+    public var privacyLevel: Int {
+        switch self {
+        case .smartSaver: return 2
+        case .cloudQuality: return 1
+        case .localPrivacy: return 3
+        }
+    }
 
     /// Transcription credits per meeting minute, where the mode fixes its
     /// engines. Smart Saver streams only the other side, through Soniox; your

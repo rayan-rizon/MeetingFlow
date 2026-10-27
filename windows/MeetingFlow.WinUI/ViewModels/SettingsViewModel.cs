@@ -749,6 +749,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
         OnPropertyChanged(nameof(SelectedSTTEngineLatency));
         OnPropertyChanged(nameof(SelectedSTTCostSummary));
+        OnPropertyChanged(nameof(CloudQualityCreditsEstimate));
         OnPropertyChanged(nameof(SelectedSTTAudioLocation));
     }
 
@@ -875,6 +876,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
         OnPropertyChanged(nameof(SelectedSTTEngineLatency));
         OnPropertyChanged(nameof(SelectedSTTCostSummary));
+        OnPropertyChanged(nameof(CloudQualityCreditsEstimate));
         OnPropertyChanged(nameof(SelectedSTTAudioLocation));
     }
 
@@ -923,6 +925,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(SelectedSTTEngineAccuracy));
             OnPropertyChanged(nameof(SelectedSTTEngineLatency));
         OnPropertyChanged(nameof(SelectedSTTCostSummary));
+        OnPropertyChanged(nameof(CloudQualityCreditsEstimate));
         OnPropertyChanged(nameof(SelectedSTTAudioLocation));
         }
     }
@@ -944,9 +947,33 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         _ => "94%"
     };
 
+    /// <summary>"≈4.8 credits/min · Lowest cloud cost": price per meeting minute
+    /// (both sides stream in Cloud Quality), then what the engine is for
+    /// (macOS <c>engineSummary</c>).</summary>
     public string SelectedSTTCostSummary => SttCreditsPerLaneMinute(SelectedSTTEngine, WhisperService.GetCurrentLanguageCode()) is double perMinute
-        ? $"≈{perMinute:0.0} credits/min per audio lane"
-        : "Free · on-device transcription";
+        ? $"≈{perMinute * 2:0.0} credits/min · {EngineStrength(SelectedSTTEngine)}"
+        : $"Free · {EngineStrength(SelectedSTTEngine)}";
+
+    internal static string EngineStrength(string engine) => engine switch
+    {
+        "soniox" => "Lowest cloud cost",
+        "nova_3" => "Highest accuracy",
+        "deepgram_flux" => "Fastest captions",
+        _ => "Most private",
+    };
+
+    /// <summary>Cloud Quality's price per meeting minute on the card: the picked
+    /// cloud engine, or Soniox, which choosing the mode switches to.</summary>
+    public string CloudQualityCreditsEstimate
+    {
+        get
+        {
+            var language = WhisperService.GetCurrentLanguageCode();
+            var perLane = SttCreditsPerLaneMinute(SelectedSTTEngine, language)
+                ?? SttCreditsPerLaneMinute("soniox", language)!.Value;
+            return $"{perLane * 2:0.0}";
+        }
+    }
 
     /// <summary>Buffered credits per meeting minute for one audio lane (macOS
     /// <c>TranscriptionEngine.creditsPerLaneMinute</c>); null for on-device engines.</summary>
@@ -965,7 +992,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     /// <summary>Smart Saver streams only the other side, through Soniox; your
     /// microphone stays on this PC for free (see <see cref="SpeechLaneRouting"/>).</summary>
     public string SmartSaverCreditsEstimate =>
-        $"≈{SttCreditsPerLaneMinute(SpeechLaneRouting.Engine("smart_saver", "soniox", interviewer: true), "en"):0.0}/min";
+        $"{SttCreditsPerLaneMinute(SpeechLaneRouting.Engine("smart_saver", "soniox", interviewer: true), "en"):0.0}";
     public string SelectedSTTAudioLocation => SelectedSTTEngine == "whisper" ? "On this PC" : "Cloud processing";
     public string SelectedSTTEngineLatency => SelectedSTTEngine switch
     {

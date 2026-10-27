@@ -250,16 +250,15 @@ public struct AudioModelSettingsView: View {
             // --- SECTION 2: TRANSCRIPTION ENGINE ---
             ModernSettingsSection("Speech Recognition", icon: "ear") {
                 VStack(alignment: .leading, spacing: 16) {
-                    // The three modes side by side with what each costs and
-                    // where the audio goes. A dropdown of three names hid the
-                    // trade-off until after the choice was made.
+                    // The choice here is cost against accuracy against privacy,
+                    // so each card leads with its price and shows the other two
+                    // as meters that line up across the three.
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Mode")
-                            .font(.system(size: 13, weight: .semibold))
                         HStack(alignment: .top, spacing: 8) {
                             ForEach(TranscriptionRoutingMode.allCases, id: \.self) { mode in
                                 RoutingModeCard(
                                     mode: mode,
+                                    creditsPerMinute: meetingCreditsPerMinute(for: mode),
                                     isSelected: mode == activeRoutingMode
                                 ) {
                                     transcriptionRoutingMode = mode.rawValue
@@ -286,7 +285,7 @@ public struct AudioModelSettingsView: View {
                     } else {
                         settingPickerRow(
                             title: "Engine",
-                            description: TranscriptionEngine(rawValue: transcriptionEngine)?.description
+                            description: TranscriptionEngine(rawValue: transcriptionEngine).map(engineSummary)
                         ) {
                             PillPicker(
                                 options: availableTranscriptionEngines.map(\.rawValue),
@@ -300,22 +299,8 @@ public struct AudioModelSettingsView: View {
                             .onChange(of: transcriptionEngine) { _, newValue in
                                 handleEngineChange(newValue)
                             }
+                            .help(TranscriptionEngine(rawValue: transcriptionEngine)?.description ?? "")
                         }
-                    }
-
-                    if activeRoutingMode != .localPrivacy && transcriptionEngine == TranscriptionEngine.soniox.rawValue {
-                        Text("Includes estimated voice labels. They can split or merge people; use Name speaker to correct them during or after a meeting.")
-                            .font(.caption).foregroundStyle(Color.settingsSecondary)
-                    }
-
-                    // Transcription is roughly 88% of what an assisted minute
-                    // costs, and the local engines are free. That makes this the
-                    // single largest spending decision in the app, so the price
-                    // is shown next to the accuracy rather than left to be
-                    // discovered on the usage page afterwards.
-                    if activeRoutingMode != .smartSaver,
-                       let engine = TranscriptionEngine(rawValue: transcriptionEngine) {
-                        EngineCostDisclosure(engine: engine)
                     }
 
                     if activeRoutingMode == .localPrivacy &&
@@ -677,6 +662,26 @@ public struct AudioModelSettingsView: View {
         }
     }
 
+    /// The cloud engine Cloud Quality runs on: the one picked, or Soniox, the
+    /// engine it switches to when chosen.
+    private var cloudQualityEngine: TranscriptionEngine {
+        let engine = TranscriptionEngine(rawValue: transcriptionEngine) ?? .soniox
+        return engine.runsOnDevice ? .soniox : engine
+    }
+
+    /// Credits per meeting minute, so the three cards compare like with like.
+    /// Cloud Quality streams both sides; Smart Saver streams only theirs.
+    private func meetingCreditsPerMinute(for mode: TranscriptionRoutingMode) -> Double {
+        mode.fixedCreditsPerMinute ?? cloudQualityEngine.creditsPerLaneMinute * 2
+    }
+
+    /// "≈4.8 credits/min · Lowest cloud cost" — price per meeting minute, then
+    /// what the engine is for.
+    private func engineSummary(_ engine: TranscriptionEngine) -> String {
+        guard !engine.runsOnDevice else { return "Free · \(engine.strength)" }
+        return String(format: "≈%.1f credits/min · %@", engine.creditsPerLaneMinute * 2, engine.strength)
+    }
+
     private func handleRoutingModeChange(_ rawValue: String) {
         defer { sttService.refreshTranscriptionConfiguration() }
         let mode = TranscriptionRoutingMode(rawValue: rawValue) ?? .smartSaver
@@ -823,83 +828,13 @@ public struct AudioModelSettingsView: View {
 
 // MARK: - Engine Cost Disclosure
 
-/// What the selected transcription engine costs, and what that buys.
-///
-/// Speech-to-text dominates the credit model, while on-device engines spend
-/// none. Keep the key trade-offs visible without making users calculate a
-/// meeting total before they can choose an engine.
-struct EngineCostDisclosure: View {
-    let engine: TranscriptionEngine
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: engine.runsOnDevice ? "lock.laptopcomputer" : "cloud")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(engine.runsOnDevice ? Color.statusSuccess : Color.brandOrange)
-                Text(engine.costSummary)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(engine.runsOnDevice ? Color.statusSuccess : Color.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            HStack(spacing: 0) {
-                attribute("Accuracy", engine.accuracyGrade.rawValue, "checkmark.seal", tint: .statusSuccess)
-                attribute("Speed", engine.latencyLabel, "bolt.fill", tint: .brandOrange)
-                attribute(
-                    "Audio",
-                    engine.runsOnDevice ? "On this Mac" : "Cloud processing",
-                    engine.runsOnDevice ? "lock.fill" : "arrow.up.forward.app",
-                    tint: .statusInfo
-                )
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color.primary.opacity(0.04))
-        )
-        .padding(.top, -4)
-    }
-
-    private func attribute(_ label: String, _ value: String, _ icon: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Label(label, systemImage: icon)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.settingsSecondary)
-                .labelStyle(AttributeLabelStyle(iconTint: tint))
-            Text(value)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.primary.opacity(0.85))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Tints only the icon of a Label, keeping the title text in the inherited style.
-private struct AttributeLabelStyle: LabelStyle {
-    let iconTint: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) {
-            configuration.icon
-                .foregroundStyle(iconTint)
-            configuration.title
-        }
-    }
-}
-
-
 // MARK: - Routing mode card
 
-/// One transcription mode with what it costs and where the audio goes, so the
-/// three can be compared at a glance.
+/// One transcription mode: its price per meeting minute, who it suits, and its
+/// accuracy and privacy as meters that line up across the three cards.
 private struct RoutingModeCard: View {
     let mode: TranscriptionRoutingMode
+    let creditsPerMinute: Double
     let isSelected: Bool
     let select: () -> Void
 
@@ -911,18 +846,6 @@ private struct RoutingModeCard: View {
         case .smartSaver: return "leaf.fill"
         case .cloudQuality: return "cloud.fill"
         case .localPrivacy: return "lock.laptopcomputer"
-        }
-    }
-
-    private var facts: [(String, String)] {
-        switch mode {
-        case .smartSaver:
-            let credits = mode.fixedCreditsPerMinute.map { String(format: "≈%.1f/min", $0) } ?? "Fewer"
-            return [("Credits", credits), ("Accuracy", "High"), ("Audio", "Yours on this Mac")]
-        case .cloudQuality:
-            return [("Credits", "Most"), ("Accuracy", "Highest"), ("Audio", "Cloud")]
-        case .localPrivacy:
-            return [("Credits", "None"), ("Accuracy", "Good, slower"), ("Audio", "Stays on this Mac")]
         }
     }
 
@@ -941,6 +864,25 @@ private struct RoutingModeCard: View {
             .overlay(Capsule().strokeBorder(Color.brandOrange.opacity(0.35), lineWidth: 0.6))
     }
 
+    /// The price is the number people compare first, so it is the largest text.
+    @ViewBuilder
+    private var price: some View {
+        if creditsPerMinute > 0 {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(String(format: "%.1f", creditsPerMinute))
+                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                    .monospacedDigit()
+                Text("credits/min")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(Color.settingsSecondary)
+            }
+        } else {
+            Text("Free")
+                .font(.system(size: 20, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.statusSuccess)
+        }
+    }
+
     var body: some View {
         Button(action: select) {
             VStack(alignment: .leading, spacing: 8) {
@@ -956,19 +898,18 @@ private struct RoutingModeCard: View {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.system(size: 13))
                         .foregroundStyle(isSelected ? Color.brandOrange : Color.secondary.opacity(0.5))
+                        .contentTransition(.symbolEffect(.replace))
                 }
-                VStack(alignment: .leading, spacing: 3) {
-                    ForEach(facts, id: \.0) { fact in
-                        HStack(spacing: 4) {
-                            Text(fact.0)
-                                .foregroundStyle(Color.settingsSecondary)
-                            Spacer(minLength: 4)
-                            Text(fact.1)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                        }
-                        .font(.system(size: 10.5, weight: .medium))
-                    }
+                VStack(alignment: .leading, spacing: 1) {
+                    price
+                    Text(mode.bestFor)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.settingsSecondary)
+                        .lineLimit(1)
+                }
+                HStack(spacing: 12) {
+                    LevelMeter(label: "Accuracy", level: mode.accuracyLevel, tint: Color.statusInfo)
+                    LevelMeter(label: "Privacy", level: mode.privacyLevel, tint: Color.statusSuccess)
                 }
             }
             // Extra top inset on every card keeps the title clear of the
@@ -993,13 +934,55 @@ private struct RoutingModeCard: View {
             }
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableCardStyle())
         .onHover { isHovered = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovered)
+        .animation(.spring(response: 0.3, dampingFraction: 1), value: isSelected)
         .help(mode.description)
         .accessibilityLabel(mode.isRecommended ? "\(mode.displayName), recommended" : mode.displayName)
-        .accessibilityValue(isSelected ? "Selected" : "")
+        .accessibilityValue(accessibilitySummary)
         .accessibilityHint(mode.description)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+    }
+
+    private var accessibilitySummary: String {
+        let price = creditsPerMinute > 0
+            ? String(format: "%.1f credits per minute", creditsPerMinute)
+            : "Free"
+        let state = isSelected ? "Selected. " : ""
+        return "\(state)\(price). \(mode.bestFor). Accuracy \(mode.accuracyLevel) of 3, privacy \(mode.privacyLevel) of 3."
+    }
+}
+
+/// Three short bars filled to `level`, with a label. Equal widths across cards,
+/// so the trade-off reads by eye without reading a word.
+private struct LevelMeter: View {
+    let label: String
+    let level: Int
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 2) {
+                ForEach(1...3, id: \.self) { step in
+                    Capsule()
+                        .fill(step <= level ? tint : Color.primary.opacity(0.12))
+                        .frame(width: 12, height: 4)
+                }
+            }
+            Text(label)
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(Color.settingsSecondary)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A slight press-down so the card confirms the click before the selection moves.
+private struct PressableCardStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 }
