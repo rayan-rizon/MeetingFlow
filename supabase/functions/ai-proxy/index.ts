@@ -15,7 +15,7 @@ import { annotateResponseWithBudget } from "./response-budget.ts";
 import { DEVICE_ID_HEADER } from "../_shared/free-tier.ts";
 import { admitAIRequest } from "./admission.ts";
 import { userIdFromVerifiedJwt } from "./gateway-auth.ts";
-import { screenAndReserve } from "./screen-and-reserve.ts";
+import { generateWhileScreening, screenAndReserve, settledValue } from "./screen-and-reserve.ts";
 import { UsageAccounting } from "./usage-accounting.ts";
 import { parseWavDurationSeconds, wavDurationFloorSeconds } from "./wav-duration.ts";
 import {
@@ -1355,30 +1355,53 @@ Deno.serve(async (req: Request) => {
       // The closed request-type validation above means this branch is
       // openrouter_stream, parsed and already being screened before admission.
       const { body, options, screening } = liveAnswer!;
-      // Admission, profile authorization, input safety and the credit hold all
-      // precede paid work. Screening and the hold started beside admission.
+      // Admission, profile authorization and the credit hold precede paid
+      // work; screening and the hold started beside admission. Input safety
+      // no longer delays the model: it starts once the hold is in place, and
+      // its output is released only after screening passes (see
+      // `generateWhileScreening`).
       const hold = liveHold;
       reservedCreditsCost = hold ? hold.credits : calculateReservationCredits(requestType, requestedModel, null, body);
       streamInputTokens = estimatedTextTokens(body);
-      const reserveResult = await screenAndReserve(
-        () => screening,
-        () => hold ? hold.result : reserveUsageCredits(accounting, reservedCreditsCost).finally(() => mark("reserved")),
-        () => accounting.complete({ outcome: "refunded", model: requestedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 }),
-      );
+      const refundHold = () => accounting.complete({ outcome: "refunded", model: requestedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
+      const reserveResult = await (hold ? hold.result : reserveUsageCredits(accounting, reservedCreditsCost).finally(() => mark("reserved")));
       mark("reserve");
+      // A refusal already known costs no provider work. When both refuse, the
+      // safety refusal wins, as before.
+      const earlyRefusal = reserveResult instanceof Response ? await screening : await settledValue(screening);
+      if (earlyRefusal) {
+        if (!(reserveResult instanceof Response)) await refundHold();
+        return earlyRefusal;
+      }
       if (reserveResult instanceof Response) return reserveResult;
       reservation = reserveResult;
       await accounting.dispatch();
       mark("dispatch");
       generationDispatched = true;
-      const result = await proxyOpenRouterStream(requestedModel, options, undefined, {
-        onFirstText: () => mark("first_text"),
-        onFirstRelease: () => {
-          mark("first_release");
-          console.log(`timing ${requestType} ${requestedModel} ${timingMarks.join(",")}`);
+      const screened = await generateWhileScreening(
+        screening,
+        (signal) => proxyOpenRouterStream(requestedModel, options, signal, {
+          onFirstText: () => mark("first_text"),
+          onFirstRelease: () => {
+            mark("first_release");
+            console.log(`timing ${requestType} ${requestedModel} ${timingMarks.join(",")}`);
+          },
+        }),
+        async (generation) => {
+          const { response: discarded, tokenCounts } = await generation;
+          tokenCounts.catch(() => undefined);
+          await discarded.body?.cancel("Input refused by moderation").catch(() => undefined);
         },
-      });
+      );
       mark("upstream");
+      if ("blocked" in screened) {
+        // The provider already started; that cost is ours. The user is refunded.
+        console.warn(`SCREENED_AFTER_DISPATCH ${requestedModel} status=${screened.blocked.status}`);
+        await refundHold();
+        reservation = null;
+        return screened.blocked;
+      }
+      const result = screened.result;
       response = result.response;
       if (response.ok) response.headers.set("Server-Timing", timingMarks.join(", "));
       tokenCountsPromise = result.tokenCounts;

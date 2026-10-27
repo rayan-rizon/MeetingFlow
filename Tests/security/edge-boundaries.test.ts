@@ -26,18 +26,23 @@ let reserveAllowed = true;
 let profileAllowed = true;
 let provider: (request: RequestInit | undefined, url: string) => Response | Promise<Response>;
 let moderationFlagged = false;
+// Delays the credit hold, so the moderation verdict lands before dispatch.
+let reserveDelayMs = 0;
 // Models whose credit hold is refused even when credits remain (a hold sized for
 // a premium model that a nearly-empty balance cannot cover).
 let reserveRefusedModels = new Set<string>();
 
 function reset() {
   calls = []; writes = []; reserveAllowed = true; profileAllowed = true;
-  moderationFlagged = false; reserveRefusedModels = new Set();
+  moderationFlagged = false; reserveRefusedModels = new Set(); reserveDelayMs = 0;
   provider = () => { throw new Error("Unexpected provider call"); };
   setClient({
     auth: { getUser: () => Promise.resolve({ data: { user: { id: user } }, error: null }) },
     rpc: (name: string, args: Record<string, unknown>) => {
       calls.push(name); writes.push({ name, args });
+      if (name === "reserve_ai_usage" && reserveDelayMs > 0) {
+        return new Promise((resolve) => setTimeout(() => resolve({ data: [{ allowed: true, credits_used: 1, credit_limit: 1000, plan_id: "pro" }], error: null }), reserveDelayMs));
+      }
       if (name === "admit_ai_request" && !profileAllowed) return Promise.resolve({ data: null, error: { code: "P0003", message: "profile limit" } });
       const data = name === "admit_ai_request" ? { allowed: true,
         plan: { allowed: true, plan_id: "pro", vision_tier: "advanced", is_verified: true, credit_limit: 1000, credits_used: 0 },
@@ -79,7 +84,7 @@ Deno.test("credit refusal and profile refusal never dispatch a stream", async ()
   await settle();
 });
 
-Deno.test("live-answer screening starts before admission, the model only after both", async () => {
+Deno.test("live-answer screening starts before admission, the model after the credit hold", async () => {
   reset();
   provider = () => new Response("data: [DONE]\n\n", { headers: { "Content-Type": "text/event-stream" } });
   await ai(request("openrouter_stream"));
@@ -139,10 +144,40 @@ Deno.test("a granted premium-sized hold for a downgraded request settles as the 
   assert.equal(writes.find((x) => x.name === "complete_ai_usage")?.args.p_model, "openai/gpt-6-luna");
 });
 
-Deno.test("flagged input has no paid dispatch; flagged paid vision output is still accounted", async () => {
-  reset(); moderationFlagged = true;
+Deno.test("a flagged verdict known before the hold never dispatches", async () => {
+  reset(); moderationFlagged = true; reserveDelayMs = 50;
   assert.equal((await ai(request("openrouter_stream"))).status, 400);
+  await settle();
   assert.equal(calls.includes("provider"), false);
+  assert.equal(calls.includes("dispatch_ai_usage"), false);
+  const refund = writes.find((x) => x.name === "complete_ai_usage");
+  assert.equal(refund?.args.p_outcome, "refunded");
+});
+
+Deno.test("a live answer flagged after the model started is refused, aborted and refunded", async () => {
+  reset(); moderationFlagged = true;
+  let cancelled = false;
+  provider = () => new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(
+        `data: ${JSON.stringify({ choices: [{ delta: { content: "Text that must never be shown." } }] })}\n\n`,
+      ));
+    },
+    cancel() { cancelled = true; },
+  }), { headers: { "Content-Type": "text/event-stream" } });
+  const response = await ai(request("openrouter_stream"));
+  assert.equal(response.status, 400);
+  assert.equal((await response.text()).includes("never be shown"), false);
+  await settle();
+  assert.ok(calls.includes("provider"), "the model starts while moderation runs");
+  assert.equal(cancelled, true, "the provider stream is abandoned");
+  const completions = writes.filter((x) => x.name === "complete_ai_usage");
+  assert.equal(completions.length, 1);
+  assert.equal(completions[0].args.p_outcome, "refunded");
+  assert.equal(completions[0].args.p_credits, 0);
+});
+
+Deno.test("flagged paid vision output is still accounted", async () => {
   reset();
   provider = () => {
     moderationFlagged = true;
