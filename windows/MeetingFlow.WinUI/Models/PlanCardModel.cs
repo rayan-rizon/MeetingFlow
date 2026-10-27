@@ -272,9 +272,8 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
     {
         if (credits < 0) return "Unlimited credits";
         string period = perMonth ? " / month" : string.Empty;
-        // A bare credit count has no scale; the time it buys does (macOS parity).
-        string time = MeetingTimeText.Describe(credits).Replace("about ", "~", StringComparison.Ordinal);
-        return $"{credits:N0} credits{period} · {time}";
+        // Credits first; the meeting minutes give the count a scale (web + macOS parity).
+        return $"{credits:N0} credits{period} · {MeetingTimeText.PlanMinutes(credits)} of meetings";
     }
 
     /// <summary>macOS planDescription parity: "{credits} credits/mo (≈ {time}) • {models}".</summary>
@@ -287,9 +286,7 @@ public sealed class PlanCardModel : System.ComponentModel.INotifyPropertyChanged
         }
         else
         {
-            var mins = creditLimit / 5;
-            var timeStr = mins >= 60 ? $"≈ {mins / 60}h" : $"≈ {mins} min";
-            credits = $"{creditLimit} credits/mo ({timeStr})";
+            credits = $"{creditLimit:N0} credits/mo ({MeetingTimeText.PlanMinutes(creditLimit)})";
         }
 
         string models = modelsLabelOverride ?? (allowedModels is { Count: > 0 }

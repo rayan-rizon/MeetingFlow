@@ -33,6 +33,19 @@ public static class MeetingTimeText
         return hours >= 10 || remainder < 5 ? $"about {hours} h" : $"about {hours} h {remainder} min";
     }
 
+    /// <summary>
+    /// "~55 min", "~220 min", "~1,100 min" for plan and Boost cards: an estimate,
+    /// so rounded to 5 below 100, to 10 below 1,000, then to 50 (web
+    /// <c>formatMeetingTime</c>, macOS <c>MeetingCreditEstimate.planMinutes</c>).
+    /// </summary>
+    public static string PlanMinutes(double credits)
+    {
+        double minutes = credits / AppConfig.EstimatedMixedCreditsPerMinute;
+        int step = minutes < 100 ? 5 : minutes < 1000 ? 10 : 50;
+        int rounded = System.Math.Max(step, (int)System.Math.Round(minutes / step, System.MidpointRounding.AwayFromZero) * step);
+        return "~" + rounded.ToString("N0", CultureInfo.InvariantCulture) + " min";
+    }
+
     /// <summary>Fewer than this many minutes left reads as urgent.</summary>
     public const double UrgentMinutes = 3.0;
 

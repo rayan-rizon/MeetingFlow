@@ -821,7 +821,7 @@ public final class SubscriptionService: ObservableObject {
         return url
     }
 
-    /// Create a one-time Stripe Checkout for a non-expiring USD credit pack.
+    /// Create a one-time Stripe Checkout for a 30-day USD Credit Boost pack.
     public func createCreditPackCheckout(packId: String) async throws -> URL {
         let intentKey = "pack:\(packId)"
         let requestID = checkoutRequestIDs[intentKey] ?? UUID()

@@ -1908,7 +1908,7 @@
                     </StackPanel>
 
                     <!-- Credit packs — macOS SubscriptionView parity. These are
-                         non-expiring top-ups and use the same server-backed pack
+                         30-day top-ups and use the same server-backed pack
                          catalogue and create-checkout pack_id contract. -->
                     <Border Style="{StaticResource GlassCard}" CornerRadius="16" Padding="14" Visibility="{x:Bind VisibilityFor(ViewModel.ShowCreditBoosts), Mode=OneWay}">
                         <StackPanel Spacing="10">
@@ -1931,7 +1931,7 @@
                                                     <TextBlock Text="{x:Bind Name}" FontSize="13.5" FontWeight="Bold"
                                                                Foreground="{StaticResource TextPrimary}" VerticalAlignment="Center"/>
                                                 </StackPanel>
-                                                <StackPanel Spacing="3"><TextBlock Text="{x:Bind CreditsDisplay}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/><TextBlock Text="Cloud usage balance" FontSize="10" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind PriceUsdText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,1,0,0"/></StackPanel>
+                                                <StackPanel Spacing="3"><TextBlock Text="{x:Bind CreditsDisplay}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/><TextBlock Text="{x:Bind MeetingTimeDisplay}" FontSize="10" FontWeight="Medium" Foreground="{StaticResource TextMuted}"/><TextBlock Text="{x:Bind PriceUsdText}" FontSize="17" FontWeight="Bold" Foreground="{StaticResource TextPrimary}" Margin="0,1,0,0"/></StackPanel>
                                                 <Button HorizontalAlignment="Stretch" Style="{StaticResource SubscriptionActionStyle}"
                                                         MinHeight="30" Foreground="{StaticResource TextPrimary}"
                                                         Click="PackAction_Click"

@@ -834,11 +834,10 @@ struct SubscriptionView: View {
         }
     }
 
-    /// "2,500 credits / month · ~9 h" — the hours are what a reader compares.
+    /// "2,500 credits / month · ~560 min of meetings": credits first, the
+    /// minutes give the count a scale (web and Windows parity).
     private func planAllowanceLine(credits: Int) -> String {
-        let base = "\(credits.formatted()) credits / month"
-        guard let time = MeetingCreditEstimate.approximateMeetingTime(credits: Double(credits)) else { return base }
-        return "\(base) · \(time)"
+        "\(credits.formatted()) credits / month · \(MeetingCreditEstimate.planMinutes(credits: Double(credits))) of meetings"
     }
 
     private func displayedPrice(for plan: PlanRow) -> String {
@@ -927,9 +926,7 @@ struct SubscriptionView: View {
                     .monospacedDigit()
                     .foregroundStyle(.primary)
                 VStack(alignment: .leading, spacing: 3) {
-                    if let time = MeetingCreditEstimate.approximateMeetingTime(credits: Double(regionalCredits)) {
-                        Label("\(time) of meetings", systemImage: "clock")
-                    }
+                    Label("\(MeetingCreditEstimate.planMinutes(credits: Double(regionalCredits))) of meetings", systemImage: "clock")
                     Label("Valid 30 days", systemImage: "calendar")
                 }
                 .font(.system(size: 10.5, weight: .medium))

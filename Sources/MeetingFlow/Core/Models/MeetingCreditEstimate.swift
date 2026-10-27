@@ -59,6 +59,16 @@ enum MeetingCreditEstimate {
         return describe(minutes: minutes).replacingOccurrences(of: "about ", with: "~")
     }
 
+    /// "~55 min", "~220 min", "~1,100 min" for plan and Boost cards. An
+    /// estimate, so rounded to 5 below 100, to 10 below 1,000, then to 50
+    /// (web `formatMeetingTime`, Windows `MeetingTimeText.PlanMinutes`).
+    static func planMinutes(credits: Double) -> String {
+        let minutes = credits / AppConfig.estimatedMixedCreditsPerMinute
+        let step: Double = minutes < 100 ? 5 : minutes < 1000 ? 10 : 50
+        let rounded = max(step, (minutes / step).rounded() * step)
+        return "~\(Int(rounded).formatted()) min"
+    }
+
     /// Fewer than this many minutes left reads as urgent.
     static let urgentMinutes = 3.0
 }

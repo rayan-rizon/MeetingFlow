@@ -1228,7 +1228,9 @@ public record CreditPackRow(
     int PriceUsdCents, int PriceBdtCents,
     string? StripePriceIdUsd, string? StripePriceIdBdt, int SortOrder)
 {
-    public string CreditsDisplay => $"{Credits} credits";
+    public string CreditsDisplay => $"{Credits:N0} credits";
+    /// <summary>"~55 min of meetings · valid 30 days" under the credit count (web parity).</summary>
+    public string MeetingTimeDisplay => $"{MeetingTimeText.PlanMinutes(Credits)} of meetings · valid 30 days";
     public string PriceUsdText => $"${PriceUsdCents / 100.0:F2}";
     public string EstimatedTimeText =>
         $"≈ {MeetingTimeText.FromCredits(Credits)} estimated meeting time";

@@ -753,7 +753,7 @@ public sealed class SubscriptionService : INotifyPropertyChanged
         return url;
     }
 
-    /// <summary>Creates a one-time checkout for a non-expiring credit pack.</summary>
+    /// <summary>Creates a one-time checkout for a 30-day Credit Boost pack.</summary>
     public async Task<string> CreateCreditPackCheckoutUrlAsync(string packId)
     {
         var intentKey = $"pack:{packId}";
