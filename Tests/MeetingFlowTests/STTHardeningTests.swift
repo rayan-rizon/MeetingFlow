@@ -492,7 +492,59 @@ final class STTHardeningTests: XCTestCase {
         }
         XCTAssertFalse(resolves(dominant: true, distinct: true), "a clearly louder local voice saying something new is the candidate")
         XCTAssertTrue(resolves(dominant: true, distinct: false), "loudspeaker bleed repeats the speaker's words")
-        XCTAssertTrue(resolves(dominant: false, distinct: true), "a quiet mic over active system audio is still bleed")
+        XCTAssertFalse(resolves(dominant: false, distinct: true), "the speaker being louder does not make the candidate's own words theirs")
+        XCTAssertTrue(resolves(dominant: false, distinct: false), "a quiet mic repeating the speaker is bleed")
+    }
+
+    /// The reported bug: the candidate says "Okay, thank you." while the speaker
+    /// is still mid-sentence. Every energy signal points at the speaker, but the
+    /// words are not theirs, so the turn stays the candidate's.
+    func testCandidateReplyOverUnresolvedSpeakerSpeechStaysCandidate() {
+        XCTAssertFalse(STTService.shouldResolveCandidateAsInterviewerAfterDeferral(.init(
+            systemAudioEnabled: true,
+            hasSpeakerOverride: false,
+            micClearlyDominant: false,
+            systemSpeechActive: true,
+            systemFinalPending: true,
+            systemTranscribing: true,
+            recentSystemActivity: true,
+            elapsed: AppConfig.speakerAttributionPendingFinalWindow,
+            startedDuringSystemAudioActivity: true,
+            textDistinctFromSpeaker: true
+        )))
+        XCTAssertFalse(
+            STTService.shouldRelabelMicAsInterviewer(context: .init(
+                systemAudioEnabled: true,
+                recentSystemActivity: true,
+                textSimilarity: STTService.textSimilarity(.init(
+                    lhs: "Okay, thank you.",
+                    rhs: "my strengths include my ability to learn things very quickly, the fact that."
+                )),
+                micRMS: 0.02,
+                systemAudioLevel: 0.08,
+                confidence: 0.40
+            ))
+        )
+    }
+
+    func testSpeakerOnlyTranscriptDropsTheMicrophoneOnlyWhenThereIsASpeakerLane() {
+        XCTAssertTrue(STTService.shouldTranscribeMicrophone(userEnabled: true, systemAudioRunning: true))
+        XCTAssertFalse(STTService.shouldTranscribeMicrophone(userEnabled: false, systemAudioRunning: true))
+        XCTAssertTrue(
+            STTService.shouldTranscribeMicrophone(userEnabled: false, systemAudioRunning: false),
+            "without system audio the mic is the only lane, so turning it off would silence the meeting"
+        )
+    }
+
+    func testCandidateTextIsDistinctFromSpeakerSentenceItInterrupted() {
+        XCTAssertFalse(STTService.candidateTextMatchesSpeakerText(.init(
+            candidateText: "Okay, thank you.",
+            speakerTexts: ["In your interview, here's a great answer: my strengths include my ability to learn things very quickly, the fact that."]
+        )))
+        XCTAssertNil(STTService.textWithoutSpeakerBleed(
+            "Okay, thank you.",
+            speakerTexts: ["In your interview, here's a great answer: my strengths include my ability to learn things very quickly, the fact that."]
+        ))
     }
 
     func testMicTurnThatStartedDuringSystemAudioAlwaysResolvesAsInterviewer() {
@@ -775,7 +827,7 @@ final class STTHardeningTests: XCTestCase {
             STTService.shouldRelabelMicAsInterviewer(context: .init(
                 systemAudioEnabled: true,
                 recentSystemActivity: true,
-                textSimilarity: 0.2,
+                textSimilarity: 0.45,
                 micRMS: 0.003,
                 systemAudioLevel: 0.03,
                 confidence: 0.30

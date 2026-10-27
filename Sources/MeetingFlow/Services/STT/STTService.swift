@@ -720,7 +720,27 @@ public final class STTService: ObservableObject {
     }
 
     private var transcriptionConfigurationKey: String {
-        "\(currentTranscriptionRoutingMode().rawValue):\(currentTranscriptionEngine(for: .microphone).rawValue):\(currentTranscriptionEngine(for: .systemAudio).rawValue):\(isSystemAudioServiceRunning)"
+        "\(currentTranscriptionRoutingMode().rawValue):\(currentTranscriptionEngine(for: .microphone).rawValue):\(currentTranscriptionEngine(for: .systemAudio).rawValue):\(isSystemAudioServiceRunning):\(isMicrophoneTranscriptionEnabled)"
+    }
+
+    /// Settings › Audio Sources › "Transcribe my voice". Off shows only the
+    /// other side of the meeting and keeps the microphone out of STT entirely.
+    static let transcribeMicrophoneKey = "transcribeMicrophone"
+
+    /// Whether the microphone lane is transcribed right now.
+    var isMicrophoneTranscriptionEnabled: Bool {
+        Self.shouldTranscribeMicrophone(
+            userEnabled: UserDefaults.standard.object(forKey: Self.transcribeMicrophoneKey) as? Bool ?? true,
+            systemAudioRunning: isSystemAudioServiceRunning
+        )
+    }
+
+    /// Turning the user's voice off only means "speaker only" while there is a
+    /// speaker lane. Without system audio the microphone is the only thing the
+    /// app hears (an in-person meeting), and dropping it would leave the
+    /// meeting silent, so it keeps transcribing.
+    nonisolated static func shouldTranscribeMicrophone(userEnabled: Bool, systemAudioRunning: Bool) -> Bool {
+        userEnabled || !systemAudioRunning
     }
 
     /// A mode picker changes routing immediately. Rebuild its sockets too, or a
@@ -853,11 +873,14 @@ public final class STTService: ObservableObject {
     private func connectStreamingLanes(kind: DeepgramFluxEngine.StreamKind) async {
         guard isListening, !Task.isCancelled else { return }
         let languageHint = WhisperModelResolver.currentLanguageCode()
-        let sources: [AudioSource]
+        var sources: [AudioSource]
         if currentTranscriptionRoutingMode() == .smartSaver {
             sources = isSystemAudioServiceRunning ? [.systemAudio] : []
         } else {
             sources = isSystemAudioServiceRunning ? [.microphone, .systemAudio] : [.microphone]
+        }
+        if !isMicrophoneTranscriptionEnabled {
+            sources.removeAll { $0 == .microphone }
         }
         guard !sources.isEmpty else { return }
         requiredFluxSources = Set(sources)
@@ -1482,6 +1505,8 @@ public final class STTService: ObservableObject {
     ) {
         // Paused: no engine, no batch upload, no VAD-driven lane reopen.
         guard !isPaused else { return }
+        // Speaker-only transcript: the microphone never reaches an engine.
+        guard source == .systemAudio || isMicrophoneTranscriptionEnabled else { return }
         recordPipelineLag(for: chunk, source: source)
 
         if source == .systemAudio {
@@ -3005,11 +3030,10 @@ public final class STTService: ObservableObject {
                 return
             }
 
-            // A bounded wait must not fall through to the candidate lane while
-            // system speech is still unresolved. When the timer expires, use the
-            // microphone transcript as an interviewer fallback unless the local
-            // mic was clearly dominant. A later system final is de-duplicated by
-            // ConversationContextManager.
+            // When the wait ends, mic words the speaker never said stay the
+            // candidate's. Words that match the speaker fall back to the
+            // interviewer unless the local mic was clearly dominant. A later
+            // system final is de-duplicated by ConversationContextManager.
             if Self.shouldResolveCandidateAsInterviewerAfterDeferral(attributionContext) {
                 turn.speakerOverride = .interviewer
                 AppLogger.stt.info("🔄 Mic attribution timeout resolved as INTERVIEWER")
@@ -3022,7 +3046,8 @@ public final class STTService: ObservableObject {
 
         turn.commitDeferredUntilFinalsComplete = false
         let text = drainConfirmedTranscript(for: source)
-        guard !text.isEmpty else {
+        // A final already in flight when the user turned their voice off.
+        guard !text.isEmpty, source == .systemAudio || isMicrophoneTranscriptionEnabled else {
             resetTurnTiming(turn)
             return
         }

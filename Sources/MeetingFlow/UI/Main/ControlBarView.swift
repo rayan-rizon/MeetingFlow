@@ -1146,7 +1146,7 @@ struct ControlBarSettingsPopover: View {
     @Environment(\.colorScheme) var colorScheme
     @Binding var isPresented: Bool
     @AppStorage("isStealthMode") private var isStealthMode: Bool = true
-    @ObservedObject private var auth = SupabaseService.shared
+    @AppStorage(STTService.transcribeMicrophoneKey) private var transcribeMicrophone: Bool = true
     @ObservedObject private var systemAudioStatus = SystemAudioStatus.shared
 
     var body: some View {
@@ -1202,6 +1202,17 @@ struct ControlBarSettingsPopover: View {
                     icon: isStealthMode ? "eye.slash.fill" : "eye.fill",
                     isOn: $isStealthMode
                 )
+
+                toggleRow(
+                    title: "Transcribe My Voice",
+                    subtitle: transcribeMicrophone ? "You and the speaker" : "Speaker only",
+                    subtitleColor: .secondary,
+                    icon: transcribeMicrophone ? "text.bubble.fill" : "text.bubble",
+                    isOn: $transcribeMicrophone
+                )
+                .onChange(of: transcribeMicrophone) { _, _ in
+                    STTService.shared.refreshTranscriptionConfiguration()
+                }
             }
             .animation(.easeInOut(duration: 0.2), value: systemAudioStatus.needsAttention)
 
@@ -1213,33 +1224,11 @@ struct ControlBarSettingsPopover: View {
                     guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
                     appDelegate.showSettings()
                 }
-
-                actionRow(title: "Quit Meeting Flow", icon: "power", color: .secondary) {
-                    NSApplication.shared.terminate(nil)
-                }
             }
 
-            // Account. Signed out there is nothing to show: the control bar
-            // already has a Sign In button in that state, and a second one
-            // here was a duplicate.
-            if auth.isAuthenticated {
-                sectionDivider
-
-                VStack(alignment: .leading, spacing: 2) {
-                    if let email = auth.currentUser?.email {
-                        Text(email)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .padding(.horizontal, 10)
-                            .padding(.bottom, 2)
-                    }
-                    actionRow(title: "Sign Out", icon: "rectangle.portrait.and.arrow.right", color: .statusDanger) {
-                        Task { await SupabaseService.shared.signOut() }
-                    }
-                }
-            }
+            // Quit and Sign Out are not here: this popover is opened mid-meeting
+            // for the toggles above, and one stray click ended the meeting or the
+            // session. Both live in the menu bar item and Settings.
         }
         // The popover already draws its own material, corner radius and border.
         // A second rounded background + stroke here produced the double border.

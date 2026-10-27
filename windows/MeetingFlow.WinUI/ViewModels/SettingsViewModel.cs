@@ -1081,8 +1081,27 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     public bool EnableSystemAudio
     {
         get => AppPreferences.Shared.EnableSystemAudio;
-        set { AppPreferences.Shared.EnableSystemAudio = value; OnPropertyChanged(); OnPropertyChanged(nameof(SystemAudioStatus)); }
+        set { AppPreferences.Shared.EnableSystemAudio = value; OnPropertyChanged(); OnPropertyChanged(nameof(SystemAudioStatus)); OnPropertyChanged(nameof(TranscribeMicrophoneDetail)); }
     }
+
+    /// <summary>Off shows only the speaker's transcript and keeps the mic out of STT.</summary>
+    public bool TranscribeMicrophone
+    {
+        get => AppPreferences.Shared.TranscribeMicrophone;
+        set
+        {
+            if (AppPreferences.Shared.TranscribeMicrophone == value) return;
+            AppPreferences.Shared.TranscribeMicrophone = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TranscribeMicrophoneDetail));
+            EventBus.Shared.PublishTranscriptionConfigurationChanged();
+        }
+    }
+
+    public string TranscribeMicrophoneDetail =>
+        TranscribeMicrophone ? "Off shows only the speaker's transcript."
+        : EnableSystemAudio ? "Only the speaker is transcribed. Answers won't see what you said."
+        : "Needs System Audio. Your voice is still transcribed until it's on.";
 
     public bool TeleprompterMode
     {

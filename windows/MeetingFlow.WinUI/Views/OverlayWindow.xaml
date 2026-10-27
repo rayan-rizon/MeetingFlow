@@ -988,11 +988,37 @@
                                                                       HorizontalAlignment="Right" VerticalAlignment="Center"
                                                                       Margin="8,0,0,0"/>
                                                     </Grid>
+                                                    <Grid Padding="10,5">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="16"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <controls:AppIcon Grid.Column="0" FontFamily="Segoe Fluent Icons"
+                                                                  Glyph="&#xE8BD;" FontSize="12"
+                                                                  Foreground="{StaticResource TextSecondary}"
+                                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                        <StackPanel Grid.Column="1" Margin="8,0,0,0" Spacing="1" VerticalAlignment="Center">
+                                                            <TextBlock Text="Transcribe My Voice" FontSize="13" FontWeight="Medium"
+                                                                       FontFamily="{StaticResource RoundedFont}"
+                                                                       Foreground="{StaticResource TextPrimary}"/>
+                                                            <TextBlock Text="{Binding PopoverTranscribeMicrophoneSubtitle}" FontSize="10.5"
+                                                                       FontFamily="{StaticResource RoundedFont}"
+                                                                       Foreground="{StaticResource TextSecondary}"/>
+                                                        </StackPanel>
+                                                        <ToggleSwitch Grid.Column="2"
+                                                            AutomationProperties.Name="Transcribe My Voice"
+                                                                      IsOn="{Binding PopoverTranscribeMicrophone, Mode=TwoWay}"
+                                                                      OnContent="" OffContent=""
+                                                                      MinWidth="0" MinHeight="0" Padding="0"
+                                                                      HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                      Margin="8,0,0,0"/>
+                                                    </Grid>
                                                     <!-- macOS sectionDivider: padding v8 / h6, 12% (dark) opacity -->
                                                     <Border Height="1" Opacity="0.12" Margin="6,8">
                                                         <Border.Background><SolidColorBrush Color="White"/></Border.Background>
                                                     </Border>
-                                                    <!-- Action rows — Full Settings, Quit -->
+                                                    <!-- Action rows — Full Settings -->
                                                     <Button Style="{StaticResource SettingsActionRowButtonStyle}"
                                                             Loaded="SettingsActionRow_Loaded"
                                                             Command="{Binding OpenFullSettingsCommand}"
@@ -1010,59 +1036,9 @@
                                                                        Foreground="{StaticResource TextPrimary}"/>
                                                         </StackPanel>
                                                     </Button>
-                                                    <Button Style="{StaticResource SettingsActionRowButtonStyle}"
-                                                            Loaded="SettingsActionRow_Loaded"
-                                                            Command="{Binding QuitCommand}"
-                                                            HorizontalAlignment="Stretch"
-                                                            HorizontalContentAlignment="Left"
-                                                            AutomationProperties.Name="Quit Meeting Flow">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                                                      Glyph="&#xE7E8;" FontSize="12"
-                                                                      Foreground="{StaticResource TextSecondary}"
-                                                                      Width="16"/>
-                                                            <TextBlock Text="Quit Meeting Flow"
-                                                                       FontSize="13" FontWeight="Medium"
-                                                                       FontFamily="{StaticResource RoundedFont}"
-                                                                       Foreground="{StaticResource TextSecondary}"/>
-                                                        </StackPanel>
-                                                    </Button>
-                                                    <Border Height="1" Opacity="0.12" Margin="6,8"
-                                                            Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVisibilityConverter}}">
-                                                        <Border.Background><SolidColorBrush Color="White"/></Border.Background>
-                                                    </Border>
-                                                    <!-- Account section. Signed out there is nothing here: the
-                                                         control bar already shows a Sign In button in that state,
-                                                         so a second one in this popover was a duplicate. -->
-                                                    <!-- macOS only renders this row inside the
-                                                         `if auth.isAuthenticated` branch. Leaving
-                                                         it always-present put an empty line plus two
-                                                         stack gaps into the signed-out popover, which
-                                                         is a good part of why it felt oversized. -->
-                                                    <TextBlock Text="{Binding CurrentUserEmail}"
-                                                               Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                               FontSize="11"
-                                                               FontFamily="{StaticResource RoundedFont}"
-                                                               Foreground="{StaticResource TextDimmed}"
-                                                               Padding="10,0"/>
-                                                    <Button Style="{StaticResource SettingsActionRowButtonStyle}"
-                                                            Loaded="SettingsActionRow_Loaded"
-                                                            Command="{Binding SignOutCommand}"
-                                                            Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                            HorizontalAlignment="Stretch"
-                                                            HorizontalContentAlignment="Left"
-                                                            AutomationProperties.Name="Sign out">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <controls:AppIcon FontFamily="Segoe Fluent Icons"
-                                                                      Glyph="&#xF3B1;" FontSize="12"
-                                                                      Foreground="{StaticResource AccentRed}"
-                                                                      Width="16"/>
-                                                            <TextBlock Text="Sign Out"
-                                                                       FontSize="13" FontWeight="Medium"
-                                                                       FontFamily="{StaticResource RoundedFont}"
-                                                                       Foreground="{StaticResource AccentRed}"/>
-                                                        </StackPanel>
-                                                    </Button>
+                                                    <!-- Quit and Sign Out are not here: this popover is opened mid-meeting
+                                                         for the toggles above, and one stray click ended the meeting or the
+                                                         session. Both live in the tray menu and Settings (macOS parity). -->
                                                 </StackPanel>
                                             </Border>
                                         </Flyout>

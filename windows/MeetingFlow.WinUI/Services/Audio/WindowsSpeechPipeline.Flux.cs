@@ -15,6 +15,8 @@ internal sealed partial class WindowsSpeechPipeline
         string selected = AppPreferences.Shared.TranscriptionEngine;
         var lanes = SpeechLaneRouting.StreamingLanes(mode, selected, _systemAudioEnabled)
             .Where(lane => !_fluxLanes.HasFallenBack(lane))
+            .Where(lane => lane != SpeakerLabel.Candidate || SpeakerAttributionPolicy.ShouldTranscribeMicrophone(
+                AppPreferences.Shared.TranscribeMicrophone, _systemAudioEnabled))
             .ToArray();
         if (lanes.Length == 0) return;
 

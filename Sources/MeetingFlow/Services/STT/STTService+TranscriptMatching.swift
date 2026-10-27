@@ -176,7 +176,15 @@ extension STTService {
             return true
         }
 
+        // A quiet, unsure microphone is only bleed when it is also hearing the
+        // speaker's words. Loudness alone cannot tell the two apart: the system
+        // lane is a digital feed that routinely out-measures a real voice into a
+        // laptop mic, so a candidate who answered while the speaker was talking
+        // ("Okay, thank you.") was filed under "Speaker". Bleed whose words the
+        // system lane has not transcribed yet is repaired when they land, by
+        // ConversationContextManager's cross-speaker dedup.
         if !isNonEnglish,
+           context.textSimilarity >= AppConfig.micBleedPartialOverlapThreshold,
            context.micRMS <= max(context.systemAudioLevel * 0.8, AppConfig.systemAudioEnergyThreshold),
            context.confidence < 0.50 {
             return true
@@ -398,21 +406,20 @@ extension STTService {
             context.elapsed < AppConfig.speakerAttributionResolutionWindow
     }
 
-    /// Resolve an attribution wait that reached its bound. System audio still
-    /// owns the turn unless the microphone was clearly the stronger local voice;
-    /// otherwise the old behavior mislabeled speaker bleed-through as candidate.
+    /// Resolve an attribution wait that reached its bound. The words decide
+    /// first; loudness only breaks the tie when the mic text matches the speaker.
     nonisolated static func shouldResolveCandidateAsInterviewerAfterDeferral(
         _ context: CandidateAttributionDeferralContext
     ) -> Bool {
         guard context.systemAudioEnabled, !context.hasSpeakerOverride else { return false }
-        if context.startedDuringSystemAudioActivity {
-            // Speaking over the other side is not proof the words are theirs: a
-            // candidate who answers while the interviewer finishes was filed under
-            // "Speaker", so their own sentence moved to the other column. It stays
-            // theirs when the microphone is clearly the stronger voice *and* the
-            // words are not the speaker's; loudspeaker bleed fails the second test.
-            return !(context.micClearlyDominant && context.textDistinctFromSpeaker)
-        }
+        // Bleed is the microphone hearing the speaker, and the system lane hears
+        // those same words. Words the speaker never said are the candidate's,
+        // however loud the other side was at the time: talking over the speaker
+        // used to move the candidate's sentence into the "Speaker" column. If
+        // the system lane transcribes matching words later, the cross-speaker
+        // dedup in ConversationContextManager still reclaims the turn.
+        if context.textDistinctFromSpeaker { return false }
+        if context.startedDuringSystemAudioActivity { return true }
         let unresolvedSystemFinal = context.systemSpeechActive ||
             context.systemFinalPending ||
             context.systemTranscribing

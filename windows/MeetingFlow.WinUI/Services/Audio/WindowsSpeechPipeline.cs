@@ -398,6 +398,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
 
     private void EnqueueMicrophoneChunk(AudioChunk chunk)
     {
+        // Speaker-only transcript: the microphone never reaches an engine.
+        if (!IsMicrophoneTranscriptionEnabled) return;
         if (_microphoneChunks?.TryWrite(chunk) != true && IsListening)
         {
             AppLogger.STT.Warning("Microphone audio queue rejected a chunk");
@@ -708,8 +710,13 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
                 return;
             }
 
-            bool resolveAsInterviewer = _systemAudioEnabled &&
-                (_candidateStartedDuringSystemAudio || unresolvedSystemFinal || (!micClearlyDominant && recentSystemActivity));
+            bool resolveAsInterviewer = SpeakerAttributionPolicy.ShouldResolveCandidateAsInterviewer(new(
+                _systemAudioEnabled,
+                _candidateStartedDuringSystemAudio,
+                unresolvedSystemFinal,
+                micClearlyDominant,
+                recentSystemActivity,
+                CandidateTextIsDistinctFromSpeaker(attempt.Text)));
             if (resolveAsInterviewer)
             {
                 _candidateAttributionDeferralStartedAt = null;
@@ -757,6 +764,9 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
             _speakerTurnPeakRms = 0;
             _speakerTurnStartedAt = null;
         }
+
+        // A final already in flight when the user turned their voice off.
+        if (sourceSpeaker == SpeakerLabel.Candidate && !IsMicrophoneTranscriptionEnabled) return;
 
         if (IsDuplicateOfRecent(attempt.Text, sourceSpeaker))
         {
@@ -1009,6 +1019,22 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         return JaccardSimilarity(previous.Text, text) >= threshold ||
             HasEnglishFragmentContainment(text, previous.Text, isEnglish);
     }
+
+    /// <summary>Whether the microphone said something the speaker has not.</summary>
+    private bool CandidateTextIsDistinctFromSpeaker(string candidateText)
+    {
+        var speakerTexts = new List<string> { _lastSpeakerPartial, _speakerTurn.ConfirmedText };
+        lock (_recentSystemFinals) speakerTexts.AddRange(_recentSystemFinals.Select(x => x.Text));
+        if (_lastCommittedTurn is { } last && last.SourceSpeaker == SpeakerLabel.Interviewer) speakerTexts.Add(last.Text);
+        bool isEnglish = WhisperService.GetCurrentLanguageCode() == "en";
+        return !string.IsNullOrWhiteSpace(candidateText) &&
+            !SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(candidateText, speakerTexts, isEnglish);
+    }
+
+    /// <summary>Settings › Audio Sources › "Transcribe my voice".</summary>
+    private bool IsMicrophoneTranscriptionEnabled => SpeakerAttributionPolicy.ShouldTranscribeMicrophone(
+        AppPreferences.Shared.TranscribeMicrophone,
+        _systemAudio.IsCapturing);
 
     private bool TryGetRecentOppositeSourceTurn(
         SpeakerLabel sourceSpeaker,

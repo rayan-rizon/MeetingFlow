@@ -234,6 +234,13 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.AvoidBluetoothMicrophone = value);
     }
 
+    /// <summary>Off shows only the speaker's transcript (macOS transcribeMicrophone).</summary>
+    public bool TranscribeMicrophone
+    {
+        get => _data.TranscribeMicrophone;
+        set => Update(d => d.TranscribeMicrophone = value);
+    }
+
     public bool AnswerReadyChime
     {
         get => _data.AnswerReadyChime;
@@ -428,6 +435,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
             _data.TranscriptionEngine = defaults.TranscriptionEngine;
             _data.SelectedWhisperModel = defaults.SelectedWhisperModel;
             _data.EnableSystemAudio = defaults.EnableSystemAudio;
+            _data.TranscribeMicrophone = defaults.TranscribeMicrophone;
             _data.SelectedModel = defaults.SelectedModel;
             _data.AdaptiveModelSelection = defaults.AdaptiveModelSelection;
             _data.OnboardingComplete = false;
@@ -576,6 +584,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool AnswerReadyChime { get; set; }
         public bool HighlightKeyLines { get; set; } = true;
         public bool AvoidBluetoothMicrophone { get; set; } = true;
+        public bool TranscribeMicrophone { get; set; } = true;
         public string ReplyMode { get; set; } = "questions";
         public bool AnswerAfterPause { get; set; }
         public double AnswerPauseSeconds { get; set; } = 3;

@@ -457,6 +457,10 @@ public enum AppConfig {
     /// positives at this threshold are rare. Combined with the `speakerActive` gate, this
     /// only fires when system audio is actually playing.
     public static let oneSidedContainmentThreshold: Double = 0.55
+    /// Word overlap with the speaker's last final that a quiet, low-confidence mic
+    /// final needs before loudness may relabel it as bleed. Without it, any short
+    /// reply said while the speaker was talking ("Okay, thank you.") qualified.
+    public static let micBleedPartialOverlapThreshold: Double = 0.35
 
     // MARK: Cloud STT Pre-screening (cost + quality gate)
     /// Minimum audio duration before sending a segment to the cloud STT API.

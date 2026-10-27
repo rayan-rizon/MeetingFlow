@@ -77,6 +77,7 @@ public enum SettingsResetUtility {
         defaults.set("whisper", forKey: "transcriptionEngine")
         defaults.removeObject(forKey: "selectedWhisper")
         defaults.set(true, forKey: "enableSystemAudio")
+        defaults.set(true, forKey: STTService.transcribeMicrophoneKey)
         defaults.set(AppConfig.primaryGeminiModel.rawValue, forKey: "selectedModel")
         defaults.set(false, forKey: "adaptiveModelSelection")
         

@@ -196,15 +196,6 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             OnPropertyChanged(nameof(Profiles));
             RefreshProfileChoices();
         });
-        SignOutCommand = new WinUIRelayCommand(async () =>
-        {
-            await SupabaseService.Shared.SignOutAsync();
-            OnPropertyChanged(nameof(IsAuthenticated));
-            OnPropertyChanged(nameof(IsAuthLoading));
-            OnPropertyChanged(nameof(CurrentUserEmail));
-            OnPropertyChanged(nameof(MeetingButtonText));
-            OnPropertyChanged(nameof(MeetingButtonIsListening));
-        });
         OpenFullSettingsCommand = new WinUIRelayCommand(() =>
             EventBus.Shared.PublishSettingsOpenRequested());
         OpenProfileSettingsCommand = new WinUIRelayCommand(() =>
@@ -213,8 +204,6 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
             EventBus.Shared.PublishSettingsOpenRequested("profile-new"));
         ShowAuthGateCommand = new WinUIRelayCommand(() =>
             EventBus.Shared.PublishOpenAuthRequested());
-        QuitCommand = new WinUIRelayCommand(() =>
-            Application.Current.Exit());
     }
 
     private void SubscribeToStateChanges()
@@ -783,6 +772,23 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
+    /// <summary>Settings › Audio Sources › "Transcribe my voice", mirrored in the gear popover.</summary>
+    public bool PopoverTranscribeMicrophone
+    {
+        get => AppPreferences.Shared.TranscribeMicrophone;
+        set
+        {
+            if (AppPreferences.Shared.TranscribeMicrophone == value) return;
+            AppPreferences.Shared.TranscribeMicrophone = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(PopoverTranscribeMicrophoneSubtitle));
+            EventBus.Shared.PublishTranscriptionConfigurationChanged();
+        }
+    }
+
+    public string PopoverTranscribeMicrophoneSubtitle =>
+        AppPreferences.Shared.TranscribeMicrophone ? "You and the speaker" : "Speaker only";
+
     public bool PopoverStealthMode
     {
         get => AppPreferences.Shared.StealthMode;
@@ -1001,13 +1007,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
 
     // ── ControlBar Commands ──────────────────────────────────
     public WinUIRelayCommand<Guid> SetActiveProfileCommand { get; private set; } = null!;
-    public WinUIRelayCommand SignOutCommand { get; private set; } = null!;
     public WinUIRelayCommand OpenFullSettingsCommand { get; private set; } = null!;
     public WinUIRelayCommand OpenProfileSettingsCommand { get; private set; } = null!;
     public WinUIRelayCommand NewProfileCommand { get; private set; } = null!;
     public bool CanCreateProfile => SubscriptionService.Shared.CanCreateProfile;
     public WinUIRelayCommand ShowAuthGateCommand { get; private set; } = null!;
-    public WinUIRelayCommand QuitCommand { get; private set; } = null!;
 
     // ── Meeting Report (macOS MeetingReportView parity) ──────
     public bool ShowMeetingReport

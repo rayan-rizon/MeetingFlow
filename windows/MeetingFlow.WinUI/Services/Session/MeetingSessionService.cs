@@ -18,7 +18,7 @@ public sealed class MeetingSessionService : IDisposable
     private readonly WindowsResponseManager _responseManager;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private string? _runningTranscriptionConfiguration;
-    private static string TranscriptionConfiguration => $"{AppPreferences.Shared.TranscriptionRoutingMode}:{AppPreferences.Shared.TranscriptionEngine}:{AppPreferences.Shared.EnableSystemAudio}";
+    private static string TranscriptionConfiguration => $"{AppPreferences.Shared.TranscriptionRoutingMode}:{AppPreferences.Shared.TranscriptionEngine}:{AppPreferences.Shared.EnableSystemAudio}:{AppPreferences.Shared.TranscribeMicrophone}";
 
     public event Action<string>? OnTranscription;
     public event Action<string>? OnPartialTranscription;

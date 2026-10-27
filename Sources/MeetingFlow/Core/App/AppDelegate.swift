@@ -52,7 +52,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         UserDefaults.standard.register(defaults: [
             "isStealthMode": true,
             "isClickThrough": false,
-            "enableSystemAudio": true
+            "enableSystemAudio": true,
+            STTService.transcribeMicrophoneKey: true
         ])
         SettingsResetUtility.migrateLegacySettings()
 
@@ -88,6 +89,33 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         self.launchMainApp()
 
         AppLogger.app.info("Meeting Flow launched")
+    }
+
+    // MARK: - applicationShouldTerminate
+
+    /// Every quit path (⌘Q, the menu bar's Quit, a Sparkle relaunch) lands here.
+    /// Quitting mid-meeting used to tear the pipeline down without the report,
+    /// so a stray click lost the meeting. Ask first, then end it properly.
+    public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard STTService.shared.isListening else { return .terminateNow }
+        guard confirmQuitDuringMeeting() else { return .terminateCancel }
+        finishMeeting()
+        return .terminateNow
+    }
+
+    private func confirmQuitDuringMeeting() -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "End the meeting and quit?"
+        alert.informativeText = "A meeting is in progress. Quitting ends it and saves what was captured so far."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "End & Quit")
+        // Same stealth rule as every other Meeting Flow window.
+        if UserDefaults.standard.bool(forKey: "isStealthMode") {
+            alert.window.sharingType = .none
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     // MARK: - applicationWillTerminate

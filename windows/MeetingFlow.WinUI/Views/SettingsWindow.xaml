@@ -961,6 +961,26 @@
                                               AutomationProperties.Name="Use another microphone with Bluetooth headphones"/>
                             </Grid>
 
+                            <!-- Some users only want the other side of the meeting on screen (macOS parity). -->
+                            <Grid Padding="10" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="28" Height="28" VerticalAlignment="Center">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE8BD;" FontSize="14"
+                                              Foreground="{StaticResource TextMuted}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Transcribe my voice" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{x:Bind ViewModel.TranscribeMicrophoneDetail, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.TranscribeMicrophone, Mode=TwoWay}"
+                                              OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Transcribe my voice"/>
+                            </Grid>
+
                             <Border Height="1" Background="{StaticResource Divider}" Opacity="0.3" Margin="0,4"/>
 
                             <!-- System audio row -->

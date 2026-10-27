@@ -22,6 +22,7 @@ public struct AudioModelSettingsView: View {
     @AppStorage("selectedWhisper")        private var selectedWhisper = WhisperModelResolver.resolvedModel().rawValue
     @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = true
     @AppStorage(MicrophoneRouting.avoidBluetoothKey) private var avoidBluetoothMicrophone = true
+    @AppStorage(STTService.transcribeMicrophoneKey) private var transcribeMicrophone = true
     
     // AI Model settings
     @AppStorage("selectedModel")          private var selectedModel = AppConfig.primaryGeminiModel.rawValue
@@ -92,6 +93,32 @@ public struct AudioModelSettingsView: View {
                             .labelsHidden()
                             .controlSize(.small)
                             .accessibilityLabel("Use the Mac's mic with Bluetooth headphones")
+                    }
+                    .padding(10)
+
+                    // Some users only want the other side of the meeting on screen.
+                    HStack(spacing: 12) {
+                        Image(systemName: "text.bubble")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.settingsSecondary)
+                            .frame(width: 28, height: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Transcribe my voice")
+                                .font(.system(size: 13, weight: .medium))
+                            Text(transcribeMicrophoneDetail)
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.settingsSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $transcribeMicrophone)
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .accessibilityLabel("Transcribe my voice")
+                            .onChange(of: transcribeMicrophone) { _, _ in
+                                sttService.refreshTranscriptionConfiguration()
+                            }
                     }
                     .padding(10)
 
@@ -273,7 +300,10 @@ public struct AudioModelSettingsView: View {
 
                     if activeRoutingMode == .smartSaver {
                         HStack(spacing: 10) {
-                            Label("You: transcribed on this Mac", systemImage: "mic.fill")
+                            Label(
+                                transcribeMicrophone || !enableSystemAudio ? "You: transcribed on this Mac" : "You: not transcribed",
+                                systemImage: transcribeMicrophone || !enableSystemAudio ? "mic.fill" : "mic.slash.fill"
+                            )
                             Spacer()
                             Label("Other side: live cloud captions", systemImage: "cloud.fill")
                         }
@@ -606,6 +636,13 @@ public struct AudioModelSettingsView: View {
         case .idle:                                   return enableSystemAudio ? .statusSuccess : .secondary
         case .disabled:                               return .secondary
         }
+    }
+
+    private var transcribeMicrophoneDetail: String {
+        if transcribeMicrophone { return "Off shows only the speaker's transcript." }
+        return enableSystemAudio
+            ? "Only the speaker is transcribed. Answers won't see what you said."
+            : "Needs System Audio. Your voice is still transcribed until it's on."
     }
 
     private var systemAudioIconName: String {

@@ -20,18 +20,19 @@ final class SpeakerAttributionRMSTests: XCTestCase {
 
     /// With the measurement missing, the microphone always looked silent next to
     /// the speaker, so a low-confidence turn was relabelled as the other person.
-    /// This is the "my own speech showed up under Speaker" symptom.
-    func testZeroRMSMisreadsCandidateSpeechAsBleed() {
-        XCTAssertTrue(
+    /// This is the "my own speech showed up under Speaker" symptom. Loudness can
+    /// no longer relabel words the speaker never said, so even a zero reading
+    /// keeps the candidate's turn.
+    func testZeroRMSNoLongerMisreadsCandidateSpeechAsBleed() {
+        XCTAssertFalse(
             STTService.shouldRelabelMicAsInterviewer(context: .init(
                 systemAudioEnabled: true,
                 recentSystemActivity: true,
                 textSimilarity: 0.0,          // nothing like what the speaker said
-                micRMS: 0,                    // the bug
+                micRMS: 0,                    // the old bug
                 systemAudioLevel: quietSystemRMS,
                 confidence: 0.40
-            )),
-            "Documents the defect: a missing loudness measurement reads as bleed"
+            ))
         )
     }
 

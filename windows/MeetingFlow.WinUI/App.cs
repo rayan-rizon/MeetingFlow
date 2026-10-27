@@ -623,7 +623,7 @@ public sealed partial class App : Application
         menu.Items.Add(new MenuFlyoutSeparator());
 
         var quitItem = new MenuFlyoutItem { Text = "Quit Meeting Flow" };
-        quitItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => ShutdownApplication());
+        quitItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(QuitFromUser);
         menu.Items.Add(quitItem);
 
         _trayIcon.ContextFlyout = menu;
@@ -1386,6 +1386,13 @@ public sealed partial class App : Application
         if (_updates is not { HasPendingUpdate: true } || IsSessionRunning) return false;
         ShutdownApplication(restartForUpdate: true);
         return true;
+    }
+
+    /// <summary>A user-chosen quit: confirm first while a meeting is live.</summary>
+    private void QuitFromUser()
+    {
+        if (IsSessionRunning && !WindowHelper.ConfirmQuitDuringMeeting()) return;
+        ShutdownApplication();
     }
 
     private void ShutdownApplication(bool restartForUpdate = false)

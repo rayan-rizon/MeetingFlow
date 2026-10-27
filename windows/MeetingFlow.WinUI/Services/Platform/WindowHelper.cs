@@ -226,6 +226,26 @@ public static class WindowHelper
         }
     }
 
+    // ── Quit confirmation ─────────────────────────────────────
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    private const uint MB_YESNO = 0x4, MB_ICONWARNING = 0x30, MB_DEFBUTTON2 = 0x100, MB_TOPMOST = 0x40000;
+    private const int IDYES = 6;
+
+    /// <summary>
+    /// Ask before quitting ends a live meeting. A native box rather than a
+    /// ContentDialog: the overlay is a 44px bar and crushes dialogs parented to it.
+    /// "Cancel" is the default so a stray Enter keeps the meeting.
+    /// </summary>
+    public static bool ConfirmQuitDuringMeeting() =>
+        MessageBoxW(
+            IntPtr.Zero,
+            "A meeting is in progress. Quitting ends it and saves what was captured so far.",
+            "End the meeting and quit?",
+            MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST) == IDYES;
+
     // ── Tool Window (non-activating, macOS NSPanel parity) ────
 
     [DllImport("user32.dll", SetLastError = true)]
