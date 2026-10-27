@@ -158,6 +158,11 @@ export default function TermsPage() {
         We would rather fix it than argue about it. Statutory refund rights in
         your country are unaffected by anything in this section.
       </p>
+      <p>
+        The windows, limits and exclusions that decide whether a charge is
+        refunded are set out in full in our <a href="/refunds">Refund policy</a>,
+        which forms part of these terms.
+      </p>
 
       <h2 id="use">Acceptable use</h2>
       <p>You agree not to:</p>

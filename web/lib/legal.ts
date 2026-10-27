@@ -35,4 +35,4 @@ export const LEGAL_ENTITY = {
  * Kept as one constant so the two pages cannot claim different revision dates
  * after an edit that touched both.
  */
-export const LEGAL_UPDATED = "26 October 2026";
+export const LEGAL_UPDATED = "27 October 2026";
