@@ -1,0 +1,665 @@
+#if DEBUG
+import AppKit
+import SwiftUI
+
+/// Development URL actions, kept separate from the production application lifecycle.
+struct DebugURLRequest {
+    let path: String
+    let url: URL
+}
+
+@MainActor
+struct DebugURLActions {
+    let settingsWindow: NSWindow?
+
+    func handle(_ request: DebugURLRequest) {
+        let path = request.path
+
+        guard let action = actions[path] else {
+            AppLogger.app.info("Ignored debug URL \(path, privacy: .public)")
+            return
+        }
+        action(request)
+    }
+
+    private var actions: [String: (DebugURLRequest) -> Void] {
+        [
+            "/pause": debugPause,
+            "/resume": debugResume,
+            "/show": debugShow,
+            "/opacity": debugOpacity,
+            "/preview-appearance": debugPreviewAppearance,
+            "/width": debugWidth,
+            "/companion": debugCompanion,
+            "/search": debugSearch,
+            "/toggle": debugToggle,
+            "/ask": debugAsk,
+            "/profile": debugProfile,
+            "/pin": debugPin,
+            "/route": debugRoute,
+            "/reply-mode": debugReplyMode,
+            "/new-session": debugNewSession,
+            "/eval": debugEval,
+            "/answer-now": debugAnswerNow,
+            "/reply-state": debugReplyState,
+            "/engine": debugEngine,
+            "/answer-model": debugAnswerModel,
+            "/report": debugReport,
+            "/seed-capture": debugSeedCapture,
+            "/capture-scroll": debugCaptureScroll,
+            "/capture-history": debugCaptureHistory,
+            "/capture-begin": debugCaptureBegin,
+            "/capture-pick": debugCapturePick,
+            "/capture-state": debugCaptureState,
+            "/capture-tab": debugCaptureTab,
+            "/replay": debugReplay,
+            "/seed-answers": debugSeedAnswers,
+            "/answer-step": debugAnswerStep,
+            "/note": debugNote,
+            "/fix-question": debugFixQuestion,
+            "/stealth": debugStealth,
+            "/credits": debugCredits,
+            "/seed-history": debugSeedHistory,
+            "/clear-samples": debugClearSamples,
+            "/simulate-failure": debugSimulateFailure,
+            "/snapshot": debugSnapshot,
+            "/auto-top-up": debugAutoTopUp,
+            "/topup": debugTopup,
+            "/overlay": debugOverlay,
+            "/seed-calendar": debugSeedCalendar,
+            "/calendar-start": debugCalendarStart,
+            "/calendar-connect": debugCalendarConnect,
+            "/calendar-refresh": debugCalendarRefresh,
+            "/calendar-ai": debugCalendarAi,
+            "/calendar-sheet": debugCalendarSheet,
+            "/calendar-restore": debugCalendarRestore,
+            "/clear-calendar": debugClearCalendar,
+            "/history-delete": debugHistoryDelete,
+            "/history-trash": debugHistoryTrash,
+            "/history-select": debugHistorySelect,
+            "/history-tab": debugHistorySelect,
+            "/report-scroll": debugReportScroll,
+            "/minimize": debugMinimize,
+            "/expand": debugMinimize,
+            "/whisper-state": debugWhisperState,
+            "/language": debugLanguage,
+            "/transcript": debugTranscript,
+        ]
+    }
+
+    private func debugPause(_ request: DebugURLRequest) {
+        let stt = STTService.shared
+        stt.pauseListening()
+    }
+
+    private func debugResume(_ request: DebugURLRequest) {
+        let stt = STTService.shared
+        stt.resumeListening()
+    }
+
+    private func debugShow(_ request: DebugURLRequest) {
+        NotificationCenter.default.post(name: .showTranscript, object: nil)
+    }
+
+    private func debugOpacity(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?v=0.2` … `1.0`, as the overlay's opacity slider sets it.
+        if let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "v" })?.value.flatMap(Double.init) {
+            UserDefaults.standard.set(min(max(value, 0.2), 1.0), forKey: "overlayOpacity")
+        }
+    }
+
+    private func debugPreviewAppearance(_ request: DebugURLRequest) {
+        let url = request.url
+        // What holding the opacity / text-size slider in Settings does.
+        if URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "end" }) != nil {
+            AppearancePreviewController.shared.end()
+        } else {
+            AppearancePreviewController.shared.begin()
+        }
+    }
+
+    private func debugWidth(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?v=880…1040`, as Settings › Panel Width sets it.
+        if let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "v" })?.value.flatMap(Double.init) {
+            UserDefaults.standard.set(value, forKey: "overlayWidth")
+            NotificationCenter.default.post(name: .overlayWidthSettingChanged, object: nil)
+        }
+    }
+
+    private func debugCompanion(_ request: DebugURLRequest) {
+        let url = request.url
+        // Starts the phone server and puts its pairing URL on the clipboard,
+        // so the phone page can be driven from a browser for end-to-end checks.
+        LocalWebServer.shared.start()
+        Task { @MainActor in
+            for _ in 0..<20 where LocalWebServer.shared.localURL == nil {
+                try? await Task.sleep(for: .milliseconds(150))
+            }
+            if let url = LocalWebServer.shared.localURL {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(url.absoluteString, forType: .string)
+            }
+        }
+    }
+
+    private func debugSearch(_ request: DebugURLRequest) {
+        let url = request.url
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "q" })?.value ?? ""
+        NotificationCenter.default.post(name: .debugTranscriptSearch, object: query)
+    }
+
+    private func debugToggle(_ request: DebugURLRequest) {
+        // Same as the Show/Hide Transcript button.
+        NotificationCenter.default.post(name: .toggleTranscript, object: nil)
+    }
+
+    private func debugAsk(_ request: DebugURLRequest) {
+        let url = request.url
+        // Injects an interviewer question as if STT had just committed it,
+        // for measuring commit → first words without audio capture.
+        let question = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "q" })?.value ?? ""
+        guard !question.isEmpty else { return }
+        let analysis = QuestionClassifier.shared.analyze(question)
+        EventBus.shared.publish(.transcriptionFinal(ConversationTurn(
+            speaker: .interviewer,
+            text: question,
+            confidence: 0.95,
+            // As live speech is stamped (STTService), so answers follow the spoken language.
+            detectedLanguage: SpokenLanguageDetector.detect(
+                question,
+                fallback: WhisperModelResolver.currentLanguageCode()
+            ),
+            questionCategory: analysis.category,
+            utteranceIntent: analysis.intent
+        )))
+    }
+
+    private func debugProfile(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?mode=empty` runs with factory settings (optionally `&extra=<notes>`
+        // as personal notes), `?mode=restore` returns to the saved profile.
+        // In memory only; the saved profiles are never touched.
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let manager = ProfileManager.shared
+        if items.first(where: { $0.name == "mode" })?.value == "restore" {
+            manager.debugOverrideActiveProfile(nil)
+        } else {
+            var profile = UserProfile(id: manager.activeProfile.id, profileName: "QA empty")
+            profile.extraContext = items.first(where: { $0.name == "extra" })?.value ?? ""
+            // `&lang=bn`: the Answer Language, to check it against the meeting language.
+            if let lang = items.first(where: { $0.name == "lang" })?.value { profile.interviewLanguage = lang }
+            manager.debugOverrideActiveProfile(profile)
+        }
+        AppLogger.app.info("Debug profile: role=\(manager.activeProfile.role, privacy: .public) extra=\(manager.activeProfile.extraContext.count, privacy: .public) chars")
+    }
+
+    private func debugPin(_ request: DebugURLRequest) {
+        // Toggles the pin on the newest transcript line, as its pin button does.
+        let context = ConversationContextManager.shared
+        if let newest = context.history.last {
+            context.togglePin(newest.id)
+        }
+    }
+
+    private func debugRoute(_ request: DebugURLRequest) {
+        let url = request.url
+        // Routing only — no answer is generated. Logs "ROUTE <route> <text>".
+        let text = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "q" })?.value ?? ""
+        guard !text.isEmpty else { return }
+        Task { @MainActor in
+            let turn = ConversationTurn(speaker: .interviewer, text: text, confidence: 0.95)
+            guard let (decision, _) = await ResponseManager.shared.decideRoute(for: turn) else { return }
+            AppLogger.app.info("ROUTE \(decision.route.rawValue, privacy: .public) by=\(decision.model, privacy: .public) conf=\(String(format: "%.2f", decision.confidence), privacy: .public) :: \(text, privacy: .public)")
+        }
+    }
+
+    private func debugReplyMode(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?mode=questions|everything|onRequest[&pause=0|1][&seconds=2|3|5]` — sets
+        // When to Answer for reply-mode checks; the sandboxed preferences
+        // cannot be written from outside the app.
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let raw = items.first(where: { $0.name == "mode" })?.value, ReplyMode(rawValue: raw) != nil {
+            UserDefaults.standard.set(raw, forKey: ReplyMode.defaultsKey)
+        }
+        if let pause = items.first(where: { $0.name == "pause" })?.value {
+            UserDefaults.standard.set(pause == "1", forKey: ReplyMode.answerAfterPauseKey)
+        }
+        if let seconds = items.first(where: { $0.name == "seconds" })?.value.flatMap(Double.init) {
+            UserDefaults.standard.set(seconds, forKey: ReplyMode.pauseSecondsKey)
+        }
+        AppLogger.app.info("REPLYMODE mode=\(ReplyMode.current.rawValue, privacy: .public) pause=\(UserDefaults.standard.bool(forKey: ReplyMode.answerAfterPauseKey), privacy: .public) seconds=\(ResponseManager.answerPauseSeconds, privacy: .public)")
+    }
+
+    private func debugNewSession(_ request: DebugURLRequest) {
+        // Clears conversation context, as the control bar's New Session does.
+        ResponseManager.shared.startNewSession()
+    }
+
+    private func debugEval(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?cache=0` answers every question fresh, for prompt evaluations.
+        // Debug builds only.
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        UserDefaults.standard.set(items.first(where: { $0.name == "cache" })?.value == "0", forKey: "debugSkipResponseCache")
+        AppLogger.app.info("EVAL skipCache=\(UserDefaults.standard.bool(forKey: "debugSkipResponseCache"), privacy: .public)")
+    }
+
+    private func debugAnswerNow(_ request: DebugURLRequest) {
+        let path = request.path
+        // The ⌥⌘↩ / Answer now path.
+        ResponseManager.shared.answerLatestSpeech()
+        AppLogger.app.info("ANSWERNOW requested")
+    }
+
+    private func debugReplyState(_ request: DebugURLRequest) {
+        let manager = ResponseManager.shared
+        AppLogger.app.info("REPLYSTATE generating=\(manager.isGenerating, privacy: .public) notice=\(manager.skippedReplyNotice ?? "none", privacy: .public) streamingQ=\(manager.streamingQuestionText ?? "none", privacy: .public)")
+    }
+
+    private func debugEngine(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?mode=cloud_quality&engine=deepgram_flux` — the sandboxed
+        // preferences cannot be written from outside the app.
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        for key in ["mode", "engine"] {
+            guard let value = items.first(where: { $0.name == key })?.value else { continue }
+            let defaultsKey = key == "mode" ? "transcriptionRoutingMode" : "transcriptionEngine"
+            if value == "default" {
+                UserDefaults.standard.removeObject(forKey: defaultsKey)
+            } else {
+                UserDefaults.standard.set(value, forKey: defaultsKey)
+            }
+        }
+        AppLogger.app.info("Debug engine: mode=\(UserDefaults.standard.string(forKey: "transcriptionRoutingMode") ?? "default", privacy: .public) engine=\(UserDefaults.standard.string(forKey: "transcriptionEngine") ?? "default", privacy: .public)")
+    }
+
+    private func debugAnswerModel(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?id=anthropic/claude-sonnet-5.5` — what Settings › Answer Model sets;
+        // the sandboxed preferences cannot be written from outside the app.
+        if let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "id" })?.value, GeminiModel(rawValue: id) != nil {
+            UserDefaults.standard.set(id, forKey: "selectedModel")
+        }
+        let effective = SubscriptionService.shared.selectedAnswerModel
+        Task { await AdaptiveModelSelector.shared.setUserPreference(effective) }
+        AppLogger.app.info("Debug answer model: selected=\(UserDefaults.standard.string(forKey: "selectedModel") ?? "default", privacy: .public) effective=\(effective.rawValue, privacy: .public) plan=\(SubscriptionService.shared.currentPlan?.id ?? "none", privacy: .public)")
+    }
+
+    private func debugReport(_ request: DebugURLRequest) {
+        // A sample post-meeting report, for checking the report UI.
+        MeetingReportService.shared.showSampleReport()
+        NotificationCenter.default.post(name: .showTranscript, object: nil)
+    }
+
+    private func debugSeedCapture(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?kind=code|fix|chart|diagram|report&typing=1&note=1` — a sample
+        // reading in the capture panel, with no screenshot and no request.
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let kind = items.first(where: { $0.name == "kind" })?.value ?? "code"
+        ScreenCaptureViewModel.shared.debugSeedSample(
+            kind: kind,
+            typing: items.first(where: { $0.name == "typing" })?.value == "1",
+            withNote: items.first(where: { $0.name == "note" })?.value == "1"
+        )
+        NotificationCenter.default.post(name: .showTranscript, object: nil)
+    }
+
+    private func debugCaptureScroll(_ request: DebugURLRequest) {
+        let url = request.url
+        let by = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "by" })?.value.flatMap(Int.init) ?? 1
+        ScreenCaptureViewModel.shared.scroll(by: by)
+    }
+
+    private func debugCaptureHistory(_ request: DebugURLRequest) {
+        let url = request.url
+        let by = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "by" })?.value.flatMap(Int.init) ?? -1
+        by < 0 ? ScreenCaptureViewModel.shared.showPreviousCapture() : ScreenCaptureViewModel.shared.showNextCapture()
+    }
+
+    private func debugCaptureBegin(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?stack=1` opens the overlay in add-to-stack mode: nothing is uploaded.
+        let stack = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "stack" })?.value == "1"
+        ScreenCaptureViewModel.shared.beginCapture(stackOnly: stack)
+    }
+
+    private func debugCapturePick(_ request: DebugURLRequest) {
+        let url = request.url
+        let target = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "target" })?.value ?? "cancel"
+        ScreenCaptureViewModel.shared.debugPick(target)
+    }
+
+    private func debugCaptureState(_ request: DebugURLRequest) {
+        ScreenCaptureViewModel.shared.debugLogState()
+    }
+
+    private func debugCaptureTab(_ request: DebugURLRequest) {
+        UnifiedWindowController.shared.focusCapturePanel()
+    }
+
+    private func debugReplay(_ request: DebugURLRequest) {
+        let url = request.url
+        let path = request.path
+        let stt = STTService.shared
+        guard stt.isListening || DebugAudioReplay.startsMeeting(url) else {
+            AppLogger.app.info("Ignored debug URL \(path, privacy: .public)")
+            return
+        }
+        DebugAudioReplay.shared.run(DebugAudioReplay.parse(url), startMeeting: !stt.isListening)
+    }
+
+    private func debugSeedAnswers(_ request: DebugURLRequest) {
+        ResponseManager.shared.seedSampleAnswers()
+        NotificationCenter.default.post(name: .showTranscript, object: nil)
+    }
+
+    private func debugAnswerStep(_ request: DebugURLRequest) {
+        let url = request.url
+        let by = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "by" })?.value.flatMap(Int.init) ?? -1
+        NotificationCenter.default.post(name: .answerBrowseRequested, object: by)
+    }
+
+    private func debugNote(_ request: DebugURLRequest) {
+        UnifiedWindowController.shared.focusAnswerNote()
+    }
+
+    private func debugFixQuestion(_ request: DebugURLRequest) {
+        NotificationCenter.default.post(name: .debugBeginQuestionFix, object: nil)
+    }
+
+    private func debugStealth(_ request: DebugURLRequest) {
+        let url = request.url
+        // Screenshots of the overlay need stealth off; `?on=1` puts it back.
+        let on = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "on" })?.value != "0"
+        UserDefaults.standard.set(on, forKey: "isStealthMode")
+    }
+
+    private func debugCredits(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?left=40` previews a low balance on the Plans page; `?left=real` restores it.
+        let left = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "left" })?.value
+        SubscriptionService.shared.debugCreditsLeftOverride = left.flatMap(Double.init)
+    }
+
+    private func debugSeedHistory(_ request: DebugURLRequest) {
+        MeetingReportService.shared.seedSampleHistory()
+    }
+
+    private func debugClearSamples(_ request: DebugURLRequest) {
+        MeetingReportService.shared.clearSampleHistory()
+    }
+
+    private func debugSimulateFailure(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?kind=outage|offline|hidden|capture|clear` — the failure states
+        // from the 2026-10-27 error audit, without breaking the network.
+        let kind = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "kind" })?.value ?? "clear"
+        let manager = ResponseManager.shared
+        let stt = STTService.shared
+        manager.dismissError()
+        stt.warningMessage = nil
+        AreaCaptureService.shared.debugSetError(nil)
+        SubscriptionService.shared.debugSetAccountUnreachable(false)
+        manager.debugSetOnline(true)
+        switch kind {
+        case "outage":
+            SubscriptionService.shared.debugSetAccountUnreachable(true)
+            manager.debugPresentFailure(SubscriptionService.shared.outOfCreditsMessage)
+        case "offline":
+            manager.debugSetOnline(false)
+            stt.warningMessage = STTService.offlineWarning
+        case "offline-answer":
+            manager.debugSetOnline(false)
+            manager.debugPresentFailure("You're offline. It retries automatically when you reconnect.")
+        case "hidden":
+            // The persistent warning that used to cover a failed answer.
+            stt.warningMessage = "Speaker capture is off. Microphone text is not attributed to you or the speaker; turn on System Audio for speaker transcripts and AI answers."
+            manager.debugPresentFailure(AppError.modelOverloaded.userFacingMessage)
+        case "capture":
+            manager.debugSetOnline(false)
+            AreaCaptureService.shared.debugSetError(manager.imageQuestionBlockReason())
+        default:
+            break
+        }
+        AppLogger.app.info("SIMULATE kind=\(kind, privacy: .public) reason=\(manager.debugUserActionBlockReason() ?? "none", privacy: .public) outOfCredits=\(SubscriptionService.shared.outOfCreditsMessage, privacy: .public)")
+        UnifiedWindowController.shared.show()
+    }
+
+    private func debugSnapshot(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?window=settings&out=name.png` — the app draws its own window into
+        // a PNG in Downloads/MeetingFlow Snapshots (the sandbox allows
+        // Downloads), for screenshots when screen capture is unavailable.
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let which = items.first(where: { $0.name == "window" })?.value ?? "settings"
+        guard let out = items.first(where: { $0.name == "out" })?.value else { return }
+        if which == "auto-top-up" {
+            // The row alone, drawn by SwiftUI at 2x on the settings background.
+            let renderer = ImageRenderer(content: AutoTopUpSettingRow()
+                .frame(width: 680)
+                .padding(16)
+                .background(Color(nsColor: .windowBackgroundColor))
+                .environment(\.colorScheme, .dark))
+            renderer.scale = 2
+            if let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+               let rep = NSBitmapImageRep(data: tiff),
+               let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+                let folder = downloads.appendingPathComponent("MeetingFlow Snapshots", isDirectory: true)
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try? rep.representation(using: .png, properties: [:])?
+                    .write(to: folder.appendingPathComponent((out as NSString).lastPathComponent))
+            }
+            return
+        }
+        guard
+              let window = (which == "settings" ? settingsWindow : NSApp.windows.first { $0.isVisible && $0 !== settingsWindow }),
+              let view = window.contentView?.superview ?? window.contentView,
+              let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+        let folder = downloads.appendingPathComponent("MeetingFlow Snapshots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent((out as NSString).lastPathComponent)
+        try? rep.representation(using: .png, properties: [:])?.write(to: file)
+        AppLogger.app.info("SNAPSHOT window=\(which, privacy: .public)")
+    }
+
+    private func debugAutoTopUp(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?state=off|on|paused|limit|clear` — the auto top-up setting and
+        // the strip's wording, without touching the server or a card.
+        let state = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "state" })?.value ?? "clear"
+        func status(enabled: Bool, paused: String? = nil, used: Int = 1) -> AutoTopUpStatus {
+            AutoTopUpStatus(enabled: enabled, pack_id: "plus", paused_reason: paused,
+                            used_this_month: used, monthly_limit: 3, threshold_credits: 45)
+        }
+        switch state {
+        case "off": SubscriptionService.shared.debugSetAutoTopUp(status(enabled: false, used: 0))
+        case "on": SubscriptionService.shared.debugSetAutoTopUp(status(enabled: true))
+        case "paused": SubscriptionService.shared.debugSetAutoTopUp(status(enabled: true, paused: "card_declined"))
+        case "limit": SubscriptionService.shared.debugSetAutoTopUp(status(enabled: true, used: 3))
+        default: SubscriptionService.shared.debugSetAutoTopUp(nil)
+        }
+        AppLogger.app.info("AUTO-TOP-UP preview state=\(state, privacy: .public) plan=\(SubscriptionService.shared.planId, privacy: .public)")
+    }
+
+    private func debugTopup(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?stage=low|soon|reserve|ending|stopped|clear` — the meeting
+        // top-up strip at each stage, with no meeting or real balance.
+        let stage = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "stage" })?.value ?? "clear"
+        let perMinute = MeetingCreditEstimate.creditsPerMinute(engine: STTService.shared.currentTranscriptionEngine())
+            ?? AppConfig.estimatedMixedCreditsPerMinute
+        let subscription = SubscriptionService.shared
+        STTService.shared.warningMessage = nil
+        switch stage {
+        case "low":
+            subscription.debugTopUpPreview = .init(creditsLeft: perMinute * 25, reserveCredits: perMinute * 12, outOfCredits: false)
+        case "soon":
+            subscription.debugTopUpPreview = .init(creditsLeft: perMinute * 7, reserveCredits: perMinute * 12, outOfCredits: false)
+        case "reserve":
+            subscription.debugTopUpPreview = .init(creditsLeft: 0, reserveCredits: perMinute * 12, outOfCredits: true)
+        case "ending":
+            subscription.debugTopUpPreview = .init(creditsLeft: 0, reserveCredits: perMinute * 2, outOfCredits: true)
+        case "stopped":
+            subscription.debugTopUpPreview = .init(creditsLeft: 0, reserveCredits: 0, outOfCredits: true)
+            STTService.shared.warningMessage = STTService.creditsStoppedWarning
+        default:
+            subscription.debugTopUpPreview = nil
+        }
+        // `&packs=1` opens the pack row, as if Top up was pressed.
+        if URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.contains(where: { $0.name == "packs" && $0.value == "1" }) == true {
+            subscription.debugTopUpPreview?.showsPacks = true
+        }
+        AppLogger.app.info("TOPUP stage=\(stage, privacy: .public) packs=\(subscription.creditPacks.count, privacy: .public)")
+        UnifiedWindowController.shared.show()
+    }
+
+    private func debugOverlay(_ request: DebugURLRequest) {
+        // Brings the floating panel forward, for screenshots of the banners.
+        UnifiedWindowController.shared.show()
+    }
+
+    private func debugSeedCalendar(_ request: DebugURLRequest) {
+        let url = request.url
+        // Sample meetings in memory only; no calendar is read or written.
+        // `?kind=tomorrow|empty|loading` shows the other strip states.
+        let kind = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "kind" })?.value ?? "today"
+        CalendarService.shared.debugSeedSampleMeetings(kind: kind)
+    }
+
+    private func debugCalendarStart(_ request: DebugURLRequest) {
+        let url = request.url
+        let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "id" })?.value ?? "dbg-2"
+        CalendarService.shared.debugStartSample(id: id)
+    }
+
+    private func debugCalendarConnect(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?provider=google|microsoft`: starts the real sign-in. Stealth must
+        // be off for it to open, so this turns it off; `/stealth?on=1` after.
+        let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "provider" })?.value ?? "google"
+        if let provider = CloudCalendarProvider(rawValue: name) {
+            UserDefaults.standard.set(false, forKey: "isStealthMode")
+            Task { @MainActor in await CloudCalendarService.shared.connect(provider) }
+        }
+    }
+
+    private func debugCalendarRefresh(_ request: DebugURLRequest) {
+        Task { @MainActor in
+            await CloudCalendarService.shared.refreshConnections()
+            CalendarService.shared.refreshNow()
+        }
+    }
+
+    private func debugCalendarAi(_ request: DebugURLRequest) {
+        let url = request.url
+        // `/debug/calendar-ai?on=1|0`: the opt-in, without the consent sheet.
+        let on = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "on" })?.value ?? "1"
+        CalendarMeetingTypeResolver.shared.isEnabled = on != "0"
+    }
+
+    private func debugCalendarSheet(_ request: DebugURLRequest) {
+        NotificationCenter.default.post(name: .debugOpenCalendarSources, object: nil)
+    }
+
+    private func debugCalendarRestore(_ request: DebugURLRequest) {
+        CalendarService.shared.debugRestoreProfile()
+    }
+
+    private func debugClearCalendar(_ request: DebugURLRequest) {
+        CalendarService.shared.debugClearSampleMeetings()
+    }
+
+    private func debugHistoryDelete(_ request: DebugURLRequest) {
+        let url = request.url
+        let index = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "index" })?.value.flatMap(Int.init) ?? 0
+        NotificationCenter.default.post(name: .debugHistoryDelete, object: index)
+    }
+
+    private func debugHistoryTrash(_ request: DebugURLRequest) {
+        NotificationCenter.default.post(name: .debugHistoryTrash, object: nil)
+    }
+
+    private func debugHistorySelect(_ request: DebugURLRequest) {
+        let url = request.url
+        let path = request.path
+        let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if path == "/history-select", let index = items.first(where: { $0.name == "index" })?.value.flatMap(Int.init) {
+            NotificationCenter.default.post(name: .debugHistorySelect, object: index)
+        } else if let tab = items.first(where: { $0.name == "to" })?.value {
+            NotificationCenter.default.post(name: .debugHistoryTab, object: tab)
+        }
+    }
+
+    private func debugReportScroll(_ request: DebugURLRequest) {
+        let url = request.url
+        let section = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "to" })?.value ?? "hero"
+        NotificationCenter.default.post(name: .debugReportScroll, object: section)
+    }
+
+    private func debugMinimize(_ request: DebugURLRequest) {
+        let path = request.path
+        let minimized = path == "/minimize"
+        withAnimation(ControlBarView.minimizeAnimation) {
+            UserDefaults.standard.set(minimized, forKey: "isControlBarMinimized")
+        }
+        NotificationCenter.default.post(name: .controlBarMinimized, object: minimized)
+    }
+
+    private func debugWhisperState(_ request: DebugURLRequest) {
+        Task {
+            let loaded = await WhisperEngine.shared.loadedModel?.rawValue ?? "none"
+            AppLogger.app.info("WHISPERSTATE loaded=\(loaded, privacy: .public) resolved=\(WhisperModelResolver.resolvedModel().rawValue, privacy: .public) language=\(WhisperModelResolver.currentLanguageCode(), privacy: .public)")
+        }
+    }
+
+    private func debugLanguage(_ request: DebugURLRequest) {
+        let url = request.url
+        // `?name=Bengali` (a picker display name, or Auto-detect): the meeting
+        // audio language, for checking every language end to end.
+        if let name = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "name" })?.value {
+            UserDefaults.standard.set(name, forKey: "onboardingMeetingAudioLanguage")
+            AppLogger.app.info("Debug language: \(name, privacy: .public) → \(WhisperModelResolver.currentLanguageCode(), privacy: .public)")
+        }
+    }
+
+    private func debugTranscript(_ request: DebugURLRequest) {
+        // Plain-text dump of the last turns and answer. Debug builds only.
+        for turn in ConversationContextManager.shared.history.suffix(6) {
+            AppLogger.app.info("TRANSCRIPT \(turn.speaker.rawValue, privacy: .public) [\(turn.detectedLanguage, privacy: .public)] \(turn.text, privacy: .public)")
+        }
+        let manager = ResponseManager.shared
+        AppLogger.app.info("ANSWER generating=\(manager.isGenerating, privacy: .public) error=\(manager.lastErrorMessage ?? "none", privacy: .public) text=\(manager.currentResponse?.text ?? manager.streamingText, privacy: .public)")
+    }
+}
+#endif

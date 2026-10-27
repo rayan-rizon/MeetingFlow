@@ -66,10 +66,7 @@ public final class ConversationContextManager: ObservableObject {
 
     public func addTurn(_ incoming: ConversationTurn) {
         var turn = incoming
-        if let voice = turn.speakerIdentityID {
-            if voiceNumbers[voice] == nil { voiceNumbers[voice] = (voiceNumbers.values.max() ?? 0) + 1 }
-            turn.voiceNumber = voiceNumbers[voice]
-        }
+        assignVoiceNumber(to: &turn)
         switch resolveIncomingTurn(turn) {
         case .append(let turn):
             insertChronologically(turn)
@@ -86,13 +83,7 @@ public final class ConversationContextManager: ObservableObject {
             detectedLanguage = turn.detectedLanguage
         }
 
-        // A named provider voice keeps its label for subsequent turns in the same stream.
-        if let voice = turn.speakerIdentityID,
-           let name = history.last(where: { $0.speakerIdentityID == voice && $0.speakerNameAppliesToVoice == true && $0.speakerName != nil })?.speakerName,
-           let index = history.firstIndex(where: { $0.id == turn.id }) {
-            history[index].speakerName = name
-            history[index].speakerNameAppliesToVoice = true
-        }
+        inheritSpeakerName(for: turn)
         pruneHistoryIfNeeded()
         recalculateTokenEstimate()
         invalidatePromptCache()
@@ -100,16 +91,38 @@ public final class ConversationContextManager: ObservableObject {
         AppLogger.ai.debug("Context: \(self.history.count, privacy: .public) turns, ~\(self.estimatedTokensUsed, privacy: .public) tokens")
     }
 
+    private func assignVoiceNumber(to turn: inout ConversationTurn) {
+        if let voice = turn.speakerIdentityID {
+            if voiceNumbers[voice] == nil { voiceNumbers[voice] = (voiceNumbers.values.max() ?? 0) + 1 }
+            turn.voiceNumber = voiceNumbers[voice]
+        }
+    }
+
+    private func inheritSpeakerName(for turn: ConversationTurn) {
+        // A named provider voice keeps its label for subsequent turns in the same stream.
+        if let voice = turn.speakerIdentityID,
+           let name = history.last(where: { $0.speakerIdentityID == voice && $0.speakerNameAppliesToVoice == true && $0.speakerName != nil })?.speakerName,
+           let index = history.firstIndex(where: { $0.id == turn.id }) {
+            history[index].speakerName = name
+            history[index].speakerNameAppliesToVoice = true
+        }
+    }
+
     /// User-supplied names are labels, not evidence that identifies a person by voice.
     public func nameSpeaker(turnID: UUID, name: String, allMatchingVoice: Bool) {
         guard let selected = history.first(where: { $0.id == turnID }), selected.speaker != .ai else { return }
         let clean = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80))
         for i in history.indices where history[i].id == turnID ||
-            (allMatchingVoice && selected.speakerIdentityID != nil && history[i].speakerIdentityID == selected.speakerIdentityID) {
+            shouldNameMatchingVoice(history[i], selected: selected, allMatchingVoice: allMatchingVoice) {
             history[i].speakerName = clean.isEmpty ? nil : clean
             history[i].speakerNameAppliesToVoice = allMatchingVoice
         }
         invalidatePromptCache()
+    }
+
+    private func shouldNameMatchingVoice(_ turn: ConversationTurn, selected: ConversationTurn, allMatchingVoice: Bool) -> Bool {
+        guard allMatchingVoice, let identity = selected.speakerIdentityID else { return false }
+        return turn.speakerIdentityID == identity
     }
 
     /// The user corrected words the transcription misheard. The saved transcript,

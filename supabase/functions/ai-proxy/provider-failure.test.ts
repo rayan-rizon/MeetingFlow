@@ -7,39 +7,7 @@
 
 import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 
-function classifyProviderFailure(status: number, body: string): string {
-  const text = body.slice(0, 2_000).toLowerCase();
-  const outOfCredit =
-    status === 402 ||
-    text.includes("insufficient_quota") ||
-    text.includes("insufficient credit") ||
-    text.includes("insufficient funds") ||
-    text.includes("exceeded your current quota") ||
-    text.includes("billing_hard_limit") ||
-    text.includes("credit balance is too low") ||
-    text.includes("add more credits");
-  if (outOfCredit) return "PROVIDER_OUT_OF_CREDIT";
-  if (status === 401 || status === 403 || text.includes("invalid_api_key")) {
-    return "PROVIDER_AUTH_FAILED";
-  }
-  if (status === 429) return "PROVIDER_RATE_LIMITED";
-  if (status >= 500) return "PROVIDER_UNAVAILABLE";
-  return `HTTP_${status}`;
-}
-
-function providerErrorMessage(code: string): string {
-  switch (code) {
-    case "PROVIDER_RATE_LIMITED":
-      return "The AI provider is busy right now. Trying again shortly usually works.";
-    case "PROVIDER_OUT_OF_CREDIT":
-    case "PROVIDER_AUTH_FAILED":
-      return "AI answers are temporarily unavailable. This is on our side and we have been alerted.";
-    case "PROVIDER_UNAVAILABLE":
-      return "The AI provider is having trouble. No answer was generated.";
-    default:
-      return "The AI provider rejected this request. No answer was generated.";
-  }
-}
+import { classifyProviderFailure, providerErrorMessage } from "./provider-failure.ts";
 
 const relayedStatus = (code: string, providerStatus: number) =>
   code === "PROVIDER_RATE_LIMITED" ? 503 : providerStatus;

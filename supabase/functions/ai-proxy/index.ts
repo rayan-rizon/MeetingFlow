@@ -1,3 +1,5 @@
+import { classifyProviderFailure, providerErrorMessage } from "./provider-failure.ts";
+import { estimateTokensForText } from "./token-estimate.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { IncompleteStreamError, createModeratedOpenRouterSSEStream } from "./openrouter-stream.ts";
@@ -94,60 +96,6 @@ const OPENROUTER_STT_LANGUAGE_CODES = new Set([
   "ar", "bn", "da", "de", "en", "es", "fi", "fr", "hi", "it",
   "ja", "ko", "nl", "no", "pl", "pt", "ru", "sv", "tr", "zh",
 ]);
-
-/**
- * Turn a provider failure into a code an operator can act on.
- *
- * Everything used to be recorded as `HTTP_402` / `HTTP_500`, which put "our
- * prepaid balance hit zero" and "a transient upstream blip" behind the same red
- * dot on the health page. One clears itself; the other stops the product until
- * somebody tops up an account, and nothing distinguished them until a user
- * complained.
- *
- * The body matters as much as the status: OpenRouter answers 402 for an empty
- * balance, OpenAI answers 429 with `insufficient_quota` for the same condition,
- * and a plain 429 is ordinary rate limiting that needs no human at all.
- */
-function classifyProviderFailure(status: number, body: string): string {
-  const text = body.slice(0, 2_000).toLowerCase();
-
-  const outOfCredit =
-    status === 402 ||
-    text.includes("insufficient_quota") ||
-    text.includes("insufficient credit") ||
-    text.includes("insufficient funds") ||
-    text.includes("exceeded your current quota") ||
-    text.includes("billing_hard_limit") ||
-    text.includes("credit balance is too low") ||
-    text.includes("add more credits");
-  if (outOfCredit) return "PROVIDER_OUT_OF_CREDIT";
-
-  if (status === 401 || status === 403 || text.includes("invalid_api_key")) {
-    return "PROVIDER_AUTH_FAILED";
-  }
-  if (status === 429) return "PROVIDER_RATE_LIMITED";
-  if (status >= 500) return "PROVIDER_UNAVAILABLE";
-  return `HTTP_${status}`;
-}
-
-/// User-facing copy for a provider failure.
-///
-/// Deliberately says nothing about the user's plan or credits: every case here
-/// is a fault between this service and its supplier, and the user cannot fix
-/// any of them by spending money.
-function providerErrorMessage(code: string): string {
-  switch (code) {
-    case "PROVIDER_RATE_LIMITED":
-      return "The AI provider is busy right now. Trying again shortly usually works.";
-    case "PROVIDER_OUT_OF_CREDIT":
-    case "PROVIDER_AUTH_FAILED":
-      return "AI answers are temporarily unavailable. This is on our side and we have been alerted.";
-    case "PROVIDER_UNAVAILABLE":
-      return "The AI provider is having trouble. No answer was generated.";
-    default:
-      return "The AI provider rejected this request. No answer was generated.";
-  }
-}
 
 /** A provider failure that a successful fallback hid from the response. */
 type MaskedSTTFailure = { model: string; code: string };
@@ -516,46 +464,6 @@ function estimatedTextTokens(body: any): number {
     ? (body.system_instruction ?? body.systemInstruction)
     : "";
   return estimateTokensForText(prompt + system);
-}
-
-// Characters per token, by script family. Values are conservative — they round
-// toward over-reserving, which settles down cleanly.
-const CHARS_PER_TOKEN_LATIN = 4.0;
-const CHARS_PER_TOKEN_DENSE = 1.6;
-
-function estimateTokensForText(text: string): number {
-  if (text.length === 0) return 0;
-
-  // Sample rather than scan: a 120k-character prompt does not need a full pass
-  // to establish which script it is written in.
-  const stride = Math.max(1, Math.floor(text.length / 2_000));
-  let sampled = 0;
-  let dense = 0;
-  for (let index = 0; index < text.length; index += stride) {
-    const code = text.codePointAt(index) ?? 0;
-    sampled += 1;
-    if (isDenseScript(code)) dense += 1;
-  }
-
-  const denseRatio = sampled > 0 ? dense / sampled : 0;
-  const charsPerToken =
-    CHARS_PER_TOKEN_LATIN * (1 - denseRatio) + CHARS_PER_TOKEN_DENSE * denseRatio;
-  return Math.ceil(text.length / charsPerToken);
-}
-
-function isDenseScript(code: number): boolean {
-  return (
-    (code >= 0x0590 && code <= 0x08ff) ||  // Hebrew, Arabic, Syriac, Thaana, N'Ko
-    (code >= 0x0900 && code <= 0x0dff) ||  // Devanagari, Bengali, Gurmukhi … Sinhala
-    (code >= 0x0e00 && code <= 0x0fff) ||  // Thai, Lao, Tibetan
-    (code >= 0x1000 && code <= 0x109f) ||  // Myanmar
-    (code >= 0x10a0 && code <= 0x11ff) ||  // Georgian, Hangul Jamo
-    (code >= 0x1e00 && code <= 0x1fff) ||  // Greek extended
-    (code >= 0x3000 && code <= 0x9fff) ||  // CJK, kana
-    (code >= 0xac00 && code <= 0xd7af) ||  // Hangul syllables
-    (code >= 0xf900 && code <= 0xfaff) ||  // CJK compatibility
-    code >= 0x20000                        // CJK extension planes
-  );
 }
 
 /**

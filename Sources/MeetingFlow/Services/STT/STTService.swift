@@ -998,58 +998,10 @@ public final class STTService: ObservableObject {
 
         switch event {
         case .connected(let readiness):
-            // The authenticated relay accepted the upgrade and buffers audio
-            // while Deepgram finishes opening upstream. It is now safe to route
-            // audio away from the batch path without clipping the first word.
-            guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
-            connectedFluxSources.insert(source)
-            guard connectedFluxSources.isSuperset(of: requiredFluxSources), !isFluxConnected else { return }
-            handleStreamingFallbackNotice()
-            isFluxConnected = true
-            startFluxIdleAudit()
-            Task { await SubscriptionService.shared.refresh() }
-            if activeStreamingKind == .nova3 {
-                // Nova owns the live row once the relay is ready. An Apple
-                // fallback session may have been opened during admission, so
-                // close it before its callback can overwrite Nova's interim.
-                for connectedSource in requiredFluxSources {
-                    endLocalDraftSession(source: connectedSource)
-                    setPartialTranscript("", for: connectedSource)
-                }
-                refreshLocalDraftLaneAvailability()
-            }
-            // Chunks captured while connecting went down the VAD path and are
-            // orphaned — no Flux frame covers them. Only the lanes that now
-            // stream: in Smart Saver the microphone stays on Whisper, and
-            // flushing it here threw away the candidate's first sentence of the
-            // meeting (and cancelled its final) the moment the speaker's socket
-            // came up.
-            for streamingSource in requiredFluxSources {
-                (streamingSource == .microphone ? micPipeline : systemPipeline).flushSpeech()
-            }
-            if requiredFluxSources.contains(.microphone) { resetVoiceAnalysis() }
-            let readySource = readiness == .relay ? "relay" : "provider"
-            AppLogger.stt.info("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
-            streamingReconnectAttempts = 0
-            if warningMessage == Self.streamingUnavailableWarning
-                || warningMessage == Self.offlineWarning { warningMessage = nil }
+            handleStreamingConnection(readiness, source: source)
 
         case .disconnected(let reason):
-            // A dead socket must never keep swallowing audio with the batch
-            // fallback disabled. That combination is total silence with nothing
-            // reported anywhere, which is exactly how a rejected query parameter
-            // presented: connected-looking, transcribing nothing.
-            guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
-            connectedFluxSources.remove(source)
-            isFluxConnected = false
-            AppLogger.stt.error("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket lost — reverting to batch transcription: \(reason, privacy: .public)")
-            handleStreamingFallbackNotice()
-            disconnectFluxLanes()
-            Task { [weak self] in
-                await self?.prepareAppleSpeechLanes(announce: false)
-                await MainActor.run { self?.refreshLocalDraftLaneAvailability() }
-            }
-            scheduleStreamingReconnect()
+            handleStreamingDisconnection(reason, source: source)
 
         case .turnStarted:
             // The local onset may precede the provider's StartOfTurn by several
@@ -1083,88 +1035,158 @@ public final class STTService: ObservableObject {
             turn.finalState = .streaming
 
         case .turnEnded(let text, let confidence, let speakerID):
-            // Diarization labels other people. With the meeting's audio captured, the
-            // microphone lane is the candidate themself: a provider "speaker 1" there
-            // is their own voice, not a stranger, and must stay "You".
-            turn.speakerIdentityID = (source == .systemAudio || !isSystemAudioServiceRunning) ? speakerID : nil
-            let pipeline = source == .microphone ? micPipeline : systemPipeline
-            defer {
-                if source == .microphone { resetVoiceAnalysis() }
-            }
-            liveWordsLoggedSources.remove(source)
-            AppLogger.stt.info("⏱ provider end-of-turn (\(source == .microphone ? "mic" : "system", privacy: .public))")
-            let streamingEngine: TranscriptionEngine
-            switch activeStreamingKind {
-            case .nova3: streamingEngine = .nova3
-            case .soniox: streamingEngine = .soniox
-            case .flux: streamingEngine = .deepgramFlux
-            }
-            let envelope = TranscriptionEnvelope(
-                result: TranscriptionResult(
-                    text: text,
-                    confidence: confidence,
-                    // The live engines report no language. Stamping the
-                    // configured one made a question asked in another language
-                    // arrive at the AI (and its answer-language checks) as the
-                    // wrong language, so identify it from the text itself.
-                    detectedLanguage: SpokenLanguageDetector.detect(
-                        text,
-                        fallback: WhisperModelResolver.currentLanguageCode()
-                    ),
-                    isFinal: true
-                ),
-                engine: streamingEngine
+            finishStreamingTurn(
+                StreamingTurnEnd(text: text, confidence: confidence, speakerID: speakerID),
+                source: source, now: now
             )
-            guard let processed = processedTranscriptionText(from: envelope) else { return }
-
-            // Flux's turn boundary supersedes the local VAD. `commitPendingTurn`
-            // defers while `isSpeechDetected` is set, and the only thing that
-            // un-defers it is a batch final completing — which never happens on
-            // this path. Left as-is the turn was never committed at all.
-            pipeline.isSpeechDetected = false
-            if source == .microphone { isSpeechDetected = false }
-
-            // Reuse the batch engines' final-transcription path rather than a
-            // parallel copy of it. The first version of this handler inlined a
-            // simplified version and, in doing so, skipped speaker relabelling
-            // and cross-source de-duplication — the two things that stop the
-            // other person's voice being committed twice.
-            //
-            // It reaches both sockets: directly over loopback, and as bleed into
-            // the microphone. The sockets end their turns independently and each
-            // produces its own slightly different transcript of the same
-            // sentence, so both were entered into history and both were answered.
-            guard applyTranscriptionResult(TranscriptionApplication(
-                text: processed,
-                envelope: envelope,
-                isFinal: true,
-                source: source,
-                turn: turn
-            )) else { return }
-
-            // `rollbackDuplicate` inside this call unwinds the losing lane.
-            guard recordFinalTranscriptionForDeduplication(processed, source: source, capturedAt: now) else { return }
-
-            // `applyFinalTranscription` scheduled a continuation window, which
-            // exists only because a batch engine cannot tell a pause from an
-            // ending. Flux can, so commit now; the scheduled timer finds an empty
-            // turn and no-ops.
-            commitPendingTurn(source: source)
-
-            // Retire the live row explicitly.
-            //
-            // The shared clean-up (`scheduleLiveTextClearIfNeeded`) only clears
-            // it when the live text *exactly equals* the committed text and the
-            // lane has gone quiet. Neither holds here: the committed copy has
-            // been through post-processing (casing, lexicon fixes) so it never
-            // matches the raw draft, and the speaker is often still audible. The
-            // row therefore stayed on screen showing an already-committed
-            // sentence — the duplicate that appeared below newer turns.
-            //
-            // `EndOfTurn` is definitive, so no heuristic is needed. This runs
-            // before any later event, so it cannot erase the next turn's text.
-            setPartialTranscript("", for: source)
         }
+    }
+
+    private func handleStreamingConnection(_ readiness: DeepgramFluxEngine.Event.ConnectionReadiness, source: AudioSource) {
+        // The authenticated relay accepted the upgrade and buffers audio
+        // while Deepgram finishes opening upstream. It is now safe to route
+        // audio away from the batch path without clipping the first word.
+        guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
+        connectedFluxSources.insert(source)
+        guard connectedFluxSources.isSuperset(of: requiredFluxSources), !isFluxConnected else { return }
+        handleStreamingFallbackNotice()
+        isFluxConnected = true
+        startFluxIdleAudit()
+        Task { await SubscriptionService.shared.refresh() }
+        if activeStreamingKind == .nova3 {
+            // Nova owns the live row once the relay is ready. An Apple
+            // fallback session may have been opened during admission, so
+            // close it before its callback can overwrite Nova's interim.
+            for connectedSource in requiredFluxSources {
+                endLocalDraftSession(source: connectedSource)
+                setPartialTranscript("", for: connectedSource)
+            }
+            refreshLocalDraftLaneAvailability()
+        }
+        // Chunks captured while connecting went down the VAD path and are
+        // orphaned — no Flux frame covers them. Only the lanes that now
+        // stream: in Smart Saver the microphone stays on Whisper, and
+        // flushing it here threw away the candidate's first sentence of the
+        // meeting (and cancelled its final) the moment the speaker's socket
+        // came up.
+        for streamingSource in requiredFluxSources {
+            (streamingSource == .microphone ? micPipeline : systemPipeline).flushSpeech()
+        }
+        if requiredFluxSources.contains(.microphone) { resetVoiceAnalysis() }
+        let readySource = readiness == .relay ? "relay" : "provider"
+        AppLogger.stt.info("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket live via \(readySource, privacy: .public) — streaming turns")
+        streamingReconnectAttempts = 0
+        if warningMessage == Self.streamingUnavailableWarning
+            || warningMessage == Self.offlineWarning { warningMessage = nil }
+    }
+
+    private func handleStreamingDisconnection(_ reason: String, source: AudioSource) {
+        // A dead socket must never keep swallowing audio with the batch
+        // fallback disabled. That combination is total silence with nothing
+        // reported anywhere, which is exactly how a rejected query parameter
+        // presented: connected-looking, transcribing nothing.
+        guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
+        connectedFluxSources.remove(source)
+        isFluxConnected = false
+        AppLogger.stt.error("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket lost — reverting to batch transcription: \(reason, privacy: .public)")
+        handleStreamingFallbackNotice()
+        disconnectFluxLanes()
+        Task { [weak self] in
+            await self?.prepareAppleSpeechLanes(announce: false)
+            await MainActor.run { self?.refreshLocalDraftLaneAvailability() }
+        }
+        scheduleStreamingReconnect()
+    }
+
+    private struct StreamingTurnEnd {
+        let text: String
+        let confidence: Float
+        let speakerID: String?
+    }
+
+    private func finishStreamingTurn(_ result: StreamingTurnEnd, source: AudioSource, now: Date) {
+        let turn = turnAssembly(for: source)
+        // Diarization labels other people. With the meeting's audio captured, the
+        // microphone lane is the candidate themself: a provider "speaker 1" there
+        // is their own voice, not a stranger, and must stay "You".
+        turn.speakerIdentityID = (source == .systemAudio || !isSystemAudioServiceRunning) ? result.speakerID : nil
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        defer {
+            if source == .microphone { resetVoiceAnalysis() }
+        }
+        liveWordsLoggedSources.remove(source)
+        AppLogger.stt.info("⏱ provider end-of-turn (\(source == .microphone ? "mic" : "system", privacy: .public))")
+        let streamingEngine: TranscriptionEngine
+        switch activeStreamingKind {
+        case .nova3: streamingEngine = .nova3
+        case .soniox: streamingEngine = .soniox
+        case .flux: streamingEngine = .deepgramFlux
+        }
+        let envelope = TranscriptionEnvelope(
+            result: TranscriptionResult(
+                text: result.text,
+                confidence: result.confidence,
+                // The live engines report no language. Stamping the
+                // configured one made a question asked in another language
+                // arrive at the AI (and its answer-language checks) as the
+                // wrong language, so identify it from the text itself.
+                detectedLanguage: SpokenLanguageDetector.detect(
+                    result.text,
+                    fallback: WhisperModelResolver.currentLanguageCode()
+                ),
+                isFinal: true
+            ),
+            engine: streamingEngine
+        )
+        guard let processed = processedTranscriptionText(from: envelope) else { return }
+
+        // Flux's turn boundary supersedes the local VAD. `commitPendingTurn`
+        // defers while `isSpeechDetected` is set, and the only thing that
+        // un-defers it is a batch final completing — which never happens on
+        // this path. Left as-is the turn was never committed at all.
+        pipeline.isSpeechDetected = false
+        if source == .microphone { isSpeechDetected = false }
+
+        // Reuse the batch engines' final-transcription path rather than a
+        // parallel copy of it. The first version of this handler inlined a
+        // simplified version and, in doing so, skipped speaker relabelling
+        // and cross-source de-duplication — the two things that stop the
+        // other person's voice being committed twice.
+        //
+        // It reaches both sockets: directly over loopback, and as bleed into
+        // the microphone. The sockets end their turns independently and each
+        // produces its own slightly different transcript of the same
+        // sentence, so both were entered into history and both were answered.
+        guard applyTranscriptionResult(TranscriptionApplication(
+            text: processed,
+            envelope: envelope,
+            isFinal: true,
+            source: source,
+            turn: turn
+        )) else { return }
+
+        // `rollbackDuplicate` inside this call unwinds the losing lane.
+        guard recordFinalTranscriptionForDeduplication(processed, source: source, capturedAt: now) else { return }
+
+        // `applyFinalTranscription` scheduled a continuation window, which
+        // exists only because a batch engine cannot tell a pause from an
+        // ending. Flux can, so commit now; the scheduled timer finds an empty
+        // turn and no-ops.
+        commitPendingTurn(source: source)
+
+        // Retire the live row explicitly.
+        //
+        // The shared clean-up (`scheduleLiveTextClearIfNeeded`) only clears
+        // it when the live text *exactly equals* the committed text and the
+        // lane has gone quiet. Neither holds here: the committed copy has
+        // been through post-processing (casing, lexicon fixes) so it never
+        // matches the raw draft, and the speaker is often still audible. The
+        // row therefore stayed on screen showing an already-committed
+        // sentence — the duplicate that appeared below newer turns.
+        //
+        // `EndOfTurn` is definitive, so no heuristic is needed. This runs
+        // before any later event, so it cannot erase the next turn's text.
+        setPartialTranscript("", for: source)
     }
 
     // MARK: - Idle lane suspension
@@ -1570,48 +1592,7 @@ public final class STTService: ObservableObject {
         }
 
         if usesStreamingTurnDetection(for: source) {
-            // Drive idle-lane suspension from the local VAD, which observes
-            // every chunk whether or not the socket is open. Speech onset on a
-            // suspended lane reopens it; the chunk still goes to `send` below,
-            // which parks it in the pre-roll ring until the socket is live.
-            if decision.isSpeech {
-                fluxLaneLastSpeechAt[source] = Date()
-                if suspendedFluxSources.contains(source) { resumeFluxLane(source) }
-            }
-            // Flux is a continuous socket with its own turn detection, so the
-            // whole stream goes out — including the silence our VAD would have
-            // trimmed, which is exactly what the model uses to decide a turn has
-            // ended. The VAD above still runs, but only to drive levels, speaker
-            // activity and mic-suppression state for the UI.
-            // Synchronous and ordered — see `DeepgramFluxEngine.send`. Wrapping
-            // this in `Task {}` let consecutive frames race each other to the
-            // socket.
-            Self.streamingEngine(
-                for: source,
-                kind: activeStreamingKind
-            ).send(chunk.samples)
-
-            if decision.isSpeech {
-                // Speaker attribution compares how loud this lane was against the
-                // other one. That figure is normally captured in
-                // `finishSpeechSegment`, which Flux bypasses entirely — so it sat
-                // at zero, every microphone turn looked silent next to the
-                // speaker, and the candidate's own speech was relabelled as the
-                // other person. Track the loudest speech frame of the turn here.
-                let level = precomputedRMS >= 0
-                    ? precomputedRMS
-                    : Self.computeRMS(.init(samples: chunk.samples))
-                turn.lastSegmentRMS = max(turn.lastSegmentRMS, level)
-
-                if !pipeline.isSpeechDetected {
-                    if source == .microphone { beginStreamingVoiceDelivery() }
-                    pipeline.isSpeechDetected = true
-                    if source == .microphone { isSpeechDetected = true }
-                }
-            } else {
-                markSpeechInactive(pipeline: pipeline, source: source)
-            }
-            finalizeChunkState(pipeline: pipeline, source: source)
+            handleStreamingAudioChunk(chunk, precomputedRMS: precomputedRMS, decision: decision, source: source)
             return
         }
 
@@ -1625,6 +1606,53 @@ public final class STTService: ObservableObject {
             pipeline.preRoll = chunk.samples
         }
 
+        finalizeChunkState(pipeline: pipeline, source: source)
+    }
+
+    private func handleStreamingAudioChunk(_ chunk: AudioChunk, precomputedRMS: Float, decision: VADDecision, source: AudioSource) {
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        let turn = turnAssembly(for: source)
+        // Drive idle-lane suspension from the local VAD, which observes
+        // every chunk whether or not the socket is open. Speech onset on a
+        // suspended lane reopens it; the chunk still goes to `send` below,
+        // which parks it in the pre-roll ring until the socket is live.
+        if decision.isSpeech {
+            fluxLaneLastSpeechAt[source] = Date()
+            if suspendedFluxSources.contains(source) { resumeFluxLane(source) }
+        }
+        // Flux is a continuous socket with its own turn detection, so the
+        // whole stream goes out — including the silence our VAD would have
+        // trimmed, which is exactly what the model uses to decide a turn has
+        // ended. The VAD above still runs, but only to drive levels, speaker
+        // activity and mic-suppression state for the UI.
+        // Synchronous and ordered — see `DeepgramFluxEngine.send`. Wrapping
+        // this in `Task {}` let consecutive frames race each other to the
+        // socket.
+        Self.streamingEngine(
+            for: source,
+            kind: activeStreamingKind
+        ).send(chunk.samples)
+
+        if decision.isSpeech {
+            // Speaker attribution compares how loud this lane was against the
+            // other one. That figure is normally captured in
+            // `finishSpeechSegment`, which Flux bypasses entirely — so it sat
+            // at zero, every microphone turn looked silent next to the
+            // speaker, and the candidate's own speech was relabelled as the
+            // other person. Track the loudest speech frame of the turn here.
+            let level = precomputedRMS >= 0
+                ? precomputedRMS
+                : Self.computeRMS(.init(samples: chunk.samples))
+            turn.lastSegmentRMS = max(turn.lastSegmentRMS, level)
+
+            if !pipeline.isSpeechDetected {
+                if source == .microphone { beginStreamingVoiceDelivery() }
+                pipeline.isSpeechDetected = true
+                if source == .microphone { isSpeechDetected = true }
+            }
+        } else {
+            markSpeechInactive(pipeline: pipeline, source: source)
+        }
         finalizeChunkState(pipeline: pipeline, source: source)
     }
 

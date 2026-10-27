@@ -425,38 +425,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
             category,
             IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown)));
 
-        lock (_sessionTurnsLock)
-        {
-            _sessionTurns.Add(new ConversationTurn
-            {
-                Timestamp = audioTimestamp,
-                Speaker = evt.Speaker.ToSessionSpeaker(),
-                Text = evt.Text,
-                Confidence = evt.Confidence,
-                DetectedLanguage = evt.DetectedLanguage,
-                Category = category,
-                UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
-                Id = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
-                SpeakerName = _sessionTurns.LastOrDefault(t => evt.SpeakerIdentityId != null && t.SpeakerIdentityId == evt.SpeakerIdentityId && t.SpeakerNameAppliesToVoice == true)?.SpeakerName,
-                SpeakerNameAppliesToVoice = true,
-                Source = evt.Source
-            });
-        }
-
-        // Keep ConversationContextManager.Shared in sync so BuildSystemInstruction/BuildPrompt
-        // have current history for the macOS-faithful prompt pipeline.
-        ConversationContextManager.Shared.AddTurn(new ConversationTurn
-        {
-            Speaker = evt.Speaker.ToSessionSpeaker(),
-            Text = evt.Text,
-            Confidence = evt.Confidence,
-            DetectedLanguage = evt.DetectedLanguage,
-            Category = category,
-            UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
-            Timestamp = audioTimestamp,
-            Id = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
-                Source = evt.Source
-        });
+        RecordSessionTurn(evt, category, analysis, audioTimestamp);
 
         if (evt.Speaker != SpeakerLabel.Interviewer)
         {
@@ -512,6 +481,42 @@ internal sealed partial class WindowsResponseManager : IDisposable
             routedAnalysis.Category,
             evt.DetectedLanguage,
             routedAnalysis);
+    }
+
+    private void RecordSessionTurn(TranscriptionEvent evt, string category, TurnAnalysis? analysis, DateTime audioTimestamp)
+    {
+        lock (_sessionTurnsLock)
+        {
+            _sessionTurns.Add(new ConversationTurn
+            {
+                Timestamp = audioTimestamp,
+                Speaker = evt.Speaker.ToSessionSpeaker(),
+                Text = evt.Text,
+                Confidence = evt.Confidence,
+                DetectedLanguage = evt.DetectedLanguage,
+                Category = category,
+                UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
+                Id = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
+                SpeakerName = _sessionTurns.LastOrDefault(t => evt.SpeakerIdentityId != null && t.SpeakerIdentityId == evt.SpeakerIdentityId && t.SpeakerNameAppliesToVoice == true)?.SpeakerName,
+                SpeakerNameAppliesToVoice = true,
+                Source = evt.Source
+            });
+        }
+
+        // Keep ConversationContextManager.Shared in sync so BuildSystemInstruction/BuildPrompt
+        // have current history for the macOS-faithful prompt pipeline.
+        ConversationContextManager.Shared.AddTurn(new ConversationTurn
+        {
+            Speaker = evt.Speaker.ToSessionSpeaker(),
+            Text = evt.Text,
+            Confidence = evt.Confidence,
+            DetectedLanguage = evt.DetectedLanguage,
+            Category = category,
+            UtteranceIntent = IntentToString(analysis?.Intent ?? UtteranceIntent.Unknown),
+            Timestamp = audioTimestamp,
+            Id = evt.TurnId ?? Guid.NewGuid(), SpeakerIdentityId = evt.SpeakerIdentityId,
+                Source = evt.Source
+        });
     }
 
     public Action CaptureHistoryUndo()
@@ -2312,41 +2317,12 @@ Recent Conversation:
 
         if ((int)response.StatusCode == 429)
         {
-            // A spent allowance is not pacing: backing off and retrying cannot
-            // fix it, and "rate limited" hides the way out. The proxy marks it.
-            var body = await response.Content.ReadAsStringAsync(requestOptions.CancellationToken);
-            if (IsCreditsExhausted(body))
-            {
-                response.Dispose();
-                _ = SubscriptionService.Shared.RefreshAsync();
-                throw new UserFacingException(SubscriptionService.Shared.OutOfCreditsMessage);
-            }
-            _rateLimiter.RecordError();
-            throw new HttpRequestException(
-                $"Rate limited by AI proxy. Retry after {ParseRetryAfterSeconds(response):F0}s.",
-                null,
-                response.StatusCode);
+            await ThrowProxyRateLimitAsync(response, requestOptions.CancellationToken);
         }
 
         if (response.StatusCode == HttpStatusCode.Forbidden || (int)response.StatusCode == 426)
         {
-            // Refusals the user can act on — confirm the email, upgrade for a
-            // paid feature, a Free account the server will not fund, an app
-            // too old to identify its device. The proxy's message says which;
-            // a bare "403 Forbidden" would not. macOS parity.
-            var body = await response.Content.ReadAsStringAsync(requestOptions.CancellationToken);
-            var status = (int)response.StatusCode;
-            response.Dispose();
-            var refusal = ParseProxyRefusal(body);
-            if (refusal.IsFreeTierRefusal || refusal.VerificationRequired)
-            {
-                _ = SubscriptionService.Shared.RefreshAsync();
-            }
-            throw new UserFacingException((refusal.VerificationRequired ? "Confirm your email address, then sign in again to use AI features."
-                : refusal.IsFreeTierRefusal ? "Choose a paid plan in Subscription to use this AI feature."
-                : status == 426
-                    ? "Update Meeting Flow to keep using AI features."
-                    : "This feature isn't available on your plan."));
+            await ThrowProxyRefusalAsync(response, requestOptions.CancellationToken);
         }
 
         if ((int)response.StatusCode >= 500)
@@ -2356,6 +2332,45 @@ Recent Conversation:
 
         response.EnsureSuccessStatusCode();
         return response;
+    }
+
+    private async Task ThrowProxyRateLimitAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        // A spent allowance is not pacing: backing off and retrying cannot
+        // fix it, and "rate limited" hides the way out. The proxy marks it.
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (IsCreditsExhausted(body))
+        {
+            response.Dispose();
+            _ = SubscriptionService.Shared.RefreshAsync();
+            throw new UserFacingException(SubscriptionService.Shared.OutOfCreditsMessage);
+        }
+        _rateLimiter.RecordError();
+        throw new HttpRequestException(
+            $"Rate limited by AI proxy. Retry after {ParseRetryAfterSeconds(response):F0}s.",
+            null,
+            response.StatusCode);
+    }
+
+    private static async Task ThrowProxyRefusalAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        // Refusals the user can act on — confirm the email, upgrade for a
+        // paid feature, a Free account the server will not fund, an app
+        // too old to identify its device. The proxy's message says which;
+        // a bare "403 Forbidden" would not. macOS parity.
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        var status = (int)response.StatusCode;
+        response.Dispose();
+        var refusal = ParseProxyRefusal(body);
+        if (refusal.IsFreeTierRefusal || refusal.VerificationRequired)
+        {
+            _ = SubscriptionService.Shared.RefreshAsync();
+        }
+        throw new UserFacingException((refusal.VerificationRequired ? "Confirm your email address, then sign in again to use AI features."
+            : refusal.IsFreeTierRefusal ? "Choose a paid plan in Subscription to use this AI feature."
+            : status == 426
+                ? "Update Meeting Flow to keep using AI features."
+                : "This feature isn't available on your plan."));
     }
 
     internal readonly record struct ProxyRefusal(string? Message, bool VerificationRequired, bool IsFreeTierRefusal);

@@ -1762,45 +1762,51 @@ public final class ResponseManager: ObservableObject {
         )
     }
 
-    private func retryGenericOrShortResponsesIfNeeded(
-        _ initialText: String,
-        request: StreamingGenerationRequest
-    ) async -> String {
-        var fullText = initialText
+    private func retryGenericOrShortResponsesIfNeeded(_ initialText: String, request: StreamingGenerationRequest) async -> String {
+        let relevant = await retryOffTopicResponse(initialText, request: request)
+        let continued = await retryAmbiguousFollowUpResponse(relevant, request: request)
+        return await retryShallowResponse(continued, request: request)
+    }
 
+    private func retryOffTopicResponse(_ initialText: String, request: StreamingGenerationRequest) async -> String {
         if ResponseQualityValidator.isLikelyGenericOffTopic(
-            fullText,
+            initialText,
             question: request.turn.text,
             expectedLanguage: request.turn.expectedAnswerLanguage
         ) {
             AppLogger.ai.warning("Detected likely generic/off-topic response. Attempting relevance retry.")
             if let retried = await qualityRetry(request: request, forceRelevance: true),
                Self.shouldAcceptRefinedReplacement(
-                   original: fullText,
+                   original: initialText,
                    refined: retried,
                    question: request.turn.text,
                    expectedLanguage: request.turn.expectedAnswerLanguage
                ) {
-                fullText = retried
+                return retried
             }
         }
+        return initialText
+    }
 
+    private func retryAmbiguousFollowUpResponse(_ initialText: String, request: StreamingGenerationRequest) async -> String {
         if ResponseTextProcessor.isAmbiguousFollowUpQuestion(ResponseText(request.turn.text)),
-           SpokenWordCount.count(fullText) < 18 {
+           SpokenWordCount.count(initialText) < 18 {
             AppLogger.ai.warning("Ambiguous follow-up produced a too-short reply. Attempting continuation retry.")
             if let retried = await qualityRetry(request: request, forceRelevance: true, forceContinuation: true) {
-                fullText = retried
+                return retried
             }
         }
+        return initialText
+    }
 
-        if Self.needsMoreResponseDepth(fullText, policy: request.policy) {
+    private func retryShallowResponse(_ initialText: String, request: StreamingGenerationRequest) async -> String {
+        if Self.needsMoreResponseDepth(initialText, policy: request.policy) {
             AppLogger.ai.warning("Response below the resolved turn depth. Attempting depth retry.")
             if let retried = await qualityRetry(request: request, forceRelevance: true) {
-                fullText = retried
+                return retried
             }
         }
-
-        return fullText
+        return initialText
     }
 
     private func retryClientCallResponseIfNeeded(
@@ -2127,35 +2133,8 @@ public final class ResponseManager: ObservableObject {
             AppLogger.ai.debug("Dropping response from superseded generation.")
             return false
         }
-        let profile = ProfileManager.shared.activeProfile
-        let policy = Self.responsePolicy(for: turn, profile: profile)
-        var response = focusedTask ? response : normalizedResponseForDelivery(response, turn: turn)
-        if focusedTask {
-            // A recap or clarification is intentionally different from an answer
-            // to the original question. Never "repair" it back into that answer.
-            guard Self.isUsableFocusedResponse(response.text) else {
-                presentGenerationFailure(for: turn, message: "The assistant returned an incomplete result. Try again.")
-                return false
-            }
-        } else {
-        if !Self.isUsableFinalResponse(response.text, turn: turn, profile: profile,
-                                      policy: policy, allowsBriefAnswer: allowsBriefAnswer),
-           let repaired = await qualityRetry(
-                prompt: context.buildPrompt(for: turn, policy: policy),
-                systemInstruction: context.buildSystemInstruction(),
-                turn: turn, primaryModel: response.model, policy: policy,
-                temperature: Self.temperatureForMeetingType(profile.meetingType),
-                start: Date(), responseId: response.id, forceRelevance: true) {
-            response = normalizedResponseForDelivery(response.replacingText(repaired,
-                minimumConfidence: 0.75, model: AppConfig.primaryGeminiModel), turn: turn)
-        }
-        guard isActiveGeneration(response.id) else { return false }
-        guard finalizedResponseText(for: turn, profile: profile, text: response.text,
-                                    allowsBriefAnswer: allowsBriefAnswer) != nil else {
-            presentGenerationFailure(for: turn, message: "The AI returned an incomplete answer. Try again.")
-            return false
-        }
-        }
+        guard let response = await validatedResponseForDelivery(response, turn: turn,
+            allowsBriefAnswer: allowsBriefAnswer, focusedTask: focusedTask) else { return false }
         #if DEBUG
         AppLogger.ai.info("DEBUG answer for [\(response.questionText ?? "", privacy: .public)] => \(response.text, privacy: .public)")
         #endif
@@ -2198,6 +2177,39 @@ public final class ResponseManager: ObservableObject {
         EventBus.shared.publish(.responseComplete(response))
         AppLogger.ai.info("Response delivered: \(response.latencyMs, privacy: .public)ms confidence=\(response.confidence, privacy: .public) template=\(response.isTemplate, privacy: .public)")
         return true
+    }
+
+    private func validatedResponseForDelivery(_ response: AIResponse, turn: ConversationTurn, allowsBriefAnswer: Bool, focusedTask: Bool) async -> AIResponse? {
+        let profile = ProfileManager.shared.activeProfile
+        let policy = Self.responsePolicy(for: turn, profile: profile)
+        var response = focusedTask ? response : normalizedResponseForDelivery(response, turn: turn)
+        if focusedTask {
+            // A recap or clarification is intentionally different from an answer
+            // to the original question. Never "repair" it back into that answer.
+            guard Self.isUsableFocusedResponse(response.text) else {
+                presentGenerationFailure(for: turn, message: "The assistant returned an incomplete result. Try again.")
+                return nil
+            }
+        } else {
+            if !Self.isUsableFinalResponse(response.text, turn: turn, profile: profile,
+                                          policy: policy, allowsBriefAnswer: allowsBriefAnswer),
+               let repaired = await qualityRetry(
+                    prompt: context.buildPrompt(for: turn, policy: policy),
+                    systemInstruction: context.buildSystemInstruction(),
+                    turn: turn, primaryModel: response.model, policy: policy,
+                    temperature: Self.temperatureForMeetingType(profile.meetingType),
+                    start: Date(), responseId: response.id, forceRelevance: true) {
+                response = normalizedResponseForDelivery(response.replacingText(repaired,
+                    minimumConfidence: 0.75, model: AppConfig.primaryGeminiModel), turn: turn)
+            }
+            guard isActiveGeneration(response.id) else { return nil }
+            guard finalizedResponseText(for: turn, profile: profile, text: response.text,
+                                        allowsBriefAnswer: allowsBriefAnswer) != nil else {
+                presentGenerationFailure(for: turn, message: "The AI returned an incomplete answer. Try again.")
+                return nil
+            }
+        }
+        return response
     }
 
     private func normalizedResponseForDelivery(_ response: AIResponse, turn: ConversationTurn) -> AIResponse {

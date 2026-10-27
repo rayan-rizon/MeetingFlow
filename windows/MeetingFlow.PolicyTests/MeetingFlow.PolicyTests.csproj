@@ -7,6 +7,9 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../MeetingFlow.WinUI/ViewModels/TranscriptItem.cs" Link="TranscriptItem.cs" />
+    <Compile Include="../MeetingFlow.WinUI/ViewModels/TranscriptFilterPolicy.cs" Link="TranscriptFilterPolicy.cs" />
+    <Compile Include="../MeetingFlow.WinUI/ViewModels/OverlayLanguageCodes.cs" Link="OverlayLanguageCodes.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/RecentSampleBuffer.cs" Link="RecentSampleBuffer.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/SpeechLaneRouting.cs" Link="SpeechLaneRouting.cs" />
     <Compile Include="../MeetingFlow.WinUI/Models/SpeakerLabel.cs" Link="SpeakerLabel.cs" />

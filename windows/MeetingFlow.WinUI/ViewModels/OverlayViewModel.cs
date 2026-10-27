@@ -188,6 +188,11 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
                 EventBus.Shared.PublishFollowUpRequested(text);
         });
 
+        InitializeControlBarCommands();
+    }
+
+    private void InitializeControlBarCommands()
+    {
         // ── ControlBar commands (macOS parity) ──────────────────
         SetActiveProfileCommand = new WinUIRelayCommand<Guid>(id =>
         {
@@ -2506,18 +2511,8 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         var items = TranscriptItems.Reverse();
         foreach (var item in items)
         {
-            if (IsShowingOnlyPinned && !item.IsPinned) continue;
-            bool matchesSearch = string.IsNullOrWhiteSpace(SearchQuery) ||
-                                item.Text.IndexOf(SearchQuery, StringComparison.OrdinalIgnoreCase) >= 0;
-
-            if (IsShowingOnlyPinned)
-            {
-                if (matchesSearch) FilteredTranscriptItems.Add(item);
-            }
-            else
-            {
-                if (matchesSearch || item.IsPinned) FilteredTranscriptItems.Add(item);
-            }
+            if (TranscriptFilterPolicy.Includes(item, SearchQuery, IsShowingOnlyPinned))
+                FilteredTranscriptItems.Add(item);
         }
         OnPropertyChanged(nameof(SearchMatchText));
     }
@@ -2534,16 +2529,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         }
     }
 
-    private static string MapLanguageCode(string languageName) => languageName switch
-    {
-        "Spanish" => "es", "French" => "fr", "German" => "de",
-        "Japanese" => "ja", "Chinese (Simplified)" => "zh", "Hindi" => "hi",
-        "Portuguese" => "pt", "Arabic" => "ar", "Korean" => "ko",
-        "Italian" => "it", "Dutch" => "nl", "Russian" => "ru",
-        "Turkish" => "tr", "Polish" => "pl", "Swedish" => "sv",
-        "Danish" => "da", "Norwegian" => "no", "Finnish" => "fi",
-        "Bengali" => "bn", _ => "en"
-    };
+    private static string MapLanguageCode(string languageName) => OverlayLanguageCodes.ForName(languageName);
 
     // ── INotifyPropertyChanged ───────────────────────────────
 
@@ -2610,73 +2596,6 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     }
 }
 
-// ── Supporting Types ─────────────────────────────────────────
-
-/// <summary>A single transcript entry displayed in the overlay.</summary>
-public class TranscriptItem : INotifyPropertyChanged
-{
-    private bool _isPinned;
-    public Guid TurnId { get; set; }
-    public string? SpeakerIdentityId { get; set; }
-    public int? VoiceNumber { get; set; }
-    public bool SpeakerNameAppliesToVoice { get; set; }
-    private string? _speakerName;
-    public string? SpeakerName { get => _speakerName; set { _speakerName = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SpeakerDisplayName))); } }
-
-    private string _text = string.Empty;
-    /// <summary>Notifies so a question corrected with "Fix" updates in place.</summary>
-    public string Text
-    {
-        get => _text;
-        set
-        {
-            if (_text == value) return;
-            _text = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Text)));
-        }
-    }
-    public SpeakerLabel Speaker { get; set; } = SpeakerLabel.Candidate;
-    public DateTime Timestamp { get; set; } = DateTime.Now;
-
-    public string TimestampText
-    {
-        get
-        {
-            var delta = DateTime.Now - Timestamp;
-            if (delta.TotalSeconds < 5) return "just now";
-            if (delta.TotalSeconds < 60) return $"{(int)delta.TotalSeconds}s ago";
-            if (delta.TotalMinutes < 60) return $"{(int)delta.TotalMinutes}m ago";
-            return $"{(int)delta.TotalHours}h ago";
-        }
-    }
-
-    /// <summary>Microphone audio with no speaker capture running; not proven to be the candidate.</summary>
-    public bool IsMicrophoneOnly { get; set; }
-
-    /// <summary>Left-hand lane: the meeting speaker and any unattributed microphone audio.</summary>
-    public bool IsSpeaker => Speaker == SpeakerLabel.Interviewer || IsUnattributedMicrophone;
-
-    /// <summary>Microphone audio that is not proven to be the candidate (never true for the interviewer).</summary>
-    public bool IsUnattributedMicrophone => IsMicrophoneOnly && Speaker != SpeakerLabel.Interviewer;
-
-    public string SpeakerDisplayName => !string.IsNullOrWhiteSpace(SpeakerName) ? SpeakerName : SpeakerIdentityId is { } identity ? "Voice " + (VoiceNumber?.ToString() ?? identity.Split(':').Last()) : IsUnattributedMicrophone ? "Microphone" : Speaker.DisplayName();
-
-    public bool IsPinned
-    {
-        get => _isPinned;
-        set
-        {
-            if (_isPinned != value)
-            {
-                _isPinned = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPinned)));
-            }
-        }
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-}
-
 /// <summary>A refine chip as drawn: its label plus the number Ctrl+Alt runs it with.</summary>
 public sealed record MeetingActionChip(string Key, string Label, string Number, string ToolTip)
 {
@@ -2686,28 +2605,4 @@ public sealed record MeetingActionChip(string Key, string Label, string Number, 
         numbered
             ? new(action.Key, action.Label, (index + 1).ToString(), $"{action.Label} (Ctrl+Alt+{index + 1})")
             : new(action.Key, action.Label, string.Empty, action.Label);
-}
-
-/// <summary>A historical AI response for response navigation.</summary>
-public class ResponseHistoryItem
-{
-    public string Text { get; set; } = string.Empty;
-    /// <summary>The question this answer was for, so stepping back shows the right one.</summary>
-    public string Question { get; set; } = string.Empty;
-    public string Category { get; set; } = "General";
-    public double LatencyMs { get; set; }
-    public int EstimatedTokens { get; set; }
-}
-
-// WinUIRelayCommand and WinUIRelayCommand<T> are defined in WinUIRelayCommand.cs
-
-public sealed record ProfileChoice(Guid Id, string ProfileName, bool IsActive)
-{
-    public bool ShowActiveCheck => IsActive;
-    public bool ShowInactiveCircle => !IsActive;
-    public Windows.UI.Text.FontWeight NameWeight => IsActive ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium;
-    public Microsoft.UI.Xaml.Media.Brush NameBrush { get; } = new Microsoft.UI.Xaml.Media.SolidColorBrush(IsActive ? Windows.UI.Color.FromArgb(255, 241, 245, 249) : Windows.UI.Color.FromArgb(255, 154, 154, 154));
-    public Microsoft.UI.Xaml.Media.Brush RowBackground { get; } = new Microsoft.UI.Xaml.Media.SolidColorBrush(IsActiveColor(IsActive));
-    private static Windows.UI.Color IsActiveColor(bool active) =>
-        active ? Windows.UI.Color.FromArgb(40, 91, 155, 255) : Windows.UI.Color.FromArgb(0, 0, 0, 0);
 }
