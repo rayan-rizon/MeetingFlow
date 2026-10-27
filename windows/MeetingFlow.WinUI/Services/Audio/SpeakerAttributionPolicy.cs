@@ -36,6 +36,55 @@ internal static class SpeakerAttributionPolicy
             (!context.MicClearlyDominant && context.RecentSystemActivity);
     }
 
+    internal readonly record struct HoldContext(
+        bool SystemAudioEnabled,
+        bool UnresolvedSystemFinal,
+        bool StartedDuringSystemAudio,
+        bool MicClearlyDominant,
+        bool RecentSystemActivity,
+        bool TextDistinctFromSpeaker,
+        bool SystemSpeechOverlapsTurn,
+        bool HasCurrentSpeakerText,
+        double ElapsedSeconds);
+
+    /// <summary>
+    /// Whether a finished microphone turn waits for the speaker lane before it is
+    /// published. Mirrors macOS <c>STTService.shouldDeferCandidateAttribution</c>.
+    ///
+    /// Words the speaker never said are the candidate's, so there is nothing to wait
+    /// for unless the speaker was talking over them and their turn is still open: a
+    /// speaker partial is not yet their final words, so it cannot prove the mic heard
+    /// something else. Holding in every other case blanked the candidate's live line,
+    /// and a reply like "Yes." waited out the speaker's *next* question and was merged
+    /// into the candidate's following answer, out of order. A clearly louder local
+    /// voice is the candidate either way.
+    /// </summary>
+    public static bool ShouldHoldCandidateAttribution(HoldContext context)
+    {
+        if (!context.SystemAudioEnabled) return false;
+        if (context.TextDistinctFromSpeaker)
+        {
+            bool speakerTurnOpen = context.UnresolvedSystemFinal || context.HasCurrentSpeakerText;
+            if (!context.SystemSpeechOverlapsTurn || !speakerTurnOpen || context.MicClearlyDominant) return false;
+            return context.ElapsedSeconds < AppConfig.SpeakerAttributionOverlapWindow;
+        }
+        return (context.UnresolvedSystemFinal && context.ElapsedSeconds < AppConfig.SpeakerAttributionPendingFinalWindow) ||
+            (context.StartedDuringSystemAudio && context.ElapsedSeconds < AppConfig.SpeakerAttributionResolutionWindow) ||
+            (!context.MicClearlyDominant && context.RecentSystemActivity &&
+             context.ElapsedSeconds < AppConfig.SpeakerAttributionResolutionWindow);
+    }
+
+    /// <summary>
+    /// Echo of the speaker can only begin while the speaker is audible: the
+    /// candidate's turn started inside the speaker's sound, or the speaker is
+    /// sounding now. Word overlap alone deleted real answers that reuse the
+    /// question's words — "Yes, I can hear you." matched "Can you hear me okay?"
+    /// on three of four words. Every echo rule requires this first. Mirrors macOS
+    /// <c>STTService.micTurnCouldBeSpeakerBleed</c>.
+    /// </summary>
+    public static bool CandidateTurnCouldBeSpeakerBleed(bool startedDuringSystemAudio, bool systemAudioRecentlyActive)
+        => startedDuringSystemAudio || systemAudioRecentlyActive;
+
     /// <summary>Whether the microphone transcript repeats anything the speaker said.</summary>
     public static bool CandidateTextMatchesSpeaker(string candidateText, IEnumerable<string> speakerTexts, bool isEnglish)
     {

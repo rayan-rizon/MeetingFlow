@@ -55,4 +55,64 @@ public sealed class SpeakerAttributionPolicyTests
         Assert.False(SpeakerAttributionPolicy.ShouldTranscribeMicrophone(userEnabled: false, systemAudioRunning: true));
         Assert.True(SpeakerAttributionPolicy.ShouldTranscribeMicrophone(userEnabled: false, systemAudioRunning: false));
     }
+
+    private static bool Holds(
+        bool distinct,
+        bool overlaps = true,
+        bool unresolved = false,
+        bool speakerText = false,
+        bool dominant = false,
+        double elapsed = 1.0) =>
+        SpeakerAttributionPolicy.ShouldHoldCandidateAttribution(new(
+            SystemAudioEnabled: true,
+            UnresolvedSystemFinal: unresolved,
+            StartedDuringSystemAudio: true,
+            MicClearlyDominant: dominant,
+            RecentSystemActivity: true,
+            TextDistinctFromSpeaker: distinct,
+            SystemSpeechOverlapsTurn: overlaps,
+            HasCurrentSpeakerText: speakerText,
+            ElapsedSeconds: elapsed));
+
+    [Fact]
+    public void ReplyAfterTheSpeakerStoppedIsNotHeldForTheirNextQuestion()
+    {
+        // "Yes." then the speaker's next question: their new burst began after
+        // the candidate finished, so it cannot be bleed and must not hold "Yes.".
+        Assert.False(Holds(distinct: true, overlaps: false, unresolved: true, speakerText: true));
+    }
+
+    [Fact]
+    public void DistinctWordsOverAnOpenSpeakerTurnWaitForItsFinal_Bounded()
+    {
+        Assert.True(Holds(distinct: true, unresolved: true));
+        Assert.True(Holds(distinct: true, speakerText: true, elapsed: 5.9));
+        Assert.False(Holds(distinct: true, speakerText: true, elapsed: 6.0));
+        // Nothing open on the speaker side: nothing to wait for.
+        Assert.False(Holds(distinct: true));
+        // A clearly louder local voice is the candidate either way.
+        Assert.False(Holds(distinct: true, unresolved: true, dominant: true));
+    }
+
+    [Fact]
+    public void PossibleBleedKeepsTheExistingReconciliationWindows()
+    {
+        Assert.True(Holds(distinct: false, unresolved: true, elapsed: 3.9));
+        Assert.False(Holds(distinct: false, unresolved: true, elapsed: 4.0, dominant: true));
+        Assert.True(Holds(distinct: false, elapsed: 1.4));
+        Assert.False(Holds(distinct: false, elapsed: 1.5));
+    }
+
+    [Fact]
+    public void ARealAnswerThatReusesTheQuestionsWordsIsNotEcho()
+    {
+        // "Yes, I can hear you." shares most words with "Can you hear me okay?",
+        // but it began after the speaker stopped, so no echo rule may touch it.
+        Assert.True(SpeakerAttributionPolicy.CandidateTextMatchesSpeaker(
+            "Yes, I can hear you.", new[] { "Can you hear me okay?" }, isEnglish: true));
+        Assert.False(SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
+            startedDuringSystemAudio: false, systemAudioRecentlyActive: false));
+        Assert.True(SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
+            startedDuringSystemAudio: true, systemAudioRecentlyActive: false));
+    }
 }

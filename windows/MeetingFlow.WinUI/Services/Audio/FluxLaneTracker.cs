@@ -28,6 +28,7 @@ internal sealed class FluxLaneTracker
     private readonly HashSet<SpeakerLabel> _fellBack = [];
     private readonly Dictionary<SpeakerLabel, DateTime> _lastSpeechAt = [];
     private readonly Dictionary<SpeakerLabel, DateTime> _suspendedAt = [];
+    private readonly Dictionary<SpeakerLabel, DateTime> _liveSince = [];
     private double _suspendedSeconds;
     private bool _shutdownInProgress;
 
@@ -76,6 +77,7 @@ internal sealed class FluxLaneTracker
             _resuming.Clear();
             _suspendedAt.Clear();
             _lastSpeechAt.Clear();
+            _liveSince.Clear();
             _shutdownInProgress = false;
             var now = _clock();
             foreach (var lane in lanes.Where(lane => !_fellBack.Contains(lane)))
@@ -104,6 +106,7 @@ internal sealed class FluxLaneTracker
             _suspendedSeconds = 0;
             _suspendedAt.Clear();
             _lastSpeechAt.Clear();
+            _liveSince.Clear();
         }
     }
 
@@ -135,6 +138,7 @@ internal sealed class FluxLaneTracker
             _resuming.Remove(lane);
             _suspendedAt.Remove(lane);
             _lastSpeechAt.Remove(lane);
+            _liveSince.Remove(lane);
             _fellBack.Add(lane);
             return true;
         }
@@ -189,13 +193,20 @@ internal sealed class FluxLaneTracker
         }
     }
 
-    /// <summary>The lane's reopen attempt has finished, successfully or not.</summary>
-    internal void EndResume(SpeakerLabel lane)
+    /// <summary>
+    /// The lane's reopen attempt has finished, successfully or not. A lane that
+    /// reopened counts as idle only from now: a resume the relay took 15s+ to admit
+    /// has only just flushed the sentence that woke it, and the provider has not
+    /// answered yet. Counting from the last speech closed it again at once and that
+    /// sentence was never transcribed. Mirrors macOS STTService.fluxLaneIsIdle.
+    /// </summary>
+    internal void EndResume(SpeakerLabel lane, bool resumed = false)
     {
         lock (_gate)
         {
             _suspended.Remove(lane);
             _resuming.Remove(lane);
+            if (resumed) _liveSince[lane] = _clock();
         }
     }
 
@@ -233,6 +244,7 @@ internal sealed class FluxLaneTracker
     {
         if (_suspended.Contains(lane) || _resuming.Contains(lane)) return false;
         var lastSpeech = _lastSpeechAt.TryGetValue(lane, out var at) ? at : now;
-        return now - lastSpeech >= threshold;
+        var idleSince = _liveSince.TryGetValue(lane, out var live) && live > lastSpeech ? live : lastSpeech;
+        return now - idleSince >= threshold;
     }
 }

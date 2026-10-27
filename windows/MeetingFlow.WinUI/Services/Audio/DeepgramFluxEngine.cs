@@ -15,7 +15,9 @@ namespace MeetingFlow.WinUI.Services;
 /// </summary>
 internal sealed class DeepgramFluxEngine : IAsyncDisposable
 {
-    private const int SendQueueCapacity = 256;
+    // ~41s of 80ms frames: room for a resume backlog (capped at 30s below) to be
+    // flushed in one go without DropOldest discarding its opening.
+    private const int SendQueueCapacity = 512;
     private const int ReceiveBufferBytes = 16 * 1024;
     private const int MaximumMessageBytes = 1024 * 1024;
     private static readonly TimeSpan SilenceFrameDuration = TimeSpan.FromMilliseconds(80);
@@ -48,6 +50,20 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     /// </summary>
     private readonly RecentSampleBuffer _preRoll = new(
         (int)(AppConfig.AudioSampleRate * AppConfig.FluxResumePreRollSeconds));
+
+    /// <summary>
+    /// Audio held while a resume waits for the relay to accept the socket; null when
+    /// no resume is in flight. Flushed ahead of newer chunks under
+    /// <see cref="_stateGate"/>, so a chunk can never overtake it.
+    /// </summary>
+    private List<float>? _backlog;
+    /// <summary>Relay admission has been measured at 20s; past this a resume is stale
+    /// anyway, and the relay would reject a larger burst.</summary>
+    private static readonly int BacklogCapacity = AppConfig.AudioSampleRate * 30;
+
+    /// <summary>Bumped by every connect, disconnect and suspend, so a resume that was
+    /// waiting on the relay can tell its lane was closed under it.</summary>
+    private int _connectionGeneration;
 
     internal DeepgramFluxEngine(FluxAudioLane lane) => _lane = lane;
 
@@ -101,6 +117,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
         CancellationToken cancellationToken = default, string? engine = null)
     {
         _engine = engine ?? AppPreferences.Shared.TranscriptionEngine;
+        lock (_stateGate) _connectionGeneration++;
         return ConnectAsync(accessToken, languageHint, preservePreRoll: false, cancellationToken);
     }
 
@@ -134,7 +151,9 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
         {
             _novaTranscript.Reset();
             _socket = socket;
-            _sendQueue = queue;
+            // The send queue is published only once the relay has upgraded: audio
+            // that arrives meanwhile is held (backlog or ring), never queued onto
+            // a socket the relay may still refuse.
             _lifetimeCts = lifetime;
             _expectedDisconnect = false;
             _lastRealSendAt = DateTime.UtcNow;
@@ -146,8 +165,34 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
 
         try
         {
-            await socket.ConnectAsync(RelayUri(_lane, languageHint, _engine), lifetime.Token)
-                .ConfigureAwait(false);
+            // The relay runs auth, the free-tier check and the lease before it
+            // accepts, so a completed upgrade is the proof of admission and a
+            // refused one throws here.
+            using (var handshake = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token))
+            {
+                handshake.CancelAfter(TimeSpan.FromSeconds(AppConfig.FluxResumeHandshakeTimeoutSeconds));
+                await socket.ConnectAsync(RelayUri(_lane, languageHint, _engine), handshake.Token)
+                    .ConfigureAwait(false);
+            }
+            int flushed;
+            lock (_stateGate)
+            {
+                if (!ReferenceEquals(_socket, socket))
+                {
+                    throw new OperationCanceledException("Flux lane closed during the relay handshake");
+                }
+                _sendQueue = queue;
+                float[] pending = _backlog?.ToArray() ?? [];
+                _backlog = null;
+                _lastRealSendAt = DateTime.UtcNow;
+                _lastAnySendAt = _lastRealSendAt;
+                EnqueueFrames(pending, queue);
+                flushed = pending.Length;
+            }
+            if (flushed > 0)
+            {
+                AppLogger.STT.Info($"Flux lane ({_lane.ToWireValue()}) flushed {flushed} held samples after relay admission");
+            }
             _sendTask = SendLoopAsync(socket, queue.Reader, lifetime.Token);
             _receiveTask = ReceiveLoopAsync(socket, lifetime.Token);
             _silencePumpTask = SilencePumpAsync(lifetime.Token);
@@ -169,23 +214,35 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     {
         if (samples.IsEmpty) return;
 
-        Channel<byte[]>? queue;
         lock (_stateGate)
         {
-            queue = _sendQueue;
+            var queue = _sendQueue;
             if (queue is null)
             {
-                // Suspended (or mid-reconnect): hold the newest audio so the
-                // resume can replay it. The ring is bounded, so a lane that
-                // stays quiet for an hour costs the same memory as one quiet
-                // for a second.
+                if (_backlog is not null)
+                {
+                    // Resuming: hold all of it until the relay accepts.
+                    _backlog.AddRange(samples);
+                    int overflow = _backlog.Count - BacklogCapacity;
+                    if (overflow > 0) _backlog.RemoveRange(0, overflow);
+                    return;
+                }
+                // Suspended: hold the newest audio so the resume can replay it.
+                // The ring is bounded, so a lane that stays quiet for an hour
+                // costs the same memory as one quiet for a second.
                 _preRoll.Append(samples);
                 return;
             }
             _lastRealSendAt = DateTime.UtcNow;
             _lastAnySendAt = _lastRealSendAt;
+            // Inside the lock, so these frames can never land ahead of a backlog
+            // being flushed by a resume.
+            EnqueueFrames(samples, queue);
         }
+    }
 
+    private static void EnqueueFrames(ReadOnlySpan<float> samples, Channel<byte[]> queue)
+    {
         int samplesPerFrame = RecommendedFrameSampleCount;
         for (int start = 0; start < samples.Length; start += samplesPerFrame)
         {
@@ -217,6 +274,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             if (IsSuspended) return;
         }
 
+        lock (_stateGate) _connectionGeneration++;
         // Keep the ring: chunks landing during this teardown belong to the
         // meeting that is still running, not to a finished one.
         await DisconnectAsync(clearPreRoll: false).ConfigureAwait(false);
@@ -229,65 +287,81 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     }
 
     /// <summary>
-    /// Reopen a suspended lane and replay whatever the pre-roll caught.
+    /// Reopen a suspended lane and replay everything said since it woke.
     ///
-    /// The relay can answer 409 when a resume outruns its own lease
-    /// finalization — the socket closed locally, but the server has not yet
-    /// committed the finalize. Retrying briefly is correct: audio is still
-    /// accumulating in the ring, so nothing is lost while we wait.
+    /// Returns only once the relay has accepted the socket. Its admission (auth,
+    /// free-tier check, lease) usually takes about a second but has been measured
+    /// at 5-20s when the database stalls. The old resume published the send queue
+    /// before the upgrade and replayed the ring after it, so chunks spoken during
+    /// the handshake went out ahead of the onset that woke the lane, and a refused
+    /// upgrade (409 while the closed socket's lease was still active) exhausted
+    /// four 0.3s retries and dropped the lane to batch. Audio is now held in a
+    /// backlog, flushed ahead of newer chunks once the relay accepts, and refusals
+    /// back off linearly across the relay's ~10s one-stream guard. Mirrors macOS
+    /// DeepgramFluxEngine.resume. Throws <see cref="OperationCanceledException"/>
+    /// when the lane was closed or suspended while waiting.
     /// </summary>
     internal async Task ResumeAsync(
         string accessToken,
         CancellationToken cancellationToken = default)
     {
+        string languageHint;
+        int generation;
         lock (_stateGate)
         {
             if (!IsSuspended) return;
-        }
-
-        string languageHint;
-        lock (_stateGate)
-        {
             languageHint = _lastLanguageHint;
+            generation = _connectionGeneration;
+            _backlog = [.. RecentSampleBuffer.ResumeAudio(_preRoll.Drain())];
         }
+        var startedAt = DateTime.UtcNow;
 
         for (int attempt = 1; ; attempt++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 await ConnectAsync(accessToken, languageHint, preservePreRoll: true, cancellationToken)
                     .ConfigureAwait(false);
-
-                // Everything captured while the lane was closed, replayed
-                // before the lane carries anything new. Chunks arriving during
-                // the handshake itself queue directly (ConnectAsync publishes
-                // the send queue before awaiting the upgrade), so a resume that
-                // races live speech can interleave one frame boundary — the
-                // same window macOS has, and it falls inside the 1.5 s of
-                // pre-onset silence the ring exists to cover.
-                float[] buffered = RecentSampleBuffer.ResumeAudio(_preRoll.Drain());
-                if (buffered.Length > 0)
+                bool superseded;
+                lock (_stateGate) superseded = generation != _connectionGeneration;
+                if (superseded)
                 {
-                    Send(buffered);
+                    // Disconnected or suspended while the relay admitted us: this
+                    // socket is not wanted.
+                    await DisconnectAsync(clearPreRoll: false).ConfigureAwait(false);
+                    throw new OperationCanceledException("Flux lane closed while resuming");
                 }
                 AppLogger.STT.Info(
-                    $"Flux lane resumed ({_lane.ToWireValue()}), replayed {buffered.Length} samples");
+                    $"Flux lane resumed ({_lane.ToWireValue()}), relay accepted in " +
+                    $"{(DateTime.UtcNow - startedAt).TotalMilliseconds:F0} ms (attempt {attempt})");
                 return;
             }
-            catch (Exception) when (attempt < AppConfig.FluxResumeMaxAttempts)
+            catch (Exception ex)
             {
-                await Task.Delay(
-                    TimeSpan.FromSeconds(AppConfig.FluxResumeRetryDelaySeconds),
-                    cancellationToken).ConfigureAwait(false);
-            }
-            catch
-            {
-                lock (_stateGate)
+                bool superseded;
+                lock (_stateGate) superseded = generation != _connectionGeneration;
+                if (superseded || cancellationToken.IsCancellationRequested)
                 {
-                    IsSuspended = true;
+                    throw new OperationCanceledException("Flux lane closed while resuming", ex);
                 }
-                throw;
+                if (attempt >= AppConfig.FluxResumeMaxAttempts)
+                {
+                    lock (_stateGate)
+                    {
+                        _backlog = null;
+                        IsSuspended = true;
+                    }
+                    throw;
+                }
+                AppLogger.STT.Warning(
+                    $"Flux lane resume attempt {attempt} refused ({_lane.ToWireValue()}): {ex.Message} — retrying");
+                // Usually the relay's one-stream guard: the lease of the socket
+                // just closed is not finalized yet. Audio keeps accumulating in
+                // the backlog meanwhile.
+                await Task.Delay(
+                    TimeSpan.FromSeconds(AppConfig.FluxResumeRetryDelaySeconds * attempt),
+                    CancellationToken.None).ConfigureAwait(false);
             }
         }
     }
@@ -325,6 +399,12 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
 
         if (clearPreRoll)
         {
+            // A real teardown: a resume waiting on the relay now belongs to nobody.
+            lock (_stateGate)
+            {
+                _connectionGeneration++;
+                _backlog = null;
+            }
             _preRoll.Clear();
         }
         queue?.Writer.TryComplete();

@@ -59,9 +59,14 @@ public static class AppConfig
     public const double FluxIdleSuspendSeconds = 15.0;
     /// <summary>Audio retained while suspended and replayed on resume, in seconds.</summary>
     public const double FluxResumePreRollSeconds = 1.5;
-    /// <summary>Retries when a resume races its own lease finalization (relay 409).</summary>
-    public const int FluxResumeMaxAttempts = 4;
-    public const double FluxResumeRetryDelaySeconds = 0.3;
+    /// <summary>Retries when a resume races its own lease finalization (relay 409).
+    /// With the linear backoff below the attempts span ~10s, the relay's one-stream
+    /// guard window. Mirrors macOS AppConfig.fluxResumeMaxAttempts.</summary>
+    public const int FluxResumeMaxAttempts = 5;
+    public const double FluxResumeRetryDelaySeconds = 1.0;
+    /// <summary>Longest wait for the relay to admit a resumed socket (auth, free-tier
+    /// check, lease). Admission was measured at 5-20s while the database stalled.</summary>
+    public const double FluxResumeHandshakeTimeoutSeconds = 25.0;
     /// <summary>How often the idle sweep runs. Coarse on purpose: decisions are
     /// made against a 15s threshold, so polling faster only burns wakeups.</summary>
     public const double FluxIdleAuditIntervalSeconds = 2.0;
@@ -82,6 +87,13 @@ public static class AppConfig
     public const double SpeakerAttributionResolutionWindow = 1.5;
     public const double SpeakerAttributionPendingFinalWindow = 4.0;
     public const double SpeakerAttributionPollInterval = 0.15;
+    /// <summary>Cap on waiting for the speaker's final when the candidate's words
+    /// overlapped an open speaker turn. Measured on macOS 2026-10-28: a lane resuming
+    /// from idle delivered its final 4.0s after the mic commit was due.</summary>
+    public const double SpeakerAttributionOverlapWindow = 6.0;
+    /// <summary>Silence (beyond the VAD hangover) that separates two bursts of speech,
+    /// so a new question is not mistaken for speech that overlapped the last reply.</summary>
+    public const double SpeakerBurstGapSeconds = 0.6;
     // Partial decoding uses only a recent suffix so recognition latency stays
     // bounded during long, uninterrupted turns. The final keeps the full 30s
     // context below and restores text omitted from the live suffix.
@@ -91,6 +103,14 @@ public static class AppConfig
     // STT
     public const string DefaultWhisperModel = "base.en";
     public const double MaxWhisperContextSeconds = 30.0;
+    /// <summary>A batch speech segment this long is cut at the next pause and its head
+    /// transcribed while the person keeps talking. Under the live caption window.</summary>
+    public const double LongSegmentCutMinSeconds = 5.0;
+    /// <summary>With no pause by this length, the segment is cut at its quietest chunk.
+    /// Well under <see cref="MaxWhisperContextSeconds"/>, where audio used to be dropped.</summary>
+    public const double LongSegmentCutHardSeconds = 20.0;
+    /// <summary>A chunk this far below the segment's median loudness is a pause.</summary>
+    public const float LongSegmentPauseLevelRatio = 0.35f;
     public const double StreamingInterval = 0.3;
     public const double OnlineNovaPartialMinimumAudioSeconds = 1.0;
     public const double OnlineNovaPartialIntervalSeconds = 2.4;

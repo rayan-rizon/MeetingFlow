@@ -202,6 +202,25 @@ public sealed class FluxLaneTrackerTests
     }
 
     [Fact]
+    public void LaneThatJustResumed_IsNotIdle_EvenIfItsSpeechWasLongAgo()
+    {
+        // Spoke, and the relay took 18s to admit the resumed socket.
+        var (tracker, clock) = Create();
+        tracker.Begin([SpeakerLabel.Interviewer]);
+        tracker.MarkConnected(SpeakerLabel.Interviewer);
+        clock.Advance(20);
+        tracker.TrySuspend(SpeakerLabel.Interviewer, Idle);
+        Assert.True(tracker.NoteSpeech(SpeakerLabel.Interviewer));
+        clock.Advance(18);
+        tracker.EndResume(SpeakerLabel.Interviewer, resumed: true);
+
+        clock.Advance(2);
+        Assert.Empty(tracker.IdleCandidates(Idle));
+        clock.Advance(Idle.TotalSeconds);
+        Assert.Single(tracker.IdleCandidates(Idle));
+    }
+
+    [Fact]
     public void Begin_RestartsEveryIdleClockAndClearsSuspension()
     {
         var (tracker, clock) = Create();

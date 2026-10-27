@@ -275,6 +275,9 @@ public final class AudioCaptureService: ObservableObject {
             EventBus.shared.publish(.audioLevel(rms: result.rms))
             EventBus.shared.publish(.audioPitchReady(pitch: result.zcr))
 
+            #if DEBUG
+            if DebugAudioReplay.isActive { return }
+            #endif
             for chunk in result.chunks {
                 EventBus.shared.publish(.audioChunkReady(AudioChunk(samples: chunk)))
             }

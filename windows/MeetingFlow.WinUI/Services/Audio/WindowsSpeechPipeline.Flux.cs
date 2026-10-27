@@ -184,6 +184,7 @@ internal sealed partial class WindowsSpeechPipeline
             (source == SpeakerLabel.Candidate ? _micBuffer : _systemBuffer).Clear();
             PartialStateFor(source).Reset();
         }
+        ClearSegmentState(source);
         TurnFor(source).Reset();
         // A retired final never reports completion, so clear the lane's
         // "transcribing" indicator here or it would stay lit.
@@ -204,14 +205,14 @@ internal sealed partial class WindowsSpeechPipeline
         if (source == SpeakerLabel.Candidate)
         {
             _candidateTurnPeakRms = 0;
-            _candidateTurnStartedAt ??= DateTime.UtcNow;
+            _candidateTurnStartedAt ??= StreamedTurnOnset(source);
             _candidateStartedDuringSystemAudio = _systemAudioEnabled &&
                 DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
         }
         else
         {
             _speakerTurnPeakRms = 0;
-            _speakerTurnStartedAt ??= DateTime.UtcNow;
+            _speakerTurnStartedAt ??= StreamedTurnOnset(source);
             _isSpeakerSpeechActive = true;
             _lastSystemSpeechAt = DateTime.UtcNow;
         }
@@ -442,13 +443,20 @@ internal sealed partial class WindowsSpeechPipeline
             string accessToken = await SupabaseService.Shared.GetAccessTokenAsync()
                 .ConfigureAwait(false);
             await FluxFor(lane).ResumeAsync(accessToken).ConfigureAwait(false);
-            _fluxLanes.EndResume(lane);
+            _fluxLanes.EndResume(lane, resumed: true);
             if (!_fluxLanes.IsLive(lane))
             {
                 // The lane fell back or the meeting ended while the socket was
                 // opening; nothing owns this socket any more.
                 await FluxFor(lane).DisconnectAsync().ConfigureAwait(false);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // The lane was closed while the relay admitted it (the meeting
+            // stopped or the lanes reconnected); whoever closed it owns what
+            // follows, so this is not a reason to fall back to batch.
+            _fluxLanes.EndResume(lane);
         }
         catch (Exception ex)
         {

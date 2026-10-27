@@ -62,6 +62,16 @@ public enum AppConfig {
     /// unresolved final. This prevents a slower remote-speaker final from losing
     /// the race to microphone bleed, without delaying a clearly dominant local mic.
     public static let speakerAttributionPendingFinalWindow: TimeInterval = 4.0
+    /// Cap on waiting for the speaker's final when the candidate's words
+    /// overlapped an open speaker turn. Measured 2026-10-28: a speaker lane
+    /// resuming from idle suspension delivered its final 4.0s after the mic's
+    /// commit was due, one poll past the 4.0s pending-final cap, so echo was
+    /// committed as the candidate's own words.
+    public static let speakerAttributionOverlapWindow: TimeInterval = 6.0
+    /// Silence (beyond the VAD hangover) that separates two bursts of speaker
+    /// speech, so a new question is not mistaken for speech that overlapped the
+    /// candidate's last reply.
+    public static let speakerBurstGapSeconds: TimeInterval = 0.6
     /// Short poll interval while the two source pipelines are being reconciled.
     public static let speakerAttributionPollInterval: TimeInterval = 0.15
     /// Maximum audio window for streaming partial transcriptions (seconds).

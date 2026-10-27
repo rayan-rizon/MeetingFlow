@@ -58,6 +58,11 @@ extension STTService {
         let startedDuringSystemAudioActivity: Bool
         /// The microphone's words share nothing with what the other side has said.
         let textDistinctFromSpeaker: Bool
+        /// The speaker's current burst began before the candidate stopped talking.
+        /// Speech that starts after the candidate finished cannot be their bleed.
+        let systemSpeechOverlapsTurn: Bool
+        /// The speaker's turn is mid-sentence: it has live words but no final yet.
+        let hasCurrentSpeakerText: Bool
 
         init(
             systemAudioEnabled: Bool,
@@ -69,7 +74,9 @@ extension STTService {
             recentSystemActivity: Bool,
             elapsed: TimeInterval,
             startedDuringSystemAudioActivity: Bool = false,
-            textDistinctFromSpeaker: Bool = false
+            textDistinctFromSpeaker: Bool = false,
+            systemSpeechOverlapsTurn: Bool = true,
+            hasCurrentSpeakerText: Bool = false
         ) {
             self.systemAudioEnabled = systemAudioEnabled
             self.hasSpeakerOverride = hasSpeakerOverride
@@ -81,6 +88,8 @@ extension STTService {
             self.elapsed = elapsed
             self.startedDuringSystemAudioActivity = startedDuringSystemAudioActivity
             self.textDistinctFromSpeaker = textDistinctFromSpeaker
+            self.systemSpeechOverlapsTurn = systemSpeechOverlapsTurn
+            self.hasCurrentSpeakerText = hasCurrentSpeakerText
         }
     }
 
@@ -394,6 +403,21 @@ extension STTService {
         let unresolvedSystemFinal = context.systemSpeechActive ||
             context.systemFinalPending ||
             context.systemTranscribing
+        if context.textDistinctFromSpeaker {
+            // Words the speaker never said are the candidate's, so there is
+            // nothing to wait for unless the speaker was talking over them and
+            // their turn is still open: a partial is not yet the speaker's
+            // words, so it cannot prove the mic heard something else. Holding
+            // in every other case blanked the candidate's live line, and a
+            // reply like "Yes." waited out the speaker's *next* question and
+            // was merged into the candidate's following answer, out of order.
+            // A clearly louder local voice is the candidate either way.
+            let speakerTurnOpen = unresolvedSystemFinal || context.hasCurrentSpeakerText
+            guard context.systemSpeechOverlapsTurn,
+                  speakerTurnOpen,
+                  !context.micClearlyDominant else { return false }
+            return context.elapsed < AppConfig.speakerAttributionOverlapWindow
+        }
         if unresolvedSystemFinal || context.startedDuringSystemAudioActivity {
             let window = unresolvedSystemFinal
                 ? AppConfig.speakerAttributionPendingFinalWindow
@@ -501,6 +525,45 @@ extension STTService {
             windowSeconds: AppConfig.maxPartialAudioSeconds,
             maximumRequestsPerSegment: nil
         )
+    }
+
+    /// Keep the opening words of a long utterance on the live line.
+    ///
+    /// Live captions re-transcribe only the last `maxPartialAudioSeconds` of a
+    /// segment, so past that length each new caption started mid-sentence and
+    /// the candidate watched their own first words disappear until the final
+    /// restored them. A blind splice at the window edge produced mid-word
+    /// garbage before, so this only rejoins at a three-word anchor: the new
+    /// caption's first three words found in the previous one. With no anchor,
+    /// or when the caption still starts where the previous one did, the new
+    /// caption is used as is.
+    nonisolated static func stitchWindowedPartial(previous: String, window: String) -> String {
+        let anchorLength = 3
+        let windowWords = window.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let previousWords = previous.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard windowWords.count >= anchorLength, previousWords.count > anchorLength else { return window }
+
+        func key(_ word: String) -> String {
+            word.lowercased().filter { $0.isLetter || $0.isNumber }
+        }
+        let anchor = windowWords.prefix(anchorLength).map(key)
+        guard !anchor.contains(where: \.isEmpty) else { return window }
+        let previousKeys = previousWords.map(key)
+        guard previousKeys.prefix(anchorLength).elementsEqual(anchor) == false else { return window }
+
+        guard let start = stride(from: previousKeys.count - anchorLength, through: 1, by: -1)
+            .first(where: { previousKeys[$0..<($0 + anchorLength)].elementsEqual(anchor) }) else {
+            return window
+        }
+        let head = previousWords[..<start].joined(separator: " ")
+        var tail = window
+        // "Hi, Thanks for…": the window's sentence-initial capital is not one.
+        if let last = head.last, !".!?".contains(last),
+           let first = windowWords.first, first != "I", !first.hasPrefix("I'"),
+           first.first?.isUppercase == true, first.dropFirst().allSatisfy({ !$0.isUppercase }) {
+            tail = first.prefix(1).lowercased() + tail.dropFirst()
+        }
+        return head + " " + tail
     }
 
     nonisolated static func inferredSpeaker(source: AudioSource, speakerOverride: SpeakerLabel?) -> SpeakerLabel {

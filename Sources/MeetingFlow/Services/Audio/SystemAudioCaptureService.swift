@@ -381,6 +381,9 @@ private final class AudioChunkAccumulator: @unchecked Sendable {
                 let chunk = AudioChunk(samples: chunkSamples)
                 let count = publishedCount // capture for logging
 
+                #if DEBUG
+                if DebugAudioReplay.isActive { continue }
+                #endif
                 EventBus.shared.publish(.systemAudioChunkReady(chunk))
 
                 // Log periodically

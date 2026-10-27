@@ -47,7 +47,7 @@ extension STTService {
                 speakerTexts: liveSystemTranscriptCandidates()
             ),
             systemAudioEnabled: isSystemAudioServiceRunning,
-            speakerActivityConfirmed: recentSpeakerActivityForMicSuppression()
+            speakerActivityConfirmed: recentSpeakerActivityForMicSuppression() && micTurnCouldBeSpeakerBleed
         ))
     }
 

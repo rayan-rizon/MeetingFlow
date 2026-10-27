@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Models;
@@ -20,6 +21,7 @@ internal sealed partial class WindowsSpeechPipeline
         _lastMicLevel = chunk.RMSEnergy;
         var vad = _micVad.Process(chunk.Samples);
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Candidate, vad.Energy));
+        NoteSpeechBurst(SpeakerLabel.Candidate, vad.IsSpeech);
         UpdateSpeechState(SpeakerLabel.Candidate, vad);
 
         // Drop only fresh bleed-through chunks. Never flush an in-progress mic turn:
@@ -27,6 +29,7 @@ internal sealed partial class WindowsSpeechPipeline
         if (IsSystemAudioDominant(chunk.RMSEnergy))
         {
             AppLogger.STT.Debug("Mic chunk suppressed while speaker owns the turn");
+            lock (_bufferLock) _micPreRoll = [];
             return;
         }
 
@@ -51,6 +54,7 @@ internal sealed partial class WindowsSpeechPipeline
 
         var vad = _systemVad.Process(chunk.Samples);
         EventBus.Shared.PublishSpeechDetection(new SpeechDetectionEvent(vad.IsSpeech, SpeakerLabel.Interviewer, vad.Energy));
+        NoteSpeechBurst(SpeakerLabel.Interviewer, vad.IsSpeech);
         UpdateSpeechState(SpeakerLabel.Interviewer, vad);
 
         TrackSystemSpeech(chunk, vad);
@@ -97,17 +101,169 @@ internal sealed partial class WindowsSpeechPipeline
         if (!vad.IsSpeech)
         {
             FinishSegmentIfEnded(speaker, vad);
+            // The last chunk the VAD called silence opens the next segment. A word
+            // that starts late in a 0.3s chunk leaves too little energy for that
+            // chunk to count as speech, so it was discarded and the segment began
+            // mid-word: "My biggest weakness is…" was transcribed as "biggest
+            // weaknesses…". Mirrors macOS STTPipelineState.preRoll.
+            lock (_bufferLock) SetPreRoll(speaker, chunk.Samples);
             return;
         }
         var buffer = speaker == SpeakerLabel.Candidate ? _micBuffer : _systemBuffer;
+        var levels = SegmentLevelsFor(speaker);
         var partialState = PartialStateFor(speaker);
+        float[]? head = null;
+        bool headAtSegmentEnd = false;
         lock (_bufferLock)
         {
+            if (buffer.Count == 0) buffer.AddRange(PreRollFor(speaker));
+            SetPreRoll(speaker, []);
             buffer.AddRange(chunk.Samples);
+            levels.Add((buffer.Count, chunk.RMSEnergy));
             partialState.RecordSamples(chunk);
-            TrimBuffer(buffer);
+
+            int? cut = SpeechSegmentPolicy.LongSegmentCutIndex(
+                levels.ConvertAll(level => level.Rms),
+                buffer.Count / (double)AppConfig.AudioSampleRate);
+            if (cut is { } index)
+            {
+                int end = levels[index].End;
+                head = buffer.GetRange(0, end).ToArray();
+                buffer.RemoveRange(0, end);
+                headAtSegmentEnd = index == levels.Count - 1;
+                var remaining = levels.Skip(index + 1).Select(level => (level.End - end, level.Rms)).ToList();
+                levels.Clear();
+                levels.AddRange(remaining);
+            }
+            // Backstop only: a segment is cut long before it reaches this.
+            if (TrimBuffer(buffer)) levels.Clear();
         }
+        if (head is not null) CutLongSpeechSegment(speaker, head, headAtSegmentEnd);
         SchedulePartial(speaker);
+    }
+
+    /// <summary>
+    /// Transcribe the head of a long unbroken segment while the person keeps talking.
+    ///
+    /// The segment used to grow until a long-enough silence, and past 30s the buffer
+    /// kept only the newest audio: a 39s answer was committed without its first three
+    /// sentences (macOS replay, 2026-10-28). It also left all of the transcription for
+    /// after the person stopped. Cutting at a pause keeps every word; finals apply in
+    /// capture order, so the pieces join the same turn, and the turn cannot commit
+    /// while speech is still active. Mirrors macOS cutLongSpeechSegment.
+    /// </summary>
+    private void CutLongSpeechSegment(SpeakerLabel speaker, float[] head, bool atSegmentEnd)
+    {
+        var state = PartialStateFor(speaker);
+        // The live hypothesis covers the head exactly only when the cut is at the
+        // newest chunk; otherwise it already includes words after the cut.
+        string hypothesis = atSegmentEnd ? state.LastHypothesis : string.Empty;
+        // A draft of the pre-cut window would show the head twice, and the
+        // stabilizer cannot bridge from the head's words to the tail's.
+        state.Reset();
+        DraftFor(speaker).Reset();
+        AppLogger.STT.Info(
+            $"{speaker}: long segment cut at {head.Length / (double)AppConfig.AudioSampleRate:F1}s — transcribing it while speech continues");
+        QueueFinalTranscription(speaker, head, hypothesis);
+    }
+
+    // ── Segment state ─────────────────────────────────────────────────────
+    // Pre-roll and per-chunk loudness are guarded by _bufferLock; the live
+    // hypotheses of cut segment heads, by sequence, by _pendingHeadGate.
+    private float[] _micPreRoll = [];
+    private float[] _systemPreRoll = [];
+    private readonly List<(int End, float Rms)> _micSegmentLevels = [];
+    private readonly List<(int End, float Rms)> _systemSegmentLevels = [];
+    private readonly object _pendingHeadGate = new();
+    private readonly SortedDictionary<long, string> _candidatePendingHeads = [];
+    private readonly SortedDictionary<long, string> _speakerPendingHeads = [];
+
+    private float[] PreRollFor(SpeakerLabel speaker) =>
+        speaker == SpeakerLabel.Candidate ? _micPreRoll : _systemPreRoll;
+
+    private void SetPreRoll(SpeakerLabel speaker, float[] samples)
+    {
+        if (speaker == SpeakerLabel.Candidate) _micPreRoll = samples;
+        else _systemPreRoll = samples;
+    }
+
+    private List<(int End, float Rms)> SegmentLevelsFor(SpeakerLabel speaker) =>
+        speaker == SpeakerLabel.Candidate ? _micSegmentLevels : _systemSegmentLevels;
+
+    private SortedDictionary<long, string> PendingHeadsFor(SpeakerLabel speaker) =>
+        speaker == SpeakerLabel.Candidate ? _candidatePendingHeads : _speakerPendingHeads;
+
+    private void SetPendingHead(SpeakerLabel speaker, long sequence, string hypothesis)
+    {
+        lock (_pendingHeadGate) PendingHeadsFor(speaker)[sequence] = hypothesis.Trim();
+    }
+
+    private void RemovePendingHead(SpeakerLabel speaker, long sequence)
+    {
+        lock (_pendingHeadGate) PendingHeadsFor(speaker).Remove(sequence);
+    }
+
+    private void ClearSegmentState(SpeakerLabel speaker)
+    {
+        lock (_bufferLock)
+        {
+            SetPreRoll(speaker, []);
+            SegmentLevelsFor(speaker).Clear();
+        }
+        lock (_pendingHeadGate) PendingHeadsFor(speaker).Clear();
+    }
+
+    /// <summary>
+    /// Confirmed text plus the hypotheses of segment heads still being transcribed,
+    /// ready to prefix the live hypothesis of the newest audio. Keeps the opening
+    /// words on the live line while a cut head's final is in flight.
+    /// </summary>
+    private string LiveTextPrefix(SpeakerLabel speaker)
+    {
+        var parts = new List<string> { TurnFor(speaker).ConfirmedText };
+        lock (_pendingHeadGate) parts.AddRange(PendingHeadsFor(speaker).Values);
+        string text = string.Join(' ', parts.Where(part => !string.IsNullOrWhiteSpace(part)).Select(part => part.Trim()));
+        return text.Length == 0 ? string.Empty : text + " ";
+    }
+
+    /// <summary>
+    /// Track when each side's current burst of speech began. A gap beyond
+    /// <see cref="AppConfig.SpeakerBurstGapSeconds"/> starts a new burst, so a new
+    /// question is not mistaken for speech that overlapped the candidate's last reply.
+    /// </summary>
+    private void NoteSpeechBurst(SpeakerLabel speaker, bool isSpeech)
+    {
+        if (!isSpeech) return;
+        var now = DateTime.UtcNow;
+        var gap = TimeSpan.FromSeconds(AppConfig.SpeakerBurstGapSeconds);
+        if (speaker == SpeakerLabel.Interviewer)
+        {
+            if (now - _lastSystemVadSpeechAt > gap) _systemSpeechBurstStartedAt = now;
+            _lastSystemVadSpeechAt = now;
+        }
+        else
+        {
+            if (now - _lastMicSpeechHeardAt > gap) _micSpeechBurstStartedAt = now;
+            _lastMicSpeechHeardAt = now;
+        }
+    }
+
+    /// <summary>
+    /// When a streamed turn actually began. The provider's StartOfTurn lags the
+    /// audio, and after an idle lane resumes it lagged by up to 9s (macOS, measured
+    /// 2026-10-28), so the speaker's question was stamped after the candidate's reply
+    /// and sorted below it. The local VAD heard the onset on time; it is used when it
+    /// falls after the lane's previous commit, so two turns from one continuous burst
+    /// still keep their own order. Mirrors macOS streamedTurnOnset.
+    /// </summary>
+    private DateTime StreamedTurnOnset(SpeakerLabel source)
+    {
+        var now = DateTime.UtcNow;
+        var burst = source == SpeakerLabel.Interviewer ? _systemSpeechBurstStartedAt : _micSpeechBurstStartedAt;
+        if (burst == DateTime.MinValue) return now;
+        var lastCommit = source == SpeakerLabel.Interviewer ? _speakerLastCommitAt : _candidateLastCommitAt;
+        var onset = burst > lastCommit ? burst : lastCommit;
+        return onset < now ? onset : now;
     }
 
     private void TrackSystemSpeech(AudioChunk chunk, VADResult vad)
@@ -171,13 +327,12 @@ internal sealed partial class WindowsSpeechPipeline
             context.systemAudioLevel);
     }
 
-    private static void TrimBuffer(List<float> buffer)
+    private static bool TrimBuffer(List<float> buffer)
     {
         int maxSamples = (int)(AppConfig.MaxWhisperContextSeconds * AppConfig.AudioSampleRate);
-        if (buffer.Count > maxSamples)
-        {
-            buffer.RemoveRange(0, buffer.Count - maxSamples);
-        }
+        if (buffer.Count <= maxSamples) return false;
+        buffer.RemoveRange(0, buffer.Count - maxSamples);
+        return true;
     }
 
     private void UpdateSpeechState(SpeakerLabel speaker, VADResult vad)
@@ -189,6 +344,11 @@ internal sealed partial class WindowsSpeechPipeline
         {
             CancelCommitTimer(speaker);
             CommitPendingTurn(speaker);
+            // A live lane's turn is stamped when the provider opens it, from the
+            // burst onset (StreamedTurnOnset). Stamping it here too left a noise
+            // burst the provider never turned into a turn holding the start time
+            // of the next real sentence.
+            bool batchLane = !IsFluxLaneLive(speaker);
             if (speaker == SpeakerLabel.Candidate && _candidateTurnStartedAt is null)
             {
                 // Keep this window narrow: the normal reply immediately after a
@@ -196,9 +356,9 @@ internal sealed partial class WindowsSpeechPipeline
                 // held for system-source reconciliation.
                 _candidateStartedDuringSystemAudio = _systemAudioEnabled &&
                     DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
-                _candidateTurnStartedAt ??= DateTime.UtcNow;
+                if (batchLane) _candidateTurnStartedAt = DateTime.UtcNow;
             }
-            else if (speaker == SpeakerLabel.Interviewer)
+            else if (speaker == SpeakerLabel.Interviewer && batchLane)
                 _speakerTurnStartedAt ??= DateTime.UtcNow;
             AppLogger.STT.Debug($"{speaker}: speech started; pending turn commit cancelled");
         }

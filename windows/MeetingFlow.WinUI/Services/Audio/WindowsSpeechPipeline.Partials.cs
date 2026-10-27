@@ -18,6 +18,8 @@ internal sealed partial class WindowsSpeechPipeline
         internal int Generation;
         internal int InFlightGeneration;
         internal int StreamingPartialRequestCount;
+        /// <summary>The newest raw hypothesis for the segment in progress.</summary>
+        internal string LastHypothesis = string.Empty;
 
         internal void RecordSamples(AudioChunk chunk)
         {
@@ -36,6 +38,7 @@ internal sealed partial class WindowsSpeechPipeline
                 TotalObservedSampleCount = 0;
                 LastSubmittedTotalSampleCount = 0;
                 StreamingPartialRequestCount = 0;
+                LastHypothesis = string.Empty;
             }
         }
     }
@@ -178,14 +181,6 @@ internal sealed partial class WindowsSpeechPipeline
         }
     }
 
-    private static bool IsStalePartial(PartialTranscriptionState state, int generation)
-    {
-        lock (state.Gate)
-        {
-            return state.Generation != generation;
-        }
-    }
-
     private async Task RunPartialAsync(PartialRequest request)
     {
         try
@@ -226,10 +221,14 @@ internal sealed partial class WindowsSpeechPipeline
                     $"Partial dropped ({request.Speaker}): no text after {elapsedMs:F0} ms");
                 return;
             }
-            if (IsStalePartial(request.State, request.Generation))
+            lock (request.State.Gate)
             {
-                AppLogger.STT.Debug($"Partial dropped ({request.Speaker}): stale generation");
-                return;
+                if (request.State.Generation != request.Generation)
+                {
+                    AppLogger.STT.Debug($"Partial dropped ({request.Speaker}): stale generation");
+                    return;
+                }
+                request.State.LastHypothesis = text;
             }
 
             string stableDraft = DraftFor(request.Speaker).Ingest(text);
@@ -244,10 +243,7 @@ internal sealed partial class WindowsSpeechPipeline
                 return;
             }
 
-            string confirmed = TurnFor(request.Speaker).ConfirmedText;
-            string displayText = string.IsNullOrWhiteSpace(confirmed)
-                ? stableDraft
-                : $"{confirmed} {stableDraft}";
+            string displayText = LiveTextPrefix(request.Speaker) + stableDraft;
             if (!AcceptPartial(new(displayText, request.Speaker))) return;
 
             // Success is logged as well as failure. Without this the log could not distinguish
@@ -343,6 +339,9 @@ internal sealed partial class WindowsSpeechPipeline
         bool awaitingSpeakerText = _isSpeakerSpeechActive && string.IsNullOrEmpty(_lastSpeakerPartial);
         bool systemSpeechRecent = DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450);
         if (!awaitingSpeakerText && !systemSpeechRecent) return false;
+        // Echo can only begin while the speaker is audible; hiding a reply that
+        // began after they stopped blanked the candidate's own live line.
+        if (!SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(_candidateStartedDuringSystemAudio, systemSpeechRecent)) return false;
 
         float micRms = ComputeRms(SnapshotBuffer(SpeakerLabel.Candidate));
         return !IsMicDominantForSpeakerPriority(micRms, _systemAudioLevel);

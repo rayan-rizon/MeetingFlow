@@ -24,8 +24,8 @@ public sealed class FluxIdleSuspensionParityTests
         // fluxResumeRetryDelaySeconds.
         Assert.Equal(15.0, AppConfig.FluxIdleSuspendSeconds);
         Assert.Equal(1.5, AppConfig.FluxResumePreRollSeconds);
-        Assert.Equal(4, AppConfig.FluxResumeMaxAttempts);
-        Assert.Equal(0.3, AppConfig.FluxResumeRetryDelaySeconds);
+        Assert.Equal(5, AppConfig.FluxResumeMaxAttempts);
+        Assert.Equal(1.0, AppConfig.FluxResumeRetryDelaySeconds);
     }
 
     [Fact]

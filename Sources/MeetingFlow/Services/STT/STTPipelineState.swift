@@ -15,6 +15,12 @@ final class STTPipelineState {
     }
 
     var speechFrames: [Float] = []
+    /// The last chunk the VAD called silence. A word that starts late in a
+    /// 0.3s chunk leaves too little energy for that chunk to count as speech,
+    /// so it was discarded and the segment began mid-word: "My biggest
+    /// weakness is…" was transcribed as "biggest weaknesses…". The segment now
+    /// opens with this chunk.
+    var preRoll: [Float] = []
     var lastTranscribedFrameCount: Int = 0
     var isSpeechDetected: Bool = false
     var chunkCount: Int = 0
@@ -48,6 +54,7 @@ final class STTPipelineState {
     func reset() {
         vad.reset()
         flushSpeech()
+        preRoll = []
         chunkCount = 0
     }
 

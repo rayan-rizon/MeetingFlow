@@ -809,6 +809,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             ScreenCaptureViewModel.shared.debugLogState()
         case "/capture-tab":
             UnifiedWindowController.shared.focusCapturePanel()
+        case "/replay" where stt.isListening || DebugAudioReplay.startsMeeting(url):
+            DebugAudioReplay.shared.run(DebugAudioReplay.parse(url), startMeeting: !stt.isListening)
         case "/seed-answers":
             ResponseManager.shared.seedSampleAnswers()
             NotificationCenter.default.post(name: .showTranscript, object: nil)
