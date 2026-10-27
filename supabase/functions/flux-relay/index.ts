@@ -6,6 +6,7 @@ import { novaLeaseModel, novaStreamingLanguage } from "./nova-language.ts";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
 import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
+import { verifiedSessionUserId } from "./session-auth.ts";
 import { DEVICE_ID_HEADER, freeTierRefusal } from "../_shared/free-tier.ts";
 import {
   SONIOX_LEASE_MODEL,
@@ -126,14 +127,15 @@ Deno.serve(async (request) => {
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const { data: userData, error: userError } = await supabase.auth.getUser(
-    token,
-  );
+  // Verified locally against the cached JWKS, not the Auth server: see
+  // session-auth.ts for why, and for the revocation tradeoff.
+  const session = await verifiedSessionUserId(supabase.auth, token);
   mark("auth");
-  if (userError || !userData.user) {
-    console.warn(`REFUSED flux-relay auth ${userError?.message ?? "no user"}`);
+  if ("refusal" in session) {
+    console.warn(`REFUSED flux-relay auth ${session.refusal}`);
     return json({ error: "Invalid session" }, 401);
   }
+  const userId = session.userId;
 
   const lane = input.searchParams.get("lane") === "system-audio"
     ? "system-audio"
@@ -183,7 +185,7 @@ Deno.serve(async (request) => {
   // Before the lease: refusing after it would bill the lease's minimum.
   const freeRefusal = await freeTierRefusal(
     supabase,
-    userData.user.id,
+    userId,
     request.headers.get(DEVICE_ID_HEADER),
   );
   mark("free-tier");
@@ -195,7 +197,7 @@ Deno.serve(async (request) => {
   const { data: leaseRows, error: leaseError } = await supabase.rpc(
     "start_deepgram_stream_usage_lease",
     {
-      p_user_id: userData.user.id,
+      p_user_id: userId,
       p_model: leaseModel,
       p_lane_count: 1,
       p_lane: lane,
@@ -210,7 +212,7 @@ Deno.serve(async (request) => {
       engine,
     );
     console.warn(
-      `REFUSED flux-relay lease user=${userData.user.id} lane=${lane} ` +
+      `REFUSED flux-relay lease user=${userId} lane=${lane} ` +
         `status=${failure.status} ${leaseError.code}: ${leaseError.message}`,
     );
     return json({ error: failure.error }, failure.status);
@@ -218,7 +220,7 @@ Deno.serve(async (request) => {
   const lease = leaseRows?.[0];
   if (!lease?.allowed || !lease?.lease_id) {
     console.warn(
-      `REFUSED flux-relay credits user=${userData.user.id} lane=${lane} ` +
+      `REFUSED flux-relay credits user=${userId} lane=${lane} ` +
         `used=${lease?.credits_used} limit=${lease?.credit_limit} reserve=${lease?.reserved_credits}`,
     );
     discardEarlySocket();
@@ -249,7 +251,7 @@ Deno.serve(async (request) => {
         const { error } = await supabase.rpc(
           "finalize_deepgram_stream_usage_lease",
           {
-            p_user_id: userData.user.id,
+            p_user_id: userId,
             p_lease_id: leaseId,
             p_audio_seconds: audioBudget.audioSeconds,
           },

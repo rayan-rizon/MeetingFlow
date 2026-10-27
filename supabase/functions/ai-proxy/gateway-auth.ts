@@ -1,3 +1,5 @@
+import { userIdFromClaims } from "../_shared/user-claims.ts";
+
 /**
  * The caller's user id, read from the access token the platform gateway has
  * already verified.
@@ -10,8 +12,6 @@
  * The checks here only reject tokens the gateway would also pass that are not
  * a signed-in user: the anon and service-role keys (no user, other role).
  */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export function userIdFromVerifiedJwt(authorization: string | null, nowMs = Date.now()): string | null {
   const token = authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
   const payload = token?.split(".")[1];
@@ -23,9 +23,5 @@ export function userIdFromVerifiedJwt(authorization: string | null, nowMs = Date
   } catch {
     return null;
   }
-  const { sub, role, exp } = claims;
-  if (role !== "authenticated" || typeof sub !== "string" || !UUID.test(sub)) return null;
-  // The gateway checks expiry too; this keeps a stale token out if it ever does not.
-  if (typeof exp !== "number" || exp * 1000 <= nowMs) return null;
-  return sub;
+  return userIdFromClaims(claims, nowMs);
 }

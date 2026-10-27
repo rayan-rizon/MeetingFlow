@@ -69,9 +69,18 @@ async function fixture(engine = "nova3", preopened = false, slowAuth = false) {
     },
     createClient: () => ({
       auth: {
-        getUser: () => {
+        getClaims: () => {
           if (slowAuth) clock += 8_300;
-          return Promise.resolve({ data: { user: { id: "test" } } });
+          return Promise.resolve({
+            data: {
+              claims: {
+                sub: "11111111-1111-4111-8111-111111111111",
+                role: "authenticated",
+                exp: 4_102_444_800,
+              },
+            },
+            error: null,
+          });
         },
       },
       rpc: (name: string) => {
