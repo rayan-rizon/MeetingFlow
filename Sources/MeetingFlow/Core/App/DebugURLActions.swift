@@ -52,6 +52,7 @@ struct DebugURLActions {
             "/capture-pick": debugCapturePick,
             "/capture-state": debugCaptureState,
             "/capture-tab": debugCaptureTab,
+            "/relay-stall": debugRelayStall,
             "/replay": debugReplay,
             "/seed-answers": debugSeedAnswers,
             "/answer-step": debugAnswerStep,
@@ -370,6 +371,14 @@ struct DebugURLActions {
             return
         }
         DebugAudioReplay.shared.run(DebugAudioReplay.parse(url), startMeeting: !stt.isListening)
+    }
+
+    private func debugRelayStall(_ request: DebugURLRequest) {
+        // `?ms=<delay>&refuse=<count>`: stalls or refuses resumed relay admissions.
+        let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        DeepgramFluxEngine.debugResumeStall = (items.first { $0.name == "ms" }?.value).flatMap(Double.init).map { $0 / 1000 } ?? 0
+        DeepgramFluxEngine.debugRefuseResumes = (items.first { $0.name == "refuse" }?.value).flatMap(Int.init) ?? 0
+        AppLogger.app.info("🧪 relay-stall \(DeepgramFluxEngine.debugResumeStall, privacy: .public)s refuse=\(DeepgramFluxEngine.debugRefuseResumes, privacy: .public)")
     }
 
     private func debugSeedAnswers(_ request: DebugURLRequest) {
