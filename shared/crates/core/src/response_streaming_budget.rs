@@ -16,9 +16,16 @@ pub fn live_token_budget(
     policy: AdaptiveResponsePolicy,
     category: QuestionCategory,
 ) -> u32 {
-    let capped = policy
-        .max_output_tokens
-        .min(model_base_cap(model) + category_boost(category) + band_boost(&policy))
+    // Room for the diagram a design answer ends with, on top of its words.
+    let diagram = if category == QuestionCategory::SystemDesign
+        && matches!(policy.band, ResponseBand::Standard | ResponseBand::Expanded)
+    {
+        crate::answer_diagram::DIAGRAM_TOKEN_ALLOWANCE
+    } else {
+        0
+    };
+    let capped = (policy.max_output_tokens + diagram)
+        .min(model_base_cap(model) + category_boost(category) + band_boost(&policy) + diagram)
         .min(MAX_LIVE_BUDGET);
     capped.max(96)
 }
@@ -47,7 +54,12 @@ pub fn recovery_token_budget(
     };
 
     let budget = live_token_budget.max((f64::from(live_token_budget) * 1.25) as u32);
-    budget.max(128).min(policy.alternative_max_output_tokens.min(recovery_cap))
+    // Never below the live call: a retry of a design answer still needs the
+    // room its diagram was given.
+    budget
+        .max(128)
+        .min(policy.alternative_max_output_tokens.min(recovery_cap))
+        .max(live_token_budget.min(MAX_LIVE_BUDGET))
 }
 
 /// Minimum trailing words needed before a cut-off signal counts.
@@ -113,9 +125,11 @@ mod tests {
         let policy = policy_for(QuestionCategory::SystemDesign);
         let budget = live_token_budget(GeminiModel::Gpt6Luna, policy.clone(), QuestionCategory::SystemDesign);
         assert!(budget >= 96);
-        assert!(budget <= policy.max_output_tokens);
-        // The selected Detailed/standard policy caps this answer at 320.
-        assert_eq!(budget, 320);
+        assert!(budget <= policy.max_output_tokens + crate::answer_diagram::DIAGRAM_TOKEN_ALLOWANCE);
+        // The Detailed/standard policy caps the words at 320 tokens; a design
+        // answer gets room for its diagram on top.
+        assert_eq!(budget, 320 + crate::answer_diagram::DIAGRAM_TOKEN_ALLOWANCE);
+        assert_eq!(live_token_budget(GeminiModel::Gpt6Luna, policy.clone(), QuestionCategory::Technical), 320);
     }
 
     #[test]

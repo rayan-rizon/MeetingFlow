@@ -154,6 +154,8 @@ public struct InterviewSetupView: View {
                     meetingContextSection
                 }
 
+                ReferenceDocumentsSection()
+
                 // --- SECTION 3: AI BEHAVIOR ---
                 ModernSettingsSection("AI Response Persona", icon: "sparkles") {
                     VStack(alignment: .leading, spacing: 14) {

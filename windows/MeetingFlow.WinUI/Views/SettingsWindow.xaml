@@ -663,6 +663,26 @@
                             <TextBlock Text="Up to 400 characters per field. Interview résumé and job details are kept separately." FontSize="11" TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}"/>
                         </StackPanel>
                     </controls:ModernSettingsSection>
+                    <!-- REFERENCE DOCUMENTS -->
+                    <controls:ModernSettingsSection Title="Reference Documents" IconGlyph="&#xE8A5;">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="Price sheets, product briefs, notes. Each answer reads only the parts it needs. Stored on this PC."
+                                       FontSize="13" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap"/>
+                            <StackPanel x:Name="ReferenceDocsList" Spacing="6"/>
+                            <TextBlock x:Name="ReferenceDocsError" FontSize="11" TextWrapping="Wrap" Foreground="#E5484D" Visibility="Collapsed"/>
+                            <Button x:Name="AddReferenceDocBtn"
+                                    Content="Add Document"
+                                    Click="AddReferenceDocBtn_Click"
+                                    HorizontalAlignment="Right"
+                                    Padding="12,6"
+                                    CornerRadius="14"
+                                    BorderThickness="0.5"
+                                    BorderBrush="{StaticResource CardBorder}"
+                                    Background="Transparent"
+                                    Foreground="{StaticResource TextPrimary}"
+                                    AutomationProperties.Name="Add reference document"/>
+                        </StackPanel>
+                    </controls:ModernSettingsSection>
                     <!-- SMART PROFILE FILL -->
                     <controls:ModernSettingsSection Title="Smart Profile Fill" IconGlyph="&#xE9D9;" Visibility="{x:Bind VisibilityFor(ViewModel.IsInterviewSetup), Mode=OneWay}">
                         <StackPanel Spacing="12">

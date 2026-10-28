@@ -131,6 +131,8 @@ public actor DeepgramFluxEngine {
     /// Also tracks when audio last went out, which the silence pump needs.
     private final class SocketBox: @unchecked Sendable {
         private let lock = NSLock()
+        /// Everything that reached a live socket, for gap recovery.
+        let sent = StreamingGapRecorder()
         private var socket: URLSessionWebSocketTask?
         private var lastRealSendAt = Date.distantPast
         private var lastAnySendAt = Date.distantPast
@@ -188,6 +190,7 @@ public actor DeepgramFluxEngine {
             lastRealSendAt = Date()
             lastAnySendAt = Date()
             DeepgramFluxEngine.enqueue(samples, on: socket)
+            sent.record(samples)
         }
 
         /// Start holding everything until `attach`, beginning with the ring.
@@ -205,7 +208,10 @@ public actor DeepgramFluxEngine {
             socket = task
             lastRealSendAt = Date()
             lastAnySendAt = Date()
-            if !pending.isEmpty { DeepgramFluxEngine.enqueue(pending, on: task) }
+            if !pending.isEmpty {
+                DeepgramFluxEngine.enqueue(pending, on: task)
+                sent.record(pending)
+            }
             return pending.count
         }
 
@@ -246,6 +252,10 @@ public actor DeepgramFluxEngine {
         connectionGeneration += 1
         lastLanguageHint = languageHint
         isSuspended = false
+        socketBox.sent.clear()
+        #if DEBUG
+        debugIgnoringReplies = false
+        #endif
 
         guard let url = Self.relayURL(kind: kind, lane: lane, languageHint: languageHint) else {
             throw AppError.transcriptionFailed(reason: "Could not build Deepgram streaming URL")
@@ -273,7 +283,12 @@ public actor DeepgramFluxEngine {
         relayURL(kind: .flux, lane: lane, languageHint: languageHint)
     }
 
-    nonisolated static func relayURL(kind: StreamKind, lane: String, languageHint: String) -> URL? {
+    nonisolated static func relayURL(
+        kind: StreamKind,
+        lane: String,
+        languageHint: String,
+        keyterms: [String] = STTVocabulary.current
+    ) -> URL? {
         var components = URLComponents(url: SupabaseService.fluxRelayURL, resolvingAgainstBaseURL: false)
         components?.scheme = "wss"
         components?.queryItems = [
@@ -287,6 +302,13 @@ public actor DeepgramFluxEngine {
             components?.queryItems?.append(URLQueryItem(name: "engine", value: "soniox"))
             components?.queryItems?.append(URLQueryItem(name: "diarization", value: "1"))
         }
+        // Vocabulary hints (STTVocabulary), Soniox lanes only: Deepgram bills
+        // them as a paid add-on, so its lanes use the free on-device correction
+        // instead. The relay re-validates them and keeps the same cap.
+        if kind == .soniox {
+            components?.queryItems?.append(contentsOf: keyterms.prefix(STTVocabulary.maxProviderTerms)
+                .map { URLQueryItem(name: "keyterm", value: $0) })
+        }
         // Same region as the database: the relay authenticates and opens a
         // usage lease before accepting the socket, and from the nearest region
         // (Mumbai) those two calls crossed to Singapore on every connect and
@@ -294,6 +316,11 @@ public actor DeepgramFluxEngine {
         components?.queryItems?.append(
             URLQueryItem(name: "forceFunctionRegion", value: SupabaseService.databaseRegion)
         )
+        // Last, because touching `queryItems` re-encodes: URLComponents leaves
+        // `+` as is, and the relay's URLSearchParams reads it as a space, so
+        // "C++" would arrive as "C  ".
+        let encodedQuery = components?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        components?.percentEncodedQuery = encodedQuery
         return components?.url
     }
 
@@ -400,6 +427,7 @@ public actor DeepgramFluxEngine {
         isSuspended = false
         preRoll.clear()
         novaFinalSegments.removeAll()
+        socketBox.sent.clear()
     }
 
     // MARK: - Idle suspension
@@ -421,6 +449,9 @@ public actor DeepgramFluxEngine {
         silencePumpTask = nil
         socketBox.current?.cancel(with: .normalClosure, reason: nil)
         socketBox.set(nil)
+        // A suspended lane was idle; a resume starts a new account of what
+        // the provider has and has not transcribed.
+        socketBox.sent.clear()
         connectionGeneration += 1
         isConnected = false
         isSuspended = true
@@ -533,7 +564,31 @@ public actor DeepgramFluxEngine {
     /// refused (sent without a token, so the relay answers 401 before any lease).
     nonisolated(unsafe) static var debugResumeStall: TimeInterval = 0
     nonisolated(unsafe) static var debugRefuseResumes = 0
+
+    /// `meetingflow://debug/lane-fault`: kill this lane's socket now (`drop`),
+    /// or keep it open but stop reading what the relay sends (`stall`), which
+    /// is how a half-open socket looks.
+    private var debugIgnoringReplies = false
+
+    func debugFault(stall: Bool) {
+        if stall {
+            debugIgnoringReplies = true
+            AppLogger.stt.notice("🧪 lane-fault stall \(self.lane, privacy: .public)")
+        } else {
+            AppLogger.stt.notice("🧪 lane-fault drop \(self.lane, privacy: .public)")
+            socketBox.current?.cancel(with: .goingAway, reason: Data("Debug lane fault".utf8))
+        }
+    }
     #endif
+
+    // MARK: - Gap recovery
+
+    /// Speech this lane sent that the provider never committed, trimmed to the
+    /// speech; empty when there is none. Read it when the lane is lost, before
+    /// `disconnect()` discards it.
+    public nonisolated func takeUncommittedSpeech() -> [Float] {
+        socketBox.sent.takeUncommittedSpeech()
+    }
 
     // MARK: - Audio
 
@@ -601,6 +656,7 @@ public actor DeepgramFluxEngine {
                 try? await Task.sleep(nanoseconds: tick)
                 guard !Task.isCancelled else { return }
                 self.pumpSilenceIfStalled()
+                self.closeIfRepliesStalled()
             }
         }
     }
@@ -620,6 +676,21 @@ public actor DeepgramFluxEngine {
     }
 
     nonisolated static let silenceFrameDuration: TimeInterval = 0.08
+
+    /// An open socket that takes speech and answers nothing is dead. Closing it
+    /// sends the lane down the normal disconnect path — the caller recovers the
+    /// open turn and falls back — instead of waiting out the 30s watchdog with
+    /// the question unheard.
+    nonisolated func closeIfRepliesStalled() {
+        let silentFor = socketBox.sent.speechSecondsWithoutReply
+        guard silentFor >= AppConfig.streamingReplyStallSpeechSeconds,
+              let socket = socketBox.current else { return }
+        // Reset first so a second tick cannot close it twice.
+        socketBox.sent.markReply()
+        socketBox.sent.markStalled()
+        AppLogger.stt.error("⚡ \(self.lane, privacy: .public) lane sent \(Int(silentFor), privacy: .public)s of speech with no reply — closing")
+        socket.cancel(with: .goingAway, reason: Data("No reply to speech".utf8))
+    }
 
     // MARK: - Receive loop
 
@@ -658,6 +729,10 @@ public actor DeepgramFluxEngine {
     }
 
     private func handle(_ message: URLSessionWebSocketTask.Message) {
+        #if DEBUG
+        if debugIgnoringReplies { return }
+        #endif
+        socketBox.sent.markReply()
         let data: Data
         switch message {
         case .data(let payload): data = payload
@@ -668,7 +743,7 @@ public actor DeepgramFluxEngine {
         if kind == .nova3 {
             handleNova(data)
         } else if let event = Self.parse(data) {
-            onEvent?(event)
+            emit(event)
         }
     }
 
@@ -677,7 +752,17 @@ public actor DeepgramFluxEngine {
     /// so a long sentence is committed as one turn instead of only its last
     /// 300ms result.
     private func handleNova(_ data: Data) {
-        if let event = parseNovaStream(data) { onEvent?(event) }
+        if let event = parseNovaStream(data) { emit(event) }
+    }
+
+    private func emit(_ event: Event) {
+        switch event {
+        // The provider has now transcribed everything sent before it.
+        case .turnEnded: socketBox.sent.markCommitted()
+        case .turnStarted, .draft, .eagerEnd, .turnResumed: socketBox.sent.markTurnOpen()
+        case .connected, .disconnected: break
+        }
+        onEvent?(event)
     }
 
     /// Stateful parser used by the real socket and captured-frame regression tests.

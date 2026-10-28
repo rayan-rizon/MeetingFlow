@@ -187,6 +187,8 @@ public final class ConversationContextManager: ObservableObject {
         if let historicalSummary, !historicalSummary.isEmpty { parts.append(historicalSummary) }
         parts.append(contentsOf: history.map(\.text))
         if !screenContext.isEmpty { parts.append(screenContext) }
+        // Figures quoted from the user's reference documents are grounded too.
+        parts.append(contentsOf: ReferenceDocumentStore.shared.documents.map(\.text))
         return parts.joined(separator: "\n")
     }
 
@@ -222,11 +224,12 @@ public final class ConversationContextManager: ObservableObject {
                 history: history.map { $0.toRust() },
                 summary: historicalSummary
             )
-            let prompt = rustContext.buildPromptForTurn(
+            let prompt = rustContext.buildPromptForTurnWithReferences(
                 turn: turn.toRust(),
                 profile: ProfileManager.shared.activeProfile.toRust(),
                 pinnedTurns: pinnedTurns.map { $0.toRust() },
-                screenContext: screenContext
+                screenContext: screenContext,
+                references: ReferenceDocumentStore.shared.library
             )
             // The Rust prompt ends with its own per-question language line, which
             // always follows the question. The platform decides whether the

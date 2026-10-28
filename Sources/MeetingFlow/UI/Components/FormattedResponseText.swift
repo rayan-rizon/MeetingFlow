@@ -1,5 +1,8 @@
 import AppKit
 import SwiftUI
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore
+#endif
 
 struct FormattedResponseText: View {
     let text: String
@@ -12,8 +15,28 @@ struct FormattedResponseText: View {
     var highlightsKeyLines = false
 
     var body: some View {
+        #if canImport(MeetingFlowCore)
+        // A design answer ends with a Mermaid block: the prose is shown as text
+        // and the block as a drawn diagram (or a placeholder while it streams).
+        let split = text.contains("```") ? splitAnswerDiagram(text: text) : nil
+        VStack(alignment: .leading, spacing: 10) {
+            prose(split?.prose ?? text)
+            if let diagram = split?.diagram {
+                AnswerDiagramView(diagram: diagram, fontSize: max(fontSize - 2, 10))
+            } else if split?.drawing == true {
+                Label("Drawing diagram…", systemImage: "point.3.connected.trianglepath.dotted")
+                    .font(.system(size: max(fontSize - 2, 10)))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        #else
+        prose(text)
+        #endif
+    }
+
+    private func prose(_ text: String) -> some View {
         Group {
-            if let attributed = parsedMarkdown {
+            if let attributed = parsedMarkdown(text) {
                 Text(attributed)
             } else {
                 Text(text)
@@ -25,7 +48,7 @@ struct FormattedResponseText: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var parsedMarkdown: AttributedString? {
+    private func parsedMarkdown(_ text: String) -> AttributedString? {
         Self.attributedAnswer(text, highlightsKeyLines: highlightsKeyLines)
             .map { Self.withEmphasisFonts($0, size: fontSize, weight: weight) }
     }

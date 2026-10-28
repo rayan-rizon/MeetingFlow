@@ -1,4 +1,4 @@
-import { classifyProviderFailure, providerErrorMessage } from "./provider-failure.ts";
+import { classifyProviderFailure, providerErrorMessage, providerFailureSummary } from "./provider-failure.ts";
 import { estimateTokensForText } from "./token-estimate.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -517,7 +517,7 @@ function calculateReservationCredits(
   }
   if (requestType === "openrouter_decision") {
     const turns = Array.isArray(body?.recent_turns) ? body.recent_turns : [];
-    const text = [body?.text, ...turns.map((turn: any) => turn?.text)]
+    const text = [body?.text, body?.user_name, body?.last_answered, ...turns.map((turn: any) => turn?.text)]
       .filter((part) => typeof part === "string").join("\n");
     // Include the fixed state/questions schema as conservative prompt overhead.
     return creditsForTokens(requestedModel, estimateTokensForText(text) + 800, 0);
@@ -1341,8 +1341,13 @@ Deno.serve(async (req: Request) => {
       const code = classifyProviderFailure(response.status, failureBody);
       recordHealth("error", code);
       if (code === "PROVIDER_OUT_OF_CREDIT" || code === "PROVIDER_AUTH_FAILED") {
-        // Loud, because this one does not resolve on its own.
-        console.error(`PROVIDER INCIDENT ${code} — ${health.provider} / ${requestedModel}`);
+        // Loud, because this one does not resolve on its own. The provider's
+        // own words say which account or limit it means: a 402 from OpenRouter
+        // can be the balance, a key's credit limit or a per-model restriction,
+        // and answers kept working while MAI-Transcribe was refused.
+        console.error(
+          `PROVIDER INCIDENT ${code} — ${health.provider} / ${requestedModel}: ${providerFailureSummary(failureBody)}`,
+        );
       }
       await accounting.complete({ outcome: "refunded", model: servedModel, credits: 0, tokensIn: 0, tokensOut: 0, durationSeconds: 0 });
       reservation = null;

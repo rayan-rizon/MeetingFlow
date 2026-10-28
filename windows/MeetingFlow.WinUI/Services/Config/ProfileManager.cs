@@ -27,6 +27,8 @@ public sealed class ProfileManager : INotifyPropertyChanged
     private readonly object _debounceLock = new();
     private string _currentScopeId = LocalDataScope.SignedOutScope;
     public Guid EditGeneration { get; private set; } = Guid.NewGuid();
+    /// <summary>The account folder the profiles (and their reference documents) live in.</summary>
+    internal string ScopeId => _currentScopeId;
 
     public ObservableCollection<UserProfileModel> Profiles
     {
@@ -119,6 +121,7 @@ public sealed class ProfileManager : INotifyPropertyChanged
         var profile = _profiles.FirstOrDefault(p => p.Id == id);
         if (profile == null) return;
         _profiles.Remove(profile);
+        ReferenceDocumentStore.DeleteDocuments(_currentScopeId, id);
         if (ActiveProfile.Id == id)
             SetActiveProfile(_profiles.First().Id);
         PersistProfiles();

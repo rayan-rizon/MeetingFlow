@@ -27,7 +27,8 @@ internal sealed partial class WindowsResponseManager
         // answer when routing says it is a question. Obvious cases are decided
         // locally; the semantic model is consulted at most once per four new words.
         Models.TurnIntentAnalysis routingAnalysis = QuestionClassifier.Shared.Analyze(text);
-        LiveTurnDecision? local = LiveTurnRoutingPolicy.LocalDecision(text, LiveTurnPhase.Partial, routingAnalysis);
+        LiveTurnDecision? local = LiveTurnRoutingPolicy.LocalDecision(
+            text, LiveTurnPhase.Partial, routingAnalysis, DecisionContext(text));
         int words = SpokenText.WordCount(text);
 
         CancellationTokenSource cts;

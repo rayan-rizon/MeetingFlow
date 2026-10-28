@@ -105,7 +105,7 @@ pub fn validate_response_quality(
     base_confidence: f32,
 ) -> ResponseQualityScore {
     validation::validate_response_quality_impl(validation::ValidationRequest {
-        response_text,
+        response_text: crate::answer_diagram::split_prose(&response_text).0,
         question,
         min_words,
         max_words,
@@ -132,8 +132,9 @@ pub fn quality_is_likely_cut_off(
     is_role_play: bool,
     has_policy: bool,
 ) -> bool {
+    // A diagram the budget cut off is dropped, not a reason to retry the answer.
     is_likely_cut_off(
-        &response_text,
+        &crate::answer_diagram::split_prose(&response_text).0,
         CutOffPolicy {
             minimum_words_for_signal,
             is_brief,
@@ -151,7 +152,7 @@ pub fn quality_stream_checkpoint(
     detected_partial_language: Option<String>,
 ) -> StreamHealth {
     stream_checkpoint(
-        &partial_text,
+        &crate::answer_diagram::split_prose(&partial_text).0,
         &question,
         expected_language.as_deref(),
         detected_partial_language.as_deref(),

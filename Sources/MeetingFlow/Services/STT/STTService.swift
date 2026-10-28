@@ -271,6 +271,8 @@ public final class STTService: ObservableObject {
     /// server without `DEEPGRAM_API_KEY` degrades instead of going silent.
     private var isFluxConnected = false
     private var activeStreamingKind: DeepgramFluxEngine.StreamKind = .flux
+    /// Batch transcriptions of speech a dead lane lost (recoverLostStreamingSpeech).
+    private var lostSpeechRecoveryTasks: [UUID: (source: AudioSource, task: Task<Void, Never>)] = [:]
     private var connectedFluxSources = Set<AudioSource>()
     private var requiredFluxSources = Set<AudioSource>()
     private var isFluxShutdownInProgress = false
@@ -906,6 +908,8 @@ public final class STTService: ObservableObject {
             sources.removeAll { $0 == .microphone }
         }
         guard !sources.isEmpty else { return }
+        // Before any lane opens: resumes and recycles reuse the same list.
+        STTVocabulary.refresh()
         requiredFluxSources = Set(sources)
         connectedFluxSources.removeAll()
         isFluxConnected = false
@@ -1035,10 +1039,20 @@ public final class STTService: ObservableObject {
             turn.finalState = .streaming
 
         case .turnEnded(let text, let confidence, let speakerID):
-            finishStreamingTurn(
-                StreamingTurnEnd(text: text, confidence: confidence, speakerID: speakerID),
-                source: source, now: now
-            )
+            let end = StreamingTurnEnd(text: text, confidence: confidence, speakerID: speakerID)
+            // After a lane outage the start of this sentence may still be on
+            // the batch engine. Ending the turn first put the sentence's end
+            // ahead of its middle, so wait for those to land.
+            let earlier = batchTranscriptionsInFlight(for: source)
+            guard !earlier.isEmpty else {
+                finishStreamingTurn(end, source: source, now: now)
+                break
+            }
+            AppLogger.stt.info("⏳ provider end-of-turn waits for \(earlier.count, privacy: .public) batch transcription(s) on this lane")
+            Task { @MainActor [weak self] in
+                for task in earlier { await task.value }
+                self?.finishStreamingTurn(end, source: source, now: now)
+            }
         }
     }
 
@@ -1063,14 +1077,19 @@ public final class STTService: ObservableObject {
             }
             refreshLocalDraftLaneAvailability()
         }
-        // Chunks captured while connecting went down the VAD path and are
-        // orphaned — no Flux frame covers them. Only the lanes that now
-        // stream: in Smart Saver the microphone stays on Whisper, and
-        // flushing it here threw away the candidate's first sentence of the
-        // meeting (and cancelled its final) the moment the speaker's socket
-        // came up.
+        // Chunks captured while connecting went down the VAD path, and no
+        // live frame covers them: they were never sent to the socket. They
+        // used to be discarded here, along with the batch final already
+        // transcribing them — after a dropped lane that was everything said
+        // during the reconnect, measured at 4.7s. Finish the segment on the
+        // batch engine instead and let finals in flight land. Only the lanes
+        // that now stream: in Smart Saver the microphone stays on Whisper.
         for streamingSource in requiredFluxSources {
-            (streamingSource == .microphone ? micPipeline : systemPipeline).flushSpeech()
+            let pipeline = streamingSource == .microphone ? micPipeline : systemPipeline
+            if !pipeline.speechFrames.isEmpty {
+                finishSpeechSegment(pipeline: pipeline, turn: turnAssembly(for: streamingSource), source: streamingSource)
+            }
+            pipeline.flushSpeechKeepingFinals()
         }
         if requiredFluxSources.contains(.microphone) { resetVoiceAnalysis() }
         let readySource = readiness == .relay ? "relay" : "provider"
@@ -1086,17 +1105,90 @@ public final class STTService: ObservableObject {
         // reported anywhere, which is exactly how a rejected query parameter
         // presented: connected-looking, transcribing nothing.
         guard requiredFluxSources.contains(source), !isFluxShutdownInProgress else { return }
+        // Every lane is about to be torn down, and the speech each one sent
+        // since its provider last ended a turn exists only in its engine.
+        let lostKind = activeStreamingKind
+        let lostSpeech = requiredFluxSources.map { lane in
+            (lane, Self.streamingEngine(for: lane, kind: lostKind).takeUncommittedSpeech())
+        }
         connectedFluxSources.remove(source)
         isFluxConnected = false
         AppLogger.stt.error("⚡ \(self.activeStreamingKind.logName, privacy: .public) socket lost — reverting to batch transcription: \(reason, privacy: .public)")
         handleStreamingFallbackNotice()
         disconnectFluxLanes()
+        for (lane, samples) in lostSpeech {
+            recoverLostStreamingSpeech(samples, source: lane)
+        }
         Task { [weak self] in
             await self?.prepareAppleSpeechLanes(announce: false)
             await MainActor.run { self?.refreshLocalDraftLaneAvailability() }
         }
         scheduleStreamingReconnect()
     }
+
+    /// Transcribe, with the batch engine, speech a live lane lost when its
+    /// socket died: the open turn and anything said after the provider's last
+    /// end of turn. Without this the question the other person was asking at
+    /// the moment of the drop never reached the transcript or the AI.
+    ///
+    /// Not a pipeline final: the lane usually reconnects within two seconds,
+    /// and a reconnect flushes the pipeline, which cancelled the recovery before
+    /// it ran. The text lands in the open turn, so if the new socket finishes
+    /// the same sentence the two halves commit as one turn; otherwise it is
+    /// committed on its own. The live row's draft is the fallback text, exactly
+    /// as for a batch segment whose final comes back empty.
+    private func recoverLostStreamingSpeech(_ samples: [Float], source: AudioSource) {
+        guard !samples.isEmpty, isListening, !isPaused,
+              source == .systemAudio || isMicrophoneTranscriptionEnabled else { return }
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        let turn = turnAssembly(for: source)
+        let seconds = Double(samples.count) / AppConfig.audioSampleRate
+        AppLogger.stt.info("🩹 Recovering \(String(format: "%.1f", seconds), privacy: .public)s of \(source.rawValue, privacy: .public) speech the live lane lost")
+        if turn.startedAt == nil { turn.startedAt = Date().addingTimeInterval(-seconds) }
+        pipeline.transcriptionGeneration += 1
+        let generation = pipeline.transcriptionGeneration
+        let fallbackText = partialTranscript(for: source)
+        // The dead lane's caption now belongs to this recovery alone. Left in
+        // place it became the "latest live hypothesis" for the next batch
+        // segment, and a failed final there committed it a second time.
+        pipeline.lastPartialText = ""
+        setPartialTranscript("", for: source)
+        let id = UUID()
+        lostSpeechRecoveryTasks[id] = (source, Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.transcribe(
+                samples: samples,
+                isFinal: true,
+                source: source,
+                generation: generation,
+                fallbackText: fallbackText,
+                capturedAt: Date()
+            )
+            self.lostSpeechRecoveryTasks[id] = nil
+            guard self.isListening else { return }
+            self.finishDeferredCommitIfReady(source: source)
+            self.scheduleTurnCommit(source: source)
+        })
+    }
+
+    /// Batch transcriptions still running on a lane: speech recovered from a
+    /// dead socket, and what the lane heard while it reconnected.
+    private func batchTranscriptionsInFlight(for source: AudioSource) -> [Task<Void, Never>] {
+        let pipeline = source == .microphone ? micPipeline : systemPipeline
+        return Array(pipeline.finalProcessingTasks.values)
+            + lostSpeechRecoveryTasks.values.filter { $0.source == source }.map(\.task)
+    }
+
+    #if DEBUG
+    /// `meetingflow://debug/lane-fault`: fault a live lane of the running meeting.
+    func debugFaultLane(_ source: AudioSource, stall: Bool) async {
+        guard requiredFluxSources.contains(source) else {
+            AppLogger.stt.notice("🧪 lane-fault: \(source.rawValue, privacy: .public) lane is not streaming")
+            return
+        }
+        await Self.streamingEngine(for: source, kind: activeStreamingKind).debugFault(stall: stall)
+    }
+    #endif
 
     private struct StreamingTurnEnd {
         let text: String
@@ -2050,7 +2142,9 @@ public final class STTService: ObservableObject {
         let turn = turnAssembly(for: source)
         let context = TurnCommitContext(
             isSpeechActive: pipeline.isSpeechDetected,
-            pendingFinalCount: pipeline.finalProcessingTasks.count,
+            // Recovered speech counts: it is the start of this turn, and
+            // committing without it filed the sentence's end ahead of it.
+            pendingFinalCount: batchTranscriptionsInFlight(for: source).count,
             hasConfirmedText: turn.hasConfirmedText,
             isDeferred: turn.commitDeferredUntilFinalsComplete
         )
@@ -3205,7 +3299,9 @@ public final class STTService: ObservableObject {
         let turn = turnAssembly(for: source)
         let context = TurnCommitContext(
             isSpeechActive: pipeline.isSpeechDetected,
-            pendingFinalCount: pipeline.finalProcessingTasks.count,
+            // Recovered speech counts: it is the start of this turn, and
+            // committing without it filed the sentence's end ahead of it.
+            pendingFinalCount: batchTranscriptionsInFlight(for: source).count,
             hasConfirmedText: turn.hasConfirmedText,
             isDeferred: turn.commitDeferredUntilFinalsComplete
         )

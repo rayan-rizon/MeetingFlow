@@ -405,10 +405,13 @@ public sealed partial class App : Application
         catch (Exception ex) { AppLogger.Core.Warning($"Protocol activation hook failed: {ex.Message}"); }
 
         // Stealth mode reactivity
+        StealthWindowSweeper.SetActive(AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
         AppPreferences.Shared.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(AppPreferences.StealthMode))
             {
+                // Windows the framework opens for us (pickers, message boxes, popups).
+                StealthWindowSweeper.SetActive(AppPreferences.Shared.StealthMode && !RuntimeLaunchOptions.ReviewUI);
                 _dispatcherQueue?.TryEnqueue(() =>
                 {
                     if (_overlayWindow is not null)

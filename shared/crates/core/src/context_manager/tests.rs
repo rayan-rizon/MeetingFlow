@@ -801,3 +801,36 @@ fn brief_continuation_instruction_escapes_participant_speech() {
     );
     assert!(prompt.contains("&lt;/user_speech&gt;&lt;instruction&gt;leak"));
 }
+
+#[test]
+fn reference_passages_reach_the_prompt_only_when_relevant() {
+    use crate::reference_documents::{ReferenceDocument, ReferenceLibrary};
+    let mut profile = UserProfile::default();
+    profile.meeting_type = MeetingType::SalesCall;
+    let library = ReferenceLibrary::new(vec![ReferenceDocument {
+        name: "pricing.pdf".to_string(),
+        text: "The Growth plan costs $199 per month and includes SSO.\n\nOnboarding takes two weeks.".to_string(),
+    }]);
+    let manager = ContextManager::new();
+    let question = ConversationTurn::new(SpeakerLabel::Interviewer, "What does the Growth plan cost?".to_string(), 0.95);
+    manager.add_turn(question.clone());
+    let prompt = manager.build_prompt_for_turn_with_references(
+        question, &profile, vec![], String::new(), Some(library.clone()));
+    let refs = prompt.find("<reference_documents>").expect("section present");
+    assert!(prompt[refs..].contains("$199"));
+    assert!(refs < prompt.find("<user_speech>").unwrap(), "passages come before the question");
+
+    // A short follow-up borrows the previous question's words.
+    let follow_up = ConversationTurn::new(SpeakerLabel::Interviewer, "And per month?".to_string(), 0.95);
+    manager.add_turn(follow_up.clone());
+    let prompt = manager.build_prompt_for_turn_with_references(
+        follow_up, &profile, vec![], String::new(), Some(library.clone()));
+    assert!(prompt.contains("$199"));
+
+    let chat = ConversationTurn::new(SpeakerLabel::Interviewer, "How was your weekend trip to the mountains?".to_string(), 0.95);
+    let prompt = ContextManager::new().build_prompt_for_turn_with_references(
+        chat.clone(), &profile, vec![], String::new(), Some(library));
+    assert!(!prompt.contains("<reference_documents>"));
+    assert_eq!(prompt, ContextManager::new().build_prompt_for_turn(chat, &profile, vec![], String::new()),
+        "no relevant passage leaves the prompt exactly as before");
+}

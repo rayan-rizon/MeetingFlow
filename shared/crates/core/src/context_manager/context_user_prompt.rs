@@ -11,6 +11,7 @@ pub(super) struct UserPromptRequest<'a> {
     pub(super) policy: Option<&'a AdaptiveResponsePolicy>,
     pub(super) pinned_turns: &'a [ConversationTurn],
     pub(super) screen_context: &'a str,
+    pub(super) references: Option<&'a crate::reference_documents::ReferenceLibrary>,
 }
 
 pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
@@ -18,14 +19,16 @@ pub(super) fn build_user_prompt(request: UserPromptRequest<'_>) -> String {
     let adaptive_section = build_adaptive_section(&request);
     let pinned_section = build_pinned_section(request.pinned_turns);
     let screen_section = build_screen_section(request.state, request.screen_context);
+    let reference_section = build_reference_section(&request);
     let punctuated_text = punctuated_user_text(request.turn);
 
     format!(
-        "{adaptive}{history}\n{pinned}{screen}\n{lead}: <user_speech>{text}</user_speech>\n{cue}{language}",
+        "{adaptive}{history}\n{pinned}{screen}{references}\n{lead}: <user_speech>{text}</user_speech>\n{cue}{language}",
         adaptive = adaptive_section,
         history = history_section,
         pinned = pinned_section,
         screen = screen_section,
+        references = reference_section,
         lead = prompt_lead_in(request.turn),
         text = escape_prompt_data(&punctuated_text),
         cue = prompt_reply_cue(request.turn),
@@ -52,10 +55,23 @@ fn build_language_directive(turn: &ConversationTurn, profile: &UserProfile) -> S
 
 fn build_adaptive_section(request: &UserPromptRequest<'_>) -> String {
     match request.policy {
-        Some(policy) => format!(
-            "CURRENT RESPONSE MODE:\n{}\n\n",
-            build_adaptive_response_guidance(request.state, request.turn, request.profile, policy)
-        ),
+        Some(policy) => {
+            let wants_diagram = crate::answer_diagram::turn_wants_diagram(
+                request.turn.text.clone(),
+                request.turn.question_category,
+                request.turn.utterance_intent,
+                policy.band,
+            );
+            format!(
+                "CURRENT RESPONSE MODE:\n{}{}\n\n",
+                build_adaptive_response_guidance(request.state, request.turn, request.profile, policy),
+                if wants_diagram {
+                    format!("\n{}", crate::answer_diagram::DIAGRAM_INSTRUCTION)
+                } else {
+                    String::new()
+                }
+            )
+        }
         None => String::new(),
     }
 }
@@ -81,6 +97,28 @@ fn build_pinned_section(pinned_turns: &[ConversationTurn]) -> String {
         "\nPINNED KEY MOMENTS (reference these when relevant):\n<pinned_context>\n{}\n</pinned_context>\n",
         escape_prompt_data(&pinned_text)
     )
+}
+
+/// Passages from the profile's reference documents that this question is
+/// about. A short follow-up ("and for ten seats?") borrows the words of the
+/// turn before it, which is what it refers to.
+fn build_reference_section(request: &UserPromptRequest<'_>) -> String {
+    let Some(library) = request.references else {
+        return String::new();
+    };
+    let mut query = request.turn.text.clone();
+    if query.split_whitespace().count() < 6 {
+        if let Some(previous) = request
+            .state
+            .history
+            .iter()
+            .rev()
+            .find(|t| t.id != request.turn.id && t.speaker != SpeakerLabel::Ai)
+        {
+            query = format!("{} {}", previous.text, query);
+        }
+    }
+    library.prompt_section(&query, escape_prompt_data)
 }
 
 fn build_screen_section(state: &mut ContextState, screen_context: &str) -> String {

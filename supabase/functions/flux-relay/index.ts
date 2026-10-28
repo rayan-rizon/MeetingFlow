@@ -4,6 +4,7 @@ import { AudioBudget } from "./audio-budget.ts";
 import { closeQuietly } from "./ws-close.ts";
 import { novaLeaseModel, novaStreamingLanguage } from "./nova-language.ts";
 import { BoundedAudioFrameBuffer } from "./frame-buffer.ts";
+import { keytermsFromQuery } from "./keyterms.ts";
 import { classifyLeaseAdmissionFailure } from "./lease-admission.ts";
 import { classifyDeepgramOutage } from "./provider-status.ts";
 import { verifiedSessionUserId } from "./session-auth.ts";
@@ -84,12 +85,13 @@ function openProviderSocket(
   model: string,
   language: string,
   diarization = false,
+  keyterms: readonly string[] = [],
 ): WebSocket {
   if (engine === "soniox") {
     // Soniox authenticates in the first message, sent on open.
     const socket = new WebSocket(SONIOX_URL);
     socket.addEventListener("open", () => {
-      socket.send(sonioxConfig(sonioxApiKey, language, diarization));
+      socket.send(sonioxConfig(sonioxApiKey, language, diarization, keyterms));
     }, { once: true });
     return socket;
   }
@@ -152,6 +154,14 @@ Deno.serve(async (request) => {
   // Same as `model` except Nova-3, whose price depends on the language mode.
   const leaseModel = engine === "nova3" ? novaLeaseModel(language) : model;
 
+  // Vocabulary hints go to Soniox only. Deepgram bills Keyterm Prompting as a
+  // separate add-on ($0.0013/min, ~20% on Flux), so Deepgram lanes rely on the
+  // clients' free on-device correction instead (stt_vocabulary.rs). Soniox's
+  // context costs about $0.0001 per stream for ten terms, inside the lease's
+  // 1.20 cost buffer, so it is not charged to the user.
+  const keyterms = engine === "soniox" ? keytermsFromQuery(input.searchParams) : [];
+  const diarization = input.searchParams.get("diarization") === "1";
+
   let finalizationPromise: Promise<void> | null = null;
   let healthRecorded = false;
 
@@ -165,7 +175,7 @@ Deno.serve(async (request) => {
   let earlyOpened = false;
   const earlyMessages: MessageEvent[] = [];
   try {
-    earlySocket = openProviderSocket(engine, model, language, input.searchParams.get("diarization") === "1");
+    earlySocket = openProviderSocket(engine, model, language, diarization, keyterms);
     earlySocket.onopen = () => {
       earlyOpened = true;
     };
@@ -394,7 +404,7 @@ Deno.serve(async (request) => {
 
   const startProvider = async () => {
     try {
-      upstream = earlySocket ?? openProviderSocket(engine, model, language, input.searchParams.get("diarization") === "1");
+      upstream = earlySocket ?? openProviderSocket(engine, model, language, diarization, keyterms);
     } catch (error) {
       console.error("Flux provider startup failed:", error);
       closeRelay(1011, "Transcription provider could not be initialized");
@@ -404,7 +414,7 @@ Deno.serve(async (request) => {
 
     const onUpstreamOpen = () => {
       mark("upstream_open");
-      console.log(`timing flux-relay ${engine} ${lane} ${timingMarks.join(",")}`);
+      console.log(`timing flux-relay ${engine} ${lane} ${timingMarks.join(",")} keyterms=${keyterms.length}`);
       // Nova authenticates during the HTTP upgrade. Unlike Flux it sends no
       // Connected frame; Metadata is a shutdown summary, not startup readiness.
       // This also covers silent lanes and sockets opened during admission.

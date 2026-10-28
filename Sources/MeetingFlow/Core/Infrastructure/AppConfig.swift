@@ -272,6 +272,15 @@ public enum AppConfig {
     /// Audio retained while suspended and replayed on resume, in seconds.
     /// Covers reconnect latency so speech onset is never clipped.
     public static let fluxResumePreRollSeconds: TimeInterval = 1.5
+    /// Audio a live lane keeps since its last committed turn, handed to the
+    /// batch transcriber if the socket dies (StreamingGapRecorder). Long
+    /// enough for a long question; a longer open turn keeps its newest audio.
+    public static let streamingGapRecoverySeconds: TimeInterval = 45
+    /// Speech sent with no frame at all back from the relay for this long means
+    /// the socket is open but dead. Every provider answers within a second or
+    /// two while hearing speech (Soniox lanes get a relay keepalive every 5s),
+    /// so this catches a half-open socket far sooner than the 30s watchdog.
+    public static let streamingReplyStallSpeechSeconds: TimeInterval = 10
     /// Retries when a resume races its own lease finalization (relay 409).
     /// With the linear backoff below the attempts span ~10s, the relay's
     /// one-stream guard window.

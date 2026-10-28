@@ -23,6 +23,18 @@ pub fn finalize_response_text(
     profile: UserProfile,
     prior_response: Option<String>,
 ) -> String {
+    // A closing diagram is carried through untouched; the rules below are for prose.
+    crate::answer_diagram::with_prose(&generated_text, |prose| {
+        finalize_prose(prose, turn, profile, prior_response)
+    })
+}
+
+fn finalize_prose(
+    generated_text: String,
+    turn: ConversationTurn,
+    profile: UserProfile,
+    prior_response: Option<String>,
+) -> String {
     let raw_invalid = is_invalid_generated_output(generated_text.clone());
     let mut output = sanitize_response_output(generated_text.clone()).trim().to_string();
 
@@ -124,6 +136,10 @@ pub fn fit_response_to_policy(
     profile: UserProfile,
     policy: AdaptiveResponsePolicy,
 ) -> String {
+    crate::answer_diagram::with_prose(&text, |prose| fit_prose_to_policy(prose, profile, policy))
+}
+
+fn fit_prose_to_policy(text: String, profile: UserProfile, policy: AdaptiveResponsePolicy) -> String {
     let trimmed = text.trim().to_string();
     let words = word_count(&trimmed);
     let max_words = policy.max_words as usize;
@@ -145,6 +161,10 @@ pub fn fit_response_to_policy(
 /// ends on a terminator or contains none).
 #[uniffi::export]
 pub fn truncate_to_last_complete_sentence(text: String) -> String {
+    crate::answer_diagram::with_prose(&text, truncate_prose_to_last_complete_sentence)
+}
+
+fn truncate_prose_to_last_complete_sentence(text: String) -> String {
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return String::new();

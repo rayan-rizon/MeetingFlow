@@ -695,6 +695,7 @@ This turn is a **Standard reply** for a live spoken conversation.
 - Keep truly small talk, acknowledgements, and scheduling replies brief.
 - For substantive questions, answer fully instead of returning a fragment or placeholder.
 - Stay focused on helping the user reply to the actual speech in this meeting.
+DIAGRAM: After the spoken answer, add one Mermaid flowchart of the architecture you described, in a ```mermaid block, and nothing after it. Use `flowchart LR` (or `flowchart TD` for a hierarchy), at most 10 nodes, labels of at most 4 words, shapes A[Service], B[(Database)], C{Decision}, arrows A --> B or A -->|label| B. No subgraphs, styles, classes or other diagram types. The words of the answer must stand on their own without the diagram.
 
 === Start of Presentation ===
 

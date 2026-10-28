@@ -98,3 +98,22 @@ assert.throws(() => normalizeJevDecisionResponse({
 }));
 
 console.log("live turn decision tests passed");
+
+// The listener's name and the last answered request reach the decision state.
+const addressed = buildJevDecisionRequest({
+  ...withContext,
+  text: "Raj, can you take the support ticket?",
+  user_name: "Rayan Rizon",
+  last_answered: "How would you scale the feed service?",
+}) as any;
+assert.equal(addressed.state.listener_name, "Rayan");
+assert.equal(addressed.state.addressed_by_name, "Raj, not the listener");
+assert.equal(addressed.state.last_answered, "How would you scale the feed service?");
+assert.equal(request.state.listener_name, "(unknown)");
+assert.equal(request.state.addressed_by_name, "(nobody by name)");
+assert.equal(request.state.last_answered, "(nothing yet)");
+assert.match(addressed.questions.route.criteria.ignore, /someone other than the listener by name/);
+assert.equal(validateLiveTurnDecisionPayload({ ...withContext, user_name: "Rayan", last_answered: "x" }), null);
+assert.match(validateLiveTurnDecisionPayload({ ...withContext, user_name: 7 }) ?? "", /user name/);
+assert.match(validateLiveTurnDecisionPayload({ ...withContext, user_name: "x".repeat(81) }) ?? "", /user name/);
+assert.match(validateLiveTurnDecisionPayload({ ...withContext, last_answered: "x".repeat(601) }) ?? "", /last answered/);

@@ -50,3 +50,21 @@ export function providerErrorMessage(code: string): string {
       return "The AI provider rejected this request. No answer was generated.";
   }
 }
+
+/// The provider's own explanation of a failure, for the incident log: its
+/// error message (and code) when the body is JSON, else the start of the text.
+/// Bounded and single-line. Provider error bodies describe our account or the
+/// request's limits, never the user's content.
+export function providerFailureSummary(body: string): string {
+  let summary = body;
+  try {
+    const parsed = JSON.parse(body);
+    const error = parsed?.error ?? parsed;
+    const message = typeof error === "string" ? error : error?.message;
+    const code = typeof error === "object" ? error?.code ?? error?.type : undefined;
+    if (typeof message === "string") summary = code !== undefined ? `${code}: ${message}` : message;
+  } catch {
+    // Not JSON: fall through to the raw text.
+  }
+  return summary.replace(/\s+/g, " ").trim().slice(0, 240) || "(empty body)";
+}

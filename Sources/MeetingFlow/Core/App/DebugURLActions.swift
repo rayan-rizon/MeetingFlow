@@ -53,6 +53,9 @@ struct DebugURLActions {
             "/capture-state": debugCaptureState,
             "/capture-tab": debugCaptureTab,
             "/relay-stall": debugRelayStall,
+            "/lane-fault": debugLaneFault,
+            "/open-panel": debugOpenPanel,
+            "/references": debugReferences,
             "/replay": debugReplay,
             "/seed-answers": debugSeedAnswers,
             "/answer-step": debugAnswerStep,
@@ -196,8 +199,14 @@ struct DebugURLActions {
             profile.extraContext = items.first(where: { $0.name == "extra" })?.value ?? ""
             // `&lang=bn`: the Answer Language, to check it against the meeting language.
             if let lang = items.first(where: { $0.name == "lang" })?.value { profile.interviewLanguage = lang }
+            // `&company=…&jd=…&name=…`: the vocabulary and name-aware routing inputs.
+            if let company = items.first(where: { $0.name == "company" })?.value { profile.companyName = company }
+            if let jd = items.first(where: { $0.name == "jd" })?.value { profile.jobDescription = jd }
             manager.debugOverrideActiveProfile(profile)
         }
+        STTVocabulary.debugFullName = items.first(where: { $0.name == "name" })?.value
+        STTVocabulary.refresh()
+        AppLogger.app.notice("🧪 vocabulary: \(STTVocabulary.current.joined(separator: " | "), privacy: .public)")
         AppLogger.app.info("Debug profile: role=\(manager.activeProfile.role, privacy: .public) extra=\(manager.activeProfile.extraContext.count, privacy: .public) chars")
     }
 
@@ -379,6 +388,51 @@ struct DebugURLActions {
         DeepgramFluxEngine.debugResumeStall = (items.first { $0.name == "ms" }?.value).flatMap(Double.init).map { $0 / 1000 } ?? 0
         DeepgramFluxEngine.debugRefuseResumes = (items.first { $0.name == "refuse" }?.value).flatMap(Int.init) ?? 0
         AppLogger.app.info("🧪 relay-stall \(DeepgramFluxEngine.debugResumeStall, privacy: .public)s refuse=\(DeepgramFluxEngine.debugRefuseResumes, privacy: .public)")
+    }
+
+    /// `?close=1` closes it. Opens the same system file picker the résumé upload
+    /// uses, so its screen-capture state can be read from outside the app.
+    private func debugOpenPanel(_ request: DebugURLRequest) {
+        if request.url.query?.contains("close=1") == true {
+            NSApp.windows.filter { $0 is NSOpenPanel }.forEach { $0.close() }
+            return
+        }
+        let panel = NSOpenPanel()
+        panel.title = "Debug picker"
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { _ in }
+        AppLogger.app.notice("🧪 open-panel shown sharingType=\(panel.sharingType.rawValue, privacy: .public)")
+    }
+
+    /// `?name=&text=` sets the active profile's reference documents (`clear=1`
+    /// removes them); `q=` logs the passages a question would get.
+    private func debugReferences(_ request: DebugURLRequest) {
+        let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let value = { (name: String) in items.first { $0.name == name }?.value }
+        let store = ReferenceDocumentStore.shared
+        if value("clear") == "1" {
+            store.setForTesting([])
+        } else if let text = value("text") {
+            store.setForTesting([(value("name") ?? "debug.txt", text)])
+        }
+        let passages = value("q").map { query in
+            store.library?.relevantExcerpts(query: query, maxExcerpts: 3).map(\.document).joined(separator: ",") ?? ""
+        } ?? "-"
+        AppLogger.app.notice("🧪 references docs=\(store.documents.count, privacy: .public) passages=\(store.library?.passageCount() ?? 0, privacy: .public) hits=\(passages, privacy: .public)")
+    }
+
+    private func debugLaneFault(_ request: DebugURLRequest) {
+        // `?lane=system|mic&after=<seconds>&mode=drop|stall`: kill or silently
+        // stall a live lane mid-meeting, to exercise lost-speech recovery.
+        let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let value = { (name: String) in items.first { $0.name == name }?.value }
+        let source: AudioSource = value("lane") == "mic" ? .microphone : .systemAudio
+        let after = value("after").flatMap(Double.init) ?? 0
+        let stall = value("mode") == "stall"
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(after))
+            await STTService.shared.debugFaultLane(source, stall: stall)
+        }
     }
 
     private func debugSeedAnswers(_ request: DebugURLRequest) {

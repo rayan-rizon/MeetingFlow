@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading.Channels;
+using CoreStreamingGapLedger = uniffi.meeting_flow_core.StreamingGapLedger;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -36,6 +37,17 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     private DateTime _lastAnySendAt = DateTime.MinValue;
     private bool _expectedDisconnect;
     private readonly NovaTranscriptAssembler _novaTranscript = new();
+
+    /// <summary>
+    /// Audio sent on the live socket since the provider last committed a turn,
+    /// for recovery when the socket dies (see <see cref="TakeUncommittedSpeech"/>),
+    /// and how much speech has gone out with nothing coming back. The shared
+    /// core's ledger locks internally. Mirrors macOS StreamingGapRecorder.
+    /// </summary>
+    private readonly CoreStreamingGapLedger _sent = new(
+        (uint)AppConfig.AudioSampleRate,
+        AppConfig.StreamingGapRecoverySeconds,
+        AppConfig.VadThreshold);
 
     /// <summary>
     /// Credentials captured at connect so a resume can reopen without another
@@ -91,8 +103,19 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
     /// Soniox rides the same relay and socket: the relay translates its tokens
     /// into Flux TurnInfo frames, so only the <c>engine</c> parameter differs.
     /// </summary>
-    internal static Uri RelayUri(FluxAudioLane lane, string languageHint, string engine = "deepgram_flux")
+    internal static Uri RelayUri(
+        FluxAudioLane lane,
+        string languageHint,
+        string engine = "deepgram_flux",
+        IReadOnlyList<string>? keyterms = null)
     {
+        // Vocabulary hints (SttVocabulary), Soniox lanes only: Deepgram bills them
+        // as a paid add-on, so its lanes use the free on-device correction
+        // instead. EscapeDataString encodes '+', which the relay's
+        // URLSearchParams would otherwise read as a space ("C++").
+        string terms = engine != "soniox" ? string.Empty : string.Concat((keyterms ?? SttVocabulary.Current)
+            .Take(SttVocabulary.MaxProviderTerms)
+            .Select(term => $"&keyterm={Uri.EscapeDataString(term)}"));
         var builder = new UriBuilder(SupabaseService.FluxRelayUrl)
         {
             Scheme = Uri.UriSchemeWss,
@@ -100,6 +123,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             Query = $"lane={Uri.EscapeDataString(lane.ToWireValue())}" +
                     $"&language={Uri.EscapeDataString(DeepgramFluxProtocol.NormalizeLanguage(languageHint))}" +
                     DeepgramFluxProtocol.EngineQuery(engine) +
+                    terms +
                     // Same region as the database (auth + lease run before accept).
                     $"&forceFunctionRegion={SupabaseService.DatabaseRegion}"
         };
@@ -147,6 +171,8 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             AllowSynchronousContinuations = false
         });
 
+        // A new socket starts a new account of what the provider has transcribed.
+        _sent.Clear();
         lock (_stateGate)
         {
             _novaTranscript.Reset();
@@ -187,6 +213,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
                 _lastRealSendAt = DateTime.UtcNow;
                 _lastAnySendAt = _lastRealSendAt;
                 EnqueueFrames(pending, queue);
+                if (pending.Length > 0) _sent.Record([.. pending]);
                 flushed = pending.Length;
             }
             if (flushed > 0)
@@ -239,7 +266,15 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             // being flushed by a resume.
             EnqueueFrames(samples, queue);
         }
+        _sent.Record([.. samples]);
     }
+
+    /// <summary>
+    /// Speech this lane sent that the provider never committed, trimmed to the
+    /// speech; empty when there is none. Read it when the lane is lost, before
+    /// the lane is disconnected.
+    /// </summary>
+    internal float[] TakeUncommittedSpeech() => [.. _sent.TakeUncommittedSpeech()];
 
     private static void EnqueueFrames(ReadOnlySpan<float> samples, Channel<byte[]> queue)
     {
@@ -282,6 +317,8 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
         {
             IsSuspended = true;
         }
+        // A suspended lane was idle; a resume starts a new account.
+        _sent.Clear();
         AppLogger.STT.Info(
             $"Flux lane suspended ({_lane.ToWireValue()}) — idle, meter stopped");
     }
@@ -484,6 +521,8 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
                 string? json = await ReceiveMessageAsync(socket, buffer, cancellationToken)
                     .ConfigureAwait(false);
                 if (json is null) return;
+                // Any frame proves the socket is alive.
+                _sent.MarkReply();
                 cancellationToken.ThrowIfCancellationRequested();
                 PublishProviderEvent(json);
             }
@@ -535,6 +574,20 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
         lock (_stateGate) fluxEvent = _engine == "nova_3" ? _novaTranscript.Parse(json) : DeepgramFluxProtocol.Parse(json);
         if (fluxEvent is null) return;
         if (fluxEvent.Type == DeepgramFluxEventType.Connected) IsConnected = true;
+        switch (fluxEvent.Type)
+        {
+            // The provider has now transcribed everything sent before it.
+            case DeepgramFluxEventType.TurnEnded:
+                _sent.MarkCommitted();
+                break;
+            // A turn it has opened but not ended: its audio is not yet judged.
+            case DeepgramFluxEventType.TurnStarted:
+            case DeepgramFluxEventType.Draft:
+            case DeepgramFluxEventType.EagerEnd:
+            case DeepgramFluxEventType.TurnResumed:
+                _sent.MarkTurnOpen();
+                break;
+        }
         EventReceived?.Invoke(fluxEvent);
     }
 
@@ -543,6 +596,7 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
         using var timer = new PeriodicTimer(SilenceFrameDuration / 2);
         while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
         {
+            AbortIfRepliesStalled();
             Channel<byte[]>? queue;
             lock (_stateGate)
             {
@@ -554,6 +608,26 @@ internal sealed class DeepgramFluxEngine : IAsyncDisposable
             }
             queue.Writer.TryWrite(new byte[RecommendedFrameSampleCount * sizeof(short)]);
         }
+    }
+
+    /// <summary>
+    /// An open socket that takes speech and answers nothing is dead. Aborting it
+    /// sends the lane down the normal disconnect path — the caller recovers the
+    /// open turn and falls back — instead of waiting for the socket to time out
+    /// with the question unheard. Mirrors macOS closeIfRepliesStalled.
+    /// </summary>
+    private void AbortIfRepliesStalled()
+    {
+        double silentFor = _sent.SpeechSecondsWithoutReply();
+        if (silentFor < AppConfig.StreamingReplyStallSpeechSeconds) return;
+        ClientWebSocket? socket;
+        lock (_stateGate) socket = _socket;
+        if (socket is null) return;
+        // Reset first so the next tick cannot abort it twice.
+        _sent.MarkReply();
+        _sent.MarkStalled();
+        AppLogger.STT.Error($"Flux lane ({_lane.ToWireValue()}) sent {silentFor:F0}s of speech with no reply — closing");
+        socket.Abort();
     }
 
     private bool ShouldQueueSilenceFrame(DateTime now)

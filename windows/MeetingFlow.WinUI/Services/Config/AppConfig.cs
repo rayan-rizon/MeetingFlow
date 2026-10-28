@@ -59,6 +59,13 @@ public static class AppConfig
     public const double FluxIdleSuspendSeconds = 15.0;
     /// <summary>Audio retained while suspended and replayed on resume, in seconds.</summary>
     public const double FluxResumePreRollSeconds = 1.5;
+    /// <summary>Audio a live lane keeps since its last committed turn, handed to the
+    /// batch transcriber if the socket dies. Mirrors macOS streamingGapRecoverySeconds.</summary>
+    public const double StreamingGapRecoverySeconds = 45;
+    /// <summary>Speech sent with no frame back for this long means the socket is open
+    /// but dead (Soniox lanes get a relay keepalive every 5s). Mirrors macOS
+    /// streamingReplyStallSpeechSeconds.</summary>
+    public const double StreamingReplyStallSpeechSeconds = 10;
     /// <summary>Retries when a resume races its own lease finalization (relay 409).
     /// With the linear backoff below the attempts span ~10s, the relay's one-stream
     /// guard window. Mirrors macOS AppConfig.fluxResumeMaxAttempts.</summary>

@@ -45,3 +45,16 @@ assertEquals(classifyProviderFailure(429, "slow down"), "PROVIDER_RATE_LIMITED")
 assertEquals(relayedStatus("PROVIDER_OUT_OF_CREDIT", 402), 402);
 
 console.log("provider failure relay tests passed");
+
+Deno.test("an incident log carries the provider's own reason, bounded", async () => {
+  const { providerFailureSummary } = await import("./provider-failure.ts");
+  const assert = await import("node:assert");
+  assert.strict.equal(
+    providerFailureSummary('{"error":{"code":402,"message":"Key credit limit exceeded"}}'),
+    "402: Key credit limit exceeded",
+  );
+  assert.strict.equal(providerFailureSummary('{"error":"Insufficient credits"}'), "Insufficient credits");
+  assert.strict.equal(providerFailureSummary("upstream\n  timed out"), "upstream timed out");
+  assert.strict.equal(providerFailureSummary(""), "(empty body)");
+  assert.strict.equal(providerFailureSummary("x".repeat(500)).length, 240);
+});
