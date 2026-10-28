@@ -19,6 +19,7 @@ import {
   X,
   type LucideIcon,
   ShieldAlert,
+  RotateCcw,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand-logo";
 import { cn } from "@/lib/utils";
@@ -102,6 +103,12 @@ const NAV: { label: string; items: NavItem[] }[] = [
         href: "/admin/billing",
         icon: ShieldAlert,
         hint: "Failed payments, disputes, free-tier refusals",
+      },
+      {
+        name: "Refunds",
+        href: "/admin/refunds",
+        icon: RotateCcw,
+        hint: "Requests checked against the refund policy",
       },
     ],
   },

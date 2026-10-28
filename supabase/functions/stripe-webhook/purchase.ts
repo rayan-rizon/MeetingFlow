@@ -6,7 +6,17 @@ export type ConfirmedPurchase = {
   amount_cents: number;
   currency: string;
   occurred_at: string;
+  /** What a promo code or coupon took off an invoice. Refunds treat it as final. */
+  discount_cents: number;
 };
+
+function invoiceDiscount(invoice: Record<string, any>): number {
+  const amounts = Array.isArray(invoice.total_discount_amounts) ? invoice.total_discount_amounts : [];
+  return amounts.reduce(
+    (sum: number, entry: any) => sum + (Number.isSafeInteger(entry?.amount) && entry.amount > 0 ? entry.amount : 0),
+    0,
+  );
+}
 
 // Called only after ownership and fulfillment have been validated by the webhook.
 // Subscriptions use invoice.paid alone; Checkout and its PaymentIntent must not
@@ -50,5 +60,6 @@ export function confirmedPurchase(
     amount_cents: amount,
     currency,
     occurred_at: new Date(eventCreated * 1000).toISOString(),
+    discount_cents: kind === "invoice" ? invoiceDiscount(object) : 0,
   };
 }

@@ -451,3 +451,187 @@ export async function clearFreeRefusal(
       : "Nothing to lift — the account is not refused this month.",
   };
 }
+
+/* ── Refunds ─────────────────────────────────────────────────────────────── */
+
+const TRANSACTION_PATTERN = /^(in|pi)_[A-Za-z0-9]+$/;
+
+/** The admin-facing message an edge function returned with a non-2xx status. */
+async function edgeErrorMessage(error: unknown): Promise<string | null> {
+  const context = (error as { context?: unknown })?.context;
+  if (!(context instanceof Response)) return null;
+  try {
+    const body = (await context.clone().json()) as { error?: unknown };
+    return typeof body.error === "string" && body.error.length <= 300 ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Refunds a payment through Stripe. Works on a customer's request or on any
+ * confirmed payment (a request that arrived by email): the edge function opens
+ * a request for it, locks it, refunds idempotently and, for a full refund of a
+ * subscription charge, cancels the subscription as the policy says.
+ */
+export async function refundPayment(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+
+  const requestId = str(formData, "request_id");
+  const transactionId = str(formData, "transaction_id");
+  if (requestId ? !UUID_PATTERN.test(requestId) : !TRANSACTION_PATTERN.test(transactionId)) {
+    return { status: "error", message: "This payment could not be identified. Refresh the queue and try again." };
+  }
+  const amountCents = usdInputToCents(str(formData, "amount"));
+  const maxCents = int(formData, "max_cents");
+  if (amountCents === null || amountCents <= 0) {
+    return fieldFailure("amount", "Enter an amount greater than zero with up to two decimal places.");
+  }
+  if (maxCents > 0 && amountCents > maxCents) {
+    return fieldFailure("amount", "That is more than is left to refund on this payment.");
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("admin-refund", {
+    body: {
+      ...(requestId ? { request_id: requestId } : { transaction_id: transactionId }),
+      amount_cents: amountCents,
+      note: str(formData, "note") || undefined,
+    },
+  });
+  if (error) {
+    const message = await edgeErrorMessage(error);
+    revalidatePath("/admin/refunds");
+    return message ? { status: "error", message } : actionFailure("refund this payment", error);
+  }
+  if (data?.refunded !== true) {
+    return actionFailure("confirm the refund", { message: "Stripe did not confirm the refund." });
+  }
+
+  revalidatePath("/admin/refunds");
+  revalidatePath("/admin/billing");
+  const currency = str(formData, "currency") === "BDT" ? "BDT" : "USD";
+  const amount = new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amountCents / 100);
+  if (typeof data.warning === "string") return { status: "success", message: data.warning };
+  return {
+    status: "success",
+    message: data.subscription_canceled
+      ? `Refunded ${amount} and cancelled the subscription.`
+      : `Refunded ${amount}. Stripe settles it in 5–10 business days.`,
+  };
+}
+
+export async function declineRefund(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+
+  const requestId = str(formData, "request_id");
+  if (!UUID_PATTERN.test(requestId)) {
+    return { status: "error", message: "This request could not be identified. Refresh the queue and try again." };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("admin_decline_refund", {
+    p_request: requestId,
+    p_note: str(formData, "note") || null,
+  });
+  if (error) return actionFailure("decline this refund", error);
+
+  revalidatePath("/admin/refunds");
+  return data === true
+    ? { status: "success", message: "Declined. The customer sees it in Billing." }
+    : { status: "error", message: "This request is no longer open. Refresh the queue." };
+}
+
+/**
+ * One form, two outcomes: `intent` picks refund or decline. With `send_email`
+ * on, the reply goes out only after the decision succeeded, so a customer is
+ * never told about a refund Stripe did not make.
+ */
+export async function decideRefund(
+  prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const decline = str(formData, "intent") === "decline";
+  const result = decline ? await declineRefund(prev, formData) : await refundPayment(prev, formData);
+  if (result.status !== "success" || formData.get("send_email") !== "on") return result;
+  const sent = await sendRefundEmail(prev, formData, decline ? "decline" : "approve");
+  return sent.status === "success"
+    ? { status: "success", message: `${result.message} ${sent.message}` }
+    : { status: "error", message: `${result.message} But the email failed: ${sent.message}` };
+}
+
+/** Has the AI read the customer's email and draft both replies. */
+export async function draftRefundReply(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+  const requestId = str(formData, "request_id");
+  const transactionId = str(formData, "transaction_id");
+  if (requestId ? !UUID_PATTERN.test(requestId) : !TRANSACTION_PATTERN.test(transactionId)) {
+    return { status: "error", message: "This payment could not be identified. Refresh and try again." };
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("admin-refund-assist", {
+    body: {
+      action: "draft",
+      ...(requestId ? { request_id: requestId } : { transaction_id: transactionId }),
+      message: str(formData, "message").slice(0, 5000),
+    },
+  });
+  if (error) return { status: "error", message: (await edgeErrorMessage(error)) ?? "The AI could not draft a reply. Try again." };
+  revalidatePath("/admin/refunds");
+  const rec = data?.ai?.recommendation;
+  return { status: "success", message: rec ? `Drafted. AI suggests: ${rec}. Review it in the queue.` : "Drafted." };
+}
+
+/** Sends (or re-sends after a failure) the reply for a decided request. */
+export async function sendRefundEmail(
+  _prev: ActionState,
+  formData: FormData,
+  kindOverride?: "approve" | "decline",
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+  const requestId = str(formData, "request_id");
+  const kind = kindOverride ?? (str(formData, "kind") === "decline" ? "decline" : "approve");
+  const subject = str(formData, "email_subject");
+  const body = String(formData.get("email_body") ?? "").trim();
+  if (!UUID_PATTERN.test(requestId)) return { status: "error", message: "This request could not be identified." };
+  if (!subject || !body) return fieldFailure(subject ? "email_body" : "email_subject", "The email needs a subject and a message.");
+  const supabase = await createClient();
+  const { data, error } = await supabase.functions.invoke("admin-refund-assist", {
+    body: { action: "send", request_id: requestId, kind, subject, body },
+  });
+  revalidatePath("/admin/refunds");
+  if (error) return { status: "error", message: (await edgeErrorMessage(error)) ?? "The email could not be sent." };
+  if (data?.demo) return { status: "success", message: "Demo address: email not sent (preview only)." };
+  return { status: "success", message: "Email sent." };
+}
+
+/** Sends the saved draft, marked [Test], to an address of the admin's choice. */
+export async function sendTestRefundEmail(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const denied = await assertAdmin();
+  if (denied) return denied;
+  const requestId = str(formData, "request_id");
+  const to = str(formData, "to").toLowerCase();
+  if (!UUID_PATTERN.test(requestId)) return { status: "error", message: "This request could not be identified." };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return fieldFailure("to", "Enter a valid email address.");
+  const supabase = await createClient();
+  const { error } = await supabase.functions.invoke("admin-refund-assist", {
+    body: { action: "test", request_id: requestId, kind: str(formData, "kind") === "decline" ? "decline" : "approve", to },
+  });
+  if (error) return { status: "error", message: (await edgeErrorMessage(error)) ?? "The test email could not be sent." };
+  return { status: "success", message: `Test sent to ${to}.` };
+}

@@ -447,7 +447,7 @@ export default async function AdminBillingPage() {
           </Blank>
         ) : (
           <Grid
-            minWidth={680}
+            minWidth={740}
             columns={[
               { key: "account", label: "Account" },
               { key: "product", label: "Product" },
@@ -455,6 +455,7 @@ export default async function AdminBillingPage() {
               { key: "amount", label: "Paid", align: "right" },
               { key: "transaction", label: "Transaction" },
               { key: "date", label: "Date", align: "right" },
+              { key: "refund", label: "", align: "right" },
             ]}
           >
             {purchases.map((p) => (
@@ -467,6 +468,11 @@ export default async function AdminBillingPage() {
                 </Cell>
                 <Cell className="max-w-[180px] truncate font-mono text-[11px] text-ink-faint">{p.transaction_id}</Cell>
                 <Cell align="right">{shortDate(p.occurred_at)}</Cell>
+                <Cell align="right">
+                  <Link href={`/admin/refunds?tx=${encodeURIComponent(p.transaction_id)}`} className="text-ink-tertiary hover:text-brand-300">
+                    Refund…
+                  </Link>
+                </Cell>
               </Row>
             ))}
           </Grid>

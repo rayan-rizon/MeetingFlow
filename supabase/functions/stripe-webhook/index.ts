@@ -744,6 +744,36 @@ async function handlePackReversal(
 }
 
 /**
+ * Keeps the refunded amount on our record of the payment, wherever the refund
+ * was made, so the refund queue never offers money that already went back.
+ * Packs are recorded by payment intent; subscription payments by invoice,
+ * found through the invoice payments list. Charges of the other product on
+ * this Stripe account match neither and are ignored.
+ */
+async function recordPurchaseRefund(
+  supabase: ReturnType<typeof createClient<any>>,
+  paymentIntentId: unknown,
+  refundedCents: number,
+): Promise<void> {
+  if (typeof paymentIntentId !== "string" || !paymentIntentId || refundedCents <= 0) return;
+  const record = async (transactionId: string) => {
+    const { data, error } = await supabase.rpc("record_purchase_refund", {
+      p_transaction_id: transactionId,
+      p_charge_refunded_cents: refundedCents,
+    });
+    if (error) throw new Error(`Refund record failed: ${error.message}`);
+    return data === true;
+  };
+  if (await record(paymentIntentId)) return;
+  const payments = await stripeGet(
+    `/invoice_payments?payment[type]=payment_intent&payment[payment_intent]=${encodeURIComponent(paymentIntentId)}&limit=1`,
+  );
+  const invoice = payments?.data?.[0]?.invoice;
+  const invoiceId = typeof invoice === "string" ? invoice : invoice?.id;
+  if (typeof invoiceId === "string" && invoiceId) await record(invoiceId);
+}
+
+/**
  * A disputed subscription payment ends the subscription at once: the customer
  * has asked their bank for the money back, so the period it paid for is not
  * owed, and letting it renew would only invite a second dispute. Stripe then
@@ -881,6 +911,7 @@ Deno.serve(async (req: Request) => {
         const amount = Number(charge.amount) || 0;
         const share = amount > 0 ? (Number(charge.amount_refunded) || 0) / amount : 0;
         await handlePackReversal(supabase, charge.payment_intent, share);
+        await recordPurchaseRefund(supabase, charge.payment_intent, Number(charge.amount_refunded) || 0);
         break;
       }
 
