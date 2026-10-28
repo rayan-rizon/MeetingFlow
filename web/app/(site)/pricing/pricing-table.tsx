@@ -111,7 +111,7 @@ function RollingPrice({
 }
 
 export function PricingTable({ dbPlans }: { dbPlans: DbPlan[] }) {
-  const [billing, setBilling] = useState<Billing>("monthly");
+  const [billing, setBilling] = useState<Billing>("annual");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const reduceMotion = useReducedMotion();
 

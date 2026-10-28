@@ -283,6 +283,8 @@ public sealed partial class SettingsWindow : Window
         ReferenceDocumentStore.Shared.Changed += OnReferenceDocumentsChanged;
         Closed += (_, _) => ReferenceDocumentStore.Shared.Changed -= OnReferenceDocumentsChanged;
         RootGrid.Loaded += (_, _) => RenderReferenceDocuments();
+        RootGrid.Loaded += (_, _) => FillMicPicker();
+        Closed += (_, _) => { StopMicTest(); StopSpeakerTest(); };
         RootGrid.Loaded += (_, _) => PlayEntrance();
         // Phone Companion: the card opens in one motion and the code arrives in place
         // (macOS parity) instead of placeholder → spinner row → card at another height.
@@ -374,6 +376,7 @@ public sealed partial class SettingsWindow : Window
         InitializeUpdateMotion();
         WireAppearanceSliders();
         InitializeSyncCard();
+        InitializeShortcuts();
         this.Closed += Window_Closed;
 
         // Initialize ComboBox selections once the visual tree is ready. Persona/profile
@@ -403,7 +406,6 @@ public sealed partial class SettingsWindow : Window
             SelectComboValue(WhisperModelBox, ViewModel.SelectedWhisperModel);
             SelectComboValue(ThemeBox, ViewModel.Theme);
             PauseBox.SelectedIndex = ViewModel.PauseIndex;
-            OverlayShortcutBox.SelectedItem = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId);
             if (ProfileBox is not null) ProfileBox.SelectedItem = ViewModel.ActiveProfile;
             if (RoutingModeBox is not null)
                 RoutingModeBox.SelectedIndex = ViewModel.SelectedTranscriptionRoutingIndex;
@@ -783,28 +785,19 @@ public sealed partial class SettingsWindow : Window
                 var preferred = MicrophoneRouting.PreferredCaptureDevice(enumerator);
                 capture = preferred is null ? new NAudio.CoreAudioApi.WasapiCapture() : new NAudio.CoreAudioApi.WasapiCapture(preferred);
             }
-            var isFloat = capture.WaveFormat.Encoding == NAudio.Wave.WaveFormatEncoding.IeeeFloat;
-            var channels = Math.Max(1, capture.WaveFormat.Channels);
+            // Sound above the room's background, not raw loudness: a fan used
+            // to fill the bar (shared core level_meter.rs, macOS parity).
+            var meter = new uniffi.meeting_flow_core.SpeechLevelMeter();
+            var format = capture.WaveFormat;
             capture.DataAvailable += (_, args) =>
             {
-                // Peak of channel 0 only: never converts, so multi-channel inputs cannot zero it.
-                double peak = 0;
-                var bytesPerSample = isFloat ? 4 : 2;
-                var frame = bytesPerSample * channels;
-                for (var offset = 0; offset + bytesPerSample <= args.BytesRecorded; offset += frame)
-                {
-                    var sample = isFloat
-                        ? Math.Abs(BitConverter.ToSingle(args.Buffer, offset))
-                        : Math.Abs(BitConverter.ToInt16(args.Buffer, offset) / 32768.0);
-                    if (sample > peak) peak = sample;
-                }
-                var db = 20 * Math.Log10(Math.Max(peak, 0.00001));
-                var level = Math.Clamp((db + 50) / 40, 0, 1);
+                var (rms, seconds) = ChannelZeroRms(args.Buffer, args.BytesRecorded, format);
+                var reading = meter.Push(rms, seconds);
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     if (_micTest is null) return;
-                    MicTestLevel.Value = level;
-                    if (level > 0.45 && !_micTestHeard)
+                    MicTestLevel.Value = reading.level;
+                    if (reading.isSpeech && !_micTestHeard)
                     {
                         _micTestHeard = true;
                         MicTestLabel.Text = "Hearing you";
@@ -843,6 +836,179 @@ public sealed partial class SettingsWindow : Window
             _micTestTimer.Tick += (_, _) => StopMicTest();
             _micTestTimer.Start();
         }
+    }
+
+    /// <summary>
+    /// RMS of channel 0 and the seconds the buffer covers. Never converts, so a
+    /// multi-channel input cannot zero it.
+    /// </summary>
+    private static (float Rms, float Seconds) ChannelZeroRms(byte[] buffer, int bytes, NAudio.Wave.WaveFormat format)
+    {
+        var isFloat = format.Encoding == NAudio.Wave.WaveFormatEncoding.IeeeFloat
+            || (format is NAudio.Wave.WaveFormatExtensible ext && ext.SubFormat == NAudio.Dmo.AudioMediaSubtypes.MEDIASUBTYPE_IEEE_FLOAT);
+        var bytesPerSample = Math.Max(1, format.BitsPerSample / 8);
+        var frame = bytesPerSample * Math.Max(1, format.Channels);
+        double sum = 0;
+        var count = 0;
+        for (var offset = 0; offset + bytesPerSample <= bytes; offset += frame)
+        {
+            double sample = isFloat && bytesPerSample == 4
+                ? BitConverter.ToSingle(buffer, offset)
+                : bytesPerSample == 2 ? BitConverter.ToInt16(buffer, offset) / 32768.0 : 0;
+            sum += sample * sample;
+            count++;
+        }
+        var rms = count == 0 ? 0 : (float)Math.Sqrt(sum / count);
+        var seconds = format.SampleRate > 0 ? (float)count / format.SampleRate : 0f;
+        return (rms, seconds);
+    }
+
+    // ── Microphone picker ─────────────────────────────────────────────────
+
+    private List<MicrophoneEndpoint> _micPickerDevices = new();
+    private bool _fillingMicPicker;
+
+    /// <summary>"System default (name)" then every active microphone; the saved pick is selected.</summary>
+    private void FillMicPicker()
+    {
+        _fillingMicPicker = true;
+        try
+        {
+            _micPickerDevices = MicrophoneRouting.InputDevices().ToList();
+            MicPickerBox.Items.Clear();
+            var defaultName = MicrophoneRouting.DefaultInputName();
+            MicPickerBox.Items.Add(defaultName is null ? "System default" : $"{defaultName} (default)");
+            foreach (var device in _micPickerDevices) MicPickerBox.Items.Add(device.Name);
+            var picked = AppPreferences.Shared.PickedMicrophoneId;
+            var index = _micPickerDevices.FindIndex(d => d.Id == picked);
+            MicPickerBox.SelectedIndex = index < 0 ? 0 : index + 1;
+        }
+        finally
+        {
+            _fillingMicPicker = false;
+        }
+    }
+
+    private void MicPickerBox_DropDownOpened(object? sender, object e)
+    {
+        if (MicPickerBox.Items.Count != _micPickerDevices.Count + 1) FillMicPicker();
+    }
+
+    private void MicPickerBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingMicPicker || MicPickerBox.SelectedIndex < 0) return;
+        var index = MicPickerBox.SelectedIndex;
+        AppPreferences.Shared.PickedMicrophoneId = index == 0 ? null : _micPickerDevices[index - 1].Id;
+        if (_micTest is not null)
+        {
+            StopMicTest();
+            MicTestButton_Click(MicTestButton, new RoutedEventArgs());
+        }
+    }
+
+    // ── Speaker test ──────────────────────────────────────────────────────
+
+    private NAudio.Wave.WasapiLoopbackCapture? _speakerTest;
+    private NAudio.Wave.WasapiOut? _speakerTone;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _speakerTestTimer;
+    private bool _speakerTestHeard;
+
+    /// <summary>
+    /// Plays three short tones and listens to the playback device the way a
+    /// meeting hears the other side (macOS SpeakerTestMeter), so a wrong output
+    /// device shows before the call instead of during it.
+    /// </summary>
+    private void SpeakerTestButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_speakerTest is not null || App.Current?.IsMicrophoneCapturing == true) return;
+        try
+        {
+            var meter = new uniffi.meeting_flow_core.SpeechLevelMeter();
+            var capture = new NAudio.Wave.WasapiLoopbackCapture();
+            var format = capture.WaveFormat;
+            capture.DataAvailable += (_, args) =>
+            {
+                var (rms, seconds) = ChannelZeroRms(args.Buffer, args.BytesRecorded, format);
+                var reading = meter.Push(rms, seconds);
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (_speakerTest is null) return;
+                    SpeakerTestLevel.Value = reading.level;
+                    if (reading.isSpeech) _speakerTestHeard = true;
+                });
+            };
+            _speakerTest = capture;
+            _speakerTestHeard = false;
+            capture.StartRecording();
+
+            // Three short tones: 0.35 s each, 0.65 s apart.
+            static NAudio.Wave.ISampleProvider Beep(int delayMs) =>
+                new NAudio.Wave.SampleProviders.OffsetSampleProvider(new NAudio.Wave.SampleProviders.SignalGenerator(48000, 1)
+                {
+                    Frequency = 880,
+                    Gain = 0.25,
+                    Type = NAudio.Wave.SampleProviders.SignalGeneratorType.Sin,
+                })
+                {
+                    DelayBy = TimeSpan.FromMilliseconds(delayMs),
+                    Take = TimeSpan.FromMilliseconds(350),
+                };
+            var beeps = new NAudio.Wave.SampleProviders.ConcatenatingSampleProvider(new[] { Beep(400), Beep(650), Beep(650) });
+            _speakerTone = new NAudio.Wave.WasapiOut();
+            _speakerTone.Init(new NAudio.Wave.SampleProviders.SampleToWaveProvider(beeps));
+            _speakerTone.Play();
+
+            SpeakerTestLabel.Visibility = Visibility.Collapsed;
+            SpeakerTestPanel.Visibility = Visibility.Visible;
+            SpeakerTestButton.Visibility = Visibility.Collapsed;
+
+            _speakerTestTimer = DispatcherQueue.CreateTimer();
+            _speakerTestTimer.Interval = TimeSpan.FromSeconds(3.6);
+            _speakerTestTimer.IsRepeating = false;
+            _speakerTestTimer.Tick += (_, _) =>
+            {
+                var heard = _speakerTestHeard;
+                StopSpeakerTest();
+                ShowSpeakerTestResult(heard ? "Heard it" : "Nothing came through", heard ? "StatusSuccess" : "StatusWarning");
+            };
+            _speakerTestTimer.Start();
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Speaker test failed: {ex.Message}");
+            StopSpeakerTest();
+            ShowSpeakerTestResult("Couldn't open the speaker audio", "StatusWarning");
+        }
+    }
+
+    private void ShowSpeakerTestResult(string text, string brushKey)
+    {
+        SpeakerTestLabel.Text = text;
+        SpeakerTestLabel.Foreground = SafeBrush(brushKey);
+        SpeakerTestLabel.Visibility = Visibility.Visible;
+    }
+
+    private void StopSpeakerTest()
+    {
+        _speakerTestTimer?.Stop();
+        _speakerTestTimer = null;
+        var tone = _speakerTone;
+        _speakerTone = null;
+        if (tone is not null)
+        {
+            try { tone.Stop(); } catch { }
+            tone.Dispose();
+        }
+        var capture = _speakerTest;
+        _speakerTest = null;
+        if (capture is not null)
+        {
+            try { capture.StopRecording(); } catch { }
+            capture.Dispose();
+        }
+        SpeakerTestLevel.Value = 0;
+        SpeakerTestPanel.Visibility = Visibility.Collapsed;
+        SpeakerTestButton.Visibility = Visibility.Visible;
     }
 
     /// <summary>A themed brush that never throws when the key is missing.</summary>
@@ -955,18 +1121,6 @@ public sealed partial class SettingsWindow : Window
         if (_initializingSelections) return;
         if (MeetingAudioLangBox?.SelectedItem is string value)
             ViewModel.SetMeetingAudioLanguage(value);
-    }
-
-    private void OverlayShortcutBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_initializingSelections || OverlayShortcutBox.SelectedItem is not OverlayShortcut shortcut) return;
-        var changed = ((App)Application.Current).TryChangeOverlayShortcut(shortcut.Id);
-        OverlayShortcutError.Text = changed ? string.Empty : "This shortcut is used by another app. Choose a different one.";
-        OverlayShortcutError.Visibility = changed ? Visibility.Collapsed : Visibility.Visible;
-        if (changed) return;
-        _initializingSelections = true;
-        try { OverlayShortcutBox.SelectedItem = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId); }
-        finally { _initializingSelections = false; }
     }
 
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

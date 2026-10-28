@@ -1142,7 +1142,7 @@ private struct PreviewStep: View {
             VStack(spacing: 8) {
                 demoStep(icon: "1.circle.fill", text: "Click **Start Meeting** in the control bar", active: animStep >= 1)
                 demoStep(icon: "2.circle.fill", text: "Speak naturally — AI answers appear automatically", active: animStep >= 3)
-                demoStep(icon: "3.circle.fill", text: "Press **\(ToggleHotkeyBinding.current.displayName)** to show/hide the overlay anytime", active: animStep >= 5)
+                demoStep(icon: "3.circle.fill", text: "Press **\(ShortcutCatalog.label("toggle"))** to show/hide the overlay anytime", active: animStep >= 5)
             }
         }
         .onAppear {

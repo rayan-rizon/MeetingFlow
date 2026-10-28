@@ -15,6 +15,11 @@ public struct AudioModelSettingsView: View {
     @ObservedObject private var sttService = STTService.shared
     @StateObject private var whisperState = WhisperState.shared
     @StateObject private var micTest = MicrophoneTestMeter()
+    @StateObject private var speakerTest = SpeakerTestMeter()
+    @StateObject private var liveMicLevel = LiveLevelMeter()
+    @StateObject private var liveSpeakerLevel = LiveLevelMeter()
+    @State private var inputDevices: [MicrophoneRouting.Device] = []
+    @State private var pickedMicrophone = MicrophoneRouting.pickedUID ?? ""
 
     // Transcription & Audio settings
     @AppStorage("transcriptionEngine")    private var transcriptionEngine = TranscriptionEngine.whisper.rawValue
@@ -26,6 +31,7 @@ public struct AudioModelSettingsView: View {
     @AppStorage(MeetingDetectionService.autoDetectKey) private var autoDetectMeetings = true
     @AppStorage(MeetingDetectionService.muteAwareKey) private var pauseMicWhenMuted = true
     @State private var accessibilityTrusted = CallMuteReader.isTrusted
+    @State private var waitingForAccessibility = false
     
     // AI Model settings
     @AppStorage("selectedModel")          private var selectedModel = AppConfig.primaryGeminiModel.rawValue
@@ -54,11 +60,7 @@ public struct AudioModelSettingsView: View {
                                 .font(.system(size: 13, weight: .semibold))
                             // Which input is in use. A wrong default (a webcam
                             // mic, a disconnected headset) was invisible here.
-                            Text(MicrophoneTestMeter.currentInputName.map { "Your voice · \($0)" } ?? "Your voice")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.settingsSecondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
+                            microphonePicker
                         }
                         Spacer()
 
@@ -72,30 +74,6 @@ public struct AudioModelSettingsView: View {
                             color: microphoneAccent,
                             filled: sttService.isListening
                         )
-                    }
-                    .padding(10)
-
-                    // Opening a Bluetooth headset's mic drops its playback into
-                    // call mode, so videos and music cut out during a meeting.
-                    HStack(spacing: 12) {
-                        Image(systemName: "headphones")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.settingsSecondary)
-                            .frame(width: 28, height: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Use the Mac's mic with Bluetooth headphones")
-                                .font(.system(size: 13, weight: .medium))
-                            Text("Avoids the low-quality call mode a Bluetooth mic forces on headphones.")
-                                .font(.system(size: 11))
-                                .foregroundStyle(Color.settingsSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer()
-                        Toggle("", isOn: $avoidBluetoothMicrophone)
-                            .toggleStyle(.switch)
-                            .labelsHidden()
-                            .controlSize(.small)
-                            .accessibilityLabel("Use the Mac's mic with Bluetooth headphones")
                     }
                     .padding(10)
 
@@ -126,35 +104,47 @@ public struct AudioModelSettingsView: View {
                     .padding(10)
 
                     settingsSwitchRow(
-                        icon: "video.badge.waveform",
-                        title: "Ask to start when a call begins",
-                        detail: "When Zoom, Teams, Webex or a Google Meet tab starts using the microphone, a small prompt offers to start. Hidden from screen sharing while stealth is on.",
-                        isOn: $autoDetectMeetings
-                    )
-                    .onChange(of: autoDetectMeetings) { _, _ in MeetingDetectionService.shared.wake() }
-
-                    settingsSwitchRow(
                         icon: "mic.slash",
                         title: "Pause my mic while I'm muted",
-                        detail: accessibilityTrusted
-                            ? "Stops transcribing (and paying for) your microphone while you're muted in Zoom, Teams or Webex, or muted on the Mac. The other side keeps transcribing. If the mute state is unclear, your mic stays on."
-                            : "Works now when your Mac's input is muted. To follow the mute button in Zoom, Teams or Webex, allow Accessibility access.",
+                        detail: pauseMicDetail,
                         isOn: $pauseMicWhenMuted
-                    )
-                    if pauseMicWhenMuted && !accessibilityTrusted {
-                        HStack {
-                            Spacer()
-                            Button("Allow Accessibility…") {
+                    ) {
+                        // Zoom, Teams and Webex mute buttons are read through
+                        // Accessibility; Mac input mute works without it.
+                        if pauseMicWhenMuted && !accessibilityTrusted {
+                            Button(waitingForAccessibility ? "Waiting…" : "Allow…") {
                                 CallMuteReader.requestAccess()
-                                Task {
-                                    try? await Task.sleep(for: .seconds(3))
-                                    accessibilityTrusted = CallMuteReader.isTrusted
-                                }
+                                watchForAccessibilityGrant()
                             }
                             .buttonStyle(.pill)
+                            .controlSize(.small)
+                            .help("Lets Meeting Flow see the mute button in Zoom, Teams and Webex")
                         }
-                        .padding(.horizontal, 10)
                     }
+
+                    // Opening a Bluetooth headset's mic drops its playback into
+                    // call mode, so videos and music cut out during a meeting.
+                    HStack(spacing: 12) {
+                        Image(systemName: "headphones")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.settingsSecondary)
+                            .frame(width: 28, height: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Use the Mac mic with Bluetooth headphones")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("Keeps headphone sound clear during calls.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.settingsSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer()
+                        Toggle("", isOn: $avoidBluetoothMicrophone)
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                            .controlSize(.small)
+                            .accessibilityLabel("Use the Mac mic with Bluetooth headphones")
+                    }
+                    .padding(10)
 
                     if !microphoneGranted {
                         HStack(alignment: .top, spacing: 8) {
@@ -198,7 +188,7 @@ public struct AudioModelSettingsView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("System Audio")
                                 .font(.system(size: 13, weight: .semibold))
-                            Text("Speaker's voice (Zoom/Meet/Teams)")
+                            Text("The other side's voice")
                                 .font(.system(size: 11))
                                 .foregroundStyle(Color.settingsSecondary)
                         }
@@ -207,6 +197,9 @@ public struct AudioModelSettingsView: View {
                         // The pill reports what capture is actually doing; the switch
                         // records what the user asked for. Showing only the switch
                         // made a failed start read as if speaker audio were live.
+                        if enableSystemAudio {
+                            speakerLevelControl
+                        }
                         statusPill(
                             text: systemAudioStatus.shortLabel,
                             color: systemAudioAccent,
@@ -297,13 +290,23 @@ public struct AudioModelSettingsView: View {
                             .font(.system(size: 11))
                             .foregroundStyle(.statusInfo.opacity(0.8))
                             .padding(.top, 1)
-                        Text("Captures the speaker's voice. Needs Screen & System Audio Recording permission.")
+                        Text("Needs Screen & System Audio Recording permission.")
                             .font(.system(size: 11))
                             .foregroundStyle(Color.settingsSecondary)
                             .lineSpacing(2)
                     }
                     .padding(.top, 12)
                     .padding(.horizontal, 4)
+
+                    Divider().opacity(0.3).padding(.vertical, 4)
+
+                    settingsSwitchRow(
+                        icon: "video.badge.waveform",
+                        title: "Offer to start when a call begins",
+                        detail: "Zoom, Teams, Webex or Google Meet.",
+                        isOn: $autoDetectMeetings
+                    )
+                    .onChange(of: autoDetectMeetings) { _, _ in MeetingDetectionService.shared.wake() }
                 }
                 .animation(.easeInOut(duration: 0.22), value: systemAudioStatus.state)
             }
@@ -477,11 +480,20 @@ public struct AudioModelSettingsView: View {
         .onAppear {
             enforceAllowedModelSelection()
         }
-        .onDisappear { micTest.stop() }
-        .onChange(of: sttService.isListening) { _, listening in
-            if listening { micTest.stop() }
+        .onDisappear {
+            micTest.stop()
+            speakerTest.stop()
         }
+        .onChange(of: sttService.isListening) { _, listening in
+            if listening {
+                micTest.stop()
+                speakerTest.stop()
+            }
+        }
+        .onChange(of: sttService.micLevel) { _, rms in liveMicLevel.feed(rms: rms) }
+        .onChange(of: sttService.systemAudioLevel) { _, rms in liveSpeakerLevel.feed(rms: rms) }
         .animation(.easeOut(duration: 0.18), value: micTest.isRunning)
+        .animation(.easeOut(duration: 0.18), value: speakerTest.isRunning)
         .onChange(of: subscriptionService.allowedModels) { _, _ in
             enforceAllowedModelSelection()
         }
@@ -672,7 +684,28 @@ public struct AudioModelSettingsView: View {
         }
     }
 
+    /// The grant happens in System Settings, so watch for it for two minutes
+    /// after the button is pressed and update the row when it lands.
+    private func watchForAccessibilityGrant() {
+        waitingForAccessibility = true
+        Task { @MainActor in
+            for _ in 0..<120 {
+                try? await Task.sleep(for: .seconds(1))
+                if CallMuteReader.isTrusted { break }
+            }
+            accessibilityTrusted = CallMuteReader.isTrusted
+            waitingForAccessibility = false
+        }
+    }
+
     private func settingsSwitchRow(icon: String, title: String, detail: String, isOn: Binding<Bool>) -> some View {
+        settingsSwitchRow(icon: icon, title: title, detail: detail, isOn: isOn) { EmptyView() }
+    }
+
+    private func settingsSwitchRow<Accessory: View>(
+        icon: String, title: String, detail: String, isOn: Binding<Bool>,
+        @ViewBuilder accessory: () -> Accessory
+    ) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 13))
@@ -687,6 +720,7 @@ public struct AudioModelSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer()
+            accessory()
             Toggle("", isOn: isOn)
                 .toggleStyle(.switch)
                 .labelsHidden()
@@ -695,13 +729,22 @@ public struct AudioModelSettingsView: View {
         }
         .padding(10)
         .onAppear { accessibilityTrusted = CallMuteReader.isTrusted }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            accessibilityTrusted = CallMuteReader.isTrusted
+        }
     }
 
     private var transcribeMicrophoneDetail: String {
-        if transcribeMicrophone { return "Off shows only the speaker's transcript." }
+        if transcribeMicrophone { return "Turn off to show only the other side." }
         return enableSystemAudio
-            ? "Only the speaker is transcribed. Answers won't see what you said."
-            : "Needs System Audio. Your voice is still transcribed until it's on."
+            ? "Only the other side is transcribed."
+            : "Needs System Audio on to take effect."
+    }
+
+    private var pauseMicDetail: String {
+        if accessibilityTrusted { return "Saves credits while you're muted. If unsure, it keeps listening." }
+        if waitingForAccessibility { return "Turn on Meeting Flow in System Settings." }
+        return "Works with Mac mute. Allow to follow Zoom, Teams and Webex."
     }
 
     private var systemAudioIconName: String {
@@ -883,7 +926,7 @@ public struct AudioModelSettingsView: View {
     private var microphoneLevelControl: some View {
         if sttService.isListening {
             // A meeting already owns the microphone: show its live level.
-            MicrophoneLevelBar(level: min(1, max(0, sttService.micLevel / 0.04)))
+            MicrophoneLevelBar(level: liveMicLevel.level)
         } else if micTest.isRunning {
             HStack(spacing: 8) {
                 MicrophoneLevelBar(level: micTest.level)
@@ -899,6 +942,82 @@ public struct AudioModelSettingsView: View {
                 .controlSize(.small)
                 .help("Check the microphone level for a few seconds")
                 .accessibilityLabel("Test microphone")
+        }
+    }
+
+    /// The device recording, as a compact menu in the Microphone row: the
+    /// system default or a picked microphone.
+    private var microphonePicker: some View {
+        Menu {
+            Picker("Microphone", selection: $pickedMicrophone) {
+                Text(MicrophoneRouting.defaultInputDevice().map { "System default (\($0.name))" } ?? "System default")
+                    .tag("")
+                Divider()
+                ForEach(inputDevices, id: \.uid) { device in
+                    Text(device.name).tag(device.uid)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            MicrophoneMenuLabel(name: MicrophoneTestMeter.currentInputName ?? "Choose microphone")
+                .id(pickedMicrophone)
+        }
+        // `.button` + `.plain` draws the label exactly as written; borderless
+        // menus restyle it and put the arrow first (see PillPicker).
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Choose which microphone Meeting Flow records")
+        .accessibilityLabel("Microphone")
+        .accessibilityValue(MicrophoneTestMeter.currentInputName ?? "")
+        .onAppear { inputDevices = MicrophoneRouting.inputDevices() }
+        .onChange(of: pickedMicrophone) { _, uid in
+            MicrophoneRouting.pickedUID = uid.isEmpty ? nil : uid
+            if micTest.isRunning {
+                micTest.stop()
+                micTest.start()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var speakerLevelControl: some View {
+        if sttService.isListening {
+            MicrophoneLevelBar(level: liveSpeakerLevel.level, label: "Speaker audio level")
+        } else if speakerTest.isRunning {
+            HStack(spacing: 8) {
+                MicrophoneLevelBar(level: speakerTest.level, label: "Speaker audio level")
+                Text("Playing a sound…")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 92, alignment: .leading)
+            }
+            .transition(.opacity)
+        } else {
+            HStack(spacing: 8) {
+                switch speakerTest.outcome {
+                case .heard:
+                    Label("Heard it", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Color.statusSuccess)
+                case .silent:
+                    Label("Nothing came through", systemImage: "exclamationmark.circle.fill")
+                        .foregroundStyle(Color.brandOrange)
+                        .help("Check the output device and its volume, then test again")
+                case .noPermission:
+                    Label("Needs permission", systemImage: "lock.fill")
+                        .foregroundStyle(Color.brandOrange)
+                case .none:
+                    EmptyView()
+                }
+                Button("Test") { speakerTest.start() }
+                    .buttonStyle(.pill)
+                    .controlSize(.small)
+                    .help("Plays a short sound and checks Meeting Flow hears it")
+                    .accessibilityLabel("Test speaker audio")
+            }
+            .font(.system(size: 10.5, weight: .medium))
+            .labelStyle(.titleAndIcon)
         }
     }
 
@@ -1084,5 +1203,37 @@ private struct PressableCardStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// The microphone name under "Microphone", drawn as a small tinted capsule
+/// with up/down arrows so it reads as a menu, not a caption. The text lines up
+/// with the title above; the capsule extends into the gutter.
+private struct MicrophoneMenuLabel: View {
+    let name: String
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 8, weight: .bold))
+                .opacity(0.7)
+        }
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(Color.primary.opacity(isHovered ? 0.9 : 0.72))
+        .padding(.horizontal, 7)
+        .padding(.vertical, 2.5)
+        .background(
+            Capsule().fill(PillChrome.fill(colorScheme).opacity(isHovered ? 1.4 : 1))
+        )
+        .overlay(Capsule().stroke(PillChrome.stroke(colorScheme), lineWidth: 0.6))
+        .padding(.leading, -7)
+        .contentShape(Capsule())
+        .onHover { isHovered = $0 }
+        .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }

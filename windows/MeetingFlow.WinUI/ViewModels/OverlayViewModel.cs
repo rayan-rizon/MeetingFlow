@@ -257,8 +257,15 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         switch (e.PropertyName)
         {
             case nameof(AppPreferences.OverlayShortcutId):
+            case nameof(AppPreferences.ShortcutBindingsJson):
+                // A key moved: every label that names one is stale.
                 OnPropertyChanged(nameof(OverlayShortcutHint));
                 OnPropertyChanged(nameof(EmptyStateTip));
+                OnPropertyChanged(nameof(MeetingButtonTooltip));
+                OnPropertyChanged(nameof(PauseButtonTooltip));
+                OnPropertyChanged(nameof(ShortcutGroups));
+                OnPropertyChanged(nameof(ShortcutGroupsLeft));
+                OnPropertyChanged(nameof(ShortcutGroupsRight));
                 break;
             case nameof(AppPreferences.HighlightKeyLines):
                 OnPropertyChanged(nameof(HighlightKeyLines));
@@ -758,7 +765,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     public LiveAssistService LiveAssist => LiveAssistService.Shared;
     public bool ShowGlanceBullets => !IsGenerating && LiveAssist.ShowGlanceBullets;
     public bool ShowFullResponse => !ShowGlanceBullets;
-    public string OverlayShortcutHint => $"Use {OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId).DisplayName} to show/hide";
+    public string OverlayShortcutHint => $"Use {ShortcutCatalog.Label("toggle")} to show/hide";
 
     private void NotifyGlancePresentationChanged()
     {
@@ -1224,7 +1231,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     /// Option glyph \u2014 which is not a Windows key and does not match what HotkeyService registers.
     /// </summary>
     public string EmptyStateTip =>
-        $"Tip: Use {OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId).DisplayName} to show or hide the transcript panel";
+        $"Tip: Use {ShortcutCatalog.Label("toggle")} to show or hide the transcript panel";
 
     public string StatusLabel =>
         IsUserPaused ? "Listening paused" :
@@ -1910,7 +1917,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>The same groups Settings lists, from <see cref="ShortcutCatalog"/>.</summary>
-    public IReadOnlyList<ShortcutGroup> ShortcutGroups => ShortcutCatalog.Groups(AppPreferences.Shared.OverlayShortcutId);
+    public IReadOnlyList<ShortcutGroup> ShortcutGroups => ShortcutCatalog.Groups();
     /// <summary>Anytime and screen-panel shortcuts, the cheat sheet's left column (macOS layout).</summary>
     public IReadOnlyList<ShortcutGroup> ShortcutGroupsLeft => [.. ShortcutGroups.Where(group => group.Scope != ShortcutScope.Meeting)];
     public IReadOnlyList<ShortcutGroup> ShortcutGroupsRight => [.. ShortcutGroups.Where(group => group.Scope == ShortcutScope.Meeting)];

@@ -44,6 +44,7 @@ struct MeetingReportView: View {
     @ObservedObject private var reportService = MeetingReportService.shared
     @ObservedObject private var store = SessionStore.shared
     @Environment(\.colorScheme) private var colorScheme
+    @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Drives the one-time entrance: sections rise in, the ring and bars draw,
@@ -804,7 +805,12 @@ struct MeetingReportView: View {
             .background {
                 ZStack {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(presentation == .embedded ? Color.settingsSurface : Color.adaptiveBackground)
+                        .fill(presentation == .embedded
+                              ? Color.settingsSurface
+                              : (colorScheme == .dark
+                                  ? Color(red: 0.07, green: 0.07, blue: 0.09)
+                                  : Color(red: 0.98, green: 0.98, blue: 0.99))
+                                .opacity(OverlaySurface.cardAlpha(overlayOpacity)))
 
                     if accent {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)

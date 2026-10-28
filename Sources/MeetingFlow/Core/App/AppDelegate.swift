@@ -812,6 +812,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             ResponseManager.shared.prepareForMeetingStart()
             STTService.shared.startListening()
+            if NetworkMonitorService.shared.isOnline, !SubscriptionService.shared.canStartBillableRequest {
+                STTService.shared.warningMessage = STTService.aiLimitedWarning
+            }
             MicrophoneMuteMonitor.shared.start()
             AppLogger.audio.info("✅ Audio pipeline started — isCapturing=\(capture.isCapturing) isListening=\(STTService.shared.isListening)")
             return true

@@ -82,9 +82,8 @@ struct ControlBarView: View {
     /// Ultra-compact pill: logo, the live meeting (when one is running), expand.
     private var minimizedBar: some View {
         HStack(spacing: Self.pillInset) {
-            // App logo — also the window's drag handle. Its backplate is
-            // `size + 12`, i.e. `pillControlSize`.
-            DraggableLogoView(size: Self.pillControlSize - 12)
+            // App logo. Its backplate is `size + 12`, i.e. `pillControlSize`.
+            BarLogoView(size: Self.pillControlSize - 12)
 
             if sttService.isListening {
                 // Elapsed time and a stop control stay reachable while minimized.
@@ -103,11 +102,11 @@ struct ControlBarView: View {
                         )
                         .symbolEffect(.pulse, isActive: !reduceMotion)
                         .animation(.easeInOut(duration: 0.25), value: liveAssist.hasUnseenAnswer)
-                        .help(liveAssist.hasUnseenAnswer ? "An AI answer is ready" : "Recording")
                     if let startedAt = sttService.listeningStartedAt {
                         MeetingElapsedLabel(startedAt: startedAt)
                     }
                 }
+                .allowsHitTesting(false)
                 // Takes up the spare width, so the outer insets stay even
                 // however long the timer reads.
                 .frame(maxWidth: .infinity)
@@ -160,6 +159,8 @@ struct ControlBarView: View {
             maxHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: true),
             alignment: .center
         )
+        // Press and drag anywhere that isn't a button to move the pill.
+        .movesWindowOnDrag()
         // Double-clicking anywhere on the pill also brings the overlay back.
         .contentShape(Rectangle())
         .onTapGesture(count: 2, perform: toggleMinimize)
@@ -199,6 +200,8 @@ struct ControlBarView: View {
                 maxHeight: OverlayWindowLayout.visibleBarHeight(isMinimized: false),
                 alignment: .leading
             )
+            // Press and drag anywhere that isn't a button to move the overlay.
+            .movesWindowOnDrag()
             .transition(.opacity.combined(with: .scale(scale: 0.96)))
     }
 
@@ -224,8 +227,8 @@ struct ControlBarView: View {
 
     private var controlBarContentBody: some View {
         HStack(spacing: Self.itemSpacing) {
-            // App logo — also the window's drag handle.
-            DraggableLogoView(size: 24)
+            // App logo.
+            BarLogoView(size: 24)
 
             ZStack {
                 if authService.isLoading {
@@ -409,6 +412,7 @@ struct ControlBarView: View {
             // menu bar, or hotkey) and survives the view being rebuilt.
             if sttService.isListening, showsElapsedTime, let startedAt = sttService.listeningStartedAt {
                 MeetingElapsedLabel(startedAt: startedAt)
+                    .allowsHitTesting(false)
                     .transition(.opacity.combined(with: .move(edge: .leading)))
             }
 
@@ -418,6 +422,7 @@ struct ControlBarView: View {
             Divider()
                 .frame(height: 20)
                 .opacity(0.55)
+                .allowsHitTesting(false)
             
             // Clear Transcript
             controlButton(
@@ -444,7 +449,7 @@ struct ControlBarView: View {
                 title: isTranscriptVisible ? "Hide Transcript" : "Show Transcript",
                 titleVariants: ["Show Transcript", "Hide Transcript"],
                 icon: isTranscriptVisible ? "text.bubble.fill" : "text.bubble",
-                helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (\(ToggleHotkeyBinding.current.displayName))",
+                helpText: "\(isTranscriptVisible ? "Hide" : "Show") the live transcript and AI answers (\(ShortcutCatalog.label("toggle")))",
                 badge: liveAssist.hasUnseenAnswer && !isTranscriptVisible ? "An AI answer is ready" : nil
             ) {
                 NotificationCenter.default.post(name: .toggleTranscript, object: nil)
@@ -493,6 +498,7 @@ struct ControlBarView: View {
             Divider()
                 .frame(height: 20)
                 .opacity(0.55)
+                .allowsHitTesting(false)
 
             profileChipButton
                 .buttonStyle(.plain)
@@ -706,14 +712,6 @@ struct ControlBarView: View {
     }
 }
 
-/// The logo doubles as the bar's drag handle — press and drag it to move the
-/// floating panel, the same way a title bar works. It used to be a dedicated
-/// full-width invisible lane between the button clusters; that meant an
-/// unexplained empty gap sat in the middle of the bar even when dragging was
-/// never the point of looking at that space. Anchoring the drag hit-target to
-/// the logo instead frees that space for normal, predictable layout, and
-/// clicking the one element that isn't already a button is the discoverable
-/// place to expect a drag handle.
 /// Press feedback for the pill's circles: a small dip on mouse-down, so the
 /// click registers before the panel starts resizing.
 private struct PillPressStyle: ButtonStyle {
@@ -724,7 +722,10 @@ private struct PillPressStyle: ButtonStyle {
     }
 }
 
-private struct DraggableLogoView: View {
+/// The logo is a drag handle like the rest of the bar (see `movesWindowOnDrag`).
+/// The mark itself takes the hit-test, so the bar's background lane can't see a
+/// press on it; it carries its own lane over its footprint.
+private struct BarLogoView: View {
     let size: CGFloat
 
     /// Matches `AppLogoMarkView`'s circular backplate (`size + 12`), so the
@@ -734,33 +735,12 @@ private struct DraggableLogoView: View {
     var body: some View {
         AppLogoMarkView(size: size)
             .overlay(
-                ControlBarWindowDragLane()
+                WindowDragLane()
                     .frame(width: footprint, height: footprint)
             )
             .help("Drag to move")
             .accessibilityLabel("Meeting Flow")
             .accessibilityHint("Drag to move the control bar")
-    }
-}
-
-/// macOS 14-compatible, intentionally narrow window-drag bridge. macOS 15's
-/// `WindowDragGesture` has the same role but is not available to this app's
-/// macOS 14 deployment target.
-private struct ControlBarWindowDragLane: NSViewRepresentable {
-    func makeNSView(context: Context) -> DragLaneView {
-        DragLaneView()
-    }
-
-    func updateNSView(_ nsView: DragLaneView, context: Context) {}
-
-    final class DragLaneView: NSView {
-        override var isOpaque: Bool { false }
-
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-        override func mouseDown(with event: NSEvent) {
-            window?.performDrag(with: event)
-        }
     }
 }
 

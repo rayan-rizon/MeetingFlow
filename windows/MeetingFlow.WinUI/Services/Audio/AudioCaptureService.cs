@@ -34,6 +34,20 @@ public sealed class AudioCaptureService : IDisposable
 
     public bool IsCapturing { get; private set; }
 
+    public AudioCaptureService()
+    {
+        // A microphone picked in Settings mid-meeting is reopened at once (macOS
+        // pickedMicrophoneChanged).
+        AppPreferences.Shared.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(AppPreferences.PickedMicrophoneId) || !IsCapturing) return;
+            AppLogger.Audio.Info("Picked microphone changed; reopening capture");
+            Stop();
+            try { _ = StartAsync(); }
+            catch (Exception ex) { AppLogger.Audio.Warning($"Reopening the microphone failed: {ex.Message}"); }
+        };
+    }
+
     /// <summary>Latest RMS energy level (for UI meters).</summary>
     public float CurrentLevel { get; private set; }
 

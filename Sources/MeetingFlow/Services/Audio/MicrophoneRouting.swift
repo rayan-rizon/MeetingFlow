@@ -1,8 +1,11 @@
 import AVFoundation
 import CoreAudio
 import Foundation
+import MeetingFlowCore
 
-/// Which microphone the meeting records from.
+/// Which microphone the meeting records from: the one picked in Settings
+/// while it is connected, otherwise the system default (rules shared with
+/// Windows in `input_device_choice.rs`).
 ///
 /// Opening a Bluetooth headset's microphone switches the headset from music
 /// quality (A2DP) into call mode (HFP). Playback cuts out while it switches and
@@ -12,6 +15,24 @@ import Foundation
 /// which leaves the headset playing normally.
 enum MicrophoneRouting {
     static let avoidBluetoothKey = "avoidBluetoothMicrophone"
+    /// Device UID of the microphone picked in Settings; absent = system default.
+    static let pickedMicrophoneKey = "pickedMicrophoneUID"
+
+    /// Posted when the picked microphone changes, so a live meeting reopens it.
+    static let pickedMicrophoneChanged = Notification.Name("MeetingFlowPickedMicrophoneChanged")
+
+    static var pickedUID: String? {
+        get { UserDefaults.standard.string(forKey: pickedMicrophoneKey) }
+        set {
+            guard newValue != pickedUID else { return }
+            if let newValue, !newValue.isEmpty {
+                UserDefaults.standard.set(newValue, forKey: pickedMicrophoneKey)
+            } else {
+                UserDefaults.standard.removeObject(forKey: pickedMicrophoneKey)
+            }
+            NotificationCenter.default.post(name: pickedMicrophoneChanged, object: nil)
+        }
+    }
 
     /// On unless the user turned it off in Settings.
     static var avoidsBluetooth: Bool {
@@ -44,16 +65,25 @@ enum MicrophoneRouting {
     /// non-nil result is recorded through `DeviceMicrophoneCapture`.
     static func preferredDevice() -> Device? {
         let current = defaultInputDevice()
-        guard let choice = preferredInput(default: current, available: inputDevices(), avoidBluetooth: avoidsBluetooth),
-              !choice.uid.isEmpty else { return nil }
-        AppLogger.audio.info("Recording from \(choice.name, privacy: .public) so \(current?.name ?? "the headset", privacy: .public) keeps music-quality playback")
+        guard let choice = chosenDevice(default: current, available: inputDevices()), !choice.uid.isEmpty else { return nil }
+        AppLogger.audio.info("Recording from \(choice.name, privacy: .public) instead of the default \(current?.name ?? "input", privacy: .public)")
         return choice
+    }
+
+    /// The picked microphone, or the Bluetooth swap, or nil for the default.
+    static func chosenDevice(default current: Device?, available: [Device]) -> Device? {
+        let infos = available.map {
+            InputDeviceInfo(uid: $0.uid, name: $0.name, isBluetooth: $0.isBluetooth, isBuiltIn: $0.isBuiltIn)
+        }
+        guard let uid = chooseInputDevice(devices: infos, defaultUid: current?.uid, pickedUid: pickedUID,
+                                          avoidBluetooth: avoidsBluetooth) else { return nil }
+        return available.first { $0.uid == uid }
     }
 
     /// What Settings shows as the microphone in use.
     static var effectiveInputName: String? {
         let current = defaultInputDevice()
-        return preferredInput(default: current, available: inputDevices(), avoidBluetooth: avoidsBluetooth)?.name ?? current?.name
+        return chosenDevice(default: current, available: inputDevices())?.name ?? current?.name
     }
 
     // MARK: Core Audio

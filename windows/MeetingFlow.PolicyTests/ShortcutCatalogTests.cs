@@ -8,6 +8,7 @@ namespace MeetingFlow.PolicyTests;
 /// The shortcut catalog (macOS ShortcutCatalogTests): every key listed in Settings, the Ctrl+Alt+/
 /// cheat sheet and the tooltips comes from one list, and no two entries may share a key.
 /// </summary>
+[Collection("ShortcutBindingStore")]
 public sealed class ShortcutCatalogTests
 {
     private static string Read(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, name));
@@ -107,29 +108,52 @@ public sealed class ShortcutCatalogTests
         var taken = ids.SelectMany(item => item.Name == "HotkeyRefineFirst"
             ? Enumerable.Range(item.Id, ShortcutCatalog.RefineCount) : new[] { item.Id }).ToList();
         Assert.Equal(taken.Count, taken.Distinct().Count());
+        // 100… belong to the shortcuts the user made, one id each.
+        var customFirst = ids.Single(item => item.Name == "HotkeyCustomFirst").Id;
+        Assert.Equal(HotkeyServiceCustomFirst, customFirst);
+        Assert.DoesNotContain(ids.Where(item => item.Name != "HotkeyCustomFirst").Select(item => item.Id),
+            id => id >= customFirst && id < customFirst + ShortcutBindingStore.MaxCustom);
     }
 
+    private const int HotkeyServiceCustomFirst = 100;
+
     [Fact]
-    public void AlwaysOnShortcutsRegisterInInitializeAndMeetingOnesWhileAMeetingRuns()
+    public void AlwaysOnShortcutsRegisterAtStartupAndMeetingOnesWhileAMeetingRuns()
     {
         var source = Read("ControlSources/HotkeyService.cs.txt");
-        var initialize = Between(source, "public void Initialize(", "// ── Events");
+        var alwaysOn = Between(source, "private void RegisterAlwaysOnShortcuts(", "/// <summary>A key was rebound");
         var meeting = Between(source, "public void SetMeetingShortcutsEnabled(", "// ── Registration failures");
-        foreach (var key in new[] { "Vk.G", "Vk.Slash" })
+        // Each is registered from the user's key for that id, so a rebound key is the one that is taken.
+        foreach (var id in new[] { "startStop", "cheatSheet", "toggleApp", "toggle" })
         {
-            Assert.Contains($"ShortcutCatalog.{key}", initialize);
-            Assert.DoesNotContain($"ShortcutCatalog.{key}", meeting);
+            Assert.Contains($"RegisterBound(\"{id}\"", alwaysOn);
+            Assert.DoesNotContain($"RegisterBound(\"{id}\"", meeting);
         }
-        foreach (var key in new[] { "Vk.C", "Vk.L", "Vk.B" })
+        foreach (var id in new[] { "copy", "pause", "glance", "note", "answerNow" })
         {
-            Assert.Contains($"ShortcutCatalog.{key}", meeting);
-            Assert.DoesNotContain($"ShortcutCatalog.{key}", initialize);
+            Assert.Contains($"RegisterBound(\"{id}\"", meeting);
+            Assert.DoesNotContain($"RegisterBound(\"{id}\"", alwaysOn);
         }
         // Ctrl+Alt+Shift+S, the old immediate stop, is gone: Ctrl+Alt+G twice replaces it.
         Assert.DoesNotContain("HotkeyStopCapture", source);
         Assert.DoesNotContain("OnStopCapture", source);
         // The meeting-only ids are released again when the meeting ends.
         Assert.Contains("for (var id = HotkeyCopyAnswer; id <= HotkeyGlance; id++) Unregister(id);", meeting);
+        // Your own shortcuts are meeting-only too, and the master switch gates every registration.
+        Assert.Contains("HotkeyCustomFirst + slot", meeting);
+        Assert.Contains("ShortcutBindingStore.Current.IsEnabled", source);
+    }
+
+    [Fact]
+    public void EveryRebindableShortcutHasADefaultAndABoundRegistration()
+    {
+        var source = Read("ControlSources/HotkeyService.cs.txt");
+        foreach (var entry in ShortcutCatalog.All.Where(entry => entry.Rebindable))
+        {
+            Assert.NotNull(entry.Default);
+            Assert.Equal(entry.Default, ShortcutCatalog.DefaultChord(entry.Id));
+            Assert.Contains($"RegisterBound(\"{entry.Id}\"", source);
+        }
     }
 
     [Fact]
@@ -150,9 +174,13 @@ public sealed class ShortcutCatalogTests
     public void SettingsAndTheCheatSheetListTheCatalogNotHandWrittenKeys()
     {
         var settings = Read("SettingsWindow.xaml");
-        Assert.Contains("ViewModel.ShortcutGroups", settings);
+        Assert.Contains("x:Name=\"ShortcutsHost\"", settings);
         Assert.DoesNotContain("Ctrl + Alt + Enter", settings);
         Assert.DoesNotContain("Ctrl + Alt + 1–5", settings);
+        // The rows are built from the catalog and the user's keys, not typed in.
+        var builder = Read("ControlSources/SettingsWindow.Shortcuts.cs.txt");
+        Assert.Contains("ShortcutCatalog.Groups(includeUnbound: true)", builder);
+        Assert.Contains("ShortcutCatalog.TrySetChord(", builder);
 
         // The cheat sheet is a layer of the overlay, so Stealth Mode hides it with the rest.
         var overlay = Read("OverlayWindow.xaml");

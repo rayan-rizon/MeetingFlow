@@ -322,8 +322,8 @@ public sealed partial class OverlayWindow : Window
     /// </summary>
     /// <summary>
     /// The few settings worth changing mid-meeting (macOS QuickSettingsPanel): when to
-    /// answer, screen-sharing visibility, opacity and text size. Everything else lives in
-    /// Settings; showing it all here made a quick change a hunt.
+    /// answer, which AI model answers, opacity and text size. Screen-sharing visibility is a
+    /// Settings choice, not a mid-meeting one.
     /// </summary>
     private void QuickSettingsFlyout_Opening(object sender, object e)
     {
@@ -332,12 +332,6 @@ public sealed partial class OverlayWindow : Window
         var panel = new StackPanel { Spacing = 10, Width = 300 };
         TextBlock Caption(string text) => new() { Text = text.ToUpperInvariant(), FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold, CharacterSpacing = 80, Opacity = 0.7 };
         TextBlock Detail(string text) => new() { Text = text, FontSize = 10.5, Opacity = 0.7, TextWrapping = TextWrapping.Wrap };
-        ToggleSwitch Toggle(string title, bool value, Action<bool> set)
-        {
-            var toggle = new ToggleSwitch { Header = title, IsOn = value, OnContent = "", OffContent = "", MinWidth = 0 };
-            toggle.Toggled += (_, _) => set(toggle.IsOn);
-            return toggle;
-        }
 
         panel.Children.Add(Caption("When to answer"));
         foreach (var option in ReplyModePolicy.Modes)
@@ -347,8 +341,28 @@ public sealed partial class OverlayWindow : Window
             radio.Checked += (_, _) => prefs.ReplyMode = ReplyModePolicy.Key(option);
             panel.Children.Add(radio);
         }
+
+        // The same list, labels and plan locks as Settings › AI Intelligence.
+        panel.Children.Add(Caption("AI model"));
+        var sub = SubscriptionService.Shared;
+        bool Selectable(string raw) => sub.CurrentPlan is null || sub.IsModelAllowed(raw);
+        var modelBox = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(modelBox, "Answer model");
+        var current = sub.EffectiveModel(prefs.SelectedModel);
+        foreach (var raw in AppConfig.SelectableAnswerModels)
+        {
+            var suffix = Selectable(raw) ? "" : AppConfig.IsPremiumAnswerModel(raw) ? " (Premium)" : " (Locked)";
+            var item = new ComboBoxItem { Content = AppConfig.AnswerModelDisplayName(raw) + suffix, Tag = raw, IsEnabled = Selectable(raw) };
+            modelBox.Items.Add(item);
+            if (raw == current) modelBox.SelectedItem = item;
+        }
+        modelBox.SelectionChanged += (_, _) =>
+        {
+            if (modelBox.SelectedItem is ComboBoxItem { Tag: string raw }) prefs.SelectedModel = sub.EffectiveModel(raw);
+        };
+        panel.Children.Add(modelBox);
+
         panel.Children.Add(Caption("Overlay"));
-        panel.Children.Add(Toggle("Hidden from screen sharing", prefs.StealthMode, on => prefs.StealthMode = on));
 
         var opacityValue = new TextBlock { FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right };
         var opacityHeader = new Grid();
@@ -521,6 +535,7 @@ public sealed partial class OverlayWindow : Window
 
     // Manual drag state. Native caption dragging is disabled so the window can be borderless.
     private bool _isDraggingWindow;
+    private UIElement? _dragSource;
     private PointInt32 _lastDragCursor;
 
     // Composition for orb animations
@@ -786,6 +801,12 @@ public sealed partial class OverlayWindow : Window
         ControlBarDragArea.PointerReleased += ControlBarDragArea_PointerReleased;
         ControlBarDragArea.PointerCanceled += ControlBarDragArea_PointerCanceled;
         ControlBarDragArea.PointerCaptureLost += ControlBarDragArea_PointerCaptureLost;
+        // The transcript header is a title bar too: it drags the same window.
+        TranscriptHeaderDragArea.PointerPressed += ControlBarDragArea_PointerPressed;
+        TranscriptHeaderDragArea.PointerMoved += ControlBarDragArea_PointerMoved;
+        TranscriptHeaderDragArea.PointerReleased += ControlBarDragArea_PointerReleased;
+        TranscriptHeaderDragArea.PointerCanceled += ControlBarDragArea_PointerCanceled;
+        TranscriptHeaderDragArea.PointerCaptureLost += ControlBarDragArea_PointerCaptureLost;
 
         // ── Wire bar minimize handler ──
         ViewModel.BarMinimizedChanged += OnBarMinimizedChanged;
@@ -892,13 +913,15 @@ public sealed partial class OverlayWindow : Window
         if (e.Handled || IsInteractiveElement(e.OriginalSource as DependencyObject))
             return;
 
-        var point = e.GetCurrentPoint(ControlBarDragArea);
+        var dragSource = (UIElement)sender;
+        var point = e.GetCurrentPoint(dragSource);
         if (!point.Properties.IsLeftButtonPressed)
             return;
 
         _isDraggingWindow = true;
+        _dragSource = dragSource;
         _lastDragCursor = WindowHelper.GetCursorPosition();
-        ControlBarDragArea.CapturePointer(e.Pointer);
+        dragSource.CapturePointer(e.Pointer);
         e.Handled = true;
     }
 
@@ -907,7 +930,7 @@ public sealed partial class OverlayWindow : Window
         if (!_isDraggingWindow)
             return;
 
-        var point = e.GetCurrentPoint(ControlBarDragArea);
+        var point = e.GetCurrentPoint(_dragSource ?? ControlBarDragArea);
         if (!point.Properties.IsLeftButtonPressed)
         {
             EndWindowDrag(e.Pointer);
@@ -936,8 +959,11 @@ public sealed partial class OverlayWindow : Window
     private void ControlBarDragArea_PointerCanceled(object sender, PointerRoutedEventArgs e) =>
         EndWindowDrag(e.Pointer);
 
-    private void ControlBarDragArea_PointerCaptureLost(object sender, PointerRoutedEventArgs e) =>
+    private void ControlBarDragArea_PointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
         _isDraggingWindow = false;
+        _dragSource = null;
+    }
 
     private void EndWindowDrag(Pointer pointer)
     {
@@ -945,7 +971,8 @@ public sealed partial class OverlayWindow : Window
             return;
 
         _isDraggingWindow = false;
-        ControlBarDragArea.ReleasePointerCapture(pointer);
+        (_dragSource ?? ControlBarDragArea).ReleasePointerCapture(pointer);
+        _dragSource = null;
         _horizontalCenterPhysical = AppWindow.Position.X + AppWindow.Size.Width / 2.0;
     }
 
@@ -1570,7 +1597,7 @@ public sealed partial class OverlayWindow : Window
     /// Anchored to <c>MeetingButton</c> with <c>ShouldConstrainToRootBounds = false</c>, exactly
     /// like the profile and settings popovers on this bar. That is what lets it draw outside the
     /// 44px control bar; hosted as a dialog inside the window it was clipped to a single line.
-    /// Mirrors macOS InterviewPreflightView: 384pt wide, header with a tinted state badge, one
+    /// Mirrors macOS InterviewPreflightView: 340pt wide, header with a tinted state badge, one
     /// row per check, and a trailing brand-orange "Start interview".
     /// </remarks>
     private Action? _startFromPreflight;
@@ -1793,7 +1820,7 @@ public sealed partial class OverlayWindow : Window
 
             var card = new Border
             {
-                Width = 384,
+                Width = 340,
                 CornerRadius = new CornerRadius(16),
                 Padding = new Thickness(16),
                 BorderThickness = new Thickness(0.75),

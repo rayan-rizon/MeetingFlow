@@ -51,7 +51,7 @@ public sealed partial class OnboardingWindow : Window
         AudioLanguageBox.SelectedItem = "English";
         BuildChips(RoleChips, Roles, true); BuildChips(ExperienceChips, Experiences, false);
         for (int i = 0; i < 5; i++) StepDots.Children.Add(new Border { Height = 5, CornerRadius = new CornerRadius(3) });
-        var shortcut = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId).DisplayName;
+        var shortcut = ShortcutCatalog.Label("toggle");
         foreach (var key in shortcut.Split('+').Select((value, index) => (value, index)))
         {
             if (key.index > 0) ShortcutKeys.Children.Add(new TextBlock { Text = "+", FontSize = 18, Foreground = Brush(Color.FromArgb(51, 255, 255, 255)), VerticalAlignment = VerticalAlignment.Center });

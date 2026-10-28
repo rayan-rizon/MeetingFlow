@@ -236,7 +236,7 @@ struct AnswerComposer: View {
                     isPrimary: answerNowIsPrimary, isEnabled: responseManager.canAnswerLatestSpeech,
                     help: responseManager.canAnswerLatestSpeech
                         ? "Answer what the other person last said. Uses AI credits."
-                        : "Available once the other person says something.",
+                        : "Available once the other person says something new.",
                     action: responseManager.answerLatestSpeech
                 )
                 actionPill(

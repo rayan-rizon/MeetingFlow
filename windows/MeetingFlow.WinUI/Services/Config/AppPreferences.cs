@@ -91,6 +91,16 @@ public sealed class AppPreferences : INotifyPropertyChanged
         set => Update(d => d.OverlayShortcutId = OverlayShortcut.Resolve(value).Id);
     }
 
+    /// <summary>
+    /// The user's key choices and their own shortcuts, as <see cref="ShortcutBindingStore"/> writes them. Kept as
+    /// text so the rules in that store stay testable without this class.
+    /// </summary>
+    public string? ShortcutBindingsJson
+    {
+        get => _data.ShortcutBindingsJson;
+        set => Update(d => d.ShortcutBindingsJson = value);
+    }
+
     public double OverlayHeight
     {
         get => _data.OverlayHeight;
@@ -232,6 +242,13 @@ public sealed class AppPreferences : INotifyPropertyChanged
     {
         get => _data.AvoidBluetoothMicrophone;
         set => Update(d => d.AvoidBluetoothMicrophone = value);
+    }
+
+    /// <summary>Endpoint id of the microphone picked in Settings; null = system default (macOS pickedMicrophoneUID).</summary>
+    public string? PickedMicrophoneId
+    {
+        get => _data.PickedMicrophoneId;
+        set => Update(d => d.PickedMicrophoneId = string.IsNullOrEmpty(value) ? null : value);
     }
 
     /// <summary>Off shows only the speaker's transcript (macOS transcribeMicrophone).</summary>
@@ -578,6 +595,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public double OverlayWidth { get; set; } = OverlayLayoutPolicy.DefaultWidth;
         public double OverlayHeight { get; set; }
         public string OverlayShortcutId { get; set; } = OverlayShortcut.DefaultId;
+        public string? ShortcutBindingsJson { get; set; }
         public double CodePanelHeight { get; set; } = 340;
         public string CodingLanguage { get; set; } = "auto";
         public bool OverlayExpanded { get; set; }
@@ -598,6 +616,7 @@ public sealed class AppPreferences : INotifyPropertyChanged
         public bool AnswerReadyChime { get; set; }
         public bool HighlightKeyLines { get; set; } = true;
         public bool AvoidBluetoothMicrophone { get; set; } = true;
+        public string? PickedMicrophoneId { get; set; }
         public bool TranscribeMicrophone { get; set; } = true;
         public bool AutoDetectMeetings { get; set; } = true;
         public bool PauseMicWhenMuted { get; set; } = true;

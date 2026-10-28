@@ -22,7 +22,7 @@ struct SubscriptionView: View {
     @State private var billingErrorTitle = "Checkout Failed"
     @State private var upgradingPlanId: String? = nil
     @State private var buyingPackId: String? = nil
-    @State private var isAnnualBilling = false
+    @State private var isAnnualBilling = true
     @State private var showSuccessBanner = false
     @State private var successPlanName: String = ""
     /// Set when the banner announces a credit pack rather than a plan change.

@@ -178,7 +178,7 @@ struct ShortcutCheatSheetView: View {
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .tracking(0.6)
                 .foregroundStyle(.secondary)
-            ForEach(ShortcutCatalog.entries(in: scope)) { entry in
+            ForEach(ShortcutCatalog.entries(in: scope).filter(\.hasKey)) { entry in
                 HStack(spacing: 10) {
                     Text(entry.title)
                         .font(.system(size: 12))

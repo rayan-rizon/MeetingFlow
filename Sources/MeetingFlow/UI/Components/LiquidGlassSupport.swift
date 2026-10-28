@@ -103,6 +103,13 @@ enum OverlaySurface {
         colorScheme == .dark ? readingSurfaceAlpha(opacity) : min(0.96, readingSurfaceAlpha(opacity) + 0.34)
     }
 
+    /// Cards drawn on the overlay (the post-meeting report). Mostly solid so the
+    /// report reads clearly (a thin card let the page behind show through),
+    /// easing slightly as the slider goes down.
+    static func cardAlpha(_ opacity: Double) -> Double {
+        0.92 + weight(opacity) * 0.08
+    }
+
     static func tint(opacity: Double, colorScheme: ColorScheme, increasedContrast: Bool) -> Color {
         let weight = weight(opacity)
         let boost = increasedContrast ? 0.14 : 0

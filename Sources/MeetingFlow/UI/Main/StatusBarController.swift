@@ -204,7 +204,7 @@ public final class StatusBarController {
 
     /// Follows the user's chosen show/hide shortcut rather than assuming ⌥Space.
     private static var statusTooltip: String {
-        "Meeting Flow — \(ToggleHotkeyBinding.current.displayName) to show or hide transcript"
+        "Meeting Flow — \(ShortcutCatalog.label("toggle")) to show or hide transcript"
     }
 
     public func updateInterviewState(_ isListening: Bool) {

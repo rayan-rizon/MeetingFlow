@@ -13,9 +13,6 @@ public struct AppearanceSettingsView: View {
     @AppStorage("isTeleprompterMode")       private var isTeleprompterMode: Bool = false
     @AppStorage("isMetronomeEnabled")       private var isMetronomeEnabled: Bool = true
 
-    // Shortcuts
-    @AppStorage(ToggleHotkeyBinding.defaultsKey)
-    private var toggleHotkeyRaw: String = ToggleHotkeyBinding.optionSpace.rawValue
 
     // In-meeting assistance
     @AppStorage("answerReadyChime")         private var answerReadyChime: Bool = false
@@ -57,73 +54,7 @@ public struct AppearanceSettingsView: View {
 
             // --- SECTION 2: SHORTCUTS ---
             ModernSettingsSection("Shortcuts", icon: "command") {
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .top) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Show / Hide Overlay")
-                                    .font(.system(size: 13, weight: .medium))
-                                Text("Pick another if it clashes with an app.")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Color.settingsSecondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer(minLength: 16)
-                            // The last `Picker` in settings: it had no explicit
-                            // `.pickerStyle`, so it was missed by the first sweep and
-                            // stayed a 20pt AppKit popup among 28pt pills.
-                            PillPicker(
-                                options: ToggleHotkeyBinding.allCases.map(\.rawValue),
-                                selection: $toggleHotkeyRaw,
-                                title: { raw in
-                                    guard let binding = ToggleHotkeyBinding(rawValue: raw) else { return raw }
-                                    switch binding {
-                                    case .optionSpace: return "\(binding.displayName) · default"
-                                    case .controlOptionSpace: return "\(binding.displayName) · fewer clashes"
-                                    default: return binding.displayName
-                                    }
-                                },
-                                width: 220,
-                                accessibilityName: "Show or hide overlay shortcut"
-                            )
-                        }
-
-                    }
-
-                    // Everything below comes from `ShortcutCatalog`, the same
-                    // list the ⌥⌘/ cheat sheet shows, so the two cannot disagree.
-                    ForEach(ShortcutScope.allCases) { scope in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(scope.title)
-                                .font(.system(size: 13, weight: .semibold))
-                            Text(scope.caption)
-                                .font(.system(size: 12))
-                                .foregroundStyle(Color.settingsSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            ForEach(ShortcutCatalog.entries(in: scope).filter { $0.id != "toggle" }) { entry in
-                                if entry.isRebindable {
-                                    ShortcutRecorderRow(entryID: entry.id)
-                                } else {
-                                    hotkeyRow(label: entry.title, keys: entry.keys)
-                                }
-                            }
-                        }
-                    }
-
-                    HStack(spacing: 8) {
-                        Text("Click any key to change it. Delete in the box restores the default.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.settingsSecondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 8)
-                        Button("Reset all") { ShortcutStore.resetAll() }
-                            .buttonStyle(.pill)
-                            .accessibilityHint("Puts every shortcut back to its default key")
-                    }
-                }
-                .onChange(of: toggleHotkeyRaw) { _, _ in
-                    UnifiedWindowController.shared.registerToggleHotkey()
-                }
+                ShortcutsSettingsContent()
             }
 
             // --- SECTION 3: IN-MEETING ASSISTANCE ---
@@ -247,16 +178,6 @@ public struct AppearanceSettingsView: View {
                 .controlSize(.small)
                 .accessibilityLabel(title)
                 .accessibilityHint(description)
-        }
-    }
-
-    private func hotkeyRow(label: String, keys: [String]) -> some View {
-        HStack(spacing: 12) {
-            Text(label)
-                .font(.system(size: 13, weight: .medium))
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            ShortcutKeys(keys: keys)
         }
     }
 }

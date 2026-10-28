@@ -1,4 +1,5 @@
 import CoreAudio
+import MeetingFlowCore
 import XCTest
 @testable import MeetingFlow
 
@@ -63,5 +64,42 @@ final class MicrophoneChannelSelectorTests: XCTestCase {
         // 1.2x louder is not enough to switch.
         _ = selector.select(interleave([a, a.map { $0 * 1.2 }]), channels: 2)
         XCTAssertEqual(selector.current, 0)
+    }
+}
+
+/// The picked microphone and the above-the-room level scale (shared core).
+final class MicrophonePickAndLevelTests: XCTestCase {
+    private let builtIn = MicrophoneRouting.Device(id: 1, name: "MacBook Pro Microphone", transport: kAudioDeviceTransportTypeBuiltIn, uid: "builtin")
+    private let usb = MicrophoneRouting.Device(id: 2, name: "Yeti", transport: kAudioDeviceTransportTypeUSB, uid: "usb")
+
+    override func tearDown() {
+        UserDefaults.standard.removeObject(forKey: MicrophoneRouting.pickedMicrophoneKey)
+    }
+
+    func testAPickedMicrophoneIsRecordedWhileConnected() {
+        MicrophoneRouting.pickedUID = "usb"
+        XCTAssertEqual(MicrophoneRouting.chosenDevice(default: builtIn, available: [builtIn, usb]), usb)
+        XCTAssertNil(MicrophoneRouting.chosenDevice(default: builtIn, available: [builtIn]),
+                     "unplugged: back to the default, choice kept")
+        XCTAssertEqual(MicrophoneRouting.pickedUID, "usb")
+        MicrophoneRouting.pickedUID = nil
+        XCTAssertNil(MicrophoneRouting.chosenDevice(default: builtIn, available: [builtIn, usb]))
+    }
+
+    func testPickingPostsSoALiveMeetingReopensTheMicrophone() {
+        let posted = expectation(forNotification: MicrophoneRouting.pickedMicrophoneChanged, object: nil)
+        MicrophoneRouting.pickedUID = "usb"
+        wait(for: [posted], timeout: 1)
+    }
+
+    func testAFanDoesNotLightTheBarButAVoiceDoes() {
+        let meter = SpeechLevelMeter()
+        var reading = meter.push(rms: 0.025, seconds: 0.1) // about -32 dB, a loud fan
+        for _ in 0..<30 { reading = meter.push(rms: 0.025, seconds: 0.1) }
+        XCTAssertEqual(reading.level, 0)
+        XCTAssertFalse(reading.isSpeech)
+        for _ in 0..<5 { reading = meter.push(rms: 0.25, seconds: 0.1) } // -12 dB voice
+        XCTAssertGreaterThan(reading.level, 0.5)
+        XCTAssertTrue(reading.isSpeech)
     }
 }

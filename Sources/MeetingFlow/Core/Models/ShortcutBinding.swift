@@ -186,12 +186,43 @@ enum ShortcutStore {
         return nil
     }
 
+    /// The master switch. Off, Meeting Flow registers no global key at all, so
+    /// it can never take one from another app; the buttons and the menu bar
+    /// still do everything.
+    static let enabledKey = "shortcutsEnabled"
+
+    static func isEnabled(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: enabledKey) as? Bool ?? true
+    }
+
+    static func setEnabled(_ enabled: Bool, defaults: UserDefaults = .standard) {
+        guard isEnabled(defaults: defaults) != enabled else { return }
+        defaults.set(enabled, forKey: enabledKey)
+        NotificationCenter.default.post(name: .shortcutBindingsChanged, object: nil)
+    }
+
+    /// Show/hide used to be one of five presets (`ToggleHotkeyBinding`). It is a
+    /// free key now, so a preset someone picked is carried over once, as their
+    /// own key, instead of silently going back to ⌥Space.
+    static func migrateLegacyToggle(defaults: UserDefaults = .standard) {
+        guard let raw = defaults.string(forKey: ToggleHotkeyBinding.defaultsKey) else { return }
+        defaults.removeObject(forKey: ToggleHotkeyBinding.defaultsKey)
+        guard let legacy = ToggleHotkeyBinding(rawValue: raw), legacy != .optionSpace,
+              override(for: "toggle", defaults: defaults) == nil else { return }
+        var all = stored(defaults)
+        all["toggle"] = ShortcutBinding(keyCode: legacy.keyCode, carbonModifiers: legacy.carbonModifiers,
+                                        keyLabel: legacy.keyCaps.last ?? "")
+        save(all, defaults)
+    }
+
     static func reset(_ id: String, defaults: UserDefaults = .standard) {
         var all = stored(defaults)
         guard all.removeValue(forKey: id) != nil else { return }
         save(all, defaults)
     }
 
+    /// Every built-in key back to its default. Your own shortcuts stay: they
+    /// have no default to go back to.
     static func resetAll(defaults: UserDefaults = .standard) {
         guard !stored(defaults).isEmpty else { return }
         defaults.removeObject(forKey: defaultsKey)

@@ -1232,6 +1232,16 @@ static class _UniFFILib {
 
 
 
+
+
+
+
+
+
+
+
+
+
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
         _UniFFILib.uniffiCheckApiChecksums();
@@ -1579,6 +1589,26 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_clone_speechlevelmeter(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_free_speechlevelmeter(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern IntPtr uniffi_meeting_flow_core_fn_constructor_speechlevelmeter_new(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_method_speechlevelmeter_push(IntPtr @ptr,float @rms,float @seconds,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern void uniffi_meeting_flow_core_fn_method_speechlevelmeter_reset(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern IntPtr uniffi_meeting_flow_core_fn_clone_streaminggapledger(IntPtr @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -1820,6 +1850,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern sbyte uniffi_meeting_flow_core_fn_func_capture_follow_up_produces_code(RustBuffer @action,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern RustBuffer uniffi_meeting_flow_core_fn_func_choose_input_device(RustBuffer @devices,RustBuffer @defaultUid,RustBuffer @pickedUid,sbyte @avoidBluetooth,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -2595,6 +2629,10 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_func_choose_input_device(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_func_classify_follow_up_recovery(
     );
 
@@ -3271,6 +3309,14 @@ static class _UniFFILib {
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_speechlevelmeter_push(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_method_speechlevelmeter_reset(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_method_streaminggapledger_clear(
     );
 
@@ -3412,6 +3458,10 @@ static class _UniFFILib {
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern ushort uniffi_meeting_flow_core_checksum_constructor_speechconfidencecoach_new(
+    );
+
+    [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern ushort uniffi_meeting_flow_core_checksum_constructor_speechlevelmeter_new(
     );
 
     [DllImport("meeting_flow_core", CallingConvention = CallingConvention.Cdecl)]
@@ -3580,6 +3630,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_capture_follow_up_produces_code();
             if (checksum != 29460) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_capture_follow_up_produces_code` checksum `29460`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_func_choose_input_device();
+            if (checksum != 23153) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_func_choose_input_device` checksum `23153`, library returned `{checksum}`");
             }
         }
         {
@@ -4597,6 +4653,18 @@ static class _UniFFILib {
             }
         }
         {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_speechlevelmeter_push();
+            if (checksum != 34393) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_speechlevelmeter_push` checksum `34393`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_speechlevelmeter_reset();
+            if (checksum != 2460) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_speechlevelmeter_reset` checksum `2460`, library returned `{checksum}`");
+            }
+        }
+        {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_method_streaminggapledger_clear();
             if (checksum != 35679) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_method_streaminggapledger_clear` checksum `35679`, library returned `{checksum}`");
@@ -4810,6 +4878,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_speechconfidencecoach_new();
             if (checksum != 25692) {
                 throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_speechconfidencecoach_new` checksum `25692`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_meeting_flow_core_checksum_constructor_speechlevelmeter_new();
+            if (checksum != 55438) {
+                throw new UniffiContractChecksumException($"uniffi.meeting_flow_core: uniffi bindings expected function `uniffi_meeting_flow_core_checksum_constructor_speechlevelmeter_new` checksum `55438`, library returned `{checksum}`");
             }
         }
         {
@@ -7323,6 +7397,163 @@ class FfiConverterTypeSpeechConfidenceCoach: FfiConverter<SpeechConfidenceCoach,
 
 
 
+internal interface ISpeechLevelMeter {
+    /// <summary>
+    /// One buffer's RMS (linear, 0…1) covering `seconds` of audio.
+    /// </summary>
+    LevelReading Push(float @rms, float @seconds);
+    /// <summary>
+    /// Forget the room, e.g. after switching to another microphone.
+    /// </summary>
+    void Reset();
+}
+internal class SpeechLevelMeter : ISpeechLevelMeter, IDisposable {
+    protected IntPtr pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public SpeechLevelMeter(IntPtr pointer) {
+        this.pointer = pointer;
+    }
+
+    ~SpeechLevelMeter() {
+        Destroy();
+    }
+    public SpeechLevelMeter() :
+        this(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_constructor_speechlevelmeter_new( ref _status)
+)) {}
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_meeting_flow_core_fn_free_speechlevelmeter(this.pointer, ref status);
+        });
+    }
+
+    protected IntPtr CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_meeting_flow_core_fn_clone_speechlevelmeter(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter()
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter()
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<IntPtr> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<IntPtr, T> func)
+    {
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+
+    /// <summary>
+    /// One buffer's RMS (linear, 0…1) covering `seconds` of audio.
+    /// </summary>
+    public LevelReading Push(float @rms, float @seconds) {
+        return CallWithPointer(thisPtr => FfiConverterTypeLevelReading.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_speechlevelmeter_push(thisPtr, FfiConverterFloat.INSTANCE.Lower(@rms), FfiConverterFloat.INSTANCE.Lower(@seconds), ref _status)
+)));
+    }
+
+
+    /// <summary>
+    /// Forget the room, e.g. after switching to another microphone.
+    /// </summary>
+    public void Reset() {
+        CallWithPointer(thisPtr =>
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_method_speechlevelmeter_reset(thisPtr,  ref _status)
+));
+    }
+
+
+
+
+
+}
+class FfiConverterTypeSpeechLevelMeter: FfiConverter<SpeechLevelMeter, IntPtr> {
+    public static FfiConverterTypeSpeechLevelMeter INSTANCE = new FfiConverterTypeSpeechLevelMeter();
+
+
+    public override IntPtr Lower(SpeechLevelMeter value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override SpeechLevelMeter Lift(IntPtr value) {
+        return new SpeechLevelMeter(value);
+    }
+
+    public override SpeechLevelMeter Read(BigEndianStream stream) {
+        return Lift(new IntPtr(stream.ReadLong()));
+    }
+
+    public override int AllocationSize(SpeechLevelMeter value) {
+        return 8;
+    }
+
+    public override void Write(SpeechLevelMeter value, BigEndianStream stream) {
+        stream.WriteLong(Lower(value).ToInt64());
+    }
+}
+
+
+
 internal interface IStreamingGapLedger {
     void Clear();
     /// <summary>
@@ -9512,6 +9743,96 @@ class FfiConverterTypeGeminiTokenUsage: FfiConverterRustBuffer<GeminiTokenUsage>
             FfiConverterInt32.INSTANCE.Write(value.@promptTokenCount, stream);
             FfiConverterInt32.INSTANCE.Write(value.@candidatesTokenCount, stream);
             FfiConverterInt32.INSTANCE.Write(value.@totalTokenCount, stream);
+    }
+}
+
+
+
+internal record InputDeviceInfo (
+    string @uid,
+    string @name,
+    bool @isBluetooth,
+    bool @isBuiltIn
+) {
+}
+
+class FfiConverterTypeInputDeviceInfo: FfiConverterRustBuffer<InputDeviceInfo> {
+    public static FfiConverterTypeInputDeviceInfo INSTANCE = new FfiConverterTypeInputDeviceInfo();
+
+    public override InputDeviceInfo Read(BigEndianStream stream) {
+        return new InputDeviceInfo(
+            @uid: FfiConverterString.INSTANCE.Read(stream),
+            @name: FfiConverterString.INSTANCE.Read(stream),
+            @isBluetooth: FfiConverterBoolean.INSTANCE.Read(stream),
+            @isBuiltIn: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(InputDeviceInfo value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.@uid)
+            + FfiConverterString.INSTANCE.AllocationSize(value.@name)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isBluetooth)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isBuiltIn);
+    }
+
+    public override void Write(InputDeviceInfo value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.@uid, stream);
+            FfiConverterString.INSTANCE.Write(value.@name, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@isBluetooth, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@isBuiltIn, stream);
+    }
+}
+
+
+
+/// <param name="level">
+/// 0…1, for the bar.
+/// </param>
+/// <param name="is_speech">
+/// Sound clearly above the room right now (held for a quarter second).
+/// </param>
+/// <param name="floor_db">
+/// The room's background level, in dBFS.
+/// </param>
+internal record LevelReading (
+    /// <summary>
+    /// 0…1, for the bar.
+    /// </summary>
+    float @level,
+    /// <summary>
+    /// Sound clearly above the room right now (held for a quarter second).
+    /// </summary>
+    bool @isSpeech,
+    /// <summary>
+    /// The room's background level, in dBFS.
+    /// </summary>
+    float @floorDb
+) {
+}
+
+class FfiConverterTypeLevelReading: FfiConverterRustBuffer<LevelReading> {
+    public static FfiConverterTypeLevelReading INSTANCE = new FfiConverterTypeLevelReading();
+
+    public override LevelReading Read(BigEndianStream stream) {
+        return new LevelReading(
+            @level: FfiConverterFloat.INSTANCE.Read(stream),
+            @isSpeech: FfiConverterBoolean.INSTANCE.Read(stream),
+            @floorDb: FfiConverterFloat.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(LevelReading value) {
+        return 0
+            + FfiConverterFloat.INSTANCE.AllocationSize(value.@level)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.@isSpeech)
+            + FfiConverterFloat.INSTANCE.AllocationSize(value.@floorDb);
+    }
+
+    public override void Write(LevelReading value, BigEndianStream stream) {
+            FfiConverterFloat.INSTANCE.Write(value.@level, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.@isSpeech, stream);
+            FfiConverterFloat.INSTANCE.Write(value.@floorDb, stream);
     }
 }
 
@@ -13575,6 +13896,48 @@ class FfiConverterSequenceTypeFollowUpGenerationItem: FfiConverterRustBuffer<Lis
 
 
 
+class FfiConverterSequenceTypeInputDeviceInfo: FfiConverterRustBuffer<List<InputDeviceInfo>> {
+    public static FfiConverterSequenceTypeInputDeviceInfo INSTANCE = new FfiConverterSequenceTypeInputDeviceInfo();
+
+    public override List<InputDeviceInfo> Read(BigEndianStream stream) {
+        var length = stream.ReadInt();
+        var result = new List<InputDeviceInfo>(length);
+        var readFn = FfiConverterTypeInputDeviceInfo.INSTANCE.Read;
+        for (int i = 0; i < length; i++) {
+            result.Add(readFn(stream));
+        }
+        return result;
+    }
+
+    public override int AllocationSize(List<InputDeviceInfo> value) {
+        var sizeForLength = 4;
+
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            return sizeForLength;
+        }
+
+        var allocationSizeFn = FfiConverterTypeInputDeviceInfo.INSTANCE.AllocationSize;
+        var sizeForItems = value.Sum(item => allocationSizeFn(item));
+        return sizeForLength + sizeForItems;
+    }
+
+    public override void Write(List<InputDeviceInfo> value, BigEndianStream stream) {
+        // details/1-empty-list-as-default-method-parameter.md
+        if (value == null) {
+            stream.WriteInt(0);
+            return;
+        }
+
+        stream.WriteInt(value.Count);
+        var writerFn = FfiConverterTypeInputDeviceInfo.INSTANCE.Write;
+        value.ForEach(item => writerFn(item, stream));
+    }
+}
+
+
+
+
 class FfiConverterSequenceTypeLiveFact: FfiConverterRustBuffer<List<LiveFact>> {
     public static FfiConverterSequenceTypeLiveFact INSTANCE = new FfiConverterSequenceTypeLiveFact();
 
@@ -14270,6 +14633,18 @@ internal static class MeetingFlowCoreMethods {
         return FfiConverterBoolean.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_meeting_flow_core_fn_func_capture_follow_up_produces_code(FfiConverterTypeCaptureFollowUp.INSTANCE.Lower(@action), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// The uid of the device to record from instead of the system default, or
+    /// None to record from the default.
+    /// </summary>
+    public static string? ChooseInputDevice(List<InputDeviceInfo> @devices, string? @defaultUid, string? @pickedUid, bool @avoidBluetooth) {
+        return FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_meeting_flow_core_fn_func_choose_input_device(FfiConverterSequenceTypeInputDeviceInfo.INSTANCE.Lower(@devices), FfiConverterOptionalString.INSTANCE.Lower(@defaultUid), FfiConverterOptionalString.INSTANCE.Lower(@pickedUid), FfiConverterBoolean.INSTANCE.Lower(@avoidBluetooth), ref _status)
 ));
     }
 

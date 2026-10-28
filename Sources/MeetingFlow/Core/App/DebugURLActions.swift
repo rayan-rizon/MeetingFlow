@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 #if DEBUG
 import AppKit
 import SwiftUI
@@ -638,6 +639,42 @@ struct DebugURLActions {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         let which = items.first(where: { $0.name == "window" })?.value ?? "settings"
         guard let out = items.first(where: { $0.name == "out" })?.value else { return }
+        if which == "shortcuts" {
+            // `?window=shortcuts&scheme=dark|light&editor=1&out=name.png` — Settings › Shortcuts alone, drawn
+            // with two of your own shortcuts and one moved key, then put back exactly as it was.
+            let dark = (items.first(where: { $0.name == "scheme" })?.value ?? "dark") != "light"
+            let editor = items.first(where: { $0.name == "editor" })?.value == "1"
+            let before = ShortcutStore.isEnabled()
+            let seeded = [
+                CustomShortcutStore.add(name: "Shorter", prompt: "Make it shorter and keep only the key point."),
+                CustomShortcutStore.add(name: "Add an example", prompt: "Add one concrete example I can say aloud."),
+            ].compactMap { $0 }
+            if let first = seeded.first {
+                CustomShortcutStore.setBinding(ShortcutBinding.optionCommand(UInt32(kVK_ANSI_Q), "Q"), for: first.id)
+            }
+            ShortcutStore.set(ShortcutBinding(keyCode: UInt32(kVK_ANSI_Y), carbonModifiers: UInt32(controlKey | optionKey), keyLabel: "Y"),
+                              for: "capture")
+            let off = items.first(where: { $0.name == "enabled" })?.value == "0"
+            if off { ShortcutStore.setEnabled(false) }
+            let renderer = ImageRenderer(content: ShortcutsSettingsContent(opensEditor: editor)
+                .frame(width: 680)
+                .padding(16)
+                .background(Color(nsColor: dark ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.96, alpha: 1)))
+                .environment(\.colorScheme, dark ? .dark : .light))
+            renderer.scale = 2
+            if let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+               let rep = NSBitmapImageRep(data: tiff),
+               let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first {
+                let folder = downloads.appendingPathComponent("MeetingFlow Snapshots", isDirectory: true)
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try? rep.representation(using: .png, properties: [:])?
+                    .write(to: folder.appendingPathComponent((out as NSString).lastPathComponent))
+            }
+            seeded.forEach { CustomShortcutStore.delete(id: $0.id) }
+            ShortcutStore.reset("capture")
+            ShortcutStore.setEnabled(before)
+            return
+        }
         if which == "auto-top-up" {
             // The row alone, drawn by SwiftUI at 2x on the settings background.
             let renderer = ImageRenderer(content: AutoTopUpSettingRow()

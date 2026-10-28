@@ -114,7 +114,7 @@ export function PlanSelector({
   /** The subscription is already set to end; the link offers renewal instead. */
   cancelling?: boolean;
 }) {
-  const [billing, setBilling] = useState<Billing>("monthly");
+  const [billing, setBilling] = useState<Billing>("annual");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<UserFailure | null>(null);
   const retry = useRef<(() => void) | null>(null);

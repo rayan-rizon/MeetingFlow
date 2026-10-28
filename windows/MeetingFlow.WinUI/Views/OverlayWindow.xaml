@@ -385,7 +385,10 @@
                     <!-- ═══════════════════════════════════════════════════════ -->
                     <!-- ═══ CONTROL BAR (macOS ControlBarView parity) ═══════ -->
                     <!-- ═══════════════════════════════════════════════════════ -->
-                    <Grid Grid.Row="0" x:Name="ControlBarDragArea">
+                    <!-- Transparent so empty gaps are hit-testable: a Grid without a
+                         Background ignores pointer presses, which is why only the logo
+                         (a drawn element) used to start a drag. -->
+                    <Grid Grid.Row="0" x:Name="ControlBarDragArea" Background="Transparent">
 
                         <!-- ── MINIMIZED PILL (macOS minimizedBar) ── -->
                         <!-- Every circle is 28 with 4 of inset on each side, so it fills the
@@ -477,7 +480,7 @@
 
                                 <!-- macOS expandedBar: DraggableLogoView(size: 24) → a 36pt
                                      brand-orange disc carrying the real AppLogoMark art. The
-                                     logo is also the bar's drag handle (ControlBarDragArea). -->
+                                     logo is a drag handle like the rest of the bar (ControlBarDragArea). -->
                                 <controls:AppLogoMarkView Grid.Column="0"
                                                           LogoSize="24"
                                                           Margin="0,0,8,0"
@@ -1351,7 +1354,7 @@
                     </StackPanel>
 
                     <!-- ═══ HEADER BAR ═══ -->
-                    <Grid Grid.Row="1" Margin="14,4,14,4">
+                    <Grid Grid.Row="1" x:Name="TranscriptHeaderDragArea" Background="Transparent" Margin="14,4,14,4">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>

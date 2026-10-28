@@ -821,11 +821,29 @@ public final class ResponseManager: ObservableObject {
             skippedReplyNotice = Self.nothingToAnswerNotice
             return
         }
+        // Pressing it again, or holding the key, used to re-answer the same line and
+        // bill a request each time. One line gets one answer; the next thing the
+        // other person says gets the next. A failed answer is not an answer, so
+        // Answer now (like Retry) still tries it again.
+        if hasAnswered(turn) {
+            skippedReplyNotice = Self.alreadyAnsweredNotice
+            return
+        }
         skippedReplyNotice = nil
         requestReply(for: turn)
     }
 
     static let nothingToAnswerNotice = "Nothing to answer yet. Answer now answers what the other person says."
+    static let alreadyAnsweredNotice = "Already answered. Waiting for them."
+
+    /// Whether `turn` already has its answer on screen: it is the line the
+    /// active answer was generated for, and that generation did not fail.
+    func hasAnswered(_ turn: ConversationTurn) -> Bool {
+        latestInterviewerTurn?.id == turn.id
+            && lastFailedTurn == nil
+            && lastErrorMessage == nil
+            && displayedResponse != nil
+    }
 
     /// What Answer now answers: the other person's latest line, only.
     /// Your own speech is never answered: it came after their question
@@ -837,7 +855,8 @@ public final class ResponseManager: ObservableObject {
     }
 
     public var canAnswerLatestSpeech: Bool {
-        Self.latestTurnToAnswer(in: context.history) != nil && !isGenerating && !isGeneratingIntent
+        guard let turn = Self.latestTurnToAnswer(in: context.history) else { return false }
+        return !hasAnswered(turn) && !isGenerating && !isGeneratingIntent
             && SubscriptionService.shared.canStartBillableRequest
     }
 

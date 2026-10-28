@@ -47,6 +47,12 @@ public sealed partial class App : Application
     public App()
     {
         this.InitializeComponent();
+        // The user's keys and their own shortcuts live in preferences. Wired before anything asks the catalog
+        // for a label, so tooltips never show a key that has since moved.
+        ShortcutCatalog.LegacyOverlayShortcutId = AppPreferences.Shared.OverlayShortcutId;
+        ShortcutBindingStore.Current = new ShortcutBindingStore(
+            () => AppPreferences.Shared.ShortcutBindingsJson,
+            json => AppPreferences.Shared.ShortcutBindingsJson = json);
     }
 
     public static new App? Current => (App?)Application.Current;
@@ -756,6 +762,9 @@ public sealed partial class App : Application
         _hotkeys.OnRecaptureShortcut += () => _dispatcherQueue?.TryEnqueue(() => _ = ScreenCaptureViewModel.Shared.RecaptureLastAsync());
         _hotkeys.OnCapturePanelScroll += step => _dispatcherQueue?.TryEnqueue(() => ScreenCaptureViewModel.Shared.Scroll(step));
         _hotkeys.OnCapturePanelTab += () => _dispatcherQueue?.TryEnqueue(() => ScreenCaptureViewModel.Shared.CycleTab());
+        _hotkeys.OnCustomShortcut += slot => _dispatcherQueue?.TryEnqueue(() => RunCustomShortcut(slot));
+        // A key was rebound, reset, made or switched off in Settings: register again from the new choices.
+        ShortcutBindingStore.Current.Changed += () => _dispatcherQueue?.TryEnqueue(() => _hotkeys?.RefreshBindings());
         ScreenCaptureViewModel.Shared.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ScreenCaptureViewModel.IsCodePanelVisible))
@@ -1009,8 +1018,30 @@ public sealed partial class App : Application
         };
     }
 
-    public bool TryChangeOverlayShortcut(string id) =>
-        _hotkeys?.TryChangeOverlayShortcut(id) == true;
+    /// <summary>While Settings records a new key every hotkey is released, so pressing the key being replaced records it.</summary>
+    public void SetShortcutRecording(bool recording) => _hotkeys?.SetRecording(recording);
+
+    /// <summary>
+    /// A shortcut the user made: sends its prompt as a private note, which steers the answer on screen or asks a
+    /// new question (macOS runCustomShortcut).
+    /// </summary>
+    private void RunCustomShortcut(int slot)
+    {
+        var custom = ShortcutBindingStore.Current.Custom;
+        if (slot < 0 || slot >= custom.Count) return;
+        var shortcut = custom[slot];
+        var viewModel = _overlayWindow?.ViewModel;
+        if (viewModel is null) return;
+        if (!viewModel.CanSendNote)
+        {
+            RevealOverlay();
+            viewModel.ShowShortcutFeedback($"“{shortcut.Name}” can’t run right now", "\uE783");
+            return;
+        }
+        RevealOverlay();
+        viewModel.SendNote(shortcut.Prompt);
+        viewModel.ShowShortcutFeedback(shortcut.Name, "\uE945");
+    }
 
     private void MoveOverlay(int direction)
     {

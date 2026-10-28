@@ -30,6 +30,7 @@ struct UnifiedView: View {
     private var sttWarning: String? {
         guard let warning = sttService.warningMessage else { return nil }
         if warning == STTService.creditsStoppedWarning, subscription.showsMeetingTopUp { return nil }
+        if warning == STTService.aiLimitedWarning, subscription.canStartBillableRequest { return nil }
         return warning
     }
 

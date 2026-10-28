@@ -118,11 +118,18 @@ enum CallMuteReader {
 
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
-    /// Asks macOS to list Meeting Flow under Accessibility. User-initiated only.
+    /// Lists Meeting Flow under Accessibility and opens that page of System
+    /// Settings. User-initiated only. Asking with the prompt option is what
+    /// adds the app to the list, but macOS shows its own prompt only the first
+    /// time; after that the call is silent and the button looked dead. So the
+    /// page is opened as well, and the user turns Meeting Flow on there.
     static func requestAccess() {
         // The literal value of kAXTrustedCheckOptionPrompt (a global var Swift 6 rejects).
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-        _ = AXIsProcessTrustedWithOptions(options)
+        guard !AXIsProcessTrustedWithOptions(options) else { return }
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     /// Labels of every candidate mute control in running call apps.

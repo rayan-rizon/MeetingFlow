@@ -15,14 +15,29 @@ public enum ShortcutScope
 /// <summary>One shortcut as the user reads it (macOS <c>ShortcutEntry</c>).</summary>
 /// <param name="Keys">Key caps in press order, e.g. <c>["Ctrl", "Alt", "G"]</c>.</param>
 /// <param name="VirtualKeys">
-/// The virtual-key codes this entry holds with Ctrl+Alt. Empty for the show/hide shortcut,
-/// which the user can rebind to something that is not Ctrl+Alt.
+/// The virtual-key codes this entry holds, with <see cref="ShortcutEntry.Modifiers"/>. Empty for a shortcut
+/// the user made and has not given a key yet.
 /// </param>
 public sealed record ShortcutEntry(
     string Id, ShortcutScope Scope, string Title, IReadOnlyList<string> Keys, IReadOnlyList<uint> VirtualKeys)
 {
     /// <summary>"Ctrl+Alt+G", for tooltips and Settings.</summary>
     public string Label => string.Join("+", Keys);
+
+    /// <summary>The modifiers every key in <see cref="VirtualKeys"/> is held with. Ctrl+Alt unless the user rebound it.</summary>
+    public uint Modifiers { get; init; } = ShortcutChord.CtrlAlt;
+
+    /// <summary>The user can put another key on it. Keys that work as a set (arrows, 1–5…) cannot move one by one.</summary>
+    public bool Rebindable { get; init; }
+
+    /// <summary>A shortcut the user made: it can be renamed and deleted, and has no default key.</summary>
+    public bool IsCustom { get; init; }
+
+    /// <summary>Where a rebindable shortcut starts; null for the rest.</summary>
+    public ShortcutChord? Default { get; init; }
+
+    /// <summary>Whether a key is on it. Built-ins always have one; a custom shortcut starts without.</summary>
+    public bool HasKey => VirtualKeys.Count > 0;
 }
 
 /// <summary>One scope with its entries, as Settings and the cheat sheet draw it.</summary>
@@ -57,44 +72,130 @@ public static class ShortcutCatalog
 
     private static string[] Chorded(string key) => [.. Chord, key];
 
-    /// <summary>The catalog with the user's chosen show/hide shortcut as its first entry.</summary>
+    /// <summary>
+    /// The show/hide preset this install started with (<c>AppPreferences.OverlayShortcutId</c>). It is where that
+    /// shortcut goes back to; set once at startup so the catalog stays free of app state.
+    /// </summary>
+    public static string? LegacyOverlayShortcutId { get; set; }
+
+    private static ShortcutChord PresetChord(string? overlayShortcutId)
+    {
+        var preset = OverlayShortcut.Resolve(overlayShortcutId ?? LegacyOverlayShortcutId);
+        return new(preset.Modifiers, preset.Key);
+    }
+
+    /// <summary>Where each rebindable shortcut starts: Ctrl+Alt + a key, except show/hide (its preset).</summary>
+    public static ShortcutChord? DefaultChord(string id, string? overlayShortcutId = null) => id switch
+    {
+        "toggle" => PresetChord(overlayShortcutId),
+        "startStop" => new(ShortcutChord.CtrlAlt, Vk.G),
+        "capture" => new(ShortcutChord.CtrlAlt, Vk.S),
+        "selectArea" => new(ShortcutChord.CtrlAlt, Vk.A),
+        "recapture" => new(ShortcutChord.CtrlAlt, Vk.R),
+        "clickThrough" => new(ShortcutChord.CtrlAlt, Vk.P),
+        "cheatSheet" => new(ShortcutChord.CtrlAlt, Vk.Slash),
+        "toggleApp" => new(ShortcutChord.CtrlAlt, Vk.O),
+        "answerNow" => new(ShortcutChord.CtrlAlt, Vk.Enter),
+        "copy" => new(ShortcutChord.CtrlAlt, Vk.C),
+        "note" => new(ShortcutChord.CtrlAlt, Vk.N),
+        "pause" => new(ShortcutChord.CtrlAlt, Vk.L),
+        "glance" => new(ShortcutChord.CtrlAlt, Vk.B),
+        _ => null,
+    };
+
+    /// <summary>The key in force for a rebindable shortcut: the user's choice, else its default.</summary>
+    public static ShortcutChord? BoundChord(string id) =>
+        ShortcutBindingStore.Current.Override(id) ?? DefaultChord(id);
+
+    private static ShortcutEntry Bound(string id, ShortcutScope scope, string title, string? overlayShortcutId)
+    {
+        var fallback = DefaultChord(id, overlayShortcutId)!;
+        var chord = ShortcutBindingStore.Current.Override(id) ?? fallback;
+        return new(id, scope, title, chord.Keys, [chord.Key])
+        {
+            Modifiers = chord.Modifiers,
+            Rebindable = true,
+            Default = fallback,
+        };
+    }
+
+    /// <summary>The user's own shortcuts, as meeting entries. One with no key yet has empty keys and takes nothing from an app.</summary>
+    private static IEnumerable<ShortcutEntry> CustomEntries() =>
+        ShortcutBindingStore.Current.Custom.Select(shortcut => new ShortcutEntry(
+            shortcut.Id, ShortcutScope.Meeting, shortcut.Name,
+            shortcut.Chord?.Keys ?? Array.Empty<string>(),
+            shortcut.Chord is { } chord ? new[] { chord.Key } : Array.Empty<uint>())
+        {
+            Modifiers = shortcut.Chord?.Modifiers ?? ShortcutChord.CtrlAlt,
+            IsCustom = true,
+        });
+
+    /// <summary>The catalog with the user's keys in force and the show/hide shortcut as its first entry.</summary>
     public static IReadOnlyList<ShortcutEntry> For(string? overlayShortcutId) =>
     [
-        new("toggle", ShortcutScope.Anytime, "Show or hide the overlay",
-            OverlayShortcut.Resolve(overlayShortcutId).DisplayName.Split('+'), []),
-        new("startStop", ShortcutScope.Anytime, "Start a meeting · press twice to end it", Chorded("G"), [Vk.G]),
-        new("capture", ShortcutScope.Anytime, "Read the screen", Chorded("S"), [Vk.S]),
-        new("selectArea", ShortcutScope.Anytime, "Add an area to ask about", Chorded("A"), [Vk.A]),
-        new("recapture", ShortcutScope.Anytime, "Capture the last area again", Chorded("R"), [Vk.R]),
-        new("clickThrough", ShortcutScope.Anytime, "Let clicks pass through the overlay", Chorded("P"), [Vk.P]),
+        Bound("toggle", ShortcutScope.Anytime, "Show or hide the overlay", overlayShortcutId),
+        Bound("startStop", ShortcutScope.Anytime, "Start a meeting · press twice to end it", overlayShortcutId),
+        Bound("capture", ShortcutScope.Anytime, "Read the screen", overlayShortcutId),
+        Bound("selectArea", ShortcutScope.Anytime, "Add an area to ask about", overlayShortcutId),
+        Bound("recapture", ShortcutScope.Anytime, "Capture the last area again", overlayShortcutId),
+        Bound("clickThrough", ShortcutScope.Anytime, "Let clicks pass through the overlay", overlayShortcutId),
         new("move", ShortcutScope.Anytime, "Move the overlay", Chorded("Arrows"), [Vk.Left, Vk.Right, Vk.Up, Vk.Down]),
-        new("cheatSheet", ShortcutScope.Anytime, "Show every shortcut", Chorded("/"), [Vk.Slash]),
-        new("toggleApp", ShortcutScope.Anytime, "Show or hide Meeting Flow", Chorded("O"), [Vk.O]),
+        Bound("cheatSheet", ShortcutScope.Anytime, "Show every shortcut", overlayShortcutId),
+        Bound("toggleApp", ShortcutScope.Anytime, "Show or hide Meeting Flow", overlayShortcutId),
 
-        new("answerNow", ShortcutScope.Meeting, "Answer what was just said", Chorded("Enter"), [Vk.Enter]),
+        Bound("answerNow", ShortcutScope.Meeting, "Answer what was just said", overlayShortcutId),
         new("refine", ShortcutScope.Meeting, "Refine the answer", Chorded("1–5"),
             [.. Enumerable.Range(0, RefineCount).Select(index => Vk.D1 + (uint)index)]),
-        new("copy", ShortcutScope.Meeting, "Copy the answer", Chorded("C"), [Vk.C]),
+        Bound("copy", ShortcutScope.Meeting, "Copy the answer", overlayShortcutId),
         new("browse", ShortcutScope.Meeting, "Earlier or newer answer", Chorded("[ ]"), [Vk.OpenBracket, Vk.CloseBracket]),
-        new("note", ShortcutScope.Meeting, "Tell AI what to change, or ask it something", Chorded("N"), [Vk.N]),
-        new("pause", ShortcutScope.Meeting, "Pause or resume listening", Chorded("L"), [Vk.L]),
-        new("glance", ShortcutScope.Meeting, "Key points only (Glance mode)", Chorded("B"), [Vk.B]),
+        Bound("note", ShortcutScope.Meeting, "Tell AI what to change, or ask it something", overlayShortcutId),
+        Bound("pause", ShortcutScope.Meeting, "Pause or resume listening", overlayShortcutId),
+        Bound("glance", ShortcutScope.Meeting, "Key points only (Glance mode)", overlayShortcutId),
+        .. CustomEntries(),
 
         new("panelScroll", ShortcutScope.CapturePanel, "Scroll the result", Chorded("J K"), [Vk.J, Vk.K]),
         new("panelTab", ShortcutScope.CapturePanel, "Switch tab and take the keyboard", Chorded("T"), [Vk.T]),
     ];
 
-    /// <summary>The catalog with the default show/hide shortcut — for tooltips of fixed keys.</summary>
-    public static IReadOnlyList<ShortcutEntry> All { get; } = For(null);
+    /// <summary>The catalog with the user's keys — for tooltips of keys that can move.</summary>
+    public static IReadOnlyList<ShortcutEntry> All => For(null);
 
-    public static IReadOnlyList<ShortcutEntry> EntriesIn(ShortcutScope scope, string? overlayShortcutId = null) =>
-        [.. For(overlayShortcutId).Where(entry => entry.Scope == scope)];
+    /// <summary>
+    /// Entries of one scope. A custom shortcut with no key is left out unless <paramref name="includeUnbound"/>:
+    /// the cheat sheet lists what a key does, and Settings lists what you could still give a key.
+    /// </summary>
+    public static IReadOnlyList<ShortcutEntry> EntriesIn(ShortcutScope scope, string? overlayShortcutId = null, bool includeUnbound = false) =>
+        [.. For(overlayShortcutId).Where(entry => entry.Scope == scope && (includeUnbound || entry.HasKey))];
+
+    /// <summary>
+    /// Why <paramref name="chord"/> cannot go on <paramref name="id"/>, or null when it can. Putting a shortcut back on
+    /// its own default is always allowed — it is the way out of any muddle — unless something took it since.
+    /// </summary>
+    public static ShortcutError? Validate(string id, ShortcutChord chord, string? overlayShortcutId = null)
+    {
+        if (chord != DefaultChord(id, overlayShortcutId) && ShortcutRules.SystemError(chord) is { } system) return system;
+        foreach (var entry in For(overlayShortcutId))
+            if (entry.Id != id && entry.VirtualKeys.Contains(chord.Key) && entry.Modifiers == chord.Modifiers)
+                return new(ShortcutErrorKind.Taken, entry.Title);
+        return null;
+    }
+
+    /// <summary>Binds <paramref name="id"/> (built-in or yours) to <paramref name="chord"/>, or says why it cannot be.</summary>
+    public static ShortcutError? TrySetChord(string id, ShortcutChord chord, string? overlayShortcutId = null)
+    {
+        if (Validate(id, chord, overlayShortcutId) is { } error) return error;
+        if (id.StartsWith(CustomShortcut.IdPrefix, StringComparison.Ordinal))
+            ShortcutBindingStore.Current.SetCustomChord(id, chord);
+        else
+            ShortcutBindingStore.Current.SetOverride(id, chord, DefaultChord(id, overlayShortcutId));
+        return null;
+    }
 
     /// <summary>Settings and the cheat sheet draw the same groups, in the same order.</summary>
-    public static IReadOnlyList<ShortcutGroup> Groups(string? overlayShortcutId = null) =>
+    public static IReadOnlyList<ShortcutGroup> Groups(string? overlayShortcutId = null, bool includeUnbound = false) =>
     [
         .. Enum.GetValues<ShortcutScope>().Select(scope =>
-            new ShortcutGroup(scope, ScopeTitle(scope), ScopeCaption(scope), EntriesIn(scope, overlayShortcutId))),
+            new ShortcutGroup(scope, ScopeTitle(scope), ScopeCaption(scope), EntriesIn(scope, overlayShortcutId, includeUnbound))),
     ];
 
     public static string ScopeTitle(ShortcutScope scope) => scope switch

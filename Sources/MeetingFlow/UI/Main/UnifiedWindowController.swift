@@ -1180,6 +1180,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 case 28: UnifiedWindowController.shared.togglePauseFromShortcut()
                 case 29: UnifiedWindowController.shared.toggleGlanceFromShortcut()
                 case 30: (NSApp.delegate as? AppDelegate)?.toggleAppVisibility()
+                case let id where CustomShortcutStore.slot(forHotKeyID: id) != nil:
+                    UnifiedWindowController.shared.runCustomShortcut(slot: CustomShortcutStore.slot(forHotKeyID: id) ?? 0)
                 default: break
                 }
             }
@@ -1198,10 +1200,14 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.registerRebindableHotkeys()
+                self.registerToggleHotkey()
+                self.registerMoveHotkeys()
                 self.setMeetingHotkeysRegistered(STTService.shared.isListening)
+                self.setCapturePanelHotkeysRegistered(self.isCodePanelVisible)
             }
             .store(in: &cancellables)
 
+        ShortcutStore.migrateLegacyToggle()
         registerToggleHotkey()
     }
 
@@ -1218,7 +1224,9 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             hotKeyRef1 = nil
         }
 
-        let binding = ToggleHotkeyBinding.current
+        // Off, or recording a new key, nothing is registered.
+        guard ShortcutStore.isEnabled(),
+              let binding = ShortcutStore.binding(for: "toggle") else { return }
         let toggleID = EventHotKeyID(signature: 0x4D464831, id: 1)
         let status = RegisterEventHotKey(
             binding.keyCode,
@@ -1230,20 +1238,21 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         )
 
         if status == noErr {
-            AppLogger.ui.info("Toggle hotkey registered: \(binding.displayName, privacy: .public)")
+            AppLogger.ui.info("Toggle hotkey registered: \(binding.label, privacy: .public)")
         } else {
             // A non-zero status means the combination is genuinely unavailable
             // (typically reserved by the system), which is worth surfacing —
             // unlike a silent double-registration, which is not detectable here.
-            AppLogger.ui.error("Toggle hotkey \(binding.displayName, privacy: .public) rejected by the system (status \(status))")
+            AppLogger.ui.error("Toggle hotkey \(binding.label, privacy: .public) rejected by the system (status \(status))")
             STTService.shared.warningMessage =
-                "The \(binding.displayName) shortcut is unavailable — another app or macOS is using it. Pick a different one in Settings › Overlay & Assistance."
+                "The \(binding.label) shortcut is unavailable — another app or macOS is using it. Pick a different one in Settings › Shortcuts."
         }
     }
 
     /// ⌥⌘ + arrows move the overlay.
     private func registerMoveHotkeys() {
         [hotKeyRefLeft, hotKeyRefRight, hotKeyRefUp, hotKeyRefDown].compactMap { $0 }.forEach { UnregisterEventHotKey($0) }
+        guard ShortcutStore.isEnabled() else { return }
         let modifiers = UInt32(optionKey | cmdKey)
         let move = MeetingShortcut.moveKeyCodes   // ← → ↑ ↓, in direction-id order 3…6
         RegisterEventHotKey(move[0], modifiers, EventHotKeyID(signature: 0x4D4F5633, id: 3), GetApplicationEventTarget(), 0, &hotKeyRefLeft)
@@ -1287,8 +1296,10 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private func registerRebindableHotkeys() {
         alwaysOnHotKeyRefs.forEach { UnregisterEventHotKey($0) }
         alwaysOnHotKeyRefs.removeAll()
+        guard ShortcutStore.isEnabled() else { return }
         var unavailable: [String] = []
-        for entry in ShortcutCatalog.all where entry.scope == .anytime && entry.isRebindable {
+        // Show/hide has its own registration (`registerToggleHotkey`).
+        for entry in ShortcutCatalog.all where entry.scope == .anytime && entry.isRebindable && entry.id != "toggle" {
             guard let binding = entry.binding, let id = entry.hotKeyID else { continue }
             if let ref = registerHotKey(binding, id: id) {
                 alwaysOnHotKeyRefs.append(ref)
@@ -1309,7 +1320,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private func setMeetingHotkeysRegistered(_ registered: Bool) {
         meetingHotKeyRefs.forEach { UnregisterEventHotKey($0) }
         meetingHotKeyRefs.removeAll()
-        guard registered else { return }
+        guard registered, ShortcutStore.isEnabled() else { return }
         let modifiers = UInt32(optionKey | cmdKey)
         var keys: [(UInt32, UInt32)] = MeetingShortcut.refineKeyCodes.enumerated().map { (UInt32(11 + $0.offset), $0.element) }
         keys += [(16, MeetingShortcut.olderAnswerKeyCode), (17, MeetingShortcut.newerAnswerKeyCode)]
@@ -1324,6 +1335,13 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                   let ref = registerHotKey(binding, id: id) else { continue }
             meetingHotKeyRefs.append(ref)
         }
+        // The user's own shortcuts. A shortcut with no key, or whose key another
+        // app owns, is skipped — the Settings row says which.
+        for entry in ShortcutCatalog.all where entry.isCustom {
+            guard let id = entry.hotKeyID, let binding = CustomShortcutStore.shortcut(id: entry.id)?.binding,
+                  let ref = registerHotKey(binding, id: id) else { continue }
+            meetingHotKeyRefs.append(ref)
+        }
     }
 
     /// ⌥⌘J / ⌥⌘K scroll the capture panel (or step lines in typing mode) and
@@ -1333,7 +1351,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private func setCapturePanelHotkeysRegistered(_ registered: Bool) {
         capturePanelHotKeyRefs.forEach { UnregisterEventHotKey($0) }
         capturePanelHotKeyRefs.removeAll()
-        guard registered else { return }
+        guard registered, ShortcutStore.isEnabled() else { return }
         let modifiers = UInt32(optionKey | cmdKey)
         let keys: [(UInt32, UInt32)] = [
             (22, MeetingShortcut.panelScrollDownKeyCode),
@@ -1435,6 +1453,22 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         let intents = InteractionIntent.available(for: ProfileManager.shared.activeProfile.meetingType)
         guard intents.indices.contains(index) else { return }
         ResponseManager.shared.generateIntentResponse(intent: intents[index])
+    }
+
+    /// A shortcut the user made: sends its prompt as a private note, which steers
+    /// the answer on screen or asks a new question.
+    func runCustomShortcut(slot: Int) {
+        let list = CustomShortcutStore.all()
+        guard list.indices.contains(slot) else { return }
+        let shortcut = list[slot]
+        let response = ResponseManager.shared
+        guard response.canSendNote else {
+            ShortcutFeedback.shared.show("“\(shortcut.name)” can’t run right now", systemImage: "exclamationmark.circle")
+            return
+        }
+        revealOverlay()
+        response.sendNote(shortcut.prompt)
+        ShortcutFeedback.shared.show(shortcut.name, systemImage: "sparkles")
     }
 
     /// The panel is non-activating: it takes the keyboard without pulling the

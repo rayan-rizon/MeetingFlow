@@ -488,6 +488,14 @@ public final class AudioCaptureService: ObservableObject {
                 Task { @MainActor in self?.handleEngineReconfiguration() }
             }
             .store(in: &cancellables)
+        // A microphone picked in Settings mid-meeting is opened the same way a
+        // route change is: stop, settle, reopen on the new choice.
+        NotificationCenter.default.publisher(for: MicrophoneRouting.pickedMicrophoneChanged)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.handleEngineReconfiguration() }
+            }
+            .store(in: &cancellables)
     }
 
     private func handleEngineReconfiguration() {

@@ -42,7 +42,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     private string _profileParseStatus = string.Empty;
     private double _whisperDownloadProgress;
     private bool _isDownloadingWhisper;
-    private bool _isAnnualBilling;
+    private bool _isAnnualBilling = true;
 
     public SettingsViewModel()
     {
@@ -822,7 +822,7 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
         get
         {
             string? name = MicrophoneRouting.EffectiveInputName();
-            return name is null ? "Your voice" : $"Your voice · {name}";
+            return name ?? "Your voice";
         }
     }
 
@@ -1113,9 +1113,9 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
     }
 
     public string TranscribeMicrophoneDetail =>
-        TranscribeMicrophone ? "Off shows only the speaker's transcript."
-        : EnableSystemAudio ? "Only the speaker is transcribed. Answers won't see what you said."
-        : "Needs System Audio. Your voice is still transcribed until it's on.";
+        TranscribeMicrophone ? "Turn off to show only the other side."
+        : EnableSystemAudio ? "Only the other side is transcribed."
+        : "Needs System Audio on to take effect.";
 
     public bool TeleprompterMode
     {
@@ -1251,15 +1251,6 @@ public sealed class SettingsViewModel : INotifyPropertyChanged, IDisposable
 
     // ── Appearance ────────────────────────────────────────────
     public IReadOnlyList<OverlayShortcut> OverlayShortcutOptions => OverlayShortcut.Options;
-
-    /// <summary>
-    /// Every shortcut but Show / Hide, grouped by when it is on. Show / Hide has its own picker
-    /// above the list, so listing it again would show a key that goes stale when it is rebound.
-    /// </summary>
-    public IReadOnlyList<ShortcutGroup> ShortcutGroups { get; } =
-    [
-        .. ShortcutCatalog.Groups().Select(group => group with { Entries = [.. group.Entries.Where(entry => entry.Id != "toggle")] }),
-    ];
 
     public List<string> ThemeOptions { get; } = ["System", "Light", "Dark"];
 

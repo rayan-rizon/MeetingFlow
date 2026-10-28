@@ -13,35 +13,6 @@
 
     <Grid x:Name="RootGrid">
         <Grid.Resources>
-            <!-- One scope of ShortcutCatalog entries (title, then the keys as caps). -->
-            <DataTemplate x:Key="ShortcutGroupTemplate">
-                <StackPanel Spacing="10" Margin="0,4,0,0">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                        <TextBlock Text="{Binding Caption}" FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextMuted}"/>
-                    </StackPanel>
-                    <ItemsControl ItemsSource="{Binding Entries}" IsTabStop="False">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid ColumnSpacing="8" Margin="0,0,0,10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="Medium" TextWrapping="Wrap"
-                                               VerticalAlignment="Center" Foreground="{StaticResource TextPrimary}"/>
-                                    <Border Grid.Column="1" CornerRadius="4" Padding="6,3" BorderThickness="0.5" VerticalAlignment="Top">
-                                        <Border.Background><SolidColorBrush Color="#FFFFFF" Opacity="0.06"/></Border.Background>
-                                        <Border.BorderBrush><SolidColorBrush Color="#FFFFFF" Opacity="0.20"/></Border.BorderBrush>
-                                        <TextBlock Text="{Binding Label}" FontSize="11" FontWeight="SemiBold" FontFamily="Consolas"
-                                                   Foreground="{StaticResource TextSecondary}"/>
-                                    </Border>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </DataTemplate>
             <converters:InverseBooleanToVisibilityConverter x:Key="UnselectedHoverVisibility"/>
 
             <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#FF171719"/>
@@ -941,7 +912,11 @@
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="Microphone" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
                                     <!-- Which input is in use: a wrong default device was invisible here. -->
-                                    <TextBlock Text="{x:Bind ViewModel.MicrophoneDeviceLine, Mode=OneWay}" FontSize="12" Foreground="{StaticResource TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                    <!-- The device recording, as a compact pill menu (macOS microphonePicker). -->
+                                    <controls:RoundedComboBox x:Name="MicPickerBox" HorizontalAlignment="Left" Margin="-8,0,0,0"
+                                              FontSize="12" MinHeight="24" Padding="8,1,4,1" CornerRadius="12" MaxWidth="260"
+                                              SelectionChanged="MicPickerBox_SelectionChanged" DropDownOpened="MicPickerBox_DropDownOpened"
+                                              AutomationProperties.Name="Microphone" ToolTipService.ToolTip="Choose which microphone Meeting Flow records"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                                 <!-- A short level check before a meeting (macOS parity). -->
@@ -961,25 +936,6 @@
                                 </StackPanel>
                             </Grid>
 
-                            <!-- A Bluetooth headset's mic drops its playback into call mode (macOS parity). -->
-                            <Grid Padding="10" ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="28" Height="28" VerticalAlignment="Center">
-                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7F6;" FontSize="14"
-                                              Foreground="{StaticResource TextMuted}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Use another microphone with Bluetooth headphones" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Avoids the low-quality call mode a Bluetooth mic forces on headphones." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AvoidBluetoothMicrophone, Mode=TwoWay}"
-                                              OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
-                                              AutomationProperties.Name="Use another microphone with Bluetooth headphones"/>
-                            </Grid>
 
                             <!-- Some users only want the other side of the meeting on screen (macOS parity). -->
                             <Grid Padding="10" ColumnSpacing="12">
@@ -1001,24 +957,6 @@
                                               AutomationProperties.Name="Transcribe my voice"/>
                             </Grid>
 
-                            <Grid Padding="10" ColumnSpacing="12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                    <ColumnDefinition Width="Auto"/>
-                                </Grid.ColumnDefinitions>
-                                <Border Grid.Column="0" Width="28" Height="28" VerticalAlignment="Center">
-                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE714;" FontSize="14"
-                                              Foreground="{StaticResource TextMuted}"/>
-                                </Border>
-                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                    <TextBlock Text="Ask to start when a call begins" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="When Zoom, Teams, Webex or a Google Meet tab starts using the microphone, a small prompt offers to start. Hidden from screen sharing while stealth is on." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AutoDetectMeetings, Mode=TwoWay}"
-                                              OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
-                                              AutomationProperties.Name="Ask to start when a call begins"/>
-                            </Grid>
 
                             <Grid Padding="10" ColumnSpacing="12">
                                 <Grid.ColumnDefinitions>
@@ -1032,11 +970,31 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="Pause my mic while I'm muted" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
-                                    <TextBlock Text="Stops transcribing (and paying for) your microphone while you're muted in Zoom, Teams or Webex, or muted in Windows. The other side keeps transcribing. If the mute state is unclear, your mic stays on." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Saves credits while you're muted in Zoom, Teams, Webex or Windows. If unsure, it keeps listening." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.PauseMicWhenMuted, Mode=TwoWay}"
                                               OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
                                               AutomationProperties.Name="Pause my mic while I'm muted"/>
+                            </Grid>
+
+                            <!-- A Bluetooth headset's mic drops its playback into call mode (macOS parity). -->
+                            <Grid Padding="10" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="28" Height="28" VerticalAlignment="Center">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE7F6;" FontSize="14"
+                                              Foreground="{StaticResource TextMuted}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Use another mic with Bluetooth headphones" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Keeps headphone sound clear during calls." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AvoidBluetoothMicrophone, Mode=TwoWay}"
+                                              OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Use another mic with Bluetooth headphones"/>
                             </Grid>
 
                             <Border Height="1" Background="{StaticResource Divider}" Opacity="0.3" Margin="0,4"/>
@@ -1055,9 +1013,17 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                     <TextBlock Text="System Audio" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimary}"/>
-                                    <TextBlock Text="Speaker's voice (Zoom/Meet/Teams)" FontSize="12" Foreground="{StaticResource TextMuted}"/>
+                                    <TextBlock Text="The other side's voice" FontSize="12" Foreground="{StaticResource TextMuted}"/>
                                 </StackPanel>
                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
+                                <!-- Plays a short tone and checks it is heard the way a meeting hears the other side (macOS SpeakerTestMeter). -->
+                                <StackPanel x:Name="SpeakerTestPanel" Orientation="Horizontal" Spacing="8" Visibility="Collapsed" VerticalAlignment="Center">
+                                    <ProgressBar x:Name="SpeakerTestLevel" Width="70" Minimum="0" Maximum="1" Value="0" VerticalAlignment="Center"
+                                                 Foreground="{StaticResource StatusSuccess}" AutomationProperties.Name="Speaker audio level"/>
+                                </StackPanel>
+                                <TextBlock x:Name="SpeakerTestLabel" FontSize="10.5" TextWrapping="NoWrap" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" Visibility="Collapsed"/>
+                                <Button x:Name="SpeakerTestButton" Content="Test" Click="SpeakerTestButton_Click" CornerRadius="12" Padding="10,3" MinHeight="26" FontSize="11"
+                                        AutomationProperties.Name="Test speaker audio" ToolTipService.ToolTip="Plays a short sound and checks Meeting Flow hears it"/>
                                 <TextBlock Text="{x:Bind ViewModel.SystemAudioStatus, Mode=OneWay}" FontSize="11" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
                                 <ToggleSwitch IsOn="{x:Bind ViewModel.EnableSystemAudio, Mode=TwoWay}"
                                     AutomationProperties.Name="System audio capture"
@@ -1069,8 +1035,29 @@
                             <Grid ColumnSpacing="8" Margin="4,12,4,0">
                                 <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                                 <controls:AppIcon Glyph="&#xE946;" FontSize="11" Foreground="{StaticResource AccentBlue}" VerticalAlignment="Top"/>
-                                <TextBlock Grid.Column="1" Text="Captures the speaker's voice from your selected playback device."
+                                <TextBlock Grid.Column="1" Text="Records from your selected playback device."
                                            FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Border Height="1" Background="{StaticResource Divider}" Opacity="0.3" Margin="0,4"/>
+
+                            <Grid Padding="10" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="28" Height="28" VerticalAlignment="Center">
+                                    <controls:AppIcon FontFamily="Segoe Fluent Icons" Glyph="&#xE714;" FontSize="14"
+                                              Foreground="{StaticResource TextMuted}"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Offer to start when a call begins" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="Zoom, Teams, Webex or Google Meet." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                                <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.AutoDetectMeetings, Mode=TwoWay}"
+                                              OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center"
+                                              AutomationProperties.Name="Offer to start when a call begins"/>
                             </Grid>
                         </StackPanel>
                     </controls:ModernSettingsSection>
@@ -1383,23 +1370,10 @@
                     </controls:ModernSettingsSection>
 
                     <controls:ModernSettingsSection Title="Shortcuts" IconGlyph="&#xE92E;">
-                        <StackPanel Spacing="12">
-
-                            <Grid ColumnSpacing="16">
-<Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<StackPanel Spacing="2"><TextBlock Text="Show / Hide Overlay" FontSize="13" FontWeight="Medium" Foreground="{StaticResource TextPrimary}"/>
-<TextBlock Text="Pick another if it clashes with an app." FontSize="12" Foreground="{StaticResource TextMuted}" TextWrapping="Wrap"/></StackPanel>
-<controls:RoundedComboBox Grid.Column="1" x:Name="OverlayShortcutBox" Width="180" ItemsSource="{x:Bind ViewModel.OverlayShortcutOptions}" DisplayMemberPath="DisplayName" SelectionChanged="OverlayShortcutBox_SelectionChanged" AutomationProperties.Name="Show or hide overlay shortcut"/>
-</Grid>
-<TextBlock x:Name="OverlayShortcutError" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{StaticResource AccentRed}" FontSize="11" AutomationProperties.LiveSetting="Polite"/>
-
-                            <!-- Every other shortcut, listed from ShortcutCatalog: the same groups the overlay's
-                                 Ctrl+Alt+/ cheat sheet shows. Show / Hide is the row above, because it can be rebound. -->
-                            <ItemsControl ItemsSource="{x:Bind ViewModel.ShortcutGroups}"
-                                          ItemTemplate="{StaticResource ShortcutGroupTemplate}" IsTabStop="False"/>
-
-
-                        </StackPanel>
+                        <!-- Built in SettingsWindow.Shortcuts.cs: its rows change with every key the user records.
+                             Every shortcut is read from ShortcutCatalog, the same groups the overlay's
+                             Ctrl+Alt+/ cheat sheet shows. -->
+                        <StackPanel x:Name="ShortcutsHost" Spacing="16"/>
                     </controls:ModernSettingsSection>
 
                     <controls:ModernSettingsSection Title="During a Meeting" IconGlyph="&#xE77B;">

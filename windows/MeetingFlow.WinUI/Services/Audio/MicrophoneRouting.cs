@@ -2,33 +2,38 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NAudio.CoreAudioApi;
+using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
+using CoreInputDevice = uniffi.meeting_flow_core.InputDeviceInfo;
 
 namespace MeetingFlow.WinUI.Services;
 
-/// <summary>Applies <see cref="MicrophoneRoutingPolicy"/> to the real capture endpoints.</summary>
+/// <summary>
+/// Which microphone a meeting records from: the one picked in Settings while it
+/// is connected, otherwise the default with the Bluetooth swap. The rule is the
+/// shared core's <c>choose_input_device</c> (macOS MicrophoneRouting).
+/// </summary>
 public static class MicrophoneRouting
 {
     // PKEY_Device_EnumeratorName: "BTHENUM" / "BTHHFENUM" / "BTHLEDEVICE" for Bluetooth.
     private static readonly PropertyKey EnumeratorNameKey =
         new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 24);
 
-    /// <summary>The capture device to open: a non-Bluetooth microphone when the default is a headset.</summary>
+    /// <summary>The capture device to open instead of the default, or null for the default.</summary>
     public static MMDevice? PreferredCaptureDevice(MMDeviceEnumerator enumerator)
     {
         try
         {
             using var current = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
             var devices = enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active).ToList();
-            var choice = MicrophoneRoutingPolicy.PreferredInput(
-                Describe(current), devices.Select(Describe), AppPreferences.Shared.AvoidBluetoothMicrophone);
+            var choiceId = ChooseId(current.ID, devices.Select(Describe));
             MMDevice? picked = null;
             foreach (var device in devices)
             {
-                if (picked is null && choice is not null && device.ID == choice.Id) picked = device;
+                if (picked is null && choiceId is not null && device.ID == choiceId) picked = device;
                 else device.Dispose();
             }
             if (picked is not null)
-                AppLogger.Audio.Info($"Recording from {picked.FriendlyName} so {current.FriendlyName} keeps full-quality playback");
+                AppLogger.Audio.Info($"Recording from {picked.FriendlyName} instead of the default {current.FriendlyName}");
             return picked;
         }
         catch (Exception ex)
@@ -55,6 +60,47 @@ public static class MicrophoneRouting
         }
     }
 
+    /// <summary>Active microphones for the Settings picker.</summary>
+    public static IReadOnlyList<MicrophoneEndpoint> InputDevices()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            var endpoints = new List<MicrophoneEndpoint>();
+            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            {
+                using (device) endpoints.Add(Describe(device));
+            }
+            return endpoints;
+        }
+        catch
+        {
+            return Array.Empty<MicrophoneEndpoint>();
+        }
+    }
+
+    /// <summary>The default microphone's name, for the picker's first entry.</summary>
+    public static string? DefaultInputName()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            using var current = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
+            return current.FriendlyName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    internal static string? ChooseId(string? defaultId, IEnumerable<MicrophoneEndpoint> available) =>
+        CoreMethods.ChooseInputDevice(
+            available.Select(e => new CoreInputDevice(e.Id, e.Name, e.IsBluetooth, !e.IsBluetooth && e.IsBuiltIn)).ToList(),
+            defaultId,
+            AppPreferences.Shared.PickedMicrophoneId,
+            AppPreferences.Shared.AvoidBluetoothMicrophone);
+
     private static MicrophoneEndpoint Describe(MMDevice device)
     {
         string? enumerator = null;
@@ -67,7 +113,12 @@ public static class MicrophoneRouting
         {
             // Some drivers refuse property reads; treat them as wired.
         }
+        // Windows has no "built-in" transport flag; a wired, non-USB endpoint
+        // (the laptop's array mic) stands in for the Mac's built-in microphone.
+        bool builtIn = !string.IsNullOrEmpty(enumerator) &&
+            !enumerator.StartsWith("USB", StringComparison.OrdinalIgnoreCase) &&
+            !MicrophoneRoutingPolicy.IsBluetoothEnumerator(enumerator);
         return new MicrophoneEndpoint(device.ID, device.FriendlyName,
-            MicrophoneRoutingPolicy.IsBluetoothEnumerator(enumerator));
+            MicrophoneRoutingPolicy.IsBluetoothEnumerator(enumerator), builtIn);
     }
 }

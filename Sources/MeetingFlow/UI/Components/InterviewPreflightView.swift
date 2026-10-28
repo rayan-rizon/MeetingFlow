@@ -58,8 +58,12 @@ struct InterviewPreflightView: View {
             }
         }
         .padding(16)
-        .frame(width: 384)
-        .onAppear { service.refresh() }
+        .frame(width: 340)
+        .onAppear {
+            service.refresh()
+            // Plan and usage may not have loaded yet (first open after launch).
+            Task { await SubscriptionService.shared.refreshIfStale(maxAge: 30) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             service.refresh()
         }
@@ -230,6 +234,9 @@ private struct PreflightCheckRow: View {
                 }
                 .buttonStyle(.pill)
                 .controlSize(.small)
+                .lineLimit(1)
+                .fixedSize()
+                .layoutPriority(1)
                 .accessibilityHint("Fixes \(check.title.lowercased())")
             }
 

@@ -48,9 +48,14 @@ struct ShortcutEntry: Identifiable, Equatable, Sendable {
     let hotKeyID: UInt32?
     /// Set for entries the user can rebind; nil for fixed ones.
     let defaultBinding: ShortcutBinding?
+    /// A shortcut the user made (see `CustomShortcut`): it can be renamed and
+    /// deleted, and has no default key to go back to.
+    var isCustom = false
 
     var label: String { keys.joined() }
     var isRebindable: Bool { defaultBinding != nil }
+    /// Whether the user has put a key on it. Built-ins always have one.
+    var hasKey: Bool { !chords.isEmpty }
     var binding: ShortcutBinding? { isRebindable ? ShortcutStore.binding(for: id) : nil }
 }
 
@@ -76,6 +81,7 @@ enum ShortcutCatalog {
         "clickThrough": .optionCommand(MeetingShortcut.clickThroughKeyCode, "P"),
         "cheatSheet": .optionCommand(MeetingShortcut.cheatSheetKeyCode, "/"),
         "toggleApp": .optionCommand(MeetingShortcut.toggleAppKeyCode, "O"),
+        "toggle":     ShortcutBinding(keyCode: UInt32(kVK_Space), carbonModifiers: optionOnly, keyLabel: "Space"),
         "answerNow":  ShortcutBinding(keyCode: MeetingShortcut.answerNowKeyCode, carbonModifiers: optionOnly, keyLabel: "↩"),
         "copy":       .optionCommand(MeetingShortcut.copyAnswerKeyCode, "C"),
         "note":       .optionCommand(MeetingShortcut.noteKeyCode, "N"),
@@ -98,13 +104,16 @@ enum ShortcutCatalog {
                           chords: codes.map { ShortcutChord(keyCode: $0, modifiers: optionCommand) },
                           hotKeyID: nil, defaultBinding: nil)
         }
-        let toggle = ToggleHotkeyBinding.current
+        let custom: [ShortcutEntry] = CustomShortcutStore.all(defaults: defaults).enumerated().map { index, shortcut in
+            ShortcutEntry(id: shortcut.id, scope: .meeting, title: shortcut.name,
+                          keys: shortcut.binding?.keys ?? [],
+                          chords: shortcut.binding.map { [ShortcutChord(keyCode: $0.keyCode, modifiers: $0.carbonModifiers)] } ?? [],
+                          hotKeyID: CustomShortcutStore.hotKeyBase + UInt32(index),
+                          defaultBinding: nil, isCustom: true)
+        }
 
-        return [
-            ShortcutEntry(id: "toggle", scope: .anytime, title: "Show or hide the overlay",
-                          keys: toggle.keyCaps,
-                          chords: [ShortcutChord(keyCode: toggle.keyCode, modifiers: toggle.carbonModifiers)],
-                          hotKeyID: nil, defaultBinding: nil),
+        let builtIn: [ShortcutEntry] = [
+            rebindable("toggle", .anytime, "Show or hide the overlay", hotKeyID: 1),
             rebindable("startStop", .anytime, "Start a meeting · press twice to end it", hotKeyID: 25),
             rebindable("capture", .anytime, "Read the screen", hotKeyID: 7),
             rebindable("selectArea", .anytime, "Add an area to ask about", hotKeyID: 20),
@@ -128,6 +137,11 @@ enum ShortcutCatalog {
             fixed("panelTab", .capturePanel, "Switch tab and take the keyboard", keys: chord + ["T"],
                   codes: [MeetingShortcut.panelTabKeyCode]),
         ]
+        // Custom shortcuts sit at the end of the meeting group.
+        guard let lastMeeting = builtIn.lastIndex(where: { $0.scope == .meeting }) else { return builtIn + custom }
+        var merged = builtIn
+        merged.insert(contentsOf: custom, at: lastMeeting + 1)
+        return merged
     }
 
     static func entries(in scope: ShortcutScope) -> [ShortcutEntry] {

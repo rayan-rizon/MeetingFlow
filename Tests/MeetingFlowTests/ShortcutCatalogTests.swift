@@ -162,4 +162,136 @@ final class ShortcutCatalogTests: XCTestCase {
         let all = binding(kVK_ANSI_K, control | option | UInt32(shiftKey) | command, "K")
         XCTAssertEqual(all.keys, ["⌃", "⌥", "⇧", "⌘", "K"])
     }
+
+    // MARK: Show / hide is a free key
+
+    func testShowHideCanBeRecordedLikeAnyOtherShortcut() {
+        let key = binding(kVK_ANSI_Y, control | option, "Y")
+        XCTAssertNil(ShortcutStore.set(key, for: "toggle", defaults: suite))
+        XCTAssertEqual(ShortcutStore.binding(for: "toggle", defaults: suite), key)
+        XCTAssertEqual(ShortcutCatalog.all(defaults: suite).first { $0.id == "toggle" }?.keys, ["⌃", "⌥", "Y"])
+        ShortcutStore.reset("toggle", defaults: suite)
+        XCTAssertEqual(ShortcutStore.binding(for: "toggle", defaults: suite)?.label, "⌥Space")
+    }
+
+    func testAPresetPickedBeforeCarriesOverAsTheUsersOwnKey() {
+        suite.set(ToggleHotkeyBinding.controlOptionM.rawValue, forKey: ToggleHotkeyBinding.defaultsKey)
+        ShortcutStore.migrateLegacyToggle(defaults: suite)
+        XCTAssertEqual(ShortcutStore.binding(for: "toggle", defaults: suite)?.label, "⌃⌥M")
+        XCTAssertNil(suite.string(forKey: ToggleHotkeyBinding.defaultsKey), "the old setting is consumed")
+    }
+
+    func testTheDefaultPresetNeedsNoMigration() {
+        suite.set(ToggleHotkeyBinding.optionSpace.rawValue, forKey: ToggleHotkeyBinding.defaultsKey)
+        ShortcutStore.migrateLegacyToggle(defaults: suite)
+        XCTAssertFalse(ShortcutStore.isCustomized("toggle", defaults: suite))
+    }
+
+    // MARK: Master switch
+
+    func testShortcutsAreOnUntilTheUserTurnsThemOff() {
+        XCTAssertTrue(ShortcutStore.isEnabled(defaults: suite))
+        ShortcutStore.setEnabled(false, defaults: suite)
+        XCTAssertFalse(ShortcutStore.isEnabled(defaults: suite))
+        ShortcutStore.setEnabled(true, defaults: suite)
+        XCTAssertTrue(ShortcutStore.isEnabled(defaults: suite))
+    }
+
+    // MARK: Your own shortcuts
+
+    func testYouCanCreateAShortcutAndItAppearsInTheMeetingGroup() throws {
+        let made = try XCTUnwrap(CustomShortcutStore.add(name: "Shorter", prompt: "Make it shorter.", defaults: suite))
+        let entry = try XCTUnwrap(ShortcutCatalog.all(defaults: suite).first { $0.id == made.id })
+        XCTAssertTrue(entry.isCustom)
+        XCTAssertEqual(entry.scope, .meeting)
+        XCTAssertEqual(entry.title, "Shorter")
+        XCTAssertFalse(entry.hasKey, "a new shortcut has no key until the user records one")
+        XCTAssertFalse(entry.isRebindable, "there is no default to go back to")
+    }
+
+    func testAShortcutWithoutAKeyTakesNothingFromAnApp() throws {
+        CustomShortcutStore.add(name: "Draft", prompt: "Say it simply.", defaults: suite)
+        XCTAssertTrue(ShortcutCatalog.all(defaults: suite).filter(\.isCustom).allSatisfy { $0.chords.isEmpty })
+    }
+
+    func testAnUnnamedShortcutIsNamedFromItsPrompt() throws {
+        let made = try XCTUnwrap(CustomShortcutStore.add(name: "  ", prompt: "Add one concrete example I can say aloud", defaults: suite))
+        XCTAssertEqual(made.name, "Add one concrete example")
+    }
+
+    func testAnEmptyPromptCannotBeSaved() {
+        XCTAssertNil(CustomShortcutStore.add(name: "Empty", prompt: "   \n ", defaults: suite))
+        XCTAssertTrue(CustomShortcutStore.all(defaults: suite).isEmpty)
+    }
+
+    func testThePromptIsClippedToWhatTheNotePathAccepts() throws {
+        let long = String(repeating: "a", count: CustomShortcutStore.maxPromptLength + 50)
+        let made = try XCTUnwrap(CustomShortcutStore.add(name: "Long", prompt: long, defaults: suite))
+        XCTAssertEqual(made.prompt.count, CustomShortcutStore.maxPromptLength)
+    }
+
+    func testThereIsAFixedLimitOnHowManyYouCanMake() {
+        for index in 0..<CustomShortcutStore.maxCount {
+            XCTAssertNotNil(CustomShortcutStore.add(name: "S\(index)", prompt: "Prompt \(index)", defaults: suite))
+        }
+        XCTAssertNil(CustomShortcutStore.add(name: "One more", prompt: "Too many", defaults: suite))
+    }
+
+    func testYouCanGiveItAKeyAndEditItAndDeleteIt() throws {
+        let made = try XCTUnwrap(CustomShortcutStore.add(name: "Shorter", prompt: "Make it shorter.", defaults: suite))
+        let key = binding(kVK_ANSI_Q, ShortcutBinding.optionCommandMask, "Q")
+        XCTAssertNil(CustomShortcutStore.setBinding(key, for: made.id, defaults: suite))
+        XCTAssertEqual(CustomShortcutStore.shortcut(id: made.id, defaults: suite)?.binding, key)
+        XCTAssertEqual(ShortcutCatalog.all(defaults: suite).first { $0.id == made.id }?.chords,
+                       [ShortcutChord(keyCode: key.keyCode, modifiers: key.carbonModifiers)])
+
+        XCTAssertTrue(CustomShortcutStore.update(id: made.id, name: "Brief", prompt: "Cut it in half.", defaults: suite))
+        XCTAssertEqual(CustomShortcutStore.shortcut(id: made.id, defaults: suite)?.name, "Brief")
+        XCTAssertEqual(CustomShortcutStore.shortcut(id: made.id, defaults: suite)?.binding, key, "editing keeps the key")
+
+        CustomShortcutStore.delete(id: made.id, defaults: suite)
+        XCTAssertNil(CustomShortcutStore.shortcut(id: made.id, defaults: suite))
+        XCTAssertNil(ShortcutCatalog.all(defaults: suite).first { $0.id == made.id })
+    }
+
+    func testYourShortcutCannotTakeAKeyABuiltInUses() throws {
+        let made = try XCTUnwrap(CustomShortcutStore.add(name: "Mine", prompt: "Do it.", defaults: suite))
+        // ⌥⌘S is "Read the screen".
+        let error = CustomShortcutStore.setBinding(ShortcutCatalog.defaultBinding(for: "capture")!, for: made.id, defaults: suite)
+        XCTAssertEqual(error, .taken(by: "Read the screen"))
+        XCTAssertNil(CustomShortcutStore.shortcut(id: made.id, defaults: suite)?.binding, "a refused key is not saved")
+    }
+
+    func testABuiltInCannotTakeTheKeyOfYourShortcut() throws {
+        let made = try XCTUnwrap(CustomShortcutStore.add(name: "Mine", prompt: "Do it.", defaults: suite))
+        let key = binding(kVK_ANSI_Q, ShortcutBinding.optionCommandMask, "Q")
+        XCTAssertNil(CustomShortcutStore.setBinding(key, for: made.id, defaults: suite))
+        XCTAssertEqual(ShortcutStore.validate(key, for: "copy", defaults: suite), .taken(by: "Mine"))
+    }
+
+    func testYourShortcutFollowsTheSameSafetyRulesAsTheBuiltIns() throws {
+        let made = try XCTUnwrap(CustomShortcutStore.add(name: "Mine", prompt: "Do it.", defaults: suite))
+        XCTAssertEqual(CustomShortcutStore.setBinding(binding(kVK_ANSI_S, 0, "S"), for: made.id, defaults: suite), .needsModifier)
+        XCTAssertEqual(CustomShortcutStore.setBinding(binding(kVK_ANSI_S, option, "S"), for: made.id, defaults: suite), .blocksTyping)
+    }
+
+    func testRestoreDefaultsLeavesYourShortcutsAlone() throws {
+        let made = try XCTUnwrap(CustomShortcutStore.add(name: "Mine", prompt: "Do it.", defaults: suite))
+        XCTAssertNil(ShortcutStore.set(binding(kVK_ANSI_Y, control | option, "Y"), for: "capture", defaults: suite))
+        ShortcutStore.resetAll(defaults: suite)
+        XCTAssertFalse(ShortcutStore.isCustomized("capture", defaults: suite))
+        XCTAssertNotNil(CustomShortcutStore.shortcut(id: made.id, defaults: suite))
+    }
+
+    func testHotKeyIDsStayClearOfTheBuiltInsAndMapBackToAPosition() throws {
+        let first = try XCTUnwrap(CustomShortcutStore.add(name: "A", prompt: "a", defaults: suite))
+        let second = try XCTUnwrap(CustomShortcutStore.add(name: "B", prompt: "b", defaults: suite))
+        let builtIn = Set(ShortcutCatalog.all(defaults: suite).filter { !$0.isCustom }.compactMap(\.hotKeyID))
+        XCTAssertTrue(builtIn.allSatisfy { $0 < CustomShortcutStore.hotKeyBase })
+        let secondID = try XCTUnwrap(CustomShortcutStore.hotKeyID(for: second.id, defaults: suite))
+        XCTAssertEqual(CustomShortcutStore.slot(forHotKeyID: secondID), 1)
+        XCTAssertEqual(CustomShortcutStore.hotKeyID(for: first.id, defaults: suite), CustomShortcutStore.hotKeyBase)
+        XCTAssertNil(CustomShortcutStore.slot(forHotKeyID: 30))
+        XCTAssertNil(CustomShortcutStore.slot(forHotKeyID: CustomShortcutStore.hotKeyBase + UInt32(CustomShortcutStore.maxCount)))
+    }
 }

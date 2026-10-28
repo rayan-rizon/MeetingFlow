@@ -4,7 +4,7 @@ using System.Linq;
 namespace MeetingFlow.WinUI.Services;
 
 /// <summary>A capture endpoint as the routing choice sees it.</summary>
-public sealed record MicrophoneEndpoint(string Id, string Name, bool IsBluetooth);
+public sealed record MicrophoneEndpoint(string Id, string Name, bool IsBluetooth, bool IsBuiltIn = false);
 
 /// <summary>
 /// Which microphone the meeting records from (MicrophoneRouting.swift).

@@ -34,6 +34,7 @@
     <Compile Include="../MeetingFlow.WinUI/ViewModels/OnboardingState.cs" Link="OnboardingState.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/OverlayShortcut.cs" Link="OverlayShortcut.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ShortcutCatalog.cs" Link="ShortcutCatalog.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Config/ShortcutBindings.cs" Link="ShortcutBindings.cs" />
     <Compile Include="../MeetingFlow.WinUI/Models/ResponseStyleSample.cs" Link="ResponseStyleSample.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Config/ReplyModePolicy.cs" Link="ReplyModePolicy.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/MicrophoneRoutingPolicy.cs" Link="MicrophoneRoutingPolicy.cs" />
@@ -68,6 +69,7 @@
     <Content Include="../MeetingFlow.WinUI/Controls/InstantText.cs" Link="ControlSources/InstantText.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Controls/AudioLevelBars.cs" Link="ControlSources/AudioLevelBars.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Services/Platform/HotkeyService.cs" Link="ControlSources/HotkeyService.cs.txt" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MeetingFlow.WinUI/Views/SettingsWindow.Shortcuts.cs" Link="ControlSources/SettingsWindow.Shortcuts.cs.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MeetingFlow.WinUI/Libraries/meeting_flow_core.dll" Condition="Exists('../MeetingFlow.WinUI/Libraries/meeting_flow_core.dll')" Link="meeting_flow_core.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

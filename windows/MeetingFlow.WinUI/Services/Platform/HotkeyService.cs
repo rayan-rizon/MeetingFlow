@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace MeetingFlow.WinUI.Services;
@@ -40,6 +41,8 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyPauseListening = 38;  // Ctrl+Alt+L — meeting-only
     public const int HotkeyGlance        = 39;   // Ctrl+Alt+B — meeting-only
     public const int HotkeyToggleApp     = 40;   // Ctrl+Alt+O — show or hide the whole app, any time
+    // 100…107 are the shortcuts the user made, meeting-only (see SetMeetingShortcutsEnabled).
+    public const int HotkeyCustomFirst   = 100;
     public const int RefineShortcutCount = 5;
 
     private IntPtr _hwnd;
@@ -53,16 +56,45 @@ public sealed class HotkeyService : IDisposable
     {
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
         _msgHandler = new NativeMessageHandler(_hwnd, OnHotkeyMessage);
+        RegisterAlwaysOnShortcuts();
+    }
 
-        // Register default hotkeys (match macOS defaults)
-        var overlayShortcut = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId);
-        if (!RegisterOverlayShortcut(overlayShortcut)) _failedShortcuts.Add(overlayShortcut.DisplayName);
+    // The keys the user may rebind are registered from their choices (macOS registerRebindableHotkeys), and
+    // again whenever one changes (RefreshBindings). Ctrl+Alt+Arrows, 1–5, [ ] and J K work as sets, so they
+    // stay where they are.
+    private static readonly int[] AlwaysOnIds =
+    [
+        HotkeyToggleOverlay, HotkeyMoveLeft, HotkeyMoveRight, HotkeyMoveUp, HotkeyMoveDown, HotkeyCaptureScreen,
+        HotkeyClickThrough, HotkeySelectArea, HotkeyRecapture, HotkeyStartStop, HotkeyCheatSheet, HotkeyToggleApp,
+    ];
+
+    private bool _meetingShortcutsOn;
+    private bool _capturePanelShortcutsOn;
+    private bool _recording;
+
+    /// <summary>The master switch: off, no global key is registered and no other app loses one.</summary>
+    private bool Armed => !_recording && _hwnd != IntPtr.Zero && ShortcutBindingStore.Current.IsEnabled;
+
+    /// <summary>Registers the key in force for a rebindable shortcut: the user's choice, else its default.</summary>
+    private bool RegisterBound(string shortcutId, int id, ModifierKeys extra, Action handler)
+    {
+        var chord = ShortcutCatalog.BoundChord(shortcutId)!;
+        return RegisterOrWarn(chord.Label, id, (ModifierKeys)chord.Modifiers | extra, (VirtualKey)chord.Key, handler);
+    }
+
+    private void RegisterAlwaysOnShortcuts()
+    {
+        foreach (var id in AlwaysOnIds) Unregister(id);
+        if (!Armed) return;
+
+        // Show / hide: Ctrl+Shift+Space by default, or whatever the user chose.
         // Earlier/newer answer used to be Ctrl+Shift+Left/Right, registered all day:
         // that took word selection away from every other app. It is now Ctrl+Alt+[ / ]
         // and exists only during a meeting (macOS ⌥⌘[ / ⌥⌘]).
         // Stop capture (was Ctrl+Shift+S) and New Session (was Ctrl+N) were global too, and
         // took "Save As" and "New" from every app. Stopping is now Ctrl+Alt+G, pressed
         // twice, and New Session is an accelerator on the overlay itself (OverlayWindow).
+        RegisterBound("toggle", HotkeyToggleOverlay, ModifierKeys.NoRepeat, ToggleOverlay);
 
         // Ctrl+Alt+Arrows → Move overlay
         RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveLeft,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Left,  () => OnMoveOverlay?.Invoke(HotkeyMoveLeft));
@@ -71,28 +103,53 @@ public sealed class HotkeyService : IDisposable
         RegisterOrWarn("Ctrl + Alt + Arrows", HotkeyMoveDown,  ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.Down,  () => OnMoveOverlay?.Invoke(HotkeyMoveDown));
 
         // Ctrl+Alt+S → Capture Screen
-        RegisterOrWarn("Ctrl + Alt + S", HotkeyCaptureScreen, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.S, () => OnCaptureScreen?.Invoke());
+        RegisterBound("capture", HotkeyCaptureScreen, ModifierKeys.None, () => OnCaptureScreen?.Invoke());
 
         // Ctrl+Alt+P → Toggle click-through (macOS ⌥⌘P parity). Global, so it
         // still fires while the overlay is passing the pointer through.
-        RegisterOrWarn("Ctrl + Alt + P", HotkeyClickThrough, ModifierKeys.Ctrl | ModifierKeys.Alt, VirtualKey.P, () => OnToggleClickThrough?.Invoke());
+        RegisterBound("clickThrough", HotkeyClickThrough, ModifierKeys.None, () => OnToggleClickThrough?.Invoke());
 
         // Ctrl+Alt+A → Select area. Any time, like Ctrl+Alt+S: a question about
         // the screen does not wait for a meeting (macOS ⌥⌘A).
-        RegisterOrWarn("Ctrl + Alt + A", HotkeySelectArea, ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat, VirtualKey.A, () => OnSelectAreaShortcut?.Invoke());
+        RegisterBound("selectArea", HotkeySelectArea, ModifierKeys.NoRepeat, () => OnSelectAreaShortcut?.Invoke());
 
         // Ctrl+Alt+R → take the last window or area again and read it, with no picker:
         // the fast loop when the problem on the same screen changes (macOS ⌥⌘R).
-        RegisterOrWarn("Ctrl + Alt + R", HotkeyRecapture, ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat, VirtualKey.R, () => OnRecaptureShortcut?.Invoke());
+        RegisterBound("recapture", HotkeyRecapture, ModifierKeys.NoRepeat, () => OnRecaptureShortcut?.Invoke());
 
         // Ctrl+Alt+G starts a meeting (or asks to end one) and Ctrl+Alt+/ lists every
         // shortcut. Both work at any time: starting is how a meeting begins, and the cheat
         // sheet is for the moment you forgot a key (macOS ⌥⌘G / ⌥⌘/).
-        const ModifierKeys always = ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat;
-        RegisterOrWarn("Ctrl + Alt + G", HotkeyStartStop, always, (VirtualKey)ShortcutCatalog.Vk.G, () => OnStartStopShortcut?.Invoke());
-        RegisterOrWarn("Ctrl + Alt + /", HotkeyCheatSheet, always, (VirtualKey)ShortcutCatalog.Vk.Slash, () => OnCheatSheetShortcut?.Invoke());
-        RegisterOrWarn("Ctrl + Alt + O", HotkeyToggleApp, always, (VirtualKey)ShortcutCatalog.Vk.O, () => OnToggleAppShortcut?.Invoke());
+        RegisterBound("startStop", HotkeyStartStop, ModifierKeys.NoRepeat, () => OnStartStopShortcut?.Invoke());
+        RegisterBound("cheatSheet", HotkeyCheatSheet, ModifierKeys.NoRepeat, () => OnCheatSheetShortcut?.Invoke());
+        RegisterBound("toggleApp", HotkeyToggleApp, ModifierKeys.NoRepeat, () => OnToggleAppShortcut?.Invoke());
         ReportRegistrationFailures();
+    }
+
+    /// <summary>A key was rebound, reset or switched off: register everything again from the user's choices.</summary>
+    public void RefreshBindings()
+    {
+        if (_hwnd == IntPtr.Zero) return;
+        RegisterAlwaysOnShortcuts();
+        SetMeetingShortcutsEnabled(_meetingShortcutsOn);
+        SetCapturePanelShortcutsEnabled(_capturePanelShortcutsOn);
+    }
+
+    /// <summary>
+    /// While Settings records a new key every hotkey is released. A registered combination is taken by Windows
+    /// before any window sees it, so pressing the key you are replacing would run it instead of recording it
+    /// (macOS setShortcutRecording).
+    /// </summary>
+    public void SetRecording(bool recording)
+    {
+        if (_recording == recording) return;
+        _recording = recording;
+        if (recording)
+        {
+            foreach (var id in _handlers.Keys.ToList()) Unregister(id);
+            return;
+        }
+        RefreshBindings();
     }
 
     // ── Events ───────────────────────────────────────────────
@@ -121,6 +178,8 @@ public sealed class HotkeyService : IDisposable
     /// <summary>+1 scrolls the capture panel down (Ctrl+Alt+J), −1 up (Ctrl+Alt+K).</summary>
     public event Action<int>? OnCapturePanelScroll;
     public event Action? OnCapturePanelTab;
+    /// <summary>A shortcut the user made was pressed: its position in <see cref="ShortcutBindingStore.Custom"/>.</summary>
+    public event Action<int>? OnCustomShortcut;
 
     /// <summary>
     /// Ctrl+Alt+J / K scroll the capture panel (or step lines in typing mode) and Ctrl+Alt+T
@@ -129,10 +188,11 @@ public sealed class HotkeyService : IDisposable
     /// </summary>
     public void SetCapturePanelShortcutsEnabled(bool enabled)
     {
+        _capturePanelShortcutsOn = enabled;
         Unregister(HotkeyPanelDown);
         Unregister(HotkeyPanelUp);
         Unregister(HotkeyPanelTab);
-        if (!enabled || _hwnd == IntPtr.Zero) return;
+        if (!enabled || !Armed) return;
         const ModifierKeys panel = ModifierKeys.Ctrl | ModifierKeys.Alt;
         RegisterOrWarn("Ctrl + Alt + J / K", HotkeyPanelDown, panel, VirtualKey.J, () => OnCapturePanelScroll?.Invoke(1));
         RegisterOrWarn("Ctrl + Alt + J / K", HotkeyPanelUp, panel, VirtualKey.K, () => OnCapturePanelScroll?.Invoke(-1));
@@ -146,9 +206,11 @@ public sealed class HotkeyService : IDisposable
     /// </summary>
     public void SetMeetingShortcutsEnabled(bool enabled)
     {
+        _meetingShortcutsOn = enabled;
         for (var id = HotkeyRefineFirst; id <= HotkeyAnswerNow; id++) Unregister(id);
         for (var id = HotkeyCopyAnswer; id <= HotkeyGlance; id++) Unregister(id);
-        if (!enabled || _hwnd == IntPtr.Zero) return;
+        for (var id = HotkeyCustomFirst; id < HotkeyCustomFirst + ShortcutBindingStore.MaxCustom; id++) Unregister(id);
+        if (!enabled || !Armed) return;
         const ModifierKeys meeting = ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat;
         for (var index = 0; index < RefineShortcutCount; index++)
         {
@@ -157,14 +219,25 @@ public sealed class HotkeyService : IDisposable
         }
         RegisterOrWarn("Ctrl + Alt + [", HotkeyOlderAnswer, meeting, VirtualKey.OpenBracket, PrevResponse);
         RegisterOrWarn("Ctrl + Alt + ]", HotkeyNewerAnswer, meeting, VirtualKey.CloseBracket, NextResponse);
-        RegisterOrWarn("Ctrl + Alt + N", HotkeyAnswerNote, meeting, VirtualKey.N, () => OnAnswerNoteShortcut?.Invoke());
-        RegisterOrWarn("Ctrl + Alt + Enter", HotkeyAnswerNow, meeting, VirtualKey.Enter, () => OnAnswerNowShortcut?.Invoke());
+        RegisterBound("note", HotkeyAnswerNote, ModifierKeys.NoRepeat, () => OnAnswerNoteShortcut?.Invoke());
+        RegisterBound("answerNow", HotkeyAnswerNow, ModifierKeys.NoRepeat, () => OnAnswerNowShortcut?.Invoke());
         // Copy, pause and Glance (macOS ⌥⌘C / ⌥⌘L / ⌥⌘B). Ending the meeting is Ctrl+Alt+G, pressed
         // twice; the meeting-only Ctrl+Alt+Shift+S that used to stop it at once is gone, because a
         // stray press threw away the live session.
-        RegisterOrWarn("Ctrl + Alt + C", HotkeyCopyAnswer, meeting, (VirtualKey)ShortcutCatalog.Vk.C, () => OnCopyAnswerShortcut?.Invoke());
-        RegisterOrWarn("Ctrl + Alt + L", HotkeyPauseListening, meeting, (VirtualKey)ShortcutCatalog.Vk.L, () => OnPauseShortcut?.Invoke());
-        RegisterOrWarn("Ctrl + Alt + B", HotkeyGlance, meeting, (VirtualKey)ShortcutCatalog.Vk.B, () => OnGlanceShortcut?.Invoke());
+        RegisterBound("copy", HotkeyCopyAnswer, ModifierKeys.NoRepeat, () => OnCopyAnswerShortcut?.Invoke());
+        RegisterBound("pause", HotkeyPauseListening, ModifierKeys.NoRepeat, () => OnPauseShortcut?.Invoke());
+        RegisterBound("glance", HotkeyGlance, ModifierKeys.NoRepeat, () => OnGlanceShortcut?.Invoke());
+
+        // The user's own shortcuts. One with no key, or whose key another app owns, is skipped — the
+        // Settings row says which.
+        var custom = ShortcutBindingStore.Current.Custom;
+        for (var slot = 0; slot < custom.Count && slot < ShortcutBindingStore.MaxCustom; slot++)
+        {
+            if (custom[slot].Chord is not { } chord) continue;
+            var index = slot;
+            RegisterOrWarn(chord.Label, HotkeyCustomFirst + slot, (ModifierKeys)chord.Modifiers | ModifierKeys.NoRepeat,
+                (VirtualKey)chord.Key, () => OnCustomShortcut?.Invoke(index));
+        }
         ReportRegistrationFailures();
     }
 
@@ -198,25 +271,6 @@ public sealed class HotkeyService : IDisposable
     private void PrevResponse()  => OnPrevResponse?.Invoke();
 
     // ── Registration ─────────────────────────────────────────
-
-    private bool RegisterOverlayShortcut(OverlayShortcut shortcut) =>
-        Register(HotkeyToggleOverlay, (ModifierKeys)(shortcut.Modifiers | 0x4000),
-            (VirtualKey)shortcut.Key, ToggleOverlay);
-
-    public bool TryChangeOverlayShortcut(string id)
-    {
-        var previous = OverlayShortcut.Resolve(AppPreferences.Shared.OverlayShortcutId);
-        var next = OverlayShortcut.Resolve(id);
-        if (next == previous && _handlers.ContainsKey(HotkeyToggleOverlay)) return true;
-        Unregister(HotkeyToggleOverlay);
-        if (!RegisterOverlayShortcut(next))
-        {
-            RegisterOverlayShortcut(previous);
-            return false;
-        }
-        AppPreferences.Shared.OverlayShortcutId = next.Id;
-        return true;
-    }
 
     [Flags]
     public enum ModifierKeys : uint

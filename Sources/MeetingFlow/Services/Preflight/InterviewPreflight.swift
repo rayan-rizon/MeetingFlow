@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Combine
 import Speech
 
 // MARK: - Interview preflight
@@ -223,8 +224,19 @@ public final class InterviewPreflightService: ObservableObject {
 
     @Published public private(set) var snapshot: InterviewPreflightSnapshot
 
+    private var subscriptionObserver: AnyCancellable?
+
     private init() {
         snapshot = InterviewPreflightEngine.snapshot(for: Self.currentInputs())
+        // The first check after launch ran before the account's plan and usage
+        // had loaded, so it called AI access "Limited" for someone with
+        // credits, and only a second open showed the truth. Follow the
+        // subscription so the row corrects itself the moment it loads.
+        subscriptionObserver = SubscriptionService.shared.objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                Task { @MainActor in self?.refresh() }
+            }
     }
 
     public func refresh() {

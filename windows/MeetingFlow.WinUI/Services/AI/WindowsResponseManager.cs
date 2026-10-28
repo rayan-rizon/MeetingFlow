@@ -279,6 +279,9 @@ internal sealed partial class WindowsResponseManager : IDisposable
     private string? _speculativePartialText;
     private ProxyGenerationResult? _speculativeResult;
     private PrimaryGenerationRequest? _lastFailedRequest;
+    // The line the answer on screen was generated for. Answer now will not answer it a second time
+    // (macOS hasAnswered); a failed answer clears it, so Answer now still retries.
+    private Guid? _lastAnsweredTurnId;
     // When the last answer failed because the connection or our servers were
     // down; a reconnect inside ConnectivityNotices.AutoRetryWindow retries it.
     private DateTimeOffset? _connectivityFailureAt;
@@ -636,6 +639,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _currentSessionSaved = false;
         _sessionStartedAtUtc = DateTime.UtcNow;
         _lastFailedRequest = null;
+        _lastAnsweredTurnId = null;
         _connectivityFailureAt = null;
     }
 
@@ -656,6 +660,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
         _latencyCount = 0;
         _currentSessionSaved = false;
         _lastFailedRequest = null;
+        _lastAnsweredTurnId = null;
         _connectivityFailureAt = null;
     }
 
@@ -724,6 +729,13 @@ internal sealed partial class WindowsResponseManager : IDisposable
             EventBus.Shared.PublishReplyRoutingNotice("Nothing to answer yet. Answer now answers what the other person says.");
             return;
         }
+        // Pressing it again, or holding the key, used to re-answer the same line and bill a request each
+        // time. One line gets one answer; the next thing the other person says gets the next.
+        if (turnId is null && selected is not null && selected.Id == _lastAnsweredTurnId)
+        {
+            EventBus.Shared.PublishReplyRoutingNotice("Already answered. Waiting for them.");
+            return;
+        }
         if (selected is null || !selected.IsUsable || ReportIfBlocked()) return;
         lock (_requestLock) { if (_activeGenerationCts != null) return; }
         if (!SubscriptionService.Shared.TryBeginRegeneration()) return;
@@ -748,6 +760,8 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 {
                     _lastFailedRequest = null;
                     _connectivityFailureAt = null;
+                    _lastAnsweredTurnId = ConversationContextManager.Shared.History
+                        .LastOrDefault(t => t.Speaker == "interviewer" && t.Text == question)?.Id;
                 }
             }
         }
@@ -764,6 +778,7 @@ internal sealed partial class WindowsResponseManager : IDisposable
                 if (generation.Sequence == _generationSequence)
                 {
                     _lastFailedRequest = request;
+                    _lastAnsweredTurnId = null;
                     _connectivityFailureAt = IsConnectivityFailure(ex) ? DateTimeOffset.UtcNow : null;
                 }
             }

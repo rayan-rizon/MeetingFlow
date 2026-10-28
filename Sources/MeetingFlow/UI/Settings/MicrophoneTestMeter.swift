@@ -1,4 +1,6 @@
+import AppKit
 import AVFoundation
+import MeetingFlowCore
 import SwiftUI
 
 /// A short, self-contained microphone check for Settings: which input macOS
@@ -7,13 +9,15 @@ import SwiftUI
 ///
 /// It runs its own engine only while no meeting is listening, reads channel 0
 /// of whatever format the device delivers (no conversion, so multi-channel
-/// inputs cannot zero it), and stops itself after a few seconds.
+/// inputs cannot zero it), and stops itself after a few seconds. The bar shows
+/// sound above the room's background (`level_meter.rs`), so a fan reads empty.
 @MainActor
 final class MicrophoneTestMeter: ObservableObject {
     @Published private(set) var level: Float = 0
     @Published private(set) var isRunning = false
     @Published private(set) var heardSpeech = false
 
+    private let meter = SpeechLevelMeter()
     private var engine: AVAudioEngine?
     private var deviceCapture: DeviceMicrophoneCapture?
     private var stopTask: Task<Void, Never>?
@@ -25,26 +29,21 @@ final class MicrophoneTestMeter: ObservableObject {
         MicrophoneRouting.effectiveInputName ?? AVCaptureDevice.default(for: .audio)?.localizedName
     }
 
-    /// Turns one buffer's RMS into the 0…1 bar level.
-    nonisolated static func normalizedLevel(rms: Float) -> Float {
-        // Roughly -50 dB → 0, -10 dB → 1: speech fills most of the bar.
-        let db = 20 * log10(max(rms, 0.000_01))
-        return min(1, max(0, (db + 50) / 40))
-    }
-
-    private func show(_ normalized: Float) {
+    private func show(rms: Float, seconds: Float) {
         guard isRunning else { return }
-        level = normalized
-        if normalized > 0.45 { heardSpeech = true }
+        let reading = meter.push(rms: rms, seconds: seconds)
+        level = reading.level
+        if reading.isSpeech { heardSpeech = true }
     }
 
     func start() {
         guard !isRunning else { return }
         heardSpeech = false
+        meter.reset()
         // Test the microphone a meeting would actually use, the same way:
         // opening a Bluetooth headset's mic here would cut its playback too.
         if let device = MicrophoneRouting.preferredDevice(),
-           let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { [weak self] samples, frames, channels, _ in
+           let capture = DeviceMicrophoneCapture(deviceUID: device.uid, handler: { [weak self] samples, frames, channels, rate in
                var loudest: Float = 0
                for channel in 0..<channels {
                    var sum: Float = 0
@@ -52,8 +51,8 @@ final class MicrophoneTestMeter: ObservableObject {
                    for _ in 0..<frames { sum += samples[index] * samples[index]; index += channels }
                    loudest = max(loudest, (sum / Float(frames)).squareRoot())
                }
-               let normalized = Self.normalizedLevel(rms: loudest)
-               Task { @MainActor [weak self] in self?.show(normalized) }
+               let seconds = Float(frames) / Float(max(rate, 1))
+               Task { @MainActor [weak self] in self?.show(rms: loudest, seconds: seconds) }
            }) {
             capture.start()
             deviceCapture = capture
@@ -71,8 +70,9 @@ final class MicrophoneTestMeter: ObservableObject {
             guard count > 0 else { return }
             var sum: Float = 0
             for index in 0..<count { sum += samples[index] * samples[index] }
-            let normalized = Self.normalizedLevel(rms: (sum / Float(count)).squareRoot())
-            Task { @MainActor [weak self] in self?.show(normalized) }
+            let rms = (sum / Float(count)).squareRoot()
+            let seconds = Float(count) / Float(format.sampleRate)
+            Task { @MainActor [weak self] in self?.show(rms: rms, seconds: seconds) }
         }
 
         do {
@@ -110,9 +110,112 @@ final class MicrophoneTestMeter: ObservableObject {
     }
 }
 
+/// A level fed while a meeting already owns the device (the published RMS
+/// from capture), on the same above-the-room scale as the tests.
+@MainActor
+final class LiveLevelMeter: ObservableObject {
+    @Published private(set) var level: Float = 0
+    private let meter = SpeechLevelMeter()
+    private var last = Date()
+
+    func feed(rms: Float) {
+        let now = Date()
+        let seconds = Float(min(now.timeIntervalSince(last), 1))
+        last = now
+        level = meter.push(rms: rms, seconds: seconds).level
+    }
+}
+
+/// Checks that the other side of a meeting can be heard: plays a short sound
+/// and listens to the speaker output the way a meeting does, so a wrong output
+/// device or a missing permission shows before the call instead of during it.
+@MainActor
+final class SpeakerTestMeter: ObservableObject {
+    enum Outcome: Equatable { case none, heard, silent, noPermission }
+
+    @Published private(set) var level: Float = 0
+    @Published private(set) var isRunning = false
+    @Published private(set) var outcome: Outcome = .none
+
+    private let meter = SpeechLevelMeter()
+    /// Stops the tap (macOS 14.2+, so it is held as a closure).
+    private var stopSession: (() -> Void)?
+    private var task: Task<Void, Never>?
+    private var heard = false
+    private var last = Date()
+
+    func start() {
+        guard !isRunning else { return }
+        meter.reset()
+        heard = false
+        outcome = .none
+        last = Date()
+        guard #available(macOS 14.2, *) else {
+            outcome = .noPermission
+            return
+        }
+        let session = SystemAudioTapSession(
+            hearsOwnAudio: true,
+            onSamples: { [weak self] samples in
+                guard !samples.isEmpty else { return }
+                var sum: Float = 0
+                for sample in samples { sum += sample * sample }
+                let rms = (sum / Float(samples.count)).squareRoot()
+                Task { @MainActor [weak self] in self?.show(rms: rms) }
+            },
+            onOutput: {},
+            onInterrupted: {}
+        )
+        do {
+            try session.start()
+        } catch {
+            outcome = .noPermission
+            return
+        }
+        stopSession = { session.stop() }
+        isRunning = true
+        task = Task { @MainActor [weak self] in
+            // Three chimes over three seconds, then the verdict.
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(400))
+                NSSound(named: "Glass")?.play()
+                try? await Task.sleep(for: .milliseconds(600))
+            }
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            self?.finish()
+        }
+    }
+
+    private func show(rms: Float) {
+        guard isRunning else { return }
+        let now = Date()
+        let seconds = Float(min(now.timeIntervalSince(last), 1))
+        last = now
+        let reading = meter.push(rms: rms, seconds: seconds)
+        level = reading.level
+        if reading.isSpeech { heard = true }
+    }
+
+    private func finish() {
+        outcome = heard ? .heard : .silent
+        stop()
+    }
+
+    func stop() {
+        task?.cancel()
+        task = nil
+        stopSession?()
+        stopSession = nil
+        isRunning = false
+        level = 0
+    }
+}
+
 /// Ten segments, lit from the left as the level rises.
 struct MicrophoneLevelBar: View {
     let level: Float
+    var label = "Microphone level"
 
     var body: some View {
         HStack(spacing: 2) {
@@ -125,7 +228,7 @@ struct MicrophoneLevelBar: View {
         }
         .animation(.easeOut(duration: 0.08), value: level)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Microphone level")
+        .accessibilityLabel(label)
         .accessibilityValue("\(Int(level * 100)) percent")
     }
 }

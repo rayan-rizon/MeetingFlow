@@ -2,13 +2,15 @@ import AppKit
 import SwiftUI
 
 /// The few settings worth changing mid-meeting, one click from the composer:
-/// when to answer, whether the overlay is hidden from screen sharing, how
-/// see-through it is and how big its text is. Everything else lives in
+/// when to answer, which AI model answers, how see-through the overlay is and
+/// how big its text is. Hiding it from screen sharing is a Settings choice,
+/// not a mid-meeting one. Everything else lives in
 /// Settings; showing it all here made a quick change a hunt. The overlay sits
 /// right behind the popover, so opacity and text size preview live.
 struct QuickSettingsPanel: View {
     @AppStorage(ReplyMode.defaultsKey) private var modeRaw = ReplyMode.questions.rawValue
-    @AppStorage("isStealthMode") private var isStealthMode = true
+    @AppStorage("selectedModel") private var selectedModel = AppConfig.primaryGeminiModel.rawValue
+    @ObservedObject private var subscription = SubscriptionService.shared
     @AppStorage("overlayOpacity") private var overlayOpacity = OverlaySurface.defaultOpacity
     @AppStorage("transcriptFontSize") private var fontSize = OverlaySurface.defaultFontSize
 
@@ -24,9 +26,11 @@ struct QuickSettingsPanel: View {
 
             Divider()
 
+            section("AI model") { modelPicker }
+
+            Divider()
+
             section("Overlay") {
-                toggleRow("Hidden from screen sharing", icon: "eye.slash", isOn: $isStealthMode,
-                          detail: isStealthMode ? "People in the meeting can't see it" : "Visible if you share your screen")
                 opacityControl
                 fontSizeControl
             }
@@ -87,26 +91,39 @@ struct QuickSettingsPanel: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func toggleRow(_ title: String, icon: String, isOn: Binding<Bool>, detail: String) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 13))
-                Text(detail)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+    /// The same list, labels and plan locks as Settings › AI Intelligence.
+    private var modelPicker: some View {
+        PillPicker(
+            options: GeminiModel.selectable.map(\.rawValue),
+            selection: modelBinding,
+            title: { raw in
+                guard let model = GeminiModel.selectable.first(where: { $0.rawValue == raw }) else { return raw }
+                return isSelectable(model) ? model.displayName
+                    : (model.isPremium ? "\(model.displayName) (Premium)" : "\(model.displayName) (Locked)")
+            },
+            width: 268,
+            accessibilityName: "Answer model",
+            isSelectable: { raw in
+                guard let model = GeminiModel.selectable.first(where: { $0.rawValue == raw }) else { return true }
+                return isSelectable(model)
             }
-            Spacer(minLength: 6)
-            Toggle("", isOn: isOn)
-                .toggleStyle(.switch)
-                .labelsHidden()
-                .controlSize(.mini)
-                .accessibilityLabel(title)
-        }
+        )
+    }
+
+    private func isSelectable(_ model: GeminiModel) -> Bool {
+        // Before the plan loads, every option is shown as available.
+        subscription.currentPlan == nil || subscription.isModelAllowed(model)
+    }
+
+    private var modelBinding: Binding<String> {
+        Binding(
+            get: { subscription.clampModelRawValue(selectedModel) },
+            set: { newValue in
+                let clamped = subscription.clampModelRawValue(newValue)
+                selectedModel = clamped
+                Task { await AdaptiveModelSelector.shared.setUserPreference(subscription.effectiveModel(from: clamped)) }
+            }
+        )
     }
 
     private var opacityControl: some View {

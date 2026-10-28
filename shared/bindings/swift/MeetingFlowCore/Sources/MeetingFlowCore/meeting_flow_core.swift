@@ -2741,6 +2741,155 @@ public func FfiConverterTypeSpeechConfidenceCoach_lower(_ value: SpeechConfidenc
 
 
 
+public protocol SpeechLevelMeterProtocol : AnyObject {
+    
+    /**
+     * One buffer's RMS (linear, 0…1) covering `seconds` of audio.
+     */
+    func push(rms: Float, seconds: Float)  -> LevelReading
+    
+    /**
+     * Forget the room, e.g. after switching to another microphone.
+     */
+    func reset() 
+    
+}
+
+open class SpeechLevelMeter:
+    SpeechLevelMeterProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_speechlevelmeter(self.pointer, $0) }
+    }
+public convenience init() {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_speechlevelmeter_new($0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_speechlevelmeter(pointer, $0) }
+    }
+
+    
+
+    
+    /**
+     * One buffer's RMS (linear, 0…1) covering `seconds` of audio.
+     */
+open func push(rms: Float, seconds: Float) -> LevelReading {
+    return try!  FfiConverterTypeLevelReading.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_speechlevelmeter_push(self.uniffiClonePointer(),
+        FfiConverterFloat.lower(rms),
+        FfiConverterFloat.lower(seconds),$0
+    )
+})
+}
+    
+    /**
+     * Forget the room, e.g. after switching to another microphone.
+     */
+open func reset() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_speechlevelmeter_reset(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSpeechLevelMeter: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = SpeechLevelMeter
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> SpeechLevelMeter {
+        return SpeechLevelMeter(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: SpeechLevelMeter) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SpeechLevelMeter {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: SpeechLevelMeter, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpeechLevelMeter_lift(_ pointer: UnsafeMutableRawPointer) throws -> SpeechLevelMeter {
+    return try FfiConverterTypeSpeechLevelMeter.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSpeechLevelMeter_lower(_ value: SpeechLevelMeter) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeSpeechLevelMeter.lower(value)
+}
+
+
+
+
 public protocol StreamingGapLedgerProtocol : AnyObject {
     
     func clear() 
@@ -6166,6 +6315,180 @@ public func FfiConverterTypeGeminiTokenUsage_lift(_ buf: RustBuffer) throws -> G
 #endif
 public func FfiConverterTypeGeminiTokenUsage_lower(_ value: GeminiTokenUsage) -> RustBuffer {
     return FfiConverterTypeGeminiTokenUsage.lower(value)
+}
+
+
+public struct InputDeviceInfo {
+    public var uid: String
+    public var name: String
+    public var isBluetooth: Bool
+    public var isBuiltIn: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(uid: String, name: String, isBluetooth: Bool, isBuiltIn: Bool) {
+        self.uid = uid
+        self.name = name
+        self.isBluetooth = isBluetooth
+        self.isBuiltIn = isBuiltIn
+    }
+}
+
+
+
+extension InputDeviceInfo: Equatable, Hashable {
+    public static func ==(lhs: InputDeviceInfo, rhs: InputDeviceInfo) -> Bool {
+        if lhs.uid != rhs.uid {
+            return false
+        }
+        if lhs.name != rhs.name {
+            return false
+        }
+        if lhs.isBluetooth != rhs.isBluetooth {
+            return false
+        }
+        if lhs.isBuiltIn != rhs.isBuiltIn {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(uid)
+        hasher.combine(name)
+        hasher.combine(isBluetooth)
+        hasher.combine(isBuiltIn)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeInputDeviceInfo: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> InputDeviceInfo {
+        return
+            try InputDeviceInfo(
+                uid: FfiConverterString.read(from: &buf), 
+                name: FfiConverterString.read(from: &buf), 
+                isBluetooth: FfiConverterBool.read(from: &buf), 
+                isBuiltIn: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: InputDeviceInfo, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.uid, into: &buf)
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterBool.write(value.isBluetooth, into: &buf)
+        FfiConverterBool.write(value.isBuiltIn, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInputDeviceInfo_lift(_ buf: RustBuffer) throws -> InputDeviceInfo {
+    return try FfiConverterTypeInputDeviceInfo.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeInputDeviceInfo_lower(_ value: InputDeviceInfo) -> RustBuffer {
+    return FfiConverterTypeInputDeviceInfo.lower(value)
+}
+
+
+public struct LevelReading {
+    /**
+     * 0…1, for the bar.
+     */
+    public var level: Float
+    /**
+     * Sound clearly above the room right now (held for a quarter second).
+     */
+    public var isSpeech: Bool
+    /**
+     * The room's background level, in dBFS.
+     */
+    public var floorDb: Float
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * 0…1, for the bar.
+         */level: Float, 
+        /**
+         * Sound clearly above the room right now (held for a quarter second).
+         */isSpeech: Bool, 
+        /**
+         * The room's background level, in dBFS.
+         */floorDb: Float) {
+        self.level = level
+        self.isSpeech = isSpeech
+        self.floorDb = floorDb
+    }
+}
+
+
+
+extension LevelReading: Equatable, Hashable {
+    public static func ==(lhs: LevelReading, rhs: LevelReading) -> Bool {
+        if lhs.level != rhs.level {
+            return false
+        }
+        if lhs.isSpeech != rhs.isSpeech {
+            return false
+        }
+        if lhs.floorDb != rhs.floorDb {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(level)
+        hasher.combine(isSpeech)
+        hasher.combine(floorDb)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeLevelReading: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> LevelReading {
+        return
+            try LevelReading(
+                level: FfiConverterFloat.read(from: &buf), 
+                isSpeech: FfiConverterBool.read(from: &buf), 
+                floorDb: FfiConverterFloat.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: LevelReading, into buf: inout [UInt8]) {
+        FfiConverterFloat.write(value.level, into: &buf)
+        FfiConverterBool.write(value.isSpeech, into: &buf)
+        FfiConverterFloat.write(value.floorDb, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLevelReading_lift(_ buf: RustBuffer) throws -> LevelReading {
+    return try FfiConverterTypeLevelReading.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeLevelReading_lower(_ value: LevelReading) -> RustBuffer {
+    return FfiConverterTypeLevelReading.lower(value)
 }
 
 
@@ -12338,6 +12661,31 @@ fileprivate struct FfiConverterSequenceTypeFollowUpGenerationItem: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeInputDeviceInfo: FfiConverterRustBuffer {
+    typealias SwiftType = [InputDeviceInfo]
+
+    public static func write(_ value: [InputDeviceInfo], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeInputDeviceInfo.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [InputDeviceInfo] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [InputDeviceInfo]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeInputDeviceInfo.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeLiveFact: FfiConverterRustBuffer {
     typealias SwiftType = [LiveFact]
 
@@ -12852,6 +13200,20 @@ public func captureFollowUpProducesCode(action: CaptureFollowUp) -> Bool {
     return try!  FfiConverterBool.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_capture_follow_up_produces_code(
         FfiConverterTypeCaptureFollowUp.lower(action),$0
+    )
+})
+}
+/**
+ * The uid of the device to record from instead of the system default, or
+ * None to record from the default.
+ */
+public func chooseInputDevice(devices: [InputDeviceInfo], defaultUid: String?, pickedUid: String?, avoidBluetooth: Bool) -> String? {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_choose_input_device(
+        FfiConverterSequenceTypeInputDeviceInfo.lower(devices),
+        FfiConverterOptionString.lower(defaultUid),
+        FfiConverterOptionString.lower(pickedUid),
+        FfiConverterBool.lower(avoidBluetooth),$0
     )
 })
 }
@@ -14223,6 +14585,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_capture_follow_up_produces_code() != 29460) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_choose_input_device() != 23153) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_classify_follow_up_recovery() != 3094) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14730,6 +15095,12 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_speechconfidencecoach_reset() != 39839) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_speechlevelmeter_push() != 34393) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_speechlevelmeter_reset() != 2460) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_clear() != 35679) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -14836,6 +15207,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_speechconfidencecoach_new() != 25692) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_speechlevelmeter_new() != 55438) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_streaminggapledger_new() != 31665) {

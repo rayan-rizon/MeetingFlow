@@ -140,9 +140,15 @@ public final class STTService: ObservableObject {
     static let creditsStoppedWarning =
         "You're out of credits, so live captions stopped. Add credits to resume."
 
+    /// The meeting started while AI access was limited (signed out, or no
+    /// credits left): captions work, answers will not. The pre-meeting check
+    /// said so; this keeps saying so once the panel is gone.
+    static let aiLimitedWarning =
+        "AI answers are unavailable — sign in or add credits to get answers."
+
     /// Warnings that Settings cannot fix get no Settings button.
     static func warningOpensSettings(_ message: String) -> Bool {
-        !isOfflineWarning(message) && message != creditsStoppedWarning
+        !isOfflineWarning(message) && message != creditsStoppedWarning && message != aiLimitedWarning
     }
 
     /// Credits were just added: captions that stopped for lack of them come back now.

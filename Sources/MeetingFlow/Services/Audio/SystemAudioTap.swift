@@ -118,11 +118,17 @@ final class SystemAudioTapSession: @unchecked Sendable {
 
     /// `onInterrupted` fires when the default output changes, so capture is
     /// rebuilt for the new route rather than left silently dead.
+    /// `hearsOwnAudio` is for the Settings speaker test, which plays its own
+    /// sound and must hear it; a meeting always excludes the app's output.
+    private let hearsOwnAudio: Bool
+
     init(
+        hearsOwnAudio: Bool = false,
         onSamples: @escaping @Sendable ([Float]) -> Void,
         onOutput: @escaping @Sendable () -> Void,
         onInterrupted: @escaping @Sendable () -> Void
     ) {
+        self.hearsOwnAudio = hearsOwnAudio
         self.onSamples = onSamples
         self.onOutput = onOutput
         self.onInterrupted = onInterrupted
@@ -180,7 +186,9 @@ final class SystemAudioTapSession: @unchecked Sendable {
         // touched Core Audio, which the microphone engine guarantees before a
         // meeting starts.
         var excluded: [AudioObjectID] = []
-        if let own = Self.processObject(forPID: ProcessInfo.processInfo.processIdentifier) {
+        if hearsOwnAudio {
+            // The speaker test listens for its own sound.
+        } else if let own = Self.processObject(forPID: ProcessInfo.processInfo.processIdentifier) {
             excluded.append(own)
         } else {
             AppLogger.audio.warning("🔊 Tap: own audio process not found; app output will not be excluded")

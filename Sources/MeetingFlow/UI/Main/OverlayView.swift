@@ -490,6 +490,9 @@ struct OverlayView: View {
 
             headerActions
         }
+        // The transcript header is a title bar too: empty space in it drags
+        // the whole overlay.
+        .movesWindowOnDrag()
     }
 
     private var headerActions: some View {
@@ -1433,7 +1436,7 @@ struct OverlayView: View {
                     .padding(.horizontal, 40)
 
                 if !sttService.isListening {
-                    Text("Tip: Press \(ToggleHotkeyBinding.current.displayName) to show or hide the overlay")
+                    Text("Tip: Press \(ShortcutCatalog.label("toggle")) to show or hide the overlay")
                         .font(.system(size: 10.5, weight: .medium, design: .rounded))
                         .foregroundStyle(.secondary)
                         .padding(.top, 4)
