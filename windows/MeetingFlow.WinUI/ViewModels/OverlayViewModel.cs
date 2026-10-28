@@ -230,6 +230,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnWarning += HandleWarning;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         CalendarReminderCenter.Shared.Changed += HandleReminderChanged;
+        CallDetectionCenter.Shared.Changed += HandleCallChanged;
         CalendarReminderCenter.Shared.Start();
         EventBus.Shared.OnSystemAudioStateChanged += NotifyPopoverRowsChanged;
         ProfileManager.Shared.Profiles.CollectionChanged += (_, _) => RefreshProfileChoices();
@@ -349,9 +350,10 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(ShowBanner));
         OnPropertyChanged(nameof(ShowWarningBanner));
         OnPropertyChanged(nameof(ShowReminderBanner));
+        OnPropertyChanged(nameof(ShowCallBanner));
     }
 
-    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning || HasReminder);
+    public bool ShowBanner => !IsBarMinimized && (HasError || HasWarning || HasReminder || HasCall);
     public bool ShowWarningBanner => ShowBanner && !HasError && HasWarning;
 
     // ── Calendar reminder ────────────────────────────────────
@@ -365,7 +367,52 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         private set { if (SetField(ref _reminderMessage, value)) { OnPropertyChanged(nameof(HasReminder)); NotifyBannerChanged(); } }
     }
     public bool HasReminder => !string.IsNullOrEmpty(ReminderMessage);
-    public bool ShowReminderBanner => ShowBanner && !HasError && !HasWarning && HasReminder;
+    public bool ShowReminderBanner => ShowBanner && !HasError && !HasWarning && !HasCall && HasReminder;
+
+    // ── Call detected (macOS CallDetectedBanner) ─────────────
+    // "Zoom detected · Start Meeting Flow to follow along." Under the bar, inside the
+    // stealth-protected overlay. Errors and warnings outrank it; it outranks reminders.
+
+    private string _callTitle = string.Empty;
+    public string CallTitle
+    {
+        get => _callTitle;
+        private set { if (SetField(ref _callTitle, value)) { OnPropertyChanged(nameof(HasCall)); NotifyBannerChanged(); } }
+    }
+    private string _callDetail = string.Empty;
+    public string CallDetail { get => _callDetail; private set => SetField(ref _callDetail, value); }
+    public bool HasCall => !string.IsNullOrEmpty(CallTitle);
+    public bool ShowCallBanner => ShowBanner && !HasError && !HasWarning && HasCall;
+    public ICommand StartCallCommand { get; } = new WinUIRelayCommand(() => CallDetectionCenter.Shared.Start());
+    public ICommand DismissCallCommand { get; } = new WinUIRelayCommand(() => CallDetectionCenter.Shared.NotNow());
+
+    private Microsoft.UI.Xaml.Media.ImageSource? _callIcon;
+    /// <summary>The call app's real icon; null shows the plain tile.</summary>
+    public Microsoft.UI.Xaml.Media.ImageSource? CallIcon
+    {
+        get => _callIcon;
+        private set { if (SetField(ref _callIcon, value)) OnPropertyChanged(nameof(HasCallIcon)); }
+    }
+    public bool HasCallIcon => CallIcon is not null;
+    public bool ShowCallTile => !HasCallIcon;
+
+    private void HandleCallChanged() => EventBus.DispatchUI(async () =>
+    {
+        var call = CallDetectionCenter.Shared.Current;
+        CallIcon = null;
+        if (call is not null && await Task.Run(() => MeetingAppIcons.PngForAsync(call)) is { } png)
+        {
+            var image = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage();
+            using var stream = new MemoryStream(png);
+            await image.SetSourceAsync(stream.AsRandomAccessStream());
+            CallIcon = image;
+        }
+        OnPropertyChanged(nameof(ShowCallTile));
+        CallDetail = call?.surface == uniffi.meeting_flow_core.MeetingSurface.Browser
+            ? "In your browser. Start Meeting Flow to follow along."
+            : "Start Meeting Flow to follow along.";
+        CallTitle = call is null ? string.Empty : $"{call.displayName} detected";
+    });
     public ICommand StartReminderCommand { get; private set; } = null!;
     public ICommand DismissReminderCommand { get; private set; } = null!;
 
@@ -2577,6 +2624,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnWarning -= HandleWarning;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         CalendarReminderCenter.Shared.Changed -= HandleReminderChanged;
+        CallDetectionCenter.Shared.Changed -= HandleCallChanged;
         EventBus.Shared.OnSystemAudioStateChanged -= NotifyPopoverRowsChanged;
         EventBus.Shared.OnNetworkStatusChanged -= HandleNetworkStatusChanged;
         EventBus.Shared.OnMeetingReportReady -= PresentReport;

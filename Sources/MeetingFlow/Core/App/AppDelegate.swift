@@ -62,6 +62,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         setupStatusBar()
         subscribeToGlobalEvents()
         NetworkMonitorService.shared.start()
+        // Offers to start when a call begins; closes the mic lane while muted in it.
+        MeetingDetectionService.shared.start()
         // The kernel memory-pressure source is created here or not at all. This
         // was never called, so `DispatchSource.makeMemoryPressureSource` was
         // never made: under an OS memory warning nothing trimmed the response

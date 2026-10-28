@@ -240,6 +240,23 @@ internal sealed class FluxLaneTracker
         }
     }
 
+    /// <summary>
+    /// Close the lane now, idle or not: the user muted themselves in the call
+    /// (macOS <c>suspendMicrophoneLaneForCallMute</c>). Reopens like an idle lane,
+    /// on the next speech after unmuting.
+    /// </summary>
+    internal bool TrySuspendNow(SpeakerLabel lane)
+    {
+        lock (_gate)
+        {
+            if (_shutdownInProgress || !_connected.Contains(lane)) return false;
+            if (_suspended.Contains(lane) || _resuming.Contains(lane)) return false;
+            _suspended.Add(lane);
+            _suspendedAt[lane] = _clock();
+            return true;
+        }
+    }
+
     private bool IsIdle(SpeakerLabel lane, DateTime now, TimeSpan threshold)
     {
         if (_suspended.Contains(lane) || _resuming.Contains(lane)) return false;

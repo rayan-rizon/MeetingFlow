@@ -13,15 +13,20 @@ import Combine
 struct MeetingRecapView: View {
     let recap: MeetingRecap
     var onChange: ((MeetingRecap) -> Void)? = nil
+    /// When and how long the meeting was, for Share; nil while it is live.
+    var meetingDate: Date? = nil
+    var meetingDuration: TimeInterval = 0
     // A local editable copy; incoming AI/report updates are synchronized below.
     @State private var value: MeetingRecap
     @State private var editing: MeetingRecapEntry?
     @State private var draftRequest: FollowUpDraftRequest?
     @State private var copied = CopyConfirmation()
 
-    init(recap: MeetingRecap, onChange: ((MeetingRecap) -> Void)? = nil) {
+    init(recap: MeetingRecap, meetingDate: Date? = nil, meetingDuration: TimeInterval = 0, onChange: ((MeetingRecap) -> Void)? = nil) {
         self.recap = recap
         self.onChange = onChange
+        self.meetingDate = meetingDate
+        self.meetingDuration = meetingDuration
         _value = State(initialValue: recap)
     }
 
@@ -102,7 +107,7 @@ struct MeetingRecapView: View {
             }
         }
         .sheet(item: $draftRequest) { request in
-            FollowUpDraftEditor(initialText: request.text) { text in
+            FollowUpDraftEditor(initialText: request.text, recap: value) { text in
                 var next = value
                 next.followUpDraft = String(text.prefix(12000))
                 save(next)
@@ -123,6 +128,15 @@ struct MeetingRecapView: View {
                     CopyConfirmationLabel(isCopied: copied.isShown, idle: "Copy notes")
                 }
                 .buttonStyle(.pill)
+
+                MeetingNotesShareMenu {
+                    MeetingNotesExporter.export(
+                        recap: value,
+                        title: value.title ?? "Meeting notes",
+                        date: meetingDate ?? Date(),
+                        durationSeconds: meetingDuration
+                    )
+                }
 
                 if isEditable {
                     Button {
@@ -557,6 +571,7 @@ enum FollowUpEmail {
 }
 
 private struct FollowUpDraftEditor: View {
+    let recap: MeetingRecap
     let save: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
@@ -564,11 +579,19 @@ private struct FollowUpDraftEditor: View {
     @State private var message: String
     @State private var copied = CopyConfirmation()
     @State private var confirmDiscard = false
+    @State private var showsStyle = false
+    @ObservedObject private var writer = FollowUpEmailService.shared
+    @ObservedObject private var style = WritingStyleStore.shared
     private let originalText: String
+    /// What the text started as (template or AI draft); a real rewrite of it
+    /// is the user's own writing and teaches the style.
+    @State private var startingText: String
 
-    init(initialText: String, save: @escaping (String) -> Void) {
+    init(initialText: String, recap: MeetingRecap, save: @escaping (String) -> Void) {
         self.save = save
+        self.recap = recap
         originalText = initialText
+        _startingText = State(initialValue: initialText)
         let parts = FollowUpEmail.compose(initialText)
         _subject = State(initialValue: parts.subject)
         _message = State(initialValue: parts.body)
@@ -634,6 +657,33 @@ private struct FollowUpDraftEditor: View {
             }
 
             HStack(spacing: 8) {
+                Button {
+                    Task { await draftInMyStyle() }
+                } label: {
+                    Label(writer.isDrafting ? "Drafting…" : "Draft in my style", systemImage: "wand.and.stars")
+                        .fixedSize()
+                }
+                .buttonStyle(.pill)
+                .disabled(writer.isDrafting || !writer.canDraft)
+                .help(writer.canDraft
+                      ? "Rewrite this email from the notes in your own voice. Uses AI credits."
+                      : "Available on plans with meeting notes.")
+                Button(style.samples.isEmpty ? "Teach my style…" : "Style: \(style.samples.count) sample\(style.samples.count == 1 ? "" : "s")") {
+                    showsStyle = true
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium, design: .rounded))
+                .foregroundStyle(Color.brandOrangeSoft)
+                Spacer()
+                if let error = writer.error {
+                    Text(error)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.statusWarning)
+                        .lineLimit(2)
+                }
+            }
+
+            HStack(spacing: 8) {
                 Button("Close") { if hasChanges { confirmDiscard = true } else { dismiss() } }
                     .buttonStyle(.pill)
                 Spacer()
@@ -645,10 +695,10 @@ private struct FollowUpDraftEditor: View {
                     CopyConfirmationLabel(isCopied: copied.isShown, idle: "Copy")
                 }
                 .buttonStyle(.pill)
-                Button("Save draft") { save(text) }
+                Button("Save draft") { commit() }
                     .buttonStyle(.pill)
                 Button {
-                    save(text)
+                    commit()
                     FollowUpEmail.open(text)
                 } label: {
                     Label("Open email", systemImage: "paperplane.fill")
@@ -660,13 +710,28 @@ private struct FollowUpDraftEditor: View {
             }
         }
         .padding(22)
-        .frame(width: 560, height: 520)
+        .frame(width: 580, height: 560)
         .interactiveDismissDisabled(hasChanges)
         .confirmationDialog("Discard unsaved draft changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard changes", role: .destructive) { dismiss() }
             Button("Keep editing", role: .cancel) { }
         }
         .onChange(of: message) { _, _ in copied.reset() }
+        .sheet(isPresented: $showsStyle) { WritingStyleSheet() }
+        .onAppear { style.load(scopeID: LocalDataScope.scopeID(for: SupabaseService.shared.currentUser?.id)) }
+    }
+
+    private func commit() {
+        FollowUpEmailService.shared.learnFromEdit(original: startingText, saved: text)
+        save(text)
+    }
+
+    private func draftInMyStyle() async {
+        guard let draft = await writer.draft(recap: recap, title: recap.title ?? "") else { return }
+        let parts = FollowUpEmail.compose(draft)
+        subject = parts.subject
+        message = parts.body
+        startingText = draft
     }
 }
 
@@ -856,7 +921,11 @@ struct ReportMeetingNotesView: View {
             if busy && current.recap == nil {
                 NotesSkeleton()
             } else if let recap = current.recap {
-                MeetingRecapView(recap: recap) { reports.updateRecap($0, for: current) }
+                MeetingRecapView(
+                    recap: recap,
+                    meetingDate: current.date.addingTimeInterval(-current.durationSeconds),
+                    meetingDuration: current.durationSeconds
+                ) { reports.updateRecap($0, for: current) }
                     .opacity(busy ? 0.5 : 1)
             } else if !subscription.canUseAIInsights {
                 NotesPlanPrompt()

@@ -348,6 +348,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _candidateDraft.Reset();
         _speakerDraft.Reset();
         IsListening = false;
+        ResetCallMute();
         }
         finally { _isStopping = false; }
     }
@@ -423,6 +424,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     {
         // Speaker-only transcript: the microphone never reaches an engine.
         if (!IsMicrophoneTranscriptionEnabled) return;
+        // Muted in the call: nothing said reaches the meeting, so nothing is billed.
+        if (IsMicrophoneMutedInCall(DateTime.UtcNow)) return;
         if (_microphoneChunks?.TryWrite(chunk) != true && IsListening)
         {
             AppLogger.STT.Warning("Microphone audio queue rejected a chunk");

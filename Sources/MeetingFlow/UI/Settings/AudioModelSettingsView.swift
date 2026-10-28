@@ -23,6 +23,9 @@ public struct AudioModelSettingsView: View {
     @AppStorage("enableSystemAudio")      private var enableSystemAudio: Bool = true
     @AppStorage(MicrophoneRouting.avoidBluetoothKey) private var avoidBluetoothMicrophone = true
     @AppStorage(STTService.transcribeMicrophoneKey) private var transcribeMicrophone = true
+    @AppStorage(MeetingDetectionService.autoDetectKey) private var autoDetectMeetings = true
+    @AppStorage(MeetingDetectionService.muteAwareKey) private var pauseMicWhenMuted = true
+    @State private var accessibilityTrusted = CallMuteReader.isTrusted
     
     // AI Model settings
     @AppStorage("selectedModel")          private var selectedModel = AppConfig.primaryGeminiModel.rawValue
@@ -121,6 +124,37 @@ public struct AudioModelSettingsView: View {
                             }
                     }
                     .padding(10)
+
+                    settingsSwitchRow(
+                        icon: "video.badge.waveform",
+                        title: "Ask to start when a call begins",
+                        detail: "When Zoom, Teams, Webex or a Google Meet tab starts using the microphone, a small prompt offers to start. Hidden from screen sharing while stealth is on.",
+                        isOn: $autoDetectMeetings
+                    )
+                    .onChange(of: autoDetectMeetings) { _, _ in MeetingDetectionService.shared.wake() }
+
+                    settingsSwitchRow(
+                        icon: "mic.slash",
+                        title: "Pause my mic while I'm muted",
+                        detail: accessibilityTrusted
+                            ? "Stops transcribing (and paying for) your microphone while you're muted in Zoom, Teams or Webex, or muted on the Mac. The other side keeps transcribing. If the mute state is unclear, your mic stays on."
+                            : "Works now when your Mac's input is muted. To follow the mute button in Zoom, Teams or Webex, allow Accessibility access.",
+                        isOn: $pauseMicWhenMuted
+                    )
+                    if pauseMicWhenMuted && !accessibilityTrusted {
+                        HStack {
+                            Spacer()
+                            Button("Allow Accessibility…") {
+                                CallMuteReader.requestAccess()
+                                Task {
+                                    try? await Task.sleep(for: .seconds(3))
+                                    accessibilityTrusted = CallMuteReader.isTrusted
+                                }
+                            }
+                            .buttonStyle(.pill)
+                        }
+                        .padding(.horizontal, 10)
+                    }
 
                     if !microphoneGranted {
                         HStack(alignment: .top, spacing: 8) {
@@ -636,6 +670,31 @@ public struct AudioModelSettingsView: View {
         case .idle:                                   return enableSystemAudio ? .statusSuccess : .secondary
         case .disabled:                               return .secondary
         }
+    }
+
+    private func settingsSwitchRow(icon: String, title: String, detail: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 13))
+                .foregroundStyle(Color.settingsSecondary)
+                .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 13, weight: .medium))
+                Text(detail)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.settingsSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Toggle("", isOn: isOn)
+                .toggleStyle(.switch)
+                .labelsHidden()
+                .controlSize(.small)
+                .accessibilityLabel(title)
+        }
+        .padding(10)
+        .onAppear { accessibilityTrusted = CallMuteReader.isTrusted }
     }
 
     private var transcribeMicrophoneDetail: String {

@@ -1,6 +1,7 @@
 #if DEBUG
 import AppKit
 import SwiftUI
+import MeetingFlowCore
 
 /// Development URL actions, kept separate from the production application lifecycle.
 struct DebugURLRequest {
@@ -85,7 +86,116 @@ struct DebugURLActions {
             "/whisper-state": debugWhisperState,
             "/language": debugLanguage,
             "/transcript": debugTranscript,
+            "/detect-prompt": debugDetectPrompt,
+            "/detect-sample": debugDetectSample,
+            "/call-mute": debugCallMute,
+            "/history-search": debugHistorySearch,
+            "/followup-draft": debugFollowUpDraft,
+            "/export-preview": debugExportPreview,
+            "/style-clear": { _ in WritingStyleStore.shared.clear() },
         ]
+    }
+
+    private func query(_ request: DebugURLRequest, _ name: String) -> String? {
+        URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == name })?.value
+    }
+
+    /// Writes a line to Downloads/MeetingFlow Snapshots/<name>.txt for scripted checks.
+    private func writeDebugReport(_ name: String, _ text: String) {
+        guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
+        let folder = downloads.appendingPathComponent("MeetingFlow Snapshots", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? Data(text.utf8).write(to: folder.appendingPathComponent(name + ".txt"))
+        AppLogger.app.info("debug \(name, privacy: .public): \(text, privacy: .public)")
+    }
+
+    /// `/detect-prompt?app=zoom|teams|webex|meet` — show the call prompt; `?app=none` hides it.
+    private func debugDetectPrompt(_ request: DebugURLRequest) {
+        let platform: MeetingPlatform? = switch query(request, "app") ?? "zoom" {
+        case "teams": .microsoftTeams
+        case "webex": .webex
+        case "meet": .googleMeet
+        case "none": nil
+        default: .zoom
+        }
+        if let platform { MeetingDetectionService.shared.debugShowPrompt(platform: platform) } else { MeetingDetectedPrompt.dismiss() }
+    }
+
+    /// `/detect-sample` — what the detector sees right now → detect-sample.txt.
+    private func debugDetectSample(_ request: DebugURLRequest) {
+        Task { @MainActor in
+            writeDebugReport("detect-sample", await MeetingDetectionService.shared.debugSampleDescription())
+        }
+    }
+
+    /// `/call-mute?state=muted|unmuted|unknown` — drive the mute gate during a meeting;
+    /// writes the STT state to call-mute.txt two seconds later.
+    private func debugCallMute(_ request: DebugURLRequest) {
+        let state: CallMuteState = switch query(request, "state") {
+        case "muted": .muted
+        case "unmuted": .unmuted
+        default: .unknown
+        }
+        MeetingDetectionService.shared.debugReportCallMute(state)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            let stt = STTService.shared
+            writeDebugReport("call-mute", "state=\(state) listening=\(stt.isListening) speakerLane=\(stt.isSystemAudioServiceRunning) micPaused=\(stt.isMicrophonePausedForCallMute)")
+        }
+    }
+
+    /// `/history-search?q=budget` — full-text search over saved meetings → history-search.txt.
+    private func debugHistorySearch(_ request: DebugURLRequest) {
+        let q = query(request, "q") ?? ""
+        Task { @MainActor in
+            let started = Date()
+            await MeetingSearchService.shared.refresh(SessionStore.shared.summaries)
+            let hits = MeetingSearchService.shared.search(q)
+            let titles = Dictionary(SessionStore.shared.summaries.map { ($0.id.uuidString, $0.displayTitle) }, uniquingKeysWith: { a, _ in a })
+            let lines = hits.prefix(10).map { "\(titles[$0.meetingId] ?? $0.meetingId) [\($0.field)] \(String(format: "%.2f", $0.score)): \(HistoryFormat.searchSnippet($0))" }
+            writeDebugReport("history-search", "q=\(q) hits=\(hits.count) ms=\(Int(Date().timeIntervalSince(started) * 1000))\n" + lines.joined(separator: "\n"))
+        }
+    }
+
+    /// `/style-clear` forgets learnt writing samples (undo `&sample=` below).
+    /// `/followup-draft?index=0` — AI follow-up for the nth meeting with notes
+    /// (real, metered request) → followup-draft.txt. `&sample=…` adds a style sample first.
+    private func debugFollowUpDraft(_ request: DebugURLRequest) {
+        let index = Int(query(request, "index") ?? "0") ?? 0
+        if let sample = query(request, "sample") { WritingStyleStore.shared.add(sample) }
+        Task { @MainActor in
+            let withNotes = SessionStore.shared.summaries.filter(\.hasNotes).sorted { $0.date > $1.date }
+            guard withNotes.indices.contains(index),
+                  let session = await SessionStore.shared.loadFullSession(id: withNotes[index].id),
+                  let recap = session.report?.recap else {
+                writeDebugReport("followup-draft", "no meeting with notes at index \(index)")
+                return
+            }
+            let style = WritingStyleStore.shared.profile
+            let draft = await FollowUpEmailService.shared.draft(recap: recap, title: recap.title ?? withNotes[index].displayTitle)
+            writeDebugReport("followup-draft", "style samples=\(style.sampleCount) formality=\(style.formality) greeting=\(style.greeting)\n"
+                + (draft ?? "error: \(FollowUpEmailService.shared.error ?? "unknown")"))
+        }
+    }
+
+    /// `/export-preview?index=0` — the Slack and Notion request bodies for the
+    /// nth meeting with notes (nothing is sent) → export-preview.txt.
+    private func debugExportPreview(_ request: DebugURLRequest) {
+        let index = Int(query(request, "index") ?? "0") ?? 0
+        Task { @MainActor in
+            let withNotes = SessionStore.shared.summaries.filter(\.hasNotes).sorted { $0.date > $1.date }
+            guard withNotes.indices.contains(index),
+                  let session = await SessionStore.shared.loadFullSession(id: withNotes[index].id),
+                  let report = session.report, let recap = report.recap else {
+                writeDebugReport("export-preview", "no meeting with notes at index \(index)")
+                return
+            }
+            let export = MeetingNotesExporter.export(recap: recap, title: recap.title ?? withNotes[index].displayTitle,
+                                                     date: report.date, durationSeconds: report.durationSeconds)
+            writeDebugReport("export-preview", meetingNotesMarkdown(export: export)
+                + "\n\n--- slack ---\n" + buildSlackNotesPayload(export: export)
+                + "\n\n--- notion ---\n" + buildNotionPagePayload(export: export, parentPageId: "00000000-0000-0000-0000-000000000000"))
+        }
     }
 
     private func debugPause(_ request: DebugURLRequest) {

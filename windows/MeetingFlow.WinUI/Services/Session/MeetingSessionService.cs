@@ -85,6 +85,15 @@ public sealed class MeetingSessionService : IDisposable
     public bool IsListening => IsRunning;
     public bool IsMicrophoneCapturing => _speechPipeline.IsMicrophoneCapturing;
     public bool IsSystemAudioCapturing => _speechPipeline.IsSystemAudioCapturing;
+    public bool IsMicrophonePausedForCallMute => _speechPipeline.IsMicrophonePausedForCallMute;
+
+    /// <summary>Drafts the follow-up email through ai-proxy (metered like the notes).</summary>
+    internal Task<string> GenerateFollowUpEmailAsync(string prompt, CancellationToken cancellationToken) =>
+        _responseManager.GenerateFollowUpEmailAsync(prompt, cancellationToken);
+
+    /// <summary>Muted in the call app: close the microphone lane (see MeetingDetectionService).</summary>
+    public void SetMicrophoneMutedInCall(bool muted) =>
+        _speechPipeline.SetMicrophoneMutedInCall(muted && !IsPaused, DateTime.UtcNow);
     public bool IsSystemAudioReconnecting => _speechPipeline.IsSystemAudioReconnecting;
     public bool IsSessionActive => IsRunning;
 

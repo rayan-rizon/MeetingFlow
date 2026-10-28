@@ -46,6 +46,12 @@ public final class STTService: ObservableObject {
     /// The meeting is still open but nothing is being heard, transcribed or
     /// answered. See ``pauseListening()``.
     @Published public private(set) var isPaused = false
+    /// The user is muted in the call app, so the microphone lane is closed and
+    /// its audio dropped. See `STTService+CallMute.swift`.
+    @Published public internal(set) var isMicrophonePausedForCallMute = false
+    /// Until when the last "muted" report holds. The monitor renews it every
+    /// check; if the monitor stops, it lapses and the microphone comes back.
+    var callMuteExpiresAt: Date?
     @Published public var errorMessage: String?          = nil
     @Published public var warningMessage: String?       = nil
     @Published public internal(set) var partialTranscript = ""
@@ -647,6 +653,8 @@ public final class STTService: ObservableObject {
 
         isListening      = false
         isPaused         = false
+        callMuteExpiresAt = nil
+        isMicrophonePausedForCallMute = false
         listeningStartedAt = nil
         isSpeechDetected = false
         micLevel = 0.0
@@ -1233,6 +1241,27 @@ public final class STTService: ObservableObject {
         recycleAgedFluxLanes(now: now)
     }
 
+    /// Close the microphone's streaming lane because the user muted themselves
+    /// in the call. Same path as idle suspension, so the lane reopens through
+    /// `resumeFluxLane` the moment the VAD hears speech after unmuting.
+    func suspendMicrophoneLaneForCallMute() {
+        commitPendingTurn(source: .microphone, allowAttributionDeferral: false)
+        endLocalDraftSession(source: .microphone)
+        micPipeline.reset()
+        partialTranscript = ""
+        guard isFluxConnected, !isFluxShutdownInProgress,
+              requiredFluxSources.contains(.microphone),
+              !suspendedFluxSources.contains(.microphone),
+              !resumingFluxSources.contains(.microphone) else { return }
+        let now = Date()
+        suspendedFluxSources.insert(.microphone)
+        fluxSuspendStartedAt[.microphone] = now
+        fluxLaneOpenedAt.removeValue(forKey: .microphone)
+        let engine = Self.streamingEngine(for: .microphone, kind: activeStreamingKind)
+        Task { await engine.suspend() }
+        AppLogger.stt.info("🔇 Microphone lane closed — muted in the call")
+    }
+
     /// Idle is counted from when the lane last went live as well as from the
     /// last speech: a resume the relay took 15s+ to admit has only just flushed
     /// the sentence that woke it, and the provider has not answered yet.
@@ -1573,6 +1602,8 @@ public final class STTService: ObservableObject {
         guard !isPaused else { return }
         // Speaker-only transcript: the microphone never reaches an engine.
         guard source == .systemAudio || isMicrophoneTranscriptionEnabled else { return }
+        // Muted in the call: nothing said reaches the meeting, so nothing is billed.
+        guard source == .systemAudio || !isMicrophoneMutedInCall() else { return }
         recordPipelineLag(for: chunk, source: source)
 
         if source == .systemAudio {
