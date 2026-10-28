@@ -17,9 +17,9 @@ struct QuickSettingsPanel: View {
     private var mode: ReplyMode { ReplyMode(rawValue: modeRaw) ?? .questions }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             section("When to answer") {
-                VStack(spacing: 2) {
+                VStack(spacing: 0) {
                     ForEach(ReplyMode.allCases) { option in modeRow(option) }
                 }
             }
@@ -35,8 +35,6 @@ struct QuickSettingsPanel: View {
                 fontSizeControl
             }
 
-            Divider()
-
             Button {
                 if let url = URL(string: "meetingflow://settings/Appearance") { NSWorkspace.shared.open(url) }
             } label: {
@@ -49,14 +47,14 @@ struct QuickSettingsPanel: View {
             }
             .buttonStyle(.overlayPress)
         }
-        .padding(16)
-        .frame(width: 300)
+        .padding(12)
+        .frame(width: 280)
     }
 
     // MARK: Pieces
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text(title.uppercased())
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .tracking(0.8)
@@ -78,8 +76,8 @@ struct QuickSettingsPanel: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+            .padding(.vertical, 4)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous)
                 .fill(selected ? Color.brandOrange.opacity(0.09) : Color.clear))
             .contentShape(Rectangle())
         }
@@ -101,7 +99,7 @@ struct QuickSettingsPanel: View {
                 return isSelectable(model) ? model.displayName
                     : (model.isPremium ? "\(model.displayName) (Premium)" : "\(model.displayName) (Locked)")
             },
-            width: 268,
+            width: 256,
             accessibilityName: "Answer model",
             isSelectable: { raw in
                 guard let model = GeminiModel.selectable.first(where: { $0.rawValue == raw }) else { return true }
@@ -126,32 +124,26 @@ struct QuickSettingsPanel: View {
         )
     }
 
+    /// One row: label, slider, value. The slider's two ends speak for
+    /// themselves, so the "See-through / Solid" caption row is gone.
     private var opacityControl: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Image(systemName: "circle.lefthalf.filled")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 18)
-                Text("Opacity")
-                    .font(.system(size: 13))
-                Spacer()
-                Text("\(Int((overlayOpacity * 100).rounded()))%")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-            }
+        HStack(spacing: 10) {
+            Image(systemName: "circle.lefthalf.filled")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 18)
+            Text("Opacity")
+                .font(.system(size: 13))
             Slider(value: $overlayOpacity, in: OverlaySurface.opacityRange, step: 0.05)
-                .controlSize(.small)
+                .controlSize(.mini)
                 .accessibilityLabel("Overlay opacity")
                 .accessibilityValue("\(Int(overlayOpacity * 100)) percent")
-            HStack {
-                Text("See-through")
-                Spacer()
-                Text("Solid")
-            }
-            .font(.system(size: 10))
-            .foregroundStyle(.secondary)
+            Text("\(Int((overlayOpacity * 100).rounded()))%")
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .frame(minWidth: 34, alignment: .trailing)
         }
+        .help("Lower is more see-through")
     }
 
     private var fontSizeControl: some View {

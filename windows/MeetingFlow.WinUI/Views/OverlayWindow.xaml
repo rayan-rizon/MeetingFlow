@@ -1836,10 +1836,6 @@
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
 
-                                <StackPanel Orientation="Horizontal" Spacing="8" Grid.Row="0">
-                                    <ToggleButton x:Name="TranscriptModeTab" Content="Transcript" IsChecked="True" Click="ShowTranscript_Click" AutomationProperties.Name="Transcript"/>
-                                    <ToggleButton x:Name="MeetingNotesModeTab" Content="Meeting notes" Click="ShowMeetingNotes_Click" AutomationProperties.Name="Meeting notes"/>
-                                </StackPanel>
                                 <!-- Transcript header -->
                                 <Grid Grid.Row="2"
                                       Visibility="{Binding HasPinnedItems, Converter={StaticResource BoolToVisibilityConverter}}">
@@ -1878,7 +1874,6 @@
                                 </Grid>
 
                                 <!-- Transcript items list -->
-                                <controls:LiveMeetingNotesPanel x:Name="LiveNotesPanel" Grid.Row="3" Visibility="Collapsed"/>
                                 <ScrollViewer Grid.Row="3"
                                               x:Name="TranscriptScrollViewer" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
                                               VerticalScrollBarVisibility="Auto">
@@ -2503,7 +2498,13 @@
                                                     BorderThickness="0" Background="#0DFFFFFF">
                                                 <controls:AppIcon Glyph="ph:sliders-horizontal" FontSize="13" Foreground="{StaticResource TextSecondary}"/>
                                                 <Button.Flyout>
-                                                    <Flyout x:Name="QuickSettingsFlyout" Placement="TopEdgeAlignedRight" Opening="QuickSettingsFlyout_Opening"/>
+                                                    <Flyout x:Name="QuickSettingsFlyout" Placement="TopEdgeAlignedRight" Opening="QuickSettingsFlyout_Opening">
+                                                        <Flyout.FlyoutPresenterStyle>
+                                                            <Style TargetType="FlyoutPresenter">
+                                                                <Setter Property="Padding" Value="12"/>
+                                                            </Style>
+                                                        </Flyout.FlyoutPresenterStyle>
+                                                    </Flyout>
                                                 </Button.Flyout>
                                             </Button>
                                             <Button Grid.Column="4" x:Name="AnswerNoteSend" Click="AnswerNoteSend_Click" IsEnabled="False"

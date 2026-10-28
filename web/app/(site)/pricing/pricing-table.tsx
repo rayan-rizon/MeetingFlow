@@ -89,7 +89,10 @@ function RollingPrice({
               <span
                 className="absolute inset-x-0 top-0 flex flex-col items-center will-change-transform transition-transform duration-[900ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
                 style={{
-                  transform: `translate3d(0, -${targetIndex * 5}%, 0)`,
+                  // em, not %: a percentage of an auto-height absolute box
+                  // resolves inconsistently across browsers and can leave
+                  // the reel parked on the annual digits.
+                  transform: `translate3d(0, -${(targetIndex * 1.15).toFixed(2)}em, 0)`,
                   transitionDelay: `${staggerIndex * 65}ms`,
                 }}
               >

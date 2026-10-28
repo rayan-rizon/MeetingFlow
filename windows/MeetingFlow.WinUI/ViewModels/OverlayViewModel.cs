@@ -228,6 +228,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSpeechDetection += HandleSpeechDetection;
         EventBus.Shared.OnError += HandleError;
         EventBus.Shared.OnWarning += HandleWarning;
+        EventBus.Shared.OnLiveTranscriptionRestored += HandleLiveTranscriptionRestored;
         EventBus.Shared.OnSessionEvent += HandleSessionEvent;
         CalendarReminderCenter.Shared.Changed += HandleReminderChanged;
         CallDetectionCenter.Shared.Changed += HandleCallChanged;
@@ -2475,6 +2476,12 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         OnPropertyChanged(nameof(CanPauseMeeting));
     }
 
+    /// <summary>The lane that fell back streams again, so its banner is no longer true.</summary>
+    private void HandleLiveTranscriptionRestored()
+    {
+        if (FluxReconnectPolicy.IsLaneFallbackWarning(WarningMessage)) WarningMessage = string.Empty;
+    }
+
     private void HandleNetworkStatusChanged(bool isOnline)
     {
         _isOnline = isOnline;
@@ -2629,6 +2636,7 @@ public sealed class OverlayViewModel : INotifyPropertyChanged, IDisposable
         EventBus.Shared.OnSpeechDetection -= HandleSpeechDetection;
         EventBus.Shared.OnError -= HandleError;
         EventBus.Shared.OnWarning -= HandleWarning;
+        EventBus.Shared.OnLiveTranscriptionRestored -= HandleLiveTranscriptionRestored;
         EventBus.Shared.OnSessionEvent -= HandleSessionEvent;
         CalendarReminderCenter.Shared.Changed -= HandleReminderChanged;
         CallDetectionCenter.Shared.Changed -= HandleCallChanged;

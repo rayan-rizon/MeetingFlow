@@ -163,6 +163,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _systemAudioEnabled = enableSystemAudio;
         _isLocalDraftLaneAvailable = true;
         _fluxLanes.ResetSession();
+        _fluxReconnect.Reset();
+        AttachFluxReconnectObservers();
 
         StartSourceProcessors();
 
@@ -304,6 +306,7 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         _isStopping = true;
         try
         {
+        DetachFluxReconnect();
         DetachSystemAudioRecovery();
         _microphone.OnAudioChunk -= EnqueueMicrophoneChunk;
         _systemAudio.OnAudioChunk -= EnqueueSystemAudioChunk;
@@ -1240,6 +1243,8 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
     public void Dispose()
     {
         Stop();
+        // A start that failed before listening never reaches StopAsync's detach.
+        DetachFluxReconnect();
     }
 
     private sealed class SerialAudioChunkQueue

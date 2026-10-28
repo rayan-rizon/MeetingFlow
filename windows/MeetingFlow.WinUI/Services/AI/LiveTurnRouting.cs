@@ -328,6 +328,23 @@ public sealed class LiveTurnDecisionClient
     };
 
     private readonly HttpClient _http;
+    // Ticks of the last returned verdict; a function that just answered is warm.
+    private long _lastVerdictTicks;
+
+    /// <summary>How long a finished turn waits for a verdict (macOS
+    /// <c>LiveTurnDecisionClient.requestTimeout</c>). Cold: server deadline 5s
+    /// after a measured 2.6s cold start; 4s dropped real replies on the first
+    /// turn. Warm, there is no cold start to wait for, but a timeout falls back
+    /// to the local router, which ignores the pushback only Jev answers, so the
+    /// budget still covers the worst proxy admission stall (3.3s) plus Jev.</summary>
+    internal static TimeSpan RequestTimeout(LiveTurnPhase phase, DateTime? lastVerdictAt, DateTime now)
+    {
+        if (phase == LiveTurnPhase.Partial) return TimeSpan.FromSeconds(2.5);
+        if (lastVerdictAt is not { } last || now - last >= WarmWindow) return TimeSpan.FromSeconds(6.5);
+        return TimeSpan.FromSeconds(4.5);
+    }
+
+    internal static readonly TimeSpan WarmWindow = TimeSpan.FromSeconds(120);
 
     private LiveTurnDecisionClient()
     {
@@ -367,17 +384,23 @@ public sealed class LiveTurnDecisionClient
         }, OmitNulls);
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
-        // A finished turn waits for the verdict rather than going silent (server
-        // deadline 5s, cold start measured 2.6s); a partial must not hold anything up.
+        // A finished turn waits for the verdict rather than going silent; a
+        // partial must not hold anything up.
+        long lastTicks = Interlocked.Read(ref _lastVerdictTicks);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(phase == LiveTurnPhase.Partial ? TimeSpan.FromSeconds(2.5) : TimeSpan.FromSeconds(6.5));
+        timeout.CancelAfter(RequestTimeout(
+            phase,
+            lastTicks == 0 ? null : new DateTime(lastTicks, DateTimeKind.Utc),
+            DateTime.UtcNow));
 
         using var response = await _http.SendAsync(request, timeout.Token);
         string payload = await response.Content.ReadAsStringAsync(timeout.Token);
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"Live turn decision failed ({(int)response.StatusCode}).", null, response.StatusCode);
 
-        return Decode(payload);
+        LiveTurnDecision decision = Decode(payload);
+        Interlocked.Exchange(ref _lastVerdictTicks, DateTime.UtcNow.Ticks);
+        return decision;
     }
 
     internal static LiveTurnDecision Decode(string json)

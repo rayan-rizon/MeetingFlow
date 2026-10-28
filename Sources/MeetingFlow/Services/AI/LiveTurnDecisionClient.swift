@@ -39,6 +39,29 @@ actor LiveTurnDecisionClient {
     }
 
     private let session: URLSession
+    /// When the proxy last returned a verdict; a function that just answered is warm.
+    private var lastVerdictAt: Date?
+
+    /// How long a verdict may take.
+    ///
+    /// A finished turn waits for the verdict rather than going silent: the
+    /// server's own Jev deadline is 5s, and a cold function start measured 2.6s
+    /// before it; 4s dropped real replies on the first turn. Once the function
+    /// has answered within `warmWindow`, there is no cold start left to wait
+    /// for, and a timeout falls back to the local router, which ignores the
+    /// pushback statements only Jev answers. So the warm budget still covers
+    /// the worst admission stall measured on the proxy (3.3s) plus Jev itself.
+    nonisolated static func requestTimeout(
+        phase: LiveTurnDecisionPhase,
+        lastVerdictAt: Date?,
+        now: Date = Date()
+    ) -> TimeInterval {
+        if phase == .partial { return 2.5 }
+        guard let lastVerdictAt, now.timeIntervalSince(lastVerdictAt) < warmWindow else { return 6.5 }
+        return 4.5
+    }
+
+    nonisolated static let warmWindow: TimeInterval = 120
 
     init(session: URLSession? = nil) {
         if let session {
@@ -61,10 +84,7 @@ actor LiveTurnDecisionClient {
         let token = try await SupabaseService.shared.getAccessToken()
         var request = URLRequest(url: SupabaseService.proxyURL)
         request.httpMethod = "POST"
-        // A finished turn waits for the verdict rather than going silent: the
-        // server's own Jev deadline is 5s, and a cold function start measured
-        // 2.6s before it; 4s dropped real replies on the first turn.
-        request.timeoutInterval = phase == .partial ? 2.5 : 6.5
+        request.timeoutInterval = Self.requestTimeout(phase: phase, lastVerdictAt: lastVerdictAt)
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setDeviceIdentity()
@@ -100,7 +120,9 @@ actor LiveTurnDecisionClient {
                 retryAfterHeader: http.value(forHTTPHeaderField: "Retry-After")
             )
         }
-        return try Self.decode(data)
+        let decision = try Self.decode(data)
+        lastVerdictAt = Date()
+        return decision
     }
 
     static func decode(_ data: Data) throws -> LiveTurnDecision {

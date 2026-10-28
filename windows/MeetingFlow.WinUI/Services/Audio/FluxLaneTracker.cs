@@ -52,6 +52,12 @@ internal sealed class FluxLaneTracker
         lock (_gate) { return !_shutdownInProgress && _connected.Contains(lane); }
     }
 
+    /// <summary>True while any lane is on batch waiting to reconnect.</summary>
+    internal bool AnyFallenBack
+    {
+        get { lock (_gate) { return _fellBack.Count > 0; } }
+    }
+
     internal bool AnyLive
     {
         get { lock (_gate) { return !_shutdownInProgress && _connected.Count > 0; } }
@@ -65,7 +71,7 @@ internal sealed class FluxLaneTracker
     /// <summary>
     /// Start a fresh set of sockets (a meeting start or the 90s lease renewal): no
     /// lane is connected or suspended yet and every idle clock restarts. Lanes that
-    /// already fell back stay on batch for the rest of the meeting.
+    /// already fell back stay on batch until they <see cref="Rejoin"/>.
     /// </summary>
     internal void Begin(IEnumerable<SpeakerLabel> lanes)
     {
@@ -124,8 +130,8 @@ internal sealed class FluxLaneTracker
     }
 
     /// <summary>
-    /// The lane failed or could not resume: route its audio to the batch engine for
-    /// the rest of the meeting. Returns false when there is nothing to do — the lane
+    /// The lane failed or could not resume: route its audio to the batch engine until
+    /// a reconnect <see cref="Rejoin"/>s it. Returns false when there is nothing to do — the lane
     /// was never streaming, was already dropped, or the sockets are being torn down.
     /// </summary>
     internal bool Drop(SpeakerLabel lane)
@@ -140,6 +146,22 @@ internal sealed class FluxLaneTracker
             _lastSpeechAt.Remove(lane);
             _liveSince.Remove(lane);
             _fellBack.Add(lane);
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Try a lane that fell back to batch again: it is wanted, not yet connected, so
+    /// its audio stays on batch until <see cref="MarkConnected"/>. Returns false when
+    /// the lane had not fallen back or the sockets are being torn down.
+    /// </summary>
+    internal bool Rejoin(SpeakerLabel lane)
+    {
+        lock (_gate)
+        {
+            if (_shutdownInProgress || !_fellBack.Remove(lane)) return false;
+            _required.Add(lane);
+            _lastSpeechAt[lane] = _clock();
             return true;
         }
     }

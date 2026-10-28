@@ -900,11 +900,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         if turns.isEmpty && captures.isEmpty {
             // Silence here reads as a broken app: the meeting just ends and the
             // panel collapses with nothing to show for it.
-            stopWarning = "No speech was captured, so there is no session report. Check the microphone and speaker sources in Settings."
+            stopWarning = "No speech captured. Check your mic and speaker sources."
         } else if turns.isEmpty {
             // Captures alone still produce a report; say why it has no transcript
             // rather than letting the empty talk-balance read as a bug.
-            stopWarning = "No speech was captured — this report covers your screen captures only. Check the microphone and speaker sources in Settings."
+            stopWarning = "No speech captured; report covers screen captures only."
         } else {
             stopWarning = nil
         }

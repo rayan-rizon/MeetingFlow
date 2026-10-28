@@ -319,6 +319,8 @@ public final class STTService: ObservableObject {
     /// is recycled on its own clock — see ``recycleAgedFluxLanes(now:)``.
     private var fluxLaneOpenedAt: [AudioSource: Date] = [:]
     private static let streamingReconnectDelays: [TimeInterval] = [1.5, 4, 10]
+    /// Between single retries once the burst above is spent on a provider outage.
+    static let streamingSlowReconnectDelay: TimeInterval = 60
     private var streamingReconnectAttempts = 0
     private var streamingReconnectTask: Task<Void, Never>?
     private var configurationRefreshTask: Task<Void, Never>?
@@ -1478,19 +1480,41 @@ public final class STTService: ObservableObject {
     private func scheduleStreamingReconnect() {
         guard streamingReconnectAttempts < Self.streamingReconnectDelays.count else {
             let subscription = SubscriptionService.shared
-            if !NetworkMonitorService.shared.isOnline {
-                warningMessage = Self.offlineWarning
-            } else if subscription.isOutOfCredits && !subscription.canStartBillableRequest {
-                // The relay refuses a renewal the reserve can't cover.
-                warningMessage = Self.creditsStoppedWarning
-            } else {
-                warningMessage = Self.streamingUnavailableWarning
+            let giveUp = Self.streamingGiveUp(
+                isOnline: NetworkMonitorService.shared.isOnline,
+                outOfCredits: subscription.isOutOfCredits && !subscription.canStartBillableRequest
+            )
+            warningMessage = giveUp.warning
+            if let delay = giveUp.slowRetryDelay {
+                startStreamingReconnectTask(after: delay, attempt: nil)
             }
             return
         }
         let delay = Self.streamingReconnectDelays[streamingReconnectAttempts]
         streamingReconnectAttempts += 1
-        let attempt = streamingReconnectAttempts
+        startStreamingReconnectTask(after: delay, attempt: streamingReconnectAttempts)
+    }
+
+    /// What the meeting shows, and whether it tries again, once the reconnect
+    /// burst is spent.
+    ///
+    /// Going online and adding credits each restart the lanes on their own
+    /// (`handleNetworkStatusChange`, `resumeLiveCaptionsAfterTopUp`). A provider
+    /// outage has no such signal, so without a slow retry the rest of the
+    /// meeting stayed on batch after it ended. A failed slow retry lands back
+    /// here and waits again.
+    static func streamingGiveUp(
+        isOnline: Bool,
+        outOfCredits: Bool
+    ) -> (warning: String, slowRetryDelay: TimeInterval?) {
+        if !isOnline { return (offlineWarning, nil) }
+        // The relay refuses a renewal the reserve can't cover.
+        if outOfCredits { return (creditsStoppedWarning, nil) }
+        return (streamingUnavailableWarning, streamingSlowReconnectDelay)
+    }
+
+    /// - Parameter attempt: the burst attempt number, or nil for a slow retry.
+    private func startStreamingReconnectTask(after delay: TimeInterval, attempt: Int?) {
         streamingReconnectTask?.cancel()
         streamingReconnectTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
@@ -1501,7 +1525,7 @@ public final class STTService: ObservableObject {
             }
             guard self.isListening, !self.isPaused, self.requiredFluxSources.isEmpty,
                   self.currentTranscriptionEngine().detectsEndOfTurn else { return }
-            AppLogger.stt.info("⚡ Reconnecting live transcription (attempt \(attempt, privacy: .public))")
+            AppLogger.stt.info("⚡ Reconnecting live transcription (\(attempt.map { "attempt \($0)" } ?? "slow retry", privacy: .public))")
             await self.connectStreamingLanes(kind: self.activeStreamingKind)
         }
     }

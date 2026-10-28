@@ -101,6 +101,17 @@ public sealed class MacBehaviorParityTests
     public void MalformedDecisionPayloads_AreRejected(string json) =>
         Assert.ThrowsAny<System.Text.Json.JsonException>(() => LiveTurnDecisionClient.Decode(json));
 
+    [Fact]
+    public void DecisionTimeout_IsShorterOnlyWhileTheProxyIsWarm()
+    {
+        DateTime now = DateTime.UtcNow;
+        Assert.Equal(TimeSpan.FromSeconds(6.5), LiveTurnDecisionClient.RequestTimeout(LiveTurnPhase.Final, null, now));
+        Assert.Equal(TimeSpan.FromSeconds(4.5), LiveTurnDecisionClient.RequestTimeout(LiveTurnPhase.Final, now.AddSeconds(-30), now));
+        Assert.Equal(TimeSpan.FromSeconds(6.5),
+            LiveTurnDecisionClient.RequestTimeout(LiveTurnPhase.Final, now - LiveTurnDecisionClient.WarmWindow, now));
+        Assert.Equal(TimeSpan.FromSeconds(2.5), LiveTurnDecisionClient.RequestTimeout(LiveTurnPhase.Partial, now, now));
+    }
+
     // ── x-profile-id ────────────────────────────────────────────────────────
 
     [Fact]

@@ -695,12 +695,12 @@ struct ControlBarView: View {
             showProfilePopover = false
             showSettingsPopover.toggle()
         }) {
-            Image(systemName: "gearshape.fill")
-                .font(.system(size: 15))
-                .foregroundStyle(isHoveringSettings ? .primary : .secondary)
+            RoundedGearShape()
+                .fill(isHoveringSettings ? .primary : .secondary)
+                .frame(width: 15, height: 15)
                 .scaleEffect(isHoveringSettings ? 1.05 : 1.0)
                 .animation(.easeOut(duration: 0.12), value: isHoveringSettings)
-                .frame(minWidth: 36, minHeight: 36)
+                .frame(minWidth: 32, minHeight: 32)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -709,6 +709,31 @@ struct ControlBarView: View {
         .help("Quick settings")
         .accessibilityLabel("Settings")
         .accessibilityHint("Opens settings menu")
+    }
+}
+
+/// A gear with soft, rounded teeth (SF Symbols' gears have sharp corners).
+/// Built as a stroked polygon so the round line join rounds every tooth.
+private struct RoundedGearShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let c = CGPoint(x: rect.midX, y: rect.midY)
+        let r = min(rect.width, rect.height) / 2
+        let round: CGFloat = r * 0.16
+        let outer = r - round, inner = r * 0.66 - round
+        let teeth = 8
+        var poly = Path()
+        for i in 0..<teeth * 4 {
+            let a = (CGFloat(i / 4) + [0.0, 0.14, 0.36, 0.5][i % 4]) * 2 * .pi / CGFloat(teeth) - .pi / 2
+            // 0.0/0.14 -> root, 0.14..0.36 -> tip, 0.36..0.5 -> root
+            let rad = (i % 4 == 1 || i % 4 == 2) ? outer : inner
+            let pt = CGPoint(x: c.x + cos(a) * rad, y: c.y + sin(a) * rad)
+            i == 0 ? poly.move(to: pt) : poly.addLine(to: pt)
+        }
+        poly.closeSubpath()
+        var path = poly.strokedPath(StrokeStyle(lineWidth: round * 2, lineJoin: .round))
+        path.addPath(poly)
+        let hole = Path(ellipseIn: CGRect(x: c.x - r * 0.28, y: c.y - r * 0.28, width: r * 0.56, height: r * 0.56))
+        return path.subtracting(hole)
     }
 }
 

@@ -92,8 +92,9 @@ internal sealed partial class WindowsSpeechPipeline
         lane == SpeakerLabel.Candidate ? HandleCandidateFluxEvent : HandleSpeakerFluxEvent;
 
     /// <summary>
-    /// Give one lane up for the rest of the meeting: its audio goes to the batch
-    /// engine and its socket is closed. The other lane keeps streaming. Safe to call
+    /// Give one lane up: its audio goes to the batch engine and its socket is
+    /// closed until a reconnect brings it back (<see cref="ScheduleFluxReconnect"/>).
+    /// The other lane keeps streaming. Safe to call
     /// repeatedly — only the first call for a lane does anything.
     /// </summary>
     private async Task FallBackToBatchAsync(
@@ -105,6 +106,7 @@ internal sealed partial class WindowsSpeechPipeline
 
         FluxFor(lane).EventReceived -= FluxHandlerFor(lane);
         PublishFluxFallbackWarning(warning);
+        ScheduleFluxReconnect();
         try
         {
             await FluxFor(lane).DisconnectAsync().ConfigureAwait(false);
@@ -116,8 +118,7 @@ internal sealed partial class WindowsSpeechPipeline
 
         if (!_fluxLanes.AnyLive)
         {
-            // Nothing left to renew or to suspend; a retry would only repeat the
-            // failure. Lanes that fell back stay on batch for this meeting.
+            // Nothing left to renew or to suspend until a reconnect succeeds.
             CancelFluxLeaseRenewal();
             StopFluxIdleAudit();
         }
@@ -216,6 +217,7 @@ internal sealed partial class WindowsSpeechPipeline
             new PartialTranscriptionEvent(string.Empty, source, true));
         ScheduleFluxLeaseRenewal();
         StartFluxIdleAudit();
+        NoteFluxLaneRecovered();
         _ = SubscriptionService.Shared.RefreshAsync();
         AppLogger.STT.Info($"Flux lane live ({source}); model-owned turn detection active");
     }

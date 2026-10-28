@@ -136,7 +136,6 @@ private struct EngineActivitySync: ViewModifier {
 }
 
 struct TranscriptPanelView: View {
-    @State private var showingMeetingNotes = false
     @ObservedObject private var profiles = ProfileManager.shared
     @ObservedObject private var replies = ResponseManager.shared
     @ObservedObject private var subscription = SubscriptionService.shared
@@ -489,33 +488,11 @@ struct TranscriptPanelView: View {
         .animation(.easeInOut(duration: 0.2), value: showingOnlyPinned)
     }
 
-    /// Live notes are for meetings people need to catch up on mid-call. In an
-    /// interview attention belongs on the answer; notes come after the
-    /// interview, in the report and in Meetings.
-    private var offersLiveNotes: Bool {
-        profiles.activeProfile.meetingType != .interview
-    }
-
+    // No live notes tab: notes are written once, after the meeting, from the
+    // whole conversation. Mid-call notes were partial, cost credits, and
+    // pulled attention off the transcript; "Recent recap" covers catching up.
     var body: some View {
-        VStack(spacing: 0) {
-            if offersLiveNotes {
-                HStack {
-                    Picker("Meeting content", selection: $showingMeetingNotes) {
-                        Text("Transcript").tag(false)
-                        Text("Meeting notes").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .accessibilityLabel("Meeting content")
-                    .frame(maxWidth: 320)
-                    Spacer()
-                }.font(.caption).padding(8)
-            }
-            if showingMeetingNotes && offersLiveNotes { LiveMeetingNotesView(onShowTranscript: { showingMeetingNotes = false }) }
-            else {
-                transcriptBody
-            }
-        }
+        transcriptBody
     }
 
     private var transcriptBody: some View {
@@ -901,19 +878,24 @@ private struct TranscriptRow: View {
                         .lineLimit(1)
                         .fixedSize()
 
-                    Button(action: beginFix) {
-                        Image(systemName: "pencil").font(.caption)
-                    }.buttonStyle(.plain).help("Misheard? Fix the words on this line")
-                        .accessibilityLabel("Fix misheard words on this line")
-                    Button { speakerName = turn.speakerName ?? ""; editingSpeaker = true } label: {
-                        Image(systemName: "person.crop.circle.badge.pencil").font(.caption)
-                    }.buttonStyle(.plain).help("Name or correct this speaker")
-                        .accessibilityLabel("Name or correct \(turn.displaySpeaker)")
-                    Button { ResponseManager.shared.requestReply(for: turn) } label: {
-                        Image(systemName: "sparkles").font(.caption)
-                    }.buttonStyle(.plain).help("Ask AI about this speech. Uses AI credits.")
-                        .accessibilityLabel("Ask AI about this speech")
-                    pinButton
+                    // Actions appear on hover so a resting transcript reads as
+                    // words, not a column of tool icons. Opacity only, so the
+                    // header never reflows under the cursor.
+                    HStack(spacing: 2) {
+                        actionButton("pencil", help: "Misheard? Fix the words on this line",
+                                     label: "Fix misheard words on this line", action: beginFix)
+                        actionButton("person.crop.circle.badge.pencil", help: "Name or correct this speaker",
+                                     label: "Name or correct \(turn.displaySpeaker)") {
+                            speakerName = turn.speakerName ?? ""; editingSpeaker = true
+                        }
+                        actionButton("sparkles", help: "Ask AI about this speech. Uses AI credits.",
+                                     label: "Ask AI about this speech", tint: Color.brandOrangeSoft) {
+                            ResponseManager.shared.requestReply(for: turn)
+                        }
+                        pinButton
+                    }
+                    .opacity(isHovered || editingSpeaker || isFixing ? 1 : 0)
+                    .animation(.easeOut(duration: 0.15), value: isHovered)
                 }
             }
 
@@ -985,17 +967,36 @@ private struct TranscriptRow: View {
         return .clear
     }
 
+    private func actionButton(
+        _ symbol: String,
+        help: String,
+        label: String,
+        tint: Color = .secondary,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 22, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.overlayPress)
+        .help(help)
+        .accessibilityLabel(label)
+    }
+
     @ViewBuilder
     private var pinButton: some View {
         if let onTogglePin {
             Button(action: onTogglePin) {
                 Image(systemName: isPinned ? "pin.slash" : "pin")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(isHovered ? Color.secondary : Color.clear)
-                    .frame(width: 14, height: 14)
+                    .foregroundStyle(Color.secondary)
+                    .frame(width: 22, height: 20)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.overlayPress)
             .help(isPinned ? "Unpin this line" : "Pin this line")
         }
     }

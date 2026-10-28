@@ -31,6 +31,26 @@ struct GeminiStreamOutcome: Sendable {
     var ttftMs: Int?
 }
 
+/// Whether one answer stream has already put text in front of the user,
+/// across its primary and fallback attempts.
+final class GeminiStreamDelivery {
+    private(set) var yieldedText = false
+    private(set) var ttftMs: Int?
+
+    func recordToken(ttftMs: Int?) {
+        if !yieldedText { self.ttftMs = ttftMs }
+        yieldedText = true
+    }
+}
+
+/// What a failed answer stream does next.
+enum GeminiStreamFailureRoute: Equatable {
+    /// End the stream unclean; the consumer's cut-off recovery takes over.
+    case endUnclean
+    case retryOnFallback
+    case fail
+}
+
 /// A non-streaming generation and the metrics for that same call.
 public struct GeminiGenerationResult: Sendable {
     public let text: String
@@ -216,6 +236,7 @@ public actor GeminiAPIClient {
                     resolvedModel = fallback
                 }
                 let startTime = Date()
+                let delivery = GeminiStreamDelivery()
                 do {
                     // Route through Supabase Edge Function proxy (no API key needed)
                     var request = try await self.buildProxyRequest(
@@ -259,6 +280,7 @@ public actor GeminiAPIClient {
                         bytes: bytes, continuation: continuation,
                         traceId: traceId, startTime: startTime,
                         modelName: resolvedModel.rawValue,
+                        delivery: delivery,
                         applyFirstTokenTimeout: true,
                         firstTokenTimeoutSeconds: primaryFirstTokenTimeout
                     )
@@ -287,7 +309,15 @@ public actor GeminiAPIClient {
                         return false
                     }()
                     let fallback = Self.compatibilityFallbackModel(for: resolvedModel)
-                    if isRetriable && AppConfig.enableModelFallback && resolvedModel != fallback {
+                    let route = Self.streamFailureRoute(
+                        yieldedText: delivery.yieldedText,
+                        retriable: isRetriable && AppConfig.enableModelFallback && resolvedModel != fallback
+                    )
+                    if route == .endUnclean {
+                        Self.finishDeliveredStream(continuation, delivery: delivery, error: appError)
+                        return
+                    }
+                    if route == .retryOnFallback {
                         AppLogger.ai.warning("Primary model \(resolvedModel.rawValue, privacy: .public) unavailable, falling back to \(fallback.rawValue, privacy: .public)")
                         do {
                             let fallbackRequest = try await self.buildProxyRequest(
@@ -319,6 +349,7 @@ public actor GeminiAPIClient {
                                 bytes: fbBytes, continuation: continuation,
                                 traceId: traceId, startTime: startTime,
                                 modelName: fallback.rawValue,
+                                delivery: delivery,
                                 applyFirstTokenTimeout: true,
                                 firstTokenTimeoutSeconds: fallbackFirstTokenTimeout
                             )
@@ -332,6 +363,10 @@ public actor GeminiAPIClient {
                             return
                         } catch {
                             AppLogger.ai.error("Fallback model also failed: \(error.localizedDescription, privacy: .public)")
+                            if delivery.yieldedText {
+                                Self.finishDeliveredStream(continuation, delivery: delivery, error: error)
+                                return
+                            }
                         }
                     }
 
@@ -358,58 +393,70 @@ public actor GeminiAPIClient {
                     await rateLimiter.recordError()
                     AppLogger.logError(error, context: "GeminiAPIClient.stream", logger: AppLogger.ai)
 
-                    if AppConfig.enableModelFallback,
-                       nsError.domain == NSURLErrorDomain,
-                       nsError.code == NSURLErrorTimedOut {
-                        let fallback = Self.compatibilityFallbackModel(for: resolvedModel)
-                        if fallback != resolvedModel {
-                            AppLogger.ai.warning("Primary model timed out before stream start; retrying with fallback \(fallback.rawValue, privacy: .public)")
-                            do {
-                                var timeoutFallbackRequest = try await self.buildProxyRequest(
-                                    prompt: prompt,
-                                    systemInstruction: systemInstruction,
-                                    model: fallback,
-                                    temperature: temperature,
-                                    topP: topP,
-                                    topK: topK,
-                                    maxOutputTokens: maxOutputTokens,
-                                    requestType: Self.proxyRequestType(for: fallback, streaming: true)
+                    let fallback = Self.compatibilityFallbackModel(for: resolvedModel)
+                    let route = Self.streamFailureRoute(
+                        yieldedText: delivery.yieldedText,
+                        retriable: AppConfig.enableModelFallback
+                            && nsError.domain == NSURLErrorDomain
+                            && nsError.code == NSURLErrorTimedOut
+                            && fallback != resolvedModel
+                    )
+                    if route == .endUnclean {
+                        Self.finishDeliveredStream(continuation, delivery: delivery, error: error)
+                        return
+                    }
+                    if route == .retryOnFallback {
+                        AppLogger.ai.warning("Primary model timed out before stream start; retrying with fallback \(fallback.rawValue, privacy: .public)")
+                        do {
+                            var timeoutFallbackRequest = try await self.buildProxyRequest(
+                                prompt: prompt,
+                                systemInstruction: systemInstruction,
+                                model: fallback,
+                                temperature: temperature,
+                                topP: topP,
+                                topK: topK,
+                                maxOutputTokens: maxOutputTokens,
+                                requestType: Self.proxyRequestType(for: fallback, streaming: true)
+                            )
+                            let fallbackFirstTokenTimeout = Self.firstTokenTimeoutSeconds(for: fallback)
+                            timeoutFallbackRequest.timeoutInterval = min(
+                                AppConfig.apiTimeoutSeconds,
+                                max(fallbackFirstTokenTimeout + 2.0, 6.0)
+                            )
+                            try await rateLimiter.reserveRequestSlot()
+                            let (fbBytes, fbResponse) = try await session.bytes(for: timeoutFallbackRequest)
+                            guard let fbHttp = fbResponse as? HTTPURLResponse else {
+                                throw AppError.apiResponseMalformed
+                            }
+                            updateProxyBackpressure(fbHttp)
+                            if !(200...299).contains(fbHttp.statusCode) {
+                                try validateHTTPResponse(
+                                    fbHttp,
+                                    body: await self.collectErrorBody(from: fbBytes)
                                 )
-                                let fallbackFirstTokenTimeout = Self.firstTokenTimeoutSeconds(for: fallback)
-                                timeoutFallbackRequest.timeoutInterval = min(
-                                    AppConfig.apiTimeoutSeconds,
-                                    max(fallbackFirstTokenTimeout + 2.0, 6.0)
-                                )
-                                try await rateLimiter.reserveRequestSlot()
-                                let (fbBytes, fbResponse) = try await session.bytes(for: timeoutFallbackRequest)
-                                guard let fbHttp = fbResponse as? HTTPURLResponse else {
-                                    throw AppError.apiResponseMalformed
-                                }
-                                updateProxyBackpressure(fbHttp)
-                                if !(200...299).contains(fbHttp.statusCode) {
-                                    try validateHTTPResponse(
-                                        fbHttp,
-                                        body: await self.collectErrorBody(from: fbBytes)
-                                    )
-                                }
-                                let fbOutcome = try await self.processSSEStream(
-                                    bytes: fbBytes,
-                                    continuation: continuation,
-                                    traceId: traceId,
-                                    startTime: startTime,
-                                    modelName: fallback.rawValue,
-                                    applyFirstTokenTimeout: true,
-                                    firstTokenTimeoutSeconds: fallbackFirstTokenTimeout
-                                )
-                                // Keep fallback success accounting symmetric with the
-                                // primary path; the request recovered for the user.
-                                await rateLimiter.recordSuccess()
-                                await self.circuitBreaker.recordSuccess()
-                                continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs))
-                                continuation.finish()
+                            }
+                            let fbOutcome = try await self.processSSEStream(
+                                bytes: fbBytes,
+                                continuation: continuation,
+                                traceId: traceId,
+                                startTime: startTime,
+                                modelName: fallback.rawValue,
+                                delivery: delivery,
+                                applyFirstTokenTimeout: true,
+                                firstTokenTimeoutSeconds: fallbackFirstTokenTimeout
+                            )
+                            // Keep fallback success accounting symmetric with the
+                            // primary path; the request recovered for the user.
+                            await rateLimiter.recordSuccess()
+                            await self.circuitBreaker.recordSuccess()
+                            continuation.yield(.completed(cleanly: fbOutcome.sawDoneMarker, usage: fbOutcome.usage, ttftMs: fbOutcome.ttftMs))
+                            continuation.finish()
+                            return
+                        } catch {
+                            AppLogger.ai.error("Timeout fallback model also failed: \(error.localizedDescription, privacy: .public)")
+                            if delivery.yieldedText {
+                                Self.finishDeliveredStream(continuation, delivery: delivery, error: error)
                                 return
-                            } catch {
-                                AppLogger.ai.error("Timeout fallback model also failed: \(error.localizedDescription, privacy: .public)")
                             }
                         }
                     }
@@ -847,6 +894,7 @@ public actor GeminiAPIClient {
         traceId: String,
         startTime: Date,
         modelName: String,
+        delivery: GeminiStreamDelivery,
         applyFirstTokenTimeout: Bool,
         firstTokenTimeoutSeconds: Double
     ) async throws -> GeminiStreamOutcome {
@@ -885,10 +933,31 @@ public actor GeminiAPIClient {
                 await PerformanceProfiler.shared.record(.ttft, valueMs: Double(latencyMs))
             }
 
+            delivery.recordToken(ttftMs: outcome.ttftMs)
             continuation.yield(.token(parsed.text))
         }
 
         return outcome
+    }
+
+    /// A failure after text reached the user must not switch model: the second
+    /// model's answer would be appended to the first one's opening words, and a
+    /// stall before the 24-character idle guard arms reaches here as a timeout.
+    nonisolated static func streamFailureRoute(yieldedText: Bool, retriable: Bool) -> GeminiStreamFailureRoute {
+        if yieldedText { return .endUnclean }
+        return retriable ? .retryOnFallback : .fail
+    }
+
+    /// End a stream whose text is already on screen as an unclean completion,
+    /// so the consumer keeps it or replaces it through its cut-off recovery.
+    private nonisolated static func finishDeliveredStream(
+        _ continuation: AsyncThrowingStream<GeminiStreamEvent, Error>.Continuation,
+        delivery: GeminiStreamDelivery,
+        error: Error
+    ) {
+        AppLogger.ai.warning("Stream failed after text was shown; ending it unclean instead of switching model: \(error.localizedDescription, privacy: .public)")
+        continuation.yield(.completed(cleanly: false, usage: nil, ttftMs: delivery.ttftMs))
+        continuation.finish()
     }
 
     // Fallback rules live in the shared Rust core (gemini_client.rs) so macOS

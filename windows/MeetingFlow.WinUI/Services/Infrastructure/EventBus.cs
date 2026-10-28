@@ -72,6 +72,7 @@ public sealed class EventBus
 
     /// <summary>Recoverable degraded-mode warning from a service.</summary>
     public event Action<WarningEvent>? OnWarning;
+    public event Action? OnLiveTranscriptionRestored;
 
     /// <summary>Network status changed.</summary>
     public event Action<bool>? OnNetworkStatusChanged;
@@ -233,6 +234,10 @@ public sealed class EventBus
     /// <summary>Publishes a recoverable warning without presenting a fatal error state.</summary>
     public void PublishWarning(WarningEvent evt)
         => DispatchUI(() => OnWarning?.Invoke(evt));
+
+    /// <summary>Every live lane that fell back to batch is streaming again.</summary>
+    public void PublishLiveTranscriptionRestored()
+        => DispatchUI(() => OnLiveTranscriptionRestored?.Invoke());
 
     /// <summary>Publishes a change in network connectivity status.</summary>
     public void PublishNetworkStatus(bool isOnline)

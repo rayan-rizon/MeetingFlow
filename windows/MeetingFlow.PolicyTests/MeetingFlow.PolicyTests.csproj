@@ -14,6 +14,10 @@
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/SpeechLaneRouting.cs" Link="SpeechLaneRouting.cs" />
     <Compile Include="../MeetingFlow.WinUI/Models/SpeakerLabel.cs" Link="SpeakerLabel.cs" />
     <Compile Include="../MeetingFlow.Tests/SpeechLaneRoutingTests.cs" Link="SpeechLaneRoutingTests.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/FluxLaneTracker.cs" Link="FluxLaneTracker.cs" />
+    <Compile Include="../MeetingFlow.WinUI/Services/Audio/FluxReconnectPolicy.cs" Link="FluxReconnectPolicy.cs" />
+    <Compile Include="../MeetingFlow.Tests/FluxLaneTrackerTests.cs" Link="FluxLaneTrackerTests.cs" />
+    <Compile Include="../MeetingFlow.Tests/FluxReconnectPolicyTests.cs" Link="FluxReconnectPolicyTests.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/TranscriptSegmentReconciliation.cs" Link="TranscriptSegmentReconciliation.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/DeepgramFluxProtocol.cs" Link="DeepgramFluxProtocol.cs" />
     <Compile Include="../MeetingFlow.WinUI/Services/Audio/NovaTranscriptAssembler.cs" Link="NovaTranscriptAssembler.cs" />
