@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
+using uniffi.meeting_flow_core;
 
 namespace MeetingFlow.WinUI.Controls;
 
@@ -55,18 +56,36 @@ public sealed class FormattedResponseText : ContentControl
         if (d is FormattedResponseText block) block.RenderMarkdown();
     }
 
+    private readonly ContentPresenter _diagramHost = new() { Margin = new Thickness(0, 10, 0, 0) };
+
     public FormattedResponseText()
     {
         _rtb.IsTextSelectionEnabled = true;
         _rtb.TextWrapping = TextWrapping.Wrap;
-        Content = _rtb;
+        var stack = new StackPanel();
+        stack.Children.Add(_rtb);
+        stack.Children.Add(_diagramHost);
+        Content = stack;
     }
 
     private void RenderMarkdown()
     {
         _rtb.Blocks.Clear();
+        _diagramHost.Content = null;
         var text = MarkdownText;
         if (string.IsNullOrEmpty(text)) return;
+
+        // A design answer ends with a Mermaid block: the prose is shown as text
+        // and the block as a drawn diagram (or a placeholder while it streams).
+        if (text.Contains("```"))
+        {
+            var split = MeetingFlowCoreMethods.SplitAnswerDiagram(text);
+            text = split.prose;
+            if (split.diagram is { } diagram)
+                _diagramHost.Content = AnswerDiagramView.Create(diagram, Math.Max(ResponseFontSize - 2, 10));
+            else if (split.drawing)
+                _diagramHost.Content = new TextBlock { Text = "Drawing diagram…", FontSize = Math.Max(ResponseFontSize - 2, 10), Opacity = 0.6 };
+        }
 
         // A bullet run on after a sentence ("...servers. - Each request...") goes on its own line.
         text = Regex.Replace(text, @"(?<=[.!?:])[ \t]+[-*•][ \t]+(?=[A-Z])", "\n- ");

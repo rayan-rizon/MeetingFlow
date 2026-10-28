@@ -25,7 +25,9 @@ extension STTService {
             AppLogger.stt.info("🚫 Filtered Whisper stock phrase (\(processedText.count, privacy: .public) chars)")
             return nil
         }
-        return processedText
+        // Every engine, streaming or batch: the free stand-in for provider
+        // keyterms (STTVocabulary).
+        return STTVocabulary.correct(processedText)
     }
 
     /// Lines the on-device Whisper model writes from the tail of speaker bleed or

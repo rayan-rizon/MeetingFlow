@@ -181,6 +181,19 @@ impl ContextManager {
         pinned_turns: Vec<ConversationTurn>,
         screen_context: String,
     ) -> String {
+        self.build_prompt_for_turn_with_references(turn, profile, pinned_turns, screen_context, None)
+    }
+
+    /// [`Self::build_prompt_for_turn`] plus the passages of the profile's
+    /// reference documents that this turn is about.
+    pub fn build_prompt_for_turn_with_references(
+        &self,
+        turn: ConversationTurn,
+        profile: &UserProfile,
+        pinned_turns: Vec<ConversationTurn>,
+        screen_context: String,
+        references: Option<std::sync::Arc<crate::reference_documents::ReferenceLibrary>>,
+    ) -> String {
         let policy = crate::adaptive_response_policy::resolve_adaptive_policy(
             turn.clone(), profile.clone(), "en".to_string());
         let mut state = self.lock();
@@ -191,6 +204,7 @@ impl ContextManager {
             policy: Some(&policy),
             pinned_turns: &pinned_turns,
             screen_context: &screen_context,
+            references: references.as_deref(),
         })
     }
 

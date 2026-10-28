@@ -277,7 +277,8 @@ public final class ResponseManager: ObservableObject {
         let localDecision = LiveTurnRoutingPolicy.localDecision(
             text: text,
             phase: .partial,
-            analysis: analysis
+            analysis: analysis,
+            context: decisionContext(before: nil)
         )
 
         if let localDecision {
@@ -634,7 +635,8 @@ public final class ResponseManager: ObservableObject {
         LiveTurnDecisionContext.from(
             history: history ?? context.history,
             before: turnID,
-            meetingType: ProfileManager.shared.activeProfile.meetingType
+            meetingType: ProfileManager.shared.activeProfile.meetingType,
+            userName: STTVocabulary.userFullName
         )
     }
 
@@ -649,10 +651,12 @@ public final class ResponseManager: ObservableObject {
             intent: turn.utteranceIntent == .unknown ? classified.intent : turn.utteranceIntent
         )
         let decision: LiveTurnDecision
+        let decisionContext = decisionContext(before: turn.id, history: history)
         if let local = LiveTurnRoutingPolicy.localDecision(
             text: turn.text,
             phase: .final,
-            analysis: analysis
+            analysis: analysis,
+            context: decisionContext
         ) {
             decision = local
         } else {
@@ -661,7 +665,7 @@ public final class ResponseManager: ObservableObject {
                     text: turn.text,
                     phase: .final,
                     analysis: analysis,
-                    context: decisionContext(before: turn.id, history: history)
+                    context: decisionContext
                 )
                 #if DEBUG
                 AppLogger.ai.info("Jev raw \(remote.route.rawValue, privacy: .public) conf=\(remote.confidence, privacy: .public)")

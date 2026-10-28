@@ -10,6 +10,8 @@ public final class ProfileManager: ObservableObject {
     private let profilesKey = "savedUserProfiles"
     private let activeProfileIDKey = "activeUserProfileID"
     private var currentScopeID = LocalDataScope.signedOutScope
+    /// The account folder the profiles (and their reference documents) live in.
+    var scopeID: String { currentScopeID }
     @Published public private(set) var editGeneration = UUID()
 
     @Published public private(set) var profiles: [UserProfile] = []
@@ -127,6 +129,7 @@ public final class ProfileManager: ObservableObject {
         guard profiles.count > 1 else { return }
 
         profiles.removeAll { $0.id == id }
+        ReferenceDocumentStore.deleteDocuments(scopeID: currentScopeID, profileID: id)
 
         if activeProfile.id == id {
             setActiveProfile(id: profiles.first!.id)

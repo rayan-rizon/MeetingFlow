@@ -216,3 +216,8 @@ console.log("soniox translator tests passed");
     assert.deepEqual(ends.map(f => f.transcript), ["¿Puedes hablarme de un proyecto?"]);
   }
 }
+
+Deno.test("Soniox carries keyterms as context terms, and nothing when there are none", () => {
+  assert.deepEqual(JSON.parse(sonioxConfig("k", "en", false, ["Rayan", "Stripe"])).context, { terms: ["Rayan", "Stripe"] });
+  assert.equal(JSON.parse(sonioxConfig("k", "en")).context, undefined);
+});

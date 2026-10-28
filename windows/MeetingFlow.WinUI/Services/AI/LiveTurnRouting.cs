@@ -9,6 +9,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using MeetingFlow.WinUI.Models;
+using CoreMethods = uniffi.meeting_flow_core.MeetingFlowCoreMethods;
 
 namespace MeetingFlow.WinUI.Services;
 
@@ -44,7 +45,15 @@ public sealed record LiveTurnDecision(
 /// Port of <c>LiveTurnDecisionContext</c>: what the decided turn is a reply to.
 /// Without it the model reads "that's still too high level" as one isolated sentence.
 /// </summary>
-public sealed record LiveTurnDecisionContext(IReadOnlyList<LiveTurnDecisionContext.Turn> RecentTurns, string MeetingType)
+/// <param name="UserName">The user's name, so a question put to a colleague by name
+/// is not answered for them. Empty when unknown.</param>
+/// <param name="LastAnswered">The other speaker's request the last on-screen answer
+/// replied to, so a restatement of it is not answered twice.</param>
+public sealed record LiveTurnDecisionContext(
+    IReadOnlyList<LiveTurnDecisionContext.Turn> RecentTurns,
+    string MeetingType,
+    string UserName = "",
+    string LastAnswered = "")
 {
     /// <summary>"other", "user", or "assistant" (the suggestion shown on screen).</summary>
     public sealed record Turn(
@@ -61,7 +70,11 @@ public sealed record LiveTurnDecisionContext(IReadOnlyList<LiveTurnDecisionConte
     /// The turns before <paramref name="decidedText"/>, oldest first. The decided
     /// turn may or may not be in history yet, so a trailing copy of it is dropped.
     /// </summary>
-    public static LiveTurnDecisionContext From(IReadOnlyList<ConversationTurn> history, string decidedText, string? meetingType)
+    public static LiveTurnDecisionContext From(
+        IReadOnlyList<ConversationTurn> history,
+        string decidedText,
+        string? meetingType,
+        string? userName = null)
     {
         int end = history.Count;
         string decided = decidedText.Trim();
@@ -84,7 +97,35 @@ public sealed record LiveTurnDecisionContext(IReadOnlyList<LiveTurnDecisionConte
             if (turn.Speaker != "ai" && !string.IsNullOrWhiteSpace(turn.AiResponse))
                 turns.Add(new Turn("assistant", Head(turn.AiResponse.Trim(), MaxSuggestionCharacters)));
         }
-        return new LiveTurnDecisionContext(turns.Skip(Math.Max(0, turns.Count - MaxTurns)).ToList(), WireName(meetingType));
+        string name = (userName ?? string.Empty).Trim();
+        return new LiveTurnDecisionContext(
+            turns.Skip(Math.Max(0, turns.Count - MaxTurns)).ToList(),
+            WireName(meetingType),
+            name.Length <= 80 ? name : name[..80],
+            LastAnsweredIn(history, end));
+    }
+
+    /// <summary>
+    /// The other speaker's turn the latest answer replied to. Windows history keeps
+    /// an answer either as its own "ai" turn or on the turn it answered.
+    /// </summary>
+    public static string LastAnsweredIn(IReadOnlyList<ConversationTurn> history, int end)
+    {
+        for (int i = Math.Min(end, history.Count) - 1; i >= 0; i--)
+        {
+            var turn = history[i];
+            bool other = turn.Speaker != "ai" && turn.Speaker != "candidate";
+            if (other && !string.IsNullOrWhiteSpace(turn.AiResponse))
+                return Tail(turn.Text.Trim(), MaxTurnCharacters);
+            if (turn.Speaker != "ai") continue;
+            for (int j = i - 1; j >= 0; j--)
+            {
+                if (history[j].Speaker is "ai" or "candidate") continue;
+                return Tail(history[j].Text.Trim(), MaxTurnCharacters);
+            }
+            return string.Empty;
+        }
+        return string.Empty;
     }
 
     /// <summary>macOS <c>MeetingType</c> display names (and their legacy values) to the wire name.</summary>
@@ -119,7 +160,11 @@ public static class LiveTurnRoutingPolicy
     public const double MinimumFinalBriefConfidence = 0.6;
 
     /// <summary>Returns null only when the semantic decision model should be consulted.</summary>
-    public static LiveTurnDecision? LocalDecision(string text, LiveTurnPhase phase, TurnIntentAnalysis analysis)
+    public static LiveTurnDecision? LocalDecision(
+        string text,
+        LiveTurnPhase phase,
+        TurnIntentAnalysis analysis,
+        LiveTurnDecisionContext? context = null)
     {
         string trimmed = (text ?? string.Empty).Trim();
         if (trimmed.Length == 0) return Local(LiveTurnRoute.Ignore, analysis.Category);
@@ -136,6 +181,10 @@ public static class LiveTurnRoutingPolicy
                 return phase == LiveTurnPhase.Final ? Local(LiveTurnRoute.Brief, analysis.Category) : null;
 
             case UtteranceIntent.Question:
+                // A question put to someone else by name, or a restatement of the
+                // one just answered, is the decision model's call: it is told the
+                // user's name and the last answered request.
+                if (NeedsAddressingReview(trimmed, context ?? LiveTurnDecisionContext.Empty)) return null;
                 if (phase == LiveTurnPhase.Final || EndsWithQuestionMark(trimmed))
                     return Local(LiveTurnRoute.Answer, analysis.Category);
                 // A question-shaped partial can be cut off in the middle of speech.
@@ -152,6 +201,20 @@ public static class LiveTurnRoutingPolicy
 
             default:
                 return null;
+        }
+    }
+
+    /// <summary>Shared core <c>turn_addressing.rs</c>; mirrors macOS needsAddressingReview.</summary>
+    public static bool NeedsAddressingReview(string text, LiveTurnDecisionContext context)
+    {
+        try
+        {
+            return CoreMethods.TurnNeedsAddressingReview(text, context.UserName, context.LastAnswered);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.AI.Debug($"Turn addressing check unavailable: {ex.Message}");
+            return false;
         }
     }
 
@@ -259,6 +322,11 @@ public sealed class LiveTurnDecisionClient
 {
     public static readonly LiveTurnDecisionClient Shared = new();
 
+    private static readonly JsonSerializerOptions OmitNulls = new()
+    {
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
     private readonly HttpClient _http;
 
     private LiveTurnDecisionClient()
@@ -293,7 +361,10 @@ public sealed class LiveTurnDecisionClient
             local_category = analysis.Category.ToFirestoreString(),
             recent_turns = context.RecentTurns,
             meeting_type = context.MeetingType,
-        });
+            // Omitted when empty: the server validates what is sent.
+            user_name = context.UserName.Length > 0 ? context.UserName : null,
+            last_answered = context.LastAnswered.Length > 0 ? context.LastAnswered : null,
+        }, OmitNulls);
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
         // A finished turn waits for the verdict rather than going silent (server

@@ -278,6 +278,11 @@ public sealed partial class SettingsWindow : Window
             DispatcherQueue?.TryEnqueue(ApplyStealthRim);
         AppPreferences.Shared.PropertyChanged += OnPreferencesChanged;
         Closed += (_, _) => AppPreferences.Shared.PropertyChanged -= OnPreferencesChanged;
+        void OnReferenceDocumentsChanged(object? s, EventArgs e) =>
+            DispatcherQueue?.TryEnqueue(RenderReferenceDocuments);
+        ReferenceDocumentStore.Shared.Changed += OnReferenceDocumentsChanged;
+        Closed += (_, _) => ReferenceDocumentStore.Shared.Changed -= OnReferenceDocumentsChanged;
+        RootGrid.Loaded += (_, _) => RenderReferenceDocuments();
         RootGrid.Loaded += (_, _) => PlayEntrance();
         // Phone Companion: the card opens in one motion and the code arrives in place
         // (macOS parity) instead of placeholder → spinner row → card at another height.
@@ -1039,6 +1044,66 @@ public sealed partial class SettingsWindow : Window
         {
             AppLogger.Core.Error("Failed to open or parse file", ex);
         }
+    }
+
+    // ── Reference documents ───────────────────────────────────────────────
+
+    private void RenderReferenceDocuments()
+    {
+        var store = ReferenceDocumentStore.Shared;
+        store.ReloadForActiveProfile();
+        ReferenceDocsList.Children.Clear();
+        foreach (var document in store.Documents)
+        {
+            var row = new Grid { ColumnSpacing = 10 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var text = new StackPanel { Spacing = 1 };
+            text.Children.Add(new TextBlock { Text = document.Name, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
+            text.Children.Add(new TextBlock
+            {
+                Text = $"{document.Text.Length:N0} characters",
+                FontSize = 11,
+                Opacity = 0.7,
+            });
+            var remove = new Button { Content = "Remove", FontSize = 11, Padding = new Thickness(10, 3, 10, 3), CornerRadius = new CornerRadius(12) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, $"Remove {document.Name}");
+            var id = document.Id;
+            remove.Click += (_, _) => store.Remove(id);
+            Grid.SetColumn(remove, 1);
+            row.Children.Add(text);
+            row.Children.Add(remove);
+            ReferenceDocsList.Children.Add(row);
+        }
+        AddReferenceDocBtn.IsEnabled = store.Documents.Count < ReferenceDocumentStore.MaxDocuments;
+    }
+
+    private async void AddReferenceDocBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ReferenceDocsError.Visibility = Visibility.Collapsed;
+        try
+        {
+            var picker = new FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            picker.ViewMode = PickerViewMode.List;
+            picker.SuggestedStartLocation = PickerLocationId.DocumentsLibrary;
+            foreach (var type in new[] { ".pdf", ".docx", ".txt", ".md" }) picker.FileTypeFilter.Add(type);
+
+            var files = await picker.PickMultipleFilesAsync();
+            foreach (var file in files)
+            {
+                using var stream = await file.OpenStreamForReadAsync();
+                var name = file.Name;
+                await Task.Run(() => ReferenceDocumentStore.Shared.Add(name, stream));
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Reference document not added: {ex.Message}");
+            ReferenceDocsError.Text = ex is InvalidOperationException ? ex.Message : "Couldn't add that file. Try again.";
+            ReferenceDocsError.Visibility = Visibility.Visible;
+        }
+        RenderReferenceDocuments();
     }
 
     private async void PasteParseBtn_Click(object sender, RoutedEventArgs e)

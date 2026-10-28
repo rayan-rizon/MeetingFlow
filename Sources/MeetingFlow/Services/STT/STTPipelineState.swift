@@ -137,15 +137,20 @@ final class STTPipelineState {
 
     /// Discard buffered speech without full VAD reset.
     func flushSpeech() {
+        finalProcessingTasks.values.forEach { $0.cancel() }
+        finalProcessingTasks.removeAll()
+        latestFinalProcessingTask = nil
+        latestFinalGeneration = nil
+        flushSpeechKeepingFinals()
+    }
+
+    /// Like `flushSpeech`, but finals already transcribing finish and land.
+    func flushSpeechKeepingFinals() {
         speechFrames.removeAll()
         lastTranscribedFrameCount = 0
         isSpeechDetected = false
         partialProcessingTask?.cancel()
         partialProcessingTask = nil
-        finalProcessingTasks.values.forEach { $0.cancel() }
-        finalProcessingTasks.removeAll()
-        latestFinalProcessingTask = nil
-        latestFinalGeneration = nil
         partialRefreshQueued = false
         streamingPartialRequestCount = 0
         // Keep generations monotonic so a cancelled task from before a reset

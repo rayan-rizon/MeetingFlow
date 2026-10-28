@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(MeetingFlowCore)
+import MeetingFlowCore
+#endif
 
 enum LiveTurnDecisionPhase: String, Codable, Sendable {
     case partial
@@ -40,13 +43,20 @@ struct LiveTurnDecisionContext: Sendable, Equatable {
 
     let recentTurns: [Turn]
     let meetingType: String
+    /// The user's name, so a question put to a colleague by name is not
+    /// answered for them. Empty when unknown.
+    var userName: String = ""
+    /// The other speaker's request the last on-screen answer replied to, so a
+    /// restatement of it is not answered twice. Empty when nothing was.
+    var lastAnswered: String = ""
 
     /// The turns before `turn` (or the latest ones when it is not in history
     /// yet, as for a partial), oldest first.
     static func from(
         history: [ConversationTurn],
         before turnID: UUID?,
-        meetingType: MeetingType
+        meetingType: MeetingType,
+        userName: String = ""
     ) -> LiveTurnDecisionContext {
         var earlier = history
         if let turnID, let index = history.lastIndex(where: { $0.id == turnID }) {
@@ -61,7 +71,21 @@ struct LiveTurnDecisionContext: Sendable, Equatable {
             case .ai: return Turn(speaker: "assistant", text: String(text.prefix(maxSuggestionCharacters)))
             }
         }
-        return LiveTurnDecisionContext(recentTurns: turns, meetingType: wireName(meetingType))
+        return LiveTurnDecisionContext(
+            recentTurns: turns,
+            meetingType: wireName(meetingType),
+            userName: String(userName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(80)),
+            lastAnswered: lastAnswered(in: earlier)
+        )
+    }
+
+    /// The other speaker's turn the latest answer replied to: the last
+    /// interviewer turn before the latest on-screen suggestion.
+    static func lastAnswered(in history: [ConversationTurn]) -> String {
+        guard let answerIndex = history.lastIndex(where: { $0.speaker == .ai }) else { return "" }
+        let asked = history[..<answerIndex].last { $0.speaker == .interviewer || $0.speaker == .unknown }
+        let text = asked?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return String(text.suffix(maxTurnCharacters))
     }
 
     static func wireName(_ type: MeetingType) -> String {
@@ -93,7 +117,8 @@ enum LiveTurnRoutingPolicy {
     static func localDecision(
         text: String,
         phase: LiveTurnDecisionPhase,
-        analysis: TurnIntentAnalysis
+        analysis: TurnIntentAnalysis,
+        context: LiveTurnDecisionContext = .empty
     ) -> LiveTurnDecision? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return local(.ignore, category: analysis.category) }
@@ -108,6 +133,10 @@ enum LiveTurnRoutingPolicy {
                 : nil
 
         case .question:
+            // A question put to someone else by name, or a restatement of the
+            // one just answered, is Jev's call: it is told the user's name and
+            // the last answered request.
+            if needsAddressingReview(trimmed, context: context) { return nil }
             if phase == .final || Self.endsWithQuestionMark(trimmed) {
                 return local(.answer, category: analysis.category)
             }
@@ -132,6 +161,18 @@ enum LiveTurnRoutingPolicy {
         case .unknown:
             return nil
         }
+    }
+
+    static func needsAddressingReview(_ text: String, context: LiveTurnDecisionContext) -> Bool {
+        #if canImport(MeetingFlowCore)
+        return turnNeedsAddressingReview(
+            text: text,
+            userFullName: context.userName,
+            lastAnswered: context.lastAnswered
+        )
+        #else
+        return false
+        #endif
     }
 
     /// `?`, the fullwidth `？` used in Chinese and Japanese, and the Arabic `؟`.

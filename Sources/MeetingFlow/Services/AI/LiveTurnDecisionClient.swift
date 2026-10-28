@@ -10,6 +10,9 @@ actor LiveTurnDecisionClient {
         let localCategory: String
         let recentTurns: [LiveTurnDecisionContext.Turn]
         let meetingType: String
+        /// Omitted when empty: the server validates what is sent.
+        let userName: String?
+        let lastAnswered: String?
 
         enum CodingKeys: String, CodingKey {
             case text, phase
@@ -17,6 +20,8 @@ actor LiveTurnDecisionClient {
             case localCategory = "local_category"
             case recentTurns = "recent_turns"
             case meetingType = "meeting_type"
+            case userName = "user_name"
+            case lastAnswered = "last_answered"
         }
     }
 
@@ -79,7 +84,9 @@ actor LiveTurnDecisionClient {
             localIntent: analysis.intent.rawValue,
             localCategory: analysis.category.rawValue,
             recentTurns: context.recentTurns,
-            meetingType: context.meetingType
+            meetingType: context.meetingType,
+            userName: context.userName.isEmpty ? nil : context.userName,
+            lastAnswered: context.lastAnswered.isEmpty ? nil : context.lastAnswered
         ))
 
         let (data, response) = try await session.data(for: request)

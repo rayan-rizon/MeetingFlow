@@ -787,6 +787,12 @@ public protocol ContextManagerProtocol : AnyObject {
     func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String)  -> String
     
     /**
+     * [`Self::build_prompt_for_turn`] plus the passages of the profile's
+     * reference documents that this turn is about.
+     */
+    func buildPromptForTurnWithReferences(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String, references: ReferenceLibrary?)  -> String
+    
+    /**
      * Build the system instruction for Gemini's `system_instruction` field.
      */
     func buildSystemInstruction(profile: UserProfile)  -> String
@@ -906,6 +912,22 @@ open func buildPromptForTurn(turn: ConversationTurn, profile: UserProfile, pinne
         FfiConverterTypeUserProfile.lower(profile),
         FfiConverterSequenceTypeConversationTurn.lower(pinnedTurns),
         FfiConverterString.lower(screenContext),$0
+    )
+})
+}
+    
+    /**
+     * [`Self::build_prompt_for_turn`] plus the passages of the profile's
+     * reference documents that this turn is about.
+     */
+open func buildPromptForTurnWithReferences(turn: ConversationTurn, profile: UserProfile, pinnedTurns: [ConversationTurn], screenContext: String, references: ReferenceLibrary?) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_contextmanager_build_prompt_for_turn_with_references(self.uniffiClonePointer(),
+        FfiConverterTypeConversationTurn.lower(turn),
+        FfiConverterTypeUserProfile.lower(profile),
+        FfiConverterSequenceTypeConversationTurn.lower(pinnedTurns),
+        FfiConverterString.lower(screenContext),
+        FfiConverterOptionTypeReferenceLibrary.lower(references),$0
     )
 })
 }
@@ -2120,6 +2142,161 @@ public func FfiConverterTypeRateLimitManager_lower(_ value: RateLimitManager) ->
 
 
 /**
+ * The passages of one profile's documents, indexed for search. Build it when
+ * the documents change, not per question.
+ */
+public protocol ReferenceLibraryProtocol : AnyObject {
+    
+    func passageCount()  -> UInt32
+    
+    /**
+     * The passages that answer `query`, best first, at most `max_excerpts`.
+     * Empty when nothing in the documents shares a meaningful word with it.
+     */
+    func relevantExcerpts(query: String, maxExcerpts: UInt32)  -> [ReferenceExcerpt]
+    
+}
+
+/**
+ * The passages of one profile's documents, indexed for search. Build it when
+ * the documents change, not per question.
+ */
+open class ReferenceLibrary:
+    ReferenceLibraryProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_referencelibrary(self.pointer, $0) }
+    }
+public convenience init(documents: [ReferenceDocument]) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_referencelibrary_new(
+        FfiConverterSequenceTypeReferenceDocument.lower(documents),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_referencelibrary(pointer, $0) }
+    }
+
+    
+
+    
+open func passageCount() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_referencelibrary_passage_count(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * The passages that answer `query`, best first, at most `max_excerpts`.
+     * Empty when nothing in the documents shares a meaningful word with it.
+     */
+open func relevantExcerpts(query: String, maxExcerpts: UInt32) -> [ReferenceExcerpt] {
+    return try!  FfiConverterSequenceTypeReferenceExcerpt.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_referencelibrary_relevant_excerpts(self.uniffiClonePointer(),
+        FfiConverterString.lower(query),
+        FfiConverterUInt32.lower(maxExcerpts),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReferenceLibrary: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = ReferenceLibrary
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> ReferenceLibrary {
+        return ReferenceLibrary(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: ReferenceLibrary) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReferenceLibrary {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: ReferenceLibrary, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceLibrary_lift(_ pointer: UnsafeMutableRawPointer) throws -> ReferenceLibrary {
+    return try FfiConverterTypeReferenceLibrary.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceLibrary_lower(_ value: ReferenceLibrary) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeReferenceLibrary.lower(value)
+}
+
+
+
+
+/**
  * In-memory LRU response cache reproducing the deterministic bookkeeping and
  * eviction semantics of the Swift `ResponseCache` memory tier.
  */
@@ -2559,6 +2736,259 @@ public func FfiConverterTypeSpeechConfidenceCoach_lift(_ pointer: UnsafeMutableR
 #endif
 public func FfiConverterTypeSpeechConfidenceCoach_lower(_ value: SpeechConfidenceCoach) -> UnsafeMutableRawPointer {
     return FfiConverterTypeSpeechConfidenceCoach.lower(value)
+}
+
+
+
+
+public protocol StreamingGapLedgerProtocol : AnyObject {
+    
+    func clear() 
+    
+    /**
+     * Seconds of audio held.
+     */
+    func heldSeconds()  -> Double
+    
+    /**
+     * The provider committed a turn: everything sent so far is accounted for.
+     */
+    func markCommitted() 
+    
+    /**
+     * The provider sent something back: the socket is alive.
+     */
+    func markReply() 
+    
+    /**
+     * The lane is being closed because it stopped answering speech.
+     */
+    func markStalled() 
+    
+    /**
+     * The provider started (or is drafting) a turn it has not ended.
+     */
+    func markTurnOpen() 
+    
+    /**
+     * Audio that went out on the live socket.
+     */
+    func record(samples: [Float]) 
+    
+    /**
+     * Seconds of loud audio sent since the provider last answered.
+     */
+    func speechSecondsWithoutReply()  -> Double
+    
+    /**
+     * The uncommitted audio trimmed to its speech, and the ledger emptied.
+     * Empty when the gap held no real speech, or when the provider had no
+     * turn open and was still answering (it heard the audio and judged it).
+     */
+    func takeUncommittedSpeech()  -> [Float]
+    
+}
+
+open class StreamingGapLedger:
+    StreamingGapLedgerProtocol {
+    fileprivate let pointer: UnsafeMutableRawPointer!
+
+    /// Used to instantiate a [FFIObject] without an actual pointer, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoPointer {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    required public init(unsafeFromRawPointer pointer: UnsafeMutableRawPointer) {
+        self.pointer = pointer
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noPointer: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing [Pointer] the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noPointer: NoPointer) {
+        self.pointer = nil
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiClonePointer() -> UnsafeMutableRawPointer {
+        return try! rustCall { uniffi_meeting_flow_core_fn_clone_streaminggapledger(self.pointer, $0) }
+    }
+    /**
+     * `max_seconds` bounds memory; a turn longer than that keeps its newest
+     * audio. `energy_threshold` is the platform VAD's RMS threshold.
+     */
+public convenience init(sampleRate: UInt32, maxSeconds: Double, energyThreshold: Float) {
+    let pointer =
+        try! rustCall() {
+    uniffi_meeting_flow_core_fn_constructor_streaminggapledger_new(
+        FfiConverterUInt32.lower(sampleRate),
+        FfiConverterDouble.lower(maxSeconds),
+        FfiConverterFloat.lower(energyThreshold),$0
+    )
+}
+    self.init(unsafeFromRawPointer: pointer)
+}
+
+    deinit {
+        guard let pointer = pointer else {
+            return
+        }
+
+        try! rustCall { uniffi_meeting_flow_core_fn_free_streaminggapledger(pointer, $0) }
+    }
+
+    
+
+    
+open func clear() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streaminggapledger_clear(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Seconds of audio held.
+     */
+open func heldSeconds() -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streaminggapledger_held_seconds(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * The provider committed a turn: everything sent so far is accounted for.
+     */
+open func markCommitted() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streaminggapledger_mark_committed(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * The provider sent something back: the socket is alive.
+     */
+open func markReply() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streaminggapledger_mark_reply(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * The lane is being closed because it stopped answering speech.
+     */
+open func markStalled() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streaminggapledger_mark_stalled(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * The provider started (or is drafting) a turn it has not ended.
+     */
+open func markTurnOpen() {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streaminggapledger_mark_turn_open(self.uniffiClonePointer(),$0
+    )
+}
+}
+    
+    /**
+     * Audio that went out on the live socket.
+     */
+open func record(samples: [Float]) {try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streaminggapledger_record(self.uniffiClonePointer(),
+        FfiConverterSequenceFloat.lower(samples),$0
+    )
+}
+}
+    
+    /**
+     * Seconds of loud audio sent since the provider last answered.
+     */
+open func speechSecondsWithoutReply() -> Double {
+    return try!  FfiConverterDouble.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streaminggapledger_speech_seconds_without_reply(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+    /**
+     * The uncommitted audio trimmed to its speech, and the ledger emptied.
+     * Empty when the gap held no real speech, or when the provider had no
+     * turn open and was still answering (it heard the audio and judged it).
+     */
+open func takeUncommittedSpeech() -> [Float] {
+    return try!  FfiConverterSequenceFloat.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_method_streaminggapledger_take_uncommitted_speech(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeStreamingGapLedger: FfiConverter {
+
+    typealias FfiType = UnsafeMutableRawPointer
+    typealias SwiftType = StreamingGapLedger
+
+    public static func lift(_ pointer: UnsafeMutableRawPointer) throws -> StreamingGapLedger {
+        return StreamingGapLedger(unsafeFromRawPointer: pointer)
+    }
+
+    public static func lower(_ value: StreamingGapLedger) -> UnsafeMutableRawPointer {
+        return value.uniffiClonePointer()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> StreamingGapLedger {
+        let v: UInt64 = try readInt(&buf)
+        // The Rust code won't compile if a pointer won't fit in a UInt64.
+        // We have to go via `UInt` because that's the thing that's the size of a pointer.
+        let ptr = UnsafeMutableRawPointer(bitPattern: UInt(truncatingIfNeeded: v))
+        if (ptr == nil) {
+            throw UniffiInternalError.unexpectedNullPointer
+        }
+        return try lift(ptr!)
+    }
+
+    public static func write(_ value: StreamingGapLedger, into buf: inout [UInt8]) {
+        // This fiddling is because `Int` is the thing that's the same size as a pointer.
+        // The Rust code won't compile if a pointer won't fit in a `UInt64`.
+        writeInt(&buf, UInt64(bitPattern: Int64(Int(bitPattern: lower(value)))))
+    }
+}
+
+
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamingGapLedger_lift(_ pointer: UnsafeMutableRawPointer) throws -> StreamingGapLedger {
+    return try FfiConverterTypeStreamingGapLedger.lift(pointer)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeStreamingGapLedger_lower(_ value: StreamingGapLedger) -> UnsafeMutableRawPointer {
+    return FfiConverterTypeStreamingGapLedger.lower(value)
 }
 
 
@@ -3609,6 +4039,174 @@ public func FfiConverterTypeAnswerCoverageItem_lower(_ value: AnswerCoverageItem
 }
 
 
+public struct AnswerDiagram {
+    public var nodes: [DiagramNode]
+    public var edges: [DiagramEdge]
+    public var width: Double
+    public var height: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(nodes: [DiagramNode], edges: [DiagramEdge], width: Double, height: Double) {
+        self.nodes = nodes
+        self.edges = edges
+        self.width = width
+        self.height = height
+    }
+}
+
+
+
+extension AnswerDiagram: Equatable, Hashable {
+    public static func ==(lhs: AnswerDiagram, rhs: AnswerDiagram) -> Bool {
+        if lhs.nodes != rhs.nodes {
+            return false
+        }
+        if lhs.edges != rhs.edges {
+            return false
+        }
+        if lhs.width != rhs.width {
+            return false
+        }
+        if lhs.height != rhs.height {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(nodes)
+        hasher.combine(edges)
+        hasher.combine(width)
+        hasher.combine(height)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnswerDiagram: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerDiagram {
+        return
+            try AnswerDiagram(
+                nodes: FfiConverterSequenceTypeDiagramNode.read(from: &buf), 
+                edges: FfiConverterSequenceTypeDiagramEdge.read(from: &buf), 
+                width: FfiConverterDouble.read(from: &buf), 
+                height: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AnswerDiagram, into buf: inout [UInt8]) {
+        FfiConverterSequenceTypeDiagramNode.write(value.nodes, into: &buf)
+        FfiConverterSequenceTypeDiagramEdge.write(value.edges, into: &buf)
+        FfiConverterDouble.write(value.width, into: &buf)
+        FfiConverterDouble.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerDiagram_lift(_ buf: RustBuffer) throws -> AnswerDiagram {
+    return try FfiConverterTypeAnswerDiagram.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerDiagram_lower(_ value: AnswerDiagram) -> RustBuffer {
+    return FfiConverterTypeAnswerDiagram.lower(value)
+}
+
+
+public struct AnswerDiagramSplit {
+    /**
+     * The answer without the diagram block, for the text view.
+     */
+    public var prose: String
+    public var diagram: AnswerDiagram?
+    /**
+     * A block has opened but not closed yet: the answer is still streaming it.
+     */
+    public var drawing: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The answer without the diagram block, for the text view.
+         */prose: String, diagram: AnswerDiagram?, 
+        /**
+         * A block has opened but not closed yet: the answer is still streaming it.
+         */drawing: Bool) {
+        self.prose = prose
+        self.diagram = diagram
+        self.drawing = drawing
+    }
+}
+
+
+
+extension AnswerDiagramSplit: Equatable, Hashable {
+    public static func ==(lhs: AnswerDiagramSplit, rhs: AnswerDiagramSplit) -> Bool {
+        if lhs.prose != rhs.prose {
+            return false
+        }
+        if lhs.diagram != rhs.diagram {
+            return false
+        }
+        if lhs.drawing != rhs.drawing {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(prose)
+        hasher.combine(diagram)
+        hasher.combine(drawing)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAnswerDiagramSplit: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AnswerDiagramSplit {
+        return
+            try AnswerDiagramSplit(
+                prose: FfiConverterString.read(from: &buf), 
+                diagram: FfiConverterOptionTypeAnswerDiagram.read(from: &buf), 
+                drawing: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AnswerDiagramSplit, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.prose, into: &buf)
+        FfiConverterOptionTypeAnswerDiagram.write(value.diagram, into: &buf)
+        FfiConverterBool.write(value.drawing, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerDiagramSplit_lift(_ buf: RustBuffer) throws -> AnswerDiagramSplit {
+    return try FfiConverterTypeAnswerDiagramSplit.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAnswerDiagramSplit_lower(_ value: AnswerDiagramSplit) -> RustBuffer {
+    return FfiConverterTypeAnswerDiagramSplit.lower(value)
+}
+
+
 /**
  * A chunk of raw audio samples ready for STT processing.
  */
@@ -4582,6 +5180,238 @@ public func FfiConverterTypeDetectedMeeting_lift(_ buf: RustBuffer) throws -> De
 #endif
 public func FfiConverterTypeDetectedMeeting_lower(_ value: DetectedMeeting) -> RustBuffer {
     return FfiConverterTypeDetectedMeeting.lower(value)
+}
+
+
+public struct DiagramEdge {
+    public var from: String
+    public var to: String
+    public var label: String
+    public var dashed: Bool
+    /**
+     * Start and end of the arrow, on the two node borders, in points.
+     */
+    public var startX: Double
+    public var startY: Double
+    public var endX: Double
+    public var endY: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(from: String, to: String, label: String, dashed: Bool, 
+        /**
+         * Start and end of the arrow, on the two node borders, in points.
+         */startX: Double, startY: Double, endX: Double, endY: Double) {
+        self.from = from
+        self.to = to
+        self.label = label
+        self.dashed = dashed
+        self.startX = startX
+        self.startY = startY
+        self.endX = endX
+        self.endY = endY
+    }
+}
+
+
+
+extension DiagramEdge: Equatable, Hashable {
+    public static func ==(lhs: DiagramEdge, rhs: DiagramEdge) -> Bool {
+        if lhs.from != rhs.from {
+            return false
+        }
+        if lhs.to != rhs.to {
+            return false
+        }
+        if lhs.label != rhs.label {
+            return false
+        }
+        if lhs.dashed != rhs.dashed {
+            return false
+        }
+        if lhs.startX != rhs.startX {
+            return false
+        }
+        if lhs.startY != rhs.startY {
+            return false
+        }
+        if lhs.endX != rhs.endX {
+            return false
+        }
+        if lhs.endY != rhs.endY {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(from)
+        hasher.combine(to)
+        hasher.combine(label)
+        hasher.combine(dashed)
+        hasher.combine(startX)
+        hasher.combine(startY)
+        hasher.combine(endX)
+        hasher.combine(endY)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiagramEdge: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramEdge {
+        return
+            try DiagramEdge(
+                from: FfiConverterString.read(from: &buf), 
+                to: FfiConverterString.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                dashed: FfiConverterBool.read(from: &buf), 
+                startX: FfiConverterDouble.read(from: &buf), 
+                startY: FfiConverterDouble.read(from: &buf), 
+                endX: FfiConverterDouble.read(from: &buf), 
+                endY: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DiagramEdge, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.from, into: &buf)
+        FfiConverterString.write(value.to, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterBool.write(value.dashed, into: &buf)
+        FfiConverterDouble.write(value.startX, into: &buf)
+        FfiConverterDouble.write(value.startY, into: &buf)
+        FfiConverterDouble.write(value.endX, into: &buf)
+        FfiConverterDouble.write(value.endY, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramEdge_lift(_ buf: RustBuffer) throws -> DiagramEdge {
+    return try FfiConverterTypeDiagramEdge.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramEdge_lower(_ value: DiagramEdge) -> RustBuffer {
+    return FfiConverterTypeDiagramEdge.lower(value)
+}
+
+
+public struct DiagramNode {
+    public var id: String
+    public var label: String
+    public var shape: DiagramShape
+    /**
+     * Top-left corner and size, in points.
+     */
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: String, label: String, shape: DiagramShape, 
+        /**
+         * Top-left corner and size, in points.
+         */x: Double, y: Double, width: Double, height: Double) {
+        self.id = id
+        self.label = label
+        self.shape = shape
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
+
+
+extension DiagramNode: Equatable, Hashable {
+    public static func ==(lhs: DiagramNode, rhs: DiagramNode) -> Bool {
+        if lhs.id != rhs.id {
+            return false
+        }
+        if lhs.label != rhs.label {
+            return false
+        }
+        if lhs.shape != rhs.shape {
+            return false
+        }
+        if lhs.x != rhs.x {
+            return false
+        }
+        if lhs.y != rhs.y {
+            return false
+        }
+        if lhs.width != rhs.width {
+            return false
+        }
+        if lhs.height != rhs.height {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+        hasher.combine(label)
+        hasher.combine(shape)
+        hasher.combine(x)
+        hasher.combine(y)
+        hasher.combine(width)
+        hasher.combine(height)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiagramNode: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramNode {
+        return
+            try DiagramNode(
+                id: FfiConverterString.read(from: &buf), 
+                label: FfiConverterString.read(from: &buf), 
+                shape: FfiConverterTypeDiagramShape.read(from: &buf), 
+                x: FfiConverterDouble.read(from: &buf), 
+                y: FfiConverterDouble.read(from: &buf), 
+                width: FfiConverterDouble.read(from: &buf), 
+                height: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: DiagramNode, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.label, into: &buf)
+        FfiConverterTypeDiagramShape.write(value.shape, into: &buf)
+        FfiConverterDouble.write(value.x, into: &buf)
+        FfiConverterDouble.write(value.y, into: &buf)
+        FfiConverterDouble.write(value.width, into: &buf)
+        FfiConverterDouble.write(value.height, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramNode_lift(_ buf: RustBuffer) throws -> DiagramNode {
+    return try FfiConverterTypeDiagramNode.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramNode_lower(_ value: DiagramNode) -> RustBuffer {
+    return FfiConverterTypeDiagramNode.lower(value)
 }
 
 
@@ -6507,6 +7337,146 @@ public func FfiConverterTypeQuestionChecklistItem_lift(_ buf: RustBuffer) throws
 #endif
 public func FfiConverterTypeQuestionChecklistItem_lower(_ value: QuestionChecklistItem) -> RustBuffer {
     return FfiConverterTypeQuestionChecklistItem.lower(value)
+}
+
+
+public struct ReferenceDocument {
+    public var name: String
+    public var text: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String, text: String) {
+        self.name = name
+        self.text = text
+    }
+}
+
+
+
+extension ReferenceDocument: Equatable, Hashable {
+    public static func ==(lhs: ReferenceDocument, rhs: ReferenceDocument) -> Bool {
+        if lhs.name != rhs.name {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(name)
+        hasher.combine(text)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReferenceDocument: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReferenceDocument {
+        return
+            try ReferenceDocument(
+                name: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReferenceDocument, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceDocument_lift(_ buf: RustBuffer) throws -> ReferenceDocument {
+    return try FfiConverterTypeReferenceDocument.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceDocument_lower(_ value: ReferenceDocument) -> RustBuffer {
+    return FfiConverterTypeReferenceDocument.lower(value)
+}
+
+
+public struct ReferenceExcerpt {
+    public var document: String
+    public var text: String
+    public var score: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(document: String, text: String, score: Double) {
+        self.document = document
+        self.text = text
+        self.score = score
+    }
+}
+
+
+
+extension ReferenceExcerpt: Equatable, Hashable {
+    public static func ==(lhs: ReferenceExcerpt, rhs: ReferenceExcerpt) -> Bool {
+        if lhs.document != rhs.document {
+            return false
+        }
+        if lhs.text != rhs.text {
+            return false
+        }
+        if lhs.score != rhs.score {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(document)
+        hasher.combine(text)
+        hasher.combine(score)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeReferenceExcerpt: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ReferenceExcerpt {
+        return
+            try ReferenceExcerpt(
+                document: FfiConverterString.read(from: &buf), 
+                text: FfiConverterString.read(from: &buf), 
+                score: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: ReferenceExcerpt, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.document, into: &buf)
+        FfiConverterString.write(value.text, into: &buf)
+        FfiConverterDouble.write(value.score, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceExcerpt_lift(_ buf: RustBuffer) throws -> ReferenceExcerpt {
+    return try FfiConverterTypeReferenceExcerpt.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeReferenceExcerpt_lower(_ value: ReferenceExcerpt) -> RustBuffer {
+    return FfiConverterTypeReferenceExcerpt.lower(value)
 }
 
 
@@ -8439,6 +9409,91 @@ public func FfiConverterTypeDetectionConfidence_lower(_ value: DetectionConfiden
 
 
 extension DetectionConfidence: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
+public enum DiagramShape {
+    
+    case box
+    case rounded
+    case database
+    case decision
+    case circle
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeDiagramShape: FfiConverterRustBuffer {
+    typealias SwiftType = DiagramShape
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> DiagramShape {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .box
+        
+        case 2: return .rounded
+        
+        case 3: return .database
+        
+        case 4: return .decision
+        
+        case 5: return .circle
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: DiagramShape, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .box:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .rounded:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .database:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .decision:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .circle:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramShape_lift(_ buf: RustBuffer) throws -> DiagramShape {
+    return try FfiConverterTypeDiagramShape.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeDiagramShape_lower(_ value: DiagramShape) -> RustBuffer {
+    return FfiConverterTypeDiagramShape.lower(value)
+}
+
+
+
+extension DiagramShape: Equatable, Hashable {}
 
 
 
@@ -10695,6 +11750,54 @@ fileprivate struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeReferenceLibrary: FfiConverterRustBuffer {
+    typealias SwiftType = ReferenceLibrary?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeReferenceLibrary.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeReferenceLibrary.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeAnswerDiagram: FfiConverterRustBuffer {
+    typealias SwiftType = AnswerDiagram?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeAnswerDiagram.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeAnswerDiagram.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeCacheEntryRecord: FfiConverterRustBuffer {
     typealias SwiftType = CacheEntryRecord?
 
@@ -11110,6 +12213,56 @@ fileprivate struct FfiConverterSequenceTypeDeadLetterEntry: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeDiagramEdge: FfiConverterRustBuffer {
+    typealias SwiftType = [DiagramEdge]
+
+    public static func write(_ value: [DiagramEdge], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDiagramEdge.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DiagramEdge] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DiagramEdge]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDiagramEdge.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeDiagramNode: FfiConverterRustBuffer {
+    typealias SwiftType = [DiagramNode]
+
+    public static func write(_ value: [DiagramNode], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeDiagramNode.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [DiagramNode] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [DiagramNode]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeDiagramNode.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeExportActionItem: FfiConverterRustBuffer {
     typealias SwiftType = [ExportActionItem]
 
@@ -11302,6 +12455,56 @@ fileprivate struct FfiConverterSequenceTypeQuestionChecklistItem: FfiConverterRu
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeQuestionChecklistItem.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeReferenceDocument: FfiConverterRustBuffer {
+    typealias SwiftType = [ReferenceDocument]
+
+    public static func write(_ value: [ReferenceDocument], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeReferenceDocument.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ReferenceDocument] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ReferenceDocument]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeReferenceDocument.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeReferenceExcerpt: FfiConverterRustBuffer {
+    typealias SwiftType = [ReferenceExcerpt]
+
+    public static func write(_ value: [ReferenceExcerpt], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeReferenceExcerpt.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [ReferenceExcerpt] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [ReferenceExcerpt]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeReferenceExcerpt.read(from: &buf))
         }
         return seq
     }
@@ -11713,6 +12916,18 @@ public func classifyQuestion(text: String) -> QuestionCategory {
 })
 }
 /**
+ * Normalises extracted text (PDF line breaks, form feeds, runs of spaces) and
+ * cuts it to [`MAX_REFERENCE_DOCUMENT_CHARS`]. Apps store the result, so the
+ * stored copy is already bounded.
+ */
+public func cleanReferenceText(text: String) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_clean_reference_text(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
  * 1-based line numbers in `fixed` that do not appear in `original`.
  *
  * Lines are compared trimmed, so re-indenting is not reported as a change. A
@@ -11763,6 +12978,18 @@ public func contextRelevance(question: String, context: String?) -> Double {
     uniffi_meeting_flow_core_fn_func_context_relevance(
         FfiConverterString.lower(question),
         FfiConverterOptionString.lower(context),$0
+    )
+})
+}
+/**
+ * The transcript with spellings of technical vocabulary terms replaced by the
+ * terms. Unchanged when nothing matched.
+ */
+public func correctTranscriptVocabulary(text: String, terms: [String]) -> String {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_correct_transcript_vocabulary(
+        FfiConverterString.lower(text),
+        FfiConverterSequenceString.lower(terms),$0
     )
 })
 }
@@ -12184,6 +13411,12 @@ public func liveTokenBudget(model: GeminiModel, policy: AdaptiveResponsePolicy, 
         FfiConverterTypeGeminiModel.lower(model),
         FfiConverterTypeAdaptiveResponsePolicy.lower(policy),
         FfiConverterTypeQuestionCategory.lower(category),$0
+    )
+})
+}
+public func maxReferenceDocuments() -> UInt32 {
+    return try!  FfiConverterUInt32.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_max_reference_documents($0
     )
 })
 }
@@ -12752,12 +13985,38 @@ public func snapshotIsThin(snapshot: FollowUpContextSnapshot) -> Bool {
 })
 }
 /**
+ * Splits a (possibly still streaming) answer into prose and diagram.
+ */
+public func splitAnswerDiagram(text: String) -> AnswerDiagramSplit {
+    return try!  FfiConverterTypeAnswerDiagramSplit.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_split_answer_diagram(
+        FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
  * Raw alternative splitting without length filtering or dedup.
  */
 public func splitResponseAlternatives(response: String) -> [String] {
     return try!  FfiConverterSequenceString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_split_response_alternatives(
         FfiConverterString.lower(response),$0
+    )
+})
+}
+/**
+ * Terms for the live transcriber, most important first: the user's name,
+ * the target company, then distinctive words from the role, job description
+ * and résumé ranked by how often they appear.
+ */
+public func sttKeyterms(userFullName: String, companyName: String, role: String, jobDescription: String, resumeText: String) -> [String] {
+    return try!  FfiConverterSequenceString.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_stt_keyterms(
+        FfiConverterString.lower(userFullName),
+        FfiConverterString.lower(companyName),
+        FfiConverterString.lower(role),
+        FfiConverterString.lower(jobDescription),
+        FfiConverterString.lower(resumeText),$0
     )
 })
 }
@@ -12809,6 +14068,33 @@ public func truncateToLastCompleteSentence(text: String) -> String {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_meeting_flow_core_fn_func_truncate_to_last_complete_sentence(
         FfiConverterString.lower(text),$0
+    )
+})
+}
+/**
+ * Whether this turn should be decided by Jev instead of answered locally:
+ * it calls on someone other than the listener by name, or restates the last
+ * answered request.
+ */
+public func turnNeedsAddressingReview(text: String, userFullName: String, lastAnswered: String) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_turn_needs_addressing_review(
+        FfiConverterString.lower(text),
+        FfiConverterString.lower(userFullName),
+        FfiConverterString.lower(lastAnswered),$0
+    )
+})
+}
+/**
+ * Whether this turn's answer should end with a diagram.
+ */
+public func turnWantsDiagram(text: String, category: QuestionCategory, intent: UtteranceIntent, band: ResponseBand) -> Bool {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_meeting_flow_core_fn_func_turn_wants_diagram(
+        FfiConverterString.lower(text),
+        FfiConverterTypeQuestionCategory.lower(category),
+        FfiConverterTypeUtteranceIntent.lower(intent),
+        FfiConverterTypeResponseBand.lower(band),$0
     )
 })
 }
@@ -12952,6 +14238,9 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_classify_question() != 1050) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_clean_reference_text() != 27349) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_code_solution_changed_lines() != 43285) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -12965,6 +14254,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_context_relevance() != 18665) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_correct_transcript_vocabulary() != 20904) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_cut_off_signal_threshold() != 64904) {
@@ -13079,6 +14371,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_live_token_budget() != 58695) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_max_reference_documents() != 57170) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_max_style_samples() != 20763) {
@@ -13231,7 +14526,13 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_func_snapshot_is_thin() != 14449) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_func_split_answer_diagram() != 22617) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_func_split_response_alternatives() != 22438) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_stt_keyterms() != 42399) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_suggested_temperature() != 7080) {
@@ -13247,6 +14548,12 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_truncate_to_last_complete_sentence() != 45150) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_turn_needs_addressing_review() != 15200) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_func_turn_wants_diagram() != 21488) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_func_ungrounded_figures() != 20729) {
@@ -13277,6 +14584,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn() != 26633) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_prompt_for_turn_with_references() != 8388) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_contextmanager_build_system_instruction() != 64576) {
@@ -13381,6 +14691,12 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_method_ratelimitmanager_wait_duration_if_capped() != 32436) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_method_referencelibrary_passage_count() != 45813) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_referencelibrary_relevant_excerpts() != 8625) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_method_responsememorycache_clear_all() != 3918) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -13412,6 +14728,33 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_speechconfidencecoach_reset() != 39839) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_clear() != 35679) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_held_seconds() != 41278) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_mark_committed() != 23138) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_mark_reply() != 64939) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_mark_stalled() != 53666) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_mark_turn_open() != 47181) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_record() != 62488) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_speech_seconds_without_reply() != 15121) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_method_streaminggapledger_take_uncommitted_speech() != 57818) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_method_systempromptcache_get_if_valid() != 20595) {
@@ -13486,10 +14829,16 @@ private var initializationResult: InitializationResult = {
     if (uniffi_meeting_flow_core_checksum_constructor_ratelimitmanager_new() != 35715) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_meeting_flow_core_checksum_constructor_referencelibrary_new() != 17703) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_meeting_flow_core_checksum_constructor_responsememorycache_new() != 6037) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_speechconfidencecoach_new() != 25692) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_meeting_flow_core_checksum_constructor_streaminggapledger_new() != 31665) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_meeting_flow_core_checksum_constructor_systempromptcache_new() != 44641) {

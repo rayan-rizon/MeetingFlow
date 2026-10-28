@@ -159,6 +159,8 @@ public sealed class ConversationContextManager
                 {
                     parts.Add(_screenContext);
                 }
+                // Figures quoted from the user's reference documents are grounded too.
+                parts.AddRange(ReferenceDocumentStore.Shared.Documents.Select(d => d.Text));
                 return string.Join("\n", parts);
             }
         }
@@ -380,11 +382,12 @@ public sealed class ConversationContextManager
                     _history.Select(ToCoreTurn).ToList(),
                     _historicalSummary);
 
-                var prompt = _core.BuildPromptForTurn(
+                var prompt = _core.BuildPromptForTurnWithReferences(
                     ToCoreTurn(turn),
                     ProfileManager.Shared.ActiveProfile.ToCoreProfile(),
                     _history.Where(t => _pinnedTurnIds.Contains(t.Id)).Select(ToCoreTurn).ToList(),
-                    _screenContext ?? string.Empty);
+                    _screenContext ?? string.Empty,
+                    ReferenceDocumentStore.Shared.Library);
 
                 // The core prompt already ends with the per-question language line.
                 return prompt + BuildLiveRecoverySection(turn);

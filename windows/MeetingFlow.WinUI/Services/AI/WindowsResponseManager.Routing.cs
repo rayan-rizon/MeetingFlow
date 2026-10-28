@@ -57,7 +57,10 @@ internal sealed partial class WindowsResponseManager
     /// <summary>The conversation a routed turn replies to, for the decision model.</summary>
     private static LiveTurnDecisionContext DecisionContext(string text) =>
         LiveTurnDecisionContext.From(
-            ConversationContextManager.Shared.History, text, ProfileManager.Shared.ActiveProfile.MeetingType);
+            ConversationContextManager.Shared.History,
+            text,
+            ProfileManager.Shared.ActiveProfile.MeetingType,
+            SupabaseService.Shared.CurrentUser?.FullName);
 
     private readonly record struct RoutedTurn(LiveTurnDecision Decision, TurnIntentAnalysis Analysis);
 
@@ -68,13 +71,14 @@ internal sealed partial class WindowsResponseManager
     private async Task<RoutedTurn?> DecideRouteAsync(string text, CancellationToken cancellationToken = default)
     {
         TurnIntentAnalysis analysis = QuestionClassifier.Shared.Analyze(text);
-        LiveTurnDecision? local = LiveTurnRoutingPolicy.LocalDecision(text, LiveTurnPhase.Final, analysis);
+        LiveTurnDecisionContext context = DecisionContext(text);
+        LiveTurnDecision? local = LiveTurnRoutingPolicy.LocalDecision(text, LiveTurnPhase.Final, analysis, context);
         if (local is not null) return new RoutedTurn(local, analysis);
 
         try
         {
             LiveTurnDecision remote = await LiveTurnDecisionClient.Shared.DecideAsync(
-                text, LiveTurnPhase.Final, analysis, cancellationToken, DecisionContext(text));
+                text, LiveTurnPhase.Final, analysis, cancellationToken, context);
             return new RoutedTurn(
                 LiveTurnRoutingPolicy.Accepted(remote, LiveTurnPhase.Final, analysis),
                 analysis);

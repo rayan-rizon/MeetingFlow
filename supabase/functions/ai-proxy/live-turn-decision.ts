@@ -1,3 +1,5 @@
+import { addressingState, turnAddressing } from "./turn-addressing.ts";
+
 export const JEV_DECISION_MODEL = "typesafe/jev-1.14";
 /// App builds before 1.14 still send the old id; they are served the current model.
 export const JEV_ACCEPTED_MODELS = new Set([JEV_DECISION_MODEL, "typesafe/jev-1.13"]);
@@ -12,10 +14,18 @@ export type LiveTurnDecisionPayload = {
   /// Earlier turns, oldest first. Optional: older app builds send none.
   recent_turns?: RecentTurn[];
   meeting_type?: string;
+  /// The listener's name, so a question put to someone else by name is not
+  /// answered. Optional: older app builds send none.
+  user_name?: string;
+  /// The other speaker's last request the copilot already answered, so a
+  /// restatement of it is not answered twice. Optional.
+  last_answered?: string;
 };
 
 export const MAX_RECENT_TURNS = 6;
 export const MAX_RECENT_TURN_CHARS = 600;
+export const MAX_USER_NAME_CHARS = 80;
+export const MAX_LAST_ANSWERED_CHARS = 600;
 const RECENT_SPEAKERS = new Set(["other", "user", "assistant"]);
 const MEETING_TYPES = new Set([
   "interview", "meeting", "client_call", "presentation", "casual", "brainstorming", "general",
@@ -53,6 +63,12 @@ export function validateLiveTurnDecisionPayload(value: unknown): string | null {
       if (typeof text !== "string" || text.length > MAX_RECENT_TURN_CHARS) return "Invalid recent turn text";
     }
   }
+  if (body.user_name !== undefined &&
+      (typeof body.user_name !== "string" || body.user_name.length > MAX_USER_NAME_CHARS)) return "Invalid user name";
+  if (body.last_answered !== undefined &&
+      (typeof body.last_answered !== "string" || body.last_answered.length > MAX_LAST_ANSWERED_CHARS)) {
+    return "Invalid last answered text";
+  }
   if (body.meeting_type !== undefined &&
       (typeof body.meeting_type !== "string" || !MEETING_TYPES.has(body.meeting_type))) return "Invalid meeting type";
   return null;
@@ -71,6 +87,11 @@ function recentConversation(turns: RecentTurn[] | undefined): string {
 export function buildJevDecisionRequest(body: LiveTurnDecisionPayload): Record<string, unknown> {
   // Keep this to the alpha Decisions schema. Unlike chat completions, this
   // endpoint rejects provider-routing fields such as zdr/data_collection.
+  const addressing = turnAddressing(
+    body.text,
+    (body.recent_turns ?? []).map((turn) => turn.text),
+    body.user_name,
+  );
   return {
     model: JEV_DECISION_MODEL,
     state: {
@@ -80,6 +101,8 @@ export function buildJevDecisionRequest(body: LiveTurnDecisionPayload): Record<s
       local_category: body.local_category,
       meeting_type: body.meeting_type ?? "general",
       recent_conversation: recentConversation(body.recent_turns) || "(start of the conversation)",
+      ...addressingState(addressing),
+      last_answered: body.last_answered?.trim() || "(nothing yet)",
     },
     questions: {
       route: {
@@ -88,10 +111,15 @@ export function buildJevDecisionRequest(body: LiveTurnDecisionPayload): Record<s
           "The listener is the copilot's user. recent_conversation shows the turns before it, oldest first: read the " +
           "transcript as a reply to them, so a short remark on what the listener just said is pushback, not narration. " +
           "meeting_type tells you the setting: in an interview the listener is the candidate; in other meetings the " +
-          "listener should respond when they are addressed, asked, challenged or handed the floor.",
+          "listener should respond when they are addressed, asked, challenged or handed the floor. " +
+          "listener_name is the listener's first name, with the ways speech-to-text has misspelled it; those " +
+          "misspellings ARE the listener. addressed_by_name says who the transcript calls on by name: a turn put to " +
+          "someone else by name is for that person, not the listener. last_answered is the other speaker's request " +
+          "the copilot has already answered; a turn that only repeats or restates it, asking nothing new, needs no new answer.",
         criteria: {
           wait: "The transcript is an incomplete mid-speech fragment or the speaker is likely still forming the request. Do not answer yet.",
-          ignore: "Background or context the speaker is giving, thinking aloud, filler, or an acknowledgement — speech after which the listener is not expected to respond.",
+          ignore: "Background or context the speaker is giving, thinking aloud, filler, or an acknowledgement — speech after which the listener is not expected to respond. " +
+            "Also a question or request put to someone other than the listener by name, and a restatement of last_answered that asks nothing new.",
           brief: "This is a completed check-in, scheduling item, instruction, greeting, or small conversational turn needing only a short reply.",
           answer: "The listener is now expected to respond substantively, even without a question mark: a question or request; pushback, criticism or disagreement with what the listener said (including remarks on the listener's previous answer); a stated concern about the listener or their proposal; a request for more detail, specifics or an example; a new topic opened for the listener (\"let's talk about...\"); a hypothetical scenario set up for them; or a hand-over such as \"that's all my questions\".",
         },

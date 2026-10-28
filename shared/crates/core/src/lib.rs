@@ -17,6 +17,7 @@
 
 pub mod adaptive_model_selector;
 pub mod adaptive_response_policy;
+pub mod answer_diagram;
 pub mod capture_follow_up;
 pub mod circuit_breaker;
 pub mod code_analysis;
@@ -41,6 +42,7 @@ pub mod mic_mute_policy;
 pub mod models;
 pub mod prefetch_prompts;
 pub mod question_classifier;
+pub mod reference_documents;
 pub mod rate_limiter;
 pub mod response_alternatives;
 pub mod response_analyzer;
@@ -53,9 +55,12 @@ pub mod response_text_processor;
 pub mod resume_parsing;
 pub mod screen_insight;
 pub mod speech_confidence;
+pub mod streaming_gap;
+pub mod stt_vocabulary;
 pub mod system_prompt_cache;
 pub mod transcript_post_processing;
 pub mod transcript_language_policy;
+pub mod turn_addressing;
 pub mod turn_assembly;
 pub mod vad;
 

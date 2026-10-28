@@ -81,6 +81,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         observeSessionRestoreCompletion()
         observeScreenRecordingPermissionGrant()
         observeStealthForDockPresence()
+        StealthWindowSweeper.shared.start()
 
         // Touch the in-meeting assistance service so its subscriptions exist
         // before the first session — it is otherwise lazily created and would

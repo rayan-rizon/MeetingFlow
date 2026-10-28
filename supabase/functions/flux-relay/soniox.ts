@@ -58,7 +58,12 @@ export function endsSentence(text: string): boolean {
   return SENTENCE_END.test(trimmed) && !/(\.\.\.|…)$/.test(trimmed);
 }
 
-export function sonioxConfig(apiKey: string, language: string, diarization = false): string {
+export function sonioxConfig(
+  apiKey: string,
+  language: string,
+  diarization = false,
+  keyterms: readonly string[] = [],
+): string {
   const config: Record<string, unknown> = {
     api_key: apiKey,
     model: SONIOX_MODEL,
@@ -76,6 +81,7 @@ export function sonioxConfig(apiKey: string, language: string, diarization = fal
   } else {
     config.language_hints = [...SUPPORTED_TRANSCRIPTION_LANGUAGES];
   }
+  if (keyterms.length > 0) config.context = { terms: [...keyterms] };
   return JSON.stringify(config);
 }
 

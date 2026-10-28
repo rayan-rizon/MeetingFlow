@@ -19,6 +19,8 @@ internal sealed partial class WindowsSpeechPipeline
                 AppPreferences.Shared.TranscribeMicrophone, _systemAudioEnabled))
             .ToArray();
         if (lanes.Length == 0) return;
+        // Before any lane opens: resumes reuse the same list.
+        SttVocabulary.Refresh();
 
         // A reconnect (including the 90s lease renewal) opens fresh sockets, so
         // no lane is suspended and every lane's idle clock restarts.
@@ -165,9 +167,29 @@ internal sealed partial class WindowsSpeechPipeline
     private void HandleFluxDisconnected(SpeakerLabel source)
     {
         if (!_fluxLanes.IsRequired(source)) return;
+        // What this lane sent since its provider last ended a turn exists only in
+        // the engine: usually the question being asked when the socket died.
+        float[] lost = FluxFor(source).TakeUncommittedSpeech();
+        // Drops the lane synchronously, so the final below takes the batch path.
         _ = FallBackToBatchAsync(
             source,
             $"Live transcription was interrupted for {LaneName(source)}. Choose another transcription model in Settings → Audio & Models.");
+        RecoverLostStreamingSpeech(source, lost);
+    }
+
+    /// <summary>
+    /// Transcribe, with the batch engine, speech a live lane lost when its socket
+    /// died. Without this the question the other person was asking at the moment
+    /// of the drop never reached the transcript or the AI. Mirrors macOS
+    /// STTService.recoverLostStreamingSpeech.
+    /// </summary>
+    private void RecoverLostStreamingSpeech(SpeakerLabel source, float[] samples)
+    {
+        if (samples.Length == 0) return;
+        AppLogger.STT.Info(
+            $"Recovering {samples.Length / (double)AppConfig.AudioSampleRate:F1}s of {source} speech the live lane lost");
+        QueueFinalTranscription(source, samples);
+        ScheduleCommit(source);
     }
 
     private void ActivateFluxLane(SpeakerLabel source)

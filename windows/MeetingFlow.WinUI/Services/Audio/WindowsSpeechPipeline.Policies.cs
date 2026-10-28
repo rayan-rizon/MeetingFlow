@@ -49,7 +49,9 @@ internal sealed partial class WindowsSpeechPipeline
 
         if (!CoreMethods.IsBlockedWhisperHallucination(normalized, meetingLanguage))
         {
-            return normalized;
+            // Every engine, streaming or batch: the free stand-in for provider
+            // keyterms (SttVocabulary). Mirrors macOS processedTranscriptionText.
+            return SttVocabulary.Correct(normalized);
         }
 
         AppLogger.STT.Info($"Filtered Whisper hallucination ({normalized.Length} chars)");

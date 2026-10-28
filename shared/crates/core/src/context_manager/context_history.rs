@@ -252,7 +252,7 @@ fn prompt_representation(turn: &ConversationTurn) -> String {
         SpeakerLabel::Ai => "AI Assistant",
         SpeakerLabel::Unknown => "Unknown",
     };
-    format!("{}: {}", role, turn.text)
+    format!("{}: {}", role, crate::answer_diagram::without_diagram(&turn.text))
 }
 
 fn compress_turn_for_prompt(turn: &ConversationTurn, meeting_type: PromptMeetingType) -> String {
@@ -260,7 +260,11 @@ fn compress_turn_for_prompt(turn: &ConversationTurn, meeting_type: PromptMeeting
         return prompt_representation(turn);
     }
 
-    let compressed = compress_turn_text(&turn.text, AppConfig::COMPRESSED_HISTORY_MAX_SENTENCES);
+    // A diagram is for the screen; the history only needs what was said.
+    let compressed = compress_turn_text(
+        &crate::answer_diagram::without_diagram(&turn.text),
+        AppConfig::COMPRESSED_HISTORY_MAX_SENTENCES,
+    );
     let role = match turn.speaker {
         SpeakerLabel::Interviewer => interviewer_name(meeting_type),
         SpeakerLabel::Candidate | SpeakerLabel::Ai => "You",
@@ -412,7 +416,7 @@ fn summarize_question_answer_pairs(turns: &[ConversationTurn]) -> Vec<String> {
                     pairs.push(format!(
                         "Q: {}\n-> A: {}",
                         question,
-                        clamp_summary_text(&turn.text)
+                        clamp_summary_text(&crate::answer_diagram::without_diagram(&turn.text))
                     ));
                 }
             }
