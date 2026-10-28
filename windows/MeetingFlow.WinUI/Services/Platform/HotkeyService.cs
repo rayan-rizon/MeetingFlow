@@ -39,6 +39,7 @@ public sealed class HotkeyService : IDisposable
     public const int HotkeyCopyAnswer    = 37;   // Ctrl+Alt+C — meeting-only
     public const int HotkeyPauseListening = 38;  // Ctrl+Alt+L — meeting-only
     public const int HotkeyGlance        = 39;   // Ctrl+Alt+B — meeting-only
+    public const int HotkeyToggleApp     = 40;   // Ctrl+Alt+O — show or hide the whole app, any time
     public const int RefineShortcutCount = 5;
 
     private IntPtr _hwnd;
@@ -90,6 +91,7 @@ public sealed class HotkeyService : IDisposable
         const ModifierKeys always = ModifierKeys.Ctrl | ModifierKeys.Alt | ModifierKeys.NoRepeat;
         RegisterOrWarn("Ctrl + Alt + G", HotkeyStartStop, always, (VirtualKey)ShortcutCatalog.Vk.G, () => OnStartStopShortcut?.Invoke());
         RegisterOrWarn("Ctrl + Alt + /", HotkeyCheatSheet, always, (VirtualKey)ShortcutCatalog.Vk.Slash, () => OnCheatSheetShortcut?.Invoke());
+        RegisterOrWarn("Ctrl + Alt + O", HotkeyToggleApp, always, (VirtualKey)ShortcutCatalog.Vk.O, () => OnToggleAppShortcut?.Invoke());
         ReportRegistrationFailures();
     }
 
@@ -112,6 +114,8 @@ public sealed class HotkeyService : IDisposable
     public event Action? OnCopyAnswerShortcut;
     public event Action? OnPauseShortcut;
     public event Action? OnGlanceShortcut;
+    /// <summary>Ctrl+Alt+O: hide or show every Meeting Flow window.</summary>
+    public event Action? OnToggleAppShortcut;
     public event Action? OnSelectAreaShortcut;
     public event Action? OnRecaptureShortcut;
     /// <summary>+1 scrolls the capture panel down (Ctrl+Alt+J), −1 up (Ctrl+Alt+K).</summary>

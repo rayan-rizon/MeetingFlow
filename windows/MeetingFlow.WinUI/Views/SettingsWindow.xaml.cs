@@ -232,11 +232,53 @@ public sealed partial class SettingsWindow : Window
         DispatcherQueue.TryEnqueue(() => AddProfileBtn_Click(this, new RoutedEventArgs()));
     }
 
+    private void ApplyStealthRim() =>
+        StealthRim.Visibility = AppPreferences.Shared.StealthMode ? Visibility.Visible : Visibility.Collapsed;
+
+    private bool _entrancePlayed;
+
+    /// <summary>
+    /// The content settles in on a critically damped spring from slightly small, like the Mac
+    /// window. A native window frame cannot be scaled cheaply, so the window itself fades up
+    /// (<see cref="WindowFader"/>) while its content does the moving. Reduce motion keeps the fade.
+    /// </summary>
+    private void PlayEntrance()
+    {
+        if (_entrancePlayed) return;
+        _entrancePlayed = true;
+        try
+        {
+            var animate = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+            WindowFader.Fade(this, 0, 255, animate ? 220 : 120);
+            if (!animate) return;
+
+            var visual = Microsoft.UI.Xaml.Hosting.ElementCompositionPreview.GetElementVisual(RootGrid);
+            var compositor = visual.Compositor;
+            visual.CenterPoint = new System.Numerics.Vector3((float)RootGrid.ActualWidth / 2f, 0f, 0f);
+            var spring = compositor.CreateSpringVector3Animation();
+            spring.InitialValue = new System.Numerics.Vector3(0.96f, 0.96f, 1f);
+            spring.FinalValue = System.Numerics.Vector3.One;
+            spring.DampingRatio = 1f;                      // no overshoot: nothing was thrown
+            spring.Period = TimeSpan.FromMilliseconds(45);
+            visual.StartAnimation("Scale", spring);
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Settings entrance animation failed: {ex.Message}");
+        }
+    }
+
     public SettingsWindow()
     {
         ViewModel = new SettingsViewModel();
         this.InitializeComponent();
         RootGrid.Loaded += (_, _) => ConsumePendingNewProfile();
+        ApplyStealthRim();
+        void OnPreferencesChanged(object? s, PropertyChangedEventArgs e) =>
+            DispatcherQueue?.TryEnqueue(ApplyStealthRim);
+        AppPreferences.Shared.PropertyChanged += OnPreferencesChanged;
+        Closed += (_, _) => AppPreferences.Shared.PropertyChanged -= OnPreferencesChanged;
+        RootGrid.Loaded += (_, _) => PlayEntrance();
         // Phone Companion: the card opens in one motion and the code arrives in place
         // (macOS parity) instead of placeholder → spinner row → card at another height.
         CompanionReadyPanel.RegisterPropertyChangedCallback(UIElement.VisibilityProperty, (element, _) =>

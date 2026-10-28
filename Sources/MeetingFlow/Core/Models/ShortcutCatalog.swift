@@ -75,6 +75,7 @@ enum ShortcutCatalog {
         "recapture":  .optionCommand(MeetingShortcut.recaptureKeyCode, "R"),
         "clickThrough": .optionCommand(MeetingShortcut.clickThroughKeyCode, "P"),
         "cheatSheet": .optionCommand(MeetingShortcut.cheatSheetKeyCode, "/"),
+        "toggleApp": .optionCommand(MeetingShortcut.toggleAppKeyCode, "O"),
         "answerNow":  ShortcutBinding(keyCode: MeetingShortcut.answerNowKeyCode, carbonModifiers: optionOnly, keyLabel: "↩"),
         "copy":       .optionCommand(MeetingShortcut.copyAnswerKeyCode, "C"),
         "note":       .optionCommand(MeetingShortcut.noteKeyCode, "N"),
@@ -111,6 +112,7 @@ enum ShortcutCatalog {
             rebindable("clickThrough", .anytime, "Let clicks pass through the overlay", hotKeyID: 8),
             fixed("move", .anytime, "Move the overlay", keys: chord + ["Arrows"], codes: MeetingShortcut.moveKeyCodes),
             rebindable("cheatSheet", .anytime, "Show every shortcut", hotKeyID: 26),
+            rebindable("toggleApp", .anytime, "Show or hide Meeting Flow", hotKeyID: 30),
 
             rebindable("answerNow", .meeting, "Answer what was just said", hotKeyID: 19),
             fixed("refine", .meeting, "Refine the answer", keys: chord + ["1–5"], codes: MeetingShortcut.refineKeyCodes),

@@ -549,10 +549,62 @@ public sealed partial class App : Application
         SetupHotkeys();
     }
 
+    private bool _appHiddenByUser;
+    private bool _settingsWasOpenWhenHidden;
+    private MenuFlyoutItem? _appVisibilityTrayItem;
+
+    /// <summary>
+    /// Hides or shows all of Meeting Flow — the control bar, the transcript and the Settings
+    /// window — without touching a running meeting (macOS <c>toggleAppVisibility</c>).
+    /// </summary>
+    private void ToggleAppVisibility()
+    {
+        try
+        {
+            if (_appHiddenByUser)
+            {
+                _appHiddenByUser = false;
+                if (_settingsWasOpenWhenHidden && _settingsWindow?.AppWindow is { } settings)
+                {
+                    settings.Show();
+                    WindowHelper.BringToFront(_settingsWindow);
+                }
+                else
+                {
+                    RevealOverlay();
+                }
+                _settingsWasOpenWhenHidden = false;
+            }
+            else
+            {
+                _settingsWasOpenWhenHidden = _settingsWindow?.AppWindow?.IsVisible == true;
+                _settingsWindow?.AppWindow?.Hide();
+                _overlayWindow?.AppWindow?.Hide();
+                _appHiddenByUser = true;
+            }
+            if (_appVisibilityTrayItem is not null)
+                _appVisibilityTrayItem.Text = _appHiddenByUser ? "Show Meeting Flow" : "Hide Meeting Flow";
+        }
+        catch (Exception ex)
+        {
+            AppLogger.Core.Warning($"Toggling app visibility failed: {ex.Message}");
+        }
+    }
+
+    /// <summary>Opening Settings or the overlay by any route counts as showing the app again.</summary>
+    private void ClearHiddenByUser()
+    {
+        if (!_appHiddenByUser) return;
+        _appHiddenByUser = false;
+        _settingsWasOpenWhenHidden = false;
+        if (_appVisibilityTrayItem is not null) _appVisibilityTrayItem.Text = "Hide Meeting Flow";
+    }
+
     private void ToggleOverlay()
     {
         _dispatcherQueue?.TryEnqueue(() =>
         {
+            if (_appHiddenByUser) { ToggleAppVisibility(); return; }
             if (_overlayWindow is null)
             {
                 ShowOverlay();
@@ -588,39 +640,26 @@ public sealed partial class App : Application
         toggleItem.Click += (_, _) => ToggleOverlay();
         menu.Items.Add(toggleItem);
 
-        var settingsItem = new MenuFlyoutItem { Text = "Settings..." };
+        var appItem = new MenuFlyoutItem { Text = "Hide Meeting Flow" };
+        appItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(ToggleAppVisibility);
+        _appVisibilityTrayItem = appItem;
+        menu.Items.Add(appItem);
+
+        var settingsItem = new MenuFlyoutItem { Text = "Settings" };
         settingsItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow());
         menu.Items.Add(settingsItem);
 
-        if (_updates is { } updates)
-        {
-            var updateItem = new MenuFlyoutItem { Text = updates.Status, IsEnabled = updates.IsEnabled };
-            updates.StatusChanged += () => _dispatcherQueue?.TryEnqueue(() => updateItem.Text = updates.Status);
-            updateItem.Click += async (_, _) =>
-            {
-                if (updates.HasPendingUpdate)
-                {
-                    if (!RestartToApplyUpdate()) updateItem.Text = "Update ready — installs when you quit after the meeting";
-                }
-                else await updates.CheckAsync();
-            };
-            menu.Items.Add(updateItem);
-        }
-
-        var supportItem = new MenuFlyoutItem { Text = "Help & Support..." };
-        supportItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(() => ShowSettingsWindow(SettingsViewModel.AboutTabIndex));
-        menu.Items.Add(supportItem);
-
+        // Updates, support and Sign Out live in Settings; the tray keeps only
+        // what is needed while the overlay is hidden.
         menu.Items.Add(new MenuFlyoutSeparator());
 
         var authItem = new MenuFlyoutItem
         {
-            Text = SupabaseService.Shared.IsAuthenticated ? "Sign Out" : "Sign In..."
+            Text = "Sign In...",
+            Visibility = SupabaseService.Shared.IsAuthenticated ? Visibility.Collapsed : Visibility.Visible
         };
         authItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(ToggleAuth);
         menu.Items.Add(authItem);
-
-        menu.Items.Add(new MenuFlyoutSeparator());
 
         var quitItem = new MenuFlyoutItem { Text = "Quit Meeting Flow" };
         quitItem.Click += (_, _) => _dispatcherQueue?.TryEnqueue(QuitFromUser);
@@ -637,7 +676,7 @@ public sealed partial class App : Application
         // Update auth label on auth changes
         SupabaseService.Shared.PropertyChanged += (_, _) =>
             _dispatcherQueue?.TryEnqueue(() =>
-                authItem.Text = SupabaseService.Shared.IsAuthenticated ? "Sign Out" : "Sign In...");
+                authItem.Visibility = SupabaseService.Shared.IsAuthenticated ? Visibility.Collapsed : Visibility.Visible);
     }
 
     // ── Hotkeys ──────────────────────────────────────────────
@@ -648,6 +687,7 @@ public sealed partial class App : Application
         _hotkeys = new HotkeyService();
         _hotkeys.Initialize(_overlayWindow);
         _hotkeys.OnToggleOverlay += ToggleOverlay;
+        _hotkeys.OnToggleAppShortcut += () => _dispatcherQueue?.TryEnqueue(ToggleAppVisibility);
         _hotkeys.OnStartStopShortcut += () => _dispatcherQueue?.TryEnqueue(StartOrStopMeetingFromShortcut);
         _hotkeys.OnCheatSheetShortcut += () => _dispatcherQueue?.TryEnqueue(ToggleShortcutCheatSheet);
         _hotkeys.OnCopyAnswerShortcut += () => _dispatcherQueue?.TryEnqueue(() => _overlayWindow?.ViewModel.CopyAnswerFromShortcut());
@@ -996,6 +1036,7 @@ public sealed partial class App : Application
     // ── Settings ──────────────────────────────────────────────
     public void ShowSettingsWindow(int? tabIndex = null)
     {
+        ClearHiddenByUser();
         // Keep the live window's size, draft text and selected section, as Mac does.
         // Activate only a newly-created window; use native foregrounding for reuse.
         if (TryFocusSettingsWindow(tabIndex)) return;
@@ -1035,6 +1076,7 @@ public sealed partial class App : Application
             // the Mac does, and it also removes the topmost tug-of-war this code used to run.
             HideOverlayForSettings();
 
+            WindowFader.SetAlpha(window, 0);    // the entrance fades it up (SettingsWindow.PlayEntrance)
             window.Activate();                 // exactly once, on a fresh window
             WindowHelper.BringToFront(window);  // Win32 — safe, ensures foreground
         }

@@ -89,7 +89,14 @@ struct SettingsView: View {
         _selectedTab = State(initialValue: initialTab)
     }
 
+    /// Same silver edge as the control bar while Stealth Mode hides this window
+    /// from screen sharing, so it is clear the window is protected.
     var body: some View {
+        settingsContent
+            .overlay { StealthRim(cornerRadius: SettingsWindow.cornerRadius) }
+    }
+
+    private var settingsContent: some View {
         HStack(spacing: 0) {
             // Keep every settings section reachable at every supported size.
             // Explicit buttons share the same mouse, keyboard and VoiceOver path.

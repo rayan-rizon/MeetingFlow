@@ -17,7 +17,7 @@ public final class StatusBarController {
     private var statusItem: NSStatusItem?
     private var statsMenuItem: NSMenuItem?
     private var authMenuItem: NSMenuItem?
-    private var meetingMenuItem: NSMenuItem?
+    private var appVisibilityMenuItem: NSMenuItem?
 
     // MARK: - Setup
 
@@ -72,22 +72,6 @@ public final class StatusBarController {
 
         menu.addItem(.separator())
 
-        // Only the two controls that genuinely need to live here: starting a
-        // meeting, and recovering the overlay if it's been dismissed. "New
-        // Session" used to sit here too — it's real, but it's reachable from
-        // the always-visible control bar the moment the overlay is showing,
-        // and if the overlay isn't showing, "Show/Hide Transcript" is the
-        // thing that actually gets the user unstuck, not a session reset.
-        let meetingItem = NSMenuItem(
-            title: STTService.shared.isListening ? "Stop Meeting" : "Start Meeting",
-            action: #selector(toggleInterview),
-            keyEquivalent: "g"
-        )
-        meetingItem.keyEquivalentModifierMask = [.option, .command]
-        meetingItem.target = self
-        menu.addItem(meetingItem)
-        self.meetingMenuItem = meetingItem
-
         let overlayItem = NSMenuItem(
             title: "Show/Hide Transcript",
             action: #selector(toggleOverlay),
@@ -97,28 +81,18 @@ public final class StatusBarController {
         overlayItem.target = self
         menu.addItem(overlayItem)
 
-        let shortcutsItem = NSMenuItem(
-            title: "Keyboard Shortcuts",
-            action: #selector(showShortcuts),
-            keyEquivalent: "/"
+        let appItem = NSMenuItem(
+            title: "Hide Meeting Flow",
+            action: #selector(toggleApp),
+            keyEquivalent: "o"
         )
-        shortcutsItem.keyEquivalentModifierMask = [.option, .command]
-        shortcutsItem.target = self
-        menu.addItem(shortcutsItem)
-
-        menu.addItem(.separator())
-
-        // Configuration: who you are, then how the app behaves — in that
-        // order, since profile is the more frequently changed of the two.
-        let profileMenuItem = NSMenuItem(title: "Active Profile", action: nil, keyEquivalent: "")
-        let profileMenu = NSMenu()
-        rebuildProfileMenu(profileMenu)
-        profileMenuItem.submenu = profileMenu
-        self.profileMenu = profileMenu
-        menu.addItem(profileMenuItem)
+        appItem.keyEquivalentModifierMask = [.option, .command]
+        appItem.target = self
+        menu.addItem(appItem)
+        self.appVisibilityMenuItem = appItem
 
         let settingsItem = NSMenuItem(
-            title: "Settings…",
+            title: "Settings",
             action: #selector(openSettings),
             keyEquivalent: ","
         )
@@ -126,33 +100,16 @@ public final class StatusBarController {
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let updateItem = NSMenuItem(
-            title: "Check for Updates…",
-            action: #selector(UpdateService.checkForUpdates(_:)),
-            keyEquivalent: ""
-        )
-        updateItem.target = UpdateService.shared
-        menu.addItem(updateItem)
-
-        let supportItem = NSMenuItem(title: "Help & Support…", action: #selector(openSupport), keyEquivalent: "")
-        supportItem.target = self
-        menu.addItem(supportItem)
-
         menu.addItem(.separator())
 
-        // Account, then Quit — kept on their own trailing block since both
-        // end the current session in different ways and neither belongs
-        // grouped with the working controls above.
-        let authItem = NSMenuItem(
-            title: SupabaseService.shared.isAuthenticated ? "Sign Out" : "Sign In…",
-            action: #selector(toggleAuth),
-            keyEquivalent: ""
-        )
+        // Sign Out, updates, support and shortcuts live in Settings; the menu
+        // keeps only what is needed while the overlay is hidden. Sign In shows
+        // only when signed out.
+        let authItem = NSMenuItem(title: "Sign In…", action: #selector(toggleAuth), keyEquivalent: "")
         authItem.target = self
+        authItem.isHidden = SupabaseService.shared.isAuthenticated
         menu.addItem(authItem)
         self.authMenuItem = authItem
-
-        menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
             title: "Quit Meeting Flow",
@@ -166,40 +123,6 @@ public final class StatusBarController {
         return menu
     }
     
-    // MARK: - Profile Menu
-
-    private var profileMenu: NSMenu?
-    
-    public func updateProfileMenu() {
-        guard let pm = profileMenu else { return }
-        rebuildProfileMenu(pm)
-    }
-
-    private func rebuildProfileMenu(_ menu: NSMenu) {
-        menu.removeAllItems()
-        let manager = ProfileManager.shared
-        
-        for profile in manager.profiles {
-            let item = NSMenuItem(
-                title: profile.profileName,
-                action: #selector(selectProfile(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.representedObject = profile.id
-            if profile.id == manager.activeProfile.id {
-                item.state = .on
-            }
-            menu.addItem(item)
-        }
-    }
-    
-    @objc private func selectProfile(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? UUID else { return }
-        ProfileManager.shared.setActiveProfile(id: id)
-        updateProfileMenu()
-    }
-
     // MARK: - Actions
 
     /// Start/stop the full audio capture → STT pipeline.
@@ -231,9 +154,20 @@ public final class StatusBarController {
         }
     }
 
-    /// Open the shortcut cheat sheet inside the overlay.
-    @objc private func showShortcuts() {
-        UnifiedWindowController.shared.toggleShortcutCheatSheet()
+    /// Hide or show all of Meeting Flow.
+    @objc private func toggleApp() {
+        (NSApp.delegate as? AppDelegate)?.toggleAppVisibility()
+    }
+
+    /// Screen position of the menu bar icon's centre, for windows that open
+    /// out of it.
+    var statusItemCenterOnScreen: NSPoint? {
+        guard let frame = statusItem?.button?.window?.frame else { return nil }
+        return NSPoint(x: frame.midX, y: frame.midY)
+    }
+
+    public func updateAppVisibility(isHidden: Bool) {
+        appVisibilityMenuItem?.title = isHidden ? "Show Meeting Flow" : "Hide Meeting Flow"
     }
 
     /// Toggle the floating AI overlay.
@@ -245,11 +179,6 @@ public final class StatusBarController {
     @objc private func openSettings() {
         guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
         appDelegate.showSettings()
-    }
-
-    @objc private func openSupport() {
-        guard let appDelegate = NSApp.delegate as? AppDelegate else { return }
-        appDelegate.showSupport()
     }
 
     @objc private func quit() {
@@ -268,7 +197,7 @@ public final class StatusBarController {
 
     /// Call this to update auth menu item label based on current auth state.
     public func updateAuthMenuItem() {
-        authMenuItem?.title = SupabaseService.shared.isAuthenticated ? "Sign Out" : "Sign In…"
+        authMenuItem?.isHidden = SupabaseService.shared.isAuthenticated
     }
 
     // MARK: - State Updates
@@ -283,7 +212,6 @@ public final class StatusBarController {
         statusItem?.button?.toolTip = isListening
             ? "Meeting Flow — Meeting in progress"
             : Self.statusTooltip
-        meetingMenuItem?.title = isListening ? "Stop Meeting" : "Start Meeting"
     }
 
     /// The dedicated mark keeps the app recognizable at menu-bar size while

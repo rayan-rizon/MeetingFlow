@@ -58,6 +58,7 @@ enum MeetingShortcut {
     static let clickThroughKeyCode: UInt32 = 35      // P
     static let startStopKeyCode: UInt32 = 5          // G ("go")
     static let cheatSheetKeyCode: UInt32 = 44        // /
+    static let toggleAppKeyCode: UInt32 = 31          // O
     static let moveKeyCodes: [UInt32] = [123, 124, 126, 125]   // ← → ↑ ↓
 
     // During a meeting.
@@ -87,6 +88,7 @@ enum MeetingShortcut {
     static var recaptureLabel: String { ShortcutCatalog.label("recapture") }
     static var startStopLabel: String { ShortcutCatalog.label("startStop") }
     static var cheatSheetLabel: String { ShortcutCatalog.label("cheatSheet") }
+    static var toggleAppLabel: String { ShortcutCatalog.label("toggleApp") }
     static var copyAnswerLabel: String { ShortcutCatalog.label("copy") }
     static var pauseLabel: String { ShortcutCatalog.label("pause") }
     static var glanceLabel: String { ShortcutCatalog.label("glance") }

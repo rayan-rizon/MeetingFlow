@@ -1291,7 +1291,34 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         showSettings(tabIdentifier: SettingsView.SettingsTab.about.rawValue)
     }
 
+    /// Whether Settings was open when the app was hidden, so showing the app
+    /// brings back what was there instead of always the overlay.
+    private var settingsWasOpenWhenHidden = false
+
+    /// Hides or shows all of Meeting Flow — the control bar, transcript and the
+    /// Settings window — without touching a running meeting.
+    public func toggleAppVisibility() {
+        let overlay = UnifiedWindowController.shared
+        if overlay.isHiddenByUser {
+            overlay.setHiddenByUser(false)
+            if settingsWasOpenWhenHidden, let window = settingsWindow {
+                refreshDockPresence(settingsOpen: true)
+                NSApp.activate(ignoringOtherApps: true)
+                (window as? SettingsWindow)?.presentAnimated(from: StatusBarController.shared.statusItemCenterOnScreen) ?? window.makeKeyAndOrderFront(nil)
+            }
+            settingsWasOpenWhenHidden = false
+        } else {
+            settingsWasOpenWhenHidden = settingsWindow?.isVisible == true
+            settingsWindow?.orderOut(nil)
+            refreshDockPresence(settingsOpen: false)
+            overlay.setHiddenByUser(true)
+        }
+        StatusBarController.shared.updateAppVisibility(isHidden: overlay.isHiddenByUser)
+    }
+
     public func showSettings(tabIdentifier: String? = nil) {
+        UnifiedWindowController.shared.clearHiddenByUser()
+        settingsWasOpenWhenHidden = false
         if let existing = settingsWindow, existing.isVisible {
             UnifiedWindowController.shared.setInteractionEnabled(false)
             // An LSUIElement app can order a window above another app without
@@ -1359,12 +1386,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshDockPresence(settingsOpen: true)
         NSApp.activate(ignoringOtherApps: true)
         
-        // 2. Make the window key and front
-        window.makeKeyAndOrderFront(nil)
-        
+        // 2. Make the window key and front, animating in
+        window.presentAnimated(from: StatusBarController.shared.statusItemCenterOnScreen)
+
         // 3. Explicitly force key window status (fixes LSUIElement focus lag)
         window.makeKey()
-        window.orderFrontRegardless()
         // Re-activate after ordering the window. With an accessory app, the
         // policy switch can complete between the first activation call and
         // the window becoming key, leaving a visible but non-interactive

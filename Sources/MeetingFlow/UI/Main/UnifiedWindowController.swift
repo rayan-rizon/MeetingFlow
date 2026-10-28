@@ -175,8 +175,33 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         logWindowState("setup")
     }
 
-    public func show() {
+    /// The user hid the whole app (menu bar › Hide Meeting Flow, ⌥⌘O). The bar
+    /// and transcript stay off screen — meeting capture keeps running — until
+    /// they show it again; automatic reveals such as an arriving answer wait.
+    private(set) var isHiddenByUser = false
+
+    func setHiddenByUser(_ hidden: Bool) {
+        guard isHiddenByUser != hidden else { return }
+        isHiddenByUser = hidden
         guard let panel else { return }
+        if hidden {
+            panel.orderOut(nil)
+            logWindowState("hidden-by-user")
+        } else if interactionEnabled {
+            show()
+        }
+    }
+
+    /// Opening Settings by any route counts as showing the app again; the
+    /// overlay itself stays off while Settings is up.
+    func clearHiddenByUser() {
+        guard isHiddenByUser else { return }
+        isHiddenByUser = false
+        StatusBarController.shared.updateAppVisibility(isHidden: false)
+    }
+
+    public func show() {
+        guard let panel, !isHiddenByUser else { return }
         guard UserDefaults.standard.bool(forKey: "onboardingComplete") else { return }
         interactionEnabled = true
         reconcilePanelFrame()
@@ -194,6 +219,11 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     }
 
     public func toggleTranscript() {
+        // An explicit toggle is also the way back from a hidden app.
+        if isHiddenByUser {
+            (NSApp.delegate as? AppDelegate)?.toggleAppVisibility()
+            return
+        }
         // The transcript hotkey is also the way back from a minimized pill.
         if isBarMinimized {
             transcriptHiddenByMinimize = true
@@ -213,7 +243,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     }
 
     public func activateForSearch() {
-        guard let panel else { return }
+        guard let panel, !isHiddenByUser else { return }
         panel.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -556,7 +586,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
             self.applyPanelCornerMask(animated: shouldAnimate)
         }
         applyMouseTransparency()
-        panel?.orderFrontRegardless()
+        if !isHiddenByUser { panel?.orderFrontRegardless() }
         logWindowState(visible ? "transcript-shown" : "transcript-hidden")
     }
 
@@ -1131,6 +1161,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 case 27: UnifiedWindowController.shared.copyAnswerFromShortcut()
                 case 28: UnifiedWindowController.shared.togglePauseFromShortcut()
                 case 29: UnifiedWindowController.shared.toggleGlanceFromShortcut()
+                case 30: (NSApp.delegate as? AppDelegate)?.toggleAppVisibility()
                 default: break
                 }
             }

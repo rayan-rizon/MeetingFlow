@@ -740,11 +740,11 @@
                                         <ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBox Grid.Column="0" Header="Role" Text="{x:Bind ViewModel.Role, Mode=TwoWay}" PlaceholderText="e.g. iOS Engineer"
-                                             CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
                                     <TextBox Grid.Column="1" Header="Level" Text="{x:Bind ViewModel.ExperienceLevel, Mode=TwoWay}" PlaceholderText="e.g. Senior"
-                                             CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
                                     <TextBox Grid.Column="2" Header="Industry" Text="{x:Bind ViewModel.Industry, Mode=TwoWay}" PlaceholderText="e.g. Fintech"
-                                             CornerRadius="8" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
+                                             CornerRadius="16" Padding="14,5" Background="{StaticResource CardBg}" BorderBrush="{StaticResource CardBorder}" FontSize="12.5"/>
                                 </Grid>
                             </StackPanel>
                         </StackPanel>
@@ -760,7 +760,7 @@
                                 <TextBlock Text="Company Name" FontSize="13" Foreground="{StaticResource TextPrimary}"/>
                                 <TextBox Text="{x:Bind ViewModel.CompanyName, Mode=TwoWay}"
                                          PlaceholderText="e.g. Google, Apple..."
-                                         CornerRadius="8"
+                                         CornerRadius="16" Padding="14,5"
                                          Background="{StaticResource CardBg}"
                                          BorderBrush="{StaticResource CardBorder}"/>
                             </StackPanel>
@@ -2134,5 +2134,8 @@
 
             </Grid>
         </ScrollViewer>
+        <!-- macOS StealthRim parity: a soft silver edge while this window is hidden from screen sharing. -->
+        <Border x:Name="StealthRim" IsHitTestVisible="False" CornerRadius="8" BorderThickness="1"
+                BorderBrush="#6BCCDEFF" Visibility="Collapsed"/>
     </Grid>
 </Window>

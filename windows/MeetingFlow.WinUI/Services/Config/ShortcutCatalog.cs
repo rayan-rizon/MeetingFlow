@@ -46,7 +46,7 @@ public static class ShortcutCatalog
         public const uint Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28;
         public const uint D1 = 0x31;                       // D1…D5 are 0x31…0x35
         public const uint A = 0x41, B = 0x42, C = 0x43, G = 0x47, J = 0x4A, K = 0x4B, L = 0x4C,
-                          N = 0x4E, P = 0x50, R = 0x52, S = 0x53, T = 0x54;
+                          N = 0x4E, O = 0x4F, P = 0x50, R = 0x52, S = 0x53, T = 0x54;
         public const uint Slash = 0xBF;                    // VK_OEM_2 on a US layout
         public const uint OpenBracket = 0xDB, CloseBracket = 0xDD;
     }
@@ -69,6 +69,7 @@ public static class ShortcutCatalog
         new("clickThrough", ShortcutScope.Anytime, "Let clicks pass through the overlay", Chorded("P"), [Vk.P]),
         new("move", ShortcutScope.Anytime, "Move the overlay", Chorded("Arrows"), [Vk.Left, Vk.Right, Vk.Up, Vk.Down]),
         new("cheatSheet", ShortcutScope.Anytime, "Show every shortcut", Chorded("/"), [Vk.Slash]),
+        new("toggleApp", ShortcutScope.Anytime, "Show or hide Meeting Flow", Chorded("O"), [Vk.O]),
 
         new("answerNow", ShortcutScope.Meeting, "Answer what was just said", Chorded("Enter"), [Vk.Enter]),
         new("refine", ShortcutScope.Meeting, "Refine the answer", Chorded("1–5"),

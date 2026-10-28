@@ -131,16 +131,10 @@ public struct InterviewSetupView: View {
                                 TextField("e.g. Google, Apple...", text: profileBinding(\.companyName))
                                     .textFieldStyle(.plain)
                                     .font(PillChrome.labelFont)
-                                    .padding(.horizontal, 11)
+                                    .padding(.horizontal, 14)
                                     .padding(.vertical, 6)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .fill(Color.primary.opacity(0.06))
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                            .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-                                    )
+                                    .background(Capsule().fill(Color.primary.opacity(0.06)))
+                                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
                             }
 
                             VStack(alignment: .leading, spacing: 6) {
@@ -443,16 +437,10 @@ public struct InterviewSetupView: View {
             TextField(placeholder, text: text)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12.5))
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 13)
                 .padding(.vertical, 5)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.primary.opacity(0.06))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
-                )
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                .overlay(Capsule().strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
                 .accessibilityLabel(title)
         }
         .frame(maxWidth: .infinity)
