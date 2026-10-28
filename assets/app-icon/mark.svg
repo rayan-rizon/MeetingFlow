@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Shared precision master. Ring center 480,465; radius 282. -->
+  <g fill="none" stroke="#FF5500" stroke-width="42" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 748.198 377.857 A 282 282 0 1 0 235.781 606 L 202 742 L 337 676 C 405 643 444 678 503 733 C 557 783 602 801 665 767 C 734 729 779 720 828 760"/>
+    <path d="M 748.198 552.143 A 282 282 0 0 1 621 709.219"/>
+    <rect x="296" y="393" width="368" height="196" rx="70" stroke-width="35"/>
+    <path d="M 350 510 a 39 39 0 0 1 78 0 M 532 510 a 39 39 0 0 1 78 0" stroke-width="28"/>
+  </g>
+  <g fill="#FF5500">
+    <circle cx="408" cy="318" r="24"/>
+    <circle cx="480" cy="318" r="24"/>
+    <circle cx="552" cy="318" r="24"/>
+    <path d="M 758 434 L 820 396 Q 844 381 844 409 L 844 521 Q 844 549 820 534 L 758 496 Q 746 489 746 477 L 746 453 Q 746 441 758 434 Z"/>
+  </g>
+</svg>

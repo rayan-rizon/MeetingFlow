@@ -1,7 +1,8 @@
 {
-  "fill": {
-    "solid": "srgb:0.03529,0.03529,0.04314,1.00000"
-  },
+  "fill-specializations": [
+    { "value": { "linear-gradient": ["srgb:0.98039,0.98039,0.98431,1.00000", "srgb:0.91765,0.91765,0.92941,1.00000"] } },
+    { "appearance": "dark", "value": { "solid": "srgb:0.043137,0.043137,0.043137,1.00000" } }
+  ],
   "groups": [
     {
       "layers": [
@@ -9,9 +10,9 @@
           "glass": false,
           "hidden": false,
           "image-name": "Inlay.png",
-          "name": "Orange inlay",
+          "name": "Brand orange geometric mark",
           "position": {
-            "scale": 1.16,
+            "scale": 1,
             "translation-in-points": [
               0,
               0
@@ -21,8 +22,9 @@
       ],
       "shadow": {
         "kind": "neutral",
-        "opacity": 0
+        "opacity": 0.18
       },
+      "specular": false,
       "translucency": {
         "enabled": false,
         "value": 0

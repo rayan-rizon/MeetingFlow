@@ -34,9 +34,7 @@ public struct AboutSupportView: View {
 
     private var identity: some View {
         HStack(spacing: 16) {
-            Image(nsImage: NSApp.applicationIconImage)
-                .resizable()
-                .frame(width: 56, height: 56)
+            AuthLogoView(size: 48, presentation: .mark)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Meeting Flow")

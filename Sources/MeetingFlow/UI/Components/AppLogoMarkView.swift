@@ -41,12 +41,6 @@ struct AppLogoMarkView: View {
                 }
             }
             .frame(width: size + 2, height: size + 2)
-            .shadow(
-                color: Color.white.opacity(0.28),
-                radius: 1,
-                x: 0,
-                y: 0.5
-            )
         }
         .frame(width: size + 12, height: size + 12)
         .accessibilityLabel("Meeting Flow")

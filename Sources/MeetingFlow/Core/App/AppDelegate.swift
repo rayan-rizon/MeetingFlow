@@ -29,11 +29,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var authDismissTask: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     private var hasLaunchedMainApp = false
+    private let iconAppearance = AppIconAppearanceController()
     private var lastObservedAuthenticationState: Bool?
 
     // MARK: - applicationDidFinishLaunching
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
+        iconAppearance.start()
         NotificationCenter.default.addObserver(self, selector: #selector(fitWindowsToDesktop),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(fitMovedWindow(_:)),
