@@ -179,6 +179,61 @@ final class SpeechDeliveryTests: XCTestCase {
         assertCleared()
     }
 
+    /// Regression (live test, 2026-10-28): steady noise on a hot mic held the
+    /// detector in "speech", and its flat pitch showed "Vary tone" before the
+    /// candidate had said anything.
+    @MainActor
+    func testFlatNoiseWithoutWordsNeverShowsToneFeedback() {
+        withService { service in
+            for _ in 0..<20 { service.handlePitchUpdate(0.2) }
+            XCTAssertEqual(service.voiceDeliveryState, .good)
+            XCTAssertTrue(service.pitchHistory.isEmpty)
+        }
+    }
+
+    @MainActor
+    func testToneFeedbackFollowsTheCandidatesWords() {
+        withService { service in
+            let now = Date()
+            service.micPipeline.speechStartTime = now
+            service.calculateWPM(text: "so the main thing", now: now)
+            for _ in 0..<12 { service.handlePitchUpdate(0.2) }
+            XCTAssertEqual(service.voiceDeliveryState, .monotone, "a flat voice while talking is real feedback")
+
+            let later = now.addingTimeInterval(AppConfig.deliveryFeedbackWordsWindowSeconds + 0.5)
+            service.refreshVoiceDeliveryState(now: later)
+            XCTAssertEqual(service.voiceDeliveryState, .good, "no new words: the person has stopped")
+        }
+    }
+
+    @MainActor
+    func testRepeatedHypothesisIsNotNewWordsForToneFeedback() {
+        withService { service in
+            let now = Date()
+            service.micPipeline.speechStartTime = now
+            service.calculateWPM(text: "thank you", now: now)
+            let later = now.addingTimeInterval(AppConfig.deliveryFeedbackWordsWindowSeconds + 0.5)
+            service.calculateWPM(text: "thank you", now: later)
+            XCTAssertFalse(service.isCandidateVoiceAnalyzable(now: later))
+        }
+    }
+
+    @MainActor
+    func testSpeechHeldOpenByNoiseStopsToneFeedback() {
+        withService { service in
+            let now = Date()
+            service.micPipeline.speechStartTime = now
+            service.calculateWPM(text: "that is my answer", now: now)
+            XCTAssertTrue(service.isCandidateVoiceAnalyzable(now: now))
+            service.micPipeline.recordWordEvidence(text: "", audioAt: now)
+            service.micPipeline.recordWordEvidence(
+                text: "", audioAt: now.addingTimeInterval(AppConfig.noNewWordsSpeechEndSeconds)
+            )
+            XCTAssertFalse(service.isCandidateVoiceAnalyzable(now: now))
+            service.micPipeline.beginSegment()
+        }
+    }
+
     private func words(_ count: Int) -> String {
         (0..<count).map { "word\($0)" }.joined(separator: " ")
     }

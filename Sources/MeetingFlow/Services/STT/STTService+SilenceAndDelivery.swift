@@ -54,8 +54,7 @@ extension STTService {
     }
 
     func handlePitchUpdate(_ pitch: Float) {
-        guard micPipeline.isSpeechDetected, !isPaused,
-              !isCandidateLiveTranscriptSuppressed, !isCandidateAttributionPending else {
+        guard isCandidateVoiceAnalyzable() else {
             suspendVoiceAnalysis()
             return
         }
@@ -70,8 +69,8 @@ extension STTService {
     }
 
     func calculateWPM(text: String, audioDuration: Double? = nil, now: Date = Date()) {
-        guard micPipeline.isSpeechDetected, !isPaused,
-              !isCandidateLiveTranscriptSuppressed, !isCandidateAttributionPending else {
+        recordCandidateWords(text, now: now)
+        guard isCandidateVoiceAnalyzable(now: now) else {
             suspendVoiceAnalysis()
             return
         }
@@ -92,6 +91,8 @@ extension STTService {
         streamingPaceStartedAt = nil
         pitchHistory.removeAll()
         lastWPM = 0
+        lastCandidateWordsAt = nil
+        lastCandidateWordsText = ""
         voiceDeliveryState = .good
     }
 
@@ -116,12 +117,32 @@ extension STTService {
     /// Refresh from audio ticks too: a stalled recognizer must not leave its
     /// previous pace warning on screen when pitch events are unavailable.
     func refreshVoiceDeliveryState(now: Date = Date()) {
-        guard micPipeline.isSpeechDetected, !isPaused,
-              !isCandidateLiveTranscriptSuppressed, !isCandidateAttributionPending else {
+        guard isCandidateVoiceAnalyzable(now: now) else {
             suspendVoiceAnalysis()
             return
         }
         updateDeliveryState(now: now)
+    }
+
+    /// Pitch and pace describe the candidate's voice, so they are measured only
+    /// while the candidate is saying words. The voice detector alone is not
+    /// enough: a hot mic or steady room noise holds it in "speech", and the
+    /// pitch of that noise barely moves, so "Vary tone" lit up before anyone
+    /// had spoken (live test, 2026-10-28).
+    func isCandidateVoiceAnalyzable(now: Date = Date()) -> Bool {
+        guard micPipeline.isSpeechEffectivelyActive, !isPaused,
+              !isCandidateLiveTranscriptSuppressed, !isCandidateAttributionPending,
+              let wordsAt = lastCandidateWordsAt else { return false }
+        return now.timeIntervalSince(wordsAt) <= AppConfig.deliveryFeedbackWordsWindowSeconds
+    }
+
+    /// Every candidate hypothesis is measured here; one that only repeats the
+    /// last is not new speech.
+    func recordCandidateWords(_ text: String, now: Date = Date()) {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty, words != lastCandidateWordsText else { return }
+        lastCandidateWordsText = words
+        lastCandidateWordsAt = now
     }
 
     private func updateDeliveryState(now: Date = Date()) {

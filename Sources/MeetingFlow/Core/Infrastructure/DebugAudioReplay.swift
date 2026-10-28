@@ -47,7 +47,29 @@ final class DebugAudioReplay {
             .contains { $0.name == "begin" && $0.value == "1" } == true
     }
 
-    func run(_ lines: [Line], startMeeting: Bool = false) {
+    /// `micfloor=RMS` lays steady room noise under the whole microphone
+    /// timeline, loud enough that the voice detector never goes quiet (live
+    /// test: a mic reading 0.2–0.5 RMS between sentences).
+    static func micNoiseFloor(_ url: URL) -> Float {
+        URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+            .first { $0.name == "micfloor" }?.value.flatMap(Float.init) ?? 0
+    }
+
+    /// Low-passed noise: its zero-crossing rate sits in the detector's speech
+    /// band, as a fan or a hiss picked up by a hot mic does.
+    private static func roomNoise(count: Int, rms: Float) -> [Float] {
+        var level: Float = 0
+        var noise = (0..<count).map { _ -> Float in
+            level = 0.9 * level + Float.random(in: -1...1)
+            return level
+        }
+        let current = STTService.computeRMS(.init(samples: noise))
+        guard current > 0 else { return noise }
+        for i in noise.indices { noise[i] *= rms / current }
+        return noise
+    }
+
+    func run(_ lines: [Line], startMeeting: Bool = false, micFloor: Float = 0) {
         task?.cancel()
         task = Task { [weak self] in
             guard let self else { return }
@@ -70,6 +92,10 @@ final class DebugAudioReplay {
             let total = max(mic.count, sys.count) + tail
             mic += [Float](repeating: 0, count: total - mic.count)
             sys += [Float](repeating: 0, count: total - sys.count)
+            if micFloor > 0 {
+                for (i, sample) in Self.roomNoise(count: mic.count, rms: micFloor).enumerated() { mic[i] += sample }
+                AppLogger.stt.notice("🧪 replay mic noise floor rms=\(micFloor, privacy: .public)")
+            }
             if startMeeting, let delegate = NSApp.delegate as? AppDelegate {
                 guard await delegate.startAudioPipeline() else { return }
             }
@@ -87,6 +113,7 @@ final class DebugAudioReplay {
         AppLogger.stt.notice("🧪 replay START \(String(format: "%.1f", Double(mic.count) / AppConfig.audioSampleRate), privacy: .public)s")
         var lastPartial = stt.partialTranscript
         var lastSuppressed = stt.isCandidateLiveTranscriptSuppressed
+        var lastDelivery = stt.voiceDeliveryState
         var index = 0
         while index < mic.count, !Task.isCancelled {
             let end = min(index + chunk, mic.count)
@@ -104,6 +131,10 @@ final class DebugAudioReplay {
                 if stt.isCandidateLiveTranscriptSuppressed != lastSuppressed {
                     lastSuppressed = stt.isCandidateLiveTranscriptSuppressed
                     AppLogger.stt.notice("🧪 replay t=\(t, privacy: .public) YOU-LIVE suppressed=\(lastSuppressed, privacy: .public) attributionPending=\(stt.isCandidateAttributionPending, privacy: .public)")
+                }
+                if stt.voiceDeliveryState != lastDelivery {
+                    lastDelivery = stt.voiceDeliveryState
+                    AppLogger.stt.notice("🧪 replay t=\(t, privacy: .public) DELIVERY \(String(describing: lastDelivery), privacy: .public)")
                 }
             }
         }

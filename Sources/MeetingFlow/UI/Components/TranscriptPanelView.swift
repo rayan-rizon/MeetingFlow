@@ -170,6 +170,11 @@ struct TranscriptPanelView: View {
     private static let bottomAnchorID = "transcript-bottom"
     private static let topAnchorID = "transcript-top"
     private static let scrollSpace = "transcript-scroll"
+    private static let contentSpace = "transcript-content"
+    /// The window is sized to fit this many of the newest lines (live rows
+    /// first). Sized to the whole history, it crept taller with every line of
+    /// the meeting until it covered half the screen; older lines scroll.
+    private static let sizingRowCount = 3
 
     /// Keeps the newest words in sight. In a live meeting the transcript always
     /// follows the conversation; the search and pinned views opt out explicitly.
@@ -382,7 +387,21 @@ struct TranscriptPanelView: View {
 
     @ViewBuilder
     private var timelineRows: some View {
-            ForEach(timelineItems) { item in
+            let items = timelineItems
+            let sizingIDs = Set(items.prefix(Self.sizingRowCount).map(\.id))
+            ForEach(items) { item in
+                timelineRow(item)
+                    // Content padding plus the bottom anchor follow the rows.
+                    .measuresScrollContentExtent(
+                        in: Self.contentSpace,
+                        trailing: 15,
+                        isEnabled: sizingIDs.contains(item.id)
+                    )
+            }
+    }
+
+    @ViewBuilder
+    private func timelineRow(_ item: TranscriptTimelineItem) -> some View {
                 switch item {
                 case .committed(let turn):
                     TranscriptRow(
@@ -426,7 +445,6 @@ struct TranscriptPanelView: View {
                     .id(item.id)
                     .transition(.arrive)
                 }
-            }
     }
 
     /// The pinned-lines filter. It floats over the transcript's corner instead
@@ -534,7 +552,7 @@ struct TranscriptPanelView: View {
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 12)
-                    .measuresScrollContentHeight()
+                    .coordinateSpace(.named(Self.contentSpace))
                 }
                 .reportsScrollOverflow(.transcript, isEnabled: !isSearching && !showingOnlyPinned)
                 .coordinateSpace(.named(Self.scrollSpace))
@@ -1073,31 +1091,17 @@ private struct LiveTranscriptRow: View {
             }
 
             if hasText {
-                if identity.isTrailing {
-                    HStack {
-                        Spacer(minLength: 40)
+                HStack {
+                    if identity.isTrailing { Spacer(minLength: 40) }
+                    LiveBubble(
+                        fill: identity.color.opacity(colorScheme == .dark ? 0.16 : 0.11),
+                        isTrailing: identity.isTrailing
+                    ) {
                         liveText
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(identity.color.opacity(colorScheme == .dark ? 0.16 : 0.11))
-                            )
                     }
-                    .transition(.crossBlur)
-                } else {
-                    HStack {
-                        liveText
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 9)
-                            .background(
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(identity.color.opacity(colorScheme == .dark ? 0.16 : 0.11))
-                            )
-                        Spacer(minLength: 40)
-                    }
-                    .transition(.crossBlur)
+                    if !identity.isTrailing { Spacer(minLength: 40) }
                 }
+                .transition(.crossBlur)
             } else {
                 HStack(spacing: 6) {
                     if isPreparing {
@@ -1140,6 +1144,38 @@ private struct LiveTranscriptRow: View {
     }
 }
 
+/// The live line's bubble. The text inside changes several times a second; the
+/// bubble's edge glides to each new width instead of snapping, so a growing
+/// line reads as one shape stretching rather than a box jumping sideways on
+/// every partial. Only the background moves: the text is laid out at full size
+/// at once, so nothing reflows mid-animation.
+private struct LiveBubble<Content: View>: View {
+    let fill: Color
+    let isTrailing: Bool
+    @ViewBuilder var content: Content
+
+    @State private var width: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        content
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { newWidth in
+                guard let current = width, !reduceMotion, abs(current - newWidth) > 0.5 else {
+                    width = newWidth
+                    return
+                }
+                withAnimation(OverlayMotion.surface()) { width = newWidth }
+            }
+            .background(alignment: isTrailing ? .trailing : .leading) {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(fill)
+                    .frame(width: width)
+            }
+    }
+}
+
 /// Live partial text with a terminal-style caret.
 ///
 /// The blink is driven by `TimelineView`, not by an animation.
@@ -1156,10 +1192,11 @@ private struct LiveStreamingText: View {
     let caretColor: Color
 
     private static let blinkPeriod: TimeInterval = 1.0
+    private static let caretHoldAfterWords: TimeInterval = 0.6
 
-    /// New words resolve in place as the speaker says them; a revised tail
-    /// re-resolves from the first changed word. Nothing is delayed.
-    @State private var arrivals = TextArrivalTracker()
+    /// New words resolve in place as the speaker says them; a word the
+    /// recognizer revises resolves again on its own. Nothing is delayed.
+    @State private var arrivals = TextArrivalTracker(granularity: .words)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -1169,9 +1206,14 @@ private struct LiveStreamingText: View {
             idlePeriod: Self.blinkPeriod / 2
         )
         TimelineView(schedule) { context in
-            let isCaretVisible = Int(
+            // Solid while words are arriving, like a text cursor while typing;
+            // a soft blink only once the speaker pauses. Blinking mid-sentence
+            // flickered right where the eye was reading.
+            let isStreaming = context.date < arrivals.revealingUntil.addingTimeInterval(Self.caretHoldAfterWords)
+            let isBlinkOn = Int(
                 context.date.timeIntervalSinceReferenceDate / (Self.blinkPeriod / 2)
             ).isMultiple(of: 2)
+            let caretOpacity = isStreaming || isBlinkOn ? 0.8 : 0.2
 
             // The caret is concatenated into the same Text so it flows with word
             // wrapping and sits right after the last recognised word, rather than
@@ -1182,7 +1224,7 @@ private struct LiveStreamingText: View {
                         .font(.system(size: fontSize, weight: .regular, design: .rounded))
                     + Text("\u{258C}")
                         .font(.system(size: fontSize * 0.9, weight: .light, design: .rounded))
-                        .foregroundColor(caretColor.opacity(isCaretVisible ? 0.8 : 0.0))
+                        .foregroundColor(caretColor.opacity(caretOpacity))
                 ),
                 now: context.date,
                 reduceMotion: reduceMotion

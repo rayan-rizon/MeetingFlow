@@ -102,6 +102,21 @@ public enum AppConfig {
     public static let longSegmentCutHardSeconds: Double = 20.0
     /// A chunk this far below the segment's median loudness is a pause.
     public static let longSegmentPauseLevelRatio: Float = 0.35
+    /// Seconds of audio the recognizer must have heard without producing a new
+    /// word before a segment the voice detector still calls speech is ended.
+    /// Longer than a pause a speaker can hold mid-answer, shorter than waiting
+    /// for the detector, which steady room noise can hold open indefinitely.
+    public static let noNewWordsSpeechEndSeconds: Double = 1.5
+    /// Commit wait after such an ending. The silence has already been observed
+    /// for `noNewWordsSpeechEndSeconds`, so the usual continuation guard is only
+    /// partly needed again.
+    public static let noiseEndCommitDelay: TimeInterval = 0.5
+    /// While a segment is held open by noise, only this much audio is kept, so a
+    /// noisy mic does not pile up seconds of audio to re-transcribe every 0.3s.
+    public static let noiseHeldBufferSeconds: Double = 2.0
+    /// Pace and tone feedback stays on only this long after the candidate's
+    /// live line last gained a word.
+    public static let deliveryFeedbackWordsWindowSeconds: TimeInterval = 1.5
     /// Interval for triggering partial transcriptions (seconds).
     /// 0.3s = fires on every audio chunk after speech detected — maximally responsive.
     /// "Latest wins" cancellation in STTService prevents Whisper queue buildup.

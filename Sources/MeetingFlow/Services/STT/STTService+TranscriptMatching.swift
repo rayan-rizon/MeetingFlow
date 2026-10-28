@@ -385,6 +385,23 @@ extension STTService {
         return trimmed.split(whereSeparator: { $0.isWhitespace }).count >= 2
     }
 
+    enum SpeechEndAction: Equatable {
+        /// Audio is buffered: transcribe it and schedule the commit.
+        case finishSegment
+        /// The segment was open but every chunk of it was already cut off for
+        /// transcription. There is no audio left to transcribe, yet the speech
+        /// still has to end the turn.
+        case finishFullyCutSegment
+        /// No segment was open.
+        case stayIdle
+    }
+
+    /// What a silent chunk means for the batch path's segment in progress.
+    nonisolated static func speechEndAction(isSpeechDetected: Bool, hasBufferedSpeech: Bool) -> SpeechEndAction {
+        if hasBufferedSpeech { return .finishSegment }
+        return isSpeechDetected ? .finishFullyCutSegment : .stayIdle
+    }
+
     nonisolated static func shouldDeferTurnCommit(_ context: TurnCommitContext) -> Bool {
         context.isSpeechActive || context.pendingFinalCount > 0
     }

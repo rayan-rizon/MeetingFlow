@@ -489,7 +489,11 @@ struct DebugURLActions {
             AppLogger.app.info("Ignored debug URL \(path, privacy: .public)")
             return
         }
-        DebugAudioReplay.shared.run(DebugAudioReplay.parse(url), startMeeting: !stt.isListening)
+        DebugAudioReplay.shared.run(
+            DebugAudioReplay.parse(url),
+            startMeeting: !stt.isListening,
+            micFloor: DebugAudioReplay.micNoiseFloor(url)
+        )
     }
 
     private func debugRelayStall(_ request: DebugURLRequest) {

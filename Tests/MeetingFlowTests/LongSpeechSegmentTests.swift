@@ -38,6 +38,44 @@ final class LongSpeechSegmentTests: XCTestCase {
         XCTAssertLessThanOrEqual(AppConfig.longSegmentCutMinSeconds, AppConfig.maxPartialAudioSeconds)
     }
 
+    /// An answer's last sentence ends in a pause; the first quiet chunk of it
+    /// cuts the whole segment, while the VAD hangover still reports speech.
+    func testAnswerEndingInAPauseIsCutAtItsLastChunk() {
+        let levels = [Float](repeating: speech, count: 30) + [breath]
+        XCTAssertEqual(STTService.longSegmentCutIndex(levels: levels, segmentSeconds: 9.3), 30)
+    }
+
+    /// Regression: with nothing buffered, the end of speech used to be ignored,
+    /// so the answer was never committed.
+    func testSilenceAfterAFullyCutSegmentStillEndsTheTurn() {
+        XCTAssertEqual(
+            STTService.speechEndAction(isSpeechDetected: true, hasBufferedSpeech: false),
+            .finishFullyCutSegment
+        )
+    }
+
+    func testSilenceWithBufferedSpeechFinishesTheSegment() {
+        XCTAssertEqual(
+            STTService.speechEndAction(isSpeechDetected: true, hasBufferedSpeech: true),
+            .finishSegment
+        )
+    }
+
+    func testSilenceWithNoOpenSegmentDoesNothing() {
+        XCTAssertEqual(
+            STTService.speechEndAction(isSpeechDetected: false, hasBufferedSpeech: false),
+            .stayIdle
+        )
+    }
+
+    @MainActor
+    func testSegmentLoudnessRetiresWithTheSegment() {
+        let pipeline = STTPipelineState()
+        pipeline.cutHeadPeakRMS = 0.07
+        pipeline.beginSegment()
+        XCTAssertEqual(pipeline.cutHeadPeakRMS, 0)
+    }
+
     @MainActor
     func testTakingTheHeadKeepsTheTailAndShiftsChunkOffsets() {
         let pipeline = STTPipelineState()

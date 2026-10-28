@@ -82,6 +82,10 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
     private var columnOverflow: [OverlayColumn: CGFloat] = [:]
     private let overflowChanged = PassthroughSubject<Void, Never>()
     private var automaticHeight: CGFloat = 0
+    /// The tallest the newest transcript lines have needed this meeting. The
+    /// transcript only ever grows the panel: line lengths vary, and following
+    /// them down as well bounced the window on every new line.
+    private var transcriptPeakNeed: CGFloat = 0
     private var hadTranscriptContent = false
 
     private var hotKeyRef1: EventHotKeyRef?
@@ -378,6 +382,8 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         UserDefaults.standard.set(fitted.width, forKey: "overlayWidth")
         UserDefaults.standard.set(fitted.height, forKey: "overlayHeight")
         automaticHeight = fitted.height
+        // The user's size is the new baseline; earlier lines must not grow it back.
+        transcriptPeakNeed = 0
         collapsedBarFrame = OverlayWindowLayout.collapsedFrame(
             from: fitted,
             barHeight: currentBarHeight,
@@ -979,6 +985,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                     // A tall capture must not leave the conversation window
                     // stretched after Screen insight is dismissed.
                     self.automaticHeight = 0
+                    self.transcriptPeakNeed = 0
                 }
                 self.reconcilePanelFrame()
             }
@@ -1064,6 +1071,7 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
                 self.hadTranscriptContent = hasContent
                 if !hasContent {
                     self.automaticHeight = 0
+                    self.transcriptPeakNeed = 0
                     self.columnOverflow = [:]
                 }
                 let shouldReveal = OverlayWindowInteraction.shouldRevealTranscriptForTranscriptActivity(
@@ -1104,7 +1112,17 @@ public final class UnifiedWindowController: NSWindowController, NSWindowDelegate
         let compactCap = OverlayWindowLayout.compactMaximumHeight(within: visibleFrame)
         let fullCap = OverlayWindowLayout.maximumHeight(within: visibleFrame)
 
-        let transcriptNeed = columnOverflow[.transcript].map { min(compactCap, height + $0) } ?? 0
+        // The transcript reports only its newest lines (see
+        // `TranscriptPanelView`), so this is what the current exchange needs,
+        // not the whole meeting's history. Growth takes a line of headroom, so
+        // a live line wrapping once more does not resize the window again.
+        if let overflow = columnOverflow[.transcript], overflow > 2 {
+            transcriptPeakNeed = max(
+                transcriptPeakNeed,
+                min(compactCap, height + overflow + OverlayWindowLayout.transcriptGrowthHeadroom)
+            )
+        }
+        let transcriptNeed = min(compactCap, transcriptPeakNeed)
         let responseNeed = columnOverflow[.response].map { min(fullCap, height + $0 + 8) } ?? 0
         let floor = min(currentExpandedHeight, compactCap)
         let desired = max(transcriptNeed, responseNeed, floor).rounded()
@@ -1488,6 +1506,9 @@ enum OverlayWindowLayout {
     /// height overview. It grows from here as real rows accumulate.
     static let transcriptOnlyHeight: CGFloat = 360
     static let transcriptOnlyMaximumHeight: CGFloat = 520
+    /// Extra room, about one line of transcript, added whenever the transcript
+    /// grows the panel.
+    static let transcriptGrowthHeadroom: CGFloat = 28
     static let codeExpandedHeight: CGFloat = 860
     static let codeLoadingWithTranscriptHeight: CGFloat = 540
     static let codeLoadingHeight: CGFloat = 320

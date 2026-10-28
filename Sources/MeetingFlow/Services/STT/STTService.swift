@@ -335,6 +335,10 @@ public final class STTService: ObservableObject {
     var lastWPM: Double = 0.0
     var speechPaceTracker = SpeechPaceTracker()
     var streamingPaceStartedAt: Date?
+    /// When the candidate's live line last gained words. Delivery feedback
+    /// is about the person's voice, so it only runs while they are talking.
+    var lastCandidateWordsAt: Date?
+    var lastCandidateWordsText = ""
 
     // MARK: - System Audio Mode Control
 
@@ -1737,11 +1741,18 @@ public final class STTService: ObservableObject {
 
         if decision.isSpeech {
             handleSpeechChunk(chunk, pipeline: pipeline, turn: turn, source: source)
-        } else if !pipeline.speechFrames.isEmpty {
-            finishSpeechSegment(pipeline: pipeline, turn: turn, source: source)
-            pipeline.preRoll = chunk.samples
         } else {
-            markSpeechInactive(pipeline: pipeline, source: source)
+            switch Self.speechEndAction(
+                isSpeechDetected: pipeline.isSpeechDetected,
+                hasBufferedSpeech: !pipeline.speechFrames.isEmpty
+            ) {
+            case .finishSegment:
+                finishSpeechSegment(pipeline: pipeline, turn: turn, source: source)
+            case .finishFullyCutSegment:
+                finishFullyCutSpeechSegment(pipeline: pipeline, turn: turn, source: source)
+            case .stayIdle:
+                markSpeechInactive(pipeline: pipeline, source: source)
+            }
             pipeline.preRoll = chunk.samples
         }
 
@@ -1938,6 +1949,66 @@ public final class STTService: ObservableObject {
         // Backstop only: a segment is cut long before it reaches this.
         let maxSamples = Int(AppConfig.maxWhisperContextSeconds * AppConfig.audioSampleRate)
         pipeline.trimSpeechFrames(maxSamples: maxSamples)
+
+        // Held open by noise, and already handed on: keep only the newest audio,
+        // enough to open the next utterance, instead of piling up noise.
+        if pipeline.heldByNoiseHandled {
+            pipeline.trimSpeechFrames(
+                maxSamples: Int(AppConfig.noiseHeldBufferSeconds * AppConfig.audioSampleRate)
+            )
+        }
+    }
+
+    /// The detector still hears "speech" but the recognizer has heard no new
+    /// word for `noNewWordsSpeechEndSeconds` of audio: the person has stopped.
+    ///
+    /// Whatever words the open segment holds are cut off and transcribed like
+    /// any finished segment, so they are committed and never dropped. Audio with
+    /// no words is discarded. Either way the turn is no longer "speech active",
+    /// so its commit can go ahead even though the detector never goes quiet.
+    private func handleSpeechHeldByNoise(pipeline: STTPipelineState, source: AudioSource) {
+        guard !pipeline.heldByNoiseHandled else { return }
+        pipeline.heldByNoiseHandled = true
+        let turn = turnAssembly(for: source)
+        let srcName = source == .microphone ? "🎤" : "🔊"
+        let hasWords = !pipeline.lastPartialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        if hasWords, !pipeline.speechFrames.isEmpty {
+            AppLogger.stt.info(
+                "🤫 \(srcName, privacy: .public) no new words for \(String(format: "%.1f", AppConfig.noNewWordsSpeechEndSeconds), privacy: .public)s — finishing the words heard while the detector keeps hearing noise"
+            )
+            cutLongSpeechSegment(
+                pipeline: pipeline,
+                source: source,
+                at: pipeline.speechFrames.count,
+                atSegmentEnd: true
+            )
+        } else {
+            AppLogger.stt.info(
+                "🤫 \(srcName, privacy: .public) no words for \(String(format: "%.1f", AppConfig.noNewWordsSpeechEndSeconds), privacy: .public)s — dropping the noise the detector keeps hearing"
+            )
+            pipeline.speechFrames.removeAll()
+            pipeline.segmentChunkLevels = []
+            pipeline.lastTranscribedFrameCount = 0
+            pipeline.lastPartialText = ""
+            // A segment that heard nothing must not keep its start time for the
+            // next real sentence.
+            if !turn.hasConfirmedText, batchTranscriptionsInFlight(for: source).isEmpty {
+                resetTurnTiming(turn)
+                turn.finalState = .idle
+            }
+        }
+
+        finishDeferredCommitIfReady(source: source)
+        if turn.hasConfirmedText || !batchTranscriptionsInFlight(for: source).isEmpty {
+            scheduleTurnCommit(source: source, delayOverride: AppConfig.noiseEndCommitDelay)
+        }
+    }
+
+    /// Words arrived again after the speech was judged over: a new utterance
+    /// inside a segment the detector never closed.
+    private func resumeSpeechAfterNoise(pipeline: STTPipelineState, source: AudioSource) {
+        handleVADSpeechStart(pipeline: pipeline, turn: turnAssembly(for: source), source: source)
     }
 
     /// Transcribe the head of a long unbroken segment while the person keeps
@@ -1960,6 +2031,9 @@ public final class STTService: ObservableObject {
         // the newest chunk; otherwise it already includes words after the cut.
         let hypothesis = atSegmentEnd ? pipeline.lastPartialText : ""
         let head = pipeline.takeSegmentHead(sampleCount)
+        let turn = turnAssembly(for: source)
+        pipeline.cutHeadPeakRMS = max(pipeline.cutHeadPeakRMS, Self.computeRMS(.init(samples: head)))
+        turn.lastSegmentRMS = pipeline.cutHeadPeakRMS
 
         pipeline.partialProcessingTask?.cancel()
         pipeline.partialProcessingTask = nil
@@ -2047,10 +2121,12 @@ public final class STTService: ObservableObject {
         let finalFallbackText = pipeline.lastPartialText
         pipeline.speechFrames.removeAll()
         pipeline.lastTranscribedFrameCount = 0
+        // Heads cut off this segment were louder than a trailing quiet tail
+        // may be; the segment's loudness is the loudest of them.
+        turn.lastSegmentRMS = max(Self.computeRMS(.init(samples: finalSamples)), pipeline.cutHeadPeakRMS)
         // The final covers the whole segment, so the segment's rolling-window
         // bookkeeping retires with it.
         pipeline.beginSegment()
-        turn.lastSegmentRMS = Self.computeRMS(.init(samples: finalSamples))
         turn.finalState = .transcribingFinal
 
         pipeline.partialProcessingTask?.cancel()
@@ -2070,6 +2146,38 @@ public final class STTService: ObservableObject {
             capturedAt: Date()
         )
         scheduleTurnCommit(source: source)
+    }
+
+    /// The speech ended with nothing left in the buffer: every chunk of the
+    /// segment had already been cut off for transcription.
+    ///
+    /// That is the normal ending of an answer over five seconds. The first quiet
+    /// chunk after its last sentence is a pause, so `longSegmentCutIndex` cuts
+    /// the whole segment there, while the VAD hangover still calls it speech.
+    /// By the time the hangover ran out `finishSpeechSegment` had no audio to
+    /// finish and was skipped, and with it everything that ends a turn: no
+    /// commit was scheduled, and a commit that had already fired and deferred
+    /// itself for "speech still active" was never looked at again. The answer
+    /// sat as confirmed text, shown and then cleared, and was never committed.
+    private func finishFullyCutSpeechSegment(pipeline: STTPipelineState, turn: TurnAssembly, source: AudioSource) {
+        let srcName = source == .microphone ? "🎤 Mic" : "🔊 System"
+        AppLogger.stt.debug("\(srcName): Speech END — segment already cut, \(pipeline.finalProcessingTasks.count) final(s) pending")
+
+        endLocalDraftSession(source: source)
+        markSpeechSegmentEnded(pipeline: pipeline, source: source)
+        pipeline.beginSegment()
+        pipeline.lastTranscribedFrameCount = 0
+        pipeline.partialProcessingTask?.cancel()
+        pipeline.partialProcessingTask = nil
+        pipeline.partialRefreshQueued = false
+
+        if !pipeline.finalProcessingTasks.isEmpty { turn.finalState = .transcribingFinal }
+        // A deferred commit was waiting on this speech to end; the finals it was
+        // also waiting on may all have landed already.
+        finishDeferredCommitIfReady(source: source)
+        if turn.hasConfirmedText || !batchTranscriptionsInFlight(for: source).isEmpty {
+            scheduleTurnCommit(source: source)
+        }
     }
 
     private func markSpeechSegmentEnded(pipeline: STTPipelineState, source: AudioSource) {
@@ -2172,7 +2280,7 @@ public final class STTService: ObservableObject {
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         let turn = turnAssembly(for: source)
         let context = TurnCommitContext(
-            isSpeechActive: pipeline.isSpeechDetected,
+            isSpeechActive: pipeline.isSpeechEffectivelyActive,
             // Recovered speech counts: it is the start of this turn, and
             // committing without it filed the sentence's end ahead of it.
             pendingFinalCount: batchTranscriptionsInFlight(for: source).count,
@@ -2418,6 +2526,20 @@ public final class STTService: ObservableObject {
             AppLogger.stt.info("📝 \(srcName) Transcribed \(resolvedEnvelope.text.count, privacy: .public) chars conf=\(resolvedEnvelope.confidence, privacy: .public)")
 
             guard !Task.isCancelled else { return }
+            if !isFinal, let capturedAt, partialExecutionEngine(for: source) != .appleDictation {
+                let pipeline = source == .microphone ? micPipeline : systemPipeline
+                if pipeline.isSpeechDetected {
+                    let wasHeldByNoise = pipeline.speechIsHeldByNoise
+                    pipeline.recordWordEvidence(text: resolvedEnvelope.normalizedText, audioAt: capturedAt)
+                    if pipeline.speechIsHeldByNoise {
+                        handleSpeechHeldByNoise(pipeline: pipeline, source: source)
+                        return
+                    }
+                    if wasHeldByNoise {
+                        resumeSpeechAfterNoise(pipeline: pipeline, source: source)
+                    }
+                }
+            }
             guard shouldApplyTranscriptionResult(isFinal: isFinal, source: source, generation: generation),
                   let processedText = processedTranscriptionText(from: resolvedEnvelope) else {
                 return
@@ -2592,7 +2714,10 @@ public final class STTService: ObservableObject {
             text: application.turn.confirmedText,
             intent: QuestionClassifier.shared.analyze(application.turn.confirmedText).intent
         ))
-        scheduleTurnCommit(source: application.source, delayOverride: commitDelay)
+        // Speech judged over by the recognizer, not by a detector that noise keeps
+        // open: the silence was already observed, so do not wait it out again.
+        let delay = pipeline.speechIsHeldByNoise ? min(commitDelay, AppConfig.noiseEndCommitDelay) : commitDelay
+        scheduleTurnCommit(source: application.source, delayOverride: delay)
         application.turn.finalState = .finalReady
         return true
     }
@@ -2917,8 +3042,9 @@ public final class STTService: ObservableObject {
         let samplesToTranscribe = pipeline.partialWindowSamples(maxSamples: maxPartialSamples)
         pipeline.lastTranscribedFrameCount = pipeline.speechFrames.count
 
+        let capturedAt = Date()
         pipeline.partialProcessingTask = Task { [weak self] in
-            await self?.transcribe(samples: samplesToTranscribe, isFinal: false, source: source, generation: generation)
+            await self?.transcribe(samples: samplesToTranscribe, isFinal: false, source: source, generation: generation, capturedAt: capturedAt)
             await MainActor.run { [weak self] in
                 self?.finishStreamingPartialTask(source: source, generation: generation)
             }
@@ -3329,7 +3455,7 @@ public final class STTService: ObservableObject {
         let pipeline = source == .microphone ? micPipeline : systemPipeline
         let turn = turnAssembly(for: source)
         let context = TurnCommitContext(
-            isSpeechActive: pipeline.isSpeechDetected,
+            isSpeechActive: pipeline.isSpeechEffectivelyActive,
             // Recovered speech counts: it is the start of this turn, and
             // committing without it filed the sentence's end ahead of it.
             pendingFinalCount: batchTranscriptionsInFlight(for: source).count,
@@ -3537,10 +3663,13 @@ public final class STTService: ObservableObject {
             try? await Task.sleep(for: .milliseconds(140))
             guard let self else { return }
             let pipeline = source == .microphone ? self.micPipeline : self.systemPipeline
+            // Not the raw detector: noise holds it in "speech" for good, and the
+            // committed answer then stayed on the live row under LISTENING, shown
+            // twice, until the person spoke again (live test, 2026-10-28).
             guard Self.shouldClearLiveTextAfterCommit(
                 liveText: self.partialTranscript(for: source),
                 committedText: text,
-                isSpeechDetected: pipeline.isSpeechDetected
+                isSpeechDetected: pipeline.isSpeechEffectivelyActive
             ) else { return }
             self.setPartialTranscript("", for: source)
         }

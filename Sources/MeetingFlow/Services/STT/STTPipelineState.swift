@@ -60,6 +60,56 @@ final class STTPipelineState {
     /// head's final lands, so the opening words do not blink out meanwhile.
     var pendingSplitHeadText: [Int: String] = [:]
 
+    /// Loudest head cut off the segment in progress. Attribution compares how
+    /// loud the microphone was against the speaker channel, and that figure was
+    /// only ever taken from the audio left at the end of a segment: a long
+    /// answer cut at its last pause left almost nothing to measure.
+    var cutHeadPeakRMS: Float = 0
+
+    // MARK: - Speech held open by noise
+
+    /// The voice detector only ends a segment when the mic falls below its energy
+    /// threshold. A loud or noisy mic (live test: chunk RMS 0.2–0.5, far above
+    /// the 0.010 threshold) holds the segment open forever, so the turn-end path
+    /// never ran and answers were never committed. The transcripts themselves are
+    /// the better witness: when the recognizer has returned no new words for a
+    /// few seconds of audio, the person has stopped talking, whatever the
+    /// detector says.
+    var wordlessSince: Date?
+    var latestWordlessAudioAt: Date?
+    private var lastEvidenceText = ""
+
+    /// The words heard so far were handed on for transcription once the speech
+    /// was judged over; cleared when new words arrive.
+    var heldByNoiseHandled = false
+
+    /// - Parameter audioAt: when the audio the result covers was captured, so a
+    ///   slow decoder is judged by what it heard and not by when it answered.
+    func recordWordEvidence(text: String, audioAt: Date) {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !words.isEmpty, words != lastEvidenceText {
+            lastEvidenceText = words
+            wordlessSince = nil
+            latestWordlessAudioAt = nil
+            heldByNoiseHandled = false
+            return
+        }
+        if wordlessSince == nil { wordlessSince = audioAt }
+        latestWordlessAudioAt = max(latestWordlessAudioAt ?? audioAt, audioAt)
+    }
+
+    /// The detector says speech, but the recognizer has heard no new word for
+    /// `noNewWordsSpeechEndSeconds` of audio.
+    var speechIsHeldByNoise: Bool {
+        guard let since = wordlessSince, let latest = latestWordlessAudioAt else { return false }
+        return latest.timeIntervalSince(since) >= AppConfig.noNewWordsSpeechEndSeconds
+    }
+
+    /// Whether the person is still talking as far as ending a turn is concerned.
+    var isSpeechEffectivelyActive: Bool {
+        isSpeechDetected && !speechIsHeldByNoise
+    }
+
     func reset() {
         vad.reset()
         flushSpeech()
@@ -72,6 +122,11 @@ final class STTPipelineState {
         lastPartialText = ""
         streamingPartialRequestCount = 0
         segmentChunkLevels = []
+        cutHeadPeakRMS = 0
+        wordlessSince = nil
+        latestWordlessAudioAt = nil
+        lastEvidenceText = ""
+        heldByNoiseHandled = false
     }
 
     /// Audio for the next streaming partial: the most recent `maxSamples` of the

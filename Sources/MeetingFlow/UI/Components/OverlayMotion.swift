@@ -26,6 +26,8 @@ enum OverlayMotion {
     static let slow: TimeInterval = 0.4
     /// How long a newly arrived word takes to resolve.
     static let wordReveal: TimeInterval = 0.35
+    /// How far a newly arrived word settles upward while it resolves.
+    static let wordRise: CGFloat = 2
 
     /// Travel for an in-place text swap.
     static let swapDistance: CGFloat = 4
@@ -180,43 +182,140 @@ extension View {
 /// already on screen stays put.
 ///
 /// Words are never delayed: a chunk is laid out and readable on the frame it
-/// arrives, it only finishes resolving over `OverlayMotion.wordReveal`. A
-/// revised tail (a speech recognizer changing its mind) re-resolves from the
-/// first changed character.
+/// arrives, it only finishes resolving over `OverlayMotion.wordReveal`.
+///
+/// `.prefix` suits an append-only stream (an AI answer): anything after the
+/// first changed character is fresh. `.words` suits a speech recognizer, which
+/// revises words in the middle of its hypothesis ("Okay" → "Ok", "to" → "two"):
+/// only the words that actually changed resolve again. Treating everything after
+/// the first change as new re-faded the whole caption on every revision.
 @MainActor
 final class TextArrivalTracker {
+    enum Granularity {
+        case prefix
+        case words
+    }
+
     struct Segment: Equatable {
-        /// Character offset in the rendered string where this arrival starts.
+        /// Character offsets in the rendered string: `start..<end`.
         let start: Int
+        let end: Int
         let arrivedAt: Date
     }
 
+    private let granularity: Granularity
     private var previous: [Character] = []
+    private var previousWords: [String] = []
+    private var wordArrivals: [Date?] = []
     private(set) var segments: [Segment] = []
+
+    init(granularity: Granularity = .prefix) {
+        self.granularity = granularity
+    }
 
     /// Until when the text is still resolving; the timeline redraws densely
     /// only before this.
     var revealingUntil: Date {
-        (segments.last?.arrivedAt ?? .distantPast).addingTimeInterval(OverlayMotion.wordReveal)
+        (segments.map(\.arrivedAt).max() ?? .distantPast).addingTimeInterval(OverlayMotion.wordReveal)
     }
 
     func update(_ text: String, now: Date = Date()) -> [Segment] {
         let current = Array(text)
         guard current != previous else { return segments }
-
-        let shared = zip(previous, current).prefix { $0 == $1 }.count
-        segments.removeAll { $0.start >= shared }
-        // Arrivals that have fully resolved no longer need their own run.
-        segments.removeAll { now.timeIntervalSince($0.arrivedAt) > OverlayMotion.wordReveal }
-        if current.count > shared, !previous.isEmpty {
-            segments.append(Segment(start: shared, arrivedAt: now))
+        defer { previous = current }
+        switch granularity {
+        case .prefix: return updatePrefix(current, now: now)
+        case .words: return updateWords(text, now: now)
         }
-        previous = current
+    }
+
+    private func updatePrefix(_ current: [Character], now: Date) -> [Segment] {
+        let shared = zip(previous, current).prefix { $0 == $1 }.count
+        var starts = segments.filter { $0.start < shared }
+        // Arrivals that have fully resolved no longer need their own run.
+        starts.removeAll { now.timeIntervalSince($0.arrivedAt) > OverlayMotion.wordReveal }
+        if current.count > shared, !previous.isEmpty {
+            starts.append(Segment(start: shared, end: current.count, arrivedAt: now))
+        }
+        // Each run reaches the next one, or the end of the text.
+        segments = starts.enumerated().map { position, segment in
+            let end = position + 1 < starts.count ? starts[position + 1].start : current.count
+            return Segment(start: segment.start, end: end, arrivedAt: segment.arrivedAt)
+        }
         return segments
+    }
+
+    private func updateWords(_ text: String, now: Date) -> [Segment] {
+        let tokens = Self.wordTokens(text)
+        let words = tokens.map { $0.key }
+        var arrivals = [Date?](repeating: nil, count: tokens.count)
+
+        if !previousWords.isEmpty {
+            let difference = words.difference(from: previousWords)
+            var inserted = Set<Int>()
+            var removed = Set<Int>()
+            for change in difference {
+                switch change {
+                case .insert(let offset, _, _): inserted.insert(offset)
+                case .remove(let offset, _, _): removed.insert(offset)
+                }
+            }
+            // Unchanged words keep their arrival, in order; the rest are new.
+            let keptPrevious = previousWords.indices.filter { !removed.contains($0) }
+            let keptCurrent = words.indices.filter { !inserted.contains($0) }
+            for (from, to) in zip(keptPrevious, keptCurrent) {
+                arrivals[to] = wordArrivals.indices.contains(from) ? wordArrivals[from] : nil
+            }
+            for index in inserted { arrivals[index] = now }
+            arrivals = arrivals.map { arrival in
+                arrival.flatMap { now.timeIntervalSince($0) > OverlayMotion.wordReveal ? nil : $0 }
+            }
+        }
+
+        previousWords = words
+        wordArrivals = arrivals
+
+        var built: [Segment] = []
+        for (token, arrival) in zip(tokens, arrivals) {
+            guard let arrival else { continue }
+            if let last = built.last, last.end == token.range.lowerBound, last.arrivedAt == arrival {
+                built[built.count - 1] = Segment(start: last.start, end: token.range.upperBound, arrivedAt: arrival)
+            } else {
+                built.append(Segment(start: token.range.lowerBound, end: token.range.upperBound, arrivedAt: arrival))
+            }
+        }
+        segments = built
+        return segments
+    }
+
+    /// A word with the spaces after it, as character offsets; `key` is the
+    /// word alone, so a trailing space appearing is not a change.
+    private static func wordTokens(_ text: String) -> [(key: String, range: Range<Int>)] {
+        var tokens: [(key: String, range: Range<Int>)] = []
+        var word = ""
+        var start = 0
+        var offset = 0
+        var inSpace = false
+        for character in text {
+            if character.isWhitespace {
+                inSpace = true
+            } else if inSpace {
+                if !word.isEmpty { tokens.append((word, start..<offset)) }
+                word = ""
+                start = offset
+                inSpace = false
+            }
+            if !character.isWhitespace { word.append(character) }
+            offset += 1
+        }
+        if !word.isEmpty || offset > start { tokens.append((word, start..<offset)) }
+        return tokens
     }
 
     func reset() {
         previous = []
+        previousWords = []
+        wordArrivals = []
         segments = []
     }
 }
@@ -252,12 +351,21 @@ enum RevealText {
             characters.index(attributed.startIndex, offsetBy: min(max(0, offset), count))
         }
 
-        var text = Text(AttributedString(attributed[attributed.startIndex..<index(segments[0].start)]))
-        for (position, segment) in segments.enumerated() {
-            let end = position + 1 < segments.count ? segments[position + 1].start : count
-            guard end > segment.start else { continue }
-            let slice = AttributedString(attributed[index(segment.start)..<index(end)])
+        var text = Text("")
+        var cursor = 0
+        for segment in segments {
+            let start = min(max(cursor, segment.start), count)
+            let end = min(segment.end, count)
+            guard end > start else { continue }
+            if start > cursor {
+                text = text + Text(AttributedString(attributed[index(cursor)..<index(start)]))
+            }
+            let slice = AttributedString(attributed[index(start)..<index(end)])
             text = text + Text(slice).customAttribute(WordArrival(time: segment.arrivedAt))
+            cursor = end
+        }
+        if cursor < count {
+            text = text + Text(AttributedString(attributed[index(cursor)..<attributed.endIndex]))
         }
         return text
     }
@@ -300,6 +408,9 @@ private struct WordRevealRenderer: TextRenderer {
                 var copy = context
                 copy.opacity = 0.15 + 0.85 * eased
                 copy.addFilter(.blur(radius: (1 - eased) * 1.2))
+                // Settles up into the line by a hair, so a word reads as
+                // arriving rather than as a flash of the same glyphs.
+                copy.translateBy(x: 0, y: (1 - eased) * OverlayMotion.wordRise)
                 copy.draw(run)
             }
         }

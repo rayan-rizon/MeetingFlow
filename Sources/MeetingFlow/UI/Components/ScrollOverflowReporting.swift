@@ -68,6 +68,22 @@ extension View {
         })
     }
 
+    /// Reports how far down the scroll content this view reaches, in place of
+    /// the whole content's height, so a column can size the window to only part
+    /// of what it holds (the transcript: its newest lines). `space` must be a
+    /// coordinate space on the scroll content; `trailing` is what follows the
+    /// view at the content's end (its bottom padding).
+    /// `isEnabled` switches the report off without changing the view's
+    /// identity, so a row leaving the measured set keeps its state.
+    func measuresScrollContentExtent(in space: String, trailing: CGFloat = 0, isEnabled: Bool = true) -> some View {
+        background(GeometryReader { geometry in
+            Color.clear.preference(
+                key: ScrollContentHeightKey.self,
+                value: isEnabled ? geometry.frame(in: .named(space)).maxY + trailing : 0
+            )
+        })
+    }
+
     /// Apply to the `ScrollView` itself. A filtered view (search, pinned only)
     /// passes `isEnabled: false` so it never resizes the window.
     func reportsScrollOverflow(_ column: OverlayColumn, isEnabled: Bool = true) -> some View {
