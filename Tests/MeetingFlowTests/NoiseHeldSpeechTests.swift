@@ -99,4 +99,120 @@ final class NoiseHeldSpeechTests: XCTestCase {
         XCTAssertFalse(pipeline.speechIsHeldByNoise)
         XCTAssertFalse(pipeline.heldByNoiseHandled)
     }
+
+    // MARK: - Live line with no usable final
+
+    /// Regression (live test, 2026-10-29): "Friday." stayed on the live row for
+    /// a minute after Whisper rejected its final as too unlikely to be speech.
+    func testRejectedFinalLeavesNoLiveLine() {
+        XCTAssertTrue(STTService.shouldClearStaleLiveText(
+            liveText: "Friday.", currentHypothesis: "", isSpeechActive: true, transcriptionsInFlight: 0
+        ), "the detector still hears noise, but no words are live")
+        XCTAssertTrue(STTService.shouldClearStaleLiveText(
+            liveText: "Friday.", currentHypothesis: "Friday.", isSpeechActive: false, transcriptionsInFlight: 0
+        ), "speech is over")
+    }
+
+    func testWordsStillBeingSaidStayOnTheLiveLine() {
+        XCTAssertFalse(STTService.shouldClearStaleLiveText(
+            liveText: "and then we", currentHypothesis: "and then we", isSpeechActive: true, transcriptionsInFlight: 0
+        ))
+    }
+
+    func testALiveLineWaitingForItsFinalStays() {
+        XCTAssertFalse(STTService.shouldClearStaleLiveText(
+            liveText: "Friday.", currentHypothesis: "", isSpeechActive: false, transcriptionsInFlight: 1
+        ))
+    }
+
+    func testAnEmptyLiveLineNeedsNoClearing() {
+        XCTAssertFalse(STTService.shouldClearStaleLiveText(
+            liveText: " ", currentHypothesis: "", isSpeechActive: false, transcriptionsInFlight: 0
+        ))
+    }
+
+    // MARK: - Rejected finals and stock phrases
+
+    private func tone(_ rms: Float, seconds: Double, hz: Float = 220) -> [Float] {
+        let count = Int(seconds * AppConfig.audioSampleRate)
+        let amplitude = rms * Float(2).squareRoot()
+        return (0..<count).map { sin(Float($0) * hz * 2 * Float.pi / Float(AppConfig.audioSampleRate)) * amplitude }
+    }
+
+    /// Regression (live test, 2026-10-29): "Friday." over room noise was shown
+    /// live and then dropped, because Whisper rejected the one-word final.
+    func testAWordOverNoiseKeepsItsLiveCaption() {
+        let samples = tone(0.04, seconds: 1.8) + tone(0.5, seconds: 0.6) + tone(0.04, seconds: 0.9)
+        XCTAssertTrue(STTService.rejectedFinalMayKeepHypothesis(hypothesis: "Friday.", samples: samples))
+    }
+
+    /// Regression (live test, 2026-10-29): in a quiet room a short segment is
+    /// mostly voice, so measuring against its median dropped a real four-word
+    /// reply. Only the pre-roll and the detector's hangover are quiet.
+    func testAShortReplyInAQuietRoomKeepsItsLiveCaption() {
+        var voice: [Float] = []
+        for syllable in 0..<6 { voice += tone(syllable.isMultiple(of: 2) ? 0.06 : 0.035, seconds: 0.15) }
+        let samples = tone(0.002, seconds: 0.3) + voice + tone(0.003, seconds: 0.2)
+        XCTAssertTrue(STTService.rejectedFinalMayKeepHypothesis(hypothesis: "can you hear me", samples: samples))
+    }
+
+    func testAPhantomWordOverFlatNoiseStaysRejected() {
+        let samples = tone(0.15, seconds: 3)
+        XCTAssertFalse(STTService.rejectedFinalMayKeepHypothesis(hypothesis: "Thank you.", samples: samples))
+    }
+
+    /// Fan-like noise: random, low-passed, fluctuating window to window.
+    func testAPhantomWordOverFluctuatingNoiseStaysRejected() {
+        var seed: UInt32 = 12_345
+        var level: Float = 0
+        let samples: [Float] = (0..<Int(3 * AppConfig.audioSampleRate)).map { _ in
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            level = 0.9 * level + (Float(seed >> 8) / Float(1 << 24) - 0.5) * 0.2
+            return level
+        }
+        XCTAssertFalse(STTService.rejectedFinalMayKeepHypothesis(hypothesis: "Thank you.", samples: samples))
+    }
+
+    /// Whisper's rule is low log-prob AND no speech; a clear voice is speech,
+    /// whatever the hypothesis's length.
+    func testALongRejectedSegmentWithAClearVoiceIsRecovered() {
+        let samples = tone(0.04, seconds: 1.8) + tone(0.5, seconds: 2) + tone(0.04, seconds: 0.9)
+        XCTAssertTrue(STTService.rejectedFinalMayKeepHypothesis(
+            hypothesis: "this is a much longer line of words", samples: samples
+        ))
+    }
+
+    func testALongPhantomLineOverNoiseStaysRejected() {
+        XCTAssertFalse(STTService.rejectedFinalMayKeepHypothesis(
+            hypothesis: "the road to the city is now closed", samples: tone(0.15, seconds: 4)
+        ))
+    }
+
+    /// Regression (replay, 2026-10-29): "Thank you.", "Bye." and "Thanks."
+    /// spoken in a quiet room were all filtered as Whisper stock phrases.
+    func testASpokenThankYouIsKept() {
+        let samples = tone(0.002, seconds: 0.3) + tone(0.05, seconds: 0.5) + tone(0.002, seconds: 0.3)
+        XCTAssertTrue(STTService.micStockPhraseIsSpoken(samples: samples, couldBeSpeakerBleed: false))
+    }
+
+    func testAThankYouOverNoiseIsStillFiltered() {
+        XCTAssertFalse(STTService.micStockPhraseIsSpoken(samples: tone(0.15, seconds: 2), couldBeSpeakerBleed: false))
+    }
+
+    /// The tail of the other person's audio through the loudspeakers is a
+    /// clear voice too; while their lane is active it stays filtered.
+    func testAThankYouDuringSpeakerAudioIsStillFiltered() {
+        let samples = tone(0.002, seconds: 0.3) + tone(0.05, seconds: 0.5) + tone(0.002, seconds: 0.3)
+        XCTAssertFalse(STTService.micStockPhraseIsSpoken(samples: samples, couldBeSpeakerBleed: true))
+    }
+
+    func testNoHypothesisNothingToKeep() {
+        let samples = tone(0.04, seconds: 1.8) + tone(0.5, seconds: 0.6)
+        XCTAssertFalse(STTService.rejectedFinalMayKeepHypothesis(hypothesis: "", samples: samples))
+        XCTAssertFalse(STTService.rejectedFinalMayKeepHypothesis(hypothesis: nil, samples: samples))
+    }
+
+    func testTooLittleAudioToJudge() {
+        XCTAssertFalse(STTService.audioHasVoicedPeak(tone(0.5, seconds: 0.3)))
+    }
 }

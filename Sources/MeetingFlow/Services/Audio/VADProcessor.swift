@@ -47,10 +47,19 @@ public final class VADProcessor: @unchecked Sendable {
     private var totalSpeechFramesInSegment: Int = 0
 
     // P1: Enhanced spectral features for improved accuracy
-    /// Exponentially-weighted adaptive noise floor — updates only during confirmed silence.
+    /// Adaptive noise floor from the quiet subframes — see `updateNoiseFloor`.
     private var adaptiveNoiseFloor: Float = 0.0
     private var noiseFloorInitialized: Bool = false
     private let noiseFloorAlpha: Float = 0.05          // Slow adaptation
+
+    /// Parity with the Rust core's speech decision (vad.rs): energy per 20 ms
+    /// subframe, speech when 4 of 15 subframes clear 2x the noise floor, and a
+    /// floor taken from the chunk's quiet subframes that follows flat chunks
+    /// (loud within 1.6x of quiet) quickly in any state.
+    private static let subframeSamples = 320
+    private static let speechMargin: Float = 2.0
+    private static let flatSpread: Float = 1.6
+    private let floorFollowAlpha: Float = 0.3
 
     /// Previous frame's spectral magnitude for spectral flux calculation.
     private var previousSpectralMagnitude: [Float] = []
@@ -116,19 +125,29 @@ public final class VADProcessor: @unchecked Sendable {
     #if !canImport(MeetingFlowCore)
     /// The energy/ZCR/flux state machine. Call only with `stateLock` held.
     private func processLocked(_ chunk: AudioChunk) -> VADDecision {
-        let energy = shortTermEnergy(chunk.samples)
+        let energies = subframeEnergies(chunk.samples).sorted()
         let zcr = zeroCrossingRate(chunk.samples)
         let flux = spectralFlux(chunk.samples)
-
-        // P1: Adaptive noise floor estimation
-        updateNoiseFloor(energy: energy)
+        let energy = energies.last ?? 0
 
         // P1: Multi-feature speech decision
-        // Primary: energy above adaptive threshold
+        // Primary: enough 20 ms subframes above the adaptive threshold
         // Secondary: ZCR in voiced speech range (not too high = noise, not too low = silence)
         // Tertiary: spectral flux indicates spectral change
-        let dynamicThreshold = max(energyThreshold, adaptiveNoiseFloor * 3.5)
-        let energyPass = energy > dynamicThreshold
+        var energyPass = false
+        if !energies.isEmpty {
+            let quiet = Self.percentile(energies, 0.2)
+            let isFlat = Self.percentile(energies, 0.8) <= quiet * Self.flatSpread
+            // A flat first chunk is the room: learn it before judging.
+            if !noiseFloorInitialized && isFlat {
+                adaptiveNoiseFloor = quiet
+                noiseFloorInitialized = true
+            }
+            let dynamicThreshold = max(energyThreshold, adaptiveNoiseFloor * Self.speechMargin)
+            let voiced = energies.filter { $0 > dynamicThreshold }.count
+            energyPass = voiced >= max(1, (energies.count * 4 + 14) / 15)
+            updateNoiseFloor(quiet: quiet, isFlat: isFlat)
+        }
         let zcrSpeechRange = zcr > 0.02 && zcr < 0.45  // Voiced speech ZCR range
         let spectralActivity = flux > 0.01               // Non-trivial spectral change
 
@@ -219,6 +238,21 @@ public final class VADProcessor: @unchecked Sendable {
 
     // MARK: - P1: Enhanced Spectral Features
 
+    /// `shortTermEnergy` of each whole 20 ms subframe; a chunk shorter than one
+    /// subframe is judged as a single subframe.
+    private func subframeEnergies(_ samples: [Float]) -> [Float] {
+        guard samples.count >= Self.subframeSamples else {
+            return samples.isEmpty ? [] : [shortTermEnergy(samples)]
+        }
+        return stride(from: 0, through: samples.count - Self.subframeSamples, by: Self.subframeSamples).map {
+            shortTermEnergy(Array(samples[$0..<($0 + Self.subframeSamples)]))
+        }
+    }
+
+    private static func percentile(_ sorted: [Float], _ fraction: Float) -> Float {
+        sorted[Int(Float(sorted.count - 1) * fraction)]
+    }
+
     /// Zero-crossing rate: fraction of adjacent samples that cross zero.
     /// Voiced speech typically has moderate ZCR (0.02-0.3).
     /// Random noise has high ZCR (>0.4), silence has very low ZCR.
@@ -272,26 +306,21 @@ public final class VADProcessor: @unchecked Sendable {
         return sqrt(flux / Float(bandCount))
     }
 
-    /// Update adaptive noise floor from current energy level.
-    /// Only adapts during confirmed silence to avoid poisoning with speech energy.
-    private func updateNoiseFloor(energy: Float) {
-        if !noiseFloorInitialized {
-            // Seed ONLY from a quiet frame — a loud opening frame (user already
-            // speaking when the mic starts) would poison the floor and suppress
-            // detection. Until a quiet frame arrives, the floor stays 0 so the
-            // dynamic threshold equals the fixed energy threshold. (Parity with
-            // shared Rust core vad.rs.)
-            if energy <= energyThreshold {
-                adaptiveNoiseFloor = energy
-                noiseFloorInitialized = true
-            }
+    /// Update the noise floor from the chunk's quiet subframes. Never seeded
+    /// from a chunk that is not flat (the user may already be talking); flat
+    /// chunks and chunks quieter than the floor move it quickly in any state,
+    /// others only in confirmed silence. (Parity with the Rust core vad.rs.)
+    private func updateNoiseFloor(quiet: Float, isFlat: Bool) {
+        guard noiseFloorInitialized else { return }
+        let alpha: Float
+        if isFlat || quiet < adaptiveNoiseFloor {
+            alpha = floorFollowAlpha
+        } else if currentState == .silence && speechFrameCount == 0 {
+            alpha = noiseFloorAlpha
+        } else {
             return
         }
-
-        // Only update during silence state (don't adapt during speech)
-        if currentState == .silence && speechFrameCount == 0 {
-            adaptiveNoiseFloor = noiseFloorAlpha * energy + (1 - noiseFloorAlpha) * adaptiveNoiseFloor
-        }
+        adaptiveNoiseFloor = alpha * quiet + (1 - alpha) * adaptiveNoiseFloor
     }
 }
 

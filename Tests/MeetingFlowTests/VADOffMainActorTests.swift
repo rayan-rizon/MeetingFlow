@@ -34,11 +34,13 @@ final class VADOffMainActorTests: XCTestCase {
     ///
     /// ~760Hz. The detector weighs zero-crossing rate as well as energy, so it
     /// correctly rejects both a very low tone and broadband noise at the same
-    /// amplitude — neither is a usable stand-in for speech here.
+    /// amplitude — neither is a usable stand-in for speech here. It rises and
+    /// falls like syllables (100ms loud, 100ms soft): a steady tone is hum,
+    /// which the detector learns as the room's noise.
     private static func speech(seed: Float = 0.3) -> AudioChunk {
         var samples = [Float](repeating: 0, count: 4_800)
         for i in 0..<samples.count {
-            samples[i] = sin(Float(i) * seed) * 0.35
+            samples[i] = sin(Float(i) * seed) * (i % 3_200 < 1_600 ? 0.35 : 0.035)
         }
         return AudioChunk(samples: samples)
     }

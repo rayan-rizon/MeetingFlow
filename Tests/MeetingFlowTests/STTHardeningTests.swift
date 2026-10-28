@@ -626,9 +626,10 @@ final class STTHardeningTests: XCTestCase {
             energyThreshold: AppConfig.systemAudioVadThreshold,
             silenceHangoverMs: AppConfig.systemAudioVadHangoverMs
         )
+        // Shaped like syllables (100ms on, 100ms soft): a steady tone is hum.
         let amplitude: Float = 0.007
         let samples = (0..<Int(AppConfig.audioSampleRate * AppConfig.audioChunkDuration)).map { index in
-            amplitude * sin(2 * .pi * 220 * Float(index) / Float(AppConfig.audioSampleRate))
+            amplitude * (index % 3_200 < 1_600 ? 1 : 0.1) * sin(2 * .pi * 220 * Float(index) / Float(AppConfig.audioSampleRate))
         }
 
         XCTAssertTrue(vad.process(AudioChunk(samples: samples)).isSpeech)

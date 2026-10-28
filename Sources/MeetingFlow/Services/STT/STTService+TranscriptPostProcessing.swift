@@ -13,7 +13,68 @@ extension STTService {
         return fallbackText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
-    func processedTranscriptionText(from envelope: TranscriptionEnvelope) -> String? {
+    /// Whether a microphone final that Whisper rejected as non-speech may keep
+    /// the live caption's words instead.
+    ///
+    /// Whisper holds short finals to a stricter confidence floor than live
+    /// captions, so a real one-word reply in a noisy room ("Friday.", "Yes.")
+    /// was shown live and then dropped: first stuck on the live row, then
+    /// vanishing, never committed (live test, 2026-10-29). The floor exists for
+    /// phantom words over steady noise, and the audio tells the two apart: a
+    /// spoken word stands well clear of the level around it, while noise is
+    /// flat.
+    ///
+    /// This is Whisper's own silence rule (drop only when no-speech is likely
+    /// AND log-prob is low), with the audio standing in for the no-speech
+    /// probability WhisperKit never computes. So it holds for a hypothesis of
+    /// any length: the live caption already passed the -1.0 floor, and a
+    /// clear voice says the final's doubt is about the words, not the speech.
+    nonisolated static func rejectedFinalMayKeepHypothesis(
+        hypothesis: String?,
+        samples: [Float]
+    ) -> Bool {
+        guard let hypothesis, !hypothesis.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        return audioHasVoicedPeak(samples)
+    }
+
+    /// Whether a Whisper stock phrase ("Thank you.", "Thanks.", "Bye.") on the
+    /// microphone is the candidate saying it, not the decoder filling silence.
+    ///
+    /// The filter is for text invented over near silence, room noise or the
+    /// tail of loudspeaker bleed. It also dropped every real "Thank you." the
+    /// candidate said, the commonest way to end an answer or a call (replay,
+    /// 2026-10-29: "Thank you.", "Bye." and "Thanks." all vanished in a quiet
+    /// room). A clear voice while the other side was silent is the candidate.
+    nonisolated static func micStockPhraseIsSpoken(samples: [Float], couldBeSpeakerBleed: Bool) -> Bool {
+        !couldBeSpeakerBleed && audioHasVoicedPeak(samples)
+    }
+
+    /// The loudest 0.1s of `samples` is at least `voicedPeakRatio` times its
+    /// quiet level, and above the voice detector's floor. Measured in short
+    /// windows: a one-syllable reply averaged over a 0.3s chunk blurred into
+    /// the noise around it. Steady noise varies by 5–15% window to window.
+    ///
+    /// The quiet level is the 10th percentile, not the median: in a quiet room
+    /// a short segment is mostly voice, so its median *is* the voice and real
+    /// four-word replies were still dropped (live test, 2026-10-29). The
+    /// quietest windows are the room in both cases: near silence in a quiet
+    /// room, the noise itself in a loud one.
+    nonisolated static func audioHasVoicedPeak(_ samples: [Float]) -> Bool {
+        let frame = Int(AppConfig.audioSampleRate * 0.1)
+        guard frame > 0, samples.count >= frame * 6 else { return false }
+        let levels: [Float] = stride(from: 0, to: samples.count - frame + 1, by: frame).map { start in
+            let slice = samples[start..<(start + frame)]
+            return (slice.reduce(0) { $0 + $1 * $1 } / Float(frame)).squareRoot()
+        }
+        let sorted = levels.sorted()
+        let quiet = sorted[sorted.count / 10]
+        let peak = sorted[sorted.count - 1]
+        return peak >= AppConfig.vadThreshold && peak >= quiet * voicedPeakRatio
+    }
+
+    nonisolated static let voicedPeakRatio: Float = 2.5
+
+    func processedTranscriptionText(from envelope: TranscriptionEnvelope, keepsStockPhrase: Bool = false) -> String? {
         let userLangCode = WhisperModelResolver.currentLanguageCode()
         let processedText = userLangCode == "en"
             ? postProcessTranscript(envelope.asResult.normalized)
@@ -21,7 +82,7 @@ extension STTService {
 
         guard !processedText.isEmpty else { return nil }
         guard !isBlockedWhisperHallucination(processedText, userLangCode: userLangCode) else { return nil }
-        if envelope.engine == .whisper, Self.isWhisperStockPhrase(processedText) {
+        if envelope.engine == .whisper, !keepsStockPhrase, Self.isWhisperStockPhrase(processedText) {
             AppLogger.stt.info("🚫 Filtered Whisper stock phrase (\(processedText.count, privacy: .public) chars)")
             return nil
         }

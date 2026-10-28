@@ -33,6 +33,14 @@ public enum AppConfig {
     /// VAD speech onset in milliseconds — consecutive energetic chunks before starting a segment.
     /// 100ms = ~1 chunk at 0.3s chunk rate. Detects speech quickly without spurious triggers.
     public static let vadSpeechOnsetMs: Int = 100
+    /// Audio kept from before the detector opened, prepended to each segment.
+    ///
+    /// Standard VAD segmenters pad speech by 0.2–0.5s each side; one 0.3s chunk
+    /// was ours. A short reply in a noisy room ("Monday." over 0.04 noise)
+    /// then reached Whisper as a tight 1.5s clip and decoded to nothing in
+    /// three replays out of three, and a soft first syllable that did not open
+    /// the detector was clipped. 0.6s is two chunks.
+    public static let speechPreRollSeconds: Double = 0.6
     /// How long to wait after last speech before committing the accumulated turn (seconds).
     /// Used for local engines (Whisper, Apple Speech). Cloud engines use cloudTurnCommitDelay.
     public static let turnCommitDelay: TimeInterval = 2.0

@@ -1783,7 +1783,9 @@ public final class STTService: ObservableObject {
             case .stayIdle:
                 markSpeechInactive(pipeline: pipeline, source: source)
             }
-            pipeline.preRoll = chunk.samples
+            pipeline.preRoll = Array(
+                (pipeline.preRoll + chunk.samples).suffix(Int(AppConfig.speechPreRollSeconds * AppConfig.audioSampleRate))
+            )
         }
 
         finalizeChunkState(pipeline: pipeline, source: source)
@@ -2003,9 +2005,15 @@ public final class STTService: ObservableObject {
         let srcName = source == .microphone ? "🎤" : "🔊"
         let hasWords = !pipeline.lastPartialText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
-        if hasWords, !pipeline.speechFrames.isEmpty {
+        // No live words is not proof of no speech: the live decoder sees a short
+        // window with no fallbacks, and a soft or hesitant opening ("Um… so")
+        // can stay wordless there for 1.5s. Dropping that audio lost the
+        // sentence for good. The final decoder judges it like any segment, once
+        // per noise episode (`heldByNoiseHandled`), and commits nothing if it
+        // hears nothing.
+        if !pipeline.speechFrames.isEmpty {
             AppLogger.stt.info(
-                "🤫 \(srcName, privacy: .public) no new words for \(String(format: "%.1f", AppConfig.noNewWordsSpeechEndSeconds), privacy: .public)s — finishing the words heard while the detector keeps hearing noise"
+                "🤫 \(srcName, privacy: .public) no new words for \(String(format: "%.1f", AppConfig.noNewWordsSpeechEndSeconds), privacy: .public)s — finishing \(hasWords ? "the words heard" : "the wordless audio", privacy: .public) while the detector keeps hearing noise"
             )
             cutLongSpeechSegment(
                 pipeline: pipeline,
@@ -2013,20 +2021,11 @@ public final class STTService: ObservableObject {
                 at: pipeline.speechFrames.count,
                 atSegmentEnd: true
             )
-        } else {
-            AppLogger.stt.info(
-                "🤫 \(srcName, privacy: .public) no words for \(String(format: "%.1f", AppConfig.noNewWordsSpeechEndSeconds), privacy: .public)s — dropping the noise the detector keeps hearing"
-            )
-            pipeline.speechFrames.removeAll()
-            pipeline.segmentChunkLevels = []
-            pipeline.lastTranscribedFrameCount = 0
-            pipeline.lastPartialText = ""
+        } else if !turn.hasConfirmedText, batchTranscriptionsInFlight(for: source).isEmpty {
             // A segment that heard nothing must not keep its start time for the
             // next real sentence.
-            if !turn.hasConfirmedText, batchTranscriptionsInFlight(for: source).isEmpty {
-                resetTurnTiming(turn)
-                turn.finalState = .idle
-            }
+            resetTurnTiming(turn)
+            turn.finalState = .idle
         }
 
         finishDeferredCommitIfReady(source: source)
@@ -2533,9 +2532,14 @@ public final class STTService: ObservableObject {
             // invented text the final just rejected. Recovering it committed
             // loudspeaker noise as an extra "speaker" turn.
             let resolvedEnvelope: TranscriptionEnvelope
+            let keepsRejectedHypothesis = isFinal && envelope.wasRejectedAsNonSpeech && source == .microphone
+                && Self.rejectedFinalMayKeepHypothesis(hypothesis: fallbackText, samples: samples)
+            if keepsRejectedHypothesis {
+                AppLogger.stt.info("🗣️ \(srcName, privacy: .public) final rejected as non-speech, but the audio holds a clear voice — keeping the live words")
+            }
             let resolvedFinalText = Self.resolvedFinalTranscriptText(
                 finalText: envelope.normalizedText,
-                fallbackText: isFinal && !envelope.wasRejectedAsNonSpeech ? fallbackText : nil
+                fallbackText: isFinal && (!envelope.wasRejectedAsNonSpeech || keepsRejectedHypothesis) ? fallbackText : nil
             )
             if isFinal,
                !resolvedFinalText.isEmpty,
@@ -2570,8 +2574,12 @@ public final class STTService: ObservableObject {
                     }
                 }
             }
+            let keepsStockPhrase = source == .microphone && Self.micStockPhraseIsSpoken(
+                samples: samples,
+                couldBeSpeakerBleed: micTurnCouldBeSpeakerBleed
+            )
             guard shouldApplyTranscriptionResult(isFinal: isFinal, source: source, generation: generation),
-                  let processedText = processedTranscriptionText(from: resolvedEnvelope) else {
+                  let processedText = processedTranscriptionText(from: resolvedEnvelope, keepsStockPhrase: keepsStockPhrase) else {
                 return
             }
 
@@ -3509,6 +3517,21 @@ public final class STTService: ObservableObject {
             }
             turn.commitDeferredUntilFinalsComplete = false
             resetTurnTiming(turn)
+            // The live row may still show a hypothesis whose final was rejected
+            // (a one-word "Friday." under Whisper's short-segment floor). Only
+            // the deferred-commit path cleared it, so when the final landed
+            // before this commit fired, the word stayed on screen under
+            // LISTENING until the next sentence (live test, 2026-10-29).
+            if Self.shouldClearStaleLiveText(
+                liveText: partialTranscript(for: source),
+                currentHypothesis: pipeline.lastPartialText,
+                isSpeechActive: pipeline.isSpeechEffectivelyActive,
+                transcriptionsInFlight: batchTranscriptionsInFlight(for: source).count
+            ) {
+                AppLogger.stt.info("🧹 \(source == .microphone ? "Mic" : "Speaker", privacy: .public): live line had no usable final — cleared")
+                setPartialTranscript("", for: source)
+                reconcileCandidateLiveTranscriptSuppression()
+            }
             return
         }
 

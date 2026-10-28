@@ -209,6 +209,21 @@ extension STTService {
     /// A recognizer's live draft and confirmed final commonly differ only in
     /// punctuation or casing. Once that final is in history, keep the draft only
     /// if it contains genuinely newer words from the next utterance.
+    /// A turn ended with nothing to commit. Its live line is stale unless the
+    /// person is still saying the words on it, or a final for it is on its way.
+    nonisolated static func shouldClearStaleLiveText(
+        liveText: String,
+        currentHypothesis: String,
+        isSpeechActive: Bool,
+        transcriptionsInFlight: Int
+    ) -> Bool {
+        guard !liveText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              transcriptionsInFlight == 0 else { return false }
+        let stillSaying = isSpeechActive
+            && !currentHypothesis.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return !stillSaying
+    }
+
     nonisolated static func shouldClearLiveTextAfterCommit(
         liveText: String,
         committedText: String,
