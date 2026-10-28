@@ -618,7 +618,12 @@ internal sealed partial class WindowsSpeechPipeline : IDisposable
         {
             var (text, confidence, language) = await TranscribeFinalAsync(speaker, audio);
             string processed = ProcessFinalText(new FinalTextInput(text));
-            if (!UsesCloudTranscriptionFor(speaker) && WhisperService.IsStockPhrase(processed))
+            bool spokenStockPhrase = speaker == SpeakerLabel.Candidate && WhisperService.MicStockPhraseIsSpoken(
+                audio,
+                SpeakerAttributionPolicy.CandidateTurnCouldBeSpeakerBleed(
+                    _candidateStartedDuringSystemAudio,
+                    DateTime.UtcNow - _lastSystemSpeechAt < TimeSpan.FromMilliseconds(450)));
+            if (!UsesCloudTranscriptionFor(speaker) && !spokenStockPhrase && WhisperService.IsStockPhrase(processed))
             {
                 AppLogger.STT.Info($"Filtered Whisper stock phrase ({processed.Length} chars)");
                 processed = string.Empty;

@@ -84,6 +84,13 @@ public static class AppConfig
     public const double SilenceDuration = 2.5;
     public const double ProlongedSilenceSeconds = 30.0;
     public const float VadThreshold = 0.010f;
+    /// <summary>
+    /// Audio kept from before the detector opened, prepended to each segment.
+    /// Standard segmenters pad speech by 0.2–0.5s; one 0.3s chunk was ours, and a
+    /// short reply in a noisy room ("Monday.") decoded to nothing as a tight clip.
+    /// Mirrors macOS <c>AppConfig.speechPreRollSeconds</c>.
+    /// </summary>
+    public const double SpeechPreRollSeconds = 0.6;
     public const int VadSilenceHangoverMs = 800;              // macOS parity: 800ms
     public const int MaxVadSilenceHangoverMs = 1_800;
     public const int VadSpeechOnsetMs = 100;

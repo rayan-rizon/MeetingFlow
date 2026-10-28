@@ -135,6 +135,41 @@ public sealed class WhisperService : IDisposable
         return StockPhrases.Contains(normalized);
     }
 
+    /// <summary>
+    /// Whether a stock phrase on the microphone is the candidate saying it, not the
+    /// decoder filling silence. The filter also dropped every real "Thank you." the
+    /// candidate said (replay, 2026-10-29: "Thank you.", "Bye." and "Thanks." all
+    /// vanished in a quiet room). A clear voice while the other side was silent is
+    /// the candidate. Mirrors macOS <c>STTService.micStockPhraseIsSpoken</c>.
+    /// </summary>
+    internal static bool MicStockPhraseIsSpoken(float[] samples, bool couldBeSpeakerBleed) =>
+        !couldBeSpeakerBleed && AudioHasVoicedPeak(samples);
+
+    /// <summary>
+    /// The loudest 0.1s of <paramref name="samples"/> is at least 2.5x its quiet
+    /// level (the 10th-percentile window: near silence in a quiet room, the noise
+    /// in a loud one) and above the voice detector's floor. Steady noise varies by
+    /// 5–15% window to window. Mirrors macOS <c>STTService.audioHasVoicedPeak</c>.
+    /// </summary>
+    internal static bool AudioHasVoicedPeak(float[] samples)
+    {
+        int frame = AppConfig.AudioSampleRate / 10;
+        if (samples.Length < frame * 6) return false;
+        var levels = new List<float>();
+        for (int start = 0; start + frame <= samples.Length; start += frame)
+        {
+            double sum = 0;
+            for (int i = start; i < start + frame; i++) sum += samples[i] * samples[i];
+            levels.Add((float)Math.Sqrt(sum / frame));
+        }
+        levels.Sort();
+        float quiet = levels[levels.Count / 10];
+        float peak = levels[^1];
+        return peak >= AppConfig.VadThreshold && peak >= quiet * VoicedPeakRatio;
+    }
+
+    internal const float VoicedPeakRatio = 2.5f;
+
     /// <summary>Returns the user's current language code (e.g. "en", "bn").</summary>
     public static string GetCurrentLanguageCode()
         => MapLanguageCode(AppPreferences.Shared.MeetingAudioLanguage);

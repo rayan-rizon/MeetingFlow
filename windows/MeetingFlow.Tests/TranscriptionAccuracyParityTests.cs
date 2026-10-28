@@ -112,4 +112,28 @@ public sealed class WhisperStockPhraseParityTests
     [InlineData("Okay.", false)]
     public void StockPhrasesMatchMacOS(string text, bool stock) =>
         Assert.Equal(stock, WhisperService.IsStockPhrase(text));
+
+    private static float[] Tone(float rms, double seconds)
+    {
+        int count = (int)(seconds * 16_000);
+        float amplitude = rms * MathF.Sqrt(2);
+        var samples = new float[count];
+        for (int i = 0; i < count; i++) samples[i] = MathF.Sin(i * 220 * 2 * MathF.PI / 16_000) * amplitude;
+        return samples;
+    }
+
+    private static float[] Spoken() => [.. Tone(0.002f, 0.3), .. Tone(0.05f, 0.5), .. Tone(0.002f, 0.3)];
+
+    /// Regression (replay, 2026-10-29): a spoken "Thank you." was filtered.
+    [Fact]
+    public void ASpokenThankYouIsKept() =>
+        Assert.True(WhisperService.MicStockPhraseIsSpoken(Spoken(), couldBeSpeakerBleed: false));
+
+    [Fact]
+    public void AThankYouOverNoiseIsStillFiltered() =>
+        Assert.False(WhisperService.MicStockPhraseIsSpoken(Tone(0.15f, 2), couldBeSpeakerBleed: false));
+
+    [Fact]
+    public void AThankYouDuringSpeakerAudioIsStillFiltered() =>
+        Assert.False(WhisperService.MicStockPhraseIsSpoken(Spoken(), couldBeSpeakerBleed: true));
 }

@@ -105,8 +105,14 @@ internal sealed partial class WindowsSpeechPipeline
             // that starts late in a 0.3s chunk leaves too little energy for that
             // chunk to count as speech, so it was discarded and the segment began
             // mid-word: "My biggest weakness is…" was transcribed as "biggest
-            // weaknesses…". Mirrors macOS STTPipelineState.preRoll.
-            lock (_bufferLock) SetPreRoll(speaker, chunk.Samples);
+            // weaknesses…". Mirrors macOS STTPipelineState.preRoll, which keeps
+            // AppConfig.SpeechPreRollSeconds (two chunks).
+            lock (_bufferLock)
+            {
+                var kept = PreRollFor(speaker).Concat(chunk.Samples).ToArray();
+                int max = (int)(AppConfig.SpeechPreRollSeconds * AppConfig.AudioSampleRate);
+                SetPreRoll(speaker, kept.Length > max ? kept[^max..] : kept);
+            }
             return;
         }
         var buffer = speaker == SpeakerLabel.Candidate ? _micBuffer : _systemBuffer;
